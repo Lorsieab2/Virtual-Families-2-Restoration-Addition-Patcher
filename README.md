@@ -134,6 +134,9 @@ actions, as before. **Tools** holds:
   leftovers) are moved into `Backups\Replaced by copy <date> - Save <N> - <name>`, never deleted. It backs up first as `Backup <date> (before copy)`, writes
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
+  Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
+  renamed for the target, and the newest Family History file gets one `Family Moved` record (`Moved from: Save
+  <S>`, `Moved to: Save <T>`, `Family: <name>`; a slot with no log gets none).
 - **Rename Family...** changes the name a family slot is shown under. Virtual Families 2 has no family
   surname: the slot is shown under the player name typed when it was started (main menu `Player:`, Change
   Player, the daily email). The tool writes that name (gs+0x25ABC) in the slot's save, its entry in the slot
