@@ -371,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 62 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)** and **Pick an Event** (below).
+the release you downloaded. The next bundle offers 63 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event** and **Family Statistics** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-64. The settings list drops any optional setting that has no packaged source
+65. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 64 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 62 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 65 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 63 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -845,6 +845,21 @@ release bundle, like almost everything else)
   three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
   numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
   `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
+
+- **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
+  log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's
+  Village Statistics for a family game: at every save of a family slot, a plain text file beside the save,
+  `Virtual Families 2 Patcher\Save N\Statistics\Family Statistics.txt`. Now: the family members at home, the oldest
+  of them, the current generation. Counted from the family's own Family History log: generations begun, babies
+  conceived, babies born (single births, twins, triplets), marriages (remarriages, same-sex marriages), divorces, who
+  joined and how, who left home and why, deaths by cause, the oldest age at death, family members renamed, Random
+  Events (Email Events, Popup Events). Every row counts exactly what it says; what Virtual Families 2 does not record
+  (money earned or spent, careers reached) is left out rather than guessed. The statistics belong to the living
+  family, not to the slot: a new family in the slot (nobody shared with the family recorded at the last save, or the
+  record unreadable) starts new statistics and the old files are moved aside, never deleted; a file open in another
+  program is never replaced; the state file is versioned. `vf2stats_b200.dll` holds no game address:
+  `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
+  new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
 **Asset and UI mods**
 

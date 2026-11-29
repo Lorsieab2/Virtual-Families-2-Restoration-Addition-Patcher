@@ -132,6 +132,18 @@
         "Starting a new family or Start Over in a save slot starts that slot's log again. It is not yet tested in a running game, so back up your saves first."
       ]
     },
+    "family_statistics": {
+      "section": "Patching",
+      "title": "Family Statistics",
+      "setting": true,
+      "guide": [
+        "Writes a Family Statistics file every time the game saves: Virtual Families 2 Patcher\\Save N\\Statistics\\Family Statistics.txt, beside your saves.",
+        "It shows who is at home now, the oldest of them and the generation, and counts births (twins and triplets), marriages, divorces, who joined or left, deaths by cause, renames and the Random Events.",
+        "The counts come from the Family History log, so it needs the Family History log patch; events from before the log began are not counted.",
+        "A new family in the same save slot starts new statistics; the old file is kept beside it.",
+        "It is on by default. Not yet tested in a running game; your save file itself is never changed."
+      ]
+    },
     "last_names": {
       "section": "Patching",
       "title": "Last Names",

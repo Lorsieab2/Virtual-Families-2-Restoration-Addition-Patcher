@@ -91,6 +91,10 @@ def main() -> int:
     parser.add_argument("--family-history-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2history_b200.dll"),
                         help="Built vf2history_b200.dll shipped behind the family_history setting")
+    # Family Statistics: the Family History DLL loads it (build_b200stats.bat); no executable byte of its own.
+    parser.add_argument("--family-statistics-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
+                        help="Built vf2stats_b200.dll shipped behind the family_statistics setting")
     # Skin Tones: the .vf2skin loader loads it (build_b200skin.bat).
     parser.add_argument("--skin-tones-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2skin_b200.dll"),
@@ -202,6 +206,7 @@ def main() -> int:
     for flag, value in (("--time-controls-dll", args.time_controls_dll),
                         ("--up-to-28-children-dll", args.up_to_28_children_dll),
                         ("--family-history-dll", args.family_history_dll),
+                        ("--family-statistics-dll", args.family_statistics_dll),
                         ("--skin-tones-dll", args.skin_tones_dll),
                         ("--store-refresh-dll", args.store_refresh_dll),
                         ("--revive-dll", args.revive_dll),

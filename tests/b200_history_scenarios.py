@@ -1884,7 +1884,9 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
     def module_name(emu):
         emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
         return len(DLL_PATH), 12
-    e.imports.update({"GetModuleFileNameW": module_name, "GetPrivateProfileIntW": lambda emu: (1, 16)})
+    # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded
+    e.imports.update({"GetModuleFileNameW": module_name,
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) == "FamilyStatistics" else 1, 16)})
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
@@ -1902,7 +1904,30 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
     assert DLL_BASE <= w.e.r32(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT) < DLL_BASE + 0x100000
 
 
-OFF = [scenario_setting_off_writes_nothing, scenario_setting_on_installs_everything]
+def scenario_statistics_on_without_its_dll_installs_the_log_alone(w: HistoryWorld):
+    """vf2stats.ini says FamilyStatistics=1 but vf2stats_b200.dll cannot be loaded: the Family History installs as
+    always and the Save slot is left alone (nothing of Family Statistics is installed)."""
+    e = w.e
+    asked = []
+
+    def module_name(emu):
+        emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
+        return len(DLL_PATH), 12
+
+    def load_library(emu):
+        asked.append(emu.wstr(emu.arg(0)))
+        return 0, 4
+    e.imports.update({"GetModuleFileNameW": module_name, "GetPrivateProfileIntW": lambda emu: (1, 16),
+                      "LoadLibraryW": load_library})
+    save_before = w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT)
+    e.call(e.dll_export("B200History_Startup"))
+    st = w.status()
+    assert st["installed"] == 1 and asked and asked[0].endswith("vf2stats_b200.dll")
+    assert w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT) == save_before, "the Save slot is left alone"
+
+
+OFF = [scenario_setting_off_writes_nothing, scenario_setting_on_installs_everything,
+       scenario_statistics_on_without_its_dll_installs_the_log_alone]
 
 
 # ====================================================================== the executable's own loader
@@ -1960,7 +1985,7 @@ def run_loader(exe, dll, delta, history_flag, ini, time_flag=0, kids_flag=0, dll
     def dll_get_ini(emu):
         log.append("dll:GetPrivateProfileIntW " + emu.wstr(emu.arg(0)) + " " + emu.wstr(emu.arg(1)) + " "
                    + emu.wstr(emu.arg(3)))
-        return ini, 16
+        return (0 if emu.wstr(emu.arg(1)) == "FamilyStatistics" else ini), 16   # vf2stats.ini: not placed here
     e.imports.update({"GetModuleFileNameW": dll_get_module_file_name, "GetPrivateProfileIntW": dll_get_ini})
     w.code_before = w._code()
     e.call(e.dll_export("B200History_TestSetModule"), (DLL_BASE,))
@@ -1990,7 +2015,9 @@ def scenario_loader_cases(exe, dll, delta):
                 assert st["requested"] == (1 if ini else 0)
                 assert [x for x in log if x.startswith("dll:GetPrivateProfileIntW")] == [
                     "dll:GetPrivateProfileIntW Patches FamilyHistory "
-                    "C:\\Game\\Virtual Families 2 Patcher Files\\vf2history.ini"]
+                    "C:\\Game\\Virtual Families 2 Patcher Files\\vf2history.ini"] + ([
+                    "dll:GetPrivateProfileIntW Patches FamilyStatistics "     # Family Statistics' own switch
+                    "C:\\Game\\Virtual Families 2 Patcher Files\\vf2stats.ini"] if ini else [])
             continue
         assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
         sites = [w.s(name) for name in S.CALL_HOOKS] + [w.s(name) for name in S.ENTRY_HOOKS]

@@ -513,3 +513,42 @@ def test_every_mutation_is_caught(built, tmp_path, label, old, new, scenario):
     fn = getattr(scen, scenario)
     with pytest.raises(AssertionError):
         fn(scen.HistoryWorld(CORE_EXE, dll, 0, install=fn not in scen.OFF))
+
+
+# ---- Family Statistics (tests/test_b200_family_statistics.py has the rest): the bridge in this DLL
+def test_the_save_slot_is_planned_only_with_family_statistics(built):
+    scen = _scen()
+    w = scen.HistoryWorld(CORE_EXE, built["test"], 0, install=False)
+    status, writes = w.test_plan(True)
+    data = [(va, len(raw)) for va, raw, d in writes if d]
+    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
+    status, writes = w.test_plan(True)
+    data = [(va, len(raw)) for va, raw, d in writes if d]
+    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4), (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
+    assert w.s("GS_SAVE") == w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT), "the stock Save is what it chains"
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
+
+
+def test_a_save_hands_over_the_family_at_home(built):
+    scen = _scen()
+    w = scen.HistoryWorld(CORE_EXE, built["test"], 0)
+    scen.founded(w)                                   # Ana (25) and Ben (26) at home, Save 1
+    w.set_villager(2, "Kid", scen.MALE, age=100)
+    w.set_villager(3, "Gone", scen.FEMALE, age=400, health=0)        # dead: not at home
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
+    out = w.e.alloc(64)
+    w.e.call(w.e.dll_export("B200History_TestStatisticsSave"), (1, out))
+    calls, game, slot, generation, count, root, family, people, size = (w.e.r32(out + 4 * k) for k in range(9))
+    assert (calls, game, slot, generation, count) == (1, 2, 1, 1, 3)
+    text = lambda va, n=260: w.e.read(va, n).split(b"\0", 1)[0].decode("utf-8")  # noqa: E731
+    assert text(root).endswith("Virtual Families 2 Patcher\\Save 1")
+    assert text(family) == "Ana Player"
+    got = []
+    for i in range(count):
+        p = people + i * size
+        got.append((w.e.r32(p), w.e.r32(p + 4), w.e.r32(p + 8), text(p + 12, 200)))
+    fps = {name: fp for _s, fp, _a, name in got}
+    assert [(s, a, n) for s, _f, a, n in got] == [(0, 25, "Ana"), (1, 26, "Ben"), (2, 5, "Kid")]
+    assert len(set(fps.values())) >= 2 and all(fps.values())
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
