@@ -18664,6 +18664,13 @@ extern "C" void __fastcall VF2FoodAdjustAndAward(
     VF2CheckMaximumResourceAchievements();
 }
 
+// Cheat Upgrades' "Add max amount of food" (0x122): food is SET to 2,147,483,647, not added through the Food
+// Gained slider (which would add only a tenth at 0.1x).
+static void VF2FoodSetMaxAndAward(CFoodStore *foodStore) {
+    foodStore->food = 0x7FFFFFFF;
+    VF2CheckMaximumResourceAchievements();
+}
+
 extern "C" bool __fastcall VF2MoneyLoadStateAndReconcile(
     CMoney *money,
     void *,
@@ -19596,7 +19603,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         VF2FoodAdjustAndAward(&FoodStore, 0, 10000);
         break;
     case 0x122:
-        VF2FoodAdjustAndAward(&FoodStore, 0, 0x7FFFFFFF);
+        // Max SETS food to the most there can be, as No Food sets it to 0 and as Virtual Families 1's Max does.
+        // Through VF2FoodAdjustAndAward the 0.1-10x Food Gained slider scaled the amount added, so below 1x
+        // Max never filled up. + 100 and + 10,000 above still go through it (scaled).
+        VF2FoodSetMaxAndAward(&FoodStore);
         break;
     case 0x123:
         {

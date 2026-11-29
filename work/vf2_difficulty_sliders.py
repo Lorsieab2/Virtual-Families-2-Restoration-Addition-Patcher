@@ -125,7 +125,7 @@ SLIDERS = (
            maximum=11),
     Slider(6, "food_gain", "food_gain_slider", "0.1-10x Food Gained per Food Source", 10,
            "every food source gives this many times its food: groceries, Food Club deliveries and top-ups, "
-           "events and the food cheats"),
+           "events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be)"),
     Slider(7, "age_speed", "age_speed_slider", "0.1-10x Age Timer Speed", 10,
            "the family's age clock runs this many times as fast: growing up, needs, pay, pregnancy and old age "
            "all follow it"),
