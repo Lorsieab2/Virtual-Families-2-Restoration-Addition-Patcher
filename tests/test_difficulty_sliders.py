@@ -241,7 +241,7 @@ def test_the_generator_retargets_calls_and_writes_no_code_byte():
         assert sorted(parts) == sorted(["sickness", "salary", "food_eaten", "food_eaten", "age_speed", "food_eaten",
                                         "salary", "skill_success", "collectibles", "events", "events", "events"])
         assert len(contract["advance_career_calls"]) == 9
-        assert len(contract["update_interest_calls"]) == 26 and len(contract["bank_window_calls"]) == 2
+        assert len(contract["update_interest_calls"]) == 28 and len(contract["bank_window_calls"]) == 2
         assert contract["runtime_words"]["source_section"] == ".vf2sldr"
         assert [row["owners_default_tenths"] for row in contract["sliders"]] == [s.owners_default for s in ds.SLIDERS]
         changed_relocs = 0
@@ -261,7 +261,7 @@ def test_the_generator_retargets_calls_and_writes_no_code_byte():
                     if a[1] != b[1]:
                         changed_relocs += 1
                         assert new_obj.symbol_by_index[b[1]].name in ds.HOOK_SYMBOLS.values()
-        assert changed_relocs == 12 + 9 + 26 + 2
+        assert changed_relocs == 12 + 9 + 28 + 2
 
 
 def test_the_generator_runs_the_sliders_before_the_goal_wrappers():

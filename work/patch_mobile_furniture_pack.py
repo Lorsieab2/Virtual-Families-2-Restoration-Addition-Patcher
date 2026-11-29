@@ -43974,7 +43974,7 @@ ADVANCE_CAREER_MINIMUM_CALLS = 9
 # bar, and the bank's interest rate while the game pays it and while the Bank window shows it.
 DIFFICULTY_SLIDER_ALL_CALLS = (
     (ADVANCE_CAREER_SYMBOL, "career_progress", 9),
-    ("?UpdateInterest@CMoney@@AAEXXZ", "interest_rate", 26),
+    ("?UpdateInterest@CMoney@@AAEXXZ", "interest_rate", 28),
     ("??0CBankingDlg@@QAE@XZ", "bank_window", 2),
 )
 

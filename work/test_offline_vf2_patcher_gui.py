@@ -1506,7 +1506,9 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         ticked = {k for k, v in self.app.setting_vars.items() if v.get()}
         self.assertNotIn("up_to_28_children", ticked)
         self.assertIn("family_history", ticked)
-        everything_else = {row["id"] for row in self.rows if row["category"] != "experimental"}
+        # the ten Difficulty Sliders stay off too (Owner's Defaults ticks them)
+        everything_else = {row["id"] for row in self.rows if row["category"] != "experimental"} - set(
+            gui.SELECT_ALL_OFF_SETTING_IDS)
         self.assertEqual(ticked, everything_else)
         self.app.select_default_settings()
         self.assertFalse(self.app.setting_vars["up_to_28_children"].get())
@@ -1591,6 +1593,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         return {setting_id for setting_id, var in self.app.setting_vars.items() if var.get()}
 
     CHEATS = {"cheat_upgrades", "free_guaranteed_cheats", "expanded_flea_market", "all_outfits_hairstyles"}
+    # The ten Difficulty Sliders: off for players and in Select All, ticked by Owner's Defaults.
+    SLIDERS = {"prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider", "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider", "event_frequency_slider"}
 
     def test_the_four_buttons_have_the_vv_names_and_a_guide_each(self):
         self.assertEqual([text for text, _method, _key in gui.PRESET_BUTTONS],
@@ -1606,7 +1610,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_default_settings()
         self.root.update()
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
-                                             "no_ai_icons", "use_unicode_font", "skin_tones"}
+                                             "no_ai_icons", "use_unicode_font", "skin_tones"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1636,7 +1640,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         experimental = {row["id"] for row in self.rows if row.get("category") == "experimental"}
         self.assertEqual(experimental, {"up_to_28_children"})
         # of the two exclusive text settings Select All keeps the default one
-        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font"})
+        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font"} - self.SLIDERS)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())

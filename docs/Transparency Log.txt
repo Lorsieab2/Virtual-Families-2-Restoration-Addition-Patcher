@@ -4126,7 +4126,7 @@ Difficulty Sliders (owner 2026-11-29; after B210)
   Account is bought, and the Brokerage code (generated, VF2ApplyVisibleSpecial
   Upgrade 0x117) never leaves exactly that value (from 0.10: 0.11; then 0.01,
   0.03 ... 0.11). While the saved rate is that untouched 0.10, every call of
-  CMoney::UpdateInterest (26 in the game's objects, plus the island events'
+  CMoney::UpdateInterest (28 in the game's objects, plus the island events'
   money check) and the Bank window's constructor (2 calls) run with the
   slider's percent in the field and the saved value put back after; the
   Brokerage purchase climbs from the slider's percent (+0.02, capped 0.11);
