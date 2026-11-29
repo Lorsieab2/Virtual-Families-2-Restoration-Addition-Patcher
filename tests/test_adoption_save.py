@@ -223,16 +223,30 @@ def _pattern(obj_path):
     return re.compile(b"".join(b"." if k in masked else re.escape(bytes([b])) for k, b in enumerate(code)), re.S)
 
 
-def test_a_shipped_executable_holds_the_stock_or_the_patched_function(patched):
-    """With VF2_CORE_EXE (path or glob): the stock handler (a build before this fix) or the patched one with its
-    stub (a build with it) is in the executable, never neither."""
+def test_a_shipped_executable_reaches_the_save(patched):
+    """With VF2_CORE_EXE (path or glob; an executable built with this fix): the handler is in it exactly once,
+    its Adopt path's cookie call at +0x1F0 lands on the stub right after the handler, and the stub is there --
+    its flag test, its Get and SaveCurrentGame calls and its jump to the same cookie check the handler's other
+    return calls. A build without the fix fails (Codex, #559)."""
     if not CORE_EXE:
         pytest.skip("VF2_CORE_EXE is not set to a shipped core executable")
     pefile = pytest.importorskip("pefile")
     out, _manifest = patched
-    stock, fixed = _pattern(OBJ_DIR / "AdoptionScene.obj"), _pattern(out / "AdoptionScene.obj")
+    fixed = _pattern(out / "AdoptionScene.obj")
     for path in sorted(glob.glob(CORE_EXE)) or [CORE_EXE]:
         pe = pefile.PE(path, fast_load=True)
-        text = next(s.get_data() for s in pe.sections if s.Name.rstrip(b"\0") == b".text")
-        hits = (len(stock.findall(text)), len(fixed.findall(text)))
-        assert hits in ((1, 0), (1, 1)), (path, hits)
+        sec = next(s for s in pe.sections if s.Name.rstrip(b"\0") == b".text")
+        text = sec.get_data()
+        hits = [m.start() for m in fixed.finditer(text)]
+        assert len(hits) == 1, (path, len(hits))
+        at = hits[0]
+
+        def target(call):
+            assert text[at + call] in (0xE8, 0xE9, 0x0F), (path, hex(call))
+            off = call + (2 if text[at + call] == 0x0F else 1)
+            return off + 4 + struct.unpack_from("<i", text, at + off)[0]
+        assert target(0x1F0) == 0x218, path                     # the Adopt path goes to the stub
+        cookie = target(0x20D)                                   # the stock cookie check, the other return's
+        assert text[at + 0x218:at + 0x21A] == bytes.fromhex("803D") and text[at + 0x21E] == 0x00
+        assert target(0x218 + 7) == cookie and target(0x218 + 0x1D) == cookie, path
+        assert target(0x218 + 0xF) != target(0x218 + 0x16), path   # Get, then SaveCurrentGame
