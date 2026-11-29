@@ -77,6 +77,7 @@ BEFORE_SPEED_CHANGE = "(before speed change)"   # Game Speed makes this backup b
 BEFORE_COPY = "(before copy)"        # Copy Player Slot makes this backup before it copies a family
 BEFORE_MOVE = "(before move)"        # Move Player Slot (the Copy Player Slot window) backs up before it moves
 BEFORE_SKIN_TONES = "(before skin tones)"   # the Skin Tones window backs up before it writes the new tones
+BEFORE_LAST_NAMES = "(before last names)"   # the Last Names window backs up before it renames family members
 INCOMPLETE = " INCOMPLETE"
 IN_PROGRESS = " (in progress)"
 DELETING = " (deleting)"
@@ -86,7 +87,7 @@ DELETE_RETRY_SECONDS = 0.5
 _BACKUP_NAME = re.compile(
     r"^Backup (\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: \((\d+)\))?"
     r"(?: (\(before restore\)|\(before rename\)|\(before speed change\)|\(before copy\)|\(before move\)"
-    r"|\(before skin tones\)))?$"
+    r"|\(before skin tones\)|\(before last names\)))?$"
 )
 # The game's save files are exactly "Virtual Families 2" + N + ".ldw" (one space, N without leading zeros):
 # 0 is the shared settings, 1-5 are families, N + 20 is the previous save of slot N (made for 1-5 only).
@@ -749,6 +750,7 @@ class BackupInfo:
     before_copy: bool = False
     before_move: bool = False
     before_skin_tones: bool = False
+    before_last_names: bool = False
 
     @property
     def label(self) -> str:
@@ -765,6 +767,8 @@ class BackupInfo:
             text += " " + BEFORE_MOVE
         elif self.before_skin_tones:
             text += " " + BEFORE_SKIN_TONES
+        elif self.before_last_names:
+            text += " " + BEFORE_LAST_NAMES
         return text
 
 
@@ -836,7 +840,8 @@ def list_backups(save_folder: Path) -> list[BackupInfo]:
         found.append((when, sequence, BackupInfo(entry, when, label == BEFORE_RESTORE, len(files), size, slots_in(files),
                                                      label == BEFORE_RENAME, label == BEFORE_SPEED_CHANGE,
                                                      label == BEFORE_COPY, label == BEFORE_MOVE,
-                                                     label == BEFORE_SKIN_TONES)))
+                                                     label == BEFORE_SKIN_TONES,
+                                                     before_last_names=label == BEFORE_LAST_NAMES)))
     found.sort(key=lambda item: (item[0], item[1]), reverse=True)
     return [info for _when, _sequence, info in found]
 
