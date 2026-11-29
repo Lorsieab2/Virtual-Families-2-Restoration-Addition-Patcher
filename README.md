@@ -134,6 +134,9 @@ actions, as before. **Tools** holds:
   leftovers) are moved into `Backups\Replaced by copy <date> - Save <N> - <name>`, never deleted. It backs up first as `Backup <date> (before copy)`, writes
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
+  Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
+  renamed for the target, and the newest Family History file gets one `Family Moved` record (`Moved from: Save
+  <S>`, `Moved to: Save <T>`, `Family: <name>`; a slot with no log gets none).
 - **Rename Family...** changes the name a family slot is shown under. Virtual Families 2 has no family
   surname: the slot is shown under the player name typed when it was started (main menu `Player:`, Change
   Player, the daily email). The tool writes that name (gs+0x25ABC) in the slot's save, its entry in the slot
@@ -368,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B210 bundle offers 49 settings: B209's 48 plus **Revive** (on by default); **Skin Tones** is held (below).
+the release you downloaded. The next bundle offers 60 settings: B210's 49 plus ten **Difficulty Sliders** and **Last Names** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-51. The settings list drops any optional setting that has no packaged source
+62. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 51 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 49 the GUI shows. **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 62 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 60 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -676,6 +679,42 @@ release bundle, like almost everything else)
   Family History log gets an `Arrived` record (`How: Revived (Revive a Family Member)`). Emulated (the DLL in its
   harness, the executable's own health setters, the tree code on all 32 B209 executables); **not live tested**.
   See `docs/revive.md`; tests: `tests/test_b200_revive.py`.
+- **Difficulty Sliders** (`.vf2sldr`, ten Optional patches, **off by default**, all ticked by Owner's Defaults and
+  never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**) - ten
+  sliders, as in the Virtual Villagers patcher: nine 0.1x-10x multipliers and a 1-11% bank interest rate. Each row has a **Settings...** button beside its "?": a
+  window with a track (logarithmic, its ends read -10 and 10, 1 in the middle) and a number box (2 is double, 0.5 or
+  -2 is half), saved in `patcher_local_settings.json` under `"difficulty_sliders"` as `<key>_multiplier`
+  (`interest_rate_percent` for the bank). 1x is the normal game; **Default Patches**
+  puts every number back to 1 and **Owner's Defaults** sets the owner's numbers. The rows, their numbers in Owner's
+  Defaults and what each does:
+
+  | Row (setting id) | Owner's Defaults | What it multiplies (the hooked game code) |
+  | --- | --- | --- |
+  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something |
+  | 0.1-10x Sickness Speed (`sickness_slider`) | 2x | a healthy family member's chance to catch a symptom or infection (`UpdateDisease`'s rand(1000) < chance) |
+  | 0.1-10x Food Eaten (`food_eaten_slider`) | 2x | the food each meal and each bit of waste takes (the upkeep's two -3s and `ProcessCurrentPlan`'s meal) |
+  | 0.1-10x Career Progress Speed (`career_progress_slider`) | 1x | how far each job done (and each career boost) moves the promotion bar (every call of `AdvanceCareer`) |
+  | 0.1-10x Salary Payouts (`salary_slider`) | 0.5x | the salary paid every 3 age units and the pay per job done, at every level |
+  | 1-11% Bank Interest Rate (`bank_interest_rate`, a whole percent, not a multiplier) | 1% | the family's daily rate while their saved rate is still the game's untouched 10% (no Brokerage Account bought): every call of `UpdateInterest` and the Bank window (`CBankingDlg`'s constructor) use it, and the Brokerage Account climbs from it (+2% a purchase up to 11%, then 1% again, as in the game); the saved rate is never changed, so unticking gives the game's 10% back |
+  | 0.1-10x Food Gained per Food Source (`food_gain_slider`) | 1x | every food gain: groceries, Food Club deliveries and top-ups, events, the food cheats (`VF2FoodAdjustAndAward`, which every `CFoodStore::Adjust` already passes through) |
+  | 0.1-10x Age Timer Speed (`age_speed_slider`) | 1x | the family's age clock (`AllVillagersTimeflowUpkeep`'s seconds since each villager's stamp), so ageing, needs, pay and pregnancy; the game's own catch-up caps and pause rule still apply after it |
+  | 0.1-10x Skill/Career Practice Success (`skill_success_slider`) | 1x | each job's success chance (`ChanceOfCareerSuccess`'s rand(160) < 10 x (level + 9)), never above every time |
+  | 0.1-10x Event and Collectible Frequency (`event_frequency_slider`) | 1x | Random Events (the next check, now + 3,600 game s, three places in `UpdateScene`) and collectibles (`CCollectableItem::Update`'s rand(6,600 or 3,300) < 3) |
+
+  How: every patched executable carries the hooks, dormant, and a `.vf2sldr` section of ten 32-bit words (the
+  multiplier in tenths, 10 = 1x; the bank's word is a whole percent, 10 = the game's 10%). A ticked row's word is written by the patcher with the chosen number (a value
+  record per slider in the manifest; an unticked row stays 10). Only call targets change in the game's objects
+  (relocations retargeted to the hooks), never an instruction byte, so every companion DLL's pins still match. The
+  sliders multiply after the game's own rules, items and cheats. A hooked roll is the game's own single `GetRandom`
+  call, passed on: the game's rand() is drawn exactly as often as in the normal game; any extra chance (rounding 0.5x
+  of 3 food to 1 or 2, a fractional interval) comes from the hooks' own xorshift numbers. The same hooks run in the
+  catch-up after time away and in the store's time skip. Command line: `--prices-multiplier 2` and so on (one per
+  row, used only while it is enabled). Known gaps: Time Controls' Time Warp button charges the store's base Time
+  Warp price (the DLL reads `GetPrice`, before the slider); food the mobile events add themselves bypasses Food
+  Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
+  patching (no code byte changes), the patcher's value records; **not live tested**. Code:
+  `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
+  `tests/test_difficulty_sliders.py`.
 - **R Refreshes the Store** (`.vf2rfsh`, an Optional patch and a cheat, **on by default**; new in the final
   B204 rebuild) - in the store, press **R** (or Shift+R) to pick the store's random items again, the
   game's own way and with the game's own odds:

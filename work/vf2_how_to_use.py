@@ -25,10 +25,12 @@ MAX_GUIDE_CHARS = 1000
 class Guide:
     title: str
     lines: tuple[str, ...]
+    # Lines shown first, in red bold (the owner's warning on Owner's Defaults).
+    warning: tuple[str, ...] = ()
 
     @property
     def text(self) -> str:
-        return "\n\n".join(self.lines)
+        return "\n\n".join(self.warning + self.lines)
 
 
 @lru_cache(maxsize=1)
@@ -58,4 +60,5 @@ def section(key: str) -> str:
 def guide(key: str, title: str | None = None) -> Guide:
     """The guide for ``key``; KeyError when there is none."""
     entry = _load()["controls"][key]
-    return Guide(title=title or entry["title"], lines=tuple(entry["guide"]))
+    return Guide(title=title or entry["title"], lines=tuple(entry["guide"]),
+                 warning=tuple(entry.get("warning", ())))

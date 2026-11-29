@@ -89,10 +89,15 @@
       "section": "Patching",
       "title": "Owner's Defaults",
       "guide": [
+        "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
         "Ticks the set the patcher's owner plays with: every patch except Up to 28 Children (Experimental).",
+        "It also ticks the ten Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; the rest 1x).",
         "That includes every cheat, and both invisible-furniture patches: the transparent graphics replace the visible ones, so the invisible furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
+      ],
+      "warning": [
+        "This setting modifies the game to be generally harder, more expanded and different from the vanilla games. AKA: the preferred way the patcher creator likes to play. Not recommended for new players!"
       ]
     },
     "deselect_all": {
@@ -185,6 +190,117 @@
         "Only the dead: never a divorced spouse, a child away from home or an evicted family. A remarried partner's late spouse lives at home, shown under the current spouse on the Family Tree.",
         "Choosing no one, or a full house, gives the money back. Use Revive Records on the Tools tab for people who died before this patch.",
         "On by default."
+      ]
+    },
+    "prices_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Prices",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Everything in the store costs this many times its price: 2 is double, -2 (0.5x) half.",
+        "It multiplies after the game's own discounts (Food Club, the Health Plan, sales) and the 2x / 5x / 100x price cheats.",
+        "Prices are rounded to the nearest dollar; nothing that costs something becomes free. Free items stay free.",
+        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+      ]
+    },
+    "sickness_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Sickness Speed",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "A healthy family member catches a symptom or an infection this many times as often.",
+        "The game's own chances stay as they are (a sick housemate, food groups); this multiplies on top. At 10x, about 1 check in 10 makes someone ill.",
+        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+      ]
+    },
+    "food_eaten_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Food Eaten",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Each meal and each bit of wasted food takes this many times the food from the pantry.",
+        "Hunger is filled exactly as before: only the food used changes. 0.5x of 3 food is 1 or 2, 1.5 on average.",
+        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+      ]
+    },
+    "career_progress_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Career Progress Speed",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Each piece of work moves the promotion bar this many times as far, so promotions come sooner or later.",
+        "Career boosts from events and the store count too. The pay for a job done is the Salary Payouts slider.",
+        "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
+      ]
+    },
+    "salary_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Salary Payouts",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "The salary paid every half hour, and the pay for each job done, are this many times the normal pay.",
+        "It is the same at every career level. Owner's Defaults sets 0.5x: half pay.",
+        "Owner's Defaults ticks it at 0.5x. Apply the patches again after changing the number."
+      ]
+    },
+    "bank_interest_rate": {
+      "section": "Patching",
+      "title": "1-11% Bank Interest Rate",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the rate in Settings... beside it: 1% to 11% a day. The game's own rate is 10%.",
+        "It is the family's rate until they buy the Brokerage Account. Each purchase then adds 2% up to 11%, and buying it again at 11% sets 1%, as in the game.",
+        "The Bank window shows the rate the family really gets. The rate kept in the save is never changed, so unticking the row puts the game's 10% back.",
+        "Owner's Defaults ticks it at 1%. Apply the patches again after changing the rate."
+      ]
+    },
+    "food_gain_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Food Gained per Food Source",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats.",
+        "Food that is lost or eaten is not changed here (see Food Eaten).",
+        "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
+      ]
+    },
+    "age_speed_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Age Timer Speed",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "The family's age clock runs this many times as fast: growing up, pregnancy, needs, pay and old age all follow it.",
+        "Time while the game is closed counts the same way, with the game's own catch-up limits. The game's speed buttons still work on top.",
+        "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
+      ]
+    },
+    "skill_success_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Skill/Career Practice Success",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Each piece of work succeeds this many times as often: 2x turns a 56% Beginner into about 100%.",
+        "It never goes past every time. Work that fails gives no pay and no progress, as in the game.",
+        "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
+      ]
+    },
+    "event_frequency_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Event and Collectible Frequency",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Random Events (e-mail and pop-up) and collectibles come this many times as often. At 2x an event check comes every 30 minutes instead of every hour.",
+        "Which events and collectibles come, and their chances, stay the game's own.",
+        "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
     },
     "title_screen_player_name_box": {

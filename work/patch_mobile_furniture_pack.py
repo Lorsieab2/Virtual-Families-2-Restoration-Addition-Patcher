@@ -16,6 +16,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coff_patch import CoffObject, IMAGE_REL_I386_DIR32, IMAGE_SYM_CLASS_EXTERNAL
+import vf2_difficulty_sliders as difficulty_sliders
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC_OBJS = ROOT / "work" / "desktop_obj_files"
@@ -14075,15 +14076,21 @@ extern "C" bool __cdecl VF2NativeBathroom2Owned() {{
     return InventoryManager.HaveUpgrade((EInventoryItem)0xE6);
 }}
 
+// 0.1-10x Prices (Difficulty Sliders, vf2_special_upgrade_effects.cpp): after the game's price and the price cheats.
+extern "C" int __cdecl VF2SliderScalePrice(int price);
+
 extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) {{
-    if (!kVF2EnableB150CheatUpgrades) return price;
     int multiplier = 1;
-    if (InventoryManager.HaveUpgrade((EInventoryItem)0x12A)) multiplier = 100;
-    else if (InventoryManager.HaveUpgrade((EInventoryItem)0x129)) multiplier = 5;
-    else if (InventoryManager.HaveUpgrade((EInventoryItem)0x128)) multiplier = 2;
-    if (price <= 0 || multiplier == 1) return price;
-    __int64 result = (__int64)price * multiplier;
-    return result > 0x7FFFFFFF ? 0x7FFFFFFF : (int)result;
+    if (kVF2EnableB150CheatUpgrades) {{
+        if (InventoryManager.HaveUpgrade((EInventoryItem)0x12A)) multiplier = 100;
+        else if (InventoryManager.HaveUpgrade((EInventoryItem)0x129)) multiplier = 5;
+        else if (InventoryManager.HaveUpgrade((EInventoryItem)0x128)) multiplier = 2;
+    }}
+    if (price > 0 && multiplier != 1) {{
+        __int64 result = (__int64)price * multiplier;
+        price = result > 0x7FFFFFFF ? 0x7FFFFFFF : (int)result;
+    }}
+    return VF2SliderScalePrice(price);
 }}
 
 static void VF2DeactivateWorker(int workerId, int expiryOffset) {{
@@ -15668,7 +15675,10 @@ def patch_scrolling_store_scene(manifest):
     obj.append_relocation(purchase_sym.section, purchase_insert + special_payload_start + 20, special_upgrade_helper_sym, IMAGE_REL_I386_REL32)
 
     price_multiplier_patches = []
-    if ENABLE_CHEAT_UPGRADES:
+    # Every variant (Difficulty Sliders, 2026-11-29): CalcPrice's two returns go through VF2ApplyPriceMultiplier,
+    # which applies the price cheats only in a Cheat Upgrades build and then 0.1-10x Prices (1x: the price unchanged).
+    # Before, only Cheat Upgrades builds had this stub. CalcPrice's head, which Time Controls pins, is untouched.
+    if True:
         calc_sym = obj.symbol("?CalcPrice@CScrollingStoreScene@@AAEHW4EInventoryItem@@PA_N@Z")
         calc_sec = obj.section(calc_sym.section)
         career_tail_off = calc_sym.value + 0x79
@@ -18581,12 +18591,18 @@ extern "C" void __fastcall VF2MoneySetAndAward(
     VF2CheckMaximumResourceAchievements();
 }
 
+// Food Gained per Food Source (Difficulty Sliders, defined at the end of this file): every food gain of the game
+// passes here; a loss is never changed here.
+extern "C" int __cdecl VF2SliderScaleFoodGain(int amount);
+// 1-11% Bank Interest Rate (Difficulty Sliders, defined at the end of this file).
+extern "C" float __cdecl VF2SliderBankBaseRate(float stored);
+
 extern "C" void __fastcall VF2FoodAdjustAndAward(
     CFoodStore *foodStore,
     void *,
     int amount
 ) {
-    foodStore->Adjust(amount);
+    foodStore->Adjust(VF2SliderScaleFoodGain(amount));
     VF2CheckMaximumResourceAchievements();
 }
 
@@ -19463,7 +19479,9 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
             Money.bankingInterest = 0.01f;
             break;
         }
-        float next = Money.bankingInterest + 0.02f;
+        // 1-11% Bank Interest Rate (Difficulty Sliders): a family still at the game's untouched 10% climbs from the
+        // slider's rate; the Brokerage Account's own +2% up to 11% is unchanged.
+        float next = VF2SliderBankBaseRate(Money.bankingInterest) + 0.02f;
         if (next > 0.11f) {
             next = 0.11f;
         }
@@ -20003,6 +20021,9 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         "__VF2_HOLIDAY_PURCHASE_GOAL_CASES__",
         holiday_purchase_goal_cases_cpp,
     )
+    # The Difficulty Sliders' hooks (src/vf2_difficulty_sliders.py): the .vf2sldr words and every helper a slider's
+    # call sites are retargeted to (patch_difficulty_sliders).
+    special_upgrade_helper_cpp += "\n" + difficulty_sliders.hooks_cpp()
     (PATCHED / "vf2_special_upgrade_effects.cpp").write_text(
         special_upgrade_helper_cpp,
         encoding="ascii",
@@ -20111,7 +20132,8 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         },
         "price_multiplier": {
             "enabled": ENABLE_CHEAT_UPGRADES,
-            "helper": "_VF2ApplyPriceMultiplier" if ENABLE_CHEAT_UPGRADES else None,
+            # The stub is in every variant: it also carries 0.1-10x Prices (DifficultySliders).
+            "helper": "_VF2ApplyPriceMultiplier",
             "multipliers": [2, 5, 100] if ENABLE_CHEAT_UPGRADES else [],
             "scope": "every coin-priced CScrollingStoreScene purchase through CalcPrice, including furniture, flea-market goods, Special Upgrades, house renovations, and career upgrades",
             "verified_categories": [
@@ -20967,11 +20989,15 @@ public:
     static int GetRandom(int maximum);
 }};
 
+class CMoney;
+extern "C" void __fastcall VF2SliderUpdateInterest(CMoney *money, void *);
+
 class CMoney {{
 public:
     void Adjust(float amount, bool notify);
     bool VF2HasMoreThan20() {{
-        UpdateInterest();
+        // as every game call of UpdateInterest: through 1-11% Bank Interest Rate (Difficulty Sliders)
+        VF2SliderUpdateInterest(this, 0);
         return *reinterpret_cast<double *>(this) > 20.0;
     }}
 private:
@@ -43958,6 +43984,170 @@ def validate_custom_achievement_award_hook_objects(manifest):
     }
 
 
+def _slider_call_sites(obj, function_name, callee, *, before=b"", after=b""):
+    """The `call callee` sites (REL32 relocations) in function_name's section whose surrounding bytes match."""
+    sym = obj.symbol(function_name)
+    sec = obj.section(sym.section)
+    callee_symbol = obj.symbol_by_name.get(callee)
+    if callee_symbol is None:
+        raise RuntimeError(f"{function_name}: no {callee} symbol")
+    found = []
+    for index in range(sec.nreloc):
+        vaddr, symbol_index, rtype = struct.unpack_from("<IIH", obj.buf, sec.reloc_ptr + index * 10)
+        if symbol_index != callee_symbol.index or rtype != IMAGE_REL_I386_REL32:
+            continue
+        raw = sec.raw_ptr + vaddr
+        if obj.buf[raw - 1] != 0xE8:
+            continue
+        if before and bytes(obj.buf[raw - 1 - len(before) : raw - 1]) != before:
+            continue
+        if after and bytes(obj.buf[raw + 4 : raw + 4 + len(after)]) != after:
+            continue
+        found.append(vaddr)
+    return sym.section, found
+
+
+# The Difficulty Sliders' call sites: (object, function, native callee, bytes before the call, bytes after it, sites
+# expected, which hook).  Found by the bytes around each call, so a site another patch moved is still found and a
+# site that is no longer what it was stops the build.
+DIFFICULTY_SLIDER_SITES = (
+    ("VillagerState.obj", "?UpdateDisease@CVillagerState@@QAEXXZ", "?GetRandom@ldwGameState@@SAHH@Z",
+     b"\x68\xE8\x03\x00\x00", b"\x83\xC4\x04\x3B\xC6\x7D", 1, "sickness"),
+    ("VillagerManager.obj", "?AllVillagersRealtimePhysiologyAndProductivityUpkeep@CVillagerManager@@QAEXXZ",
+     "?Adjust@CMoney@@QAEXM_N@Z", b"\xF3\x0F\x11\x04\x24", b"", 1, "salary"),
+    ("VillagerManager.obj", "?AllVillagersRealtimePhysiologyAndProductivityUpkeep@CVillagerManager@@QAEXXZ",
+     "?Adjust@CFoodStore@@QAEXH@Z", b"\x6A\xFD\xB9\x00\x00\x00\x00", b"", 2, "food_eaten"),
+    ("VillagerManager.obj", "?AllVillagersTimeflowUpkeep@CVillagerManager@@QAEX_N@Z",
+     "?GetSecondsFromGameStart@ldwGameState@@QAEIXZ",
+     b"\x8B\xBE\x74\xAF\xFE\xFF\x8B\xCB", b"\x2B\xC7\x01\x86\x70\xAF\xFE\xFF", 1, "age_speed"),
+    ("VillagerPlans.obj", "?ProcessCurrentPlan@CVillagerPlans@@QAEXAAVCVillager@@@Z", "?Adjust@CFoodStore@@QAEXH@Z",
+     b"\xF7\xD8\x50", b"\xF7\xDF", 1, "food_eaten"),
+    ("VillagerSkills.obj", "?AdvanceCareer@CVillagerSkills@@QAEXAAVCVillager@@_N1@Z", "?Adjust@CMoney@@QAEXM_N@Z",
+     b"\xF3\x0F\x11\x04\x24", b"", 1, "salary"),
+    ("VillagerSkills.obj", "?ChanceOfCareerSuccess@CVillagerSkills@@QAE_NAAVCVillager@@@Z",
+     "?GetRandom@ldwGameState@@SAHH@Z", b"\x68\xA0\x00\x00\x00\x8B\xB0\x90\x6B\x00\x00", b"\x83\xC6\x09", 1,
+     "skill_success"),
+    ("CollectableItem.obj", "?Update@CCollectableItem@@QAEXXZ", "?GetRandom@ldwGameState@@SAHH@Z",
+     b"\x0F\x44\xC1\x50", b"\x83\xC4\x04\x83\xF8\x03\x7D", 1, "collectibles"),
+    ("theMainScene.obj", "?UpdateScene@theMainScene@@MAEXXZ", "?Seconds@CGameTime@@QAE?BIXZ",
+     b"", b"\x6A\x01\x8D\x88\x10\x0E\x00\x00", 1, "events"),
+    ("theMainScene.obj", "?UpdateScene@theMainScene@@MAEXXZ", "?Seconds@CGameTime@@QAE?BIXZ",
+     b"", b"\x6A\x00\x53\x8D\x88\x10\x0E\x00\x00", 1, "events"),
+    ("theMainScene.obj", "?UpdateScene@theMainScene@@MAEXXZ", "?Seconds@CGameTime@@QAE?BIXZ",
+     b"", b"\x8B\x4B\x14\x68\xBF\x00\x00\x00\x89\x81\xDC\x5A\x02\x00", 1, "events"),
+)
+# CVillagerSkills::AdvanceCareer from its entry to the promotion bar's `add [esi+8], ecx`: the formula
+# VF2SliderAdvanceCareer repeats (vf2s_career_delta).  Call and data displacements are zero in the object file.
+ADVANCE_CAREER_FORMULA = bytes.fromhex(
+    "558BEC515657" "8BF1BF01000000" "E800000000" "2BC774102BC774082BC775166A02EB066A01EB026A00"
+    "B900000000" "E800000000" "8BF8" "538B5E04B9010000008D430185C00F45C8" "8D04BD14000000" "99F7F98BC8"
+    "85DB750B8D0CC5000000002BC8EB1883FB0175058D0C49EB0E83FB02750403C9EB0583FB077D03014E08"
+)
+ADVANCE_CAREER_SYMBOL = "?AdvanceCareer@CVillagerSkills@@QAEXAAVCVillager@@_N1@Z"
+ADVANCE_CAREER_MINIMUM_CALLS = 9
+# Every call of these goes to its slider hook (the hook calls the real function through /alternatename): the career
+# bar, and the bank's interest rate while the game pays it and while the Bank window shows it.
+DIFFICULTY_SLIDER_ALL_CALLS = (
+    (ADVANCE_CAREER_SYMBOL, "career_progress", 9),
+    ("?UpdateInterest@CMoney@@AAEXXZ", "interest_rate", 28),
+    ("??0CBankingDlg@@QAE@XZ", "bank_window", 2),
+)
+
+
+def patch_difficulty_sliders(manifest):
+    """The ten 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py): every executable carries their hooks,
+    dormant, and a .vf2sldr section of ten words (tenths, 10 = 1x) that the patcher writes for each ticked row.
+
+    Only CALL TARGETS change (relocations retargeted to the hooks): no instruction byte of any game function is
+    written, so every companion DLL's pins, which take call displacements as wildcards, still match.  Each hooked
+    roll is the game's own GetRandom call, made once by the hook and passed on: rand() is drawn exactly as often as
+    in the normal game.  Must run before patch_maximum_resource_achievement_callsites, which routes every other
+    CMoney::Adjust / CFoodStore::Adjust call through the goal wrappers (the hooks call those wrappers themselves).
+    Prices ride VF2ApplyPriceMultiplier (CalcPrice's returns, patch_scrolling_store_scene) and Food Gained rides
+    VF2FoodAdjustAndAward; neither needs a site here."""
+    hooks = difficulty_sliders.HOOK_SYMBOLS
+    sites = []
+    for object_name, function_name, callee, before, after, expected, part in DIFFICULTY_SLIDER_SITES:
+        obj = CoffObject(PATCHED / object_name)
+        section, found = _slider_call_sites(obj, function_name, callee, before=before, after=after)
+        if len(found) != expected:
+            raise RuntimeError(
+                f"Difficulty Sliders: {function_name} expected {expected} {callee} call(s) for {part}, found {len(found)}"
+            )
+        helper = obj.append_undefined_symbol(hooks[part])
+        for vaddr in found:
+            obj.retarget_relocation(section, vaddr, helper, IMAGE_REL_I386_REL32)
+            sites.append({"slider": part, "object": object_name, "function": function_name,
+                          "call": hex(vaddr - obj.symbol(function_name).value), "native": callee,
+                          "hook": hooks[part]})
+        obj.write(PATCHED / object_name)
+
+    # Career Progress Speed: every call of AdvanceCareer in the game's objects (catch-up and events too).
+    skills = CoffObject(PATCHED / "VillagerSkills.obj")
+    career_sym = skills.symbol(ADVANCE_CAREER_SYMBOL)
+    career_sec = skills.section(career_sym.section)
+    start = career_sec.raw_ptr + career_sym.value
+    if bytes(skills.buf[start : start + len(ADVANCE_CAREER_FORMULA)]) != ADVANCE_CAREER_FORMULA:
+        raise RuntimeError("Difficulty Sliders: AdvanceCareer's progress formula is not the one the hook repeats")
+    all_calls = {}
+    for native, part, minimum in DIFFICULTY_SLIDER_ALL_CALLS:
+        calls = all_calls[part] = []
+        for path in sorted(PATCHED.glob("*.obj")):
+            obj = CoffObject(path)
+            target = obj.symbol_by_name.get(native)
+            if target is None:
+                continue
+            matches = []
+            for section in obj.sections:
+                for index in range(section.nreloc):
+                    vaddr, symbol_index, rtype = struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
+                    if symbol_index == target.index and rtype == IMAGE_REL_I386_REL32 \
+                            and obj.buf[section.raw_ptr + vaddr - 1] == 0xE8:
+                        matches.append((section.index, vaddr))
+            if not matches:
+                continue
+            helper = obj.append_undefined_symbol(hooks[part])
+            for section_index, vaddr in matches:
+                obj.retarget_relocation(section_index, vaddr, helper, IMAGE_REL_I386_REL32)
+                calls.append({"object": path.name, "section": section_index, "offset": hex(vaddr)})
+            obj.write(path)
+        if len(calls) < minimum:
+            raise RuntimeError(f"Difficulty Sliders: expected at least {minimum} calls of {native}, found {len(calls)}")
+    career_calls = all_calls["career_progress"]
+
+    manifest["DifficultySliders"] = {
+        "status": "dormant hooks installed in every executable; the patcher writes each ticked slider's word",
+        "category": "optional",
+        "default": False,
+        "owners_default": True,
+        "runtime_words": {
+            "symbol": difficulty_sliders.SECTION_SYMBOL,
+            "source_section": difficulty_sliders.SECTION,
+            "word_bytes": difficulty_sliders.SLOT_BYTES,
+            "count": difficulty_sliders.SLIDER_COUNT,
+            "encoding": "u32le tenths, 1..100; 10 = 1x (the normal game)",
+            "default": difficulty_sliders.section_bytes().hex(),
+            "linked_location_status": "pending_link_metadata",
+        },
+        "sliders": [
+            {"index": slider.index, "offline_patcher_setting": slider.setting_id, "key": slider.key,
+             "label": slider.label, "owners_default_tenths": slider.owners_default, "meaning": slider.meaning}
+            for slider in difficulty_sliders.SLIDERS
+        ],
+        "call_sites": sites,
+        "advance_career_calls": career_calls,
+        "update_interest_calls": all_calls["interest_rate"],
+        "bank_window_calls": all_calls["bank_window"],
+        "bank_interest_rate": (
+            "word 5 is a whole percent (1..11, 10 = the game's own 10%): a family whose saved rate is the untouched "
+            "10% pays and is shown that rate; the saved rate never changes; the Brokerage Account climbs from it"
+        ),
+        "prices": "VF2ApplyPriceMultiplier (CalcPrice's two returns, every variant), after the price cheats",
+        "food_gain": "VF2FoodAdjustAndAward (every CFoodStore::Adjust of the game), gains only",
+        "rand": "each hooked roll is the game's one GetRandom call, passed on; added chances use the hooks' xorshift32",
+    }
+
+
 def patch_maximum_resource_achievement_callsites(manifest):
     """Route native resource mutations through ABI-compatible goal observers."""
     wrappers = {
@@ -44289,6 +44479,8 @@ def main():
     patch_mobile_furniture_behavior_macros(manifest)
     patch_mobile_patio_prop_execution(manifest)
     patch_mobile_table_prop_paint(manifest)
+    # Difficulty Sliders: before the goal wrappers take every other money/food call (see its docstring).
+    patch_difficulty_sliders(manifest)
     patch_maximum_resource_achievement_callsites(manifest)
     validate_custom_achievement_award_hook_objects(manifest)
     if ENABLE_DEBUGGER_FEATURES:

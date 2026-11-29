@@ -32,14 +32,34 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
 6. Review the optional patch checkboxes.
 
    Four buttons pick a whole set at once (each has a ? beside it):
-   - Select All Patches: every patch except the Experimental ones.
+   - Select All Patches: every patch except the Experimental ones and the
+     ten Difficulty Sliders.
    - Default Patches: the recommended set. Every content patch and fix is
      on; the cheats are off (see below), and so are Up to 28 Children and
      the transparent invisible-furniture swap (place the furniture first).
    - Owner's Defaults: every patch except Up to 28 Children, the cheats and
      both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
+     It also ticks the ten Difficulty Sliders at the owner's numbers
+     (Prices, Sickness Speed and Food Eaten 2x, Salary Payouts 0.5x,
+     Bank Interest Rate 1% a day, the other five 1x).
+     This setting modifies the game to be generally harder, more expanded
+     and different from the vanilla games. AKA: the preferred way the
+     patcher creator likes to play. Not recommended for new players!
+     Get ready to backup saves and double-collect collectibles a lot. I
+     hope you have a good understanding of the game's mechanics. You will
+     need them to survive. -Lorsieab2, the Creator of the Patcher
    - Deselect All Patches: clears every tick.
+   The ten Difficulty Sliders (0.1-10x Prices, Sickness Speed, Food Eaten,
+   Career Progress Speed, Salary Payouts, Food Gained per Food Source, Age
+   Timer Speed, Skill/Career Practice Success, Event and Collectible
+   Frequency, and the 1-11% Bank Interest Rate) are off by default. Tick
+   one, then press Settings... beside it: drag the slider or type a number
+   (0.1 to 10; 2 is double, 0.5 or -2 is half, 1 is the normal game; the
+   bank's rate is a whole percent, the game's own is 10%). Each multiplies
+   after the game's own items and cheats; the Brokerage Account still adds
+   2% a purchase up to 11% from the rate. Apply the patches again after
+   changing a number. Default Patches puts every number back (1x, 10%).
    Patch Selection Settings... opens a window with a search box and every
    patch: tick the ones you want there, then press Tick These or Untick
    These. A patch that needs another one ticks it too.
@@ -161,7 +181,8 @@ previous save, Up to 28 Children, outfit pictures, the Family History log and
 the Family Tree Maker's tree file). Quit the game first; it asks before it
 copies, never writes a slot in use, and backs up your saves first as
 "Backup <date> (before copy)". Its Move choice moves the family itself, with
-every file of its slot, to another slot (backed up first as "(before move)"),
+every file of its slot, to another slot (backed up first as "(before move)";
+its Family History log gets a Family Moved record naming the old and new slot),
 and its Delete choice sends every file of a slot, in the save folder and in
 its backups, to the Recycle Bin (pictures stay; it asks twice).
 Rename Family changes the name a family slot is shown under. Virtual Families 2

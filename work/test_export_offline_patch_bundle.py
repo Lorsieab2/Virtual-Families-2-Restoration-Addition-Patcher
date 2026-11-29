@@ -173,8 +173,13 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # by default and ticked by Owner's Defaults and Select All -- in the release that offers it. It is HELD for the
     # next release (owner, 2026-11-28: B210 ships without it while the skin masks are hand-edited), so no bundle
     # offers the row now (test_skin_tones_is_held_out_of_every_bundle).
+    # The owner's decision (2026-11-29, the Virtual Villagers patcher's sliders): the ten Difficulty Sliders are OFF
+    # for players and ticked by Owner's Defaults (never by Select All).
     OWNERS_DEFAULTS_ONLY = frozenset({
         "skin_tones",
+        "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
+        "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
+        "event_frequency_slider",
     })
 
     def test_skin_tones_is_held_out_of_every_bundle(self):

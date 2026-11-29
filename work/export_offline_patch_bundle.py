@@ -20,6 +20,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
+
 
 SOURCE_DIR = Path(__file__).resolve().parent
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
@@ -36,6 +39,7 @@ GUI_TOOL_FILES = (
     "vf2_game_speed.py",
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
     "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
+    "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders: the patcher and the GUI read its table
     "vf2_skin_tones.py",     # Skin Tones: the window's file reader/writer (the Skin Tones DLL's tones file)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
@@ -370,6 +374,7 @@ MOBILE_FURNITURE_BEHAVIOR_FMAP_FILES = (
     *MOBILE_HOLIDAY_FMAP_FILES,
 )
 SOURCE_BACKED_OPTIONAL_SETTINGS = {
+    *difficulty_sliders.SETTING_IDS,
     "unused_pets",
     "text_fixes",
     "fix_vanilla_game_bugs",
@@ -421,6 +426,41 @@ OUTPUT_ONLY_REMOVABLE_ASSET_SETTINGS = (
     EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS
     | {"ai_generated_bathroom2_renovations"}
 )
+
+def difficulty_slider_settings() -> list[dict[str, Any]]:
+    """The ten slider rows: Optional, off for players, ticked by Owner's Defaults (never by Select All)."""
+    rows = []
+    for slider in difficulty_sliders.SLIDERS:
+        meaning = slider.meaning[0].upper() + slider.meaning[1:]
+        od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
+        if slider.percent:
+            pick = ("Pick the rate in Settings... beside this row: 1% to 11% a day, 10% is the game's own. A family "
+                    "that has bought the Brokerage Account keeps the rate it bought, and the saved rate is never "
+                    "changed. ")
+        else:
+            pick = ("Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal "
+                    "game. It multiplies after the game's own items and cheats, never instead of them. ")
+        rows.append({
+            "id": slider.setting_id,
+            "label": slider.label,
+            "description": (
+                f"{meaning}. {pick}**Needs Patch game executable (always on).** Off by default; Owner's Defaults "
+                f"ticks it at {od}. Unticked, the game is the normal game again."
+            ),
+            "default": False,
+            "category": "optional",
+            "slider": {
+                "key": slider.key,
+                "settings_key": slider.settings_key,
+                "unit": slider.unit,
+                "minimum": slider.number(slider.minimum),
+                "maximum": slider.number(slider.maximum),
+                "default": slider.default_number,
+                "owners_default": slider.number(slider.owners_default),
+            },
+        })
+    return rows
+
 
 SETTINGS = [
     {
@@ -825,6 +865,8 @@ SETTINGS = [
         "category": "optional",
     },
 ]
+# The ten Difficulty Sliders (src/vf2_difficulty_sliders.py), last among the Optional rows.
+SETTINGS.extend(difficulty_slider_settings())
 
 SETTING_READINESS = {
     "behavior_patches": {
@@ -2766,6 +2808,85 @@ def store_scroll_bar_post_asset_patches(
     return records
 
 
+def difficulty_slider_variant_for_exe(path: Path, slider: Any, note: str) -> dict[str, Any]:
+    """One exact-SHA slider word: the slider's 4 bytes in the executable's .vf2sldr section, default 10 (1x)."""
+    section_name = difficulty_sliders.SECTION
+    structure = pe_structure_fingerprint(path)
+    if structure is None:
+        raise ValueError(f"Difficulty Sliders executable is not a valid PE32 image: {path}")
+    matches = [section for section in structure["sections"] if section.get("name") == section_name]
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one {section_name} section in {path}, found {len(matches)}.")
+    section = matches[0]
+    size = difficulty_sliders.SLIDER_COUNT * difficulty_sliders.SLOT_BYTES
+    virtual_size = int(str(section["virtual_size"]), 0)
+    raw_size = int(str(section["raw_data_size"]), 0)
+    raw_offset = int(str(section["raw_data_pointer"]), 0)
+    if virtual_size != size or raw_size < size:
+        raise ValueError(f"{section_name} in {path} must hold exactly {size} initialized bytes.")
+    if not (int(str(section["characteristics"]), 0) & 0x80000000):
+        raise ValueError(f"{section_name} in {path} is not writable.")
+    offset = raw_offset + slider.index * difficulty_sliders.SLOT_BYTES
+    default = difficulty_sliders.word_bytes(difficulty_sliders.ONE_TENTHS)
+    data = path.read_bytes()
+    if data[offset : offset + len(default)] != default:
+        raise ValueError(f"{section_name} word {slider.index} in {path} is not the 1x default.")
+    return {
+        "asset_sha256": sha256_file(path),
+        "offset": f"0x{offset:x}",
+        "expected_asset_bytes": default.hex().upper(),
+        # The patcher writes the chosen number here (the record's "slider"); this is the 1x default.
+        "replacement_bytes": default.hex().upper(),
+        "note": note,
+    }
+
+
+def difficulty_slider_post_asset_patches(
+    executable_sources: list[Path],
+    *,
+    output_exe_name: str,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The ten Difficulty Sliders: one value record per slider (its word in .vf2sldr), written by the patcher with
+    the number chosen in the row's Settings... window."""
+    contract = build_manifest_data.get("DifficultySliders")
+    if not isinstance(contract, dict):
+        return []
+    words = contract.get("runtime_words")
+    if not isinstance(words, dict) or words.get("source_section") != difficulty_sliders.SECTION \
+            or words.get("count") != difficulty_sliders.SLIDER_COUNT \
+            or words.get("word_bytes") != difficulty_sliders.SLOT_BYTES:
+        raise ValueError("Build manifest has an invalid DifficultySliders contract.")
+    built = {row.get("offline_patcher_setting"): row.get("index") for row in contract.get("sliders", [])
+             if isinstance(row, dict)}
+    records = []
+    for slider in difficulty_sliders.SLIDERS:
+        if built.get(slider.setting_id) != slider.index:
+            raise ValueError(f"DifficultySliders contract does not place {slider.setting_id} at word {slider.index}.")
+        variants_by_sha: dict[str, dict[str, Any]] = {}
+        for source in executable_sources:
+            variant = difficulty_slider_variant_for_exe(source, slider, f"{slider.label} in {source.name}.")
+            variants_by_sha[str(variant["asset_sha256"]).lower()] = variant
+        if not variants_by_sha:
+            raise ValueError(f"{slider.label} has no exported executable payloads.")
+        records.append({
+            "file_path": output_exe_name,
+            "requires": ["core_executable", slider.setting_id],
+            "note": (f"Difficulty slider {slider.label}: word {slider.index} of {difficulty_sliders.SECTION} "
+                     + ("(whole percent, 10 = the game's 10%)." if slider.percent else "(tenths, 10 = 1x).")),
+            "slider": {
+                "setting": slider.setting_id,
+                "index": slider.index,
+                "encoding": "u32le_percent" if slider.percent else "u32le_tenths",
+                "minimum": slider.minimum,
+                "maximum": slider.maximum,
+                "default": difficulty_sliders.ONE_TENTHS,
+            },
+            "variants": list(variants_by_sha.values()),
+        })
+    return records
+
+
 def b152_runtime_flag_post_asset_patches(
     executable_sources: list[Path],
     *,
@@ -2864,6 +2985,11 @@ def b152_runtime_flag_post_asset_patches(
             build_manifest_data=build_manifest_data,
         ),
         *last_names_post_asset_patches(
+            executable_sources,
+            output_exe_name=output_exe_name,
+            build_manifest_data=build_manifest_data,
+        ),
+        *difficulty_slider_post_asset_patches(
             executable_sources,
             output_exe_name=output_exe_name,
             build_manifest_data=build_manifest_data,
