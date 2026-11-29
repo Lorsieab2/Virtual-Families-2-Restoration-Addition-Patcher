@@ -618,6 +618,22 @@ REVIVE_ITEM_ID = 0x15C
 REVIVE_PRICE = 25000                     # the owner, 2026-11-26
 REVIVE_ICON_ITEM = 0x119                 # the row shows the Health Plan's own icon (native art)
 REVIVE_DEATH_HELPER_SYMBOL = "_VF2ReviveOnDeath"
+# "Pick an Event" (after B210; a port of the Virtual Families 1 Fun Patcher's #108, itself the Virtual Villagers
+# patcher's Pick Island Event): the Special Upgrades row PICK_EVENT_ITEM_ID ($2,000, Roll the Dice's price; free with
+# Free and Guaranteed Cheats, the price cheats and the Prices slider apply) offers every Random Event of
+# CIslandEvents::mEventList one at a time in the game's own two-button box, by the game's own title, and the picked
+# one happens at once through the game's own FireEvent / FireEmailEvent with every other entry of the list emptied for
+# that one call and put back, so the event's own CanFire still decides (no code or vtable write, no override). An
+# event that can't happen now does not happen and the money is given back. A "Pick an Event" record follows the
+# event's own one in the Family History log (vf2history_b200.dll's B200History_PickedEvent). One dormant byte
+# (.vf2pkev); zero lists no row. No companion DLL of its own: the code is in the executable (VF2PurchasePickEvent).
+PICK_EVENT_SETTING = "pick_an_event"
+PICK_EVENT_FLAG_SECTION = ".vf2pkev"
+PICK_EVENT_FLAG_SYMBOL = "_gVF2PickEvent"
+PICK_EVENT_ITEM_ID = 0x15D
+PICK_EVENT_PRICE = 2000                  # Roll the Dice's own price (the Virtual Families 1 port's)
+PICK_EVENT_ICON_ITEM = 0x11A             # the row shows the Lucky Rock's own icon (native art)
+PICK_EVENT_STOCK_LIST_END = 0x61         # CIslandEvents::FireEvent scans mEventList[1..0x60]
 # "Keep the Game's Own Log (ldwLog.txt)" (after B210; a port of the Virtual Families 1 Fun Patcher's KeepGameLog, itself
 # the Virtual Villagers patcher's VVFP Game Log.dll): the companion DLL vf2gamelog_b200.dll (runtime/native/b200gamelog)
 # replaces the first instruction of the game's own ldwLog::WriteLine (ldwLog.obj) with a jump to its own writer, which
@@ -7171,6 +7187,17 @@ PATCH_TEXT_ROWS = (
     ("eString_ReviveNone", "No family member of this generation can be brought back. Nothing was charged."),
     ("eString_ReviveNoRoom", "There is no room for another family member. Nothing was charged."),
     ("eString_ReviveDone", "has come back to the family!"),
+    # Pick an Event (VF2PurchasePickEvent): the Special Upgrades row and its boxes ("Next" is Revive's)
+    ("eString_PickEventTitle", "Pick an Event"),
+    ("eString_PickEventDescription", "Pick the Random Event that happens next, from all of the game's own events, "
+     "one at a time. It happens at once if it can happen now; if it can't, nothing happens and your money is "
+     "given back."),
+    ("eString_PickEventQuestion", "Pick this event?"),
+    ("eString_PickEventButton", "Pick This Event"),
+    ("eString_PickEventPopup", "Popup Event"),
+    ("eString_PickEventEmail", "Email Event"),
+    ("eString_PickEventNone", "No event was picked. Nothing was charged."),
+    ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Nothing was charged."),
 )
 
 
@@ -11870,7 +11897,7 @@ def visible_special_upgrade_desc_id_for(index):
 
 def special_upgrades_added_ids():
     """The rows gServicesList gains after its 6 stock rows, in this variant."""
-    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID] + (
+    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID] + (
         [item["item_id"] for item in CHEAT_UPGRADE_ITEMS if not item.get("details_only")]
         if ENABLE_CHEAT_UPGRADES
         else []
@@ -12822,7 +12849,7 @@ def patch_visible_special_upgrades(manifest):
     if original_visible_ids != [0x111, 0x112, 0x113, 0x115, 0x116, 0x114]:
         raise RuntimeError(f"Unexpected visible Special Upgrades base list: {[hex(x) for x in original_visible_ids]}")
 
-    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [REVIVE_ITEM_ID] + (
+    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID] + (
         [
             item["item_id"]
             for item in CHEAT_UPGRADE_ITEMS
@@ -12853,6 +12880,10 @@ def patch_visible_special_upgrades(manifest):
         REVIVE_ITEM_ID: [REVIVE_ITEM_ID, visible_special_upgrade_icon_id_for(REVIVE_ICON_ITEM), 1, REVIVE_PRICE, 0,
                          patch_text_string_id("eString_ReviveTitle"), patch_text_string_id("eString_ReviveDescription"),
                          0, 0],
+        # Pick an Event: a repeatable row (never owned), the Lucky Rock's icon, its own two strings
+        PICK_EVENT_ITEM_ID: [PICK_EVENT_ITEM_ID, visible_special_upgrade_icon_id_for(PICK_EVENT_ICON_ITEM), 1,
+                             PICK_EVENT_PRICE, 0, patch_text_string_id("eString_PickEventTitle"),
+                             patch_text_string_id("eString_PickEventDescription"), 0, 0],
     }
     if ENABLE_CHEAT_UPGRADES:
         for index, item in enumerate(CHEAT_UPGRADE_ITEMS):
@@ -13485,7 +13516,9 @@ public:
         f"    case 0x{item_id:X}: return {index};"
         for index, item_id in enumerate(VISIBLE_SPECIAL_UPGRADE_ICON_FILES)
     ) + (f"\n    case 0x{REVIVE_ITEM_ID:X}: return "               # Revive: the Health Plan's own icon
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)};")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)};"
+         f"\n    case 0x{PICK_EVENT_ITEM_ID:X}: return "             # Pick an Event: the Lucky Rock's own icon
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)};")
     mobile_renovation_store_icon_cases = "\n".join(
         f"    case 0x{spec['pc_item']:X}: return kVF2MobileRenovationStoreIconImageBase + {index};"
         for index, spec in enumerate(MOBILE_RENOVATION_USER_STORE_ICON_MAPPING.values())
@@ -14120,11 +14153,17 @@ static void VF2DeactivateWorker(int workerId, int expiryOffset) {{
 
 // Revive (vf2_special_upgrade_effects.cpp): the row's purchase, after the store took its price.
 extern "C" void __cdecl VF2PurchaseRevive();
+// Pick an Event (vf2_special_upgrade_effects.cpp): the row's purchase, after the store took its price.
+extern "C" void __cdecl VF2PurchasePickEvent();
 
 extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     // The Revive row rides the first helper every purchase calls: handled here, the stock purchase never runs.
     if (itemId == {REVIVE_ITEM_ID:#x}) {{
         VF2PurchaseRevive();
+        return true;
+    }}
+    if (itemId == {PICK_EVENT_ITEM_ID:#x}) {{
+        VF2PurchasePickEvent();
         return true;
     }}
     if (!kVF2EnableB150CheatUpgrades && !kVF2EnableAIBathroom2 &&
@@ -14203,9 +14242,12 @@ static bool VF2HideFreeGuaranteedCheatRows() {{
 
 // Revive (vf2_special_upgrade_effects.cpp): its row is listed only while the Revive setting is on and its DLL runs.
 extern "C" bool __cdecl VF2ReviveRowAvailable();
+// Pick an Event (vf2_special_upgrade_effects.cpp): its row is listed only while its .vf2pkev byte is 1.
+extern "C" bool __cdecl VF2PickEventRowAvailable();
 
 static bool VF2IsHiddenSpecialUpgradeRow(int itemId) {{
     if (itemId == {REVIVE_ITEM_ID:#x}) return !VF2ReviveRowAvailable();
+    if (itemId == {PICK_EVENT_ITEM_ID:#x}) return !VF2PickEventRowAvailable();
     return VF2HideFreeGuaranteedCheatRows() && VF2IsFreeGuaranteedCheatRow(itemId);
 }}
 
@@ -15776,7 +15818,9 @@ def patch_scrolling_store_scene(manifest):
         f"        case 0x{item_id:X}: frame = {index}; break;"
         for index, item_id in enumerate(VISIBLE_SPECIAL_UPGRADE_ICON_FILES)
     ) + (f"\n        case 0x{REVIVE_ITEM_ID:X}: frame = "
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)}; break;")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)}; break;"
+         f"\n        case 0x{PICK_EVENT_ITEM_ID:X}: frame = "
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)}; break;")
     inventory_item_info_locks = inventory_item_info_generation_locks()
     inventory_item_info_restore_locks = list(inventory_item_info_locks)
     if ENABLE_MOBILE_RENOVATIONS:
@@ -17047,6 +17091,165 @@ extern "C" void __cdecl VF2PurchaseRevive() {
         VF2ReviveMessage(scene, done);
     }
     if (!revived && paid > 0) Money.Adjust((float)paid, false);          // nothing was bought
+    theGameState::Get()->SaveCurrentGame();
+}
+
+// Pick an Event (see PICK_EVENT_* in the generator; a port of the Virtual Families 1 Fun Patcher's, itself the Virtual
+// Villagers patcher's Pick Island Event). One dormant byte (.vf2pkev): the Special Upgrades row is listed only while
+// it is 1. Buying the row offers every Random Event of CIslandEvents::mEventList, one at a time in the game's own
+// two-button box, by the game's own title ("Popup Event: <title>" / "Email Event: <title>", as the Family History log
+// names them). The picked one happens at once through the game's own path, as Roll the Dice's does from the store:
+// CIslandEvents::FireEvent(scene, false) for a Popup Event, FireEmailEvent(scene) for an Email Event, so its dialog,
+// choices, effects, the two event achievements and the Family History record are a natural event's. For that one
+// call every other entry of mEventList is emptied and then put back, so the chooser's own scan still asks the
+// event's own CanFire. No code or vtable is written and nothing is forced: an event that can't happen now does not
+// happen, and the money is given back.
+#pragma section(".vf2pkev", read, write)
+extern "C" __declspec(allocate(".vf2pkev"))
+volatile unsigned char gVF2PickEvent = 0;
+
+#pragma comment(linker, "/alternatename:_VF2PickEventList=?mEventList@CIslandEvents@@0PAPAVCIslandEvent@@A")
+#pragma comment(linker, "/alternatename:_VF2PickEventIslandEvents=?Get@CIslandEvents@@SAPAV1@XZ")
+#pragma comment(linker, "/alternatename:_VF2PickEventFireEventSymbol=?FireEvent@CIslandEvents@@QAE_NPAVldwScene@@_N@Z")
+#pragma comment(linker, "/alternatename:_VF2PickEventFireEmailEventSymbol=?FireEmailEvent@CIslandEvents@@QAE_NPAVldwScene@@@Z")
+extern "C" void *VF2PickEventList[];
+extern "C" void *__cdecl VF2PickEventIslandEvents();
+extern "C" void __cdecl VF2PickEventFireEventSymbol();
+extern "C" void __cdecl VF2PickEventFireEmailEventSymbol();
+extern "C" __declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *name);
+
+// The event list's exclusive end in this variant: 0x61 (events 1..0x60), or past the added mobile events.
+static const int kVF2PickEventListEnd = __VF2_PICK_EVENT_LIST_END__;
+// CIslandEvent's vtable: +08h GetTitle (`mov eax, string id; ret` in every stock event, a field in every added one),
+// +14h the e-mail flag (FireEvent's own scan reads it).
+typedef int (__fastcall *VF2PickEventIntFn)(void *event, void *unused);
+typedef bool (__fastcall *VF2PickEventBoolFn)(void *event, void *unused);
+// CIslandEvents::FireEvent(ldwScene *, bool test) and FireEmailEvent(ldwScene *): thiscall, `this` unused.
+typedef bool (__fastcall *VF2PickEventFireFn)(void *events, void *unused, void *scene, bool test);
+typedef bool (__fastcall *VF2PickEventFireEmailFn)(void *events, void *unused, void *scene);
+
+extern "C" bool __cdecl VF2PickEventRowAvailable() {
+    return gVF2PickEvent == 1;
+}
+
+static int VF2PickEventTitleId(void *event) {
+    return ((VF2PickEventIntFn)(*(void ***)event)[0x08 / 4])(event, 0);
+}
+
+static bool VF2PickEventIsEmail(void *event) {
+    return ((VF2PickEventBoolFn)(*(void ***)event)[0x14 / 4])(event, 0);
+}
+
+static bool VF2PickEventSameText(const char *a, const char *b) {
+    if (!a || !b) return false;
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a == *b;
+}
+
+// "Popup Event: The Earthquake", "Email Event: Subject: Tax Audit"; a title an earlier event already has gets " (2)".
+static void VF2PickEventLabel(int index, char *out, int cap) {
+    out[0] = '\0';
+    void *event = VF2PickEventList[index];
+    if (!event) return;
+    int id = VF2PickEventTitleId(event);
+    char title[160];
+    title[0] = '\0';
+    VF2ReviveAppend(title, sizeof(title), theStringManager::Get()->GetString((StringId)id));
+    int same = 1;
+    for (int j = 1; j < index; ++j) {
+        void *other = VF2PickEventList[j];
+        if (!other) continue;
+        int otherId = VF2PickEventTitleId(other);
+        if (otherId == id || VF2PickEventSameText(theStringManager::Get()->GetString((StringId)otherId), title)) ++same;
+    }
+    VF2ReviveAppend(out, cap, theStringManager::Get()->GetString(
+        (StringId)(VF2PickEventIsEmail(event) ? __VF2_PICK_EVENT_EMAIL_STRING_ID__ : __VF2_PICK_EVENT_POPUP_STRING_ID__)));
+    VF2ReviveAppend(out, cap, ": ");
+    VF2ReviveAppend(out, cap, title);
+    if (same > 1) {
+        VF2ReviveAppend(out, cap, " (");
+        VF2ReviveAppendNumber(out, cap, same);
+        VF2ReviveAppend(out, cap, ")");
+    }
+}
+
+// The picked event, through the game's own FireEvent / FireEmailEvent, with every other entry of the list emptied for
+// the one call and put back right after (whatever the call returns). True when it happened.
+static bool VF2PickEventFire(void *scene, int index) {
+    void *kept[0x100];
+    if (index < 1 || index >= kVF2PickEventListEnd || kVF2PickEventListEnd > 0x100 || !VF2PickEventList[index])
+        return false;
+    for (int i = 1; i < kVF2PickEventListEnd; ++i) {
+        kept[i] = VF2PickEventList[i];
+        if (i != index) VF2PickEventList[i] = 0;
+    }
+    bool email = VF2PickEventIsEmail(kept[index]);
+    void *events = VF2PickEventIslandEvents();
+    bool fired = email
+        ? ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene)
+        : ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, false);
+    for (int i = 1; i < kVF2PickEventListEnd; ++i)
+        VF2PickEventList[i] = kept[i];
+    return fired;
+}
+
+// The "Pick an Event" record in the slot's Family History log, after the event's own record, when the Family History
+// DLL is loaded (vf2history_b200.dll's B200History_PickedEvent: the event's kind and title as its dialog showed them).
+static void VF2PickEventLog(int paid) {
+    static const unsigned short name[] = {'v','f','2','h','i','s','t','o','r','y','_','b','2','0','0','.','d','l','l',0};
+    void *history = GetModuleHandleW(name);
+    if (!history) return;
+    void (__cdecl *picked)(int) = (void (__cdecl *)(int))GetProcAddress(history, "B200History_PickedEvent");
+    if (picked) picked(paid);
+}
+
+// The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
+// price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider).
+// Offer each event, one at a time ("Pick This Event" / "Next"); nothing picked, or an event that can't happen now,
+// gives the money back.
+extern "C" void __cdecl VF2PurchasePickEvent() {
+    void *scene = VF2ReviveStoreScene();
+    int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
+    int total = 0;
+    for (int i = 1; i < kVF2PickEventListEnd; ++i)
+        if (VF2PickEventList[i]) ++total;
+    int picked = 0, shown = 0;
+    for (int i = 1; i < kVF2PickEventListEnd && !picked; ++i) {
+        if (!VF2PickEventList[i]) continue;
+        ++shown;
+        char text[384];
+        text[0] = '\0';
+        VF2ReviveAppend(text, sizeof(text), theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_QUESTION_STRING_ID__));
+        VF2ReviveAppend(text, sizeof(text), "\n\n");
+        char label[256];
+        VF2PickEventLabel(i, label, sizeof(label));
+        VF2ReviveAppend(text, sizeof(text), label);
+        VF2ReviveAppend(text, sizeof(text), "\n\n(");
+        VF2ReviveAppendNumber(text, sizeof(text), shown);
+        VF2ReviveAppend(text, sizeof(text), " / ");
+        VF2ReviveAppendNumber(text, sizeof(text), total);
+        VF2ReviveAppend(text, sizeof(text), ")");
+        char pickButton[64];
+        char nextButton[64];
+        strncpy(pickButton, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_BUTTON_STRING_ID__), 63);
+        pickButton[63] = '\0';
+        strncpy(nextButton, theStringManager::Get()->GetString((StringId)__VF2_REVIVE_NEXT_STRING_ID__), 63);
+        nextButton[63] = '\0';
+        // As Revive's picker (#546): theMessageBoxDlg(text, image, two, a, b) makes b its first button (the game's
+        // own Yes place, green, on the left; DoModal answers 0) and a the second (red, right). "Pick This Event" goes
+        // last and its 0 picks; "Next" is the other button.
+        theMessageBoxDlg choice(text, 0, true, nextButton, pickButton);
+        if (choice.DoModal((ldwScene *)scene, false) == 0) picked = i;
+    }
+    if (!picked) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__));
+    } else if (!VF2PickEventFire(scene, picked)) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // the event can't happen now: nothing happened
+        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__));
+    } else {
+        VF2PickEventLog(paid);
+    }
     theGameState::Get()->SaveCurrentGame();
 }
 
@@ -19488,6 +19691,7 @@ extern "C" int __stdcall VF2CollectionPageCount(int page) {
 
 extern "C" int __cdecl VF2GetVisibleSpecialUpgradePrice(int itemId) {
     if (itemId == __VF2_REVIVE_ITEM_ID__) return gVF2FreeGuaranteedCheats == 1 ? 0 : -1;
+    if (itemId == __VF2_PICK_EVENT_ITEM_ID__) return gVF2FreeGuaranteedCheats == 1 ? 0 : -1;
     int mobileRenovationPrice = VF2GetMobileRenovationStylePrice(itemId);
     if (mobileRenovationPrice != -1) return mobileRenovationPrice;
     int b150Price = VF2GetB150UpgradePrice(itemId);
@@ -19823,6 +20027,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_REVIVE_ITEM_ID__", hex(REVIVE_ITEM_ID))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_REVIVE_PRICE__", str(REVIVE_PRICE))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_ITEM_ID__", hex(PICK_EVENT_ITEM_ID))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_PRICE__", str(PICK_EVENT_PRICE))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_GAME_LOG_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + GAME_LOG_DLL_NAME,
@@ -20083,6 +20291,12 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_REVIVE_NONE_STRING_ID__", "eString_ReviveNone"),
         ("__VF2_REVIVE_NO_ROOM_STRING_ID__", "eString_ReviveNoRoom"),
         ("__VF2_REVIVE_DONE_STRING_ID__", "eString_ReviveDone"),
+        ("__VF2_PICK_EVENT_QUESTION_STRING_ID__", "eString_PickEventQuestion"),
+        ("__VF2_PICK_EVENT_BUTTON_STRING_ID__", "eString_PickEventButton"),
+        ("__VF2_PICK_EVENT_POPUP_STRING_ID__", "eString_PickEventPopup"),
+        ("__VF2_PICK_EVENT_EMAIL_STRING_ID__", "eString_PickEventEmail"),
+        ("__VF2_PICK_EVENT_NONE_STRING_ID__", "eString_PickEventNone"),
+        ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "eString_PickEventCannot"),
     ):
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, str(patch_text_string_id(key)))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -20875,6 +21089,17 @@ def patch_special_upgrade_titles(manifest):
     }
 
 
+def pick_event_list_end():
+    """CIslandEvents::mEventList's exclusive end in this variant, as patch_island_events leaves it: 0x61 (the stock
+    events 1..0x60), or past the added mobile and restored events when Island Events adds them."""
+    if not ENABLE_ISLAND_EVENTS:
+        return PICK_EVENT_STOCK_LIST_END
+    mobile_events = load_mobile_island_events()
+    if not mobile_events:
+        return PICK_EVENT_STOCK_LIST_END
+    return PICK_EVENT_STOCK_LIST_END + len(mobile_events) + len(RESTORED_PC_ISLAND_EVENTS)
+
+
 def patch_island_events(manifest):
     mobile_events = load_mobile_island_events()
     if not mobile_events:
@@ -20905,6 +21130,8 @@ def patch_island_events(manifest):
     new_bound = 0x61 + len(mobile_events)
     if new_bound > 0xFF:
         raise ValueError("Too many mobile island events for current one-byte bound patch")
+    if new_bound != pick_event_list_end():
+        raise ValueError("Pick an Event's list end (pick_event_list_end) disagrees with the grown event list")
 
     first_added_slot = 0x61
     first_slot_offset = first_added_slot * 4
@@ -24311,6 +24538,40 @@ def patch_revive_manifest(manifest):
         "store_row": {"item_id": hex(REVIVE_ITEM_ID), "price": REVIVE_PRICE, "free_with": FREE_GUARANTEED_CHEATS_SETTING,
                       "title": "Revive a Family Member", "icon_item": hex(REVIVE_ICON_ITEM)},
         "snapshots": "<save folder>\\Virtual Families 2 Patcher Data\\Revive\\<save file>.dat",
+    }
+
+
+def patch_pick_event_manifest(manifest):
+    """Pick an Event: the dormant .vf2pkev byte (special upgrade helper C++) lists the Special Upgrades row
+    PICK_EVENT_ITEM_ID; its purchase (VF2PurchasePickEvent) fires the picked Random Event through the game's own
+    FireEvent / FireEmailEvent with every other entry of mEventList emptied for the call and put back."""
+    manifest["PickEvent"] = {
+        "status": "dormant row byte installed in every executable",
+        "offline_patcher_setting": PICK_EVENT_SETTING,
+        "label": "Pick an Event",
+        "category": "optional",
+        "default": True,
+        "runtime_flag": {
+            "symbol": PICK_EVENT_FLAG_SYMBOL,
+            "source_section": PICK_EVENT_FLAG_SECTION,
+            "size": 1,
+            "default": "00",
+            "enabled": "01",
+            "linked_location_status": "pending_link_metadata",
+        },
+        "store_row": {"item_id": hex(PICK_EVENT_ITEM_ID), "price": PICK_EVENT_PRICE,
+                      "free_with": FREE_GUARANTEED_CHEATS_SETTING, "title": "Pick an Event",
+                      "icon_item": hex(PICK_EVENT_ICON_ITEM)},
+        "event_list": {"symbol": "?mEventList@CIslandEvents@@0PAPAVCIslandEvent@@A",
+                       "end": hex(pick_event_list_end()),
+                       "fire": ["?FireEvent@CIslandEvents@@QAE_NPAVldwScene@@_N@Z",
+                                "?FireEmailEvent@CIslandEvents@@QAE_NPAVldwScene@@@Z"],
+                       "rule": "every other entry emptied for the one call and put back; the event's own CanFire "
+                               "decides; nothing written to code or a vtable"},
+        "family_history": "vf2history_b200.dll B200History_PickedEvent(cost): a Pick an Event record after the "
+                          "event's own Random Event record",
+        "save_format": "unchanged",
+        "flag_off": "the row is not listed: the store is the game without it",
     }
 
 
@@ -27944,10 +28205,12 @@ def patch_free_guaranteed_cheats_manifest(manifest):
         "category_id": hex(SPECIAL_UPGRADES_CATEGORY),
         "rows": [hex(item) for item in FREE_GUARANTEED_CHEAT_ITEM_IDS],
         "rows_listed_in_this_variant": free_guaranteed_cheat_rows_listed(),
-        # the Revive row (REVIVE_ITEM_ID) is in gServicesList but listed only while the Revive DLL runs
-        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 1,
-        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 1 - free_guaranteed_cheat_rows_listed(),
+        # the Revive row (REVIVE_ITEM_ID) is in gServicesList but listed only while the Revive DLL runs, and the Pick
+        # an Event row (PICK_EVENT_ITEM_ID) only while its .vf2pkev byte is 1: these counts are with both hidden
+        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 2,
+        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 2 - free_guaranteed_cheat_rows_listed(),
         "revive_row": {"item_id": hex(REVIVE_ITEM_ID), "listed": "only while the Revive DLL runs"},
+        "pick_event_row": {"item_id": hex(PICK_EVENT_ITEM_ID), "listed": "only while the .vf2pkev byte is 1"},
         "time_warp": "vf2time_b200.dll charges the store's Time Warp price unless this byte is 1",
         "runtime_flag": {
             "symbol": FREE_GUARANTEED_CHEATS_FLAG_SYMBOL,
@@ -44429,6 +44692,8 @@ def main():
     patch_game_log_manifest(manifest)
     # Revive (.vf2rviv; the same loader, last).
     patch_revive_manifest(manifest)
+    # Pick an Event (.vf2pkev; its Special Upgrades row, no DLL of its own).
+    patch_pick_event_manifest(manifest)
     # Invisible furniture counts as its stock donor where stock code tests
     # the donor's item id (every executable).
     patch_invisible_furniture_parity(manifest)

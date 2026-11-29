@@ -8664,6 +8664,54 @@
    "key": "eString_ReviveDone",
    "english": "has come back to the family!",
    "source": "Revive"
+  },
+  {
+   "id": 4100,
+   "key": "eString_PickEventTitle",
+   "english": "Pick an Event",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4101,
+   "key": "eString_PickEventDescription",
+   "english": "Pick the Random Event that happens next, from all of the game's own events, one at a time. It happens at once if it can happen now; if it can't, nothing happens and your money is given back.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4102,
+   "key": "eString_PickEventQuestion",
+   "english": "Pick this event?",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4103,
+   "key": "eString_PickEventButton",
+   "english": "Pick This Event",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4104,
+   "key": "eString_PickEventPopup",
+   "english": "Popup Event",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4105,
+   "key": "eString_PickEventEmail",
+   "english": "Email Event",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4106,
+   "key": "eString_PickEventNone",
+   "english": "No event was picked. Nothing was charged.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4107,
+   "key": "eString_PickEventCannot",
+   "english": "That event can't happen right now, so nothing happened. Nothing was charged.",
+   "source": "Pick an Event"
   }
  ],
  "literals": [

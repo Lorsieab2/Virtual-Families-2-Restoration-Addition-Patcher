@@ -1298,6 +1298,24 @@ def scenario_random_events(w: HistoryWorld):
     ]
 
 
+def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
+    """Pick an Event (the executable's VF2PurchasePickEvent) fires the picked event through the game's own FireEvent /
+    FireEmailEvent, then calls B200History_PickedEvent with what was paid: its record follows the event's own one and
+    names the event as its dialog showed it, as Virtual Families 1's vf1logs.dll kind 9 does."""
+    founded(w)
+    w.random_event(0x900, choice=0)
+    w.e.call(w.e.dll_export("B200History_PickedEvent"), (2000,))
+    w.random_event(0x882, email=True)
+    w.e.call(w.e.dll_export("B200History_PickedEvent"), (0,))
+    rec = w.records()
+    assert rec[-4:] == [
+        ("Random Event 1", ["  Popup Event: The Little Visitor", "  Choice: A", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $2000", "  Popup Event: The Little Visitor", "  Generation: 1"]),
+        ("Random Event 2", ["  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
+        ("Pick an Event 2", ["  Cost: $0", "  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
+    ]
+
+
 def scenario_random_event_title_is_the_dialogs(w: HistoryWorld):
     """CIslandEventDialog's real constructor head stores the event and the title the dialog draws."""
     e = w.e
@@ -1812,7 +1830,7 @@ def scenario_a_names_record_with_a_wrong_checksum_is_skipped(w: HistoryWorld):
     assert w.fs.guards_intact()
 
 
-ALL = [scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
+ALL = [scenario_pick_an_event_names_the_event_it_fired, scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
        scenario_a_missing_names_file_logs_the_stored_name,
        scenario_a_names_record_with_a_wrong_checksum_is_skipped,
        scenario_rename_in_the_details_box, scenario_same_sex_marriage, scenario_a_loss_the_log_never_saw_is_not_guessed,

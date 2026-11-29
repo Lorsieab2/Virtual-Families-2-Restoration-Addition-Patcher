@@ -4095,6 +4095,52 @@ Title Screen Player Name Box (owner request 2026-11-02; for B207)
   executable's .vf2tbox loader byte is unchanged. The tests check the exact
   blend at 77 and the ini mapping (30 -> 4Dh, 20 -> 33h, 100 -> FFh).
 
+Pick an Event (next release; after B210)
+----------------------------------------
+
+- Request: port Virtual Families 1's merged Pick an Event (#108,
+  native/vf1fun/events.inc): a Special Upgrades row at $2,000 (free with Free
+  and Guaranteed Cheats) in the game's own message box and picker style that
+  Revive uses, listing every Random Event by the game's own title as the
+  Family History log names them; on the player's pick, empty every other
+  mEventList entry for one FireEvent / FireEmailEvent call, then put them all
+  back, so the game's own CanFire still decides; no code or vtable writes; an
+  event that can't happen does nothing and refunds; a "Pick an Event" Family
+  History record. Mind #543 (the dialog stand-in's virtual destructor) and
+  #546 (the box hands its last label to its first, green button).
+- Setting pick_an_event, label "Pick an Event", Optional, on by default.
+  Byte .vf2pkev (gVF2PickEvent); row 0x15D in gServicesList after Revive's
+  (listed only while the byte is 1, VF2PickEventRowAvailable), its record
+  {0x15D, the Lucky Rock's icon, 1, 2000, 0, eString_PickEventTitle,
+  eString_PickEventDescription}; CalcPrice's helper gives 0 with Free and
+  Guaranteed Cheats. Eight new strings 0x1004..0x100B (the template's source
+  "Pick an Event"); "Next" is Revive's 0x1000.
+- The game: CIslandEvents::FireEvent(scene, test) and FireEmailEvent(scene)
+  both call the private FireEvent(scene, email, test), which scans
+  mEventList[1..0x60] (0x61 is the exclusive end, grown by Island Events'
+  added events), keeps each entry whose CanFire (vtable +04h) is true and
+  whose e-mail flag (+14h) equals the argument, picks one with GetRandom and
+  shows its CIslandEventDialog; the public entries then count the two event
+  achievements. Roll the Dice (CScrollingStoreScene::HandleUpgrade) calls
+  FireEvent(store scene, false) the same way. In the B200 objects all 96
+  events' GetTitle (+08h) are `mov eax, id; ret` and every e-mail flag a
+  plain return, so the picker can read them before CanFire.
+- The purchase (VF2PurchasePickEvent, from VF2RemoveOwnedUpgrade as Revive's):
+  the store has taken CalcPrice's price; each event is offered in
+  theMessageBoxDlg(text, 0, true, "Next", "Pick This Event") (the green first
+  button is the last argument and answers 0, #546; ldwDialog is declared with
+  its virtual destructor, #543); the pick saves every entry 1..end-1, empties
+  all but the picked one, calls the game's own function, and puts every entry
+  back whatever it returned. No pick, or false: the price back (Money.Adjust)
+  and a message. Then the game saves, as after Revive.
+- Family History: vf2history_b200.dll exports B200History_PickedEvent(cost):
+  after the event's own Random Event record, "Pick an Event <n>" with
+  "Cost: $<cost>", "<kind>: <title>" (the kind and title its dialog hook
+  kept) and the generation; nothing when no event was shown through its hook
+  or a load is in progress. Emulated (tests/b200_history_scenarios.py).
+- Not live tested. The 32-variant executable matrix must be rebuilt for the
+  .vf2pkev byte, the row and the purchase.
+
 Keep the Game's Own Log (ldwLog.txt) (next release; after B210)
 -------------------------------------------------------------------
 

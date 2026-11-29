@@ -48,11 +48,11 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1003
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x100B
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1435
+    assert len(data["table"]) == 1443
     by_id = {r["id"]: r for r in data["table"]}
     assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in range(0xFF3, 0xFFB)] == [
         ("eString_VF2PrivateRomanticTime", "Having private adult romantic time", "Behavior Patches"),
@@ -70,6 +70,11 @@ def test_the_patch_data_is_well_formed():
         (k, "Revive") for k in ("eString_ReviveTitle", "eString_ReviveDescription", "eString_ReviveQuestion",
                                 "eString_ReviveAge", "eString_ReviveButton", "eString_ReviveNextButton",
                                 "eString_ReviveNone", "eString_ReviveNoRoom", "eString_ReviveDone")]
+    # Pick an Event (after B210): its row and its boxes, chained after Revive's ("Next" is Revive's)
+    assert [(by_id[i]["key"], by_id[i]["source"]) for i in range(0x1004, 0x100C)] == [
+        (k, "Pick an Event") for k in ("eString_PickEventTitle", "eString_PickEventDescription",
+                                       "eString_PickEventQuestion", "eString_PickEventButton", "eString_PickEventPopup",
+                                       "eString_PickEventEmail", "eString_PickEventNone", "eString_PickEventCannot")]
     # the stock line Island Events used to rewrite keeps its stock words everywhere: it is not a changed line
     assert 2494 not in {r["id"] for r in data["changed"]}
     # the Time Controls dialog's texts, and (B209) the original game's own words its code hands over itself
@@ -256,7 +261,7 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # stop at INDEX + 4 * 0x1004, GetString and the template filler refuse id - 1 > 0x1002, and the index's 4 * 0x1004
     # bytes end before the next variable (12 bytes on). vf2tr_b200.dll reads that bound from the same loop (at most
     # 0x2000) and allocates by it. So the bound here is the newest record, not a capacity.
-    assert len(table) >= 3557 and max(table) <= 0x1003
+    assert len(table) >= 3557 and max(table) <= 0x100B  # Pick an Event: to 0x100B
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 
