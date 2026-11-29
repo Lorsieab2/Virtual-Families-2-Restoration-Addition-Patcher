@@ -278,7 +278,7 @@
       "setting": true,
       "guide": [
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
-        "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats.",
+        "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be).",
         "Food that is lost or eaten is not changed here (see Food Eaten).",
         "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
@@ -338,6 +338,18 @@
         "French, German, Spanish, Portuguese, Italian, Dutch and the Nordic languages need no other setting.",
         "For Turkish, Polish, Russian, Japanese or Chinese, also tick a Unicode text setting (Render Unicode with In-Game Fonts or Use Unicode Font).",
         "On by default. English (original) leaves the game exactly as it is. Unticking it and rebuilding removes the translations."
+      ]
+    },
+    "keep_game_log": {
+      "section": "Patching",
+      "title": "Keep the Game's Own Log (ldwLog.txt)",
+      "setting": true,
+      "guide": [
+        "The game writes a short log of its own problems, ldwLog.txt, in its save folder (Documents\\LDW, beside the saves): a missing picture, sound or font, a damaged string table, a walk that was blocked.",
+        "The original game erases it every time it starts. With this patch it is kept: each start adds a line \"---- Game started ----\" and every line is written at once, so the log survives a crash.",
+        "A line that repeats is written once a minute with how many times it repeated, and at most 1,000 lines are written a minute.",
+        "At 4 MiB the file is kept as ldwLog 1.txt (then 2, 3...) and a new one is started. Nothing is ever deleted; delete old ones yourself if you like.",
+        "Nothing in a save changes. On by default. Unticking it gives the original game's log back."
       ]
     },
     "fix_vanilla_game_bugs": {

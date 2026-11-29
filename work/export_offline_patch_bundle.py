@@ -156,6 +156,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "title_screen_player_name_box",
     "translations",
     "revive",
+    "keep_game_log",
 })
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
 # exported with this profile, so listing them shipped both ON although the SETTINGS table had them OFF
@@ -416,6 +417,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "title_screen_player_name_box",
     "translations",
     "revive",
+    "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
     "island_events",
@@ -797,6 +799,13 @@ SETTINGS = [
         "id": "translations",
         "label": "Translations",
         "description": "Play in another language. The Tools tab's Translations window lists the languages (each by its own name) and applies the choice at the next game start, with no new patching; this setting installs the small companion DLL that shows it. Every line of the game's own text (menus, buttons, emails, random events, tips) is replaced by the chosen translation's line when it has one and when it fits the space the game keeps for it; any other line stays in English, and the game never stops because of a translation. Text the patches add is translated too. Characters beyond Windows-1252 (Turkish, Polish, Russian, Japanese, Chinese...) need Render Unicode with In-Game Fonts or Use Unicode Font. English (original) leaves the game exactly as it is; unticking the setting removes the DLL. Installs a companion DLL in the Virtual Families 2 Patcher Files folder next to the game.",
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "keep_game_log",
+        "label": "Keep the Game's Own Log (ldwLog.txt)",
+        "description": "The game's own engine log, ldwLog.txt (in the game's save folder in Documents\\LDW, beside the saves), is kept instead of erased: the original game empties it every time it starts, writes it through a buffer (so a crash loses the last lines) and makes it only when something goes wrong. With this patch every start is marked with a line of its own (---- Game started ----) and every line is added at once, so the log can be read while the game runs and survives a crash. A line that repeats the one before it is written once a minute with how many times it repeated, at most 1,000 lines are written a minute (then one line says how many were left out), and at 4 MiB the file is kept as ldwLog 1.txt (then 2, 3...) and a new ldwLog.txt is started; nothing is ever deleted. The lines are the game's own (a missing picture, sound or font, a damaged string table, a family member whose walk was blocked, a clock out of bounds); nothing in a save changes. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game keeps its log the original way again.",
         "default": True,
         "category": "optional",
     },
@@ -1318,6 +1327,7 @@ RUNTIME_FLAG_SECTION_BY_SETTING = {
     "use_unicode_font": ".vf2ufnt",
     "copy_paste_text_boxes": ".vf2clip",
     "title_screen_player_name_box": ".vf2tbox",
+    "keep_game_log": ".vf2glog",
     "translations": ".vf2trns",
     "expanded_flea_market": ".vf2flea",
     "free_guaranteed_cheats": ".vf2free",
@@ -2105,6 +2115,7 @@ def unicode_text_post_asset_patches(
         ("UnicodeFont", "use_unicode_font", "Use Unicode Font (overrides in-game fonts)"),
         ("ClipBoard", "copy_paste_text_boxes", "Copy and Paste in Text Boxes"),
         ("TitleBox", "title_screen_player_name_box", "Title Screen Player Name Box"),
+        ("GameLog", "keep_game_log", "Keep the Game's Own Log (ldwLog.txt)"),
         ("Translations", "translations", "Translations"),
     ):
         contract = build_manifest_data.get(key)
@@ -2356,6 +2367,60 @@ def clip_asset_patches(
 TITLE_BOX_DLL_NAME = "vf2titlebox_b200.dll"
 TITLE_BOX_INI_NAME = "vf2titlebox.ini"
 TITLE_BOX_INI_TEXT = "[Patches]\r\nNameBox=1\r\nOpacity=30\r\n"
+
+
+GAME_LOG_DLL_NAME = "vf2gamelog_b200.dll"
+GAME_LOG_INI_NAME = "vf2gamelog.ini"
+GAME_LOG_INI_TEXT = "[Patches]\r\nKeepGameLog=1\r\n"
+
+
+def game_log_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Keep the Game's Own Log (ldwLog.txt): vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) and its ini
+    (KeepGameLog=1), loaded by the executable's dormant .vf2glog loader. A build without the loader has no GameLog
+    contract and gets no records."""
+    contract = build_manifest_data.get("GameLog")
+    if not isinstance(contract, dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Keep the Game's Own Log loader; pass --game-log-dll with the built "
+            f"{GAME_LOG_DLL_NAME} (runtime\\native\\build_b200gamelog.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != GAME_LOG_DLL_NAME:
+        raise ValueError(f"--game-log-dll must be an existing {GAME_LOG_DLL_NAME}: {dll_path}")
+    if contract.get("companion_dll") != GAME_LOG_DLL_NAME or contract.get("companion_ini") != GAME_LOG_INI_NAME:
+        raise ValueError("Build manifest's GameLog contract names another companion file.")
+    require_vf2_pe32_x86(dll_path, label="Keep the Game's Own Log DLL")
+    data = dll_path.read_bytes()
+    if b"B200GameLog_Startup" not in data:
+        raise ValueError("The Keep the Game's Own Log DLL must be the shipped build (exports B200GameLog_Startup).")
+    records: list[dict[str, Any]] = []
+    for name, payload, note in (
+        (GAME_LOG_DLL_NAME, data, "Keep the Game's Own Log companion DLL, loaded by the executable's dormant "
+                                  ".vf2glog loader. Disabling the setting removes only this exact file."),
+        (GAME_LOG_INI_NAME, GAME_LOG_INI_TEXT.encode("ascii"), "Keep the Game's Own Log switch (KeepGameLog=1) "
+                                                               "read by the companion DLL. Disabling the setting "
+                                                               "removes only this exact file."),
+    ):
+        path = bundle_dir / "payload" / "GameLog" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{name}",
+            "source_path": relative_posix(path.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(path),
+            "source_size": path.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "keep_game_log"],
+            "note": note,
+        })
+    return records
 
 
 def title_box_asset_patches(
@@ -6295,6 +6360,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.clip_dll).resolve() if getattr(args, "clip_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(game_log_asset_patches(
+            bundle_dir,
+            Path(args.game_log_dll).resolve() if getattr(args, "game_log_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(title_box_asset_patches(
             bundle_dir,
             Path(args.title_box_dll).resolve() if getattr(args, "title_box_dll", None) else None,
@@ -6880,6 +6950,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--original-upgrades-dir", help="Folder containing original upgrade .png files to bundle as restore/reference sources for Invisible Upgrades.")
     parser.add_argument("--clip-dll", help="The built vf2clip_b200.dll (runtime\\native\\build_b200unicode.bat clip) to ship behind the copy_paste_text_boxes setting. Required when the build has its loader.")
     parser.add_argument("--translations-dll", help="The built vf2tr_b200.dll (runtime\\native\\build_b200tr.bat) to ship behind the translations setting. Required when the build has its loader.")
+    parser.add_argument("--game-log-dll", help="The built vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) to ship behind the keep_game_log setting. Required when the build has its loader.")
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")

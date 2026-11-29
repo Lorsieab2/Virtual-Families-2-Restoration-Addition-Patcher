@@ -152,7 +152,11 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 # History DLL's); its harness is a test stand-in, never shipped.
 # The Last Names DLL shows no text: its only words are the keywords of its record file, which the patcher reads back.
 # Family Statistics' harness (family_stats_harness.cpp) is a test stand-in, never shipped; its DLL has no literal.
-ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "family_stats_harness.cpp"}
+# The Keep the Game's Own Log DLL writes only the game's own engine log, ldwLog.txt, whose lines are the game's own
+# English (as the original writer's); its harness is a test stand-in, never shipped.
+ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "b200gamelog.cpp",
+                 "game_log_harness.cpp",
+                 "family_stats_harness.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

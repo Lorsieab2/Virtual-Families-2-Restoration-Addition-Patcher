@@ -592,5 +592,20 @@ Changelog
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
 
+- After B210 (Keep the Game's Own Log (ldwLog.txt); Optional, on by default,
+  on in Owner's Defaults): installs vf2gamelog_b200.dll and vf2gamelog.ini
+  (KeepGameLog=1) in the Virtual Families 2 Patcher Files folder, only while
+  the setting is on; the executable's .vf2glog loader byte loads the DLL first
+  of all the companion DLLs and passes it the address of the game's own log
+  writer (ldwLog::WriteLine). The DLL checks that writer's first 37 bytes and
+  replaces its first 6 with a jump to its own writer, which keeps ldwLog.txt
+  (in the game's save folder) instead of erasing it at every start: it
+  appends, writes each line at once, marks each start, writes a repeated line
+  once a minute with its count, at most 1,000 lines a minute, and at 4 MiB
+  renames the file "ldwLog <n>.txt" and starts a new one. It never deletes a
+  file and reads or writes nothing else of the game. Tested on the game's
+  objects, the B210 executables and in a harness; never tested in a running
+  game; needs the executables rebuilt.
+
 Have fun! -Lorsieab2 :)
 

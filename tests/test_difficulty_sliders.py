@@ -601,3 +601,90 @@ def test_the_hooks_compile_and_never_draw_an_extra_random(tmp_path):
         assert rounded == ds.scale_round(r, t)
         assert low == ds.roll_low(r, t, u)
         assert career == ds.career_progress_delta(r % 8, t % 10, r % 4)
+
+
+# ===================================================================== Cheat Upgrades' Max food
+def _between(text: str, start: str, end: str) -> str:
+    assert text.count(start) == 1, start
+    head = text.index(start)
+    return text[head:text.index(end, head)]
+
+
+def test_max_food_sets_food_and_the_other_food_cheats_stay_scaled():
+    """Cheat Upgrades' "Add max amount of food" (0x122) SETS food to 2,147,483,647, as Virtual Families 1's Max does;
+    + 100 (0x120) and + 10,000 (0x121) still go through VF2FoodAdjustAndAward and the Food Gained slider."""
+    text = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    cases = _between(text, "    case 0x120:\n", "    case 0x123:")
+    assert "case 0x120:\n        VF2FoodAdjustAndAward(&FoodStore, 0, 100);" in cases
+    assert "case 0x121:\n        VF2FoodAdjustAndAward(&FoodStore, 0, 10000);" in cases
+    max_case = cases[cases.index("case 0x122:"):]
+    assert "VF2FoodSetMaxAndAward(&FoodStore);" in max_case
+    assert "VF2FoodAdjustAndAward(" not in max_case
+    setter = _between(text, "static void VF2FoodSetMaxAndAward(CFoodStore *foodStore) {", "\n}\n")
+    assert "foodStore->food = 0x7FFFFFFF;" in setter and "VF2CheckMaximumResourceAchievements();" in setter
+
+
+MAX_FOOD_HARNESS = r"""
+#include <stdio.h>
+static int g_max_checks = 0;
+class CFoodStore {
+public:
+    int food;
+    /* the game's own: adds the amount and clamps the stock at 0 and at INT_MAX */
+    void Adjust(int amount) {
+        long long next = (long long)food + amount;
+        food = next < 0 ? 0 : next > 0x7FFFFFFF ? 0x7FFFFFFF : (int)next;
+    }
+};
+CFoodStore FoodStore = {0};
+static void VF2CheckMaximumResourceAchievements() { ++g_max_checks; }
+static int gTenths = 10;
+extern "C" int __cdecl VF2SliderScaleFoodGain(int amount) {
+    return amount > 0 ? (int)((long long)amount * gTenths / 10) : amount;
+}
+extern "C" float __cdecl VF2SliderBankBaseRate(float stored) { return stored; }
+__FOOD__
+static void Buy(int item) {
+    switch (item) {
+__CASES__
+    }
+}
+int main(void) {
+    int tenths;
+    for (tenths = 1; tenths <= 100; tenths += 33) {
+        gTenths = tenths;
+        FoodStore.food = 0; Buy(0x120);
+        if (FoodStore.food != 100 * tenths / 10) { printf("ADD100 %d %d\n", tenths, FoodStore.food); return 1; }
+        FoodStore.food = 0; Buy(0x121);
+        if (FoodStore.food != 10000 * tenths / 10) { printf("ADD10K %d %d\n", tenths, FoodStore.food); return 1; }
+        FoodStore.food = 0; Buy(0x122);
+        if (FoodStore.food != 0x7FFFFFFF) { printf("MAX %d %d\n", tenths, FoodStore.food); return 1; }
+        FoodStore.food = 500; Buy(0x122);
+        if (FoodStore.food != 0x7FFFFFFF) { printf("MAX500 %d %d\n", tenths, FoodStore.food); return 1; }
+    }
+    if (g_max_checks != 4 * 4) { printf("ACHIEVEMENT_CHECKS %d\n", g_max_checks); return 1; }
+    printf("OK\n");
+    return 0;
+}
+"""
+
+
+@pytest.mark.skipif(not VCVARS, reason="VF2_VCVARS32 (Visual Studio's vcvars32.bat) is not set")
+def test_max_food_fills_up_at_every_food_gained_setting_compiled(tmp_path):
+    """The real cheat cases and food helpers, compiled: at 0.1x, 3.4x and 6.7x and 10x Food Gained, + 100 and
+    + 10,000 give that many times their food and Max always leaves food at 2,147,483,647 (before the fix Max added
+    214,748,364 at 0.1x)."""
+    text = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    food = _between(text, "extern \"C\" void __fastcall VF2FoodAdjustAndAward(",
+                    "extern \"C\" bool __fastcall VF2MoneyLoadStateAndReconcile(")
+    cases = _between(text, "    case 0x120:\n", "    case 0x123:")
+    source = tmp_path / "max_food.cpp"
+    source.write_text(MAX_FOOD_HARNESS.replace("__FOOD__", food).replace("__CASES__", cases), encoding="ascii")
+    exe = tmp_path / "max_food.exe"
+    script = tmp_path / "build.bat"
+    script.write_text(f'@call "{VCVARS}" >nul\r\n@cl /nologo /O2 /W4 /WX /wd4100 /wd4505 /EHsc "{source}" '
+                      f'/Fo"{tmp_path / "max_food.obj"}" /Fe"{exe}"\r\n', encoding="ascii")
+    build = subprocess.run(["cmd.exe", "/c", str(script)], capture_output=True, text=True, cwd=tmp_path)
+    assert build.returncode == 0 and exe.is_file(), build.stdout + build.stderr
+    run = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.strip().splitlines()[-1] == "OK", run.stdout

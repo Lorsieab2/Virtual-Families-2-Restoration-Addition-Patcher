@@ -126,6 +126,10 @@ def main() -> int:
     parser.add_argument("--translations-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2tr_b200.dll"),
                         help="Built vf2tr_b200.dll shipped behind translations")
+    # Keep the Game's Own Log (ldwLog.txt) (build_b200gamelog.bat).
+    parser.add_argument("--game-log-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2gamelog_b200.dll"),
+                        help="Built vf2gamelog_b200.dll shipped behind keep_game_log")
     # Title Screen Player Name Box (build_b200titlebox.bat).
     parser.add_argument("--title-box-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2titlebox_b200.dll"),
@@ -211,6 +215,7 @@ def main() -> int:
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),
+                        ("--game-log-dll", args.game_log_dll),
                         ("--translations-dll", args.translations_dll)):
         if flag not in flags:
             print(f"exporter has no {flag}; the companion DLL would be absent", file=sys.stderr)
