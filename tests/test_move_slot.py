@@ -226,6 +226,48 @@ class MoveTests(Base):
             ms.plan_move(self.folder, 1, 1)
 
 
+class FamilyMovedRecordTests(Base):
+    """The owner (2026-11-28): Move Player Slot writes a "Family Moved" line (old and new slot) to the Family
+    History."""
+
+    def logs(self, slot):
+        return self.folder / PATCHER / f"Save {slot}" / "Logs" / "Family History"
+
+    def test_the_newest_log_ends_with_a_family_moved_record(self):
+        before = self.snapshot()
+        self.move()
+        old = before[Path(PATCHER, "Save 1", "Logs", "Family History", "Family History 2.txt")]
+        newest = (self.logs(4) / "Family History 2.txt").read_bytes()
+        self.assertEqual(newest, old.replace(b"(Save 1)", b"(Save 4)") + (
+            b"[2026-10-31 12:00:00] Family Moved 1\r\n  Moved from: Save 1\r\n  Moved to: Save 4\r\n"
+            b"  Family: Lorsieab2\r\n\r\n"))
+        self.assertNotIn(b"Family Moved", (self.logs(4) / "Family History 1.txt").read_bytes())
+
+    def test_a_second_move_numbers_on_and_the_log_reads_it_as_a_record(self):
+        import vf2_family_history as fh
+        self.move(1, 4)
+        self.move(4, 3)
+        text = fh.log_text((self.logs(3) / "Family History 2.txt").read_bytes())
+        moved = [e for e in fh.entries(text) if e.kind == "Family Moved"]
+        self.assertEqual([(e.number, e.get("Moved from"), e.get("Moved to"), e.get("Family")) for e in moved],
+                         [(1, "Save 1", "Save 4", "Lorsieab2"), (2, "Save 4", "Save 3", "Lorsieab2")])
+
+    def test_a_slot_with_no_log_gets_none(self):
+        import shutil
+        shutil.rmtree(self.folder / PATCHER / "Save 1" / "Logs")
+        plan = ms.plan_move(self.folder, 1, 4, WHEN)
+        self.assertIsNone(plan.moved_record)
+        self.move()
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs").exists())
+
+    def test_the_question_and_the_list_say_so(self):
+        plan = ms.plan_move(self.folder, 1, 4, WHEN)
+        self.assertEqual(plan.moved_record, self.logs(4) / "Family History 2.txt")
+        self.assertIn("gets a Family Moved record (moved from Save 1 to Save 4)", ms.move_text(plan, WHEN))
+        self.assertTrue(any(line.endswith("Family History 2.txt (slot updated inside, and a Family Moved record "
+                                          "added at its end)") for line in ms.preview_lines(plan, WHEN)))
+
+
 class NameTests(unittest.TestCase):
     def test_every_slot_mark_in_a_path(self):
         cases = {

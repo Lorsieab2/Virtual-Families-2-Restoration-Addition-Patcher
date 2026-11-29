@@ -132,6 +132,18 @@
         "Starting a new family or Start Over in a save slot starts that slot's log again. It is not yet tested in a running game, so back up your saves first."
       ]
     },
+    "last_names": {
+      "section": "Patching",
+      "title": "Last Names",
+      "setting": true,
+      "guide": [
+        "Gives family members last names. A baby gets the family name when it is conceived: by default its father's, or by the rule chosen in Tools > Last Names.",
+        "A married-in spouse, the founder of a family and an adopted child arrive with a random last name from a list of 151. A name typed with a last name keeps it.",
+        "A last name is added only when the whole name fits the room a name has (18 plain letters; fewer with some accents or emoji). Others keep their names: Tools > Last Names gives them one.",
+        "The last name is part of the name the game saves, so it stays even if the patch is removed later. Needs no other patch.",
+        "It is on by default. It is not yet tested in a running game, so back up your saves first."
+      ]
+    },
     "expanded_flea_market": {
       "section": "Patching",
       "title": "All 36 Flea Market goods",
@@ -412,6 +424,17 @@
         "Quit the game first, from its own menu. Click Rename Family..., pick the family, type the new name (any letters, digits, spaces and symbols, in any language), then Rename.",
         "Up to 19 Latin letters; other letters and emoji take more room (the box counts). \"NEW PLAYER\" cannot be used: the game shows that for an empty slot.",
         "Your saves are backed up first, as \"Backup <date> (before rename)\", so Restore Saves can undo it."
+      ]
+    },
+    "last_names_tool": {
+      "section": "Tools",
+      "title": "Last Names",
+      "guide": [
+        "Gives your family members last names. Virtual Families 2 has none of its own: with the Last Names patch on, babies get the family's last name and new family members arrive with one.",
+        "Quit the game first. Click Last Names..., pick the family, choose how babies get their last name (from the father, the default; from the mother; 50:50; or random from the names the family has used).",
+        "Each person can have their own rule for their children, which always wins over the family's. Suggest by the rules fills in the last names; you can pick or type others, then Apply.",
+        "A last name is added only when the whole name fits the room a name has (18 plain letters). Only living family members at home are renamed, in the save and in the Family History log.",
+        "Your saves are backed up first, as \"Backup <date> (before last names)\", so Restore Saves can undo it."
       ]
     },
     "game_speed": {

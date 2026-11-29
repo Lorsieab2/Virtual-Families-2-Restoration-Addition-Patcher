@@ -254,6 +254,19 @@ Changelog
   Installs vf2history_b200.dll in the Virtual Families 2 Patcher Files folder
   only while the setting is on; it needs executables built with its loader.
 
+- Last Names (an Optional patch, on by default; after B210, needs the
+  executables rebuilt with the .vf2lnam loader): babies get the family name
+  (the father's by default, or by the rules kept with Tools > Last Names...),
+  and a married-in spouse, a founder and an adopted child get a random last
+  name from a pool of 151, only when the whole name fits 18 bytes. The last
+  name is part of the name the game stores. The rules are kept in Virtual
+  Families 2 Patcher\Save N\Data\Last Names in the save folder. Tools > Last
+  Names... renames living family members in the save and the Family History
+  log, after a backup (before last names). Not yet tested in a running game.
+  Installs vf2lastnames_b200.dll and vf2lastnames.ini in the Virtual Families
+  2 Patcher Files folder only while Last Names is on; the executable's own
+  .vf2lnam loader loads it, right after the Family History DLL.
+
 - Skin Tones (an Optional patch, on by default; from B210):
   every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
   own (the game's own skin), drawn on all bare skin in the house, the
@@ -399,6 +412,11 @@ Changelog
   first as "Backup <date> (before copy)". Every file goes through a temporary
   file and is read back; any failure puts the folder back as it was. No other
   slot is touched. Code: vf2_copy_slot.py. No live test.
+  Its Move choice moves the family itself, renaming every file of its slot to
+  the other slot's names (backed up first as "Backup <date> (before move)");
+  only the slot number changes inside a log's first line and a tree file, and
+  the newest Family History file gets one "Family Moved" record (the old and
+  new slot). Code: vf2_move_slot.py. No live test.
 
 - Picture Maker (Tools tab, B205): draws family members exactly as the game
   draws them (in the house, on the Details screen, on an event screen, in the
