@@ -249,6 +249,7 @@ class World:
             "GetCurrentProcess": lambda emu: (0xFFFFFFFF, 0),
             "CreateFileA": create, "ReadFile": read_file, "WriteFile": write_file,
             "CloseHandle": lambda emu: (1, 4), "CreateDirectoryA": lambda emu: (1, 8),
+            "GetFileAttributesA": lambda emu: (0x80 if emu.cstr(emu.arg(0)).lower() in self.files else 0xFFFFFFFF, 4),
             "MoveFileExA": move, "DeleteFileA": lambda emu: (self.files.pop(emu.cstr(emu.arg(0)).lower(), None), (1, 4))[1],
         })
 
@@ -520,3 +521,31 @@ def test_a_spouse_and_an_adopted_child_arrive_with_a_name_from_the_pool(built):
     typed = fam.villager("Hal Smith", 0, 9, 8, 3)                    # typed with a last name: kept
     e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [typed], ecx=fam.tree)
     assert fam.name(typed) == "Hal Smith"
+
+
+def test_a_new_family_sets_the_earlier_familys_record_aside(built):
+    """With or without the Family History DLL, a new family (StartFamilyTree) starts with the default rules: the
+    earlier family's record is moved aside, never deleted, and the founder's name starts the new one (Codex review
+    of #553)."""
+    w = World(built["test"])
+    e = w.e
+    out, sites_buf = e.alloc(4 * 40), e.alloc(4 * 32)
+    e.call(w.x("B200LastNames_TestPlan"), [1, out, sites_buf])
+    model = LG.validate(core_exe_bytes())
+    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(model.sites)}
+    stub = e.fake_code(b"\xB0\x01\xC2\x04\x00")             # another companion's handler: mov al, 1; ret 4
+    site = sites["CALL_NEW_FAMILY"]
+    e.write(site, b"\xE8" + struct.pack("<i", stub - (site + 5)))
+    e.call(w.x("B200LastNames_Startup"))
+    assert e.r32(w.x("B200LastNames_Status") + 16) == 1
+    fam = Family(w, sites)
+    earlier = L.render_record(L.Record("mother", {("Ann Bo", 3, 4, "Female"): "list"}, used={"Bo"}))
+    w.files[_record_path()] = earlier
+    founder = fam.villager("Zoe", 1, 2, 2, 0)
+    assert e.call(_handler(w, site), [founder], ecx=fam.tree) & 0xFF == 1
+    aside = _record_path()[:-4] + " (earlier family).dat"
+    assert w.files[aside] == earlier
+    first, _, last = fam.name(founder).partition(" ")
+    assert first == "Zoe" and last in L.POOL
+    now = L.parse_record(w.files[_record_path()].decode("utf-8"))
+    assert now.rule is None and now.own == {} and now.used == {last}

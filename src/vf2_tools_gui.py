@@ -1426,7 +1426,7 @@ class ToolsTabMixin:
                         row=n, column=0, sticky="w", pady=1)
                     own_var = tk.StringVar(value=L.OWN_RULES[rec.own.get(member.key, "")])
                     own_box = ttk.Combobox(people, textvariable=own_var, values=own_labels, state="readonly", width=40)
-                    if member.key in clash:
+                    if member.key in clash or member.stored != member.name:   # the game could not tell them
                         own_box.configure(state="disabled")
                     own_box.grid(row=n, column=1, sticky="w", padx=(10, 0), pady=1)
                     last_var = tk.StringVar(value=L.last_of(member.name, rec.whole) or L.NO_LAST_NAME)

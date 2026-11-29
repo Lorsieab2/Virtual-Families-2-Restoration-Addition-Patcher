@@ -49,7 +49,11 @@ UTF-8 lines: `VF2 LAST NAMES v1`, then `rule<TAB>father|mother|random|village`,
 `person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB>father|mother|random|list|village` (one person's own rule; their
 key is name, head, body and sex: identity keys, not slots), `whole<TAB><name>` (a name that is one first name),
 `used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives).
-Any other line is kept as it is. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
+Any other line is kept as it is. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
+the earlier family's record aside to `... - Save <N> (earlier family).dat` (never deleted; the DLL does it at the new
+family's StartFamilyTree call, so it does not rely on the Family History DLL), and the new family starts with the
+defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
+parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
 Delete, and the Family History DLL's new-family / Start Over wipe of that folder removes it with the old family's
 log (as the Virtual Villagers patcher's record goes with Start Over).

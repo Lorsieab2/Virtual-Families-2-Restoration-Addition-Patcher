@@ -403,6 +403,23 @@ static void LoadRecord(int slot) {
     ParseRecord(Rec);
 }
 
+// A NEW FAMILY in the slot (a new game, Start Over, after Evict Family: CAdoptionScene's StartFamilyTree call): the
+// earlier family's record -- its rules and the names it used -- is not this family's. It is moved aside, never
+// deleted, to "...Save <N> (earlier family).dat" beside it (replacing an older one there), so the new family starts
+// with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
+static void SetAsideRecord(int slot) {
+    char path[MAX_PATH + 128], aside[MAX_PATH + 160];
+    if (!slot || !RecordPath(slot, path, sizeof(path))) return;
+    unsigned n = Len(path, sizeof(path));
+    if (n < 4) return;
+    unsigned k = 0;
+    for (unsigned i = 0; i + 4 < n; ++i) aside[k++] = path[i];          // without ".dat"
+    aside[k] = 0;
+    Append(aside, k, sizeof(aside), " (earlier family).dat");
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+    MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+
 // The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
 // written through "<file>.tmp" and MoveFileEx; the folders are made when there is no record yet.
 static void RememberUsed(int slot, const Name &last) {
@@ -582,7 +599,11 @@ static bool __fastcall Marriage(void *tree, void *, void *a, void *b) {
     }
     return NextMarriage(tree, a, b);
 }
-static bool __fastcall NewFamily(void *tree, void *, void *villager) { OnArrival((unsigned char *)villager); return NextNewFamily(tree, villager); }
+static bool __fastcall NewFamily(void *tree, void *, void *villager) {
+    SetAsideRecord(CurrentSlot());          // the earlier family's rules are not the new family's
+    OnArrival((unsigned char *)villager);
+    return NextNewFamily(tree, villager);
+}
 static bool __fastcall Arrival1(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[0](tree, v); }
 static bool __fastcall Arrival2(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[1](tree, v); }
 static bool __fastcall Arrival3(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[2](tree, v); }

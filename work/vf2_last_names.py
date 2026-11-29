@@ -538,7 +538,8 @@ def _cstr(b, at: int, width: int) -> bytes:
 def renamed_save(data: bytes, members: list[Member], renames: dict[Key, str]) -> bytes:
     """The save with every renamed member's stored name changed: their villager record, every Family Tree record of
     them (name, sex, head and body all match) and the father's / mother's name of every villager record that names
-    them by name and looks."""
+    them by name and looks. Every match is made against the save as it was read (``data``), never against a field
+    already renamed here, so two people of one first name and looks who swap last names each get their own."""
     buf = bytearray(data)
     gender = {"Male": 0, "Female": 1}
     vbase = reader.gs_to_file(reader.GS_VILLAGERS)
@@ -551,14 +552,14 @@ def renamed_save(data: bytes, members: list[Member], renames: dict[Key, str]) ->
         bio = vbase + m.slot * reader.VILLAGER_RECORD_SIZE + 0x08
         _put(buf, bio + 0x10, FIELD, new)
         for at in peeps:
-            if (_cstr(buf, at, FIELD) == old and buf[at + 0x1A] and
-                    (_i32(buf, at + 0x1C), _i32(buf, at + 0x20), _i32(buf, at + 0x24)) == (gender[m.sex], m.head, m.body)):
+            if (_cstr(data, at, FIELD) == old and data[at + 0x1A] and
+                    (_i32(data, at + 0x1C), _i32(data, at + 0x20), _i32(data, at + 0x24)) == (gender[m.sex], m.head, m.body)):
                 _put(buf, at, FIELD, new)
         for s in range(reader.VILLAGER_SLOTS):
             b = vbase + s * reader.VILLAGER_RECORD_SIZE + 0x08
-            if _cstr(buf, b + 0x34, FIELD) == old and (_i32(buf, b + 0x68), _i32(buf, b + 0x6C)) == (m.head, m.body):
+            if _cstr(data, b + 0x34, FIELD) == old and (_i32(data, b + 0x68), _i32(data, b + 0x6C)) == (m.head, m.body):
                 _put(buf, b + 0x34, FIELD, new)
-            if _cstr(buf, b + 0x4E, FIELD) == old and (_i32(buf, b + 0x70), _i32(buf, b + 0x74)) == (m.head, m.body):
+            if _cstr(data, b + 0x4E, FIELD) == old and (_i32(data, b + 0x70), _i32(data, b + 0x74)) == (m.head, m.body):
                 _put(buf, b + 0x4E, FIELD, new)
     return bytes(buf)
 
@@ -777,7 +778,11 @@ def give_last_names(folder: Path, slot: int, chosen: dict[Key, str], record: Rec
     except rename.RenameError as exc:
         raise LastNamesError(str(exc).replace("the old name back", "the old names back")) from exc
     family = read_family(folder, slot)
+    short = {m.key for m in family.members if m.stored != m.name}
     for key in record.own:
+        if key in short:
+            raise LastNamesError(f"{key[0]} is kept in the save as a short form (a long name), so the game cannot "
+                                 "tell them at a birth: they cannot have a rule of their own.")
         if key in indistinguishable(family.members):
             raise LastNamesError(f"Two family members are called {key[0]} and look the same, so neither can have a "
                                  "rule of their own.")

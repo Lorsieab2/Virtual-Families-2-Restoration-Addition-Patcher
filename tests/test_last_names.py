@@ -506,3 +506,39 @@ def test_move_player_slot_carries_the_record(folder):
     plan = ms.plan_move(folder, 1, 3)
     moved = [m for m in plan.moves if m.source == L.record_path(folder, 1)]
     assert len(moved) == 1 and moved[0].target == L.record_path(folder, 3)
+
+
+def test_two_people_who_swap_last_names_each_keep_their_own(folder):
+    """Two family members of one first name, sex and looks whose last names are swapped: every reference is renamed
+    from the save as it was read, never twice (Codex review of #553)."""
+    data = bytearray((folder / r.save_file_name(1)).read_bytes())
+    vbase = r.gs_to_file(r.GS_VILLAGERS)
+    tree = r.gs_to_file(r.GS_FAMILY_TREE) + 4
+    for slot, name in ((3, "Ann Lee"), (4, "Ann Bo")):          # Pierur and Stephor: the same looks (26, 38)
+        at = vbase + slot * r.VILLAGER_RECORD_SIZE + 0x18
+        data[at:at + 25] = L.game_text.field_bytes(name, 25)
+        peep = tree + 0x1B8 + (slot - 2) * r.PEEP_RECORD_SIZE
+        data[peep:peep + 25] = L.game_text.field_bytes(name, 25)
+    members = [L.Member((n, 26, 38, "Male"), n, n, s, "Male", 26, 38, 10, PAULOLO, ELSA, "born")
+               for s, n in ((3, "Ann Lee"), (4, "Ann Bo"))]
+    out = r.parse_family_save(L.renamed_save(bytes(data), members, {("Ann Lee", 26, 38, "Male"): "Ann Bo",
+                                                                    ("Ann Bo", 26, 38, "Male"): "Ann Lee"}))
+    assert (out.villager(3).name, out.villager(4).name) == ("Ann Bo", "Ann Lee")
+    kids = out.family_tree.generations[0].children
+    assert (kids[1].name, kids[2].name) == ("Ann Bo", "Ann Lee")
+
+
+def test_a_short_form_member_cannot_have_a_rule_of_their_own(folder, monkeypatch):
+    """The game matches a parent's own rule by the name the save stores; a long name's short form is not the whole
+    name the window shows, so such a rule could never apply: refused, and nothing changes (Codex review of #553)."""
+    real = L.read_family
+
+    def with_short_form(where, slot):
+        fam = real(where, slot)
+        fam.members[0].stored = "Elsa Maximilia..."
+        return fam
+    monkeypatch.setattr(L, "read_family", with_short_form)
+    before = snapshot(folder)
+    with pytest.raises(L.LastNamesError, match="short form"):
+        give(folder, {}, L.Record(own={ELSA: "list"}))
+    assert snapshot(folder) == before
