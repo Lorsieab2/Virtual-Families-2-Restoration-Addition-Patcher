@@ -480,10 +480,27 @@ Changelog
   pictures (737 with the original game) say why, proved from the code. JPEGs
   are decoded by the patcher's own vf2_jpeg.py, byte for byte as the game's
   libjpeg-9.dll. Python only; the game folder is only read and nothing is
-  written but the PNGs saved. Every assembled picture is checked against the
+  written but the PNGs saved (the My pictures tab, below, is the one that
+  writes). Every assembled picture is checked against the
   game's own drawing code under emulation; faded draws can differ by 1-2
   levels and pictures drawn above their own size are shown at 100%. Never
   tested in a running game.
+
+- Picture Maker, My pictures (next release): a fourth tab that puts your own
+  picture in place of one of the game's (any Images file but Images\DRM),
+  made from a picture file, text in the game's fonts or another tab's
+  picture, fitted to the picture's exact size (or one of its cells). It
+  writes only: the pictures you keep, in the patcher's own "My Pictures"
+  folder (a replaced or removed one is moved into Earlier or Removed, never
+  deleted); and, when you press Put my pictures in this game folder, your
+  pictures into a modded copy (never the original game), each replaced file
+  kept in "Virtual Families 2 Patcher Files\My Pictures\Originals" with a
+  record (installed.json: the slot and both SHA-256s). Put the game's
+  pictures back moves each original back where your picture is still there.
+  The offline patcher puts the originals back before it checks a modded
+  folder and puts your pictures in again when it is done (each step in the
+  patch log; a dry run changes nothing). A .jpg is written by the patcher's
+  own JPEG writer. No exe change. Never tested in a running game.
 
 - Fix Vanilla Game Bugs, startup crash (after B204; owner-approved 31 October
   2026): at every start the game asks LDW's server to log in
@@ -531,6 +548,18 @@ Changelog
   closed once; the points read are exactly the same. One small stub beside
   the loading code, behind the .vf2bugs byte; nothing is written to disk.
   Checked under emulation; never tested in a running game.
+
+- Fix Vanilla Game Bugs, a new family saved right after the Adopt button
+  (after B210; the same bug as Virtual Families 1's, which its patcher
+  fixes): the game saves when the intro story starts, before anyone is
+  adopted, and then only every 10 minutes or when you quit through the
+  menu, so a family closed any other way (the window's X, a crash) within
+  10 minutes of its adoption came back with nobody in it, and a Next
+  Generation came back as the old one. Now the game is saved, with the
+  game's own save, right after the Adopt button has done everything it
+  does. One small stub at the end of the adoption screen's button code,
+  behind the .vf2bugs byte; it writes the game's own save file and nothing
+  else. Checked under emulation; never tested in a running game.
 
 - Time Controls, Time Warp price (after B205; owner decision 1 November
   2026): the Time Warp button (+3 years) in the Time Controls window now costs

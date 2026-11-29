@@ -374,7 +374,7 @@
         "Startup: the game no longer closes by itself about 20 seconds after it starts, when LDW's server sends back a long answer. That answer is now ignored. A rare crash when rain starts is fixed too.",
         "Outfits: each Male Outfit and Female Outfit in the tray keeps the outfit it was bought with. In the original game every outfit of a family member's sex showed, and gave, the last one bought.",
         "Your outfits are remembered in a small file beside each save, in Virtual Families 2 Patcher Data\\Outfits. The save itself is not changed.",
-        "Full screen: no frozen picture after alt-tab; clicks land where you point.",
+        "Adopt now saves at once, so a new family is kept. Full screen: no frozen picture after alt-tab; clicks land where you point.",
         "Outfits bought before this fix look and work as they did before. These fixes are not yet tested in a running game.",
         "Unticking it and clicking Enable/Disable Patches gives you the original game's behaviour back."
       ]
@@ -538,13 +538,14 @@
       "section": "Tools",
       "title": "Picture Maker",
       "guide": [
-        "Draws the game's pictures exactly as the game draws them, saved as PNGs with a clear background.",
+        "Draws the game's pictures exactly as the game does, saved as PNGs with a clear background.",
         "From my save: pick the save folder and family. Everyone at home can be drawn in the house, on the Details screen, an event screen or the Family Tree; others in the Family Tree.",
         "Make your own: pick the sex, age, head, outfit and how it is drawn. Children are smaller and heads turn old at 45, as in the game.",
         "Carrying (in the house): any item a family member can hold, even ones the game never shows (marked).",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
-        "Pick the game folder: the pictures come from it. Patched look off shows the original game's outfits.",
-        "Save PNG: game size, 2x or 4x (crisp), or your own size (smooth). Saves and game folders are only read."
+        "Pick the game folder: the pictures come from it. Patched look off: the stock outfits.",
+        "Save PNG: game size, 2x, 4x or your own size. Saves are only read.",
+        "My pictures: yours for any game picture, from a file, game-font text or another tab. Keep it, then put it in a modded copy; the game's can go back."
       ]
     },
     "game_font_text": {

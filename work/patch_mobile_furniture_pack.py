@@ -27879,6 +27879,95 @@ def patch_pet_points_single_close(manifest):
     }
 
 
+
+# 8. A new family is lost if the game is closed without quitting (the same bug as Virtual Families 1's, which its
+#    Fix Vanilla Game Bugs fixes; proved live there 2026-10-10). The stock game saves when the intro story starts
+#    (CStoryScene: SaveCurrentGame), which is BEFORE anyone is adopted, and then only every 10 minutes
+#    (theGame::GameUpdate's AutoSaveGame) or when the player quits through the menu (theGameMenuDialog); no other
+#    path saves (CAdoptionScene, theGame, ldwGame and main hold no save call). So a family closed with the window's
+#    X, Alt+F4 or a crash within 10 minutes of its adoption reloads as the save the story made: nobody in it. Next
+#    Generation (the same Adopt button, CAdoptionScene mode 1) has the same gap: closed before the next autosave,
+#    the old generation comes back. Fixed: right after the Adopt button (HandleMessage(8, 1)) has been handled --
+#    the villager present and named, the Family Tree started (or the next generation started), the money set --
+#    the game is saved with its own SaveCurrentGame, as its dialogs save from their own handlers. The stub sits at
+#    the end of that path: the handler's last call, __security_check_cookie at +0x1F0, is reached only by it (the
+#    Next button and every other message return through +0x20D). With the byte 0 the stub goes straight to the
+#    stock cookie check. eax (the handler's answer, al = 0) and ecx (the cookie check's argument) are kept.
+ADOPTION_SAVE_FUNCTION = "?HandleMessage@CAdoptionScene@@UAE_NHJ@Z"
+ADOPTION_SAVE_SIZE = 0x218
+ADOPTION_SAVE_COOKIE_CALL = 0x1F0     # call @__security_check_cookie@4 (REL32 at +0x1F1), the Adopt path's
+ADOPTION_SAVE_STUB_SIZE = 0x22
+
+
+def patch_adoption_save(manifest):
+    obj_path = PATCHED / "AdoptionScene.obj"
+    obj = CoffObject(obj_path)
+    sec = _check_function_layout(
+        obj, ADOPTION_SAVE_FUNCTION, ADOPTION_SAVE_SIZE,
+        {
+            # cmp [ebp+8], 8 (a button); jne +0x205; mov eax, [ebp+0Ch]; cmp eax, 1 (Adopt); jne +0x1FB
+            0x10: bytes.fromhex("837D0808" "57" "8BF9" "0F85E8010000" "8B450C" "83F801" "0F85D2010000"),
+            # the Adopt path's end: ... mov [eax+25CB8h], 0; xor al, al; mov ecx, [ebp-4]; xor ecx, ebp;
+            # call __security_check_cookie; mov esp, ebp; pop ebp; ret 8
+            0x1DF: bytes.fromhex("C780B85C020000000000" "32C0" "8B4DFC" "33CD" "E800000000" "8BE55DC20800"),
+            # +0x1FB: cmp eax, 2 (Next); jne; call GeneratePeepCandidate; +0x205 the common return
+            0x1FB: bytes.fromhex("83F802" "7505" "E800000000" "8B4DFC" "32C0" "33CD" "5F" "E800000000"
+                                 "8BE55DC20800"),
+        },
+        {
+            0x147: ("?StartFamilyTree@CFamilyTree@@QAE_NAAVCVillager@@@Z", IMAGE_REL_I386_REL32),
+            0x16D: ("?StartNextGeneration@CFamilyTree@@QAE_NAAVCVillager@@H@Z", IMAGE_REL_I386_REL32),
+            0x1F1: ("@__security_check_cookie@4", IMAGE_REL_I386_REL32),
+            0x201: ("?GeneratePeepCandidate@CAdoptionScene@@AAEXXZ", IMAGE_REL_I386_REL32),
+            0x20E: ("@__security_check_cookie@4", IMAGE_REL_I386_REL32),
+        },
+    )
+    stub_off = sec.raw_size
+    stub = bytearray()
+    stub += b"\x80\x3D\0\0\0\0\x00"                      # +00 cmp byte [flag],0
+    stub += b"\x0F\x84\0\0\0\0"                          # +07 je __security_check_cookie (stock)
+    stub += b"\x50"                                      # +0D push eax (the handler's answer)
+    stub += b"\x51"                                      # +0E push ecx (the cookie check's argument)
+    stub += b"\xE8\0\0\0\0"                              # +0F call theGameState::Get
+    stub += b"\x8B\xC8"                                  # +14 mov ecx, eax
+    stub += b"\xE8\0\0\0\0"                              # +16 call theGameState::SaveCurrentGame
+    stub += b"\x59"                                      # +1B pop ecx
+    stub += b"\x58"                                      # +1C pop eax
+    stub += b"\xE9\0\0\0\0"                              # +1D jmp __security_check_cookie
+    assert len(stub) == ADOPTION_SAVE_STUB_SIZE
+    obj.insert_section_bytes(sec.index, stub_off, bytes(stub))
+    for at, name, rtype in (
+        (0x02, VANILLA_BUGS_FLAG_SYMBOL, IMAGE_REL_I386_DIR32),
+        (0x09, "@__security_check_cookie@4", IMAGE_REL_I386_REL32),
+        (0x10, "?Get@theGameState@@SAPAV1@XZ", IMAGE_REL_I386_REL32),
+        (0x17, START_OVER_SAVE_SYMBOL, IMAGE_REL_I386_REL32),
+        (0x1E, "@__security_check_cookie@4", IMAGE_REL_I386_REL32),
+    ):
+        obj.append_relocation(sec.index, stub_off + at, obj.append_undefined_symbol(name), rtype)
+    # the Adopt path's cookie check now lands on the stub: the same REL32, to the function's own symbol (its
+    # section start) plus the stub's offset
+    sec = obj.section(sec.index)
+    call = ADOPTION_SAVE_COOKIE_CALL + 1
+    obj.retarget_relocation(sec.index, call, obj.symbol(ADOPTION_SAVE_FUNCTION).index, IMAGE_REL_I386_REL32)
+    struct.pack_into("<i", obj.buf, sec.raw_ptr + call, stub_off)
+    obj.write(obj_path)
+    manifest["AdoptionSave"] = {
+        "status": "installed",
+        "offline_patcher_setting": VANILLA_BUGS_SETTING,
+        "function": ADOPTION_SAVE_FUNCTION,
+        "call": hex(ADOPTION_SAVE_COOKIE_CALL),
+        "stub_offset": hex(stub_off),
+        "rule": (
+            "after the Adopt button (HandleMessage(8, 1)) has been handled, a new family or Next Generation, "
+            "theGameState::Get()->SaveCurrentGame(), then the stock cookie check"
+        ),
+        "flag_off": "the stock cookie check at +0x1F0 (no save until the next autosave)",
+        "stock_defect": (
+            "a family adopted (or a Next Generation) is not saved until the 10-minute autosave or a menu quit: "
+            "closed any other way, the game reloads the save made before the adoption"
+        ),
+    }
+
 def patch_fix_vanilla_game_bugs(manifest):
     """Every stock-game menu fix, behind the one .vf2bugs byte."""
     patch_title_menu_start_over_confirms(manifest)
@@ -27889,6 +27978,7 @@ def patch_fix_vanilla_game_bugs(manifest):
     patch_server_error_text_bounded(manifest)
     patch_zero_length_line_guard(manifest)
     patch_pet_points_single_close(manifest)
+    patch_adoption_save(manifest)
     manifest["FixVanillaGameBugs"] = {
         "status": "dormant native hooks installed in every executable",
         "offline_patcher_setting": VANILLA_BUGS_SETTING,
@@ -27911,6 +28001,7 @@ def patch_fix_vanilla_game_bugs(manifest):
             "ServerErrorTextBounded",
             "ZeroLengthLineGuard",
             "PetPointsSingleClose",
+            "AdoptionSave",
         ],
         "flag_off": "every site runs the stock instructions it displaced",
     }
