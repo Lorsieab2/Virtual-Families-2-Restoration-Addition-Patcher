@@ -181,7 +181,8 @@ previous save, Up to 28 Children, outfit pictures, the Family History log and
 the Family Tree Maker's tree file). Quit the game first; it asks before it
 copies, never writes a slot in use, and backs up your saves first as
 "Backup <date> (before copy)". Its Move choice moves the family itself, with
-every file of its slot, to another slot (backed up first as "(before move)"),
+every file of its slot, to another slot (backed up first as "(before move)";
+its Family History log gets a Family Moved record naming the old and new slot),
 and its Delete choice sends every file of a slot, in the save folder and in
 its backups, to the Recycle Bin (pictures stay; it asks twice).
 Rename Family changes the name a family slot is shown under. Virtual Families 2

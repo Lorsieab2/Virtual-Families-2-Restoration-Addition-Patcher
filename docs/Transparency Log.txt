@@ -825,6 +825,13 @@ Copy Player Slot (Tools tab, after B204)
   set-aside files back. Two-way checked: each safety step removed in turn makes
   the tests fail.
 - Static and test evidence only. No live test.
+- Move (the window's Move choice, src/vf2_move_slot.py, tests/test_move_slot.py):
+  renames every file of slot N to slot M's names (never over a file), and
+  rewrites only the slot number inside a Family History file's first line and a
+  .tree file. The newest Family History file gets one "Family Moved" record at
+  its end ("Moved from: Save N", "Moved to: Save M", "Family: <name>"); a slot
+  with no log gets none. Backed up first as "Backup <date> (before move)"; any
+  failure puts every file and byte back.
 Clear All Illnesses keeps the food groups (B204, updated 27 October 2026)
 -------------------------------------------------------------------------
 
