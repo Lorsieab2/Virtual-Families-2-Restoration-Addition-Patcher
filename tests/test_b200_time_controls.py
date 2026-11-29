@@ -102,7 +102,8 @@ def test_the_source_has_no_hard_coded_game_address():
 
 
 def test_the_time_warp_price_is_never_built_in():
-    """The DLL reads the store's Time Warp price from the game (GetPrice); it holds no price of its own."""
+    """The DLL reads the store's Time Warp price from the game (CalcPrice, the store's own price after the price
+    cheats and 0.1-10x Prices); it holds no price of its own."""
     text = (SRC / "b200time_time.inc").read_text() + (SRC / "b200time.cpp").read_text()
     code = re.sub(r"//[^\n]*", "", text)
     code = re.sub(r'L?"(?:[^"\\]|\\.)*"', '""', code)
@@ -111,9 +112,11 @@ def test_the_time_warp_price_is_never_built_in():
     assert "#define B200TC_TIME_WARP_ITEM 0x112u" in header
     for key in ("STORE_TIME_WARP_PRICE", "ITEM_INFO_TABLE", "MONEY_ADJUST", "CALC_PRICE", "TIME_WARP_CASE"):
         assert "B200TC_%s " % key not in header, key
-    for site in ("INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND"):
+    for site in ("INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND", "CALC_PRICE"):
         assert re.search(r"B200_SITE_%s\b" % site, header), site
-    assert "GetPrice(Inventory, B200TC_TIME_WARP_ITEM)" in text
+    assert "return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);" in text
+    assert "static unsigned char NoStoreScene[B200TC_CALC_PRICE_SCENE_BYTES];" in text
+    assert "GetPrice(Inventory" not in code
     assert "MoneySpend(Money, -(float)price, false)" in text
 
 
@@ -126,6 +129,31 @@ def test_the_free_cheats_contract_is_the_section_name():
 # ===================================================================== with the core exe
 def test_every_site_is_proved_against_the_b200_executable():
     G.validate(core_exe_bytes())
+
+
+def test_calc_price_reads_only_the_category_of_its_scene():
+    """The DLL asks CalcPrice with an all-zero scene of CALC_PRICE_SCENE_BYTES: every read CalcPrice makes through
+    its `this` (esi, from ecx) is the category at +CALC_PRICE_SCENE_FIELD, inside that scene."""
+    import pefile
+    from capstone import CS_ARCH_X86, CS_MODE_32, Cs
+    from capstone.x86 import X86_OP_MEM, X86_REG_ECX, X86_REG_ESI
+    data = core_exe_bytes()
+    pe = pefile.PE(data=data)
+    image = pe.get_memory_mapped_image()
+    start = S.CALC_PRICE - pe.OPTIONAL_HEADER.ImageBase
+    md = Cs(CS_ARCH_X86, CS_MODE_32)
+    md.detail = True
+    scene_reads, ecx_is_scene = [], True
+    for ins in md.disasm(image[start:start + 0x100], S.CALC_PRICE):
+        for op in ins.operands:
+            if op.type == X86_OP_MEM and (op.mem.base == X86_REG_ESI or (ecx_is_scene and op.mem.base == X86_REG_ECX)):
+                scene_reads.append(op.mem.disp)
+        if ins.mnemonic == "mov" and ins.op_str.startswith("ecx,"):
+            ecx_is_scene = False
+        if ins.mnemonic == "int3":                             # the padding after its last ret
+            break
+    assert scene_reads == [S.CALC_PRICE_SCENE_FIELD], scene_reads
+    assert S.CALC_PRICE_SCENE_FIELD + 4 <= S.CALC_PRICE_SCENE_BYTES
 
 
 def test_committed_header_is_a_fresh_render():
@@ -406,6 +434,11 @@ MUTATIONS = [
     ("warp: villager never marked done", "b200time_time.inc", "    WarpPending &= ~bit;\n    int warp",
      "    int warp"),
     ("warp: wrong length", "b200time_time.inc", "3 * B200TC_TICKS_PER_YEAR", "2 * B200TC_TICKS_PER_YEAR"),
+    ("warp: the bare GetPrice, before the cheats and sliders", "b200time_time.inc",
+     "return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);",
+     "return ((int (__thiscall *)(void *, int))SITE(GET_PRICE))((void *)SITE(INVENTORY_MANAGER), B200TC_TIME_WARP_ITEM);"),
+    ("warp: the sale category", "b200time_time.inc", "return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);",
+     "NoStoreScene[B200TC_CALC_PRICE_SCENE_FIELD] = 3; return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);"),
     ("warp: left-home villagers eligible", "b200time_time.inc", "!v[B200TC_VILLAGER_LEFT_HOME_OFFSET] &&", ""),
     ("warp: dead villagers eligible", "b200time_time.inc",
      " &&\n           *(const int *)(v + B200TC_VILLAGER_HEALTH_OFFSET) > 0;", ";"),

@@ -38,6 +38,7 @@ GUI_TOOL_FILES = (
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
+    "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
     "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders: the patcher and the GUI read its table
     "vf2_skin_tones.py",     # Skin Tones: the window's file reader/writer (the Skin Tones DLL's tones file)
     "vf2_game_mechanics.py",
@@ -148,6 +149,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "time_controls",
     "family_history",
     "family_statistics",
+    "last_names",
     "r_refreshes_store",
     "render_unicode_in_game_fonts",
     "copy_paste_text_boxes",
@@ -403,6 +405,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "up_to_28_children",
     "family_history",
     "family_statistics",
+    "last_names",
     "r_refreshes_store",
     "expanded_flea_market",
     "free_guaranteed_cheats",
@@ -651,6 +654,15 @@ SETTINGS = [
         # The Virtual Villagers patcher's Village Statistics for a family game (owner-ticked, 2026-11-29). DLL only:
         # vf2history_b200.dll loads vf2stats_b200.dll, so no executable byte changes. Its records require
         # family_history too, so the patcher ticks the Family History log with it (setting_dependencies).
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "last_names",
+        "label": "Last Names",
+        "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. A married-in spouse, the founder who starts a family, and an adopted child (The Little Visitor, Adoption Services) arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
+        # On by default, an Optional row, as the Virtual Villagers patcher's Villagers Have Last Names
+        # (data/vv*_last_names_feature.json "enabled": true).
         "default": True,
         "category": "optional",
     },
@@ -1298,6 +1310,7 @@ RUNTIME_FLAG_SECTION_BY_SETTING = {
     "time_controls": ".vf2time",
     "up_to_28_children": ".vf2kids",
     "family_history": ".vf2hist",
+    "last_names": ".vf2lnam",
     "skin_tones": ".vf2skin",
     "r_refreshes_store": ".vf2rfsh",
     "revive": ".vf2rviv",
@@ -1680,6 +1693,84 @@ def family_history_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "family_history"],
             "note": note + " Disabling Family History log removes only this exact file.",
+        })
+    return records
+
+
+def last_names_post_asset_patches(
+    executable_sources: list[Path],
+    *,
+    output_exe_name: str,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    contract = build_manifest_data.get("LastNames")
+    if not isinstance(contract, dict):
+        return []
+    runtime_flag = contract.get("runtime_flag")
+    if not isinstance(runtime_flag, dict):
+        raise ValueError("Build manifest has an invalid LastNames contract.")
+    return setting_runtime_flag_post_asset_patches(
+        executable_sources,
+        output_exe_name=output_exe_name,
+        runtime_flag=runtime_flag,
+        section_name=RUNTIME_FLAG_SECTION_BY_SETTING["last_names"],
+        setting_id="last_names",
+        feature_label="Last Names",
+    )
+
+
+LAST_NAMES_DLL_NAME = "vf2lastnames_b200.dll"
+LAST_NAMES_INI_NAME = "vf2lastnames.ini"
+LAST_NAMES_INI_TEXT = "[Patches]\r\nLastNames=1\r\n"
+
+
+def last_names_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Last Names companion DLL and its one-line ini, beside the game only while Last Names is on (the .vf2lnam
+    byte is the loader's, loaded right after the Family History DLL; with the setting off both files are removed and
+    the byte stays 0). A build without the loader (B210 and earlier) has no LastNames contract and gets no records."""
+    contract = build_manifest_data.get("LastNames")
+    if not isinstance(contract, dict):
+        return []
+    if contract.get("companion_dll") != LAST_NAMES_DLL_NAME or contract.get("companion_ini") != LAST_NAMES_INI_NAME:
+        raise ValueError("Build manifest's LastNames contract names another companion file.")
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Last Names loader; pass --last-names-dll with the built "
+            f"{LAST_NAMES_DLL_NAME} (runtime\\native\\build_b200lastnames.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != LAST_NAMES_DLL_NAME:
+        raise ValueError(f"--last-names-dll must be an existing {LAST_NAMES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Last Names DLL")
+    data = dll_path.read_bytes()
+    if b"B200LastNames_Startup" not in data or b"B200LastNames_TestPlan" in data:
+        raise ValueError(
+            "The Last Names DLL must be the shipped build (exports B200LastNames_Startup, no test entry points)."
+        )
+    payload_dir = bundle_dir / "payload" / "LastNames"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / LAST_NAMES_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / LAST_NAMES_INI_NAME
+    staged_ini.write_bytes(LAST_NAMES_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Last Names companion DLL, loaded by the executable's dormant .vf2lnam loader."),
+        (staged_ini, "Last Names switch (LastNames=1) read by the companion DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "last_names"],
+            "note": note + " Disabling Last Names removes only this exact file.",
         })
     return records
 
@@ -2953,6 +3044,11 @@ def b152_runtime_flag_post_asset_patches(
             build_manifest_data=build_manifest_data,
         ),
         *family_history_post_asset_patches(
+            executable_sources,
+            output_exe_name=output_exe_name,
+            build_manifest_data=build_manifest_data,
+        ),
+        *last_names_post_asset_patches(
             executable_sources,
             output_exe_name=output_exe_name,
             build_manifest_data=build_manifest_data,
@@ -6163,6 +6259,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.family_statistics_dll).resolve() if getattr(args, "family_statistics_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(last_names_asset_patches(
+            bundle_dir,
+            Path(args.last_names_dll).resolve() if getattr(args, "last_names_dll", None) else None,
+            build_manifest_data,
+        ))
         if not skin_tones_held():    # held for the next release (owner, 2026-11-28): no DLL, ini or masks
             asset_patches.extend(skin_tones_asset_patches(
                 bundle_dir,
@@ -6782,6 +6883,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
+    parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")

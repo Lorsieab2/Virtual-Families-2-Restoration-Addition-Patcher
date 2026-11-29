@@ -102,6 +102,9 @@ def main() -> int:
     parser.add_argument("--store-refresh-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2refresh_b200.dll"),
                         help="Built vf2refresh_b200.dll shipped behind the r_refreshes_store setting")
+    parser.add_argument("--last-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2lastnames_b200.dll"),
+                        help="Built vf2lastnames_b200.dll (build_b200lastnames.bat) shipped behind the last_names setting")
     parser.add_argument("--revive-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2revive_b200.dll"),
                         help="Built vf2revive_b200.dll (build_b200revive.bat) shipped behind the revive setting")
@@ -203,6 +206,7 @@ def main() -> int:
                         ("--skin-tones-dll", args.skin_tones_dll),
                         ("--store-refresh-dll", args.store_refresh_dll),
                         ("--revive-dll", args.revive_dll),
+                        ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),

@@ -98,13 +98,16 @@ inventory manager and GetPrice), `purchase_spend` (HandlePurchaseItem 0x48C0A4: 
 `money_spend_wrapper` (0x4B85E0, ret 8), `money_adjust_head` (CMoney::Adjust 0x4818B0: the float is added to the
 double at [this]) and `store_time_warp_case` (HandleUpgrade 0x48C79D, the case the jump table gives item 0x112).
 The generator also proves, on the core, that HandleUpgrade's table sends 0x112 to that case and that the itemInfo
-row of 0x112 is priced 2,000. The DLL holds the item id (0x112) and no price: at the click it calls GetPrice on
-the inventory manager, refuses with a message box (changing nothing) while the CMoney balance is below it, else
+row of 0x112 is priced 2,000. The DLL holds the item id (0x112) and no price: at the click it calls CalcPrice (the
+pin's start; 2026-11-29, so the price cheats and 0.1-10x Prices count, as in the store; GetPrice alone gave the bare
+price) with an all-zero scene of 0xD8 bytes (CalcPrice reads only its +0D4h category, 3 = the sale items at half
+price: the Settings window is never that), refuses with a message box (changing nothing) while the CMoney balance is below it, else
 asks, queues the warp and pays through the store's money call (negated price, false). Nothing is paid when nobody
 is queued. Free when the running executable's own `.vf2free` section (1 byte, set to 1 by the patcher's Free and
 Guaranteed Cheats) holds 1. All 32 B200 and 32 B205 matrix executables resolve every pin. Scenarios
-`scenario_warp_costs_the_store_price`, `scenario_warp_refused_when_short` and `scenario_warp_free_with_the_cheat`
-run the real GetPrice, money call and CMoney::Adjust; the free case runs on a copy of the executable with a real
+`scenario_warp_costs_the_store_price`, `scenario_warp_costs_what_the_store_charges` (a CalcPrice that doubles the
+price: the button shows, asks and charges the doubled one), `scenario_warp_refused_when_short` and
+`scenario_warp_free_with_the_cheat` run the real CalcPrice, GetPrice, money call and CMoney::Adjust; the free case runs on a copy of the executable with a real
 `.vf2free` section added (`add_section`).
 
 ## 7. Built, and not covered

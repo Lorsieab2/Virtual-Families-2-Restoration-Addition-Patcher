@@ -151,6 +151,19 @@ actions, as before. **Tools** holds:
   not match is left as it is. A family with a Family History log gets one `Family Renamed` record in its newest
   file (old name, new name). Evidence with exe addresses: `docs/vf2-save-format.md` section 11. Code:
   `src/vf2_rename_family.py`; tests: `tests/test_rename_family.py`.
+- **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
+  patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
+  rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
+  each member's own rule for their children (the same, or Random from the list), which always beats the family's.
+  **Suggest by the rules** fills in each member's last name (a founder, spouse or adopted child keeps theirs or gets
+  a draw from the pool of 151 names; a child born into the family its parents'); any can be picked or typed. A last
+  name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
+  up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
+  save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
+  every Family History record of them and the Family Tree Maker's files; every sidecar is re-keyed; any failure puts
+  everything back. The rules are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up /
+  Restore Saves and Copy / Move / Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
+  `src/vf2_last_names.py`; tests: `tests/test_last_names.py`.
 - **Game Speed...** shows each family's saved speed (Paused, Normal, or any other value raw) and sets it to
   **Paused** or **Normal** in a closed game's save, writing what the game's own Pause / Unpause write (traced in
   the stock exe: Options 0x42269B / 0x4226EA, Space 0x43BC52 / 0x43BC7B, `CGameTime::SetSpeed` 0x427A50, which
@@ -358,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 59 settings: B210's 49 plus ten **Difficulty Sliders** (below).
+the release you downloaded. The next bundle offers 60 settings: B210's 49 plus ten **Difficulty Sliders** and **Last Names** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-61. The settings list drops any optional setting that has no packaged source
+62. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 61 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 59 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 62 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 60 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -677,7 +690,7 @@ release bundle, like almost everything else)
 
   | Row (setting id) | Owner's Defaults | What it multiplies (the hooked game code) |
   | --- | --- | --- |
-  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something |
+  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something; the Time Controls' Time Warp button charges the same (`CalcPrice`) |
   | 0.1-10x Sickness Speed (`sickness_slider`) | 2x | a healthy family member's chance to catch a symptom or infection (`UpdateDisease`'s rand(1000) < chance) |
   | 0.1-10x Food Eaten (`food_eaten_slider`) | 2x | the food each meal and each bit of waste takes (the upkeep's two -3s and `ProcessCurrentPlan`'s meal) |
   | 0.1-10x Career Progress Speed (`career_progress_slider`) | 1x | how far each job done (and each career boost) moves the promotion bar (every call of `AdvanceCareer`) |
@@ -696,9 +709,9 @@ release bundle, like almost everything else)
   call, passed on: the game's rand() is drawn exactly as often as in the normal game; any extra chance (rounding 0.5x
   of 3 food to 1 or 2, a fractional interval) comes from the hooks' own xorshift numbers. The same hooks run in the
   catch-up after time away and in the store's time skip. Command line: `--prices-multiplier 2` and so on (one per
-  row, used only while it is enabled). Known gaps: Time Controls' Time Warp button charges the store's base Time
-  Warp price (the DLL reads `GetPrice`, before the slider); food the mobile events add themselves bypasses Food
-  Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
+  row, used only while it is enabled). Time Controls' Time Warp button charges the store's own price, after the
+  price cheats and the slider (the DLL asks `CalcPrice`). Known gap: food the mobile events add themselves would
+  bypass Food Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
   patching (no code byte changes), the patcher's value records; **not live tested**. Code:
   `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
   `tests/test_difficulty_sliders.py`.
@@ -730,9 +743,9 @@ release bundle, like almost everything else)
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the
-  store's price of its Time Warp item from the game when you click it (`CInventoryManager::GetPrice`, the
-  call the store's own price code makes; $2,000 in the game's table) and pays it the way a store purchase
-  pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
+  store's price of its Time Warp item from the game when you click it (`CScrollingStoreScene::CalcPrice`,
+  the store's own price code, so the price cheats and 0.1-10x Prices count; $2,000 in the game's table) and
+  pays it the way a store purchase pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
   nobody at home can age. With **Free and Guaranteed Cheats** ticked (the executable's 1-byte `.vf2free`
   section holds 1) it is free; an executable without that section charges. Pause and the speeds are
   unchanged. **Not live tested**: proved by emulating the built executables with the real DLL and the
@@ -782,6 +795,21 @@ release bundle, like almost everything else)
   folder does the work; with the setting off it is not installed and the executable never loads it.
   **Not live tested
   yet** -- see `docs/FAMILY_HISTORY.md` for every hook, its evidence and what is not covered.
+- **Last Names** (`.vf2lnam`, an Optional patch, **on by default**, as the Virtual Villagers patcher's Villagers Have
+  Last Names; new after B210, **needs the executables rebuilt**; **needs no other patch**) - family members get last
+  names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
+  by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
+  has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
+  for each child); a married-in spouse, the founder of a family and an adopted child (The Little Visitor, Adoption
+  Services) arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games'
+  names). From the father and From the mother never give the other parent's last name; a father the game does not
+  know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
+  18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
+  name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
+  History DLL) retargets eight calls (Impregnate's three AddOffspring calls, the marriage, the new family and the
+  three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
+  numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
+  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's

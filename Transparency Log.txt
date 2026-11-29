@@ -268,6 +268,19 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
+- Last Names (an Optional patch, on by default; after B210, needs the
+  executables rebuilt with the .vf2lnam loader): babies get the family name
+  (the father's by default, or by the rules kept with Tools > Last Names...),
+  and a married-in spouse, a founder and an adopted child get a random last
+  name from a pool of 151, only when the whole name fits 18 bytes. The last
+  name is part of the name the game stores. The rules are kept in Virtual
+  Families 2 Patcher\Save N\Data\Last Names in the save folder. Tools > Last
+  Names... renames living family members in the save and the Family History
+  log, after a backup (before last names). Not yet tested in a running game.
+  Installs vf2lastnames_b200.dll and vf2lastnames.ini in the Virtual Families
+  2 Patcher Files folder only while Last Names is on; the executable's own
+  .vf2lnam loader loads it, right after the Family History DLL.
+
 - Skin Tones (an Optional patch, on by default; from B210):
   every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
   own (the game's own skin), drawn on all bare skin in the house, the

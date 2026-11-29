@@ -113,7 +113,12 @@ GET_PRICE = 0x46B9F0                    # CInventoryManager::GetPrice(int item) 
 MONEY = 0x68658C                        # the CMoney static; +0 is the balance, a double
 MONEY_SPEND = 0x4B85E0                  # the store's money call: CMoney::Adjust(float, bool) + the money goals
 MONEY_ADJUST = 0x4818B0                 # CMoney::Adjust(float amount, bool) thiscall: [this] += amount
+# The Time Warp is charged what CalcPrice gives (the store's own price, after the price cheats and 0.1-10x Prices:
+# every variant's CalcPrice ends in VF2ApplyPriceMultiplier), asked with a scene whose sale field (+0D4h) is 0, so the
+# Settings window, which is not the store, never gets the store's half-price tab.
 CALC_PRICE = 0x48ACB0                   # CScrollingStoreScene::CalcPrice(int item, bool *) thiscall, ret 8
+CALC_PRICE_SCENE_FIELD = 0xD4           # the one field of its scene CalcPrice reads: the category (3 = sale, half)
+CALC_PRICE_SCENE_BYTES = 0xD8           # the DLL's all-zero scene: up to and including that field
 # Core-only evidence that TIME_WARP_ITEM is the Time Warp and what the store charges for it (never given
 # to the DLL: it reads the price live).
 ITEM_INFO_TABLE = 0x56FE70              # 24h-byte rows: id, owned flag, uses, price, lock, ...
@@ -427,7 +432,7 @@ ADDRESS_CONSTANTS = (
     "BUTTON_CTOR", "BUTTON_SET_TEXT", "SCENE_ADD_CONTROL", "GAME_TIME", "SET_SPEED",
     "GAME_STATE_INSTANCE_PTR", "VILLAGER_MANAGER", "INCREMENT_AGE", "TIMEFLOW_INCREMENT_AGE_CALL",
     "GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE", "GAME_STATE_LOAD", "GAME_STATE_SAVE",
-    "INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND",
+    "INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND", "CALC_PRICE",
 )
 
 
@@ -459,7 +464,7 @@ SLOT_ADJACENT = ("GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE")
 # Core-variant addresses used only to prove RTTI chains; never emitted to the DLL.
 CORE_ONLY_CONSTANTS = ("IMAGE_BASE", "OPTIONS_DIALOG_VTABLE", "GAME_STATE_VTABLE",
                        *TEST_ADDRESS_CONSTANTS, "TEST_ADDRESS_CONSTANTS",
-                       "MONEY_ADJUST", "CALC_PRICE", "ITEM_INFO_TABLE", "STORE_TIME_WARP_PRICE",
+                       "MONEY_ADJUST", "ITEM_INFO_TABLE", "STORE_TIME_WARP_PRICE",
                        "HANDLE_UPGRADE_INDEX", "HANDLE_UPGRADE_TABLE", "FIRST_UPGRADE_ITEM", "TIME_WARP_CASE")
 
 # The Free and Guaranteed Cheats contract (every executable from the build after B205): a writable 1-byte

@@ -13,6 +13,8 @@ struct B200Pin {
 struct B200Evidence { unsigned char site; char kind; unsigned short pin; unsigned offset; };
 struct B200Link { unsigned char site; unsigned char function; };
 
+#define B200TC_CALC_PRICE_SCENE_BYTES 0xD8u
+#define B200TC_CALC_PRICE_SCENE_FIELD 0xD4u
 #define B200TC_CONTROL_HEIGHT_VOFFSET 0x10u
 #define B200TC_GAME_STATE_SPEED_FIELD 0x25B18u
 #define B200TC_MESSAGE_BUTTON_CLICKED 0x8u
@@ -66,6 +68,7 @@ enum B200Site {
     B200_SITE_GET_PRICE,
     B200_SITE_MONEY,
     B200_SITE_MONEY_SPEND,
+    B200_SITE_CALC_PRICE,
     B200_SITE_COUNT
 };
 
@@ -240,6 +243,8 @@ static const B200Evidence B200_EVIDENCE[] = {
     { B200_SITE_MONEY, 'A', 37, 0x14u },
     { B200_SITE_MONEY_SPEND, 'C', 34, 0x25u },
     { B200_SITE_MONEY_SPEND, 'L', 35, 0x0u },
+    { B200_SITE_CALC_PRICE, 'L', 33, 0x0u },
+    { B200_SITE_CALC_PRICE, 'C', 34, 0x6u },
 };
 // slot site, the function it points to
 static const B200Link B200_SLOTS[] = {
