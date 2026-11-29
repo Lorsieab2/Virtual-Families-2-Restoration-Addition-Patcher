@@ -223,6 +223,8 @@ def resolve(exe: Exe, model: Model) -> dict[str, int]:
     vt = value["GS_VTABLE"]
     if exe.u32(vt + S.GS_LOAD_VSLOT) != value["GS_LOAD"]:
         raise SiteError("theGameState's vtable does not hold Load at slot 13")
+    if exe.u32(vt + S.GS_SAVE_VSLOT) != value["GS_SAVE"]:
+        raise SiteError("theGameState's vtable does not hold Save at slot 14")
     phys = value["VM_PHYSIOLOGY"]
     for name in ("VM_BIRTH", "VM_BIRTH_END"):
         if not phys < value[name] < phys + S.PHYSIOLOGY_SPAN:

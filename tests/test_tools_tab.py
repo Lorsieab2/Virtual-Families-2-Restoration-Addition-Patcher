@@ -141,7 +141,7 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_a_setting_with_a_guide_has_its_question_mark_on_its_row(self):
         import json
-        self.assertEqual(guides.setting_keys(), ["family_history", "expanded_flea_market", "r_refreshes_store",
+        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "fix_vanilla_game_bugs"])
         rows = [{"id": "family_history", "label": "Family History log", "description": "The log.",

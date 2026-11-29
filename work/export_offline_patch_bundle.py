@@ -147,6 +147,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "ai_generated_bathroom2_renovations",
     "time_controls",
     "family_history",
+    "family_statistics",
     "r_refreshes_store",
     "render_unicode_in_game_fonts",
     "copy_paste_text_boxes",
@@ -401,6 +402,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "time_controls",
     "up_to_28_children",
     "family_history",
+    "family_statistics",
     "r_refreshes_store",
     "expanded_flea_market",
     "free_guaranteed_cheats",
@@ -639,6 +641,16 @@ SETTINGS = [
         "description": "Keeps a Family History log for each family, one dated record per event, in the same format as the Virtual Families 1 patcher's Family History, with each family member written as the Virtual Villagers patcher writes a villager (name, age, sex, head and body): marriages and remarriages (same-sex ones too) with the current spouse, spouses lost to divorce or death, every conception and birth (twins and triplets marked), every death with its cause, children who join or leave home, each new generation and its heir, renames, a new family, Start Over and Evict Family, and every Random Event as an Email Event or a Popup Event with the title the player sees and the choice made. An existing family's past is filled in once from its Family Tree, marked \"backfilled, no date\". The log is a text file in the save folder, under Virtual Families 2 Patcher\\Save N\\Logs\\Family History; no other file is written. Starting a new family or Start Over in that save slot starts its log again. The save file itself is not changed. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
         # On by default and a normal Optional row (owner, 2026-10-26: "enable family logs by default",
         # "don't put it under experimental"); Enable All ticks it like any other.
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "family_statistics",
+        "label": "Family Statistics",
+        "description": "Writes a Family Statistics file for each family, at every save of the game: a plain text file beside the save (Virtual Families 2 Patcher\\Save N\\Statistics\\Family Statistics.txt). It shows the family members at home now, the oldest of them and the current generation, and counts from the family's own Family History log: generations begun, babies conceived, babies born (single births, twins and triplets), marriages (remarriages and same-sex marriages), divorces, who joined the family and how, who left home and why, deaths by cause, the oldest age at death, renames and Random Events (Email Events and Popup Events). Each row counts exactly what it says; events from before the Family History log began are not in the log, so they are not counted. The statistics belong to the family, not to the save slot: a new family in the same slot gets new statistics, and the old file is kept beside it, never deleted; anyone the families share means it is the same family. A file open in another program is never replaced. The save file itself is not changed. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Family History log's DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's Village Statistics for a family game (owner-ticked, 2026-11-29). DLL only:
+        # vf2history_b200.dll loads vf2stats_b200.dll, so no executable byte changes. Its records require
+        # family_history too, so the patcher ticks the Family History log with it (setting_dependencies).
         "default": True,
         "category": "optional",
     },
@@ -1668,6 +1680,58 @@ def family_history_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "family_history"],
             "note": note + " Disabling Family History log removes only this exact file.",
+        })
+    return records
+
+
+FAMILY_STATISTICS_DLL_NAME = "vf2stats_b200.dll"
+FAMILY_STATISTICS_INI_NAME = "vf2stats.ini"
+FAMILY_STATISTICS_INI_TEXT = "[Patches]\r\nFamilyStatistics=1\r\n"
+
+
+def family_statistics_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Family Statistics DLL and its one-line ini, beside the game only while Family Statistics AND the Family
+    History log are on. No executable byte: the Family History DLL (itself loaded by the executable's .vf2hist
+    loader) loads vf2stats_b200.dll when vf2stats.ini says FamilyStatistics=1 and chains theGameState's Save slot
+    for it. A build without the Family History loader (no FamilyHistory contract) gets no records."""
+    if not isinstance(build_manifest_data.get("FamilyHistory"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Family History loader; pass --family-statistics-dll with the built "
+            f"{FAMILY_STATISTICS_DLL_NAME} (runtime\\native\\build_b200stats.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != FAMILY_STATISTICS_DLL_NAME:
+        raise ValueError(f"--family-statistics-dll must be an existing {FAMILY_STATISTICS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Family Statistics DLL")
+    data = dll_path.read_bytes()
+    if b"B200Stats_AfterSave" not in data:
+        raise ValueError("The Family Statistics DLL must be the shipped build (exports B200Stats_AfterSave).")
+    payload_dir = bundle_dir / "payload" / "FamilyStatistics"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / FAMILY_STATISTICS_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / FAMILY_STATISTICS_INI_NAME
+    staged_ini.write_bytes(FAMILY_STATISTICS_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Family Statistics companion DLL, loaded by the Family History DLL."),
+        (staged_ini, "Family Statistics switch (FamilyStatistics=1) read by the Family History DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "family_history", "family_statistics"],
+            "note": note + " Disabling Family Statistics removes only this exact file.",
         })
     return records
 
@@ -6094,6 +6158,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.family_history_dll).resolve() if getattr(args, "family_history_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(family_statistics_asset_patches(
+            bundle_dir,
+            Path(args.family_statistics_dll).resolve() if getattr(args, "family_statistics_dll", None) else None,
+            build_manifest_data,
+        ))
         if not skin_tones_held():    # held for the next release (owner, 2026-11-28): no DLL, ini or masks
             asset_patches.extend(skin_tones_asset_patches(
                 bundle_dir,
@@ -6716,6 +6785,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")
     parser.add_argument("--up-to-28-children-dll", help="The built vf2kids_b200.dll (runtime\\native\\build_b200kids.bat) to ship behind the up_to_28_children setting. Required when the build has the Up to 28 Children loader.")
     parser.add_argument("--time-controls-dll", help="The built vf2time_b200.dll (runtime\\native\\build_b200time.bat) to ship behind the time_controls setting. Required when the build has the Time Controls loader.")

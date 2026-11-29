@@ -254,6 +254,20 @@ Changelog
   Installs vf2history_b200.dll in the Virtual Families 2 Patcher Files folder
   only while the setting is on; it needs executables built with its loader.
 
+- Family Statistics (an Optional patch, on by default; needs the Family History
+  log): at every save of a family, a plain text file beside the save,
+  Virtual Families 2 Patcher\Save N\Statistics\Family Statistics.txt, with
+  who is at home now, the oldest of them and the generation, and counts from
+  the family's Family History log (births, twins and triplets, marriages,
+  divorces, who joined or left, deaths by cause, renames, Random Events), and
+  Family Statistics.dat beside it (which family the numbers belong to). A new
+  family's old files are kept there, renamed "previous-family" (or
+  "unreadable" for a state file it could not read); nothing is deleted. The
+  save file itself is not changed. Not yet tested in a running game.
+  Installs vf2stats_b200.dll and vf2stats.ini in the Virtual Families 2
+  Patcher Files folder only while Family Statistics and the Family History log
+  are on; the Family History DLL loads it (no executable byte of its own).
+
 - Skin Tones (an Optional patch, on by default; from B210):
   every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
   own (the game's own skin), drawn on all bare skin in the house, the

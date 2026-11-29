@@ -783,6 +783,21 @@ release bundle, like almost everything else)
   **Not live tested
   yet** -- see `docs/FAMILY_HISTORY.md` for every hook, its evidence and what is not covered.
 
+- **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
+  log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's
+  Village Statistics for a family game: at every save of a family slot, a plain text file beside the save,
+  `Virtual Families 2 Patcher\Save N\Statistics\Family Statistics.txt`. Now: the family members at home, the oldest
+  of them, the current generation. Counted from the family's own Family History log: generations begun, babies
+  conceived, babies born (single births, twins, triplets), marriages (remarriages, same-sex marriages), divorces, who
+  joined and how, who left home and why, deaths by cause, the oldest age at death, family members renamed, Random
+  Events (Email Events, Popup Events). Every row counts exactly what it says; what Virtual Families 2 does not record
+  (money earned or spent, careers reached) is left out rather than guessed. The statistics belong to the living
+  family, not to the slot: a new family in the slot (nobody shared with the family recorded at the last save, or the
+  record unreadable) starts new statistics and the old files are moved aside, never deleted; a file open in another
+  program is never replaced; the state file is versioned. `vf2stats_b200.dll` holds no game address:
+  `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
+  new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
+
 **Asset and UI mods**
 
 - **Virtual Families 3 Furniture** - VF3 furniture imports, including the plaid/striped/flowered living-room set.

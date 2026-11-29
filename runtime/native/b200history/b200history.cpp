@@ -41,6 +41,7 @@
 #include "b200name_limit.h"      // kNameBoxBytes: the one name limit (src/vf2_game_text.py)
 #include "b200names_file.h"      // the Names file: header, CRC-32, one record (the Unicode text DLL writes it)
 #include "b200unicode_text.h"    // the stored form and characters, as the Unicode text DLL reads the Names file
+#include "../b200stats/family_stats_live.h"   // Family Statistics: what this DLL hands vf2stats_b200.dll at a save
 
 // Names (docs/UNICODE_TEXT.md, "Names up to 1,200 bytes"; runtime/native/b200unicode/b200names.inc): with a Unicode
 // text setting on, a name longer than its save field is kept in the save as a SHORT FORM ("Maximilianus Fi...",
@@ -357,7 +358,7 @@ static NextGenerationFn NextNextGeneration;
 static DoModalFn NextRandomEvent;
 static ChangeNameFn NextRenameMessage, NextRenameSelection;
 static ThisVoidFn NextEvict, NextStartOver;
-static GameStateSlotFn NextLoad;
+static GameStateSlotFn NextLoad, NextSave;
 
 static unsigned char *Tree() { return (unsigned char *)SITE(FAMILY_TREE); }
 static unsigned char *Manager() { return (unsigned char *)SITE(VILLAGER_MANAGER); }
@@ -1673,6 +1674,63 @@ static bool __fastcall LoadHook(void *state, void *, int slot) {
     return ok;
 }
 
+// ---- Family Statistics (vf2stats_b200.dll, docs/FAMILY_STATISTICS.md). That DLL owns the feature (the counting,
+// the same-family rules, the files) and holds no game address, so no executable byte changes for it; this DLL, which
+// the executable already loads and which already reads the family from the game, loads it while vf2stats.ini says
+// [Patches] FamilyStatistics=1, chains theGameState's Save slot (14) for it, and after each successful save of a
+// family slot (1..5: never the settings file 0 nor the backup N+20) hands it the living family at home -- each
+// one's slot, a fingerprint of sex, head and body, age in years and whole name, as the log writes them -- the
+// Family Tree's generation and the family's name (the player name the save holds).
+static FsAfterSaveFn StatsAfterSave;
+static FsPerson StatsPeople[HIST_HOUSEHOLD_SLOTS];
+static char StatsRoot[MAX_PATH + 64], StatsFamily[256], StatsWhen[32];
+extern "C" __declspec(dllexport) volatile unsigned B200History_StatisticsSaves = 0;
+
+static void StatisticsAfterSave(int slot) {
+    Text root;
+    root.Init(StatsRoot, sizeof(StatsRoot));
+    if (!StatsAfterSave || !SlotRoot(slot, root)) return;
+    int n = 0;
+    for (int s = 0; s < (int)HIST_HOUSEHOLD_SLOTS; ++s) {
+        const unsigned char *v = Villager(s);
+        if (!Active(v) || v[HIST_VILLAGER_LEFT_HOME] || I32(v, HIST_VILLAGER_HEALTH) <= 0) continue;
+        Person p;
+        Capture(v, p);
+        FsPerson &f = StatsPeople[n++];
+        f.slot = s;
+        f.fp = FsFingerprint(p.sex, p.head, p.body);
+        f.age = (int)Years(p.age);
+        Text name;
+        name.Init(f.name, sizeof(f.name));
+        name.Whole(p.name, HIST_VILLAGER_NAME_LEN);
+    }
+    Text family;
+    family.Init(StatsFamily, sizeof(StatsFamily));
+    if (FamilyName()[0]) family.Whole(FamilyName(), HIST_GAME_STATE_NICKNAME_LEN - 1);
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    Text when;
+    when.Init(StatsWhen, sizeof(StatsWhen));
+    when.U(now.wYear).S("-").Two(now.wMonth).S("-").Two(now.wDay).S(" ").Two(now.wHour).S(":").Two(now.wMinute)
+        .S(":").Two(now.wSecond);
+    FsLive live;
+    live.game = 2;
+    live.saveSlot = slot;
+    live.generation = Generations();
+    live.family = StatsFamily;
+    live.people = StatsPeople;
+    live.count = n;
+    live.when = StatsWhen;
+    StatsAfterSave(StatsRoot, &live);
+    ++B200History_StatisticsSaves;
+}
+
+static bool __fastcall SaveHook(void *state, void *, int slot) {
+    bool ok = NextSave(state, slot);
+    if (ok && slot >= 1 && slot <= 5) StatisticsAfterSave(slot);
+    return ok;
+}
+
 // ================================================================ plan and install
 static const unsigned kMaxWrites = 24;
 
@@ -1808,6 +1866,16 @@ static bool PlanHooks(Plan &plan) {
     HookWrite *wl = AddWrite(plan, vt + HIST_GS_LOAD_VSLOT, 4, true);
     if (!wl) return false;
     *(unsigned *)wl->bytes = (unsigned)&LoadHook;
+    // theGameState's Save slot, only for Family Statistics: the stock function, or a handler outside the
+    // executable (the Time Controls DLL's), chained.
+    if (StatsAfterSave) {
+        unsigned save = 0;
+        if (!SlotChain(vt + HIST_GS_SAVE_VSLOT, SITE(GS_SAVE), &save)) return false;
+        NextSave = (GameStateSlotFn)save;
+        HookWrite *ws = AddWrite(plan, vt + HIST_GS_SAVE_VSLOT, 4, true);
+        if (!ws) return false;
+        *(unsigned *)ws->bytes = (unsigned)&SaveHook;
+    }
     return true;
 }
 
@@ -1848,14 +1916,32 @@ static bool Apply(Plan &plan) {
     return true;
 }
 
+// A file beside this DLL (the Virtual Families 2 Patcher Files folder).
+static void Beside(const wchar_t *name, wchar_t *path) {
+    unsigned n = 0;
+    while (Folder[n] && n + 20 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    for (unsigned i = 0; name[i] && n + 1 < MAX_PATH; ++i) path[n++] = name[i];
+    path[n] = 0;
+}
+
 static bool SettingOn() {
     wchar_t path[MAX_PATH];
-    unsigned n = 0;
-    while (Folder[n] && n + 16 < MAX_PATH) { path[n] = Folder[n]; ++n; }
-    const wchar_t *name = L"vf2history.ini";
-    for (unsigned i = 0; name[i]; ++i) path[n++] = name[i];
-    path[n] = 0;
+    Beside(L"vf2history.ini", path);
     return GetPrivateProfileIntW(L"Patches", L"FamilyHistory", 0, path) == 1;
+}
+
+// Family Statistics: vf2stats_b200.dll beside this one, while its own switch, vf2stats.ini, says [Patches]
+// FamilyStatistics=1 (the patcher places both files only while the setting is on). Without it (the setting off, a
+// file missing or not that DLL) nothing of it is installed and the Save slot is left alone.
+static void LoadStatistics() {
+    StatsAfterSave = 0;
+    wchar_t path[MAX_PATH];
+    Beside(L"vf2stats.ini", path);
+    if (GetPrivateProfileIntW(L"Patches", L"FamilyStatistics", 0, path) != 1) return;
+    Beside(L"vf2stats_b200.dll", path);
+    HMODULE stats = LoadLibraryW(path);
+    if (stats) StatsAfterSave = (FsAfterSaveFn)GetProcAddress(stats, "B200Stats_AfterSave");
+    Log(StatsAfterSave ? "Family Statistics: vf2stats_b200.dll loaded" : "Family Statistics: vf2stats_b200.dll not loaded");
 }
 
 // Called once by the executable's loader, before the game loop starts.
@@ -1872,6 +1958,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     Log("vf2history_b200 started");
     bool on = SettingOn();
     B200History_Status.requested = on ? 1u : 0u;
+    if (on) LoadStatistics();
     static Plan plan;
     int built = BuildPlan(on, plan);
     if (built == 0) { Log("Family History is off: the game is stock"); return; }
@@ -1913,6 +2000,35 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 
 // ---------------------------------------------------------------- test builds only
 #ifdef B200HISTORY_TEST
+// Family Statistics without its DLL: a stand-in receives what StatisticsAfterSave hands over, so the emulator sees the
+// family this DLL reads from the game (who is at home, their fingerprints, ages and whole names).
+static int TestStatsCalls;
+static FsLive TestStatsLive;
+static FsPerson TestStatsPeople[HIST_HOUSEHOLD_SLOTS];
+static char TestStatsRoot[MAX_PATH + 64], TestStatsFamily[256];
+static int __cdecl TestStatsStandIn(const char *root, const FsLive *live) {
+    ++TestStatsCalls;
+    TestStatsLive = *live;
+    Text t;
+    t.Init(TestStatsRoot, sizeof(TestStatsRoot));
+    t.S(root);
+    t.Init(TestStatsFamily, sizeof(TestStatsFamily));
+    t.S(live->family);
+    for (int i = 0; i < live->count && i < (int)HIST_HOUSEHOLD_SLOTS; ++i) TestStatsPeople[i] = live->people[i];
+    return 1;
+}
+// on: the stand-in is the Family Statistics DLL (the next plan chains the Save slot); off: no Family Statistics.
+extern "C" __declspec(dllexport) void __cdecl B200History_TestStatistics(int on) {
+    StatsAfterSave = on ? (FsAfterSaveFn)&TestStatsStandIn : 0;
+}
+// What a save of `slot` hands over: [calls, game, save slot, generation, count, root, family, people, person size].
+extern "C" __declspec(dllexport) void __cdecl B200History_TestStatisticsSave(int slot, unsigned *out) {
+    StatisticsAfterSave(slot);
+    out[0] = (unsigned)TestStatsCalls; out[1] = (unsigned)TestStatsLive.game; out[2] = (unsigned)TestStatsLive.saveSlot;
+    out[3] = (unsigned)TestStatsLive.generation; out[4] = (unsigned)TestStatsLive.count;
+    out[5] = (unsigned)TestStatsRoot; out[6] = (unsigned)TestStatsFamily; out[7] = (unsigned)TestStatsPeople;
+    out[8] = sizeof(FsPerson);
+}
 extern "C" __declspec(dllexport) unsigned __cdecl B200History_TestScanAddress() { return (unsigned)&ScanPattern; }
 extern "C" __declspec(dllexport) void __cdecl B200History_TestSetModule(unsigned module) { ThisModule = (HMODULE)module; }
 extern "C" __declspec(dllexport) void __cdecl B200History_TestSites(unsigned *out) {
