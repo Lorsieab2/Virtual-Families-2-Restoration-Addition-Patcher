@@ -1903,6 +1903,21 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
     return (int)t.n;
 }
 
+// ---- for the executable's Pick an Event (VF2PurchasePickEvent), right after the event it picked has happened
+// A "Pick an Event" record after the event's own Random Event record: what was paid, and the event as its dialog
+// showed it (the kind and title RandomEventHook kept), as Virtual Families 1's vf1logs.dll kind 9 writes it.
+extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) {
+    if (!B200History_Status.installed || gInLoad) return;
+    int slot = CurrentSlot();
+    if (!slot) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Cost: $").I(cost < 0 ? 0 : cost).NL();
+    t.S("  ").S(gEventKind).S(": ").Utf8(gEventTitle[0] ? gEventTitle : "(none)", 200).NL();
+    Generation(t, Generations());
+    Write(slot, "Pick an Event", Body);
+}
+
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         ThisModule = instance;

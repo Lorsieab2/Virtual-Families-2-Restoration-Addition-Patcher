@@ -371,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 60 settings: B210's 49 plus ten **Difficulty Sliders** and **Last Names** (below).
+the release you downloaded. The next bundle offers 61 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names** and **Pick an Event** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-62. The settings list drops any optional setting that has no packaged source
+63. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 62 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 60 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 63 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 61 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -679,6 +679,25 @@ release bundle, like almost everything else)
   Family History log gets an `Arrived` record (`How: Revived (Revive a Family Member)`). Emulated (the DLL in its
   harness, the executable's own health setters, the tree code on all 32 B209 executables); **not live tested**.
   See `docs/revive.md`; tests: `tests/test_b200_revive.py`.
+- **Pick an Event** (`.vf2pkev`, an Optional patch, **on by default** and in Owner's Defaults; new after B210,
+  **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's Pick an Event (#108, itself the
+  Virtual Villagers patcher's Pick Island Event). The Special Upgrades row **Pick an Event** (item 0x15D, $2,000,
+  Roll the Dice's price; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply; the Lucky
+  Rock's icon) is listed only while the byte is 1. Buying it shows every Random Event of `CIslandEvents::mEventList`
+  (events 1..0x60, and the added mobile events in an Island Events build) one at a time in the game's own two-button
+  box (**Pick This Event** / **Next**, the same box and button order as Revive's, #546), by the game's own title
+  (`GetTitle`, vtable +08h) as the Family History log names it: `Popup Event: <title>` or `Email Event: <title>`
+  (vtable +14h), a repeated title with ` (2)`. The picked event happens at once from the store, as Roll the Dice's
+  does: `CIslandEvents::FireEvent(scene, false)` for a Popup Event, `FireEmailEvent(scene)` for an Email Event, so
+  its dialog, choices, effects and the game's two event achievements are a natural event's. For that one call every
+  other entry of `mEventList` is emptied and then put back, so FireEvent's own scan still asks the event's own
+  `CanFire`; no code or vtable is written and nothing is forced. An event that can't happen now does not happen and
+  the money is given back, as it is when no event is picked. The code is in the executable (`VF2PurchasePickEvent`,
+  riding `VF2RemoveOwnedUpgrade` as Revive's purchase does); there is no companion DLL. The Family History log gets a
+  `Pick an Event` record (`Cost`, the event) after the event's own `Random Event` record, through the Family History
+  DLL's new `B200History_PickedEvent`. Evidence: `tests/test_b200_pick_event.py` (the generated code, the game's own
+  objects: every one of the 96 events' `GetTitle` and e-mail flag is a plain return, FireEvent's scan, the B210
+  matrix executables) and the emulated Family History record (`tests/b200_history_scenarios.py`); **not live tested**.
 - **Difficulty Sliders** (`.vf2sldr`, ten Optional patches, **off by default**, all ticked by Owner's Defaults and
   never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**) - ten
   sliders, as in the Virtual Villagers patcher: nine 0.1x-10x multipliers and a 1-11% bank interest rate. Each row has a **Settings...** button beside its "?": a

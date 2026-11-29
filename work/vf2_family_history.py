@@ -10,7 +10,7 @@ Each record is the Virtual Villagers patcher's layout: a heading "[YYYY-MM-DD HH
 "[backfilled, no date] Family Tree <g>" for what the save's Family Tree held when the log began), then
 "  Label: value" lines, a family member's own lines one step further in ("    Sex: Female"), then a blank line.
 The kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Left Home, Generation, New Generation, Random
-Event (an "Email Event" or a "Popup Event"), Roll the Dice, Evict Family, Start Over, Family Renamed, Appearance
+Event (an "Email Event" or a "Popup Event"), Roll the Dice, Pick an Event, Evict Family, Start Over, Family Renamed, Appearance
 changed, Family Tree.
 Only the records after the last Evict Family belong to the family in the save.
 

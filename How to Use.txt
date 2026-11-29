@@ -139,6 +139,14 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    languages need no other setting; Turkish, Polish, Russian, Japanese and
    Chinese also need a Unicode text setting above.
 
+   Pick an Event (on by default): adds Pick an Event to the store's Special
+   Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it shows
+   every Random Event of the game, one at a time, by its own title: Pick This
+   Event picks that one, Next shows the next. The picked event happens at
+   once, with its own window, choices and effects, if the game's own rules let
+   it happen now; if it can't happen now, or you pick none, nothing happens
+   and the money is given back. A Family History log gets a record of it.
+
    Fix Vanilla Game Bugs (on by default) also stops a crash of the original
    game: at every start the game asks LDW's server to log in (login.php), and
    the server now sends back about 3 KB of text, more than the game has room
