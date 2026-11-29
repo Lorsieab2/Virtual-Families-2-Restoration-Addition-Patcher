@@ -311,4 +311,4 @@ def test_every_rule_runs_in_the_harness(built, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "FAIL" not in r.stdout
     count = int(re.search(r"== (\d+) check\(s\), 0 failure\(s\) ==", r.stdout).group(1))
-    assert count >= 28
+    assert count >= 30

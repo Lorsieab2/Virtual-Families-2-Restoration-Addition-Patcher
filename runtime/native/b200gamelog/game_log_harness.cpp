@@ -240,6 +240,31 @@ int main(void) {
           "the next minute says how many were left out, then goes on");
     free(text);
 
+    printf("== repeats count toward the cap ==\n");
+    {
+        long size_now = 0;
+        new_run();
+        fake_now += 3600;
+        text = read_all(L"ldwLog.txt", &size_now);
+        int before_lines = count_of(text, "\r\n");
+        free(text);
+        for (i = 0; i < 1000; ++i) {                  // A, A, B, B, ... at one clock: a repeat count before each line
+            const char *line = i % 2 ? "Seconds Timer out of bounds!" : " Missing Graphic -> a.png";
+            write_line(NULL, line);
+            write_line(NULL, line);
+        }
+        text = read_all(L"ldwLog.txt", &size_now);
+        int written = count_of(text, "\r\n") - before_lines;
+        free(text);
+        check(written <= (int)RATE_LINES && written >= (int)RATE_LINES - 1, "repeated pairs write at most 1000 lines in a minute, repeat counts included");
+        fake_now += RATE_SECONDS;
+        write_line(NULL, "ldwSoundFx Missing File ->%s", "after.ogg");
+        text = read_all(L"ldwLog.txt", &size_now);
+        check(has(text, "lines were left out: the game wrote more than 1000 lines in a minute)\r\n")
+              && has(text, "ldwSoundFx Missing File ->after.ogg\r\n"), "the next minute says how many were left out");
+        free(text);
+    }
+
     printf("== roll-over ==\n");
     {
         wchar_t path[MAX_PATH];

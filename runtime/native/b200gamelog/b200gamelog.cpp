@@ -377,12 +377,15 @@ static void log_line(const char *text) {
         rate_start = now;
         rate_count = 0;
     }
-    if (rate_count >= RATE_LINES) {
+    // Every line written counts toward the minute's RATE_LINES: the repeat count written before this line too, so
+    // repeated pairs (A, A, B, B, ...) cannot write two lines for one.
+    unsigned int need = repeats > 0 ? 2u : 1u;
+    if (rate_count + need > RATE_LINES) {
         ++rate_dropped;
         have_last = 0;
         return;
     }
-    ++rate_count;
+    rate_count += need;
     flush_repeats();
     write_stamped(text);
     strncpy(last_line, text, sizeof last_line - 1);
