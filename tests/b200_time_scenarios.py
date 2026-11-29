@@ -762,7 +762,7 @@ def _three_at_home(w: World):
 
 
 def scenario_warp_costs_the_store_price(w: World):
-    """Yes pays exactly the store's Time Warp price, through the REAL GetPrice, money call and CMoney::Adjust,
+    """Yes pays exactly the store's Time Warp price, through the REAL CalcPrice, money call and CMoney::Adjust,
     and the warp happens; the price is read from the game at the click, not built in."""
     _three_at_home(w)
     assert w.test_time(7) == 0, "an executable without .vf2free is not free"
@@ -800,6 +800,45 @@ def scenario_warp_costs_the_store_price(w: World):
     w.set_money(9_000.0)
     w.press(ID_WARP)
     assert w.test_time(5) == 0 and w.money() == 9_000.0
+
+
+# CalcPrice's ordinary return (`mov eax, edi` and the epilogue, ret 8) as linked before the Difficulty Sliders, and a
+# stand-in for VF2ApplyPriceMultiplier on it: the price doubled (`add eax, eax`), as 0.1-10x Prices at 2x would.
+CALC_PRICE_ORDINARY_TAIL = 0x83
+CALC_PRICE_STOCK_TAIL = bytes.fromhex("8BC75F5E5B5DC20800CCCC")
+CALC_PRICE_DOUBLED_TAIL = bytes.fromhex("8BC701C05F5E5B5DC20800")
+
+
+def scenario_warp_costs_what_the_store_charges(w: World):
+    """The button charges CalcPrice's price, the number the store itself shows and charges (in a patched
+    executable: after the price cheats and 0.1-10x Prices), asked for an ordinary store category; never GetPrice's
+    bare price.  A store whose CalcPrice doubles the price makes the button show, ask and charge the doubled one."""
+    _three_at_home(w)
+    scene = w.e.alloc(0x100)
+    asked = w.e.call(w.s("CALC_PRICE"), (0x112, 0), ecx=scene)
+    assert w.test_time(8) == asked, (w.test_time(8), asked)
+    w.e.w32(scene + 0xD4, 3)                                   # the store's sale category halves every price
+    assert w.e.call(w.s("CALC_PRICE"), (0x112, 0), ecx=scene) == asked // 2
+    assert w.test_time(8) == asked, "the Settings window is never the store's sale category"
+    tail = w.s("CALC_PRICE") + CALC_PRICE_ORDINARY_TAIL
+    if w.e.read(tail, len(CALC_PRICE_STOCK_TAIL)) != CALC_PRICE_STOCK_TAIL:
+        return                                                 # a build whose CalcPrice already ends in the sliders
+    w.e.write(tail, CALC_PRICE_DOUBLED_TAIL)
+    assert w.test_time(8) == 4_000
+    w.set_money(5_000.0)
+    tmpl, _owner = w.open_time_dialog()
+    assert "Time Warp: +3 years ($4,000)" in w.template_texts(tmpl)
+    w.e.messagebox_answer = 6
+    assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
+    assert w.money() == 1_000.0, w.money()
+    assert "It costs $4,000, the store's Time Warp price. Continue?" in w.messages()[-1][1]
+    for k in (0, 1, 2):
+        w.set_villager(k)
+    w.set_money(3_999.0)                                       # enough for the bare price, not for the store's
+    shown = len(w.messages())
+    assert w.press(ID_WARP) == "Running. Speed: normal."
+    assert w.money() == 3_999.0 and w.test_time(5) == 0
+    assert w.messages()[shown][1].startswith("The Time Warp costs $4,000, the same as the store's Time Warp.")
 
 
 def scenario_warp_refused_when_short(w: World):
@@ -965,6 +1004,7 @@ ALL = [
     scenario_time_warp_skips_the_unlucky,
     scenario_warp_button,
     scenario_warp_costs_the_store_price,
+    scenario_warp_costs_what_the_store_charges,
     scenario_warp_refused_when_short,
     scenario_warp_free_with_the_cheat,
     scenario_save_normalises_the_speed,

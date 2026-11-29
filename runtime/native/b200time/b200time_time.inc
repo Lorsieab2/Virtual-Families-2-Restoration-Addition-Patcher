@@ -23,7 +23,7 @@ typedef void *(__thiscall *GetEvictFontFn)(void *strings);
 typedef bool (__thiscall *HandleMessageFn)(void *scene, int message, long param);
 typedef void (__thiscall *IncrementAgeFn)(int *age, int ticks);
 typedef bool (__thiscall *GameStateSlotFn)(void *state, int slot);
-typedef int (__thiscall *GetPriceFn)(void *inventory, int item);
+typedef int (__thiscall *CalcPriceFn)(void *storeScene, int item, bool *sale);
 typedef void (__thiscall *MoneySpendFn)(void *money, float amount, bool flag);
 
 // Resolved from the live module base by ResolveAbi() before anything is planned.
@@ -43,8 +43,7 @@ static GameStateSlotFn NativeGameStateLoad;
 static unsigned NativeSetChecked;       // read by the naked constructor stub
 static unsigned char **GameStatePtr;
 static unsigned VillagerBase;           // first villager's age field: manager + array + age offset
-static GetPriceFn GetPrice;
-static void *Inventory;
+static CalcPriceFn CalcPrice;
 static MoneySpendFn MoneySpend;
 static double *Money;                   // CMoney's balance (its first field)
 
@@ -65,8 +64,7 @@ static void ResolveAbi() {
     NativeSetChecked = SITE(CONTROL_SET_CHECKED);
     GameStatePtr = (unsigned char **)SITE(GAME_STATE_INSTANCE_PTR);
     VillagerBase = SITE(VILLAGER_MANAGER) + B200TC_VILLAGER_ARRAY_OFFSET + B200TC_VILLAGER_AGE_OFFSET;
-    GetPrice = (GetPriceFn)SITE(GET_PRICE);
-    Inventory = (void *)SITE(INVENTORY_MANAGER);
+    CalcPrice = (CalcPriceFn)SITE(CALC_PRICE);
     MoneySpend = (MoneySpendFn)SITE(MONEY_SPEND);
     Money = (double *)SITE(MONEY);
 }
@@ -223,9 +221,12 @@ static void __fastcall IncrementAgeWithWarp(int *age, void *, int ticks) {
 
 // ---------------------------------------------------------------- the Time Warp's price
 // Owner decision 2026-11-01: the button costs what the store's own Time Warp costs, read from the game
-// at the click (CInventoryManager::GetPrice for the store's Time Warp item, as the store's CalcPrice
-// asks it), and paid the way a store purchase pays (the store's money call with the negated price).
+// at the click, and paid the way a store purchase pays (the store's money call with the negated price).
 // With the patcher's Free and Guaranteed Cheats ticked it stays free.
+// The price is CScrollingStoreScene::CalcPrice's, the number the store shows and charges: GetPrice's
+// price, then (in every patched executable) VF2ApplyPriceMultiplier, the price cheats and 0.1-10x Prices
+// (the Difficulty Sliders; the owner, 2026-11-29: the sliders stack with the cheats). Before, the button
+// read GetPrice alone and so charged the base price while the store showed the multiplied one.
 
 // Free and Guaranteed Cheats: the running executable's own 1-byte ".vf2free" section holds 1. No such
 // section (every build up to B205), an empty one, or any other byte: not free.
@@ -245,9 +246,14 @@ static bool FreeAndGuaranteedCheats() {
     return false;
 }
 
+// CalcPrice reads one field of its store scene: +0D4h, the store's category (3 = the sale items, at half
+// price). The Settings window is not the store, so it asks with a scene whose fields are all 0 (an
+// ordinary category), as large as the field it reads; the sale flag it can write is not asked for.
+static unsigned char NoStoreScene[B200TC_CALC_PRICE_SCENE_BYTES];
+
 // The store's price of its Time Warp now (-1 if the game does not know the item).
 static int TimeWarpPrice() {
-    return GetPrice(Inventory, B200TC_TIME_WARP_ITEM);
+    return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);
 }
 
 // Whole dollars of the balance (the game shows money rounded down; the balance never goes below 0).

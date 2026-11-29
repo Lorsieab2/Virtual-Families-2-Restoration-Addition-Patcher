@@ -189,6 +189,7 @@
         "Everything in the store costs this many times its price: 2 is double, -2 (0.5x) half.",
         "It multiplies after the game's own discounts (Food Club, the Health Plan, sales) and the 2x / 5x / 100x price cheats.",
         "Prices are rounded to the nearest dollar; nothing that costs something becomes free. Free items stay free.",
+        "The Time Controls' Time Warp button costs what the store's Time Warp costs, so it follows the slider too.",
         "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
       ]
     },

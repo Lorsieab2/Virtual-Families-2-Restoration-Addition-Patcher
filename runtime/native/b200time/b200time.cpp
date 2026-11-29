@@ -45,7 +45,8 @@
 //      the oldest-age record still run.
 //   6. Time Warp costs what the store's own Time Warp costs (owner decision
 //      2026-11-01): the price is read at the click from the game's
-//      CInventoryManager::GetPrice for the store's Time Warp item, and paid
+//      CScrollingStoreScene::CalcPrice for the store's Time Warp item (the
+//      store's own price, after the price cheats and 0.1-10x Prices), and paid
 //      through the store's own money call. A family that cannot pay is told so
 //      and nothing changes. With the patcher's Free and Guaranteed Cheats ticked
 //      (the executable's own ".vf2free" byte is 1) the warp stays free.

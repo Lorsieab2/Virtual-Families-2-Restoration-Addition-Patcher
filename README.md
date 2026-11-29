@@ -674,7 +674,7 @@ release bundle, like almost everything else)
 
   | Row (setting id) | Owner's Defaults | What it multiplies (the hooked game code) |
   | --- | --- | --- |
-  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something |
+  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something; the Time Controls' Time Warp button charges the same (`CalcPrice`) |
   | 0.1-10x Sickness Speed (`sickness_slider`) | 2x | a healthy family member's chance to catch a symptom or infection (`UpdateDisease`'s rand(1000) < chance) |
   | 0.1-10x Food Eaten (`food_eaten_slider`) | 2x | the food each meal and each bit of waste takes (the upkeep's two -3s and `ProcessCurrentPlan`'s meal) |
   | 0.1-10x Career Progress Speed (`career_progress_slider`) | 1x | how far each job done (and each career boost) moves the promotion bar (every call of `AdvanceCareer`) |
@@ -693,9 +693,9 @@ release bundle, like almost everything else)
   call, passed on: the game's rand() is drawn exactly as often as in the normal game; any extra chance (rounding 0.5x
   of 3 food to 1 or 2, a fractional interval) comes from the hooks' own xorshift numbers. The same hooks run in the
   catch-up after time away and in the store's time skip. Command line: `--prices-multiplier 2` and so on (one per
-  row, used only while it is enabled). Known gaps: Time Controls' Time Warp button charges the store's base Time
-  Warp price (the DLL reads `GetPrice`, before the slider); food the mobile events add themselves bypasses Food
-  Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
+  row, used only while it is enabled). Time Controls' Time Warp button charges the store's own price, after the
+  price cheats and the slider (the DLL asks `CalcPrice`). Known gap: food the mobile events add themselves would
+  bypass Food Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
   patching (no code byte changes), the patcher's value records; **not live tested**. Code:
   `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
   `tests/test_difficulty_sliders.py`.
@@ -727,9 +727,9 @@ release bundle, like almost everything else)
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the
-  store's price of its Time Warp item from the game when you click it (`CInventoryManager::GetPrice`, the
-  call the store's own price code makes; $2,000 in the game's table) and pays it the way a store purchase
-  pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
+  store's price of its Time Warp item from the game when you click it (`CScrollingStoreScene::CalcPrice`,
+  the store's own price code, so the price cheats and 0.1-10x Prices count; $2,000 in the game's table) and
+  pays it the way a store purchase pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
   nobody at home can age. With **Free and Guaranteed Cheats** ticked (the executable's 1-byte `.vf2free`
   section holds 1) it is free; an executable without that section charges. Pause and the speeds are
   unchanged. **Not live tested**: proved by emulating the built executables with the real DLL and the
