@@ -112,7 +112,8 @@ class ToolsTabTests(unittest.TestCase):
                                  # no "Skin Tones...": held for the next release (owner, 2026-11-28); the
                                  # link's place is checked in test_vf2_skin_tones_window.py with the hold lifted
                                  "Game Speed...", "Revive Records...",
-                                 "Family Tree Maker...", "Game Mechanics...", "Picture Maker...",
+                                 "Family Tree Maker...", "Last Names...", "Game Mechanics...",
+                                 "Picture Maker...",
                                  "Game Text...", "Unicode Font...", "Translations...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
@@ -135,7 +136,8 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_a_setting_with_a_guide_has_its_question_mark_on_its_row(self):
         import json
-        self.assertEqual(guides.setting_keys(), ["family_history", "expanded_flea_market", "r_refreshes_store",
+        self.assertEqual(guides.setting_keys(), ["family_history", "last_names", "expanded_flea_market",
+                                                 "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", "title_screen_player_name_box",
                                                 "translations", "fix_vanilla_game_bugs"])
         rows = [{"id": "family_history", "label": "Family History log", "description": "The log.",
@@ -352,6 +354,73 @@ class ToolsTabTests(unittest.TestCase):
         self.error.assert_called_once()
         self.assertIn("Close the game first", self.error.call_args[0][1])
         self.assertEqual(self.app.status_var.get(), "Rename Family: nothing was renamed.")
+
+    # -- Last Names ---------------------------------------------------------
+
+    def test_last_names_is_on_the_tools_tab_with_a_guide(self):
+        self.assertIn("last_names_tool", self.app.help_keys)
+
+    def test_the_last_names_dialog_lists_the_family_and_suggests_by_the_rules(self):
+        import vf2_last_names as L
+        self._real_saves()
+        dialog = self.app.last_names()
+        try:
+            self.assertEqual(dialog._vf2_folder_box.get(), FOLDER)
+            self.assertEqual(dialog._vf2_rule_var.get(), "father")              # no record: From the father
+            rows = dialog._vf2_state["rows"]
+            self.assertEqual([m.name for m, _o, _l in rows][:2], ["Elsa", "Paulolo"])
+            self.assertTrue(all(last.get() == L.NO_LAST_NAME for _m, _o, last in rows))
+            dialog._vf2_suggest()
+            lasts = {m.name: last.get() for m, _o, last in rows}
+            self.assertEqual(lasts["Lola"], lasts["Paulolo"])                   # the father's
+            dialog._vf2_rule_var.set("mother")
+            dialog._vf2_suggest()
+            lasts = {m.name: last.get() for m, _o, last in rows}
+            self.assertEqual(lasts["Lola"], lasts["Elsa"])                      # the mother's
+            rows[2][2].set("Stroustrupp")                                       # "Merlino Stroustrupp": 19 bytes
+            self.assertIn("longer than the 18 bytes", dialog._vf2_problem_var.get())
+            self.assertEqual(str(dialog._vf2_apply_button.cget("state")), "disabled")
+        finally:
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    def test_a_confirmed_last_names_apply_backs_up_renames_and_keeps_the_rules(self):
+        import vf2_last_names as L
+        import vf2_save_reader as reader
+        self._real_saves()
+        dialog = self.app.last_names()
+        rows = dialog._vf2_state["rows"]
+        rows[0][1].set(L.OWN_RULES["list"])                                     # Elsa's own rule
+        rows[0][2].set("Lee")
+        rows[1][2].set("Bo")
+        with mock.patch.object(gui.messagebox, "askyesno", return_value=True) as ask:
+            dialog._vf2_start()
+        self.assertIn("Elsa -> Elsa Lee", ask.call_args.args[1])
+        save = reader.read_family_save(self.folder / "Virtual Families 21.ldw")
+        self.assertEqual([v.name for v in save.household()][:3], ["Elsa Lee", "Paulolo Bo", "Merlino"])
+        record = L.read_record(self.folder, 1)
+        self.assertEqual(record.own, {("Elsa Lee", 26, 35, "Female"): "list"})
+        self.assertTrue(sb.list_backups(self.folder))
+        self.assertEqual(self.app.status_var.get(), "Last Names: 2 family member(s) renamed.")
+        dialog.destroy()
+
+    def test_a_running_game_stops_last_names(self):
+        self._real_saves()
+        before = self._snapshot()
+
+        class Running(NoGame):
+            def find_game(self, save_folder_name):
+                return [(7, save_folder_name + ".exe")]
+
+        dialog = self.app.last_names()
+        dialog._vf2_state["rows"][0][2].set("Lee")
+        with mock.patch.object(sb, "WindowsProcesses", Running), \
+                mock.patch.object(gui.messagebox, "askyesno", return_value=True):
+            dialog._vf2_start()
+        self.assertEqual(self._snapshot(), before)
+        self.error.assert_called_once()
+        self.assertEqual(self.app.status_var.get(), "Last Names: nothing was changed.")
+        dialog.destroy()
 
     # -- Copy Player Slot ---------------------------------------------------
 

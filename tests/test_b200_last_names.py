@@ -1,0 +1,522 @@
+"""Last Names for the B200 executable (companion DLL vf2lastnames_b200.dll; the rules in src/vf2_last_names.py).
+
+Layers (nothing here starts the game; there is no live test):
+
+* always: the sites module, the DLL source, the headers, the executable generator and the exporter agree on the
+  names, the folder, the ini, the loader and its place (right after the Family History DLL); the DLL source holds no
+  game address; the pool header is a fresh render of vf2_last_names.POOL;
+* with the B200 core executable (VF2_B200_CORE_EXE): capstone + pefile prove every pin, the sites header is a fresh
+  render, a damaged executable is refused, and every executable of VF2_B200_MATRIX_GLOB resolves;
+* with Visual Studio as well (VF2_VCVARS32): the DLL builds with /W4 /WX, and the REAL compiled test DLL runs inside
+  unicorn over the REAL executable: its rules give what src/vf2_last_names.py gives, case by case; its resolver plans
+  exactly the eight call retargets at the derived sites (at the link address and relocated), chains to another
+  companion's handler and refuses a call into another function of the executable; and with the hooks installed the
+  game's own CFamilyTree::AddOffspring and UpdateParents run through the handlers: a baby takes the parents' rule's
+  last name, a married-in spouse a name from the pool, and the Family Tree records the whole name.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import random
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNTIME = ROOT / "runtime"
+SRC = RUNTIME / "native" / "b200lastnames"
+sys.path.insert(0, str(RUNTIME))
+sys.path.insert(0, str(RUNTIME / "tools"))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "work"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import b200_lastnames_sites as S  # noqa: E402
+import gen_b200_lastnames_sites as LG  # noqa: E402
+import vf2_game_text as T  # noqa: E402
+import vf2_last_names as L  # noqa: E402
+
+CORE_EXE = os.environ.get("VF2_B200_CORE_EXE")
+VCVARS = os.environ.get("VF2_VCVARS32")
+DELTAS = (0, 0x1A0000)
+
+
+def core_exe_bytes() -> bytes:
+    if not CORE_EXE or not Path(CORE_EXE).is_file():
+        pytest.skip("VF2_B200_CORE_EXE is not set to the B200 core executable")
+    return Path(CORE_EXE).read_bytes()
+
+
+# ===================================================================== always
+def test_the_pool_header_is_a_fresh_render():
+    assert (SRC / "b200lastnames_pool.h").read_text() == LG.render_pool()
+    text = (SRC / "b200lastnames_pool.h").read_text()
+    assert f"kPoolCount = {len(L.POOL)}u" in text and f"kNameRoom = {L.ROOM}u" in text
+    assert S.NAME_ROOM == L.ROOM
+
+
+def test_the_sites_header_holds_the_pins():
+    header = (SRC / "b200lastnames_sites.h").read_text()
+    for pin in S.PINS:
+        m = re.search(r"static const unsigned char lpin_%s\[\] = \{ ([^}]*) \};" % re.escape(pin.name), header)
+        assert m, pin.name
+        assert bytes(int(x, 16) for x in m.group(1).split(", ")) == pin.bytes, pin.name
+    for name in S.CALL_HOOKS:
+        assert f"LN_SITE_{name}" in header
+    assert all(p.how == S.SEARCH for p in S.PINS)              # nothing found through a call another DLL retargets
+
+
+def test_the_source_has_no_hard_coded_game_address():
+    text = (SRC / "b200lastnames.cpp").read_text()
+    text = re.sub(r"//[^\n]*", "", text)
+    text = re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
+    found = [x for x in re.findall(r"0x[0-9A-Fa-f]{5,8}\b", text) if int(x, 16) >= 0x400000]
+    assert not found, f"literal addresses in the module source: {found}"
+
+
+def test_the_names_agree_everywhere():
+    src = (SRC / "b200lastnames.cpp").read_text()
+    assert S.STARTUP_EXPORT in src and S.STATUS_EXPORT in src and "vf2lastnames.ini" in src
+    assert 'L"Patches", L"LastNames"' in src
+    assert "Virtual Families 2 Patcher\\\\Save " in src and "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save " in src
+    assert "VF2 LAST NAMES v1" in src and L.RECORD_HEADER == "VF2 LAST NAMES v1"
+    gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    assert 'LAST_NAMES_DLL_NAME = "vf2lastnames_b200.dll"' in gen and 'LAST_NAMES_INI_NAME = "vf2lastnames.ini"' in gen
+    assert 'LAST_NAMES_FLAG_SECTION = ".vf2lnam"' in gen and 'GetProcAddress(module, "B200LastNames_Startup")' in gen
+    # the loader: right after the Family History DLL (which requires the stock call targets)
+    order = re.search(r"if \(gVF2FamilyHistory == 1\) VF2LoadFamilyHistoryDll\(\);\s*\r?\n\s*"
+                      r"if \(gVF2LastNames == 1\) VF2LoadLastNamesDll\(\);", gen)
+    assert order
+    # the symbol's name, its declaration and the loader wrapper's test: no other generated code reads the byte
+    assert gen.count("gVF2LastNames") == 3 and gen.count("gVF2LastNames ==") == 1
+    assert gen.count("VF2LoadLastNamesDll") == 2 and '"__VF2_LAST_NAMES_RELATIVE_PATH__"' in gen
+    assert gen.index("    patch_family_history_manifest(manifest)\n") < gen.index("    patch_last_names_manifest(manifest)\n")
+    exp = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
+    assert '"last_names": ".vf2lnam"' in exp and 'LAST_NAMES_INI_TEXT = "[Patches]\\r\\nLastNames=1\\r\\n"' in exp
+    assert '"id": "last_names"' in exp and "**Needs no other patch.**" in exp
+
+
+def test_the_exporter_ships_the_dll_only_with_the_loader(tmp_path):
+    import export_offline_patch_bundle as X
+    assert X.last_names_asset_patches(tmp_path, None, {}) == []          # B210 and earlier: no loader, no records
+    contract = {"LastNames": {"companion_dll": X.LAST_NAMES_DLL_NAME, "companion_ini": X.LAST_NAMES_INI_NAME}}
+    with pytest.raises(ValueError, match="--last-names-dll"):
+        X.last_names_asset_patches(tmp_path, None, contract)
+    with pytest.raises(ValueError, match="another companion file"):
+        X.last_names_asset_patches(tmp_path, None, {"LastNames": {"companion_dll": "x.dll",
+                                                                  "companion_ini": X.LAST_NAMES_INI_NAME}})
+    row = next(s for s in X.SETTINGS if s["id"] == "last_names") if hasattr(X, "SETTINGS") else None
+    if row is not None:
+        assert row["default"] is True and row["category"] == "optional"
+
+
+def test_docs_describe_the_patch_and_the_window():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    log = (ROOT / "Transparency Log.txt").read_text(encoding="utf-8")
+    howto = (ROOT / "How to Use.txt").read_text(encoding="utf-8")
+    for text in (readme, log, howto):
+        assert "Last Names" in text
+    for text in (readme, log):
+        assert "vf2lastnames_b200.dll" in text and ".vf2lnam" in text
+    assert (ROOT / "docs" / "LAST_NAMES.md").is_file()
+
+
+# ===================================================================== with the core exe
+def test_every_site_is_proved_against_the_b200_executable():
+    model = LG.validate(core_exe_bytes())
+    assert (SRC / "b200lastnames_sites.h").read_text() == LG.render_header(model)
+
+
+def test_a_damaged_executable_is_refused():
+    data = bytearray(core_exe_bytes())
+    exe = LG.G.Exe(bytes(data))
+    pin = S.PINS[0]
+    # the byte after the call in the first birth site (not a wildcard)
+    off = next(i for i, (b, m) in enumerate(zip(pin.bytes, LG.G.pin_mask(pin, exe))) if not m and i > 0x14)
+    for _name, va, raw, _ch, _vs in exe.sections:
+        if va <= pin.va < va + len(raw):
+            sect = next(s for s in exe.pe.sections if s.VirtualAddress + exe.base == va)
+            data[sect.PointerToRawData + pin.va - va + off] ^= 0xFF
+    with pytest.raises(LG.SiteError):
+        LG.validate(bytes(data))
+
+
+def test_every_matrix_executable_resolves():
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    others = sorted(glob.glob(pattern)) if pattern else []
+    if not others:
+        pytest.skip("VF2_B200_MATRIX_GLOB is not set")
+    model = LG.validate(core_exe_bytes())
+    for path in others:
+        got = LG.validate_variant(Path(path).read_bytes(), model)
+        assert set(got) == set(S.ADDRESS_CONSTANTS), path
+
+
+# ===================================================================== the DLL under emulation
+def _build(kind: str, out_dir: Path) -> Path:
+    if not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
+    target = RUNTIME / "build" / ("vf2lastnames_b200_test.dll" if kind == "test" else "vf2lastnames_b200.dll")
+    r = subprocess.run(["cmd.exe", "/c", str(RUNTIME / "native" / "build_b200lastnames.bat")] + ([kind] if kind else []),
+                       capture_output=True, text=True, env=dict(os.environ))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert target.is_file()
+    copy = out_dir / target.name
+    shutil.copyfile(target, copy)
+    return copy
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    core_exe_bytes()
+    out = tmp_path_factory.mktemp("lastnames")
+    return {"test": _build("test", out), "release": _build("", out)}
+
+
+def test_the_shipped_build_has_no_test_entry_points(built):
+    data = built["release"].read_bytes()
+    assert b"B200LastNames_Startup" in data and b"B200LastNames_TestPlan" not in data
+    assert b"B200LastNames_TestPlan" in built["test"].read_bytes()
+
+
+class World:
+    """The REAL core executable and the REAL test DLL in one emulated process."""
+
+    def __init__(self, dll, delta=0):
+        from b200_time_emu import Emu
+        self.e = Emu(CORE_EXE, str(dll), delta)
+        self.delta = delta
+        self.files: dict[str, bytes] = {}
+        self.ini = 1
+        e = self.e
+        handles = {}
+
+        def module_name(emu):
+            out = emu.arg(1)
+            path = "C:\\Game\\Virtual Families 2 Patcher Files\\vf2lastnames_b200.dll"
+            emu.write(out, (path + "\0").encode("utf-16-le"))
+            return len(path), 12
+
+        def create(emu):
+            path = emu.cstr(emu.arg(0)).lower()
+            disposition = emu.arg(4)
+            if disposition == 3 and path not in self.files:
+                return 0xFFFFFFFF, 28
+            h = 0x100 + 4 * len(handles)
+            handles[h] = {"path": path, "data": bytearray(self.files.get(path, b"")) if disposition == 3 else bytearray(),
+                          "pos": 0}
+            return h, 28
+
+        def read_file(emu):
+            st = handles[emu.arg(0)]
+            n = emu.arg(2)
+            chunk = bytes(st["data"][st["pos"]:st["pos"] + n])
+            st["pos"] += len(chunk)
+            if chunk:
+                emu.write(emu.arg(1), chunk)
+            emu.w32(emu.arg(3), len(chunk))
+            return 1, 20
+
+        def write_file(emu):
+            st = handles[emu.arg(0)]
+            st["data"] += emu.read(emu.arg(1), emu.arg(2))
+            emu.w32(emu.arg(3), emu.arg(2))
+            self.files[st["path"]] = bytes(st["data"])
+            return 1, 20
+
+        def move(emu):
+            src, dst = emu.cstr(emu.arg(0)).lower(), emu.cstr(emu.arg(1)).lower()
+            self.files[dst] = self.files.pop(src)
+            return 1, 12
+
+        def protect(emu):
+            emu.w32(emu.arg(3), 0x20)
+            return 1, 16
+
+        e.imports.update({
+            "GetModuleFileNameW": module_name,
+            "GetPrivateProfileIntW": lambda emu: (self.ini, 16),
+            "QueryPerformanceCounter": lambda emu: (emu.write(emu.arg(0), struct.pack("<Q", 12345)), (1, 4))[1],
+            "GetTickCount": lambda emu: (777, 0),
+            "VirtualProtect": protect,
+            "FlushInstructionCache": lambda emu: (1, 12),
+            "GetCurrentProcess": lambda emu: (0xFFFFFFFF, 0),
+            "CreateFileA": create, "ReadFile": read_file, "WriteFile": write_file,
+            "CloseHandle": lambda emu: (1, 4), "CreateDirectoryA": lambda emu: (1, 8),
+            "MoveFileExA": move, "DeleteFileA": lambda emu: (self.files.pop(emu.cstr(emu.arg(0)).lower(), None), (1, 4))[1],
+        })
+
+    def x(self, name):
+        return self.e.dll_export(name)
+
+    def cbuf(self, data: bytes, extra=64):
+        p = self.e.alloc(len(data) + extra)
+        self.e.write(p, data + b"\0")
+        return p
+
+    def text(self, p, n=64) -> bytes:
+        return self.e.read(p, n).split(b"\0", 1)[0]
+
+
+def _stored(s: str) -> bytes:
+    return T.encode(s)
+
+
+@pytest.fixture(scope="module")
+def world(built):
+    return World(built["test"])
+
+
+def test_the_dlls_rules_are_the_patchers(world):
+    w, e = world, world.e
+    birth = w.x("B200LastNames_TestBirth")
+    out = e.alloc(64)
+
+    def dll_birth(rule, dad, mum, known, first, used=(), seed=1):
+        e.call(w.x("B200LastNames_TestSeed"), [seed])
+        blob = b"".join(_stored(u) + b"\0" for u in used) + b"\0"
+        n = e.call(birth, [ord(rule), w.cbuf(_stored(dad)), w.cbuf(_stored(mum)), known, w.cbuf(_stored(first)),
+                           w.cbuf(blob), out])
+        return T.decode(e.read(out, n)) if n else ""
+
+    py = lambda rule, dad, mum, known, first, used=(): L.birth_last_name(  # noqa: E731
+        {"f": "father", "m": "mother", "r": "random", "l": "list", "v": "village"}[rule], dad, mum, bool(known),
+        first, set(used), random.Random(0))
+    for rule, dad, mum, known in (("f", "Lee", "Bo", 1), ("f", "", "Bo", 1), ("f", "Lee", "Bo", 0), ("m", "Lee", "Bo", 1),
+                                  ("m", "Lee", "", 1), ("r", "Lee", "", 1), ("r", "", "Bo", 1), ("r", "", "", 1),
+                                  ("r", "Lee", "Bo", 0)):
+        assert dll_birth(rule, dad, mum, known, "Cid") == py(rule, dad, mum, known, "Cid"), (rule, dad, mum, known)
+    # 50:50: both, over many seeds; the lists: only names that fit, every one of them reachable
+    assert {dll_birth("r", "Lee", "Bo", 1, "Cid", seed=s) for s in range(1, 60)} == {"Lee", "Bo"}
+    drawn = {dll_birth("l", "", "", 1, "A" * 10, seed=s) for s in range(1, 4000)}
+    assert drawn == {n for n in L.POOL if L.fits("A" * 10, n)}
+    assert dll_birth("l", "", "", 1, "A" * 17) == ""
+    used = ("Lee", "Bo", "Cavendish")
+    assert {dll_birth("v", "", "", 1, "Cid", used, seed=s) for s in range(1, 300)} == set(used)
+    assert {dll_birth("v", "", "", 1, "A" * 12, used, seed=s) for s in range(1, 300)} == {"Lee", "Bo"}
+    assert dll_birth("v", "", "", 1, "Cid", ()) in L.POOL
+    # decide: an own rule wins, agreement, a coin for disagreement, the family's, the default
+    decide = w.x("B200LastNames_TestDecide")
+    assert e.call(decide, [ord("m"), 0, ord("f")]) == ord("m")
+    assert e.call(decide, [0, ord("l"), ord("f")]) == ord("l")
+    assert e.call(decide, [0, 0, ord("v")]) == ord("v")
+    assert e.call(decide, [0, 0, 0]) == ord("f")
+    picks = set()
+    for s in range(1, 40):
+        e.call(w.x("B200LastNames_TestSeed"), [s])
+        picks.add(e.call(decide, [ord("f"), ord("m"), ord("v")]))
+    assert picks == {ord("f"), ord("m")}
+
+
+@pytest.mark.parametrize("name, last, want", [
+    ("Ann", "Lee", "Ann Lee"), ("A" * 14, "Lee", "A" * 14 + " Lee"), ("A" * 15, "Lee", "A" * 15),
+    ("Ann Smith", "Lee", "Ann Smith"), ("Maximilianus F...", "Lee", "Maximilianus F..."),
+    ("Élodie", "Ñúñez", "Élodie Ñúñez"), ("日本日本", "日本", "日本日本"), ("日本日本", "Lee", "日本日本 Lee"),
+    ("Ann", "100%", "Ann"),
+])
+def test_the_dll_appends_exactly_as_the_patcher(world, name, last, want):
+    w, e = world, world.e
+    field = e.alloc(32)
+    e.write(field, T.field_bytes(name, 25))
+    e.call(w.x("B200LastNames_TestAppend"), [field, w.cbuf(_stored(last))])
+    assert T.decode(w.text(field, 25)) == want == L.appended(name, last)
+
+
+def test_the_dll_reads_the_record_as_the_patcher(world):
+    w, e = world, world.e
+    rec = L.Record("mother", {("Ann Lee", 3, 4, "Female"): "list", ("Élodie", 1, 2, "Female"): "village"},
+                   {"Mary Ann"}, {"Lee", "Bo", "Ñúñez"}, ["later\tline"])
+    data = L.render_record(rec)
+    info, last = e.alloc(32), e.alloc(64)
+
+    def read(name, head=3, body=4, gender=1, text=data):
+        e.call(w.x("B200LastNames_TestRecord"), [w.cbuf(text), len(text), w.cbuf(_stored(name)), head, body, gender,
+                                                  info, last])
+        return [e.r32(info + 4 * i) for i in range(6)], T.decode(w.text(last))
+
+    got, carried = read("Ann Lee")
+    assert got[:5] == [1, ord("m"), 2, 1, 3] and got[5] == ord("l") and carried == "Lee"
+    assert read("Élodie", 1, 2)[0][5] == ord("v")
+    assert read("Ann Lee", 3, 4, 0)[0][5] == 0                  # another sex: no own rule
+    assert read("Mary Ann")[1] == "" and read("Mary Ann Lee II")[1] == "Lee" and read("Ann Lee II")[1] == "Lee"
+    assert read("Ann")[1] == ""
+    clash = b"VF2 LAST NAMES v1\nperson\tAnn\t3\t4\tF\tlist\nperson\tAnn\t3\t4\tF\tmother\n"
+    assert read("Ann", text=clash)[0][2] == 0 and L.parse_record(clash.decode()).own == {}
+    assert read("Ann", text=b"VVFP LAST NAMES v1 game=1\nrule\tmother\n")[0][:2] == [0, 0]
+
+
+@pytest.mark.parametrize("delta", DELTAS)
+def test_the_plan_is_the_eight_calls(built, delta):
+    w = World(built["test"], delta)
+    e = w.e
+    out, sites = e.alloc(4 * 40), e.alloc(4 * 32)
+    assert e.call(w.x("B200LastNames_TestPlan"), [1, out, sites]) == 1
+    model = LG.validate(core_exe_bytes())
+    want = LG.resolve(LG.G.Exe(core_exe_bytes()), model)
+    got = {name: e.r32(sites + 4 * i) for i, name in enumerate(model.sites)}
+    for name, va in want.items():
+        assert got[name] == va + delta, name              # every site and global, relocated with the image
+    assert e.r32(out + 4) == len(S.CALL_HOOKS)
+    hooked = [e.r32(out + 8 + 8 * i) for i in range(len(S.CALL_HOOKS))]
+    assert hooked == [got[name] for name in S.CALL_HOOKS]
+    handlers = [e.r32(out + 12 + 8 * i) for i in range(len(S.CALL_HOOKS))]
+    assert all(0x30000000 <= h < 0x31000000 for h in handlers) and len(set(handlers)) == len(handlers)
+    assert e.call(w.x("B200LastNames_TestPlan"), [0, out, sites]) == 0                 # the setting off
+
+
+def test_a_call_another_companion_retargeted_is_chained_and_one_into_the_game_is_refused(built):
+    w = World(built["test"])
+    e = w.e
+    out, sites = e.alloc(4 * 40), e.alloc(4 * 32)
+    e.call(w.x("B200LastNames_TestPlan"), [1, out, sites])
+    model = LG.validate(core_exe_bytes())
+    marriage = e.r32(sites + 4 * model.sites.index("CALL_MARRIAGE"))
+    original = e.read(marriage, 5)
+    outside = e.fake_code(b"\xC2\x08\x00")                        # another companion's handler (outside the image)
+    e.write(marriage, b"\xE8" + struct.pack("<i", outside - (marriage + 5)))
+    assert e.call(w.x("B200LastNames_TestPlan"), [1, out, sites]) == 1
+    inside = e.a(0x401000)
+    e.write(marriage, b"\xE8" + struct.pack("<i", inside - (marriage + 5)))
+    assert e.call(w.x("B200LastNames_TestPlan"), [1, out, sites]) == -1 & 0xFFFFFFFF
+    e.write(marriage, original)
+
+
+# ---- the handlers, with the game's own Family Tree code
+NAME, GENDER, HEAD, BODY, SLOT = S.VILLAGER_NAME, S.VILLAGER_GENDER, S.VILLAGER_HEAD, S.VILLAGER_BODY, S.VILLAGER_SLOT
+SAVE_FOLDER = "C:\\Users\\Tester\\Documents\\LDW\\VF2 Test"
+
+
+class Family:
+    """A family in the emulated game: the Family Tree global's generation 1 (a mother and a father), the game state
+    (slot 2, its save path through the vtable's MakeGameStatePath), and the villagers."""
+
+    def __init__(self, w: World, sites: dict):
+        self.w, e = w, w.e
+        self.tree = sites["FAMILY_TREE"]
+        e.write(self.tree, bytes(4 + 30 * S.FAMILY_RECORD_SIZE + 8))
+        e.w32(self.tree + S.TREE_GENERATIONS_FIELD, 1)
+        self.rec = self.tree + 1 * S.FAMILY_RECORD_SIZE - S.FAMILY_RECORD_BASE
+        e.write(self.rec, b"\x01")
+        gs = e.alloc(0x26000)
+        vt = e.alloc(0x100)
+        path = w.cbuf((SAVE_FOLDER + "\\Virtual Families 22.ldw").encode("latin-1"))
+        make_path = e.fake_code(b"\xC2\x04\x00")
+        e.seam_live(make_path, lambda emu: (path, 4))
+        e.w32(vt + S.LDW_PATH_VSLOT, make_path)
+        e.w32(gs, vt)
+        e.w32(gs + S.GAME_STATE_SLOT, 2)
+        e.w32(sites["GAME_STATE_INSTANCE"], gs)
+        self.villagers = []
+
+    def villager(self, name, gender, head, body, slot):
+        e = self.w.e
+        v = e.alloc(0x1CC10)
+        e.write(v + NAME, T.field_bytes(name, 25))
+        e.w32(v + GENDER, gender)
+        e.w32(v + HEAD, head)
+        e.w32(v + BODY, body)
+        e.w32(v + SLOT, slot)
+        return v
+
+    def peep(self, k, name, gender, head, body, slot):
+        e = self.w.e
+        p = self.rec + (S.RECORD_PARENT1 if k == 0 else S.RECORD_PARENT2)
+        e.write(p, T.field_bytes(name, 25))
+        e.write(p + S.PEEP_VALID, b"\x01")
+        e.w32(p + S.PEEP_GENDER, gender)
+        e.w32(p + S.PEEP_HEAD, head)
+        e.w32(p + S.PEEP_BODY, body)
+        e.w32(p + S.PEEP_SLOT, slot)
+
+    def name(self, v):
+        return T.decode(self.w.text(v + NAME, 25))
+
+    def child_record(self, k):
+        return T.decode(self.w.text(self.rec + S.RECORD_CHILDREN + k * S.PEEP_RECORD_SIZE, 25))
+
+
+def _installed(built):
+    w = World(built["test"])
+    e = w.e
+    out, sites_buf = e.alloc(4 * 40), e.alloc(4 * 32)
+    e.call(w.x("B200LastNames_TestPlan"), [1, out, sites_buf])
+    model = LG.validate(core_exe_bytes())
+    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(model.sites)}
+    e.call(w.x("B200LastNames_Startup"))
+    assert e.r32(w.x("B200LastNames_Status") + 16) == 1          # installed
+    return w, sites
+
+
+def _record_path():
+    return (SAVE_FOLDER + "\\Virtual Families 2 Patcher\\Save 2\\Data\\Last Names\\"
+            "Virtual Families 2 Last Names - Save 2.dat").lower()
+
+
+def _handler(w, site):
+    e = w.e
+    assert e.read(site, 1) == b"\xE8"
+    return site + 5 + struct.unpack("<i", e.read(site + 1, 4))[0]
+
+
+def test_a_baby_takes_the_family_name_and_the_tree_records_it(built):
+    w, sites = _installed(built)
+    e = w.e
+    fam = Family(w, sites)
+    mum = fam.villager("Ann Bo", 1, 3, 4, 0)
+    e.w32(mum + S.VILLAGER_FATHER_HEAD, 7)
+    e.w32(mum + S.VILLAGER_FATHER_BODY, 8)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Bob Lee", 0, 7, 8, 1)
+    baby = fam.villager("Cid", 0, 5, 6, 2)
+    # no record: From the father
+    assert e.call(_handler(w, sites["CALL_BIRTH1"]), [baby], ecx=fam.tree, edi=mum) & 0xFF == 1
+    assert fam.name(baby) == "Cid Lee" and fam.child_record(0) == "Cid Lee"
+    assert "lee" in w.files[_record_path()].decode().lower()       # the name the family used is kept
+    # From the mother (the record), the second baby
+    w.files[_record_path()] = L.render_record(L.Record("mother"))
+    twin = fam.villager("Dee", 1, 5, 6, 3)
+    e.call(_handler(w, sites["CALL_BIRTH2"]), [twin], ecx=fam.tree, edi=mum)
+    assert fam.name(twin) == "Dee Bo" and fam.child_record(1) == "Dee Bo"
+    # the father's own rule beats the family's
+    w.files[_record_path()] = L.render_record(L.Record("mother", {("Bob Lee", 7, 8, "Male"): "father"}))
+    third = fam.villager("Eve", 1, 5, 6, 4)
+    e.call(_handler(w, sites["CALL_BIRTH3"]), [third], ecx=fam.tree, edi=mum)
+    assert fam.name(third) == "Eve Lee"
+    # a father the mother's stored looks do not name: unknown, so the mother's
+    e.w32(mum + S.VILLAGER_FATHER_HEAD, 99)
+    w.files[_record_path()] = L.render_record(L.Record("father"))
+    fourth = fam.villager("Fay", 1, 5, 6, 5)
+    e.call(_handler(w, sites["CALL_BIRTH1"]), [fourth], ecx=fam.tree, edi=mum)
+    assert fam.name(fourth) == "Fay Bo"
+    # a name too long for any last name stays as it is
+    e.w32(mum + S.VILLAGER_FATHER_HEAD, 7)
+    long = fam.villager("Maximilianusss", 0, 5, 6, 6)                # 14 + " Lee" = 18: fits
+    e.call(_handler(w, sites["CALL_BIRTH1"]), [long], ecx=fam.tree, edi=mum)
+    assert fam.name(long) == "Maximilianusss Lee"
+
+
+def test_a_spouse_and_an_adopted_child_arrive_with_a_name_from_the_pool(built):
+    w, sites = _installed(built)
+    e = w.e
+    fam = Family(w, sites)
+    head = fam.villager("Ann Bo", 1, 3, 4, 0)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    spouse = fam.villager("Bob", 0, 7, 8, 1)
+    e.call(_handler(w, sites["CALL_MARRIAGE"]), [spouse, head], ecx=fam.tree)
+    first, _, last = fam.name(spouse).partition(" ")
+    assert first == "Bob" and last in L.POOL
+    assert fam.name(head) == "Ann Bo"                               # the family member keeps her name
+    p2 = fam.rec + S.RECORD_PARENT2
+    assert T.decode(w.text(p2, 25)) == fam.name(spouse)              # the game's UpdateParents copied the whole name
+    child = fam.villager("Gus", 0, 9, 9, 2)
+    e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
+    assert fam.name(child).split(" ")[1] in L.POOL and fam.child_record(0) == fam.name(child)
+    typed = fam.villager("Hal Smith", 0, 9, 8, 3)                    # typed with a last name: kept
+    e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [typed], ecx=fam.tree)
+    assert fam.name(typed) == "Hal Smith"

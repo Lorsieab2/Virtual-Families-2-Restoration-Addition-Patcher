@@ -148,6 +148,19 @@ actions, as before. **Tools** holds:
   not match is left as it is. A family with a Family History log gets one `Family Renamed` record in its newest
   file (old name, new name). Evidence with exe addresses: `docs/vf2-save-format.md` section 11. Code:
   `src/vf2_rename_family.py`; tests: `tests/test_rename_family.py`.
+- **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
+  patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
+  rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
+  each member's own rule for their children (the same, or Random from the list), which always beats the family's.
+  **Suggest by the rules** fills in each member's last name (a founder, spouse or adopted child keeps theirs or gets
+  a draw from the pool of 151 names; a child born into the family its parents'); any can be picked or typed. A last
+  name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
+  up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
+  save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
+  every Family History record of them and the Family Tree Maker's files; every sidecar is re-keyed; any failure puts
+  everything back. The rules are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up /
+  Restore Saves and Copy / Move / Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
+  `src/vf2_last_names.py`; tests: `tests/test_last_names.py`.
 - **Game Speed...** shows each family's saved speed (Paused, Normal, or any other value raw) and sets it to
   **Paused** or **Normal** in a closed game's save, writing what the game's own Pause / Unpause write (traced in
   the stock exe: Options 0x42269B / 0x4226EA, Space 0x43BC52 / 0x43BC7B, `CGameTime::SetSpeed` 0x427A50, which
@@ -743,6 +756,21 @@ release bundle, like almost everything else)
   folder does the work; with the setting off it is not installed and the executable never loads it.
   **Not live tested
   yet** -- see `docs/FAMILY_HISTORY.md` for every hook, its evidence and what is not covered.
+- **Last Names** (`.vf2lnam`, an Optional patch, **on by default**, as the Virtual Villagers patcher's Villagers Have
+  Last Names; new after B210, **needs the executables rebuilt**; **needs no other patch**) - family members get last
+  names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
+  by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
+  has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
+  for each child); a married-in spouse, the founder of a family and an adopted child (The Little Visitor, Adoption
+  Services) arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games'
+  names). From the father and From the mother never give the other parent's last name; a father the game does not
+  know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
+  18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
+  name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
+  History DLL) retargets eight calls (Impregnate's three AddOffspring calls, the marriage, the new family and the
+  three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
+  numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
+  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
 
 **Asset and UI mods**
 

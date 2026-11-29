@@ -1,0 +1,839 @@
+// vf2lastnames_b200.dll -- "Last Names", the companion DLL for the B200 Virtual Families 2 executable. One feature,
+// one DLL: nothing else is installed here. The rules are src/vf2_last_names.py (the same rules in Python, which the
+// patcher's Last Names window uses), the design docs/LAST_NAMES.md; both are the Virtual Villagers patcher's Last
+// Names (native/vvfp_last_names/vvfp_last_names.c of v1.35.101) on Virtual Families 2.
+//
+// Virtual Families 2 has no last names of its own (a family member has one name, CVillagerBio+10h char[25]). This DLL
+// gives each new family member one, the moment the game makes them, before the game copies the name anywhere:
+//
+//   * a BIRTH (CVillager::Impregnate's three CFamilyTree::AddOffspring calls, the mother in edi): the family name by
+//     the parents' rules -- the father's (the default), the mother's, a fair coin between the two, a draw from the
+//     pool, or a draw from the names the family has ever used. A parent's own rule always beats the family rule; when
+//     the parents' own rules disagree, a fair coin for each child picks one of them. "From the father" and "From the
+//     mother" never give the other parent's last name; a father the game does not know leaves the mother's;
+//   * a MARRIED-IN SPOUSE (CDatingScene's CFamilyTree::UpdateParents call), a FOUNDER (CAdoptionScene's
+//     StartFamilyTree call) and an ADOPTED CHILD (The Little Visitor 1 and 2, Adoption Services: their AddOffspring
+//     calls): a last name drawn at random from the pool (b200lastnames_pool.h: the owner's list and the Virtual
+//     Villagers games' names), every name that fits equally likely.
+//
+// A last name is added only when "<name> <last name>" fits 18 bytes in the save's stored form (src/vf2_game_text: a
+// Windows-1252 letter one byte, anything else UTF-8); a name that already has a space (the player typed a last name)
+// or is a long name's short form ("...") is kept as it is. The random numbers are this DLL's own (xorshift), so the
+// game's rand() is never called more or less often.
+//
+// The rules are read, at each new person, from the slot's record (src/vf2_last_names.py):
+//   <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat
+// and every last name given is added to its "used" lines (only ever added). Without a record the rule is From the
+// father.
+//
+// The B200 executable is RELOCATED and each matrix variant links to different addresses, so this DLL holds NO game
+// address: b200lastnames_sites.h (generated and proved by runtime/tools/gen_b200_lastnames_sites.py) holds pinned
+// runs with wildcards, and Resolve() finds every run exactly once in the live image. The executable's dormant
+// loader (.vf2lnam byte, 0 as built) loads this DLL only when the patcher setting is on, AFTER the Family History DLL
+// (which retargets three of the same calls and requires the stock target), and calls B200LastNames_Startup() once.
+// Installing is: setting -> resolve -> plan -> apply, all or nothing; each hooked call may go to the stock function
+// or to a handler outside the executable (another companion's), and the handler here calls whichever it found.
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include "b200lastnames_sites.h"
+#include "b200lastnames_pool.h"
+#include "b200unicode_text.h"    // the stored form (Encode / Decode), as every B200 companion reads names
+
+// ---------------------------------------------------------------- status
+struct LnStatus {
+    unsigned magic, version, requested, resolved, installed, writeMask, births, arrivals, given;
+};
+extern "C" __declspec(dllexport) volatile LnStatus B200LastNames_Status = { LN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0 };
+
+static unsigned Sites[LN_SITE_COUNT];
+#define SITE(name) (Sites[LN_SITE_##name])
+static HMODULE ThisModule;
+static wchar_t Folder[MAX_PATH];
+
+// ================================================================ small helpers (no C runtime)
+static void Copy(void *dst, const void *src, unsigned n) {
+    volatile unsigned char *d = (volatile unsigned char *)dst;
+    const volatile unsigned char *s = (const volatile unsigned char *)src;
+    for (unsigned i = 0; i < n; ++i) d[i] = s[i];
+}
+static void Zero(void *dst, unsigned n) {
+    volatile unsigned char *d = (volatile unsigned char *)dst;
+    for (unsigned i = 0; i < n; ++i) d[i] = 0;
+}
+static unsigned Len(const char *s, unsigned max) { unsigned n = 0; while (n < max && s[n]) ++n; return n; }
+static bool Same(const unsigned char *a, unsigned an, const unsigned char *b, unsigned bn) {
+    if (an != bn) return false;
+    for (unsigned i = 0; i < an; ++i) if (a[i] != b[i]) return false;
+    return true;
+}
+static int I32(const void *p, unsigned off) { return *(const int *)((const unsigned char *)p + off); }
+
+// The DLL's own random numbers (never the game's rand()): xorshift32, seeded once at startup.
+static unsigned Rng = 0x9E3779B9u;
+static unsigned NextRandom() {
+    unsigned x = Rng ? Rng : 0x9E3779B9u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    Rng = x;
+    return x;
+}
+static unsigned Below(unsigned n) { return n ? NextRandom() % n : 0; }
+
+// ================================================================ names (the stored form)
+static const unsigned kNameMax = 48;            // a stored name or last name here (the field holds 24)
+struct Name { unsigned char b[kNameMax + 1]; unsigned n; };
+
+static void SetName(Name &out, const unsigned char *s, unsigned n) {
+    if (n > kNameMax) n = kNameMax;
+    Copy(out.b, s, n);
+    out.b[n] = 0;
+    out.n = n;
+}
+
+// UTF-8 (the record's text) into the stored form; false when it is not valid UTF-8 or too long.
+static bool FromUtf8(const unsigned char *s, unsigned n, Name &out) {
+    unsigned cps[64];
+    unsigned count = 0;
+    for (unsigned i = 0; i < n;) {
+        unsigned cp = 0, k = ut::Utf8Seq(s + i, n - i, &cp);
+        if (!k || count >= 64) return false;
+        cps[count++] = cp;
+        i += k;
+    }
+    int len = ut::Encode(cps, count, out.b, kNameMax);
+    if (len < 0) return false;
+    out.n = (unsigned)len;
+    out.b[out.n] = 0;
+    return true;
+}
+
+static bool IsNumeral(const unsigned char *w, unsigned n) {
+    if (!n) return false;
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned char c = w[i];
+        if (c != 'I' && c != 'V' && c != 'X' && c != 'L' && c != 'C' && c != 'D' && c != 'M') return false;
+    }
+    return true;
+}
+
+static bool EndsWithMark(const unsigned char *s, unsigned n) {
+    return n >= 3 && s[n - 1] == '.' && s[n - 2] == '.' && s[n - 3] == '.';
+}
+static bool HasSpace(const unsigned char *s, unsigned n) { for (unsigned i = 0; i < n; ++i) if (s[i] == ' ') return true; return false; }
+
+// ================================================================ the record
+static const unsigned kMaxPersons = 64, kMaxWhole = 64, kMaxUsed = 256;
+struct Person { Name name; int head, body, gender; char rule; };
+struct Record {
+    bool present;
+    char rule;                                   // 'f' father, 'm' mother, 'r' 50:50, 'v' used names; 0 none
+    Person persons[kMaxPersons]; unsigned personCount;
+    Name whole[kMaxWhole]; unsigned wholeCount;
+    Name used[kMaxUsed]; unsigned usedCount;
+};
+static Record Rec;
+static const unsigned kRecordMax = 65536;
+static unsigned char RecordText[kRecordMax + 1];
+static unsigned RecordSize;
+
+static char RuleOf(const unsigned char *s, unsigned n, bool own) {
+    struct { const char *word; char rule; bool ownOnly; } rules[] = {
+        { "father", 'f', false }, { "mother", 'm', false }, { "random", 'r', false }, { "village", 'v', false },
+        { "list", 'l', true },
+    };
+    for (unsigned r = 0; r < sizeof(rules) / sizeof(rules[0]); ++r) {
+        unsigned k = Len(rules[r].word, 16);
+        if (k == n && Same(s, n, (const unsigned char *)rules[r].word, k) && (own || !rules[r].ownOnly)) return rules[r].rule;
+    }
+    return 0;
+}
+
+static bool ParseInt(const unsigned char *s, unsigned n, int *out) {
+    if (!n) return false;
+    bool neg = s[0] == '-';
+    unsigned i = neg ? 1 : 0, v = 0;
+    if (i >= n) return false;
+    for (; i < n; ++i) {
+        if (s[i] < '0' || s[i] > '9' || v > 100000000u) return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = neg ? -(int)v : (int)v;
+    return true;
+}
+
+static void AddUsed(Record &r, const Name &n) {
+    for (unsigned i = 0; i < r.usedCount; ++i) if (Same(r.used[i].b, r.used[i].n, n.b, n.n)) return;
+    if (r.usedCount < kMaxUsed) r.used[r.usedCount++] = n;
+}
+
+// The record's text (RecordText, RecordSize bytes) into r (src/vf2_last_names.parse_record: a damaged line of a known
+// kind is left out; two "person" lines for one person that disagree give none).
+static void ParseRecord(Record &r) {
+    Zero(&r, sizeof(r));
+    static const char header[] = "VF2 LAST NAMES v1";
+    unsigned h = sizeof(header) - 1, at = 0;
+    if (RecordSize < h || !Same(RecordText, h, (const unsigned char *)header, h)) return;
+    at = h;
+    if (at < RecordSize && RecordText[at] == '\r') ++at;
+    if (at >= RecordSize || RecordText[at] != '\n') return;
+    ++at;
+    r.present = true;
+    bool clash[kMaxPersons];
+    for (unsigned i = 0; i < kMaxPersons; ++i) clash[i] = false;
+    while (at < RecordSize) {
+        unsigned end = at;
+        while (end < RecordSize && RecordText[end] != '\n') ++end;
+        unsigned stop = end;
+        if (stop > at && RecordText[stop - 1] == '\r') --stop;
+        unsigned tabs[8], tc = 0;
+        for (unsigned i = at; i < stop && tc < 8; ++i) if (RecordText[i] == '\t') tabs[tc++] = i;
+        const unsigned char *line = RecordText + at;
+        unsigned kind = tc ? tabs[0] - at : stop - at;
+        if (tc == 1 && kind == 4 && Same(line, 4, (const unsigned char *)"rule", 4)) {
+            char rule = RuleOf(RecordText + tabs[0] + 1, stop - tabs[0] - 1, false);
+            if (rule) r.rule = rule;
+        } else if (tc == 1 && kind == 5 && Same(line, 5, (const unsigned char *)"whole", 5) && r.wholeCount < kMaxWhole) {
+            Name n;
+            if (stop > tabs[0] + 1 && FromUtf8(RecordText + tabs[0] + 1, stop - tabs[0] - 1, n)) r.whole[r.wholeCount++] = n;
+        } else if (tc == 1 && kind == 4 && Same(line, 4, (const unsigned char *)"used", 4)) {
+            Name n;
+            unsigned s = tabs[0] + 1;
+            if (stop > s && FromUtf8(RecordText + s, stop - s, n) && !HasSpace(n.b, n.n) && n.n <= kNameRoom - 2)
+                AddUsed(r, n);
+        } else if (tc == 5 && kind == 6 && Same(line, 6, (const unsigned char *)"person", 6)) {
+            Person p;
+            Zero(&p, sizeof(p));
+            unsigned sexAt = tabs[3] + 1;
+            bool ok = tabs[1] > tabs[0] + 1 && FromUtf8(RecordText + tabs[0] + 1, tabs[1] - tabs[0] - 1, p.name)
+                      && ParseInt(RecordText + tabs[1] + 1, tabs[2] - tabs[1] - 1, &p.head)
+                      && ParseInt(RecordText + tabs[2] + 1, tabs[3] - tabs[2] - 1, &p.body)
+                      && tabs[4] == sexAt + 1 && (RecordText[sexAt] == 'M' || RecordText[sexAt] == 'F');
+            p.gender = RecordText[sexAt] == 'F' ? 1 : 0;
+            p.rule = ok ? RuleOf(RecordText + tabs[4] + 1, stop - tabs[4] - 1, true) : 0;
+            if (ok && p.rule) {
+                bool known = false;
+                for (unsigned i = 0; i < r.personCount; ++i) {
+                    Person &q = r.persons[i];
+                    if (Same(q.name.b, q.name.n, p.name.b, p.name.n) && q.head == p.head && q.body == p.body &&
+                        q.gender == p.gender) {
+                        if (q.rule != p.rule) clash[i] = true;
+                        known = true;
+                    }
+                }
+                if (!known && r.personCount < kMaxPersons) r.persons[r.personCount++] = p;
+            }
+        }
+        at = end + 1;
+    }
+    unsigned k = 0;
+    for (unsigned i = 0; i < r.personCount; ++i) if (!clash[i]) r.persons[k++] = r.persons[i];
+    r.personCount = k;
+}
+
+// A person's own rule (0 none): name, head, body and sex all match.
+static char OwnRule(const Record &r, const unsigned char *name, unsigned n, int head, int body, int gender) {
+    for (unsigned i = 0; i < r.personCount; ++i) {
+        const Person &p = r.persons[i];
+        if (Same(p.name.b, p.name.n, name, n) && p.head == head && p.body == body && p.gender == gender) return p.rule;
+    }
+    return 0;
+}
+
+// The last name a stored name carries (src/vf2_last_names.last_of): the last word after the first that is no Roman
+// numeral; none for a one-word name or a name the record says is one first name.
+static void LastOf(const Record &r, const unsigned char *s, unsigned n, Name &out) {
+    out.n = 0; out.b[0] = 0;
+    unsigned end = n;
+    for (;;) {                                   // drop trailing numerals
+        unsigned sp = end;
+        while (sp > 0 && s[sp - 1] != ' ') --sp;
+        if (sp == 0 || !IsNumeral(s + sp, end - sp)) break;
+        end = sp - 1;
+    }
+    for (unsigned i = 0; i < r.wholeCount; ++i) if (Same(r.whole[i].b, r.whole[i].n, s, end)) return;
+    unsigned sp = end;
+    while (sp > 0 && s[sp - 1] != ' ') --sp;
+    if (sp == 0 || sp >= end) return;
+    SetName(out, s + sp, end - sp);
+}
+
+// "<first> <last>" in the stored form, if it fits kNameRoom bytes; false otherwise.
+static bool Joined(const unsigned char *first, unsigned fn, const Name &last, unsigned char *out, unsigned *outLen) {
+    unsigned cps[96];
+    unsigned a = ut::Decode(first, fn, cps, 40);
+    if (a >= 40) return false;
+    cps[a++] = ' ';
+    unsigned b = ut::Decode(last.b, last.n, cps + a, 40);
+    if (b >= 40) return false;
+    int len = ut::Encode(cps, a + b, out, kNameRoom);
+    if (len < 0) return false;
+    *outLen = (unsigned)len;
+    return true;
+}
+
+static bool Fits(const unsigned char *first, unsigned fn, const Name &last) {
+    unsigned char out[kNameRoom + 8];
+    unsigned len = 0;
+    return last.n && Joined(first, fn, last, out, &len);
+}
+
+// A usable last name: one word, no "%" and no mark.
+static bool Usable(const Name &last) {
+    if (!last.n || HasSpace(last.b, last.n)) return false;
+    for (unsigned i = 0; i < last.n; ++i) if (last.b[i] == '%' || last.b[i] < 0x20 || last.b[i] == '\t') return false;
+    return !EndsWithMark(last.b, last.n);
+}
+
+static void PoolName(unsigned i, Name &out) { SetName(out, (const unsigned char *)kPool[i], Len(kPool[i], 40)); }
+
+// A draw from the pool among the names that fit after `first`; false when none fits.
+static bool DrawPool(const unsigned char *first, unsigned fn, Name &out) {
+    unsigned fit = 0;
+    Name n;
+    for (unsigned i = 0; i < kPoolCount; ++i) { PoolName(i, n); if (Fits(first, fn, n)) ++fit; }
+    if (!fit) return false;
+    unsigned pick = Below(fit);
+    for (unsigned i = 0; i < kPoolCount; ++i) {
+        PoolName(i, n);
+        if (Fits(first, fn, n) && pick-- == 0) { out = n; return true; }
+    }
+    return false;
+}
+
+// BirthLastName (src/vf2_last_names.birth_last_name): the last name a baby gets by `rule`.
+static void BirthLastName(char rule, const Name &fatherLast, const Name &motherLast, bool fatherKnown,
+                          const unsigned char *first, unsigned fn, const Name *used, unsigned usedCount, Name &out) {
+    out.n = 0; out.b[0] = 0;
+    if (rule == 'f') { out = fatherKnown ? fatherLast : motherLast; return; }
+    if (rule == 'm') { out = motherLast; return; }
+    if (rule == 'r') {
+        if (fatherKnown && fatherLast.n && motherLast.n) { out = Below(2) == 0 ? fatherLast : motherLast; return; }
+        out = fatherKnown && fatherLast.n ? fatherLast : motherLast;
+        return;
+    }
+    if (rule == 'v') {
+        unsigned fit = 0;
+        for (unsigned i = 0; i < usedCount; ++i) if (Usable(used[i]) && Fits(first, fn, used[i])) ++fit;
+        if (fit) {
+            unsigned pick = Below(fit);
+            for (unsigned i = 0; i < usedCount; ++i)
+                if (Usable(used[i]) && Fits(first, fn, used[i]) && pick-- == 0) { out = used[i]; return; }
+        }
+    }
+    DrawPool(first, fn, out);
+}
+
+// decide (src/vf2_last_names.decide): a parent's own rule beats the family's; disagreeing parents, a fair coin.
+static char Decide(char fatherRule, char motherRule, char familyRule) {
+    if (fatherRule && motherRule) return fatherRule == motherRule || Below(2) == 0 ? fatherRule : motherRule;
+    if (fatherRule) return fatherRule;
+    if (motherRule) return motherRule;
+    return familyRule ? familyRule : 'f';
+}
+
+// AppendLastName (src/vf2_last_names.appended): the name field (25 bytes) gets " <last>" when it is one word, no short
+// form, and the whole name fits. True when the name changed.
+static bool AppendLastName(unsigned char *field, const Name &last) {
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n) || !Usable(last)) return false;
+    unsigned char out[kNameRoom + 8];
+    unsigned len = 0;
+    if (!Joined(field, n, last, out, &len)) return false;
+    Zero(field, LN_VILLAGER_NAME_LEN);
+    Copy(field, out, len);
+    return true;
+}
+
+// ================================================================ the save slot's record file
+typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
+
+static unsigned GameState() { return *(const unsigned *)SITE(GAME_STATE_INSTANCE); }
+static int CurrentSlot() {
+    unsigned gs = GameState();
+    if (!gs) return 0;
+    int slot = I32((const void *)gs, LN_GAME_STATE_SLOT);
+    return slot >= 1 && slot <= 5 ? slot : 0;
+}
+
+static unsigned Append(char *out, unsigned at, unsigned cap, const char *s) {
+    for (unsigned i = 0; s[i] && at + 1 < cap; ++i) out[at++] = s[i];
+    out[at] = 0;
+    return at;
+}
+
+// <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat;
+// `folders` (optional) gets the four folders to make, nul-separated.
+static bool RecordPath(int slot, char *out, unsigned cap) {
+    unsigned gs = GameState();
+    if (!gs || slot < 1 || slot > 5) return false;
+    const unsigned *vtable = *(const unsigned *const *)gs;
+    if (!vtable) return false;
+    const char *save = ((MakePathFn)vtable[LN_LDW_PATH_VSLOT / 4])((void *)gs, slot);
+    if (!save) return false;
+    unsigned n = Len(save, 400), cut = n;
+    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
+    if (!cut || cut >= cap) return false;
+    unsigned at = 0;
+    for (unsigned i = 0; i < cut; ++i) out[at++] = save[i];
+    out[at] = 0;
+    char digit[2] = { (char)('0' + slot), 0 };
+    at = Append(out, at, cap, "Virtual Families 2 Patcher\\Save ");
+    at = Append(out, at, cap, digit);
+    at = Append(out, at, cap, "\\Data\\Last Names\\Virtual Families 2 Last Names - Save ");
+    at = Append(out, at, cap, digit);
+    at = Append(out, at, cap, ".dat");
+    return at + 1 < cap;
+}
+
+static void LoadRecord(int slot) {
+    RecordSize = 0;
+    char path[MAX_PATH + 128];
+    if (slot && RecordPath(slot, path, sizeof(path))) {
+        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, 0);
+        if (h != INVALID_HANDLE_VALUE) {
+            DWORD got = 0;
+            if (!ReadFile(h, RecordText, kRecordMax, &got, 0)) got = 0;
+            CloseHandle(h);
+            RecordSize = got;
+        }
+    }
+    RecordText[RecordSize] = 0;
+    ParseRecord(Rec);
+}
+
+// The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
+// written through "<file>.tmp" and MoveFileEx; the folders are made when there is no record yet.
+static void RememberUsed(int slot, const Name &last) {
+    for (unsigned i = 0; i < Rec.usedCount; ++i) if (Same(Rec.used[i].b, Rec.used[i].n, last.b, last.n)) return;
+    char path[MAX_PATH + 128], tmp[MAX_PATH + 140];
+    if (!slot || !RecordPath(slot, path, sizeof(path))) return;
+    static unsigned char out[kRecordMax + 256];
+    unsigned n = 0;
+    if (Rec.present) {
+        Copy(out, RecordText, RecordSize);
+        n = RecordSize;
+        if (n && out[n - 1] != '\n') out[n++] = '\n';
+    } else {
+        static const char header[] = "VF2 LAST NAMES v1\n";
+        Copy(out, header, sizeof(header) - 1);
+        n = sizeof(header) - 1;
+        for (unsigned i = 0; path[i]; ++i) {     // make the folders
+            if (path[i] != '\\' || i < 3) continue;
+            path[i] = 0;
+            CreateDirectoryA(path, 0);
+            path[i] = '\\';
+        }
+    }
+    unsigned cps[64];
+    unsigned count = ut::Decode(last.b, last.n, cps, 64);
+    if (n + 8 + count * 4 > sizeof(out)) return;
+    Copy(out + n, "used\t", 5);
+    n += 5;
+    for (unsigned i = 0; i < count; ++i) n += ut::PutUtf8(cps[i], out + n);
+    out[n++] = '\n';
+    unsigned k = Append(tmp, 0, sizeof(tmp), path);
+    Append(tmp, k, sizeof(tmp), ".tmp");
+    HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
+    CloseHandle(h);
+    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileA(tmp);
+        return;
+    }
+    Copy(RecordText, out, n);
+    RecordSize = n;
+    RecordText[n] = 0;
+    AddUsed(Rec, last);
+    Rec.present = true;
+}
+
+// ================================================================ the family (CFamilyTree, read only)
+static unsigned char *Tree() { return (unsigned char *)SITE(FAMILY_TREE); }
+static int Generations() { return I32(Tree(), LN_TREE_GENERATIONS_FIELD); }
+static unsigned char *RecordOf(int g) {
+    if (g < 1 || g > (int)LN_TREE_GENERATIONS) return 0;
+    unsigned char *rec = Tree() + g * LN_FAMILY_RECORD_SIZE - LN_FAMILY_RECORD_BASE;
+    return rec[0] ? rec : 0;
+}
+static unsigned char *Peep(unsigned char *rec, unsigned k) {
+    return k == 0 ? rec + LN_RECORD_PARENT1 : k == 1 ? rec + LN_RECORD_PARENT2
+                  : rec + LN_RECORD_CHILDREN + (k - 2) * LN_PEEP_RECORD_SIZE;
+}
+static bool PeepValid(const unsigned char *p) { return p[LN_PEEP_VALID] != 0 && p[0] != 0; }
+
+// The used names of this birth: the record's, every last name the save's Family Tree holds, and the parents'.
+static Name UsedNow[kMaxUsed];
+static unsigned UsedNowCount;
+static void AddUsedNow(const Name &n) {
+    if (!Usable(n)) return;
+    for (unsigned i = 0; i < UsedNowCount; ++i) if (Same(UsedNow[i].b, UsedNow[i].n, n.b, n.n)) return;
+    if (UsedNowCount < kMaxUsed) UsedNow[UsedNowCount++] = n;
+}
+static void CollectUsed() {
+    UsedNowCount = 0;
+    for (unsigned i = 0; i < Rec.usedCount; ++i) AddUsedNow(Rec.used[i]);
+    int gens = Generations();
+    for (int g = 1; g <= gens && g <= (int)LN_TREE_GENERATIONS; ++g) {
+        unsigned char *rec = RecordOf(g);
+        if (!rec) continue;
+        int kids = I32(rec, LN_RECORD_CHILD_COUNT);
+        if (kids < 0) kids = 0;
+        if (kids > (int)LN_TREE_CHILDREN) kids = (int)LN_TREE_CHILDREN;
+        for (int k = 0; k < 2 + kids; ++k) {
+            unsigned char *p = Peep(rec, (unsigned)k);
+            if (!PeepValid(p)) continue;
+            Name last;
+            LastOf(Rec, p, Len((const char *)p, LN_VILLAGER_NAME_LEN - 1), last);
+            AddUsedNow(last);
+        }
+    }
+}
+
+// ================================================================ the new people
+static void Give(unsigned char *villager, const Name &last, int slot) {
+    if (!last.n) return;
+    if (AppendLastName(villager + LN_VILLAGER_NAME, last)) {
+        ++B200LastNames_Status.given;
+        RememberUsed(slot, last);
+    }
+}
+
+static void OnArrival(unsigned char *villager) {
+    if (!villager) return;
+    ++B200LastNames_Status.arrivals;
+    unsigned char *field = villager + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    int slot = CurrentSlot();
+    LoadRecord(slot);
+    Name last;
+    if (DrawPool(field, n, last)) Give(villager, last, slot);
+}
+
+static void OnBirth(unsigned char *mother, unsigned char *baby) {
+    if (!mother || !baby) return;
+    ++B200LastNames_Status.births;
+    unsigned char *field = baby + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    int slot = CurrentSlot();
+    LoadRecord(slot);
+    const unsigned char *mname = mother + LN_VILLAGER_NAME;
+    unsigned mn = Len((const char *)mname, LN_VILLAGER_NAME_LEN - 1);
+    Name motherLast, fatherLast;
+    LastOf(Rec, mname, mn, motherLast);
+    fatherLast.n = 0; fatherLast.b[0] = 0;
+    // The father: the current record's other parent with the head and body Impregnate stored on the mother.
+    const unsigned char *father = 0;
+    unsigned char *rec = RecordOf(Generations());
+    int mslot = I32(mother, LN_VILLAGER_SLOT);
+    for (unsigned k = 0; rec && k < 2 && !father; ++k) {
+        unsigned char *p = Peep(rec, k);
+        if (PeepValid(p) && I32(p, LN_PEEP_SLOT) != mslot && I32(p, LN_PEEP_HEAD) == I32(mother, LN_VILLAGER_FATHER_HEAD)
+            && I32(p, LN_PEEP_BODY) == I32(mother, LN_VILLAGER_FATHER_BODY))
+            father = p;
+    }
+    char fatherRule = 0;
+    if (father) {
+        unsigned fn = Len((const char *)father, LN_VILLAGER_NAME_LEN - 1);
+        LastOf(Rec, father, fn, fatherLast);
+        fatherRule = OwnRule(Rec, father, fn, I32(father, LN_PEEP_HEAD), I32(father, LN_PEEP_BODY),
+                             I32(father, LN_PEEP_GENDER));
+    }
+    char motherRule = OwnRule(Rec, mname, mn, I32(mother, LN_VILLAGER_HEAD), I32(mother, LN_VILLAGER_BODY),
+                              I32(mother, LN_VILLAGER_GENDER));
+    char rule = Decide(fatherRule, motherRule, Rec.rule);
+    if (rule == 'v') { CollectUsed(); AddUsedNow(fatherLast); AddUsedNow(motherLast); }
+    Name last;
+    BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0, last);
+    if (last.n && Fits(field, n, last)) Give(baby, last, slot);
+}
+
+// ================================================================ the hooks
+typedef bool (__thiscall *TreeVillagerFn)(void *tree, void *villager);
+typedef bool (__thiscall *TreeTwoFn)(void *tree, void *a, void *b);
+static TreeVillagerFn NextBirth[3], NextNewFamily, NextArrival[3];
+static TreeTwoFn NextMarriage;
+static unsigned char *gMother;
+
+static bool __fastcall Birth1(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[0](tree, baby); }
+static bool __fastcall Birth2(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[1](tree, baby); }
+static bool __fastcall Birth3(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[2](tree, baby); }
+static void *BirthHandlers[3] = { (void *)&Birth1, (void *)&Birth2, (void *)&Birth3 };
+// Impregnate's mother is edi at each of its AddOffspring calls (this, kept in edi through the whole function): the
+// stub keeps it and goes on to the handler with the stack as the call left it (the return address, the baby).
+__declspec(naked) static void BirthStub1() { __asm { mov gMother, edi } __asm { jmp dword ptr [BirthHandlers] } }
+__declspec(naked) static void BirthStub2() { __asm { mov gMother, edi } __asm { jmp dword ptr [BirthHandlers + 4] } }
+__declspec(naked) static void BirthStub3() { __asm { mov gMother, edi } __asm { jmp dword ptr [BirthHandlers + 8] } }
+
+static bool __fastcall Marriage(void *tree, void *, void *a, void *b) {
+    // The spouse is the one of the two who is not the record's first parent (UpdateParents writes them into parent 2).
+    unsigned char *rec = RecordOf(Generations());
+    if (rec && PeepValid(Peep(rec, 0))) {
+        int first = I32(Peep(rec, 0), LN_PEEP_SLOT);
+        unsigned char *va = (unsigned char *)a, *vb = (unsigned char *)b;
+        bool aIn = va && I32(va, LN_VILLAGER_SLOT) == first, bIn = vb && I32(vb, LN_VILLAGER_SLOT) == first;
+        if (aIn && !bIn) OnArrival(vb);
+        else if (bIn && !aIn) OnArrival(va);
+    }
+    return NextMarriage(tree, a, b);
+}
+static bool __fastcall NewFamily(void *tree, void *, void *villager) { OnArrival((unsigned char *)villager); return NextNewFamily(tree, villager); }
+static bool __fastcall Arrival1(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[0](tree, v); }
+static bool __fastcall Arrival2(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[1](tree, v); }
+static bool __fastcall Arrival3(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[2](tree, v); }
+
+// ================================================================ resolver
+struct ImageRange { unsigned base, size; };
+static const unsigned kMaxRanges = 24;
+static unsigned ImageBase, ImageSize;
+
+static unsigned ExecutableSections(ImageRange *code, unsigned *count) {
+    HMODULE exe = GetModuleHandleW(0);
+    *count = 0;
+    if (!exe) return 0;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)exe;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const unsigned char *)exe + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    ImageBase = (unsigned)exe;
+    ImageSize = nt->OptionalHeader.SizeOfImage;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        unsigned size = s[i].Misc.VirtualSize ? s[i].Misc.VirtualSize : s[i].SizeOfRawData;
+        if ((s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) && *count < kMaxRanges) {
+            code[*count].base = (unsigned)exe + s[i].VirtualAddress;
+            code[*count].size = size;
+            ++*count;
+        }
+    }
+    return (unsigned)exe;
+}
+
+static bool InImage(unsigned va) { return va >= ImageBase && va - ImageBase < ImageSize; }
+
+static unsigned ScanPattern(const unsigned char *base, unsigned size, const unsigned char *pat,
+                            const unsigned char *mask, unsigned len, unsigned *hits) {
+    unsigned first = 0, key = 0;
+    while (key < len && mask[key]) ++key;
+    if (key == len || size < len) return 0;
+    unsigned last = size - len;
+    for (unsigned pos = 0; pos <= last; ++pos) {
+        if (base[pos + key] != pat[key]) continue;
+        unsigned i = 0;
+        while (i < len && (mask[i] || base[pos + i] == pat[i])) ++i;
+        if (i == len) {
+            if (!*hits) first = (unsigned)base + pos;
+            if (++*hits >= 2) return first;
+        }
+    }
+    return first;
+}
+
+static const unsigned kPinCount = sizeof(LN_PINS) / sizeof(LN_PINS[0]);
+static unsigned PinAt[kPinCount];
+
+static bool Resolve() {
+    static ImageRange code[kMaxRanges];
+    unsigned codeCount = 0;
+    if (!ExecutableSections(code, &codeCount) || !codeCount) return false;
+    for (unsigned i = 0; i < kPinCount; ++i) {
+        const LnPin &pin = LN_PINS[i];
+        unsigned hits = 0, at = 0;
+        for (unsigned r = 0; r < codeCount && hits < 2; ++r) {
+            unsigned h = 0;
+            unsigned found = ScanPattern((const unsigned char *)code[r].base, code[r].size, pin.bytes, pin.mask,
+                                         pin.len, &h);
+            if (h) { if (!hits) at = found; hits += h; }
+        }
+        if (hits != 1) return false;
+        PinAt[i] = at;
+    }
+    bool have[LN_SITE_COUNT];
+    for (unsigned i = 0; i < LN_SITE_COUNT; ++i) have[i] = false;
+    for (unsigned e = 0; e < sizeof(LN_EVIDENCE) / sizeof(LN_EVIDENCE[0]); ++e) {
+        const LnEvidence &ev = LN_EVIDENCE[e];
+        unsigned at = PinAt[ev.pin] + ev.offset;
+        unsigned v = ev.kind == 'L' ? at : *(const unsigned *)at;
+        if (have[ev.site] && Sites[ev.site] != v) return false;
+        Sites[ev.site] = v;
+        have[ev.site] = true;
+    }
+    for (unsigned i = 0; i < LN_SITE_COUNT; ++i) if (!have[i]) return false;
+    return SITE(GAME_STATE_INSTANCE) && SITE(FAMILY_TREE) && SITE(GS_VTABLE);
+}
+
+// ================================================================ plan and apply
+struct HookWrite { unsigned va; unsigned char bytes[5]; unsigned char original[5]; };
+struct Plan { HookWrite writes[16]; unsigned count; };
+
+// The handler for each hooked call (in LN_CALL_HOOKS order) and where it keeps the call's own target.
+static void *HandlerOf(unsigned h, void ***next) {
+    static void *births[3] = { (void *)&BirthStub1, (void *)&BirthStub2, (void *)&BirthStub3 };
+    static void *arrivals[3] = { (void *)&Arrival1, (void *)&Arrival2, (void *)&Arrival3 };
+    static unsigned b = 0, a = 0;
+    if (h == 0) { b = 0; a = 0; }
+    switch (LN_CALL_HOOKS[h].kind) {
+    case 'b': if (b >= 3) return 0; *next = (void **)&NextBirth[b]; return births[b++];
+    case 'a': if (a >= 3) return 0; *next = (void **)&NextArrival[a]; return arrivals[a++];
+    case 'm': *next = (void **)&NextMarriage; return (void *)&Marriage;
+    case 'f': *next = (void **)&NextNewFamily; return (void *)&NewFamily;
+    }
+    return 0;
+}
+
+static bool PlanHooks(Plan &plan) {
+    plan.count = 0;
+    for (unsigned h = 0; h < sizeof(LN_CALL_HOOKS) / sizeof(LN_CALL_HOOKS[0]); ++h) {
+        const LnCallHook &hook = LN_CALL_HOOKS[h];
+        unsigned site = Sites[hook.site];
+        void **next = 0;
+        void *handler = HandlerOf(h, &next);
+        if (!handler || !next || *(const unsigned char *)site != 0xE8 || plan.count >= 16) return false;
+        unsigned target = site + 5 + *(const unsigned *)(site + 1);
+        // The stock function, or another companion's handler (outside the executable) that calls it.
+        if (target != Sites[hook.function] && InImage(target)) return false;
+        *next = (void *)target;
+        HookWrite &w = plan.writes[plan.count++];
+        w.va = site;
+        w.bytes[0] = 0xE8;
+        *(int *)(w.bytes + 1) = (int)((unsigned)handler - (site + 5));
+    }
+    return true;
+}
+
+static bool WriteCode(unsigned va, const unsigned char *bytes) {
+    DWORD old = 0;
+    if (!VirtualProtect((void *)va, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    for (unsigned i = 0; i < 5; ++i) ((volatile unsigned char *)va)[i] = bytes[i];
+    DWORD ignored = 0;
+    BOOL restored = VirtualProtect((void *)va, 5, old, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), (void *)va, 5);
+    return restored != FALSE;
+}
+
+static bool Apply(Plan &plan) {
+    for (unsigned i = 0; i < plan.count; ++i) {
+        HookWrite &w = plan.writes[i];
+        for (unsigned j = 0; j < 5; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
+        if (!WriteCode(w.va, w.bytes)) {
+            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original);
+            B200LastNames_Status.writeMask = 0;
+            return false;
+        }
+        B200LastNames_Status.writeMask |= 1u << i;
+    }
+    return true;
+}
+
+static int BuildPlan(bool enabled, Plan &plan) {
+    plan.count = 0;
+    if (!enabled) return 0;
+    if (!Resolve()) return -1;
+    if (!PlanHooks(plan)) return -1;
+    return 1;
+}
+
+static bool SettingOn() {
+    wchar_t path[MAX_PATH];
+    unsigned n = 0;
+    while (Folder[n] && n + 20 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    const wchar_t *name = L"vf2lastnames.ini";
+    for (unsigned i = 0; name[i]; ++i) path[n++] = name[i];
+    path[n] = 0;
+    return GetPrivateProfileIntW(L"Patches", L"LastNames", 0, path) == 1;
+}
+
+// Called once by the executable's loader, before the game loop starts.
+extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
+    static bool started = false;
+    if (started) return;
+    started = true;
+    DWORD n = GetModuleFileNameW(ThisModule, Folder, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return;
+    unsigned cut = n;
+    while (cut > 0 && Folder[cut - 1] != L'\\') --cut;
+    if (!cut) return;
+    Folder[cut] = 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    Rng = GetTickCount() ^ now.LowPart ^ (unsigned)(UINT_PTR)&now;
+    bool on = SettingOn();
+    B200LastNames_Status.requested = on ? 1u : 0u;
+    static Plan plan;
+    if (BuildPlan(on, plan) <= 0) return;
+    B200LastNames_Status.resolved = 1;
+    if (Apply(plan)) B200LastNames_Status.installed = 1;
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        ThisModule = instance;
+        DisableThreadLibraryCalls(instance);
+    }
+    return TRUE;
+}
+
+// ---------------------------------------------------------------- test builds only
+#ifdef B200LASTNAMES_TEST
+// The rules, for tests/test_b200_last_names.py to run beside src/vf2_last_names.py (names in the stored form).
+extern "C" __declspec(dllexport) void __cdecl B200LastNames_TestSeed(unsigned seed) { Rng = seed; }
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestAppend(char *field, const char *last) {
+    Name l;
+    SetName(l, (const unsigned char *)last, Len(last, kNameMax));
+    return AppendLastName((unsigned char *)field, l) ? 1 : 0;
+}
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestDecide(int fatherRule, int motherRule, int familyRule) {
+    return Decide((char)fatherRule, (char)motherRule, (char)familyRule);
+}
+// used: the used names, each nul-terminated, an empty one last. Returns the length of the last name written to out.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestBirth(int rule, const char *fatherLast,
+                                                                    const char *motherLast, int fatherKnown,
+                                                                    const char *first, const char *used, char *out) {
+    static Name list[kMaxUsed];
+    unsigned count = 0;
+    for (const char *u = used; u && *u && count < kMaxUsed; u += Len(u, 64) + 1)
+        SetName(list[count++], (const unsigned char *)u, Len(u, 64));
+    Name f, m, got;
+    SetName(f, (const unsigned char *)fatherLast, Len(fatherLast, 64));
+    SetName(m, (const unsigned char *)motherLast, Len(motherLast, 64));
+    BirthLastName((char)rule, f, m, fatherKnown != 0, (const unsigned char *)first, Len(first, 64), list, count, got);
+    Copy(out, got.b, got.n);
+    out[got.n] = 0;
+    return (int)got.n;
+}
+// A record's text (UTF-8, size bytes) parsed: [present, rule, persons, wholes, used] into info; the rule of the
+// person (name stored, head, body, gender) into info[5]; the last name of `name` (stored) into last.
+extern "C" __declspec(dllexport) void __cdecl B200LastNames_TestRecord(const char *text, unsigned size, const char *name,
+                                                                      int head, int body, int gender, unsigned *info,
+                                                                      char *last) {
+    if (size > kRecordMax) size = kRecordMax;
+    Copy(RecordText, text, size);
+    RecordSize = size;
+    RecordText[size] = 0;
+    ParseRecord(Rec);
+    unsigned n = Len(name, 64);
+    info[0] = Rec.present; info[1] = (unsigned)(unsigned char)Rec.rule; info[2] = Rec.personCount;
+    info[3] = Rec.wholeCount; info[4] = Rec.usedCount;
+    info[5] = (unsigned)(unsigned char)OwnRule(Rec, (const unsigned char *)name, n, head, body, gender);
+    Name l;
+    LastOf(Rec, (const unsigned char *)name, n, l);
+    Copy(last, l.b, l.n);
+    last[l.n] = 0;
+}
+// Plans without writing. out: [status, count, then per write: va, the handler it calls]. sites: every derived site.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestPlan(int enabled, unsigned *out, unsigned *sites) {
+    static Plan plan;
+    int built = BuildPlan(enabled != 0, plan);
+    out[0] = (unsigned)built;
+    out[1] = built > 0 ? plan.count : 0;
+    for (unsigned i = 0; built > 0 && i < plan.count; ++i) {
+        out[2 + i * 2] = plan.writes[i].va;
+        out[3 + i * 2] = plan.writes[i].va + 5 + *(const unsigned *)(plan.writes[i].bytes + 1);
+    }
+    for (unsigned i = 0; i < LN_SITE_COUNT; ++i) sites[i] = Sites[i];
+    return built;
+}
+#endif
