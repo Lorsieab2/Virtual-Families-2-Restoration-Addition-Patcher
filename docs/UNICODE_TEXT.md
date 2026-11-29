@@ -130,7 +130,11 @@ one), and at once after every save of the game (theGameState's Save vtable slot,
 Time Controls DLL's handler included), so a name stored just before the game saves and quits is never lost. Never
 from the DLL's detach. The one rule for reading it is `runtime/native/b200unicode/b200names_file.h`, shared by the Unicode text DLL
 and the Family History DLL, and `src/vf2_names.py`. A line is never removed: a short form no longer in the save is harmless (a new one is never made equal
-to it), and the game's previous save `<N+20>` stays readable. A line that is not valid (no mark, too long for its
+to it), and the game's previous save `<N+20>` stays readable. The patcher's own writer (`vf2_names.write`) keeps the
+same rule as the Virtual Villagers patcher's `vv_long_names.write`: the file's records stay first and unchanged, a new
+record of a short form the file already holds is left out (the first record of a short form wins), the whole file is
+flushed to the disk in a temporary file and moved over the old one (written in place when the move is refused), and a
+file that is there but cannot be read is left as it is (`tests/test_names_file_append_only.py`). A line that is not valid (no mark, too long for its
 room, a control character, more than 1,200 bytes) is left out; a file that cannot be read is
 read as empty, and the save shows its short forms.
 
