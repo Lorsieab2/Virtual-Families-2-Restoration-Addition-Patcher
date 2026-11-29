@@ -67,6 +67,9 @@ WHOLE = (
     "tests/test_b200_store_refresh.py",
     "tests/test_b200_skin_tones.py",
     "tests/test_b200_family_statistics.py",   # builds vf2stats_b200.dll and its harness (into a temporary folder)
+    # build the SDL fixes' DLLs and harnesses (and, for the bridge, vf2outfits_b200.dll) into temporary folders
+    "tests/test_b200_window_restore.py",
+    "tests/test_b200_fullscreen_mouse.py",
 )
 
 COUNT = re.compile(r"(\d+) (subtests )?(passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
