@@ -44,5 +44,11 @@
     "island_events_cheat_upgrades_behavior_patches_mobile_renovations": "outputs/VF2-B209-matrix-island_events_cheat_upgrades_behavior_patches_mobile_renovations",
     "island_events_holiday_ornaments_behavior_patches_mobile_renovations": "outputs/VF2-B209-matrix-island_events_holiday_ornaments_behavior_patches_mobile_renovations",
     "island_events_cheat_upgrades_holiday_ornaments_mobile_renovations": "outputs/VF2-B209-matrix-island_events_cheat_upgrades_holiday_ornaments_mobile_renovations"
+  },
+  "bundle_exported_from": {
+    "revision": "5a762c5",
+    "ref": "main",
+    "pull_request": 547,
+    "note": "The 32 executables are built from built_from; the companion DLLs and the bundle are exported from this commit. #547 changed only this release config; nothing in the executables or the DLLs."
   }
 }
