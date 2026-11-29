@@ -19,6 +19,12 @@ import vf2_save_backup as sb
 FOLDER = "Virtual Families 2 - Modded B202"
 
 
+# The ten Difficulty Sliders' own guides (src/vf2_difficulty_sliders.py), after Revive's.
+SLIDER_GUIDES = ["prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
+                 "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
+                 "event_frequency_slider"]
+
+
 class NoGame:
     def find_game(self, save_folder_name):
         return []
@@ -136,7 +142,7 @@ class ToolsTabTests(unittest.TestCase):
     def test_a_setting_with_a_guide_has_its_question_mark_on_its_row(self):
         import json
         self.assertEqual(guides.setting_keys(), ["family_history", "expanded_flea_market", "r_refreshes_store",
-                                                "copy_paste_text_boxes", "revive", "title_screen_player_name_box",
+                                                "copy_paste_text_boxes", "revive", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "fix_vanilla_game_bugs"])
         rows = [{"id": "family_history", "label": "Family History log", "description": "The log.",
                  "default": False, "category": "experimental"},

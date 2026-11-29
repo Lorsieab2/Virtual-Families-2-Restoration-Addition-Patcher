@@ -540,5 +540,25 @@ Changelog
   checked under emulation on executables built from this change; never
   tested in a running game.
 
+- After B210 (Difficulty Sliders, owner 2026-11-29): ten Optional rows, off by
+  default and ticked only by Owner's Defaults (never by Select All Patches):
+  0.1-10x Prices (Owner's Defaults 2x), Sickness Speed (2x), Food Eaten (2x),
+  Career Progress Speed (1x), Salary Payouts (0.5x), a 1-11% Bank Interest
+  Rate (1%, the rate until the Brokerage Account is bought; the game's own is
+  10%), Food Gained per Food Source (1x), Age Timer
+  Speed (1x), Skill/Career Practice Success (1x) and Event and Collectible
+  Frequency (1x). Each row's Settings... window holds a slider and a number
+  box, 0.1x to 10x in tenths, 1x the normal game; the number is kept in
+  patcher_local_settings.json and written into the executable's .vf2sldr
+  section (ten 32-bit words, tenths) when the patches are applied. The hooks
+  are in every executable, dormant at 10; only call targets in the game's
+  objects change, never an instruction byte. The sliders multiply after the
+  game's own items and cheats, and the game's rand() is called exactly as
+  often as in the normal game (each hooked roll is the game's own single
+  GetRandom call; extra chances use the hooks' own numbers). Tested by
+  emulating the arithmetic, compiling the hooks with a counted GetRandom and
+  checking the object patching; never tested in a running game; needs the
+  executables rebuilt.
+
 Have fun! -Lorsieab2 :)
 

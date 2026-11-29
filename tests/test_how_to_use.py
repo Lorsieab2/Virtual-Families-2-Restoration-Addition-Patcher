@@ -13,6 +13,12 @@ import vf2_how_to_use as guides
 TECHNICAL = re.compile(r"\b(sha-?256|hash|offset|opcode|dll|hex|bytes?|sidecar|pid|mutex|api)\b", re.I)
 
 
+# The ten Difficulty Sliders' own guides (src/vf2_difficulty_sliders.py), after Revive's.
+SLIDER_GUIDES = ["prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
+                 "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
+                 "event_frequency_slider"]
+
+
 class GuideContentTests(unittest.TestCase):
     def test_every_guide_is_short_and_plain(self):
         self.assertTrue(guides.keys())
@@ -54,7 +60,7 @@ class GuideContentTests(unittest.TestCase):
     def test_the_family_history_setting_is_covered(self):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "expanded_flea_market", "r_refreshes_store",
-                                                "copy_paste_text_boxes", "revive", "title_screen_player_name_box",
+                                                "copy_paste_text_boxes", "revive", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "fix_vanilla_game_bugs"])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",

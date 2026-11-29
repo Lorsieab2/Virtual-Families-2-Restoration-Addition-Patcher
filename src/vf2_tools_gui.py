@@ -37,6 +37,8 @@ TOOLS_TITLE = "Virtual Families 2 Restoration/Addition Patcher"
 # The Tools tab's box: the game its tools work on (the Virtual Villagers patcher's box names its game).
 TOOLS_GAME_TITLE = vf2_save_backup.GAME_TITLE
 WRAP = 640
+# A guide's warning lines (Owner's Defaults): red and bold.
+GUIDE_WARNING_COLOUR = "#c00000"
 # The Family Tree Maker's remembered look and window, beside the patcher (its own file: the window's
 # patcher_local_settings.json keeps only its folders and drops any other key when it saves them).
 TREE_SETTINGS_FILE = "family_tree_settings.json"
@@ -302,6 +304,9 @@ class ToolsTabMixin:
         frame = scrollable_frame(window, padding=16)
         ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold"), wraplength=480, justify="left").pack(
             anchor="w", pady=(0, 8))
+        for line in guide.warning:      # red and bold (the owner's warning on Owner's Defaults)
+            tk.Label(frame, text=line, wraplength=480, justify="left", fg=GUIDE_WARNING_COLOUR,
+                     font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 6))
         for line in guide.lines:
             ttk.Label(frame, text=line, wraplength=480, justify="left").pack(anchor="w", pady=(0, 6))
         close = ttk.Button(frame, text="Close", command=window.destroy)
@@ -344,12 +349,15 @@ class ToolsTabMixin:
         page.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
         page.tag_configure("title", font=("Segoe UI", 12, "bold"), spacing3=8)
         page.tag_configure("line", spacing3=8)
+        page.tag_configure("warning", spacing3=8, foreground=GUIDE_WARNING_COLOUR, font=("Segoe UI", 10, "bold"))
 
         def show(key: str) -> None:
             guide = vf2_how_to_use.guide(key)
             page.configure(state="normal")
             page.delete("1.0", "end")
             page.insert("end", guide.title + "\n", "title")
+            for line in guide.warning:
+                page.insert("end", line + "\n", "warning")
             for line in guide.lines:
                 page.insert("end", line + "\n", "line")
             page.configure(state="disabled")

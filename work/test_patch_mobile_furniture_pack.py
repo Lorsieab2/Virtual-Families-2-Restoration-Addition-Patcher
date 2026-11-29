@@ -10215,28 +10215,19 @@ class OutfitStoreMappingTests(unittest.TestCase):
                             section.raw_ptr + section.raw_size
                         ]
                     )
-                    if enabled:
-                        self.assertEqual(data[0x79:0x7C], b"\x0F\xAF\xC7")
-                        self.assertEqual(data[0x7C], 0xE9)
-                        self.assertEqual(data[0x83:0x85], b"\x8B\xC7")
-                        self.assertEqual(data[0x85], 0xE9)
-                        self.assertIn("_VF2ApplyPriceMultiplier", obj.symbol_by_name)
-                        helper = obj.symbol("_VF2ApplyPriceMultiplier")
-                        relocs = [
-                            struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
-                            for index in range(section.nreloc)
-                        ]
-                        self.assertTrue(any(row[1] == helper.index for row in relocs))
-                    else:
-                        self.assertEqual(
-                            data[0x79:0x83],
-                            b"\x0F\xAF\xC7\x5F\x5E\x5B\x5D\xC2\x08\x00",
-                        )
-                        self.assertEqual(
-                            data[0x83:0x8C],
-                            b"\x8B\xC7\x5F\x5E\x5B\x5D\xC2\x08\x00",
-                        )
-                        self.assertNotIn("_VF2ApplyPriceMultiplier", obj.symbol_by_name)
+                    # Every variant (Difficulty Sliders): the stub also carries 0.1-10x Prices; the
+                    # helper applies the price cheats only in a Cheat Upgrades build.
+                    self.assertEqual(data[0x79:0x7C], b"\x0F\xAF\xC7")
+                    self.assertEqual(data[0x7C], 0xE9)
+                    self.assertEqual(data[0x83:0x85], b"\x8B\xC7")
+                    self.assertEqual(data[0x85], 0xE9)
+                    self.assertIn("_VF2ApplyPriceMultiplier", obj.symbol_by_name)
+                    helper = obj.symbol("_VF2ApplyPriceMultiplier")
+                    relocs = [
+                        struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
+                        for index in range(section.nreloc)
+                    ]
+                    self.assertTrue(any(row[1] == helper.index for row in relocs))
                     price_contract = manifest["ScrollingStoreScene"]["price_multiplier"]
                     self.assertEqual(price_contract["enabled"], enabled)
                     if enabled:
