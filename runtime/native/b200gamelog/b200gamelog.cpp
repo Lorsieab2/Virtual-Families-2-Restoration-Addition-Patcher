@@ -254,7 +254,7 @@ static int open_file(void) {
     if (!GetFileSizeEx(file, &size)) {
         size.QuadPart = 0;
     }
-    file_size = size.QuadPart > 0xFFFFFFFF ? 0xFFFFFFFFu : (unsigned int)size.QuadPart;
+    file_size = size.QuadPart > (LONGLONG)MAXDWORD ? MAXDWORD : (unsigned int)size.QuadPart;
     return 1;
 }
 
