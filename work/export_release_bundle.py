@@ -113,6 +113,14 @@ def main() -> int:
     parser.add_argument("--outfit-pictures-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2outfits_b200.dll"),
                         help="Built vf2outfits_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    # Fix Vanilla Game Bugs' two SDL fixes: vf2outfits_b200.dll starts them (build_b200winrestore.bat,
+    # build_b200fsmouse.bat); no executable byte of their own.
+    parser.add_argument("--window-restore-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2winrestore_b200.dll"),
+                        help="Built vf2winrestore_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    parser.add_argument("--fullscreen-mouse-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2fsmouse_b200.dll"),
+                        help="Built vf2fsmouse_b200.dll shipped behind the fix_vanilla_game_bugs setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -212,6 +220,8 @@ def main() -> int:
                         ("--revive-dll", args.revive_dll),
                         ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
+                        ("--window-restore-dll", args.window_restore_dll),
+                        ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

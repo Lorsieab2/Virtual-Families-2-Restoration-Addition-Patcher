@@ -1,5 +1,6 @@
 // vf2outfits_b200.dll -- "Outfit Pictures", the companion DLL for the B200 Virtual Families 2 executable.
-// One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting.
+// One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
+// setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion).
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -963,6 +964,33 @@ static bool SettingOn() {
     return GetPrivateProfileIntW(L"Patches", L"OutfitPictures", 0, path) == 1;
 }
 
+// ---------------------------------------------------------------- the two SDL fixes of Fix Vanilla Game Bugs
+// vf2winrestore_b200.dll (a maximized or full screen window that comes back from the taskbar or an alt-tab no
+// longer shows a frozen picture) and vf2fsmouse_b200.dll (the mouse acts where the pointer is in full screen and in
+// any window bigger than the game's picture) are features of their own, each in its own DLL. They must start on
+// the game's thread once its window exists and while Fix Vanilla Game Bugs is on, which is exactly when the
+// executable's loader starts this DLL, so this DLL only loads them (by their full path, beside this one) and calls
+// their one startup export, whatever the Outfit Pictures switch says; the patcher ships them only with Fix Vanilla
+// Game Bugs on. A missing file or export is the stock game; each checks SDL2.dll (and the game) itself and installs
+// nothing when anything differs. Not in the emulator test build (it has no Windows loader).
+#ifndef B200OUTFITS_TEST
+static void StartFixCompanion(const wchar_t *name, const char *startup) {
+    wchar_t path[MAX_PATH];
+    unsigned n = 0;
+    while (Folder[n] && n + 1 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    for (unsigned i = 0; name[i]; ++i) {
+        if (n + 1 >= MAX_PATH) return;
+        path[n++] = name[i];
+    }
+    path[n] = 0;
+    HMODULE module = LoadLibraryW(path);
+    if (!module) return;
+    typedef int (__cdecl *StartupFn)();
+    StartupFn start = (StartupFn)GetProcAddress(module, startup);
+    if (start) Log(start() ? "%s: installed" : "%s: installed nothing (another SDL2.dll or game)", 0, 0, startup);
+}
+#endif
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     static bool started = false;
@@ -975,6 +1003,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     if (!cut) return;
     Folder[cut] = 0;
     Log("vf2outfits_b200 started");
+#ifndef B200OUTFITS_TEST
+    StartFixCompanion(L"vf2winrestore_b200.dll", "B200WindowRestore_Startup");
+    StartFixCompanion(L"vf2fsmouse_b200.dll", "B200FullscreenMouse_Startup");
+#endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;
     static Plan plan;

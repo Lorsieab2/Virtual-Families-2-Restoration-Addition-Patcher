@@ -166,6 +166,20 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    point divided by zero), and closes the pets' animation file once at startup
    instead of twice.
 
+   And it fixes two bugs of the SDL2.dll the game ships (version 2.0.3, the
+   same file as Virtual Families 1 and the Virtual Villagers games). A
+   maximized or full screen game that you minimized or alt-tabbed away from
+   came back with a frozen picture while the game kept playing behind it,
+   until the window was made smaller again; now the picture comes back with
+   the window. And in full screen, or in a window bigger than the game's own
+   1024x768 picture (maximized or dragged larger), the game read the mouse in
+   the window's pixels instead of its picture's: the pointer ran ahead of your
+   hand and clicks landed on the wrong things. Now the mouse clicks exactly
+   where the pointer is; a window of the game's own size is unchanged. Both
+   use small DLLs in the Virtual Families 2 Patcher Files folder
+   (vf2winrestore_b200.dll, vf2fsmouse_b200.dll) and are not yet tested in a
+   running game.
+
 7. Optional but recommended: click Dry Run (Validate Only).
    Dry Run validates that the patcher's working. It does not actually
    change/write files.
