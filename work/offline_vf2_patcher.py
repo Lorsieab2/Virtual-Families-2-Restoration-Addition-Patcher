@@ -337,7 +337,28 @@ def log_process_event(
     process_log.append(row)
 
 
+# A dry run's view of the slots that hold the player's own pictures (vf2_my_pictures.dry_run_view): the
+# originals a real run would see once the pictures are held. Empty except during a dry run's checks.
+_DRY_RUN_VIEW: dict[str, bytes] = {}
+
+
+def _view_key(path: Path) -> str:
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
+def _viewed(path: Path) -> bytes | None:
+    return _DRY_RUN_VIEW.get(_view_key(path)) if _DRY_RUN_VIEW else None
+
+
+def _file_size(path: Path) -> int:
+    data = _viewed(path)
+    return len(data) if data is not None else path.stat().st_size
+
+
 def sha256_file(path: Path) -> str:
+    data = _viewed(path)
+    if data is not None:
+        return hashlib.sha256(data).hexdigest()
     h = hashlib.sha256()
     with long_path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -3192,7 +3213,7 @@ def verify_asset_patches(
                 discovered_by_structure = False
             target_exists = target.is_file()
             target_sha = sha256_file(target) if target_exists else None
-            target_size = target.stat().st_size if target_exists else None
+            target_size = _file_size(target) if target_exists else None
             if output_dir.resolve() == game_dir.resolve() and output_is_validation_target:
                 output_exists = target_exists
                 output_sha = target_sha
@@ -3200,7 +3221,7 @@ def verify_asset_patches(
             else:
                 output_exists = output_target.is_file()
                 output_sha = sha256_file(output_target) if output_exists else None
-                output_size = output_target.stat().st_size if output_exists else None
+                output_size = _file_size(output_target) if output_exists else None
             expected_structure_matches = (
                 target_exists
                 and bool(asset.expected_target_pe_structures)
@@ -4530,6 +4551,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         if isinstance(exc, PatchError):
             raise
         raise PatchError(error_text) from exc
+    finally:
+        _DRY_RUN_VIEW.clear()
 
 
 def _hold_my_pictures(args: argparse.Namespace, output_dir: Path,
@@ -4538,6 +4561,10 @@ def _hold_my_pictures(args: argparse.Namespace, output_dir: Path,
     the player's (vf2_my_pictures), so every file checked is exactly what the patcher wrote. Returns those slots
     (none in a dry run, which changes nothing)."""
     import vf2_my_pictures
+    _DRY_RUN_VIEW.clear()
+    if args.dry_run:
+        # Read only: the checks see the originals under the player's pictures, as a real run would.
+        _DRY_RUN_VIEW.update({_view_key(Path(p)): data for p, data in vf2_my_pictures.dry_run_view(output_dir).items()})
     held = vf2_my_pictures.hold_for_patching(output_dir, bool(args.dry_run))
     if held:
         log_process_event(process_log, phase="apply", kind="my_pictures", status="success", action="put_back",

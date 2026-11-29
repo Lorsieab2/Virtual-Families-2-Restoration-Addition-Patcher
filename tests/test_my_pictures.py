@@ -224,6 +224,24 @@ def test_a_locked_slot_loses_nothing(modded, tmp_path, monkeypatch):
     assert mp.put_back(modded).done == [SLOT] and (modded / SLOT).read_bytes() == original
 
 
+def test_a_retry_after_a_lost_record_keeps_the_original(modded, tmp_path, monkeypatch):
+    library = tmp_path / "My Pictures"
+    a = solid(*SIZE, (9, 8, 7, 255)).to_png()
+    original = (modded / SLOT).read_bytes()
+    mp.keep(library, SLOT, a)
+
+    def locked(*_a, **_k):
+        raise PermissionError("installed.json is open")
+    monkeypatch.setattr(mp, "_write_record", locked)
+    with pytest.raises(PermissionError):
+        mp.install(modded, library)
+    monkeypatch.undo()
+    assert (modded / SLOT).read_bytes() == a and mp.installed_slots(modded) == []
+    assert mp.install(modded, library).done == [SLOT]                         # the retry
+    assert (modded / mp.ORIGINALS / SLOT).read_bytes() == original
+    assert mp.put_back(modded).done == [SLOT] and (modded / SLOT).read_bytes() == original
+
+
 def test_a_held_folder_is_complete_and_finishes(modded, tmp_path):
     """A folder left held (a patch that stopped, or a backup restored from the moment of holding) says so in its
     record, and the next install or put back finishes it."""
@@ -242,6 +260,45 @@ def test_a_held_folder_is_complete_and_finishes(modded, tmp_path):
     assert back.done == [SLOT] and (modded / SLOT).read_bytes() == original and mp.installed_slots(modded) == []
     taken = list((modded / mp.RECORD_DIR / "Taken out").rglob("*.*"))
     assert [p.read_bytes() for p in taken] == [a]                  # your copy moved aside, not deleted
+
+
+def test_a_dry_run_checks_the_original_under_a_picture(tmp_path):
+    """A picture over a file the patch adds, with the setting turned off in a Dry Run: the removal check must
+    see the patch's own file (as the real run will, once the picture is held), and nothing may change."""
+    modded = tmp_path / "VF2-BUnit-Modded"
+    (modded / ".vf2_patch_backups").mkdir(parents=True)
+    (modded / "Images").mkdir(parents=True)
+    (modded / "Virtual Families 2 - Modded BUnit.exe").write_bytes(b"modded exe")
+    added_bytes = solid(4, 4, (50, 60, 70, 255)).to_png()
+    (tmp_path / "payload").mkdir()
+    (tmp_path / "payload" / "added.png").write_bytes(added_bytes)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "manifest_version": 1, "name": "my pictures dry run",
+        "output": {"default_folder_name": modded.name, "default_exe_name": "Virtual Families 2 - Modded BUnit.exe"},
+        "settings": [{"id": "extra_art", "label": "Extra Art", "default": False, "category": "optional"}],
+        "asset_patches": [{"file_path": "Images/added.png", "source_path": "payload/added.png",
+                           "source_sha256": _sha(added_bytes), "source_size": len(added_bytes),
+                           "remove_when_disabled": True, "requires": ["extra_art"]}],
+    }), encoding="utf-8")
+    library = tmp_path / "My Pictures"
+
+    def apply(*extra):
+        args = patcher.build_parser().parse_args(["apply", "--output-dir", str(modded), "--manifest", str(manifest),
+                                                  *extra])
+        args.my_pictures_dir = str(library)
+        return patcher.apply_manifest(args)
+
+    assert apply("--enable", "extra_art") == 0
+    added = modded / "Images" / "added.png"
+    assert added.read_bytes() == added_bytes
+    mine = solid(4, 4, (0, 200, 0, 255)).to_png()
+    mp.keep(library, "Images/added.png", mine)
+    assert mp.install(modded, library).done == ["Images/added.png"]
+    before = {k: v for k, v in files(modded).items() if not k.startswith(".vf2_patch_backups")}
+    assert apply("--dry-run") == 0                                      # the setting off, checked only
+    assert {k: v for k, v in files(modded).items() if not k.startswith(".vf2_patch_backups")} == before
+    assert patcher._DRY_RUN_VIEW == {}
 
 
 def test_a_dry_run_changes_nothing(modded, tmp_path):

@@ -785,13 +785,17 @@ def install(game_dir, library, rels=None) -> Result:
                                                 "back first"))
                     continue
                 original = original_path.read_bytes()
+            elif _under(game_dir, f"{ORIGINALS}/{rel}").is_file():
+                # A copy with no record: an earlier install whose record could not be written. The copy is the
+                # game's original (only an install writes it, and putting back moves it away): keep it.
+                original = _under(game_dir, f"{ORIGINALS}/{rel}").read_bytes()
             else:
                 original = now
             if picture_size(data) != picture_size(original):
                 result.skipped.append((rel, "yours is not the size of the game's picture there ({} x {}); make it "
                                             "again".format(*picture_size(original))))
                 continue
-            if k not in record:
+            if k not in record and not _under(game_dir, f"{ORIGINALS}/{rel}").is_file():
                 _atomic_write(_under(game_dir, f"{ORIGINALS}/{rel}"), original)
             if now != data:
                 _atomic_write(target, data)
@@ -889,6 +893,25 @@ def hold_for_patching(output_dir, dry_run: bool = False) -> dict[str, bytes]:
         _write_record(game_dir, record)
         held[rel] = now
     return held
+
+
+def dry_run_view(output_dir) -> dict[str, bytes]:
+    """For a dry run, which changes nothing: {slot file path: the original under my picture there}, so the
+    offline patcher's checks see the files a real run would see once the pictures are held."""
+    if output_dir is None or not Path(output_dir).is_dir():
+        return {}
+    game_dir = Path(output_dir)
+    out: dict[str, bytes] = {}
+    for row in read_record(game_dir).values():
+        if row.get("held"):
+            continue                               # the original is in the slot already
+        target, store = _under(game_dir, row["slot"]), _under(game_dir, f"{ORIGINALS}/{row['slot']}")
+        try:
+            if target.is_file() and store.is_file() and _sha(target.read_bytes()) == row.get("sha256"):
+                out[str(target)] = store.read_bytes()
+        except OSError:
+            continue
+    return out
 
 
 def after_patching(output_dir, held, library=None) -> Result:
