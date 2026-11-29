@@ -606,6 +606,42 @@ REVIVE_ITEM_ID = 0x15C
 REVIVE_PRICE = 25000                     # the owner, 2026-11-26
 REVIVE_ICON_ITEM = 0x119                 # the row shows the Health Plan's own icon (native art)
 REVIVE_DEATH_HELPER_SYMBOL = "_VF2ReviveOnDeath"
+# "Event and collectible frequency" (owner 2026-11-28, the VF next release's slider list): the hook only. The slider
+# itself (its row, its Settings window, Owner's Defaults) belongs to the difficulty-sliders framework, which writes the
+# multiplier into EVENT_FREQUENCY_INI_NAME. The executable reads it once, the first time an island event is scheduled
+# or a collectible is rolled. A missing file, a missing key, anything unreadable or exactly 1 is 1x: every helper then
+# returns exactly what the stock call returns, so the game is vanilla. Relocation-only, every executable:
+#   * the three CGameTime::Seconds calls in theMainScene::UpdateScene that schedule the next island-event check
+#     (Seconds() + 3,600: the e-mail opened, the e-mail queued, the pop-up fired) go through VF2IslandEventClock,
+#     which returns Seconds() + (3,600 / multiplier - 3,600), so the wait is 3,600 / multiplier game seconds;
+#   * the one GetRandom call of CCollectableItem::Update's spawn roll (rand(6,600) < 3, or rand(3,300) < 3 with the
+#     Lucky Rock) goes through VF2CollectibleSpawnRoll, which asks the game for rand(range / multiplier): the same
+#     single call (the rand() count never changes), the Lucky Rock's halving kept, so the multiplier stacks on it.
+EVENT_FREQUENCY_INI_FOLDER = "Virtual Families 2 Patcher Files"
+EVENT_FREQUENCY_INI_NAME = "vf2sliders.ini"
+EVENT_FREQUENCY_INI_SECTION = "Sliders"
+EVENT_FREQUENCY_INI_KEY = "EventFrequency"
+EVENT_FREQUENCY_STOCK_WAIT = 3600
+EVENT_FREQUENCY_CLOCK_HELPER_SYMBOL = "@VF2IslandEventClock@8"
+EVENT_FREQUENCY_COLLECTIBLE_HELPER_SYMBOL = "_VF2CollectibleSpawnRoll"
+EVENT_FREQUENCY_SECONDS_SYMBOL = "?Seconds@CGameTime@@QAE?BIXZ"
+EVENT_FREQUENCY_GET_RANDOM_SYMBOL = "?GetRandom@ldwGameState@@SAHH@Z"
+# (offset of the `call CGameTime::Seconds` in theMainScene::UpdateScene, the bytes right after it): each result is
+# the base the 3,600 is added to. The bytes after the call are pinned so a drifted build fails loudly.
+EVENT_FREQUENCY_CLOCK_SITES = (
+    # the e-mail is opened: mov [gs+0x25ADC], eax ... add dword [gs+0x25ADC], 0xE10
+    (0x5B8, bytes.fromhex("8b4b14" "68bf000000" "8981dc5a0200")),
+    # the e-mail is queued (rand(100) < 66): push 1; lea ecx, [eax+0xE10]; ... mov [gs+0x25ADC], ecx
+    (0x92A, bytes.fromhex("6a01" "8d88100e0000" "8b4314" "8988dc5a0200")),
+    # the pop-up fires now: push 0; push ebx; lea ecx, [eax+0xE10]; ... mov [gs+0x25ADC], ecx
+    (0x95E, bytes.fromhex("6a00" "53" "8d88100e0000" "8b4314" "8988dc5a0200")),
+)
+# CCollectableItem::Update: `mov ecx, 6600; mov eax, 3300; cmove eax, ecx; push eax; call GetRandom; add esp, 4;
+# cmp eax, 3`.
+EVENT_FREQUENCY_COLLECTIBLE_CALL = 0x183
+EVENT_FREQUENCY_COLLECTIBLE_BEFORE = bytes.fromhex("b9c8190000" "b8e40c0000" "0f44c1" "50")
+EVENT_FREQUENCY_COLLECTIBLE_AFTER = bytes.fromhex("83c404" "83f803")
+EVENT_FREQUENCY_HELPER_MARKER = "// ---- Event and collectible frequency (hook)"
 OUTFIT_PICTURES_FLAG_SECTION = VANILLA_BUGS_FLAG_SECTION
 OUTFIT_PICTURES_DLL_NAME = "vf2outfits_b200.dll"
 OUTFIT_PICTURES_INI_NAME = "vf2outfits.ini"
@@ -26310,6 +26346,203 @@ def patch_longevity_achievement_load_reconciliation(manifest):
     }
 
 
+EVENT_FREQUENCY_HELPER_CPP = r'''
+// ---- Event and collectible frequency (hook)
+// The difficulty sliders' "Event and collectible frequency" multiplier, read once from
+// <game folder>\__FOLDER__\__INI__ [__SECTION__] __KEY__ (a number from 0.1 to 10 in tenths: "2", "2.5", "0.3").
+// Missing, unreadable, out of range or 1: 1x, and every helper below returns exactly what the stock call returns.
+__DECLARATIONS__
+extern "C" __declspec(dllimport) unsigned long __stdcall GetPrivateProfileStringW(
+    const unsigned short *section, const unsigned short *key, const unsigned short *fallback,
+    unsigned short *out, unsigned long size, const unsigned short *path);
+
+static int gVF2EventFrequencyTenths = 0;   // 0 = not read yet
+
+// "2" -> 20, "2.5" -> 25, "0.3" -> 3, " 10 " -> 100; anything else (letters, two dots, more than one decimal,
+// outside 0.1..10) -> 10, which is 1x.
+static int VF2ParseFrequencyTenths(const unsigned short *s) {
+    int whole = 0, tenth = 0, digits = 0, decimals = 0;
+    bool dot = false;
+    while (*s == 32 || *s == 9) ++s;
+    for (; *s && *s != 32 && *s != 9; ++s) {
+        if (*s == 46) {
+            if (dot) return 10;
+            dot = true;
+        } else if (*s >= 48 && *s <= 57) {
+            if (dot) {
+                if (++decimals > 1) return 10;
+                tenth = *s - 48;
+            } else {
+                if (++digits > 3) return 10;
+                whole = whole * 10 + (*s - 48);
+            }
+        } else {
+            return 10;
+        }
+    }
+    while (*s == 32 || *s == 9) ++s;
+    if (*s || (digits == 0 && decimals == 0)) return 10;
+    int tenths = whole * 10 + tenth;
+    if (tenths < 1 || tenths > 100) return 10;
+    return tenths;
+}
+
+static int VF2EventFrequencyTenths() {
+    if (gVF2EventFrequencyTenths) return gVF2EventFrequencyTenths;
+    gVF2EventFrequencyTenths = 10;
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return gVF2EventFrequencyTenths;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return gVF2EventFrequencyTenths;
+    const char *tail = "__FOLDER__\\__INI__";
+    unsigned long out = cut;
+    for (const char *c = tail; *c && out < 510; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    unsigned short section[16], key[24], empty[1] = {0}, value[32];
+    const char *sectionText = "__SECTION__", *keyText = "__KEY__";
+    int i = 0;
+    for (; sectionText[i] && i < 15; ++i) section[i] = (unsigned short)sectionText[i];
+    section[i] = 0;
+    for (i = 0; keyText[i] && i < 23; ++i) key[i] = (unsigned short)keyText[i];
+    key[i] = 0;
+    value[0] = 0;
+    GetPrivateProfileStringW(section, key, empty, value, 32, path);
+    gVF2EventFrequencyTenths = VF2ParseFrequencyTenths(value);
+    return gVF2EventFrequencyTenths;
+}
+
+// theMainScene::UpdateScene's three `CGameTime::Seconds()` calls whose result gets the stock 3,600 added (the next
+// island-event check). The game adds the 3,600 itself, so this returns Seconds() + wait - 3,600 (unsigned: the sum
+// wraps back to Seconds() + wait exactly). At 1x it is Seconds().
+extern "C" unsigned int __fastcall VF2IslandEventClock(CGameTime *time, int)
+{
+    unsigned int now = time->Seconds();
+    int tenths = VF2EventFrequencyTenths();
+    if (tenths == 10) return now;
+    unsigned int wait = (__STOCK_WAIT__u * 10u + (unsigned int)tenths / 2u) / (unsigned int)tenths;
+    if (wait < 1u) wait = 1u;
+    return now + wait - __STOCK_WAIT__u;
+}
+
+// CCollectableItem::Update's spawn roll, rand(range) < 3 (range 6,600, or 3,300 with the Lucky Rock): one call of the
+// game's own GetRandom, as stock, over range / multiplier, so the chance is multiplier times the stock chance and the
+// Lucky Rock's doubling stays on top. At 1x it is GetRandom(range).
+extern "C" int __cdecl VF2CollectibleSpawnRoll(int range)
+{
+    int tenths = VF2EventFrequencyTenths();
+    if (tenths != 10 && range > 0) {
+        long long scaled = ((long long)range * 10 + tenths / 2) / tenths;
+        if (scaled < 4) scaled = 4;              // "< 3" stays a chance, never a certainty
+        if (scaled > 0x7FFFFFFF) scaled = 0x7FFFFFFF;
+        range = (int)scaled;
+    }
+    return ldwGameState::GetRandom(range);
+}
+'''.lstrip()
+
+
+def event_frequency_helper_cpp(existing_helper: str) -> str:
+    """The Event and collectible frequency helpers for vf2_special_upgrade_effects.cpp, declaring only what that
+    file does not already declare (a second class body would not compile)."""
+    if "class ldwGameState" not in existing_helper or "GetRandom(int" not in existing_helper:
+        raise RuntimeError("Event frequency: vf2_special_upgrade_effects.cpp no longer declares ldwGameState::GetRandom")
+    declarations = []
+    if "class CGameTime" not in existing_helper:
+        declarations.append("class CGameTime {\npublic:\n    unsigned int const Seconds();\n};")
+    if "GetModuleFileNameW(" not in existing_helper:
+        declarations.append(
+            'extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(\n'
+            "    void *module, unsigned short *name, unsigned long size);")
+    text = EVENT_FREQUENCY_HELPER_CPP
+    for marker, value in (
+        ("__DECLARATIONS__", "\n".join(declarations)),
+        ("__FOLDER__", EVENT_FREQUENCY_INI_FOLDER),
+        ("__INI__", EVENT_FREQUENCY_INI_NAME),
+        ("__SECTION__", EVENT_FREQUENCY_INI_SECTION),
+        ("__KEY__", EVENT_FREQUENCY_INI_KEY),
+        ("__STOCK_WAIT__", str(EVENT_FREQUENCY_STOCK_WAIT)),
+    ):
+        text = text.replace(marker, value)
+    return text
+
+
+def _retarget_pinned_call(obj, function_name, call_offset, original, helper, before=b"", after=b""):
+    """Retarget the REL32 `call original` at FUNCTION+CALL_OFFSET to HELPER, after checking the E8, the relocation's
+    symbol and the bytes just before and after the call. Returns the relocation offset."""
+    owner = obj.symbol(function_name)
+    sec = obj.section(owner.section)
+    raw = sec.raw_ptr + owner.value + call_offset
+    if obj.buf[raw] != 0xE8:
+        raise RuntimeError(f"{function_name}+{call_offset:#x} is no longer a call")
+    if before and bytes(obj.buf[raw - len(before):raw]) != before:
+        raise RuntimeError(f"{function_name}+{call_offset:#x}: the bytes before the call drifted")
+    if after and bytes(obj.buf[raw + 5:raw + 5 + len(after)]) != after:
+        raise RuntimeError(f"{function_name}+{call_offset:#x}: the bytes after the call drifted")
+    relocation_offset = owner.value + call_offset + 1
+    relocation = None
+    for index in range(sec.nreloc):
+        vaddr, symbol_index, rtype = struct.unpack_from("<IIH", obj.buf, sec.reloc_ptr + index * 10)
+        if vaddr == relocation_offset:
+            relocation = (obj.symbol_by_index[symbol_index].name, rtype)
+            break
+    if relocation != (original, IMAGE_REL_I386_REL32):
+        raise RuntimeError(f"{function_name}+{call_offset:#x}: the call's relocation drifted: {relocation}")
+    helper_index = obj.append_undefined_symbol(helper)
+    obj.retarget_relocation(sec.index, relocation_offset, helper_index, IMAGE_REL_I386_REL32)
+    return relocation_offset
+
+
+def patch_event_frequency(manifest):
+    """Event and collectible frequency (the hook; the slider is the difficulty sliders'). Relocation-only, every
+    executable: see EVENT_FREQUENCY_* above. Needs vf2_special_upgrade_effects.cpp (write_outfit_store_helpers)."""
+    helper_path = PATCHED / "vf2_special_upgrade_effects.cpp"
+    if not helper_path.exists():
+        raise RuntimeError("Expected vf2_special_upgrade_effects.cpp before adding the event frequency helpers")
+    text = helper_path.read_text(encoding="ascii")
+    if EVENT_FREQUENCY_HELPER_MARKER not in text:
+        helper_path.write_text(text.rstrip() + "\n\n" + event_frequency_helper_cpp(text), encoding="ascii")
+
+    main_obj = CoffObject(PATCHED / "theMainScene.obj")
+    clock_sites = []
+    for call_offset, after in EVENT_FREQUENCY_CLOCK_SITES:
+        relocation = _retarget_pinned_call(
+            main_obj, "?UpdateScene@theMainScene@@MAEXXZ", call_offset, EVENT_FREQUENCY_SECONDS_SYMBOL,
+            EVENT_FREQUENCY_CLOCK_HELPER_SYMBOL, after=after)
+        clock_sites.append(hex(relocation))
+    main_obj.write(PATCHED / "theMainScene.obj")
+
+    collectable_obj = CoffObject(PATCHED / "CollectableItem.obj")
+    roll = _retarget_pinned_call(
+        collectable_obj, "?Update@CCollectableItem@@QAEXXZ", EVENT_FREQUENCY_COLLECTIBLE_CALL,
+        EVENT_FREQUENCY_GET_RANDOM_SYMBOL, EVENT_FREQUENCY_COLLECTIBLE_HELPER_SYMBOL,
+        before=EVENT_FREQUENCY_COLLECTIBLE_BEFORE, after=EVENT_FREQUENCY_COLLECTIBLE_AFTER)
+    collectable_obj.write(PATCHED / "CollectableItem.obj")
+
+    manifest["EventFrequency"] = {
+        "status": "hook installed in every executable; 1x (no number) is the stock game",
+        "slider": "Event and collectible frequency (difficulty sliders framework), 0.1x to 10x in tenths",
+        "number_file": f"{EVENT_FREQUENCY_INI_FOLDER}\\{EVENT_FREQUENCY_INI_NAME} "
+                       f"[{EVENT_FREQUENCY_INI_SECTION}] {EVENT_FREQUENCY_INI_KEY}",
+        "island_event_wait": f"{EVENT_FREQUENCY_STOCK_WAIT} / multiplier game seconds (stock {EVENT_FREQUENCY_STOCK_WAIT})",
+        "island_event_sites": {
+            "function": "?UpdateScene@theMainScene@@MAEXXZ",
+            "relocations": clock_sites,
+            "original": EVENT_FREQUENCY_SECONDS_SYMBOL,
+            "replacement": EVENT_FREQUENCY_CLOCK_HELPER_SYMBOL,
+        },
+        "collectible_site": {
+            "function": "?Update@CCollectableItem@@QAEXXZ",
+            "relocation": hex(roll),
+            "original": EVENT_FREQUENCY_GET_RANDOM_SYMBOL,
+            "replacement": EVENT_FREQUENCY_COLLECTIBLE_HELPER_SYMBOL,
+            "rule": "rand(range / multiplier) < 3: one GetRandom call as stock; stacks on the Lucky Rock",
+        },
+        "save_format": "unchanged",
+    }
+
+
 def patch_event_collectable_slot_replacement(manifest):
     """Route the native events that spawn collectables through the helper.
 
@@ -44054,6 +44287,8 @@ def main():
     # the donor's item id (every executable).
     patch_invisible_furniture_parity(manifest)
     patch_event_collectable_slot_replacement(manifest)
+    # Event and collectible frequency (the difficulty slider's hook; 1x is the stock game).
+    patch_event_frequency(manifest)
     # Always link the dormant B152 hook. The offline patcher's exact-SHA
     # post-asset phase changes .vf2preg from 00 to 01 only when selected, so
     # this feature adds no executable-matrix dimension.
