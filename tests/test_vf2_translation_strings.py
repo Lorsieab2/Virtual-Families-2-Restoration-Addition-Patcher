@@ -150,7 +150,8 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Arrived" record (English, as the Family
 # History DLL's); its harness is a test stand-in, never shipped.
-ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp"}
+# The Last Names DLL shows no text: its only words are the keywords of its record file, which the patcher reads back.
+ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
