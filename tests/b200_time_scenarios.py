@@ -814,17 +814,20 @@ def scenario_warp_costs_what_the_store_charges(w: World):
     executable: after the price cheats and 0.1-10x Prices), asked for an ordinary store category; never GetPrice's
     bare price.  A store whose CalcPrice doubles the price makes the button show, ask and charge the doubled one."""
     _three_at_home(w)
+    # The stand-in goes in before any of CalcPrice runs (the emulator keeps the code it has already translated).
+    tail = w.s("CALC_PRICE") + CALC_PRICE_ORDINARY_TAIL
+    doubled = w.e.read(tail, len(CALC_PRICE_STOCK_TAIL)) == CALC_PRICE_STOCK_TAIL
+    if doubled:                                                # else a build whose CalcPrice already ends in the sliders
+        w.e.write(tail, CALC_PRICE_DOUBLED_TAIL)
     scene = w.e.alloc(0x100)
     asked = w.e.call(w.s("CALC_PRICE"), (0x112, 0), ecx=scene)
     assert w.test_time(8) == asked, (w.test_time(8), asked)
     w.e.w32(scene + 0xD4, 3)                                   # the store's sale category halves every price
     assert w.e.call(w.s("CALC_PRICE"), (0x112, 0), ecx=scene) == asked // 2
     assert w.test_time(8) == asked, "the Settings window is never the store's sale category"
-    tail = w.s("CALC_PRICE") + CALC_PRICE_ORDINARY_TAIL
-    if w.e.read(tail, len(CALC_PRICE_STOCK_TAIL)) != CALC_PRICE_STOCK_TAIL:
-        return                                                 # a build whose CalcPrice already ends in the sliders
-    w.e.write(tail, CALC_PRICE_DOUBLED_TAIL)
-    assert w.test_time(8) == 4_000
+    if not doubled:
+        return
+    assert asked == 4_000 and w.test_time(8) == 4_000
     w.set_money(5_000.0)
     tmpl, _owner = w.open_time_dialog()
     assert "Time Warp: +3 years ($4,000)" in w.template_texts(tmpl)
@@ -832,6 +835,8 @@ def scenario_warp_costs_what_the_store_charges(w: World):
     assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
     assert w.money() == 1_000.0, w.money()
     assert "It costs $4,000, the store's Time Warp price. Continue?" in w.messages()[-1][1]
+    w.run_timeflow()                                           # the warp is given; nothing is queued now
+    assert w.test_time(5) == 0
     for k in (0, 1, 2):
         w.set_villager(k)
     w.set_money(3_999.0)                                       # enough for the bare price, not for the store's
