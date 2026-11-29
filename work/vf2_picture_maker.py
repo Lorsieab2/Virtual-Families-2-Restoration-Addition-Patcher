@@ -485,6 +485,7 @@ class PictureMaker:
         import vf2_my_pictures_tab
         vf2_my_pictures_tab.add_tab(self)
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: self._tab_changed())
+        self.my_pictures.watch_tabs()
 
     def _scrolled(self, parent) -> ttk.Frame:
         """A frame with scroll bars both ways, for a pane that may not fit a small window."""
