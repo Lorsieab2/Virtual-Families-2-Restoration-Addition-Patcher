@@ -486,6 +486,17 @@ FAMILY_HISTORY_FLAG_SYMBOL = "_gVF2FamilyHistory"
 FAMILY_HISTORY_DLL_NAME = "vf2history_b200.dll"
 FAMILY_HISTORY_INI_NAME = "vf2history.ini"
 FAMILY_HISTORY_STARTUP = "B200History_Startup"
+# "Last Names" (after B210; owner 2026-11-28, docs/LAST_NAMES.md): the companion DLL vf2lastnames_b200.dll
+# (runtime/native/b200lastnames). One dormant byte; zero never loads the DLL. It rides the same theGame::Init wrapper
+# and is loaded right AFTER the Family History DLL (it retargets three of the calls that DLL retargets, and the
+# Family History DLL requires the stock targets), once. The DLL installs nothing unless its own pins match and
+# vf2lastnames.ini says LastNames=1. No generated code reads anything of it.
+LAST_NAMES_SETTING = "last_names"
+LAST_NAMES_FLAG_SECTION = ".vf2lnam"
+LAST_NAMES_FLAG_SYMBOL = "_gVF2LastNames"
+LAST_NAMES_DLL_NAME = "vf2lastnames_b200.dll"
+LAST_NAMES_INI_NAME = "vf2lastnames.ini"
+LAST_NAMES_STARTUP = "B200LastNames_Startup"
 # "Skin Tones" (after B209; owner 2026-11-26, docs/SKIN_TONES.md): the companion DLL vf2skin_b200.dll (runtime/native/
 # b200skin). One dormant byte; zero never loads the DLL. It rides the same theGame::Init wrapper and is loaded right
 # after the Family History DLL (it does not need it), once. The DLL installs nothing unless its own pins match and
@@ -16594,6 +16605,29 @@ static void VF2LoadFamilyHistoryDll() {
     if (startup) startup();
 }
 
+// Last Names loader (see LAST_NAMES_* in the generator). Zero = never loads the companion DLL. It is loaded by the
+// same wrapper, right after the Family History DLL, once; nothing else reads the byte.
+#pragma section(".vf2lnam", read, write)
+extern "C" __declspec(allocate(".vf2lnam"))
+volatile unsigned char gVF2LastNames = 0;
+
+static void VF2LoadLastNamesDll() {
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return;
+    const char *tail = "__VF2_LAST_NAMES_RELATIVE_PATH__";
+    unsigned long out = cut;
+    for (const char *c = tail; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    void *module = LoadLibraryW(path);
+    if (!module) return;
+    void (__cdecl *startup)() = (void (__cdecl *)())GetProcAddress(module, "B200LastNames_Startup");
+    if (startup) startup();
+}
+
 // Skin Tones loader (see SKIN_TONES_* in the generator). Zero = never loads the companion DLL. It is loaded by
 // the same wrapper, right after the Family History DLL, once; nothing else reads the byte.
 #pragma section(".vf2skin", read, write)
@@ -17143,6 +17177,7 @@ extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
         if (gVF2TimeControls == 1) VF2LoadTimeControlsDll();
         if (gVF2UpTo28Children == 1) VF2LoadUpTo28ChildrenDll();
         if (gVF2FamilyHistory == 1) VF2LoadFamilyHistoryDll();
+        if (gVF2LastNames == 1) VF2LoadLastNamesDll();
         if (gVF2SkinTones == 1) VF2LoadSkinTonesDll();
         if (gVF2StoreRefresh == 1) VF2LoadStoreRefreshDll();
         if (gVF2FixVanillaGameBugs == 1) VF2LoadOutfitPicturesDll();
@@ -19735,6 +19770,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_FAMILY_HISTORY_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + FAMILY_HISTORY_DLL_NAME,
+    )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_LAST_NAMES_RELATIVE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + LAST_NAMES_DLL_NAME,
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_SKIN_TONES_RELATIVE_PATH__",
@@ -27738,6 +27777,42 @@ def patch_family_history_manifest(manifest):
         "log": "<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Logs\\Family History\\Family History <k>.txt",
         "save_format": "unchanged",
         "flag_off": "the DLL is never loaded: the game is the unmodified build",
+    }
+
+
+def patch_last_names_manifest(manifest):
+    """Last Names: the dormant .vf2lnam byte is compiled into every executable (special upgrade helper C++); the
+    loader is the Time Controls wrapper on theGame::Init's first call, which loads the Last Names DLL right after the
+    Family History DLL (both retarget the marriage, new-family and adoption calls; the Family History DLL requires the
+    stock targets, this one chains to whatever it finds). Requires patch_time_controls_loader."""
+    if "TimeControls" not in manifest:
+        raise RuntimeError("Last Names rides the Time Controls loader; patch it first")
+    manifest["LastNames"] = {
+        "status": "dormant loader installed in every executable",
+        "offline_patcher_setting": LAST_NAMES_SETTING,
+        "category": "optional",
+        "default": True,
+        "hook": (
+            "theGame::Init's first call (theGameState::Get) -> "
+            "VF2GameStateGetAfterTimeControlsLoad, which loads "
+            f"{TIME_CONTROLS_PATCHER_FOLDER}\\{LAST_NAMES_DLL_NAME} once when the byte is 1, "
+            "right after the Family History DLL"
+        ),
+        "runtime_flag": {
+            "symbol": LAST_NAMES_FLAG_SYMBOL,
+            "source_section": LAST_NAMES_FLAG_SECTION,
+            "size": 1,
+            "default": "00",
+            "enabled": "01",
+            "linked_location_status": "pending_link_metadata",
+        },
+        "companion_dll": LAST_NAMES_DLL_NAME,
+        "companion_ini": LAST_NAMES_INI_NAME,
+        "startup_export": LAST_NAMES_STARTUP,
+        "rules": "<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Data\\Last Names\\"
+                 "Virtual Families 2 Last Names - Save <N>.dat",
+        "save_format": "unchanged (the last name is part of the name the game stores)",
+        "flag_off": "the DLL is never loaded: new family members get the game's own one-word names",
     }
 
 
@@ -44319,6 +44394,8 @@ def main():
     patch_up_to_28_children_manifest(manifest)
     # Family History (.vf2hist; the same loader loads its DLL after Up to 28 Children).
     patch_family_history_manifest(manifest)
+    # Last Names (.vf2lnam; the same loader, right after Family History).
+    patch_last_names_manifest(manifest)
     # Skin Tones (.vf2skin; the same loader, right after Family History).
     patch_skin_tones_manifest(manifest)
     # R Refreshes the Store (.vf2rfsh; the same loader loads its DLL after Family History).
