@@ -146,7 +146,7 @@ def test_the_labels_are_the_family_historys():
     assert 'gEventKind = email ? "Email Event" : "Popup Event";' in hist
     export = function(hist, 'extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) {')
     assert 'Write(slot, "Pick an Event", Body);' in export and 't.S("  Cost: $")' in export
-    assert "B200History_Status.installed" in export and "gInLoad" in export
+    assert "if (!gEventTitle[0] || gInLoad) return;" in export
     assert '"B200History_PickedEvent"' in block()
 
 
@@ -440,10 +440,13 @@ def test_every_matrix_executable_has_the_scan_and_both_entries():
     email = re.compile(rb"\x55\x8B\xEC\x6A\x00\x6A\x01\xFF\x75\x08\xE8....\x84\xC0\x74\x22", re.DOTALL)
     scan = re.compile(rb"\x8B\x01\x8B\x40\x14\xFF\xD0\x84\xDB\x75\x06\x84\xC0\x74\x06\xEB\x0C\x84\xC0\x74\x08"
                       rb"\x89\xB4\xBD\x6C\xFE\xFF\xFF\x47\x46\x83\xFE(.)\x7C\xC0", re.DOTALL)
+    import patch_mobile_furniture_pack as G
+    assert G.ENABLE_ISLAND_EVENTS          # the default generator: the Island Events list end
     for exe in found:
         data = exe.read_bytes()
         assert len(public.findall(data)) == 1 and len(email.findall(data)) == 1, exe
         bounds = scan.findall(data)
         assert len(bounds) == 1, exe
         bound = bounds[0][0]
-        assert (bound == 0x61) == ("island_events" not in exe.parent.name), (exe, hex(bound))
+        island = "island_events" in exe.parent.name or "final_all_enabled" in exe.parent.name
+        assert bound == (G.pick_event_list_end() if island else 0x61), (exe, hex(bound))

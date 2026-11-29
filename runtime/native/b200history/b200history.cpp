@@ -1907,7 +1907,7 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
 // A "Pick an Event" record after the event's own Random Event record: what was paid, and the event as its dialog
 // showed it (the kind and title RandomEventHook kept), as Virtual Families 1's vf1logs.dll kind 9 writes it.
 extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) {
-    if (!B200History_Status.installed || gInLoad) return;
+    if (!gEventTitle[0] || gInLoad) return;          // no event was shown through this DLL's hook: nothing to name
     int slot = CurrentSlot();
     if (!slot) return;
     Text t;
