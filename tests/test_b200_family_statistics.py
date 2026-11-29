@@ -8,8 +8,8 @@
 * with VF2_VCVARS32: the shipped DLL builds with /W4 /WX and exports its one entry point, and the harness
   (runtime/native/b200stats/family_stats_harness.cpp, which includes the very family_stats.h the DLL ships) runs every
   row's counting, the same-family rules and the file safety on a test's own files;
-* with both: the Family History DLL, run in the emulator over the real core executable, plans the Save slot only with
-  Family Statistics on and hands over exactly the family at home that the game's memory holds.
+* the Family History DLL's side, run in the emulator over the real core executable (the Save slot planned only with
+  Family Statistics on, the family at home handed over), is in tests/test_b200_family_history.py, which builds that DLL.
 """
 from __future__ import annotations
 
@@ -118,59 +118,6 @@ ROWS = ["Family members at home", "Oldest family member at home", "Current gener
         "Marriages", "Remarriages", "Same-sex marriages", "Divorces", "Family members who joined",
         "Family members who left home", "Deaths", "Oldest age at death", "Family members renamed",
         "Random Events", "Email Events", "Popup Events"]
-
-
-# ===================================================================== the emulated Family History DLL
-@pytest.fixture(scope="module")
-def history_test_dll(tmp_path_factory):
-    if not VCVARS or not Path(VCVARS).is_file():
-        pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
-    if not CORE_EXE or not Path(CORE_EXE).is_file():
-        pytest.skip("VF2_B200_CORE_EXE is not set to the B200 core executable")
-    r = subprocess.run(["cmd.exe", "/c", str(RUNTIME / "native" / "build_b200history.bat"), "test"],
-                       capture_output=True, text=True, env=dict(os.environ))
-    assert r.returncode == 0, r.stdout + r.stderr
-    out = tmp_path_factory.mktemp("history-stats") / "vf2history_b200_test.dll"
-    shutil.copyfile(RUNTIME / "build" / "vf2history_b200_test.dll", out)
-    return out
-
-
-def test_the_save_slot_is_planned_only_with_family_statistics(history_test_dll):
-    import b200_history_scenarios as scen
-    w = scen.HistoryWorld(CORE_EXE, history_test_dll, 0, install=False)
-    status, writes = w.test_plan(True)
-    data = [(va, len(raw)) for va, raw, d in writes if d]
-    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
-    w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
-    status, writes = w.test_plan(True)
-    data = [(va, len(raw)) for va, raw, d in writes if d]
-    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4), (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
-    assert w.s("GS_SAVE") == w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT), "the stock Save is what it chains"
-    w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
-
-
-def test_a_save_hands_over_the_family_at_home(history_test_dll):
-    import b200_history_scenarios as scen
-    w = scen.HistoryWorld(CORE_EXE, history_test_dll, 0)
-    scen.founded(w)                                   # Ana (25) and Ben (26) at home, Save 1
-    w.set_villager(2, "Kid", scen.MALE, age=100)
-    w.set_villager(3, "Gone", scen.FEMALE, age=400, health=0)        # dead: not at home
-    w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
-    out = w.e.alloc(64)
-    w.e.call(w.e.dll_export("B200History_TestStatisticsSave"), (1, out))
-    calls, game, slot, generation, count, root, family, people, size = (w.e.r32(out + 4 * k) for k in range(9))
-    assert (calls, game, slot, generation, count) == (1, 2, 1, 1, 3)
-    text = lambda va, n=260: w.e.read(va, n).split(b"\0", 1)[0].decode("utf-8")  # noqa: E731
-    assert text(root).endswith("Virtual Families 2 Patcher\\Save 1")
-    assert text(family) == "Ana Player"
-    got = []
-    for i in range(count):
-        p = people + i * size
-        got.append((w.e.r32(p), w.e.r32(p + 4), w.e.r32(p + 8), text(p + 12, 200)))
-    fps = {name: fp for _s, fp, _a, name in got}
-    assert [(s, a, n) for s, _f, a, n in got] == [(0, 25, "Ana"), (1, 26, "Ben"), (2, 5, "Kid")]
-    assert len(set(fps.values())) >= 2 and all(fps.values())
-    w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
 
 
 # ===================================================================== built

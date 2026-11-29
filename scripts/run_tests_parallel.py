@@ -66,6 +66,7 @@ WHOLE = (
     "tests/test_b200_outfit_pictures.py",
     "tests/test_b200_store_refresh.py",
     "tests/test_b200_skin_tones.py",
+    "tests/test_b200_family_statistics.py",   # builds vf2stats_b200.dll and its harness (into a temporary folder)
 )
 
 COUNT = re.compile(r"(\d+) (subtests )?(passed|failed|skipped|errors?|xfailed|xpassed|deselected)")
