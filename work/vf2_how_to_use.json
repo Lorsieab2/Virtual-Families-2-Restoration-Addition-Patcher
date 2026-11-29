@@ -278,7 +278,7 @@
       "setting": true,
       "guide": [
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
-        "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats.",
+        "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be).",
         "Food that is lost or eaten is not changed here (see Food Eaten).",
         "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
