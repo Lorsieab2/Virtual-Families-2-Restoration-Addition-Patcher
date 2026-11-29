@@ -371,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 60 settings: B210's 49 plus ten **Difficulty Sliders** and **Last Names** (below).
+the release you downloaded. The next bundle offers 61 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names** and **Keep the Game's Own Log (ldwLog.txt)** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-62. The settings list drops any optional setting that has no packaged source
+63. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 62 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 60 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 63 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 61 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -715,6 +715,22 @@ release bundle, like almost everything else)
   patching (no code byte changes), the patcher's value records; **not live tested**. Code:
   `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
   `tests/test_difficulty_sliders.py`.
+- **Keep the Game's Own Log (ldwLog.txt)** (`.vf2glog`, an Optional patch, **on by default** and in Owner's Defaults;
+  new after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's KeepGameLog
+  (itself the Virtual Villagers patcher's VVFP Game Log.dll). The game's engine log, `ldwLog.txt` in its save folder
+  (`Documents\LDW\<exe name>`), is written by `ldwLog::WriteLine` (ldwLog.obj; seven calls: a missing font
+  picture, a missing graphic, a missing sound, the string table twice, the seconds timer and a blocked walk), which
+  opens the file `"wt"` (the append byte its constructor clears is never set), so every start erased the last run's
+  lines, and writes through a C buffer. The companion DLL `vf2gamelog_b200.dll` (`runtime/native/b200gamelog`,
+  `build_b200gamelog.bat`) is loaded first of all the companion DLLs by the same theGame::Init wrapper and gets the
+  address of the game's own `WriteLine` in a host table (`/alternatename`; the DLL holds no game address). It checks
+  the function's first 37 bytes (the two relocated fields wildcards) and writes `jmp` + `nop` over its first 6
+  (`push ebp; mov ebp, esp; sub esp, 30h`); its own writer appends, writes each line at once, marks each start
+  (`---- Game started ----`), writes a repeated line once a minute with its count, at most 1,000 lines a minute,
+  and at 4 MiB renames the file `ldwLog <n>.txt` and starts a new one; nothing is ever deleted. Any check that
+  fails installs nothing (the game's own writer runs). Evidence: `tests/test_b200_game_log.py` (the vanilla
+  object's bytes and relocations, the seven calls, the writer once in every B210 matrix executable with its seven
+  calls, and the DLL's own source in a harness running every rule); **not live tested**.
 - **R Refreshes the Store** (`.vf2rfsh`, an Optional patch and a cheat, **on by default**; new in the final
   B204 rebuild) - in the store, press **R** (or Shift+R) to pick the store's random items again, the
   game's own way and with the game's own odds:

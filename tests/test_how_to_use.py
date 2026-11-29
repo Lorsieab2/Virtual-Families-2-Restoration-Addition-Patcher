@@ -61,7 +61,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "last_names", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", *SLIDER_GUIDES, "title_screen_player_name_box",
-                                                "translations", "fix_vanilla_game_bugs"])
+                                                "translations", "keep_game_log", "fix_vanilla_game_bugs"])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",
                        "either Unicode text setting or neither", "nothing is saved"):
