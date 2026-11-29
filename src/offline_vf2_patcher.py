@@ -57,6 +57,13 @@ INVALID_INSTALL_MESSAGE = (
 )
 
 
+try:
+    import vf2_difficulty_sliders as difficulty_sliders
+except ImportError:  # pragma: no cover - the module ships beside this one
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import vf2_difficulty_sliders as difficulty_sliders
+
+
 class PatchError(RuntimeError):
     """Raised for any validation or patching failure."""
 
@@ -111,6 +118,9 @@ class PostAssetPatch:
     variants: tuple[PostAssetPatchVariant, ...]
     note: str
     requires: tuple[str, ...]
+    # A Difficulty Sliders value record: the slider's setting id. Its replacement is the player's number (one
+    # little-endian word of tenths), not the record's bytes, which hold the 1x default.
+    slider_setting: str | None = None
 
 
 # Settings in this category are experimental: they default off, and no "all" option turns them on (the
@@ -131,6 +141,8 @@ class PatchSetting:
     selection_policy: str | None = None
     # Settings that cannot be on together with this one (the manifest's "excludes"; always both ways).
     excludes: tuple[str, ...] = ()
+    # A Difficulty Sliders row: its key ("prices" ...), so the GUI shows its Settings... window.
+    slider_key: str | None = None
 
     @property
     def experimental(self) -> bool:
@@ -1131,6 +1143,43 @@ def write_executable_icon_resources_atomic(path: Path, resources: tuple[IconReso
             temp.unlink()
 
 
+def manifest_slider_key(setting_id: str, raw: Any) -> str | None:
+    """A setting's "slider" object: the known slider it is (by id and key), or PatchError."""
+    if raw is None:
+        return None
+    slider = difficulty_sliders.SLIDER_BY_SETTING.get(setting_id)
+    if not isinstance(raw, dict) or slider is None or raw.get("key") != slider.key:
+        raise PatchError(f"Setting {setting_id!r} has a slider this patcher does not know.")
+    return slider.key
+
+
+def slider_tenths_for(args: argparse.Namespace, setting_id: str) -> int:
+    """The word chosen for a Difficulty Sliders row: tenths of a multiplier, or the bank's whole percent (10, the
+    normal game, when none was given)."""
+    slider = difficulty_sliders.SLIDER_BY_SETTING[setting_id]
+    values = getattr(args, "slider_values", None) or {}
+    value = values.get(setting_id, values.get(slider.key))
+    if value is None:
+        value = getattr(args, slider.settings_key, None)
+    if value is None:
+        return difficulty_sliders.ONE_TENTHS
+    word = slider.word(value)
+    if word is None:
+        wanted = ("a whole percent from 1 to 11" if slider.percent
+                  else "a number from 0.1 to 10 in steps of 0.1")
+        raise PatchError(f"{slider.label}: the value must be {wanted}, not {value!r}. Nothing was written.")
+    return word
+
+
+def slider_choices_report(args: argparse.Namespace, enabled_settings: set[str]) -> dict[str, str]:
+    """Each ticked slider's number, for the patch log ("prices_multiplier": "2")."""
+    return {
+        slider.settings_key: slider.text_for(slider.number(slider_tenths_for(args, slider.setting_id)))
+        for slider in difficulty_sliders.SLIDERS
+        if slider.setting_id in enabled_settings
+    }
+
+
 def manifest_settings(manifest: dict[str, Any]) -> dict[str, PatchSetting]:
     raw_settings = manifest.get("settings", [])
     settings: dict[str, PatchSetting] = {}
@@ -1168,6 +1217,7 @@ def manifest_settings(manifest: dict[str, Any]) -> dict[str, PatchSetting]:
                 normalize_setting_id(value, f"setting {setting_id} excludes")
                 for value in (raw.get("excludes") or [])
             ),
+            slider_key=manifest_slider_key(setting_id, raw.get("slider")),
         )
     # "excludes" works both ways, and only between settings this manifest has.
     pairs: dict[str, set[str]] = {setting_id: set() for setting_id in settings}
@@ -2413,9 +2463,9 @@ def _post_asset_ranges_for_payload(
     raw_post_patches: list[Any],
     output_key: str,
     base_sha: str,
-) -> list[tuple[int, bytes, bytes]] | None:
+) -> list[tuple[int, bytes, bytes | None]] | None:
     """Collect the post-asset toggle ranges a payload's own variants declare."""
-    ranges: list[tuple[int, bytes, bytes]] = []
+    ranges: list[tuple[int, bytes, bytes | None]] = []
     for post_index, raw in enumerate(raw_post_patches):
         if not isinstance(raw, dict):
             continue
@@ -2448,7 +2498,8 @@ def _post_asset_ranges_for_payload(
             )
             if not expected or len(expected) != len(replacement) or offset < 0:
                 return None
-            ranges.append((offset, expected, replacement))
+            # A slider word may hold any number the patcher writes (1..100 tenths): None marks it.
+            ranges.append((offset, expected, None if raw.get("slider") is not None else replacement))
             break
     return ranges
 
@@ -2480,7 +2531,11 @@ def _normalize_rebased_post_ranges(
                 break
         if rebased is None:
             return None
-        if bytes(normalized[rebased:rebased + len(expected)]) not in (expected, replacement):
+        current_bytes = bytes(normalized[rebased:rebased + len(expected)])
+        if replacement is None:
+            if not difficulty_sliders.word_is_valid(current_bytes):
+                return None
+        elif current_bytes not in (expected, replacement):
             return None
         normalized[rebased:rebased + len(expected)] = expected
     return normalized
@@ -2805,6 +2860,9 @@ def manifest_post_asset_patches(
                     note=str(raw_variant.get("note", "")).strip(),
                 )
             )
+        slider_setting = None
+        if raw.get("slider") is not None:
+            slider_setting = manifest_post_asset_slider(index, raw, requires, variants)
         patches.append(
             PostAssetPatch(
                 index=index,
@@ -2812,9 +2870,31 @@ def manifest_post_asset_patches(
                 variants=tuple(variants),
                 note=str(raw.get("note", "")).strip(),
                 requires=requires,
+                slider_setting=slider_setting,
             )
         )
     return patches
+
+
+def manifest_post_asset_slider(
+    index: int,
+    raw: dict[str, Any],
+    requires: tuple[str, ...],
+    variants: list[PostAssetPatchVariant],
+) -> str:
+    """A Difficulty Sliders value record's setting, after checking it is the one this patcher knows: one 4-byte
+    word holding the 1x default, required by its own row."""
+    info = raw.get("slider")
+    setting = info.get("setting") if isinstance(info, dict) else None
+    slider = difficulty_sliders.SLIDER_BY_SETTING.get(setting)
+    if slider is None or setting not in requires or info.get("index") != slider.index \
+            or info.get("encoding") != ("u32le_percent" if slider.percent else "u32le_tenths"):
+        raise PatchError(f"Post-asset patch #{index} is a slider record this patcher does not know.")
+    default = difficulty_sliders.word_bytes(difficulty_sliders.ONE_TENTHS)
+    for variant in variants:
+        if variant.expected != default:
+            raise PatchError(f"Post-asset patch #{index} ({slider.label}) must expect the 1x default word.")
+    return setting
 
 
 def manifest_target_files(manifest: dict[str, Any]) -> list[dict[str, Any]]:
@@ -3367,6 +3447,9 @@ def verify_post_asset_patches(
             raise
 
         note = variant.note or patch.note
+        replacement = variant.replacement
+        if patch.slider_setting is not None:
+            replacement = difficulty_sliders.word_bytes(slider_tenths_for(args, patch.slider_setting))
         check = {
             "index": patch.index,
             "variant_index": variant.index,
@@ -3376,9 +3459,10 @@ def verify_post_asset_patches(
             "asset_sha256": selected_sha256,
             "offset": variant.offset,
             "expected": variant.expected,
-            "replacement": variant.replacement,
+            "replacement": replacement,
             "requires": list(patch.requires),
             "note": note,
+            "slider": patch.slider_setting,
         }
         checks.append(check)
         log_process_event(
@@ -3395,7 +3479,7 @@ def verify_post_asset_patches(
             asset_sha256=selected_sha256,
             offset=f"0x{variant.offset:x}",
             expected=variant.expected.hex(),
-            replacement=variant.replacement.hex(),
+            replacement=replacement.hex(),
         )
         report_record_progress(
             args,
@@ -4318,6 +4402,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             "manifest": str(manifest_path),
             "manifest_name": manifest.get("name"),
             "settings": settings_log(settings, enabled_settings, settings_report),
+            "slider_multipliers": slider_choices_report(args, enabled_settings),
             "target_checks": target_checks,
             "runtime_checks": runtime_checks,
             "backup_dir": None if backup_dir is None else str(backup_dir),
@@ -4350,6 +4435,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 "modded_save_dir": str(save_dir),
                 "enabled_settings": sorted(enabled_settings),
                 "settings": settings_log(settings, enabled_settings, settings_report),
+                "slider_multipliers": slider_choices_report(args, enabled_settings),
                 "patched_files": patched_files,
                 "asset_files": asset_files,
                 "dry_run": bool(args.dry_run),
@@ -4581,6 +4667,16 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     apply_cmd.add_argument("--disable-all", action="store_true", help="Disable all manifest-declared settings before patching.")
+    for slider in difficulty_sliders.SLIDERS:
+        span = ("a whole percent from 1 to 11 (10, the game's own rate, when omitted)" if slider.percent
+                else "0.1 to 10 in steps of 0.1 (1, the normal game, when omitted)")
+        apply_cmd.add_argument(
+            slider.cli_option,
+            dest=slider.settings_key,
+            type=float,
+            help=f"{slider.label}: {slider.meaning}. {span}; used only while {slider.setting_id} is "
+                 "enabled.".replace("%", "%%"),
+        )
     apply_cmd.set_defaults(func=apply_manifest)
 
     settings_cmd = sub.add_parser("settings", help="List toggleable settings declared by a manifest.")

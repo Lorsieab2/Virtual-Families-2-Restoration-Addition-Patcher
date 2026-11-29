@@ -4088,3 +4088,86 @@ Title Screen Player Name Box (owner request 2026-11-02; for B207)
   executable's .vf2tbox loader byte is unchanged. The tests check the exact
   blend at 77 and the ini mapping (30 -> 4Dh, 20 -> 33h, 100 -> FFh).
 
+Difficulty Sliders (owner 2026-11-29; after B210)
+--------------------------------------------------
+
+- Request: ten 0.1x-10x sliders exactly in the Virtual Villagers patcher's
+  style (a track plus a number box in a per-patch Settings window, a "?"
+  guide), rows off for players and on in Owner's Defaults, no Easy/Normal/Hard
+  preset, stacking with the in-game cheats and items, multiplying after the
+  game's effects, negatives clamped to 0, the game's rand() count unchanged,
+  the same rule in any catch-up path, and nothing installed at 1x.
+- Setting ids, settings-file keys (patcher_local_settings.json), command-line
+  options and Owner's Defaults numbers: prices_slider / prices_multiplier /
+  --prices-multiplier / 2; sickness_slider / sickness_multiplier / 2;
+  food_eaten_slider / food_eaten_multiplier / 2; career_progress_slider /
+  career_progress_multiplier / 1; salary_slider / salary_multiplier / 0.5;
+  bank_interest_rate / interest_rate_percent / --interest-rate-percent / 1
+  (label "1-11% Bank Interest Rate", a whole percent, not a multiplier: the
+  coordinator's decision of 2026-11-29, matching Virtual Families 1);
+  food_gain_slider / food_gain_multiplier / 1; age_speed_slider /
+  age_speed_multiplier / 1; skill_success_slider / skill_success_multiplier /
+  1; event_frequency_slider / event_frequency_multiplier / 1.
+- Mechanism: patch-time bytes. Every executable carries the hooks
+  (vf2_special_upgrade_effects.cpp, src/vf2_difficulty_sliders.py) and the
+  .vf2sldr section, ten little-endian words of tenths, all 10. Each slider's
+  manifest record is an exact-SHA post-asset record whose bytes are the 1x
+  word; the patcher writes the chosen number instead (1..100 tenths, anything
+  else refused) and a reconfigure accepts any such word. A row left unticked
+  keeps 10.
+- Where each slider acts (desktop objects, found by the bytes around each
+  call; work/patch_mobile_furniture_pack.py patch_difficulty_sliders):
+  Prices: CScrollingStoreScene::CalcPrice's two returns already went to
+  VF2ApplyPriceMultiplier in Cheat Upgrades builds; every build now has that
+  stub (its head, which Time Controls pins, is unchanged) and the helper
+  applies the price cheats only in a Cheat Upgrades build, then the slider,
+  rounded half up, never below 1 for a price above 0. Bank Interest Rate:
+  CMoney+08h (saved) is 0.10 (0x3DCCCCCD, CMoney::Reset) until the Brokerage
+  Account is bought, and the Brokerage code (generated, VF2ApplyVisibleSpecial
+  Upgrade 0x117) never leaves exactly that value (from 0.10: 0.11; then 0.01,
+  0.03 ... 0.11). While the saved rate is that untouched 0.10, every call of
+  CMoney::UpdateInterest (26 in the game's objects, plus the island events'
+  money check) and the Bank window's constructor (2 calls) run with the
+  slider's percent in the field and the saved value put back after; the
+  Brokerage purchase climbs from the slider's percent (+0.02, capped 0.11);
+  an owned rate (> 0.1001) is untouched. The save never holds the slider's
+  rate. Sickness Speed:
+  CVillagerState::UpdateDisease's GetRandom(1000) (the healthy villager's
+  catch roll). Food Eaten: the physiology upkeep's two CFoodStore::Adjust(-3)
+  calls (meal and waste) and CVillagerPlans::ProcessCurrentPlan's meal
+  Adjust(-hunger / 2). Career Progress Speed: every call of
+  CVillagerSkills::AdvanceCareer (9 in the game's objects: work, catch-up
+  work, events, the store, the rotating sundries); the hook repeats the
+  bar's formula (pinned byte for byte from the function's entry) and moves the
+  bar by the difference before calling the real function, so the game's own
+  promotion check sees the scaled total. Salary Payouts: the upkeep's salary
+  CMoney::Adjust and AdvanceCareer's pay. Interest: CMoney::UpdateInterest's
+  payment. Food Gained per Food Source: VF2FoodAdjustAndAward, which every
+  CFoodStore::Adjust call of the game already passes through, for gains only.
+  Age Timer Speed: AllVillagersTimeflowUpkeep's call of
+  GetSecondsFromGameStart whose result minus the villager's stamp (edi) is
+  added to the age accumulator; the hook returns the stamp plus the scaled
+  time since it, and the game's own caps (31,000 / 86,400 s) and pause rule
+  follow unchanged. Skill/Career Practice Success:
+  CVillagerSkills::ChanceOfCareerSuccess's GetRandom(160). Event and
+  Collectible Frequency: CCollectableItem::Update's spawn GetRandom(6,600 or
+  3,300) and the three CGameTime::Seconds calls in theMainScene::UpdateScene
+  that set the next Random Event check to now + 3,600.
+- Randomness: a roll hook calls the game's GetRandom once with the game's own
+  limit and passes the result on, scaled as (10 r + u) / tenths with u from
+  the hooks' own xorshift32 (exactly tenths/10 the chance over every r and u,
+  capped at always). Rounding of an amount (0.5x of 3 food) and of the event
+  interval uses the same own numbers; prices use no chance at all. Proven by a
+  harness that compiles the hooks with a counting GetRandom (3 calls for 3
+  rolls at every multiplier 0.1x..10x; every hook returns the game's own
+  value at 1x).
+- Companion DLLs: only relocations change in the game's objects (a test
+  compares every section's bytes before and after), and every DLL takes call
+  displacements as wildcards; none derives an address from a retargeted call.
+  Time Controls' Time Warp button still charges the store's base Time Warp
+  price (the DLL reads CInventoryManager::GetPrice); the store row itself is
+  scaled. Food added by the mobile events' own code would bypass Food Gained;
+  they only take food today.
+- Not live tested. The 32-variant executable matrix must be rebuilt for the
+  .vf2sldr section and the hooks.
+

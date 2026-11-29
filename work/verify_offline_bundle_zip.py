@@ -75,6 +75,7 @@ REQUIRED_RUNNERS = {
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
+    "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders (the patcher and the GUI)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
     "vf2_game_mechanics_family.py",
@@ -529,6 +530,47 @@ def _executable_output_path(exe_records: list[dict]) -> str:
     return str(record.get("output_file_path") or record.get("file_path"))
 
 
+def _verify_difficulty_slider_record(label, record, requires, shas, variants, exe_bytes, claimed, index) -> None:
+    """A Difficulty Sliders value record: one known slider, its word at .vf2sldr + 4 x index in every executable,
+    holding the 1x default (the patcher writes the player's number there)."""
+    import sys
+
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import vf2_difficulty_sliders as sliders
+
+    info = record.get("slider")
+    setting = info.get("setting") if isinstance(info, dict) else None
+    slider = sliders.SLIDER_BY_SETTING.get(setting)
+    if slider is None or requires != frozenset({"core_executable", setting}) or info.get("index") != slider.index:
+        _fail(f"{label} is not a known Difficulty Sliders record")
+    if info.get("encoding") != ("u32le_percent" if slider.percent else "u32le_tenths") \
+            or info.get("minimum") != slider.minimum or info.get("maximum") != slider.maximum:
+        _fail(f"{label} has the wrong slider encoding")
+    default = sliders.word_bytes(sliders.ONE_TENTHS)
+    for sha, variant in zip(shas, variants):
+        data = exe_bytes[sha]
+        try:
+            offset = int(str(variant.get("offset", "")), 0)
+            expected = bytes.fromhex(str(variant.get("expected_asset_bytes", "")))
+            replacement = bytes.fromhex(str(variant.get("replacement_bytes", "")))
+        except ValueError:
+            _fail(f"{label} has a malformed variant for {sha}")
+        if expected != default or replacement != default:
+            _fail(f"{label} variant for {sha} must hold the 1x default word")
+        matches = _pe_sections(data, f"executable {sha}").get(sliders.SECTION, [])
+        if len(matches) != 1:
+            _fail(f"{label}: executable {sha} has {len(matches)} {sliders.SECTION} sections, expected 1")
+        if offset != matches[0][0] + slider.index * sliders.SLOT_BYTES or data[offset:offset + 4] != default:
+            _fail(f"{label} offset {variant.get('offset')} is not word {slider.index} of {sliders.SECTION} in {sha}")
+        end = offset + len(expected)
+        for other_start, other_end, other_index in claimed[sha]:
+            if offset < other_end and other_start < end:
+                _fail(f"{label} overlaps post-asset record {other_index} at {offset:#x} in executable {sha}")
+        claimed[sha].append((offset, end, index))
+
+
 def _verify_post_patch_targets(
     posts: list[dict],
     exe_bytes: dict[str, bytes],
@@ -583,6 +625,10 @@ def _verify_post_patch_targets(
         if len(shas) != len(set(shas)) or set(shas) != exe_hashes:
             _fail(f"{label} variants do not cover exactly the shipped executables")
         section = None
+        slider = record.get("slider")
+        if slider is not None:
+            _verify_difficulty_slider_record(label, record, requires, shas, variants, exe_bytes, claimed, index)
+            continue
         if requires != SOUND_ROUTE_REQUIRES:
             # The section is bound to the SETTING by the exporter's own table,
             # not taken from the note: swapping the notes and variants of

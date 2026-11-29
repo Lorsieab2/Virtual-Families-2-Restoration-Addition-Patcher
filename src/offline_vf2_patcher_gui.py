@@ -22,6 +22,7 @@ from tkinter import font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 import offline_vf2_patcher as patcher
+import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
 from vf2_tools_gui import ToolsTabMixin
@@ -64,6 +65,10 @@ PRESET_BUTTONS = (
 # same day: it was the reverse before).
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font"})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
+# The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players: Select All Patches and Enable all
+# Optional Content leave them off too; Owner's Defaults ticks them and sets each to its Owner's Defaults number
+# (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
+SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS)
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -121,6 +126,34 @@ def load_saved_paths(settings_path: Path | None = None) -> dict[str, str]:
     return saved
 
 
+def _read_settings_file(path: Path) -> dict:
+    """The whole local settings file, or {} when it is missing or not a JSON object."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_saved_sliders(settings_path: Path | None = None) -> dict[str, int | float]:
+    """Each Difficulty Slider's number the settings file keeps ({"difficulty_sliders": {"prices_multiplier": 2,
+    "interest_rate_percent": 1, ...}}), within its range; the normal game's (1x, 10%) when missing."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return {slider.key: difficulty_sliders.saved_value(data, slider) for slider in difficulty_sliders.SLIDERS}
+
+
+def save_saved_sliders(values: dict[str, int | float], settings_path: Path | None = None) -> None:
+    """Keep the sliders' numbers in the settings file, under "difficulty_sliders" (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    group = {}
+    for slider in difficulty_sliders.SLIDERS:
+        value = slider.clamp(values.get(slider.key, slider.default_number))
+        group[slider.settings_key] = slider.default_number if value is None else value
+    data[difficulty_sliders.SETTINGS_GROUP] = group
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 def save_saved_paths(
     *,
     vanilla_game_dir: str | None = None,
@@ -129,7 +162,10 @@ def save_saved_paths(
     settings_path: Path | None = None,
 ) -> None:
     path = settings_path or local_settings_path()
-    data = load_saved_paths(path)
+    # The other keys (the Difficulty Sliders' numbers) stay as they are.
+    data = {key: value for key, value in _read_settings_file(path).items()
+            if key not in ("vanilla_game_dir", "modded_output_parent_dir", "modded_output_dir")}
+    data.update(load_saved_paths(path))
     vanilla = clean_path_text(vanilla_game_dir)
     parent = clean_path_text(modded_output_parent_dir)
     output = clean_path_text(modded_output_dir)
@@ -247,6 +283,7 @@ def build_apply_namespace(
     dry_run: bool = False,
     settings: dict[str, patcher.PatchSetting] | None = None,
     selected_settings: set[str] | None = None,
+    slider_values: dict[str, int | float] | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -270,6 +307,11 @@ def build_apply_namespace(
         enable_all=False,
         disable_all=bool(settings),
         progress_callback=None,
+        # Each Difficulty Slider's number by its row (1 when none was chosen); used only while the row is ticked.
+        slider_values={
+            slider.setting_id: (slider_values or {}).get(slider.key, slider.default_number)
+            for slider in difficulty_sliders.SLIDERS
+        },
     )
 
 
@@ -701,6 +743,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.busy_controls: list[tk.Widget] = []
         self.window_icon_image: tk.PhotoImage | None = None
         self.title_icon_image: tk.PhotoImage | None = None
+        # The Difficulty Sliders' numbers (by key), kept in the local settings file, and their open windows.
+        self.slider_values: dict[str, int | float] = load_saved_sliders()
+        self.slider_windows: dict[str, tk.Toplevel] = {}
 
         self._init_tools()
         self._load_saved_paths()
@@ -1116,6 +1161,12 @@ class VF2PatcherGUI(ToolsTabMixin):
                     if setting.id in vf2_how_to_use.setting_keys():
                         # A setting with its own guide gets its "?" on its row.
                         self._help_button(item, setting.id).grid(row=0, column=1, sticky="e")
+                    if setting.slider_key is not None:
+                        # A Difficulty Slider: its number is in its own Settings... window.
+                        ttk.Button(
+                            item, text=difficulty_sliders.SETTINGS_BUTTON,
+                            command=lambda setting_id=setting.id: self.open_slider_settings(setting_id),
+                        ).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.blocked:
                         details = f"{setting.id} - BLOCKED - {setting.readiness_reason}"
                     elif informational:
@@ -1315,13 +1366,17 @@ class VF2PatcherGUI(ToolsTabMixin):
             for setting_id, var in self.setting_vars.items():
                 setting = self.settings[setting_id]
                 var.set(setting.default and not setting.blocked)
+        # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
+        self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
 
     def select_all_settings(self) -> None:
-        # Enable All leaves Experimental settings off: the player ticks each one deliberately.
+        # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
+        # Sliders stay off too (Owner's Defaults ticks them).
         with self._bulk_setting_change():
             for setting_id, var in self.setting_vars.items():
                 setting = self.settings[setting_id]
-                var.set(not setting.blocked and not setting.experimental)
+                var.set(not setting.blocked and not setting.experimental
+                        and setting_id not in SELECT_ALL_OFF_SETTING_IDS)
 
     def clear_all_settings(self) -> None:
         with self._bulk_setting_change():
@@ -1334,6 +1389,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         with self._bulk_setting_change():
             for setting_id, var in self.setting_vars.items():
                 var.set(setting_id in wanted)
+        # Each Difficulty Slider at its Owner's Defaults number (Prices 2x, Salary 0.5x, Bank Interest Rate 1% ...).
+        self.set_slider_values({slider.key: slider.number(slider.owners_default)
+                                for slider in difficulty_sliders.SLIDERS})
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -1452,9 +1510,121 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         search_entry.focus_set()
 
+    # -- Difficulty Sliders ----------------------------------------------------
+
+    def set_slider_values(self, values: dict[str, int | float]) -> None:
+        """Set some sliders' numbers (kept within 0.1..10), save them, and move any open window to them."""
+        changed = False
+        for key, value in values.items():
+            slider = difficulty_sliders.SLIDER_BY_KEY.get(key)
+            clamped = slider.clamp(value) if slider is not None else None
+            if clamped is not None and self.slider_values.get(key) != clamped:
+                self.slider_values[key] = clamped
+                changed = True
+        try:
+            if changed:             # nothing is written when every number is already the one asked for
+                save_saved_sliders(self.slider_values)
+        except OSError as exc:
+            self._append_log(f"Could not save the Difficulty Sliders: {exc}\n")
+        for window in list(self.slider_windows.values()):
+            with contextlib.suppress(tk.TclError, AttributeError):
+                if window.winfo_exists():
+                    window._vf2_show()
+
+    def open_slider_settings(self, setting_id: str) -> tk.Toplevel:
+        """A Difficulty Slider's Settings window: a track (logarithmic, 0.1 to 10, 1 in the middle, its ends labelled
+        -10 and 10 as in the Virtual Villagers patcher), a number box beside it and its "?" guide.  A second click
+        brings the window forward.  The number is saved at once and used the next time the patches are applied."""
+        existing = self.slider_windows.get(setting_id)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        slider = difficulty_sliders.SLIDER_BY_SETTING[setting_id]
+        label = self.settings[setting_id].label if setting_id in self.settings else slider.label
+        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.slider_windows[setting_id] = dialog
+        ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
+        meaning = slider.meaning[0].upper() + slider.meaning[1:] + "."
+        ttk.Label(frame, text=meaning, wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+        intro = difficulty_sliders.RATE_SETTINGS_INTRO if slider.percent else difficulty_sliders.SETTINGS_INTRO
+        ttk.Label(frame, text=intro, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        line = ttk.Frame(frame)
+        line.pack(fill="x", anchor="w")
+        # A multiplier runs on the logarithmic track; the bank's rate is a whole percent on a plain one (1% .. 11%).
+        if slider.percent:
+            to_position, from_position, steps = (lambda v: int(v) - slider.minimum,
+                                                 lambda p: slider.minimum + int(round(float(p))),
+                                                 slider.maximum - slider.minimum)
+        else:
+            to_position, from_position, steps = (difficulty_sliders.track_position, difficulty_sliders.track_value,
+                                                 difficulty_sliders.TRACK_STEPS)
+        position = tk.IntVar(value=to_position(self.slider_values[slider.key]))
+        text = tk.StringVar()
+
+        def show() -> None:
+            value = self.slider_values[slider.key]
+            text.set(slider.label_for(value))
+            if from_position(position.get()) != value:
+                position.set(to_position(value))
+
+        def moved(_value=None) -> None:
+            value = from_position(position.get())
+            if value != self.slider_values[slider.key]:
+                self.set_slider_values({slider.key: value})
+            else:
+                text.set(slider.label_for(value))
+
+        def commit(_event=None) -> None:
+            value = slider.parse(text.get())
+            if value is None:
+                show()
+                return
+            self.set_slider_values({slider.key: value})
+            show()
+
+        ttk.Label(line, text=slider.label_for(slider.number(slider.minimum))).pack(side="left")
+        scale = tk.Scale(line, variable=position, orient="horizontal", from_=0, to=steps,
+                         resolution=1, length=240, showvalue=False, command=moved)
+        scale.pack(side="left", padx=(4, 4))
+        ttk.Label(line, text=slider.label_for(slider.number(slider.maximum))).pack(side="left")
+        box = ttk.Entry(line, textvariable=text, width=6, justify="right")
+        box.pack(side="left", padx=(8, 0))
+        for sequence in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+            box.bind(sequence, commit)
+        self._help_button(line, setting_id).pack(side="left", padx=(4, 0))
+        od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
+        normal = slider.text_for(slider.default_number) + slider.unit
+        ttk.Label(frame, text=f"Owner's Defaults sets it to {od}. Default Patches sets it to {normal}.",
+                  wraplength=520, justify="left", foreground="#555555").pack(anchor="w", pady=(8, 0))
+        show()
+
+        def close() -> None:
+            commit()
+            self.slider_windows.pop(setting_id, None)
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_show = show
+        dialog._vf2_scale = scale
+        dialog._vf2_box = box
+        dialog._vf2_commit = commit
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
     def select_category_settings(self, category: str) -> None:
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
+                if setting_id in SELECT_ALL_OFF_SETTING_IDS:
+                    continue        # the Difficulty Sliders: Owner's Defaults or the player's own tick
                 var = self.setting_vars.get(setting_id)
                 if var is not None and not self.settings[setting_id].blocked:
                     var.set(True)
@@ -1584,6 +1754,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 dry_run=dry_run,
                 settings=self.settings,
                 selected_settings=selected,
+                slider_values=self.slider_values,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))
