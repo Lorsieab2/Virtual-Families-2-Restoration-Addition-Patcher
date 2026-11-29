@@ -371,15 +371,15 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 61 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names** and **Pick an Event** (below).
+the release you downloaded. The next bundle offers 62 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)** and **Pick an Event** (below).
 
 That number is not simply the count of settings the patcher defines, which is
-63. The settings list drops any optional setting that has no packaged source
+64. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- leaves out a setting
 held for a later release (Skin Tones, in B210), and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 63 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 61 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
+generated assets that are not tied to a single feature. So 64 defined, less 2
+without packaged assets, less 1 held, plus 1 generated, is the 62 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
 (2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
 the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
@@ -709,7 +709,7 @@ release bundle, like almost everything else)
 
   | Row (setting id) | Owner's Defaults | What it multiplies (the hooked game code) |
   | --- | --- | --- |
-  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something |
+  | 0.1-10x Prices (`prices_slider`) | 2x | every store price, after Food Club, the Health Plan, sales and the 2x/5x/100x price cheats (`CalcPrice`'s two returns, through `VF2ApplyPriceMultiplier`); rounded to the dollar, never below $1 for an item that costs something; the Time Controls' Time Warp button charges the same (`CalcPrice`) |
   | 0.1-10x Sickness Speed (`sickness_slider`) | 2x | a healthy family member's chance to catch a symptom or infection (`UpdateDisease`'s rand(1000) < chance) |
   | 0.1-10x Food Eaten (`food_eaten_slider`) | 2x | the food each meal and each bit of waste takes (the upkeep's two -3s and `ProcessCurrentPlan`'s meal) |
   | 0.1-10x Career Progress Speed (`career_progress_slider`) | 1x | how far each job done (and each career boost) moves the promotion bar (every call of `AdvanceCareer`) |
@@ -728,12 +728,28 @@ release bundle, like almost everything else)
   call, passed on: the game's rand() is drawn exactly as often as in the normal game; any extra chance (rounding 0.5x
   of 3 food to 1 or 2, a fractional interval) comes from the hooks' own xorshift numbers. The same hooks run in the
   catch-up after time away and in the store's time skip. Command line: `--prices-multiplier 2` and so on (one per
-  row, used only while it is enabled). Known gaps: Time Controls' Time Warp button charges the store's base Time
-  Warp price (the DLL reads `GetPrice`, before the slider); food the mobile events add themselves bypasses Food
-  Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
+  row, used only while it is enabled). Time Controls' Time Warp button charges the store's own price, after the
+  price cheats and the slider (the DLL asks `CalcPrice`). Known gap: food the mobile events add themselves would
+  bypass Food Gained (only a loss exists there today). Tested: the arithmetic, the compiled hooks (rand() counted), the object
   patching (no code byte changes), the patcher's value records; **not live tested**. Code:
   `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
   `tests/test_difficulty_sliders.py`.
+- **Keep the Game's Own Log (ldwLog.txt)** (`.vf2glog`, an Optional patch, **on by default** and in Owner's Defaults;
+  new after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's KeepGameLog
+  (itself the Virtual Villagers patcher's VVFP Game Log.dll). The game's engine log, `ldwLog.txt` in its save folder
+  (`Documents\LDW\<exe name>`), is written by `ldwLog::WriteLine` (ldwLog.obj; seven calls: a missing font
+  picture, a missing graphic, a missing sound, the string table twice, the seconds timer and a blocked walk), which
+  opens the file `"wt"` (the append byte its constructor clears is never set), so every start erased the last run's
+  lines, and writes through a C buffer. The companion DLL `vf2gamelog_b200.dll` (`runtime/native/b200gamelog`,
+  `build_b200gamelog.bat`) is loaded first of all the companion DLLs by the same theGame::Init wrapper and gets the
+  address of the game's own `WriteLine` in a host table (`/alternatename`; the DLL holds no game address). It checks
+  the function's first 37 bytes (the two relocated fields wildcards) and writes `jmp` + `nop` over its first 6
+  (`push ebp; mov ebp, esp; sub esp, 30h`); its own writer appends, writes each line at once, marks each start
+  (`---- Game started ----`), writes a repeated line once a minute with its count, at most 1,000 lines a minute,
+  and at 4 MiB renames the file `ldwLog <n>.txt` and starts a new one; nothing is ever deleted. Any check that
+  fails installs nothing (the game's own writer runs). Evidence: `tests/test_b200_game_log.py` (the vanilla
+  object's bytes and relocations, the seven calls, the writer once in every B210 matrix executable with its seven
+  calls, and the DLL's own source in a harness running every rule); **not live tested**.
 - **R Refreshes the Store** (`.vf2rfsh`, an Optional patch and a cheat, **on by default**; new in the final
   B204 rebuild) - in the store, press **R** (or Shift+R) to pick the store's random items again, the
   game's own way and with the game's own odds:
@@ -762,9 +778,9 @@ release bundle, like almost everything else)
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the
-  store's price of its Time Warp item from the game when you click it (`CInventoryManager::GetPrice`, the
-  call the store's own price code makes; $2,000 in the game's table) and pays it the way a store purchase
-  pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
+  store's price of its Time Warp item from the game when you click it (`CScrollingStoreScene::CalcPrice`,
+  the store's own price code, so the price cheats and 0.1-10x Prices count; $2,000 in the game's table) and
+  pays it the way a store purchase pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
   nobody at home can age. With **Free and Guaranteed Cheats** ticked (the executable's 1-byte `.vf2free`
   section holds 1) it is free; an executable without that section charges. Pause and the speeds are
   unchanged. **Not live tested**: proved by emulating the built executables with the real DLL and the

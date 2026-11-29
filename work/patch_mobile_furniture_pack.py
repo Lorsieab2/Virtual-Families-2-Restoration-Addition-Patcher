@@ -634,6 +634,21 @@ PICK_EVENT_ITEM_ID = 0x15D
 PICK_EVENT_PRICE = 2000                  # Roll the Dice's own price (the Virtual Families 1 port's)
 PICK_EVENT_ICON_ITEM = 0x11A             # the row shows the Lucky Rock's own icon (native art)
 PICK_EVENT_STOCK_LIST_END = 0x61         # CIslandEvents::FireEvent scans mEventList[1..0x60]
+# "Keep the Game's Own Log (ldwLog.txt)" (after B210; a port of the Virtual Families 1 Fun Patcher's KeepGameLog, itself
+# the Virtual Villagers patcher's VVFP Game Log.dll): the companion DLL vf2gamelog_b200.dll (runtime/native/b200gamelog)
+# replaces the first instruction of the game's own ldwLog::WriteLine (ldwLog.obj) with a jump to its own writer, which
+# appends to ldwLog.txt instead of erasing it at every start, writes each line at once, marks each start, writes a
+# repeated line once a minute with its count, at most 1,000 lines a minute, and at 4 MiB keeps the file as
+# "ldwLog <n>.txt" and starts a new one; nothing is ever deleted. One dormant byte (.vf2glog); zero never loads the DLL.
+# The same theGame::Init wrapper loads it first of all the companion DLLs, once, with a host table holding the address
+# of ldwLog::WriteLine (/alternatename), so the DLL holds no game address. vf2gamelog.ini says KeepGameLog=1.
+GAME_LOG_SETTING = "keep_game_log"
+GAME_LOG_FLAG_SECTION = ".vf2glog"
+GAME_LOG_FLAG_SYMBOL = "_gVF2GameLog"
+GAME_LOG_DLL_NAME = "vf2gamelog_b200.dll"
+GAME_LOG_INI_NAME = "vf2gamelog.ini"
+GAME_LOG_STARTUP = "B200GameLog_Startup"
+GAME_LOG_WRITER_SYMBOL = "?WriteLine@ldwLog@@QAAXPBDZZ"
 OUTFIT_PICTURES_FLAG_SECTION = VANILLA_BUGS_FLAG_SECTION
 OUTFIT_PICTURES_DLL_NAME = "vf2outfits_b200.dll"
 OUTFIT_PICTURES_INI_NAME = "vf2outfits.ini"
@@ -16514,6 +16529,48 @@ static void VF2LoadTimeControlsDll() {
     if (startup) startup();
 }
 
+// Keep the Game's Own Log (ldwLog.txt) loader (see GAME_LOG_* in the generator). Zero = never loads the companion
+// DLL. It is loaded by the same wrapper, FIRST of all the companion DLLs (before the string manager, the fonts and
+// the first picture write anything), once; nothing else reads the byte. The DLL (runtime/native/b200gamelog) holds no
+// game address: the host table below hands it the game's own ldwLog::WriteLine.
+#pragma section(".vf2glog", read, write)
+extern "C" __declspec(allocate(".vf2glog"))
+volatile unsigned char gVF2GameLog = 0;
+
+#pragma comment(linker, "/alternatename:_VF2GameLogWriteLineSymbol=?WriteLine@ldwLog@@QAAXPBDZZ")
+extern "C" void __cdecl VF2GameLogWriteLineSymbol();
+
+struct VF2GameLogHost {
+    unsigned magic;
+    unsigned version;
+    unsigned size;
+    void *writeLine;
+};
+static VF2GameLogHost gVF2GameLogHost;
+
+static void VF2LoadGameLogDll() {
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return;
+    const char *tail = "__VF2_GAME_LOG_RELATIVE_PATH__";
+    unsigned long out = cut;
+    for (const char *c = tail; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    void *module = LoadLibraryW(path);
+    if (!module) return;
+    int (__cdecl *startup)(const VF2GameLogHost *) =
+        (int (__cdecl *)(const VF2GameLogHost *))GetProcAddress(module, "B200GameLog_Startup");
+    if (!startup) return;
+    gVF2GameLogHost.magic = 0x474C4656u;                  // 'VFLG'
+    gVF2GameLogHost.version = 1;
+    gVF2GameLogHost.size = sizeof(VF2GameLogHost);
+    gVF2GameLogHost.writeLine = (void *)&VF2GameLogWriteLineSymbol;
+    startup(&gVF2GameLogHost);
+}
+
 // Up to 28 Children loader (see UP_TO_28_CHILDREN_* in the generator). Zero =
 // never loads the companion DLL. It is loaded by the same wrapper, after the
 // Time Controls DLL, once. .vf2kidt is the DLL's table of the extra children's
@@ -17319,6 +17376,7 @@ extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
     static bool tried = false;
     if (!tried) {
         tried = true;
+        if (gVF2GameLog == 1) VF2LoadGameLogDll();
         if (gVF2TimeControls == 1) VF2LoadTimeControlsDll();
         if (gVF2UpTo28Children == 1) VF2LoadUpTo28ChildrenDll();
         if (gVF2FamilyHistory == 1) VF2LoadFamilyHistoryDll();
@@ -19963,6 +20021,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_PRICE__", str(PICK_EVENT_PRICE))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_GAME_LOG_RELATIVE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + GAME_LOG_DLL_NAME,
+    )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_TIME_CONTROLS_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + TIME_CONTROLS_DLL_NAME,
@@ -28298,6 +28360,44 @@ def patch_title_box_manifest(manifest):
         ),
         "save_format": "unchanged: the box is drawn, never saved",
         "flag_off": "the DLL is never loaded: the game is the unmodified build",
+    }
+
+
+def patch_game_log_manifest(manifest):
+    """Keep the Game's Own Log (ldwLog.txt): one dormant byte (.vf2glog) compiled into every executable; the Time
+    Controls wrapper on theGame::Init's first call loads vf2gamelog_b200.dll when it is 1, first of all the companion
+    DLLs, and hands it the address of the game's own ldwLog::WriteLine. Requires patch_time_controls_loader."""
+    if "TimeControls" not in manifest:
+        raise RuntimeError("Keep the Game's Own Log rides the Time Controls loader; patch it first")
+    manifest["GameLog"] = {
+        "status": "dormant loader installed in every executable",
+        "offline_patcher_setting": GAME_LOG_SETTING,
+        "label": "Keep the Game's Own Log (ldwLog.txt)",
+        "category": "optional",
+        "default": True,
+        "hook": (
+            "theGame::Init's first call (theGameState::Get) -> VF2GameStateGetAfterTimeControlsLoad, which "
+            f"loads {TIME_CONTROLS_PATCHER_FOLDER}\\{GAME_LOG_DLL_NAME} once when the byte is 1, first of all the "
+            "companion DLLs"
+        ),
+        "runtime_flag": {
+            "symbol": GAME_LOG_FLAG_SYMBOL,
+            "source_section": GAME_LOG_FLAG_SECTION,
+            "size": 1,
+            "default": "00",
+            "enabled": "01",
+            "linked_location_status": "pending_link_metadata",
+        },
+        "companion_dll": GAME_LOG_DLL_NAME,
+        "companion_ini": GAME_LOG_INI_NAME,
+        "startup_export": GAME_LOG_STARTUP,
+        "writer": (
+            f"{GAME_LOG_WRITER_SYMBOL} (ldwLog.obj, unchanged in the executable): the DLL checks its first 37 bytes "
+            "and writes jmp + nop over its first 6 at start-up"
+        ),
+        "log": "Documents\\LDW\\<executable name>\\ldwLog.txt, rolled to ldwLog <n>.txt at 4 MiB",
+        "save_format": "unchanged: the log is the game's own text file, never a save",
+        "flag_off": "the DLL is never loaded: the game's own writer runs as in the original game",
     }
 
 
@@ -44578,6 +44678,8 @@ def main():
     patch_title_box_manifest(manifest)
     # Translations (.vf2trns; the same loader, after the Unicode text DLLs).
     patch_translations_manifest(manifest)
+    # Keep the Game's Own Log (.vf2glog; the same loader, first of all).
+    patch_game_log_manifest(manifest)
     # Revive (.vf2rviv; the same loader, last).
     patch_revive_manifest(manifest)
     # Pick an Event (.vf2pkev; its Special Upgrades row, no DLL of its own).

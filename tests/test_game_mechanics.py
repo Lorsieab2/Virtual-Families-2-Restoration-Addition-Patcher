@@ -26,7 +26,8 @@ class PageTests(unittest.TestCase):
             "Careers", "Money and interest", "Leaving home", "Dating, marriage and the next generation",
             "Random Events", "Weather", "Messes and malfunctions", "Collectibles", "The store: prices and buying",
             "Food and Medicine", "Flea Market", "Special Upgrades", "Services", "Home Renovation", "Career upgrades",
-            "Furniture and Accessories", "Pets", "Clothing and Hairstyles", "Actions", "Chance and timer index"))
+            "Furniture and Accessories", "Pets", "Clothing and Hairstyles", "Actions", "Difficulty Sliders",
+            "Chance and timer index"))
         seen = []
         for fact in self.facts:
             if not seen or seen[-1] != fact.group:
@@ -190,6 +191,24 @@ class PageTests(unittest.TestCase):
         # the age clock is game time, not real time
         self.assertIn("one age unit every 10 minutes of game time", self.text)
         self.assertNotRegex(self.text, r"\d+ real (minutes|hours|seconds)\b(?! after the last change| at Normal speed)")
+
+    def test_the_difficulty_sliders_group_says_each_slider_once_in_plain_words(self):
+        import vf2_difficulty_sliders as ds
+        lines = [f for f in self.facts if f.group == gm.SLIDERS]
+        self.assertEqual(gm.GROUPS.index(gm.SLIDERS), gm.GROUPS.index(gm.INDEX) - 1)
+        self.assertIn("never instead of them", lines[0].text)
+        for slider in ds.SLIDERS:
+            hits = [f for f in lines if f.text.startswith(f'{gm.WITH_PATCHER}"{slider.label}", ticked: ')]
+            self.assertEqual(len(hits), 1, slider.label)
+            owners = slider.number(slider.owners_default)
+            self.assertIn(f"Owner's Defaults: {owners}{'%' if slider.percent else ''}", hits[0].text)
+            self.assertEqual(hits[0].label, gm.VERIFIED_C)
+        self.assertEqual(len(lines), 1 + len(ds.SLIDERS))
+        text = " ".join(f.text for f in lines)
+        # the owner's rule: the sliders stack with the cheats; the Time Warp button costs the store's price
+        for needle in ("2x, 5x and 100x price cheats", "Time Controls' Time Warp button",
+                       "+ 100, + 10,000 and Max food buttons", "what is free stays free"):
+            self.assertIn(needle, text)
 
     def test_no_line_is_left_unconfirmed(self):
         # Every former UNCONFIRMED line is now read from the code (VERIFIED-C) or run as linked (VERIFIED-E).  The

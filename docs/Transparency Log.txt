@@ -4136,10 +4136,54 @@ Pick an Event (next release; after B210)
 - Family History: vf2history_b200.dll exports B200History_PickedEvent(cost):
   after the event's own Random Event record, "Pick an Event <n>" with
   "Cost: $<cost>", "<kind>: <title>" (the kind and title its dialog hook
-  kept) and the generation; nothing while the DLL is not installed or a load
-  is in progress. Emulated (tests/b200_history_scenarios.py).
+  kept) and the generation; nothing when no event was shown through its hook
+  or a load is in progress. Emulated (tests/b200_history_scenarios.py).
 - Not live tested. The 32-variant executable matrix must be rebuilt for the
   .vf2pkev byte, the row and the purchase.
+
+Keep the Game's Own Log (ldwLog.txt) (next release; after B210)
+-------------------------------------------------------------------
+
+- Request: port Virtual Families 1's merged KeepGameLog (vf1gamelog.dll, itself
+  the Virtual Villagers patcher's vvfp_game_log.c) to Virtual Families 2 the
+  VF2 way: a dormant loader byte, a companion DLL and a patcher row, on by
+  default; append instead of wiping, each line at once, a "---- Game
+  started ----" marker, repeats collapsed once a minute with a count, at most
+  1,000 lines a minute, at 4 MiB keep the file as "ldwLog <n>.txt" and start a
+  new one, never delete anything; tests pin the vanilla bytes.
+- Setting keep_game_log, label "Keep the Game's Own Log (ldwLog.txt)",
+  Optional, on by default (and in the final playtest profile and Owner's
+  Defaults). Loader byte .vf2glog (gVF2GameLog), loaded first of all in
+  VF2GameStateGetAfterTimeControlsLoad (theGame::Init's first call, before
+  the string manager, the fonts and the first picture). Companion
+  vf2gamelog_b200.dll + vf2gamelog.ini (KeepGameLog=1); the DLL writes one line
+  to vf2gamelog.log at start-up.
+- The game's writer: ?WriteLine@ldwLog@@QAAXPBDZZ in the B200 ldwLog.obj
+  (cdecl: the log, a format, its values). It opens MakePath("ldwLog.txt")
+  with "wt" unless the impl's +0Ch append byte is set (both constructors clear
+  it; nothing sets it), prints asctime without its newline, ": ", the text,
+  then NewLine's "
+". Its seven calls: ldwFontImpl::Load, the ldwImageImpl
+  and ldwSoundFx constructors, theStringManagerImpl's constructor (twice),
+  theMainScene::UpdateScene and CVillagerPlans::AbortPlans; ldwLog::Write,
+  NewLine, Open and SetLogFilePath have no other caller.
+- Mechanism: the executable's host table {magic 'VFLG', version 1, size,
+  writeLine} holds the address of WriteLine through /alternatename. The DLL
+  installs only when the ini says so, the table is known, the address is
+  inside the executable's image in committed executable memory and the first
+  37 bytes match (55 8B EC 83 EC 30 A1 ???????? 33 C5 89 45 FC 53 8B 5D 08 56
+  57 BF ???????? 8B 33 83 3E 00 75 3A 8B 46 08; the wildcards are the security
+  cookie's and the "at" string's relocated addresses); then the first 6 bytes
+  become E9 <write_line> 90. The replacement writes "<asctime>: <line>" with
+  CR-LF, through FILE_APPEND_DATA and no buffer, to Documents\LDW\<exe name cut
+  at its first dot>\ldwLog.txt (MakePath's folder, resolved with the wide
+  Windows calls).
+- Proven on the B210 matrix: the 37-byte run is in each of the 32 executables
+  exactly once, the seven calls reach it, and its "at" field points at "at"
+  with "wt" beside it. The vanilla object's bytes and relocations are pinned
+  by tests/test_b200_game_log.py; its harness runs every rule with the DLL's
+  own source. Not live tested. The 32-variant executable matrix must be
+  rebuilt for the .vf2glog byte and the loader.
 
 Difficulty Sliders (owner 2026-11-29; after B210)
 --------------------------------------------------

@@ -298,7 +298,7 @@ def _cross_checks():
         "game_state_load_speed": ({0x468A20}, {S.GAME_TIME, S.GAME_STATE_SPEED_FIELD}),
         "game_state_save_time": ({0x468AC0}, {S.GAME_TIME}),
         "game_state_save_blob": (set(), {S.GAME_STATE_SPEED_FIELD}),
-        "calc_price_head": ({S.GET_PRICE}, {S.INVENTORY_MANAGER, 0xD4, 3}),
+        "calc_price_head": ({S.GET_PRICE}, {S.INVENTORY_MANAGER, S.CALC_PRICE_SCENE_FIELD, 3}),
         "purchase_spend": ({S.CALC_PRICE, S.MONEY_SPEND}, {S.MONEY}),
         "money_spend_wrapper": ({S.MONEY_ADJUST}, set()),
         "store_time_warp_case": ({0x481D80}, {S.MONEY, S.GAME_STATE_SPEED_FIELD, S.PAUSED_OFFSET,
