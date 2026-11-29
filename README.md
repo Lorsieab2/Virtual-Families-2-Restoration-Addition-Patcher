@@ -345,6 +345,27 @@ actions, as before. **Tools** holds:
   pixel for pixel), `tests/test_jpeg_decoder.py` (libjpeg-9.dll itself in Unicorn on every JPEG). Not checked:
   pictures the game draws faded or scaled are placed exactly, but a fade can differ by 1-2 levels from the game's
   blend and a picture drawn above its own size (birds, bubbles) is shown at 100%; interface text is not drawn.
+
+  **My pictures** (the fourth tab; the Virtual Villagers patcher's Picture Studio way of making a picture, for this
+  game's own picture slots, the same tab as the Virtual Families 1 patcher's) puts your own picture in place of one
+  of the game's: any picture file of the game folder's Images and its subfolders (Images\DRM excepted; in a modded
+  copy the patcher's own too, such as the LDW posters, the new couches and the custom map images), with its size
+  and, where the image table cuts it into cells, each cell. Make yours from a PNG or JPEG file, from text in the
+  game's four fonts (drawn by `src/vf2_text_tool.py`'s `render_text`, exactly as Game Text draws it, in any
+  colour) or from the picture shown on another tab; fit it (inside with clear edges, stretched, filled and cut, or
+  at its own size) into the whole picture or one cell, on a clear picture or over the game's (a .jpg is always
+  over it, and gets a real baseline JPEG from the patcher's own writer). The game's picture and yours are shown
+  side by side. **Keep as my picture** saves it at the slot's exact size and format in the patcher's own
+  `My Pictures` folder (one kept before goes into `Earlier`, a removed one into `Removed`: nothing is deleted).
+  **Put my pictures in this game folder** writes them into a modded copy only, keeping each replaced file in
+  `Virtual Families 2 Patcher Files\My Pictures\Originals` with a record of both SHA-256s; **Put the game's
+  pictures back** moves each original back where the slot still holds your picture. Patching keeps them: before
+  the offline patcher checks the folder it puts the originals back (so every SHA-256 it checks is its own file),
+  and when it has finished it puts your pictures in again (a slot whose size changed is skipped and said so in
+  the patch log); a failed patch puts them back the same way; a dry run changes nothing. No exe change. Code:
+  `src/vf2_my_pictures.py`, `src/vf2_my_pictures_tab.py`; checked by `tests/test_my_pictures.py` (the JPEG writer
+  against the game's libjpeg-9 decoding, cells, keep / install / put back to the byte, a real output-folder
+  reconfigure whose asset patch writes the same file, the tab, and text drawn exactly as the game's fonts).
 - **How to Use...** opens the guide: one short page per control. A small **?** button beside each control
   opens the page for it. The pages are `src/vf2_how_to_use.json`, read by `src/vf2_how_to_use.py`.
 

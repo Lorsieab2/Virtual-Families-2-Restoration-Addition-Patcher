@@ -107,6 +107,8 @@ REQUIRED_RUNNERS = {
     "vf2_tree_editor_tools.py",
     "vf2_gdiplus.py",
     "vf2_picture_maker.py",
+    "vf2_my_pictures.py",
+    "vf2_my_pictures_tab.py",
     "vf2_people_pictures.py",
     "vf2_people_links.json",
     "vf2_carried_items.json",

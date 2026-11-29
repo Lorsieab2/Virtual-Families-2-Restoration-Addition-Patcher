@@ -80,6 +80,8 @@ GUI_TOOL_FILES = (
     # The Picture Maker (the Tools tab's link): the window, the people drawn as the game draws them, the link
     # points from the game's own CAnimManager tables, and the pictures (no game art: it is read from the game).
     "vf2_picture_maker.py",
+    "vf2_my_pictures.py",        # My pictures: your own picture in place of one of the game's (a modded copy)
+    "vf2_my_pictures_tab.py",    # My pictures: the Picture Maker's tab
     "vf2_people_pictures.py",
     "vf2_people_links.json",
     "vf2_carried_items.json",

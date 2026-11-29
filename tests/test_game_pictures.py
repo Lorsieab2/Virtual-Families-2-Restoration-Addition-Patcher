@@ -292,7 +292,7 @@ def test_the_every_picture_tab(tk_root, tmp_path):
     maker.quiet = True
     try:
         assert [maker.notebook.tab(t, "text") for t in maker.notebook.tabs()] == [
-            "From my save", "Make your own", "Every picture"]
+            "From my save", "Make your own", "Every picture", "My pictures"]
         cat = maker.ensure_catalogue()
         assert maker.all_count_var.get() == f"{len(cat.arts)} of {len(cat.arts)} pictures"
         tops = [maker.all_tree.item(n, "text") for n in maker.all_tree.get_children()]

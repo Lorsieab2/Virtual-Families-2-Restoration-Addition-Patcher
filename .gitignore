@@ -135,3 +135,7 @@ work/Villager_relocations.txt
 
 # B201 Time Controls: locally built DLLs and objects (runtime/native/build_b200time.bat).
 /runtime/build/
+
+# The Picture Maker's My pictures tab: the player's own kept pictures
+src/My Pictures/
+work/My Pictures/
