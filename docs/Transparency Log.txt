@@ -3802,6 +3802,45 @@ petanimpts.dat closed twice (Fix Vanilla Game Bugs, after B205)
   VF2_CORE_EXE the B205 core executable holds the stock function. Static
   and emulated evidence only; the game was never run.
 
+A new family is saved right after the Adopt button (Fix Vanilla Game Bugs, after B210)
+--------------------------------------------------------------------------------------
+
+- Stock bug, the same as Virtual Families 1's (its patcher's Fix Vanilla Game
+  Bugs saves after the adoption since 2026-10-10, proved live there: a game
+  closed without Quit reloaded with nobody in it): CStoryScene saves
+  (SaveCurrentGame) when the intro story starts, before the adoption; after
+  it the only saves are theGame::GameUpdate's AutoSaveGame (every 600 real
+  seconds) and the quit through theGameMenuDialog (also theChangePlayerDlg,
+  theCreateNickNameDlg and the store, none on this path). CAdoptionScene,
+  theGame, ldwGame and main.obj hold no other save call. So a family adopted
+  and closed with the window's X, Alt+F4 or a crash within 10 minutes comes
+  back as the story's save, with nobody in it; Next Generation (the same
+  button, CAdoptionScene mode 1: StartNextGeneration, then
+  ResetForNextGeneration) comes back as the old generation.
+- Fix: patch_adoption_save in work/patch_mobile_furniture_pack.py.
+  CAdoptionScene::HandleMessage's Adopt path (message 8, button 1) ends with
+  the cookie check at +0x1F0, reached by no other path (Next and every other
+  message return through +0x20D). Its REL32 is retargeted, as the pet points
+  fix does, to a 0x22-byte stub appended to the handler's section: with the
+  .vf2bugs byte 1 it keeps eax (the handler's answer) and ecx (the cookie
+  check's argument), calls theGameState::Get()->SaveCurrentGame(), the very
+  save the game's own dialogs make from their handlers, then jumps to the
+  stock cookie check; with the byte 0 it jumps straight there. The save
+  happens after everything the button does (the villager present and named,
+  the Family Tree or the next generation started, the money set, the scene
+  change asked for). The companion DLLs' pins of this handler wildcard call
+  displacements, so they still find it; it runs before B200's generation
+  counter retargets the same handler's Next Generation call.
+- Evidence: tests/test_adoption_save.py links AdoptionScene.obj and runs the
+  handler under unicorn (every call a seam): stock, Adopt never saves (a new
+  family and Next Generation); patched with the byte 1, every call of the
+  stock handler in the same order, then theGameState::Get, one
+  SaveCurrentGame on that state and the cookie check with the stock ecx;
+  with the byte 0 the stock calls exactly; Next and another message never
+  save. With VF2_CORE_EXE a shipped executable holds the stock or the
+  patched handler. It needs the executable matrix rebuilt. Static and
+  emulated evidence only; the game was never run.
+
 Time Warp costs the store's price (Time Controls, after B205)
 -------------------------------------------------------------
 
