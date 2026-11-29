@@ -4077,6 +4077,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
     backup_manifest = None
     settings: dict[str, PatchSetting] = {}
     enabled_settings: set[str] = set()
+    held_pictures: dict[str, bytes] = {}   # the player's own pictures, held while patching (vf2_my_pictures)
+    output_dir = None
     try:
         emit_progress(args, f"Loading manifest: {manifest_path}")
         manifest = read_json(manifest_path)
@@ -4105,6 +4107,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             raise PatchError("Output-only reconfiguration cannot apply byte patches without a vanilla game folder.")
         if not grouped and not all_assets and not post_asset_patches and output_dir.resolve() == game_dir.resolve():
             raise PatchError("No active patches remain enabled.")
+        if output_dir.resolve() != game_dir.resolve() or reconfigure_output:
+            held_pictures = _hold_my_pictures(args, output_dir, process_log)
         emit_progress(args, "Verifying target files...")
         if reconfigure_output:
             emit_progress(args, f"Reconfiguring existing modded output folder: {output_dir}")
@@ -4375,6 +4379,9 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 }
             )
 
+        if not args.dry_run:
+            _return_my_pictures(args, output_dir, held_pictures, process_log)
+            held_pictures = {}
         modded_exe_name = next(
             (
                 Path(str(row["output_file_path"])).name
@@ -4478,6 +4485,12 @@ def apply_manifest(args: argparse.Namespace) -> int:
         # An OSError (read-only or locked file, full disk, missing permission)
         # is as much a failed apply as a PatchError: it must leave a failure
         # log and reach the CLI and GUI as a clean error, not a traceback.
+        if held_pictures and not args.dry_run:
+            # The patch did not finish: the player's own pictures go back in, as they were.
+            try:
+                _return_my_pictures(args, output_dir, held_pictures, process_log)
+            except Exception:  # noqa: BLE001 -- they stay in the patcher's My Pictures; the tab installs them again
+                pass
         if args.log:
             failure_log_path = resolve_path(args.log)
         elif backup_dir:
@@ -4509,6 +4522,38 @@ def apply_manifest(args: argparse.Namespace) -> int:
         if isinstance(exc, PatchError):
             raise
         raise PatchError(error_text) from exc
+
+
+def _hold_my_pictures(args: argparse.Namespace, output_dir: Path,
+                      process_log: list[dict[str, Any]]) -> dict[str, bytes]:
+    """Before the folder is checked: the game's own pictures go back where the Picture Maker's My pictures tab put
+    the player's (vf2_my_pictures), so every file checked is exactly what the patcher wrote. Returns those slots
+    (none in a dry run, which changes nothing)."""
+    import vf2_my_pictures
+    held = vf2_my_pictures.hold_for_patching(output_dir, bool(args.dry_run))
+    if held:
+        log_process_event(process_log, phase="apply", kind="my_pictures", status="success", action="put_back",
+                          file_count=len(held))
+        emit_progress(args, f"Put the game's pictures back under your {len(held)} picture(s) for now.")
+    return held
+
+
+def _return_my_pictures(args: argparse.Namespace, output_dir: Path | None, held: dict[str, bytes],
+                        process_log: list[dict[str, Any]]) -> None:
+    """After patching: the player's own pictures go back into the same slots."""
+    if not held:
+        return
+    import vf2_my_pictures
+    library = getattr(args, "my_pictures_dir", None)
+    result = vf2_my_pictures.after_patching(output_dir, held, Path(library) if library else None)
+    for rel in result.done:
+        log_process_event(process_log, phase="apply", kind="my_pictures", status="success", action="installed",
+                          file_path=rel)
+    for rel, why in result.skipped:
+        log_process_event(process_log, phase="apply", kind="my_pictures", status="skipped", file_path=rel,
+                          note=why)
+        emit_progress(args, f"Your picture for {rel} was not put back in: {why}")
+    emit_progress(args, f"Put your own picture(s) back in: {len(result.done)}.")
 
 
 def list_manifest_settings(args: argparse.Namespace) -> int:

@@ -19,9 +19,14 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
 * PNGs: clear, cut to the drawn pixels with a small margin (or none), at the game's size, 2x or 4x (crisp) or any
   width and height (smooth).
 
+* "My pictures" (vf2_my_pictures_tab, vf2_my_pictures): yours in place of one of the game's pictures -- from a
+  picture file, text in the game's fonts or another tab's picture, fitted to its size -- kept in the patcher's own
+  "My Pictures" folder and put into a modded game folder (its original kept, and put back) only when asked.
+
 The pictures come from the game folder chosen in the window (the patcher's modded game, or the original); a
 modded game with the patcher's expansion outfits is drawn with them (vf2_people_pictures). No game art ships with
-the patcher. Nothing is ever written but the PNGs the player saves: the save and the game folder are only read.
+the patcher. Nothing is written but the PNGs the player saves and, on My pictures, the pictures kept and the ones
+put into (or back in) a modded game folder: the save is only read.
 """
 from __future__ import annotations
 
@@ -477,6 +482,8 @@ class PictureMaker:
         self._build_save_tab()
         self._build_custom_tab()
         self._build_all_tab()
+        import vf2_my_pictures_tab
+        vf2_my_pictures_tab.add_tab(self)
         self.notebook.bind("<<NotebookTabChanged>>", lambda _e: self._tab_changed())
 
     def _scrolled(self, parent) -> ttk.Frame:
@@ -856,6 +863,8 @@ class PictureMaker:
             folder = folder.parent
         self.art = pp.GameArt(folder)
         self._refresh_pictures()
+        if hasattr(self, "my_pictures"):
+            self.my_pictures.fill()
 
     def look_patched(self) -> bool:
         return self.art.patched and bool(self.patched_var.get())
