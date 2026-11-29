@@ -649,5 +649,22 @@ Changelog
   objects, the B210 executables and in a harness; never tested in a running
   game; needs the executables rebuilt.
 
+- After B210 (Fix Vanilla Game Bugs, the window and the mouse; a port of the
+  Virtual Families 1 Fun Patcher's #116): a maximized or full screen game
+  window that comes back from the taskbar or an alt-tab no longer shows a
+  frozen picture, and in full screen or in a window bigger than the game's
+  1024x768 picture the mouse acts where the pointer is. Both are bugs of the
+  SDL 2.0.3 SDL2.dll the game ships. Installs vf2winrestore_b200.dll (a
+  message hook on the game's own thread, for the game's own window only) and
+  vf2fsmouse_b200.dll (replaces the game's two import table entries
+  SDL_GetMouseState and SDL_WarpMouseInWindow; no byte of the game or of
+  SDL2.dll is written) in the Virtual Families 2 Patcher Files folder only
+  while Fix Vanilla Game Bugs is on; vf2outfits_b200.dll starts them. Each
+  checks SDL2.dll, and the mouse fix every caller of SDL_GetMouseState in
+  the executable, and installs nothing when anything differs. Nothing is
+  written to disk or to a save. Tested with a real window and the game's own
+  SDL2.dll (and, for the mouse, the game's own event pump) on a private
+  desktop; never tested in a running game. No executable change.
+
 Have fun! -Lorsieab2 :)
 

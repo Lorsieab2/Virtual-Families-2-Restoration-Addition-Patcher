@@ -4332,3 +4332,53 @@ Difficulty Sliders (owner 2026-11-29; after B210)
 - Not live tested. The 32-variant executable matrix must be rebuilt for the
   .vf2sldr section and the hooks.
 
+After B210: Fix Vanilla Game Bugs, the frozen picture and the full screen mouse
+-------------------------------------------------------------------------------
+- A port of the Virtual Families 1 Fun Patcher's #116 (vf1winrestore.dll,
+  vf1fsmouse.dll), themselves the Virtual Villagers patcher's. Virtual
+  Families 2 ships the same SDL2.dll (SDL 2.0.3, SHA-256 D1972860...FABD) and
+  the same LDW engine window and event pump.
+- The frozen picture: SDL's renderer is marked hidden on
+  SDL_WINDOWEVENT_MINIMIZED and unmarked only on SHOWN or RESTORED; SDL 2.0.3
+  turns WM_SIZE / SIZE_MAXIMIZED into SDL_WINDOWEVENT_MAXIMIZED alone, so a
+  maximized window (or full screen made from one, which keeps WS_MAXIMIZE)
+  that comes back stays hidden. vf2winrestore_b200.dll
+  (runtime/native/b200winrestore) hooks WH_CALLWNDPROC on the game's thread
+  and, for the SDL window only (its "SDL_WindowData" property), hands SDL a
+  WM_SIZE / SIZE_RESTORED before a SIZE_MAXIMIZED that follows a
+  SIZE_MINIMIZED. It checks SDL_GetVersion 2.0.3 and the stock bytes of
+  SDL2.dll RVA 0xECBF9 (93), 0xEB3B0 (44) and 0xBBEC1 (69); no game address.
+- The mouse: ldwGameWindowImpl's constructor sets SDL_RenderSetLogicalSize
+  (1024x768); ldwGameWindowImpl::CheckForEvents asks SDL_GetMouseState for
+  every move, press and release, which SDL 2.0.3 answers in window pixels.
+  vf2fsmouse_b200.dll (runtime/native/b200fsmouse) replaces the import table
+  entries SDL_GetMouseState (window -> picture, as SDL's event watch at RVA
+  0xBBF0B converts, clamped to the picture) and SDL_WarpMouseInWindow
+  (picture -> window). The B200 link has 10 SDL_GetMouseState calls and 1
+  warp (the retail executable, another compile, 8 and 1), all in engine
+  functions of ldwGameWindow.obj / ldwEventManager.obj: CheckForEvents (3),
+  GetCursorPos, Update (the pointer picture; and the one warp), MakeFullScreen,
+  MakeWindowed, ~ldwGameWindow, ldwGameWindowImpl's constructor (keep the
+  pointer for the warp) and GetLeftButtonDown (buttons only). Each wants
+  picture pixels; the executable imports no SDL_RenderGetScale / Viewport /
+  LogicalSize, and no companion DLL reads the mouse. The DLL holds no game
+  address: 8 pins (runtime/b200_fsmouse_sites.py, proved by
+  runtime/tools/gen_b200_fsmouse_sites.py) must each be found once with their
+  pinned calls calling the entry's one jmp thunk, nothing may hold the thunk's
+  address, and every call/jmp rel32 to the thunks in the code must be a
+  pinned call; otherwise nothing is installed. Resolved on all 32 B210 matrix
+  executables.
+- Loading: no executable change. vf2outfits_b200.dll, which the executable's
+  loader starts while the .vf2bugs byte is 1 (theGame::Init's first call, after
+  ldwGame's constructor made the window and renderer), loads both DLLs from its
+  own folder by full path and calls B200WindowRestore_Startup and
+  B200FullscreenMouse_Startup, whatever its own OutfitPictures switch says.
+  The exporter ships them (--window-restore-dll, --fullscreen-mouse-dll) with
+  requires [core_executable, fix_vanilla_game_bugs] and
+  remove_when_disabled, only for builds with the Outfit Pictures loader.
+- Tests: tests/test_b200_window_restore.py and tests/test_b200_fullscreen_mouse.py
+  (harnesses with a real window on a private desktop and the game's own
+  SDL2.dll; the mouse harness maps the core executable and runs its own pump
+  and GetCursorPos). Stock shows each bug, fixed does not; a one-byte-changed
+  SDL2.dll, or one more SDL_GetMouseState caller, installs nothing. Not live
+  tested.

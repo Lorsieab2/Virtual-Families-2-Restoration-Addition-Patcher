@@ -94,6 +94,10 @@ class TheReleaseScriptHandsOverBothDlls(unittest.TestCase):
                          (self.tmp / "runtime" / "build" / "vf2history_b200.dll").resolve())
         self.assertEqual(Path(self._value("--outfit-pictures-dll")),
                          (self.tmp / "runtime" / "build" / "vf2outfits_b200.dll").resolve())
+        self.assertEqual(Path(self._value("--window-restore-dll")),
+                         (self.tmp / "runtime" / "build" / "vf2winrestore_b200.dll").resolve())
+        self.assertEqual(Path(self._value("--fullscreen-mouse-dll")),
+                         (self.tmp / "runtime" / "build" / "vf2fsmouse_b200.dll").resolve())
 
     def test_named_dlls_are_passed_as_given(self):
         time_dll = self.tmp / "staged" / "vf2time_b200.dll"

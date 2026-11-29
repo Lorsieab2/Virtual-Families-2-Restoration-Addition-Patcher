@@ -150,7 +150,7 @@ ALLOWED_FILE_TEXT = (
 LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
-                       r"FindFirst\w*|lstrcat\w*|Copy|Name|SameText|StartsWith)\s*\(")
+                       r"FindFirst\w*|lstrcat\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Arrived" record (English, as the Family
@@ -161,7 +161,9 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 # English (as the original writer's); its harness is a test stand-in, never shipped.
 ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "b200gamelog.cpp",
                  "game_log_harness.cpp",
-                 "family_stats_harness.cpp"}
+                 "family_stats_harness.cpp",
+                 # test stand-ins of Fix Vanilla Game Bugs' two SDL fixes (never shipped): their checks' own lines
+                 "window_restore_harness.c", "fullscreen_mouse_harness.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
