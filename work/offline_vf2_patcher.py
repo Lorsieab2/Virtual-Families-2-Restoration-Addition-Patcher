@@ -3885,7 +3885,10 @@ def create_backup(
     asset_checks: list[dict[str, Any]],
     post_asset_checks: list[dict[str, Any]],
     manifest_path: Path,
+    extra_output_paths: tuple[str, ...] = (),
 ) -> dict[str, Any]:
+    """`extra_output_paths`: more files of the output folder to back up as they are (the held pictures' slots,
+    record and copies, vf2_my_pictures.record_paths), so Restore puts back a complete state."""
     long_path(backup_dir).mkdir(parents=True, exist_ok=False)
     backup_targets: dict[str, bool] = {rel_path: True for rel_path in grouped}
     output_backup_paths: set[str] = set()
@@ -3918,6 +3921,10 @@ def create_backup(
         target = resolve_under_game_dir(output_dir, file_path)
         backup_targets[file_path] = target.is_file()
         output_backup_paths.add(file_path)
+    for rel_path in extra_output_paths:
+        if resolve_under_game_dir(output_dir, rel_path).is_file():
+            backup_targets[rel_path] = True
+            output_backup_paths.add(rel_path)
 
     files = []
     for rel_path in sorted(backup_targets):
@@ -4260,6 +4267,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 asset_checks,
                 post_asset_checks,
                 manifest_path,
+                extra_output_paths=_my_pictures_backup_paths(output_dir, held_pictures),
             )
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
@@ -4536,6 +4544,14 @@ def _hold_my_pictures(args: argparse.Namespace, output_dir: Path,
                           file_count=len(held))
         emit_progress(args, f"Put the game's pictures back under your {len(held)} picture(s) for now.")
     return held
+
+
+def _my_pictures_backup_paths(output_dir: Path, held: dict[str, bytes]) -> tuple[str, ...]:
+    """The held pictures' slots, record and Originals copies, for the run's backup."""
+    if not held:
+        return ()
+    import vf2_my_pictures
+    return tuple(vf2_my_pictures.record_paths(output_dir, list(held)))
 
 
 def _return_my_pictures(args: argparse.Namespace, output_dir: Path | None, held: dict[str, bytes],
