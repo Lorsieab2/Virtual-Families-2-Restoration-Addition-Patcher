@@ -106,13 +106,15 @@ PETS = "Pets"
 CLOTHING = "Clothing and Hairstyles"
 ACTIONS = "Actions"
 INDEX = "Chance and timer index"
+# The ten Difficulty Sliders in plain words (src/vf2_difficulty_sliders.py; the owner, 2026-11-29).
+SLIDERS = "Difficulty Sliders"
 # Every person of the family chosen at the top of the window, one by one (src/vf2_game_mechanics_family.py; the
 # owner approved the port of the Virtual Villagers patcher's per-villager group, 2026-11-26). facts() holds only its
 # first line: the people are the chosen save's.
 FAMILY = "Family members"
 STORE_GROUPS = (STORE, FOOD, FLEA, UPGRADES, SERVICES, RENOVATION, CAREER_UPGRADES, FURNITURE, PETS, CLOTHING, ACTIONS)
 GROUPS = (TIME, HIDDEN, FAMILY, NEEDS, HEALTH, OLD_AGE, PREGNANCY, CAREERS_GROUP, MONEY, LEAVING, DATING, EVENTS, WEATHER, MESSES,
-          COLLECTIBLES) + STORE_GROUPS + (INDEX,)
+          COLLECTIBLES) + STORE_GROUPS + (SLIDERS, INDEX)
 
 BULLET, SUB_BULLET = "• ", "    – "
 
@@ -780,16 +782,18 @@ def facts() -> list[Fact]:
            "back 3,660 x option s, AllVillagersTimeflowUpkeep(true) (86,400 cap only), money capped at +750"))
     add(_f(TIME, WITH_PATCHER + "the Time Controls window's Time Warp button (+3 years: 60 age units for everyone "
                  "at home and alive, given with their next age step, with every normal rule) costs the same as the "
-                 "store's Time Warp: the store's own price ($2,000), read from the game when it is clicked and paid "
-                 "the way a store purchase pays. A family with less money is told so and nothing changes; nothing is "
+                 "store's Time Warp: the store's own price ($2,000, after the price cheats and the 0.1-10x Prices "
+                 "slider), read from the game when it is clicked and paid the way a store purchase pays. A family with less money is told so and nothing changes; nothing is "
                  "paid when nobody at home can age. With the patcher option \"Free and Guaranteed Cheats\" on it is "
                  "free. Patcher releases up to B205 gave it free.", E,
-           "runtime/native/b200time/b200time_time.inc TimeWarpClicked: CInventoryManager::GetPrice 0x46B9F0 for item "
-           "0x112 on the inventory manager, as CalcPrice 0x48ACB0 asks it; refused while the CMoney balance (the "
+           "runtime/native/b200time/b200time_time.inc TimeWarpClicked: CScrollingStoreScene::CalcPrice 0x48ACB0 for "
+           "item 0x112 with an all-zero scene (its +0xD4 category not the sale items), GetPrice 0x46B9F0 then "
+           "VF2ApplyPriceMultiplier, as the store's price; refused while the CMoney balance (the "
            "double at 0x68658C) is below it; paid through the store's money call 0x4B85E0(-price, false), as "
            "HandlePurchaseItem 0x48C0C8; free while the executable's .vf2free byte is 1. Emulated with the real "
-           "GetPrice, money call and CMoney::Adjust: tests/b200_time_scenarios.py scenario_warp_costs_the_store_price, "
-           "scenario_warp_refused_when_short, scenario_warp_free_with_the_cheat"))
+           "CalcPrice, money call and CMoney::Adjust: tests/b200_time_scenarios.py scenario_warp_costs_the_store_price, "
+           "scenario_warp_costs_what_the_store_charges, scenario_warp_refused_when_short, "
+           "scenario_warp_free_with_the_cheat"))
 
     # ------------------------------------------------------------------ Hidden keys, clicks and cheats
     out.extend(_hidden_lines())
@@ -1220,6 +1224,9 @@ def facts() -> list[Fact]:
              "hours away.", E)):
         add(_f(INDEX, text, label, "spec 17", sub=True))
 
+    # ------------------------------------------------------------------ Difficulty Sliders
+    out.extend(_slider_lines())
+
     # ------------------------------------------------------------------ Family members (the chosen save's people)
     add(_f(FAMILY, "The family chosen at the top of the window, one person at a time, as its save holds them: age, "
                    "health and sickness, the Details screen's bars and the hidden needs, food groups, career and "
@@ -1227,6 +1234,64 @@ def facts() -> list[Fact]:
                    "pregnancy. Each value is read from the save; the rules it follows are in the other groups.", C,
            "src/vf2_game_mechanics_family.py"))
     return in_order(out)
+
+
+# The owner, 2026-11-29: "preexisting in-game cheats should stack with the patch sliders of course!"  Every slider is
+# its own Optional row (off by default; Owner's Defaults ticks it), its number written into the executable's .vf2sldr
+# words; the hooks' arithmetic is compiled and compared with src/vf2_difficulty_sliders.py
+# (tests/test_difficulty_sliders.py) and the generator pins every hooked call site.
+_SLIDER_EVIDENCE = "src/vf2_difficulty_sliders.py (VF2_SLIDER_HOOKS_CPP); work/patch_mobile_furniture_pack.py " \
+                   "patch_difficulty_sliders; tests/test_difficulty_sliders.py"
+
+
+def _slider_lines() -> list[Fact]:
+    n = "the slider's number"
+    rows = (
+        ("0.1-10x Prices", f"everything in the store costs {n} times its price, after the Food Club, the Health "
+         "Plan, the sales and the 2x, 5x and 100x price cheats, and so does the Time Controls' Time Warp button, "
+         "which costs what the store's Time Warp costs. Each price is rounded to the nearest dollar and never drops "
+         "below $1; what is free stays free. Owner's Defaults: 2."),
+        ("0.1-10x Sickness Speed", f"a healthy family member catches a symptom or an infection {n} times as often. "
+         "The game's own chances (a sick housemate, the food groups) stay, and the slider multiplies on top. "
+         "Owner's Defaults: 2."),
+        ("0.1-10x Food Eaten", f"each meal and each bit of wasted food takes {n} times the food from the pantry; a "
+         "part of a food is made up on average (3 at 0.5: 1 or 2). Hunger is filled as before. Owner's Defaults: 2."),
+        ("0.1-10x Career Progress Speed", f"each piece of work, and each career boost from events and the store, "
+         f"moves the promotion bar {n} times as far, so promotions come that many times as soon. Owner's "
+         "Defaults: 1 (the normal game)."),
+        ("0.1-10x Salary Payouts", f"the salary paid every 30 minutes of game time and the pay for each job done are "
+         f"{n} times the normal pay, at every career level. Owner's Defaults: 0.5 (half pay)."),
+        ("1-11% Bank Interest Rate", "the family's interest rate for each game day (24 hours of game time), 1% "
+         "to 11% (the game's own is 10%), until "
+         "they buy the Brokerage Account; each purchase then adds 2% up to 11%, as in the game. The Bank window "
+         "shows the rate the family really gets, and the rate kept in the save never changes, so unticking the row "
+         "puts the game's 10% back. Owner's Defaults: 1%."),
+        ("0.1-10x Food Gained per Food Source", f"every food source gives {n} times its food: groceries, the Food "
+         "Club's deliveries and its top-ups, the School Fund-raiser's 100, and the "
+         "Cheat Upgrades' + 100, + 10,000 and Max food buttons (below 1, Max gives that share of the 2,147,483,647 "
+         "it normally fills up to); a part of a food is made up on average. Food that is eaten or lost is not "
+         "changed here, No Food sets 0, and The Power Failure's \"throw out the food\" puts the food back to 50 to "
+         "99 as in the game. Owner's Defaults: 1."),
+        ("0.1-10x Age Timer Speed", f"the family's age clock runs {n} times as fast: growing up, pregnancy, needs, "
+         "pay and old age all follow it, and so does the time the game was closed, within the game's own "
+         "catch-up limits. The ages themselves do not change, and the speed buttons still work on top. Owner's "
+         "Defaults: 1."),
+        ("0.1-10x Skill/Career Practice Success", f"each piece of work succeeds {n} times as often, never more than "
+         "every time (at 2, a Beginner's 56% becomes about 100%). Work that fails still gives no pay and no "
+         "progress. Owner's Defaults: 1."),
+        ("0.1-10x Event and Collectible Frequency", f"Random Events (e-mail and pop-up) and collectibles come {n} "
+         "times as often: at 2, an event check comes every 30 minutes of game time instead of every hour of game "
+         "time. Which events and collectibles come, and their chances, stay the game's own. Owner's Defaults: 1."),
+    )
+    out = [_f(SLIDERS, "The ten Difficulty Sliders are Optional rows of their own, off by default (Owner's Defaults "
+                       "ticks all ten at the numbers below), each set in its Settings... window: a number from 0.1 "
+                       "to 10 (the slider reads -10 to 10, so -2 is half), and the bank's rate from 1% to 11%. 1 is "
+                       "the normal game: a slider at 1 changes nothing. They work on top of the game's own rules, "
+                       "the Special Upgrades and the cheats, never instead of them, and the game's own dice are "
+                       "rolled exactly as often as without them.", C, _SLIDER_EVIDENCE)]
+    for name, text in rows:
+        out.append(_f(SLIDERS, f"{WITH_PATCHER}\"{name}\", ticked: {text}", C, _SLIDER_EVIDENCE))
+    return out
 
 
 def in_order(items: list[Fact]) -> list[Fact]:
