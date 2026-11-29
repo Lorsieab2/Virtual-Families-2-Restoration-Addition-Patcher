@@ -375,6 +375,7 @@
         "Outfits: each Male Outfit and Female Outfit in the tray keeps the outfit it was bought with. In the original game every outfit of a family member's sex showed, and gave, the last one bought.",
         "Your outfits are remembered in a small file beside each save, in Virtual Families 2 Patcher Data\\Outfits. The save itself is not changed.",
         "Outfits bought before this fix look and work as they did before. The outfit fix is not yet tested in a running game.",
+        "Adopt now saves at once, so a new family is kept.",
         "Unticking it and clicking Enable/Disable Patches gives you the original game's behaviour back."
       ]
     },

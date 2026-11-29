@@ -532,6 +532,18 @@ Changelog
   the loading code, behind the .vf2bugs byte; nothing is written to disk.
   Checked under emulation; never tested in a running game.
 
+- Fix Vanilla Game Bugs, a new family saved right after the Adopt button
+  (after B210; the same bug as Virtual Families 1's, which its patcher
+  fixes): the game saves when the intro story starts, before anyone is
+  adopted, and then only every 10 minutes or when you quit through the
+  menu, so a family closed any other way (the window's X, a crash) within
+  10 minutes of its adoption came back with nobody in it, and a Next
+  Generation came back as the old one. Now the game is saved, with the
+  game's own save, right after the Adopt button has done everything it
+  does. One small stub at the end of the adoption screen's button code,
+  behind the .vf2bugs byte; it writes the game's own save file and nothing
+  else. Checked under emulation; never tested in a running game.
+
 - Time Controls, Time Warp price (after B205; owner decision 1 November
   2026): the Time Warp button (+3 years) in the Time Controls window now costs
   the same as the store's own Time Warp. The Time Controls DLL asks the game
