@@ -578,6 +578,19 @@ Changelog
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
 
+- After B210 (Pick an Event; Optional, on by default, on in Owner's
+  Defaults): nothing is installed. The executable's .vf2pkev byte lists the
+  Special Upgrades row Pick an Event ($2,000; free with Free and Guaranteed
+  Cheats). Buying it offers every Random Event of the game one at a time in
+  the game's own box; the picked one happens through the game's own
+  FireEvent / FireEmailEvent with every other entry of the game's event list
+  emptied for that one call and put back right after, so the game's own rules
+  still decide whether it can happen. No code or vtable is written. An event
+  that can't happen, or no pick, gives the money back. With Family History on,
+  the log gets a Pick an Event record. Tested on the game's objects, the B210
+  executables and under emulation; never tested in a running game; needs the
+  executables rebuilt.
+
 - After B210 (Keep the Game's Own Log (ldwLog.txt); Optional, on by default,
   on in Owner's Defaults): installs vf2gamelog_b200.dll and vf2gamelog.ini
   (KeepGameLog=1) in the Virtual Families 2 Patcher Files folder, only while

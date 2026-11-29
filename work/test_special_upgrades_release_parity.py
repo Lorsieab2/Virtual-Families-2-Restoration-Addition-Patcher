@@ -160,8 +160,9 @@ class SpecialUpgradesReleaseParityTests(unittest.TestCase):
             + len(patcher.MOBILE_SPECIAL_UPGRADE_ITEM_IDS)
             + len(EXPECTED_CHEAT_IDS)
             - len(patcher.DETAILS_VILLAGER_CHEAT_ITEM_IDS)
-            # the Revive row (REVIVE_ITEM_ID): in gServicesList in every variant, listed only while its DLL runs
-            + 1,
+            # the Revive row (REVIVE_ITEM_ID): in gServicesList in every variant, listed only while its DLL runs,
+            # and the Pick an Event row (PICK_EVENT_ITEM_ID), listed only while its .vf2pkev byte is 1
+            + 2,
         )
         self.assertEqual(patcher.VISIBLE_SPECIAL_UPGRADE_ICON_ALIASES, {})
         self.assertEqual(

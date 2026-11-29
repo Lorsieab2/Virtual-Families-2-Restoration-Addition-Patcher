@@ -155,6 +155,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "title_screen_player_name_box",
     "translations",
     "revive",
+    "pick_an_event",
     "keep_game_log",
 })
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
@@ -415,6 +416,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "title_screen_player_name_box",
     "translations",
     "revive",
+    "pick_an_event",
     "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
@@ -641,7 +643,7 @@ SETTINGS = [
     {
         "id": "family_history",
         "label": "Family History log",
-        "description": "Keeps a Family History log for each family, one dated record per event, in the same format as the Virtual Families 1 patcher's Family History, with each family member written as the Virtual Villagers patcher writes a villager (name, age, sex, head and body): marriages and remarriages (same-sex ones too) with the current spouse, spouses lost to divorce or death, every conception and birth (twins and triplets marked), every death with its cause, children who join or leave home, each new generation and its heir, renames, a new family, Start Over and Evict Family, and every Random Event as an Email Event or a Popup Event with the title the player sees and the choice made. An existing family's past is filled in once from its Family Tree, marked \"backfilled, no date\". The log is a text file in the save folder, under Virtual Families 2 Patcher\\Save N\\Logs\\Family History; no other file is written. Starting a new family or Start Over in that save slot starts its log again. The save file itself is not changed. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+        "description": "Keeps a Family History log for each family, one dated record per event, in the same format as the Virtual Families 1 patcher's Family History, with each family member written as the Virtual Villagers patcher writes a villager (name, age, sex, head and body): marriages and remarriages (same-sex ones too) with the current spouse, spouses lost to divorce or death, every conception and birth (twins and triplets marked), every death with its cause, children who join or leave home, each new generation and its heir, renames, a new family, Start Over and Evict Family, and every Random Event as an Email Event or a Popup Event with the title the player sees and the choice made (and a Pick an Event record after an event picked in the store). An existing family's past is filled in once from its Family Tree, marked \"backfilled, no date\". The log is a text file in the save folder, under Virtual Families 2 Patcher\\Save N\\Logs\\Family History; no other file is written. Starting a new family or Start Over in that save slot starts its log again. The save file itself is not changed. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
         # On by default and a normal Optional row (owner, 2026-10-26: "enable family logs by default",
         # "don't put it under experimental"); Enable All ticks it like any other.
         "default": True,
@@ -754,6 +756,13 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "pick_an_event",
+        "label": "Pick an Event",
+        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it shows every Random Event the game has, one at a time in the game's own box, by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them): Pick This Event picks that one, Next shows the next. The picked event happens at once, as Roll the Dice's does, with its own window, choices and effects; the game's own rules still decide whether it can happen now (an event that needs a child needs a child), so an event that can't happen now does not happen, and then, or when no event is picked, the money is given back. A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "render_unicode_in_game_fonts",
         "label": "Render Unicode with In-Game Fonts",
         "description": "The game shows and accepts every letter and character: accents (é ñ ş ı İ ğ), other alphabets (Greek, Cyrillic, Japanese, Chinese, Korean ...), symbols and emoji, in names and everywhere text appears. Type them with your keyboard's own keys, dead keys, Alt codes or an input method. Characters the game's own fonts lack are drawn in the same fonts' style: patcher-made letters (accents made from the game's own letters) and, for anything else, Windows' own fonts at the game font's size. A name still fits its field: a letter that would not fit is not added. Saves keep plain bytes: names with only Latin letters (é, ü ...) are stored exactly as before, so the original game shows them too; other names show as odd letters in the original game, never a crash. Cannot be on together with Use Unicode Font (overrides in-game fonts). Installs a small companion DLL and the patcher-made letters in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the game is unmodified again.",
@@ -854,7 +863,8 @@ SETTINGS = [
             "ticked), the Force Successful Pregnancy row (the next try for a baby always passes its pregnancy roll), "
             "the Anti-Spam Software Ownership row (installs the Anti-spam Software for $0, without a computer) and the Rockhound "
             "Certificate Ownership row (grants the $1,500 Rockhound Certificate for $0); and a free Time Warp in Time "
-            "Controls (unticked, the Time Controls Time Warp costs the store's own Time Warp price). Unticked, those "
+            "Controls (unticked, the Time Controls Time Warp costs the store's own Time Warp price); and Revive a "
+            "Family Member and Pick an Event (with those settings ticked) cost $0. Unticked, those "
             "three rows are not listed and every other Cheat Upgrades row is unchanged. Nothing in a save is changed: "
             "a Force Successful Pregnancy already bought stays armed."
         ),
@@ -1311,6 +1321,7 @@ RUNTIME_FLAG_SECTION_BY_SETTING = {
     "skin_tones": ".vf2skin",
     "r_refreshes_store": ".vf2rfsh",
     "revive": ".vf2rviv",
+    "pick_an_event": ".vf2pkev",
     "render_unicode_in_game_fonts": ".vf2utxt",
     "use_unicode_font": ".vf2ufnt",
     "copy_paste_text_boxes": ".vf2clip",
@@ -1919,6 +1930,29 @@ def revive_post_asset_patches(
         section_name=RUNTIME_FLAG_SECTION_BY_SETTING["revive"],
         setting_id="revive",
         feature_label="Revive",
+    )
+
+
+def pick_event_post_asset_patches(
+    executable_sources: list[Path],
+    *,
+    output_exe_name: str,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Pick an Event: the dormant .vf2pkev byte lists its Special Upgrades row (no companion file)."""
+    contract = build_manifest_data.get("PickEvent")
+    if not isinstance(contract, dict):
+        return []
+    runtime_flag = contract.get("runtime_flag")
+    if not isinstance(runtime_flag, dict):
+        raise ValueError("Build manifest has an invalid PickEvent contract.")
+    return setting_runtime_flag_post_asset_patches(
+        executable_sources,
+        output_exe_name=output_exe_name,
+        runtime_flag=runtime_flag,
+        section_name=RUNTIME_FLAG_SECTION_BY_SETTING["pick_an_event"],
+        setting_id="pick_an_event",
+        feature_label="Pick an Event",
     )
 
 
@@ -3020,6 +3054,11 @@ def b152_runtime_flag_post_asset_patches(
             build_manifest_data=build_manifest_data,
         ),
         *revive_post_asset_patches(
+            executable_sources,
+            output_exe_name=output_exe_name,
+            build_manifest_data=build_manifest_data,
+        ),
+        *pick_event_post_asset_patches(
             executable_sources,
             output_exe_name=output_exe_name,
             build_manifest_data=build_manifest_data,

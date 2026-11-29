@@ -117,6 +117,9 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
 ```
 
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
+A Random Event picked with the store's **Pick an Event** (the executable's VF2PurchasePickEvent, through the game's own
+FireEvent / FireEmailEvent) is followed by a `Pick an Event <n>` record (`Cost: $2000`, `Popup Event: <title>` or
+`Email Event: <title>`, `Generation`), written by `B200History_PickedEvent`, as Virtual Families 1's kind 9.
 Virtual Families 1's Roll the Dice, Spawn Child, Adopt Outside Child, Adopt New Person and "Left the house" come from
 vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart.
 
