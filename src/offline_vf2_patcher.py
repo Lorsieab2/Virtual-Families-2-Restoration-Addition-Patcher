@@ -1222,13 +1222,44 @@ def skin_tone_preference_for(args: argparse.Namespace) -> int | None:
     return value
 
 
+def skin_tone_preference_path() -> str:
+    """The Preferred skin tone file, relative to the game folder (backed up with every apply)."""
+    import vf2_skin_tones
+    return f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}"
+
+
+def read_skin_tone_preference(output_dir: Path | None) -> int | None:
+    """The Preferred skin tone the folder has now (0..10), or None when it has none or it cannot be read. Read before
+    the output folder is refreshed, which removes it, so an apply without --skin-tone-preference keeps it."""
+    if output_dir is None:
+        return None
+    import vf2_skin_tones
+    try:
+        text = (output_dir / SKIN_TONES_FOLDER / vf2_skin_tones.CHOICE_FILE).read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(text) if text.isdigit() and 0 <= int(text) <= vf2_skin_tones.TONE_COUNT else None
+
+
+def _skin_tone_preference_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
+    """The Preferred skin tone file, for the run's backup, when the run may change it: Skin Tones is ticked (it may be
+    written) or the file is there (it may be rewritten or removed)."""
+    rel = skin_tone_preference_path()
+    if SKIN_TONES_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file():
+        return (rel,)
+    return ()
+
+
 def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
-                               process_log: list[dict[str, Any]]) -> None:
-    """With Skin Tones installed, the Preferred skin tone beside its DLL; without it, that file taken out."""
+                               process_log: list[dict[str, Any]], kept: int | None = None) -> None:
+    """With Skin Tones installed, the Preferred skin tone beside its DLL; without it, that file taken out. `kept`: the
+    folder's own choice from before the run (read_skin_tone_preference), used when the run names none."""
     import vf2_skin_tones
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / vf2_skin_tones.CHOICE_FILE
     preferred = skin_tone_preference_for(args)
+    if preferred is None:
+        preferred = kept
     installed = SKIN_TONES_SETTING in enabled_settings and (folder / SKIN_TONES_DLL).is_file()
     try:
         if not installed:
@@ -1239,7 +1270,10 @@ def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabl
             return
         if preferred is None:
             return
-        atomic_write(target, vf2_skin_tones.choice_text(preferred).encode("ascii"))
+        data = vf2_skin_tones.choice_text(preferred).encode("ascii")
+        if target.is_file() and target.read_bytes() == data:
+            return
+        atomic_write(target, data)
     except OSError as exc:
         raise PatchError(f"Could not write the Preferred skin tone ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="skin_tone_preference", status="success",
@@ -3991,6 +4025,9 @@ def create_backup(
         if resolve_under_game_dir(output_dir, rel_path).is_file():
             backup_targets[rel_path] = True
             output_backup_paths.add(rel_path)
+        else:
+            # not there yet: recorded as absent, so a restore takes out what this run creates
+            backup_targets.setdefault(rel_path, False)
 
     files = []
     for rel_path in sorted(backup_targets):
@@ -4289,6 +4326,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             output_dir,
             planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output),
         )
+        kept_skin_tone_preference = read_skin_tone_preference(output_dir)
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -4333,7 +4371,10 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 asset_checks,
                 post_asset_checks,
                 manifest_path,
-                extra_output_paths=_my_pictures_backup_paths(output_dir, held_pictures),
+                # the Preferred skin tone file, whether it is there or not, when this run may write or remove it,
+                # so Restore Backup puts its state back
+                extra_output_paths=(*_my_pictures_backup_paths(output_dir, held_pictures),
+                                    *_skin_tone_preference_backup_paths(output_dir, enabled_settings)),
             )
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
@@ -4419,7 +4460,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 post_asset_checks,
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
-            write_skin_tone_preference(args, output_dir, enabled_settings, process_log)
+            write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
 

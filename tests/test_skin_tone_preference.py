@@ -92,6 +92,94 @@ def test_the_command_line_takes_the_preference():
         parser.parse_args(base + ["--skin-tone-preference", "11"])
 
 
+def _bundle(tmp_path, byte_patch=True):
+    """A vanilla game folder (one file) and a manifest whose skin_tones row installs a stand-in Skin Tones DLL (and,
+    with `byte_patch`, whose other row changes a byte of the executable: only from a vanilla folder)."""
+    import hashlib
+    game = tmp_path / "game"
+    game.mkdir()
+    original = b"\x00\x01\x03\x04"
+    (game / "Virtual Families 2.exe").write_bytes(original)
+    payload = tmp_path / "payload"
+    payload.mkdir()
+    dll = b"MZ stand-in Skin Tones DLL"
+    (payload / "vf2skin_b200.dll").write_bytes(dll)
+    manifest = {
+        "manifest_version": 1,
+        "name": "skin tone preference test",
+        "settings": [{"id": "skin_tones", "label": "Skin Tones", "default": False, "category": "optional"},
+                     {"id": "other", "label": "Other", "default": True, "category": "optional"}],
+        "target_files": [{"path": "Virtual Families 2.exe", "sha256": hashlib.sha256(original).hexdigest(),
+                          "size": len(original)}],
+        "patches": [{"file_path": "Virtual Families 2.exe", "offset": "0x2", "expected_original_bytes": "03",
+                     "replacement_bytes": "AA", "note": "a byte", "requires": ["other"]}] if byte_patch else [],
+        "asset_patches": [{"file_path": "Virtual Families 2 Patcher Files/vf2skin_b200.dll",
+                           "source_path": "payload/vf2skin_b200.dll",
+                           "source_sha256": hashlib.sha256(dll).hexdigest(), "source_size": len(dll),
+                           "overwrite_existing": True, "allow_missing_target": True, "remove_when_disabled": True,
+                           "requires": ["skin_tones"]}],
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return game, path
+
+
+def _apply(*argv):
+    args = patcher.build_parser().parse_args(["apply", *argv])
+    assert args.func(args) == 0
+    return args
+
+
+def test_a_refreshed_output_keeps_its_preference_when_none_is_given(tmp_path):
+    """Codex (#562): patching from the vanilla folder into the same modded folder again, without
+    --skin-tone-preference, keeps the folder's choice (the refresh would otherwise take the file away)."""
+    game, manifest = _bundle(tmp_path)
+    out = tmp_path / "modded"
+    choice = out / patcher.SKIN_TONES_FOLDER / tones.CHOICE_FILE
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "skin_tones,other", "--skin-tone-preference", "5")
+    assert choice.read_bytes() == b"5\n"
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "skin_tones,other")
+    assert choice.read_bytes() == b"5\n"
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "other")
+    assert not choice.exists()                       # Skin Tones off: the file goes with the DLL
+
+
+def test_restore_backup_puts_the_preference_back(tmp_path):
+    """Codex (#562): every apply backs up the Preferred skin tone file (or that it was not there), so Restore Backup
+    gives back the previous choice, or takes out a file the run made."""
+    game, manifest = _bundle(tmp_path, byte_patch=False)          # patched in place, twice
+    choice = game / patcher.SKIN_TONES_FOLDER / tones.CHOICE_FILE
+    first = _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest),
+                   "--disable-all", "--enable", "skin_tones", "--skin-tone-preference", "4")
+    assert choice.read_bytes() == b"4\n"
+    second = _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest),
+                    "--disable-all", "--enable", "skin_tones", "--skin-tone-preference", "8")
+    assert choice.read_bytes() == b"8\n"
+    for args, want in ((second, b"4\n"), (first, None)):
+        backup = Path(json.loads(Path(args.last_apply_log_path).read_text(encoding="utf-8"))["backup_dir"])
+        rows = json.loads((backup / patcher.BACKUP_MANIFEST).read_text(encoding="utf-8"))["files"]
+        row = next(r for r in rows if r["file_path"] == patcher.skin_tone_preference_path())
+        assert row["existed"] is (want is not None)
+        restore = patcher.build_parser().parse_args(["restore", "--backup-dir", str(backup)])
+        assert restore.func(restore) == 0
+        assert (choice.read_bytes() if choice.exists() else None) == want
+
+
+def test_the_folders_own_choice_is_read():
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        assert patcher.read_skin_tone_preference(out) is None and patcher.read_skin_tone_preference(None) is None
+        folder = out / patcher.SKIN_TONES_FOLDER
+        folder.mkdir()
+        for text, want in (("7\n", 7), ("0", 0), ("11\n", None), ("x", None)):
+            (folder / tones.CHOICE_FILE).write_text(text, encoding="ascii")
+            assert patcher.read_skin_tone_preference(out) == want, text
+
+
 # ===================================================================== the GUI
 def test_the_gui_keeps_the_preference_and_passes_it(tmp_path):
     import offline_vf2_patcher_gui as gui
