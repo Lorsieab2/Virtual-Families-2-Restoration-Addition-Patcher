@@ -204,6 +204,32 @@
         "On by default."
       ]
     },
+    "skin_tones": {
+      "section": "Patching",
+      "title": "Skin Tones",
+      "setting": true,
+      "guide": [
+        "Gives everyone in the family a skin tone, drawn in the game: S1 Porcelain to S10 Ebony, or Game's own. Only the skin's colour changes: the game's own shading stays, with a soft sheen on the lit side.",
+        "All bare skin is toned: in the house, portraits, event pop-ups, the Family Tree and the menu. A held baby shows its own tone. Hair, eyes, lips and clothes never change.",
+        "Founders, newcomers and your family the first time get a random tone, or mostly your Preferred skin tone (in Settings... beside the patch).",
+        "A baby's tone comes from its parents when it is conceived; about 1 baby in 20 is quite different from both, as in real life.",
+        "Change anyone's tone with Tools > Skin Tones... while the game is closed.",
+        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file itself is never changed.",
+        "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
+      ]
+    },
+    "skin_tone_preference": {
+      "section": "Patching",
+      "title": "Preferred skin tone",
+      "setting": true,
+      "guide": [
+        "In Skin Tones' Settings... window. No preference: everyone the game makes at random gets a random tone.",
+        "Pick one of the ten tones: 4 in 5 of the people the game makes at random (founders, newcomers, Adoption and proposal candidates, your family the first time) get it; the rest, one of the other nine.",
+        "Babies always take their tone from their parents, whatever you pick here.",
+        "It is saved at once and used the next time you apply the patches; the preset buttons leave it as it is.",
+        "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
+      ]
+    },
     "pick_an_event": {
       "section": "Patching",
       "title": "Pick an Event",
@@ -486,17 +512,6 @@
         "A family at any other speed is shown but not changed here; change it in the game instead."
       ]
     },
-    "skin_tones": {
-      "section": "Tools",
-      "title": "Skin Tones",
-      "guide": [
-        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain to S10 Ebony, or Game's own (the game's own skin).",
-        "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
-        "Reset to birth tone gives someone back the tone they were born with or first given.",
-        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",
-        "Your saves are backed up first, as \"Backup <date> (before skin tones)\", and the Family History log notes each change."
-      ]
-    },
     "revive_records": {
       "section": "Tools",
       "title": "Revive Records",
@@ -508,6 +523,17 @@
         "Only people who died are recorded: never a divorced spouse, a child away from home or an evicted family. Only the current generation, for now.",
         "Your backups are recorded even while the game runs; the family's own saves wait until you quit the game. Running it again changes nothing already recorded.",
         "Bringing someone back is the Special Upgrades row Revive a Family Member in the game (the Revive setting)."
+      ]
+    },
+    "skin_tones_window": {
+      "section": "Tools",
+      "title": "Skin Tones window",
+      "guide": [
+        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain to S10 Ebony, or Game's own (the game's own skin).",
+        "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
+        "Reset to birth tone gives someone back the tone they were born with or first given.",
+        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",
+        "Your saves are backed up first, as \"Backup <date> (before skin tones)\", and the Family History log notes each change."
       ]
     },
     "game_mechanics": {

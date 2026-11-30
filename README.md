@@ -392,17 +392,17 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 63 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event** and **Family Statistics** (below).
+the release you downloaded. The next bundle offers 64 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics** and **Skin Tones**, which B210 held (below).
 
 That number is not simply the count of settings the patcher defines, which is
 65. The settings list drops any optional setting that has no packaged source
-assets -- in B201, as in B180, the two named just below -- leaves out a setting
-held for a later release (Skin Tones, in B210), and the export adds
+assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
 generated assets that are not tied to a single feature. So 65 defined, less 2
-without packaged assets, less 1 held, plus 1 generated, is the 63 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, B209's 48 plus **Revive**.) **Skin Tones** is not in B210: the owner holds it for the next release
-(2026-11-28) while the skin mask pictures are hand-edited, so the bundle has no Skin Tones setting, DLL or masks and
-the Tools tab has no Skin Tones... window; the executables' dormant `.vf2skin` loader stays off. (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
+without packaged assets, plus 1 generated, is the 64 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, less 1
+held, B209's 48 plus **Revive**: the owner held **Skin Tones** out of B210 (2026-11-28) while the skin mask pictures
+were looked at, so B210 has no Skin Tones setting, DLL or masks and its Tools tab has no Skin Tones... window. The owner
+offers it again in the next release, a "(PREVIEW)" release, 2026-11-30, with the masks as they are.) (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
 Fonts**, **Use Unicode Font (overrides in-game fonts)**, **Copy and Paste in Text Boxes** and **Title Screen
 Player Name Box**. The B206 bundle offers 43 settings:
 44 - 2 + 1, B205's 41 plus **Free and Guaranteed Cheats** and **All outfits and hairstyles always for
@@ -820,13 +820,20 @@ release bundle, like almost everything else)
   (`vf2kids_b200.dll`) in the Virtual Families 2 Patcher Files folder does the work; with the setting
   off it is not installed and the executable never loads it. **Not live tested yet** -- see
   `docs/b200-up-to-28-children.md` for the evidence and what is not covered.
-- **Skin Tones** (`.vf2skin`; **held for the next release, not in B210** (owner, 2026-11-28: the skin mask pictures
-  are hand-edited first). B210's executables carry its dormant loader, which stays off; the setting, its DLL and its
-  masks are not in the bundle. When it ships it is an Optional patch, **off by default** for players, ticked by Select All and Owner's Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher)): every family member has a skin tone, S1 Porcelain to S10 Ebony
-  or Game's own, drawn on all bare skin in the house, the portraits, event pop-ups, the Family Tree and the menu's
-  family, and on the babies a mother holds. Change tones with Tools > Skin Tones... while the game is closed. The
-  tones live beside each save (Virtual Families 2 Patcher Data\Skin Tones). Design and evidence: docs/SKIN_TONES.md.
-  Not yet tested in a running game.
+- **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players, ticked by Select All and Owner's
+  Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
+  again): every family member has a skin tone, S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper,
+  S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark or S10 Ebony, or Game's own, drawn on all bare skin in the
+  house, the portraits, event pop-ups, the Family Tree and the menu's family, and on the babies a mother holds. The
+  tones look exactly like the Virtual Villagers patcher's final ones (2026-11-29/30): its colours, its recolour of
+  each row of a sheet (the art's own shading kept, never ashy) and its sheen on the lit half of the skin, number for
+  number (the DLL is tested against that patcher's own Python, worst difference 0). The row's **Settings...** window
+  has the **Preferred skin tone**: No preference, or one of the ten that about 4 in 5 randomly made family members
+  get (founders, arrivals, candidates, the family the first time); babies always inherit from their parents. Its "?"
+  shows the ten tones on a woman and a man, made at run time from your own game's pictures. Change tones with
+  Tools > Skin Tones... while the game is closed. The tones live beside each save (Virtual Families 2 Patcher
+  Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
+  Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
 - **Family History log** (`.vf2hist`, an Optional patch, **on by default**, and Enable All and
   `--enable-all` tick it; it was Experimental and off until the 26 October 2026 update of B204;
   new in B204, whose executables carry its loader) - one Family History log per family, in the
@@ -909,8 +916,8 @@ release bundle, like almost everything else)
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
 **Almost everything in the release bundle is on by default.** Of B210's 49
-settings, 42 arrive enabled when you pick **Default Patches** (**Revive** is new and on; **Skin Tones** is held
-for the next release; B208 and B209: 41 of 48; B207: 40 of 47); the
+settings, 42 arrive enabled when you pick **Default Patches** (**Revive** is new and on; **Skin Tones** was held
+out of B210 and is off by default in the next release; B208 and B209: 41 of 48; B207: 40 of 47); the
 seven off are the four cheats above, **Swap Invisible Furniture Graphics with
 Transparent Graphics**, **Use Unicode Font (overrides in-game fonts)** (the other
 way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28 Children**,

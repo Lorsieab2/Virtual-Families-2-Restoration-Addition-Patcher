@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import json
 import subprocess
+import threading
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +41,10 @@ TOOLS_GAME_TITLE = vf2_save_backup.GAME_TITLE
 WRAP = 640
 # A guide's warning lines (Owner's Defaults): red and bold.
 GUIDE_WARNING_COLOUR = "#c00000"
+# Skin Tones' guides: the patch row's, its Preferred skin tone's and the Tools window's. The first two show the ten tones
+# on a woman and a man, made from the player's own game pictures (vf2_skin_art.preview).
+SKIN_TONE_GUIDES = ("skin_tones", "skin_tone_preference", "skin_tones_window")
+SKIN_TONE_PREVIEW_GUIDES = ("skin_tones", "skin_tone_preference")
 # The Family Tree Maker's remembered look and window, beside the patcher (its own file: the window's
 # patcher_local_settings.json keeps only its folders and drops any other key when it saves them).
 TREE_SETTINGS_FILE = "family_tree_settings.json"
@@ -146,9 +151,9 @@ class ToolsTabMixin:
         self._help_button(links, "game_speed").pack(side="left", padx=(3, 0))
         self._link(links, "Revive Records...", self.revive_records).pack(side="left", padx=(18, 0))
         self._help_button(links, "revive_records").pack(side="left", padx=(3, 0))
-        if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # held for the next release (owner, 2026-11-28)
+        if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
             self._link(links, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
-            self._help_button(links, "skin_tones").pack(side="left", padx=(3, 0))
+            self._help_button(links, "skin_tones_window").pack(side="left", padx=(3, 0))
         family = ttk.Frame(box)
         family.grid(row=2, column=0, sticky="w", pady=(6, 0))
         self._link(family, "Family Tree Maker...", self.open_family_tree).pack(side="left")
@@ -312,6 +317,8 @@ class ToolsTabMixin:
                      font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 6))
         for line in guide.lines:
             ttk.Label(frame, text=line, wraplength=480, justify="left").pack(anchor="w", pady=(0, 6))
+        if key in SKIN_TONE_PREVIEW_GUIDES:
+            self._skin_tone_preview(frame)
         close = ttk.Button(frame, text="Close", command=window.destroy)
         close.pack(anchor="e", pady=(8, 0))
         window.bind("<Escape>", lambda _event: window.destroy())
@@ -320,6 +327,52 @@ class ToolsTabMixin:
             close.focus_set()
         self._help_windows[key] = window
         return window
+
+    def _skin_tone_preview_folder(self) -> Path | None:
+        """The game folder the Skin Tones preview is drawn from: the vanilla game folder chosen in the window."""
+        var = getattr(self, "game_dir_var", None)
+        text = var.get().strip() if var is not None else ""
+        return Path(text) if text else None
+
+    def _skin_tone_preview(self, frame: ttk.Frame) -> ttk.Label:
+        """The ten tones on a woman and a man (vf2_skin_art.preview), drawn in the background from the player's own
+        game pictures; until then, and when it cannot be drawn, a line says why."""
+        shown = ttk.Label(frame, text="Drawing the ten skin tones from your game's pictures...", wraplength=480,
+                          justify="left", foreground="#555555")
+        shown.pack(anchor="w", pady=(0, 6))
+        folder = self._skin_tone_preview_folder()
+        if folder is None:
+            shown.configure(text="Choose the game folder first: the picture of the ten tones is made from its "
+                                 "pictures.")
+            return shown
+        outcome: dict = {}
+
+        def work() -> None:
+            try:
+                import vf2_skin_art
+                outcome["image"] = vf2_skin_art.preview(folder)
+            except Exception as exc:          # shown to the player in words; the guide itself still opens
+                outcome["error"] = str(exc) or exc.__class__.__name__
+
+        def done() -> None:
+            if thread.is_alive():
+                shown.after(100, done)
+                return
+            with contextlib.suppress(tk.TclError):
+                if not shown.winfo_exists():
+                    return
+                if "image" in outcome:
+                    photo = outcome["image"].photo(tk, shown, max_side=760)
+                    shown.configure(image=photo, text="")
+                    shown._vf2_photo = photo        # kept: Tk shows nothing once the picture is collected
+                else:
+                    shown.configure(text=f"The picture of the ten tones could not be made: {outcome.get('error')}")
+
+        thread = threading.Thread(target=work, name="skin-tone-preview", daemon=True)
+        thread.start()
+        shown._vf2_thread = thread
+        shown.after(100, done)
+        return shown
 
     def show_how_to_use_guide(self) -> tk.Toplevel:
         """The full guide: a list of every topic and the page of the one chosen."""
@@ -335,7 +388,7 @@ class ToolsTabMixin:
         window.columnconfigure(1, weight=1)
         window.rowconfigure(0, weight=1)
         keys = [key for key in vf2_how_to_use.keys()
-                if not (key == "skin_tones" and vf2_skin_tones.HELD_FOR_NEXT_RELEASE)]   # held (owner, 2026-11-28)
+                if not (key in SKIN_TONE_GUIDES and vf2_skin_tones.HELD_FOR_NEXT_RELEASE)]
         topics = tk.Listbox(window, width=30, exportselection=False)
         topics.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
         last_section = None

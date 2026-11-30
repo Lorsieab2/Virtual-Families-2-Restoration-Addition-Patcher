@@ -170,9 +170,8 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     })
 
     # The owner's decision (2026-11-28, the same as the Virtual Villagers patcher): Skin Tones is OFF for players
-    # by default and ticked by Owner's Defaults and Select All -- in the release that offers it. It is HELD for the
-    # next release (owner, 2026-11-28: B210 ships without it while the skin masks are hand-edited), so no bundle
-    # offers the row now (test_skin_tones_is_held_out_of_every_bundle).
+    # by default and ticked by Owner's Defaults and Select All. B210 held it; it is offered again from the next
+    # release (owner, 2026-11-30: a "(PREVIEW)" release; test_skin_tones_is_offered_off_by_default).
     # The owner's decision (2026-11-29, the Virtual Villagers patcher's sliders): the ten Difficulty Sliders are OFF
     # for players and ticked by Owner's Defaults (never by Select All).
     OWNERS_DEFAULTS_ONLY = frozenset({
@@ -182,17 +181,18 @@ class EveryPatchDefaultsOn(unittest.TestCase):
         "event_frequency_slider",
     })
 
-    def test_skin_tones_is_held_out_of_every_bundle(self):
-        self.assertTrue(exporter.skin_tones_held())
-        self.assertIn("skin_tones", {row["id"] for row in exporter.SETTINGS})        # kept for the next release
+    def test_skin_tones_is_offered_off_by_default(self):
+        self.assertFalse(exporter.skin_tones_held())
         for exe in (True, False):
             with self.subTest(include_exe_replacement=exe):
-                ids = {row["id"] for row in exporter.default_settings(False, exe)}
-                self.assertNotIn("skin_tones", ids)
-                self.assertIn("revive", ids)
+                rows = {row["id"]: row for row in exporter.default_settings(False, exe)}
+                self.assertIn("skin_tones", rows)
+                self.assertFalse(rows["skin_tones"]["default"])
+                self.assertIn("revive", rows)
         self.assertNotIn("skin_tones", exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS)
-        # The tones file reader still ships: Copy, Move and Back Up handle a Skin Tones file a save already has.
-        self.assertIn("vf2_skin_tones.py", exporter.GUI_TOOL_FILES)
+        # The window's file reader, the recolour and its preview, and the masks' record ship with the GUI.
+        for name in ("vf2_skin_tones.py", "vf2_skin_art.py", "vf2_skin_masks.json"):
+            self.assertIn(name, exporter.GUI_TOOL_FILES)
 
     @property
     def EXCEPTIONS(self):

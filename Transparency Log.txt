@@ -281,21 +281,29 @@ Changelog
   2 Patcher Files folder only while Last Names is on; the executable's own
   .vf2lnam loader loads it, right after the Family History DLL.
 
-- Skin Tones (an Optional patch, on by default; from B210):
+- Skin Tones (an Optional patch, off by default; Select All and Owner's
+  Defaults tick it; held out of B210, offered again in the next release):
   every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
   own (the game's own skin), drawn on all bare skin in the house, the
   portraits, event pop-ups, the Family Tree and the menu's family; the babies a
-  mother holds are drawn in the babies' tone. Founders, arrivals and everybody
-  already in a family get a random tone the first time; a baby gets its
-  parents' average (one shade either way) 95% of the time, any tone 5%. Change
+  mother holds are drawn in the babies' tone. The tones look exactly like the
+  Virtual Villagers patcher's final ones (its colours, its recolour of each row
+  and its sheen, number for number). Founders, arrivals and everybody already
+  in a family get a random tone the first time; with the Preferred skin tone
+  (the row's Settings... window) about 4 in 5 of them get that tone. A baby
+  gets its parents' average (one shade either way) 95% of the time, any tone
+  5%, whatever the preference. Change
   a tone with Tools > Skin Tones... while the game is closed; each change adds
   an Appearance changed record to the Family History log. The tones are kept
   in a small file beside each save (Virtual Families 2 Patcher Data\Skin Tones
   in the save folder); the save file itself is not changed. Not yet tested in a
   running game.
-  Installs vf2skin_b200.dll, vf2skin.ini and the Skin Masks pictures (shapes
-  only, no game art) in the Virtual Families 2 Patcher Files folder only while
-  Skin Tones is on; the executable's own .vf2skin loader loads it.
+  Installs vf2skin_b200.dll, vf2skin.ini, the Skin Masks pictures (shapes
+  only, no game art) and the Preferred skin tone (vf2skin_preferred.txt, a
+  number 0 to 10) in the Virtual Families 2 Patcher Files folder only while
+  Skin Tones is on; the executable's own .vf2skin loader loads it. The "?"
+  picture of the ten tones is drawn by the patcher from your own game's
+  pictures and is never saved.
 
 - Fix Vanilla Game Bugs, outfit pictures (27 October 2026 update of B204): in
   the original game every Male Outfit and every Female Outfit in the tool tray

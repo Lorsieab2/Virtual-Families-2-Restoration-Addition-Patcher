@@ -111,38 +111,51 @@ def test_names_agree_everywhere():
     assert E.SKIN_TONES_INI_TEXT == "[Patches]\r\nSkinTones=1\r\n" and E.SKIN_TONES_MASK_FOLDER == S.MASK_FOLDER
     setting = next(s for s in E.SETTINGS if s["id"] == "skin_tones")
     assert setting["default"] is False and setting["category"] == "optional"  # off for players, on in Owner's Defaults (owner, 2026-11-28)
-    assert "Default" not in setting["description"] and "Game's own" in setting["description"]
+    assert "Default" not in setting["description"].replace("Owner's Defaults", "") and "Game's own" in setting["description"]
     assert "skin_tones" not in E.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert E.RUNTIME_FLAG_SECTION_BY_SETTING["skin_tones"] == ".vf2skin"
     assert "Family History log (its" not in setting["description"] and "**Requires" not in setting["description"]
 
 
-def test_skin_tones_is_held_for_the_next_release(monkeypatch):
-    """The owner's decision (2026-11-28): B210 does not offer Skin Tones; the owner first hand-edits the skin masks.
-    One switch (vf2_skin_tones.HELD_FOR_NEXT_RELEASE, the copy the exporter ships) leaves out the setting row and
-    every Skin Tones record, so the dormant .vf2skin byte stays 00 as built. The code stays: the row, the DLL record
-    builder and the .vf2skin toggle builder are still here (and tested above and below) for the next release."""
+def test_skin_tones_is_offered_again(monkeypatch):
+    """B210 held Skin Tones (owner, 2026-11-28); the owner offers it again from the next release (2026-11-30, a
+    "(PREVIEW)" release). The one switch is off: the setting row is in every bundle (off by default) and its records are
+    built. Turned on, the switch still leaves out the row and every record (the dormant .vf2skin byte stays 00)."""
     sys.path.insert(0, str(ROOT / "work"))
     import export_offline_patch_bundle as E
     import vf2_skin_tones
-    assert vf2_skin_tones.HELD_FOR_NEXT_RELEASE is True and E.skin_tones_held() is True
-    assert E.held_setting_ids() == {"skin_tones"}
-    assert any(row["id"] == "skin_tones" for row in E.SETTINGS)          # kept for the next release
+    assert vf2_skin_tones.HELD_FOR_NEXT_RELEASE is False and E.skin_tones_held() is False
+    assert E.held_setting_ids() == set()
     for exe in (True, False):
-        for available in (None, {"skin_tones", "revive"}):
-            ids = {row["id"] for row in E.default_settings(False, exe, available_settings=available)}
-            assert "skin_tones" not in ids and "revive" in ids             # Revive is unchanged
-
-    def must_not_be_called(*_args, **_kwargs):
-        raise AssertionError("a held Skin Tones must not build records")
-    monkeypatch.setattr(E, "skin_tones_post_asset_patches", must_not_be_called)
-    monkeypatch.setattr(E, "skin_tones_asset_patches", must_not_be_called)
+        ids = {row["id"] for row in E.default_settings(False, exe)}
+        assert "skin_tones" in ids and "revive" in ids
+    called = []
+    monkeypatch.setattr(E, "skin_tones_post_asset_patches", lambda *a, **k: called.append("toggle") or [])
     contract = {"companion_dll": S.DLL_NAME, "companion_ini": S.INI_NAME,
                 "runtime_flag": {"source_section": ".vf2skin", "default": "00", "enabled": "01", "size": 1}}
-    assert E.b152_runtime_flag_post_asset_patches([], output_exe_name="x.exe",
-                                                  build_manifest_data={"SkinTones": contract}) == []
-    exporter = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
-    assert exporter.count("if not skin_tones_held():") == 1 and exporter.count("[] if skin_tones_held() else") == 1
+    E.b152_runtime_flag_post_asset_patches([], output_exe_name="x.exe", build_manifest_data={"SkinTones": contract})
+    assert called == ["toggle"]
+    monkeypatch.setattr(vf2_skin_tones, "HELD_FOR_NEXT_RELEASE", True)       # the switch still works
+    assert E.held_setting_ids() == {"skin_tones"}
+    assert "skin_tones" not in {row["id"] for row in E.default_settings(False, True)}
+
+
+def test_the_art_modules_and_the_dll_tables_agree():
+    """skin_tables.h is a fresh render of src/vf2_skin_art.py (the tones are the Virtual Villagers patcher's final
+    colours), and the GUI's copy of masks.json is the shipped one."""
+    import gen_b200_skin_tables as T
+    assert (SRC / "skin_tables.h").read_text(encoding="utf-8") == T.table()
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    import vf2_skin_tones as V
+    assert V.TONE_COLOURS == ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
+                              "#4a2d1c", "#2b1b12")
+    assert (A.SHADING, A.L_FLOOR, A.L_CEIL, A.GIVE, A.CHROMA_FLOOR, A.SHADOW_CHROMA) == (0.65, 0.14, 0.985, 0.3, 0.78,
+                                                                                         0.22)
+    assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
+    shipped = (M.OUT / "masks.json").read_bytes()
+    for folder in ("src", "work"):
+        assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
 
 
 def test_the_generator_manifest_contract():
@@ -181,21 +194,19 @@ def test_the_masks_are_shape_only_pictures_of_the_named_size():
     infos = re.findall(r'\{ 0x([0-9A-F]+)u, (\d)u, L"([^"]+)", (\d+), (\d+), (\d+), (\d+)u, 0x([0-9A-F]+)ull \}', header)
     assert [(int(i, 16), int(p), f) for i, p, f, *_ in infos] == list(S.IMAGE_SHEETS)
     for _image, _part, name, w, h, _rows, _size, _hash in infos:
-        data = (M.OUT / name).read_bytes()
-        assert M.read_mask_bits(data)[:2] == (int(w), int(h)), name
+        assert mask_values(name).shape == (int(h), int(w)), name          # black and white or soft (8-bit grey)
     holiday = re.findall(r'L"(Holiday\\\\[^"]+)"', header)
     assert len(holiday) == 16
     for name in holiday:
-        w, h, rows = M.read_mask_bits((M.OUT / name.replace("\\\\", "/")).read_bytes())
-        assert (w, h) == ((M.PORTRAIT, M.PORTRAIT) if "portrait" in name else (M.FRAME * 56, M.FRAME))
-        assert any(any(r) for r in rows), name                 # every Holiday outfit shows some skin
+        values = mask_values(name.replace("\\\\", "/"))
+        assert values.shape[::-1] == ((M.PORTRAIT, M.PORTRAIT) if "portrait" in name else (M.FRAME * 56, M.FRAME))
+        assert values.any(), name                              # every Holiday outfit shows some skin
     # carrying.png: only the held baby, cell 3 of the first row
-    w, h, rows = M.read_mask_bits((M.OUT / "carrying.png").read_bytes())
+    values = mask_values("carrying.png")
+    h, w = values.shape
     cell = w // M.CARRYING_COLUMNS
-    for y, r in enumerate(rows):
-        for x in range(w):
-            if r[x >> 3] >> (7 - (x & 7)) & 1:
-                assert y < h // 7 and 3 * cell <= x < 4 * cell
+    for y, x in zip(*values.nonzero()):
+        assert y < h // 7 and 3 * cell <= x < 4 * cell
     assert len(re.findall(r"\{ L\"VillagerBodies", header)) == S.HOLIDAY_FRAMES
     assert len(re.findall(r"\{ L\"VillagerDetailBodies", header)) == S.HOLIDAY_DETAILS
 
@@ -390,16 +401,22 @@ def test_an_executable_it_cannot_prove_is_left_alone(built):
 
 
 # ---------------------------------------------------------------------- the draws
+def mask_values(name):
+    """A shipped mask as 0..255 a pixel (numpy, height x width): black and white (0 or 255) or soft."""
+    np = pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    w, h, values = A.read_mask((M.OUT / name).read_bytes())
+    return np.frombuffer(values, np.uint8).reshape(h, w)
+
+
 def sheet_row(name, row, cell_h):
-    """(rgba numpy row of the sheet, its mask) for a cell row."""
+    """(rgba numpy row of the sheet, its mask values 0..255) for a cell row."""
     np = pytest.importorskip("numpy")
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
     a = np.array(Image.open(images() / name).convert("RGBA"))[row * cell_h:(row + 1) * cell_h]
-    w, h, rows = M.read_mask_bits((M.OUT / name).read_bytes())
-    bits = np.unpackbits(np.frombuffer(b"".join(rows[row * cell_h:(row + 1) * cell_h]), np.uint8).reshape(cell_h, -1),
-                         axis=1)[:, :w].astype(bool)
-    return a, bits
+    return a, mask_values(name)[row * cell_h:(row + 1) * cell_h]
 
 
 def made_rgba(w, surf):
@@ -409,28 +426,171 @@ def made_rgba(w, surf):
     return a
 
 
-def check_recolour(w, blit, name, row, cell_h, tone):
-    """The kept row is the sheet's row with exactly its skin recoloured: every other pixel the game's own; the skin
-    the approved recolour to one level (with the workbench), else at least changed."""
+RECOLOUR_CHECKED = {"rows": 0, "pixels": 0}      # for the report: how much the DLL was held to vf2_skin_art
+
+
+def art_row(a, mask, tone):
+    """vf2_skin_art's recolour of one row (numpy RGBA `a`, its mask values 0..255 `mask`): the Virtual Villagers
+    patcher's method, a soft mask's share against the sprite's own alpha."""
     np = pytest.importorskip("numpy")
-    a, skin = sheet_row(name, row, cell_h)
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    flat = a.reshape(-1, 4)
+    members = {}
+    for i in np.flatnonzero(mask.reshape(-1)):
+        share = A.share(int(mask.reshape(-1)[i]), int(flat[i, 3]))
+        if share:
+            members[int(i)] = share
+    out = a.copy()
+    toned = out.reshape(-1, 4)
+    for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members).toned(tone).items():
+        toned[i, :3] = rgb
+    return out
+
+
+def check_recolour(w, blit, name, row, cell_h, tone):
+    """The kept row is the sheet's row with exactly its skin recoloured: every other pixel and every alpha the game's
+    own; every skin pixel exactly vf2_skin_art's colour (the Virtual Villagers patcher's method), worst difference 0."""
+    np = pytest.importorskip("numpy")
+    a, mask = sheet_row(name, row, cell_h)
     made = made_rgba(w, blit["surface"])
     assert made.shape == a.shape
-    skin = skin & (a[..., 3] > 0)
+    skin = (mask > 0) & (a[..., 3] > 0)
     assert (made[~skin] == a[~skin]).all(), "a pixel that is not skin changed"
+    assert (made[..., 3] == a[..., 3]).all(), "an alpha changed"
     assert skin.any()
-    if WORKBENCH and (Path(WORKBENCH) / "vfskin.py").is_file():
-        sys.path.insert(0, WORKBENCH)
-        import vfskin
-        want = vfskin.recolour(a, skin, vfskin.TONES[tone - 1], "VF2").astype(int)
-        off = np.abs(made[skin][:, :3].astype(int) - want[skin][:, :3])
-        assert off.max() <= 1, off.max()
-    else:
-        assert (made[skin][:, :3] != a[skin][:, :3]).any()
+    want = art_row(a, mask, tone)
+    off = np.abs(made[skin][:, :3].astype(int) - want[skin][:, :3].astype(int))
+    assert off.max() == 0, f"{name} row {row} tone {tone}: worst difference {off.max()} on {int((off > 0).any(1).sum())}"
+    RECOLOUR_CHECKED["rows"] += 1
+    RECOLOUR_CHECKED["pixels"] += int(skin.sum())
 
 
 def swapped(blits, w):
     return [b for b in blits if b["surface"] in w.made]
+
+
+VV_SRC = os.environ.get("VVFP_SKIN_SRC")          # the Virtual Villagers patcher's src folder (read only)
+
+
+def vv_art():
+    if not VV_SRC or not (Path(VV_SRC) / "vv_skin_tone_art.py").is_file():
+        pytest.skip("VVFP_SKIN_SRC is not set to the Virtual Villagers patcher's src folder")
+    sys.path.insert(0, VV_SRC)
+    import vv_skin_tone_art
+    import vv_skin_tones
+    return vv_skin_tone_art, vv_skin_tones
+
+
+@pytest.mark.parametrize("name,row,cell_h", [("male_heads00.png", 5, 56), ("female_heads10.png", 30, 56),
+                                             ("male_bodies00.png", 3, 91), ("female_actions00.png", 12, 91),
+                                             ("male_sit00.png", 40, 91), ("bigheads00.png", 7, 94),
+                                             ("highrez_bodies_final2.png", 3, 164), ("carrying.png", 0, 56)])
+def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, cell_h):
+    """vf2_skin_art (which the DLL is held to) is the Virtual Villagers patcher's own recolour (its
+    src/vv_skin_tone_art.py recolour and src/vv_skin_tones.py TONE_TABLE), every tone, on real VF2 rows and masks."""
+    np = pytest.importorskip("numpy")
+    V, T = vv_art()
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    assert A.TONE_TABLE == T.TONE_TABLE
+    a, values = sheet_row(name, row, cell_h)
+    skin = (values >= 128) & (a[..., 3] > 0)
+    h, w = skin.shape
+    px = [tuple(int(v) for v in p) for p in a.reshape(-1, 4)]
+    mask = {int(i) for i in np.flatnonzero(skin.reshape(-1))}
+    assert mask
+    for tone in range(1, 11):
+        want = V.recolour((w, h, px), mask, T.TONE_TABLE[tone - 1], h)
+        got = art_row(a, np.where(skin, 255, 0).astype(np.uint8), tone).reshape(-1, 4)
+        assert all(tuple(int(v) for v in got[i]) == tuple(want[i]) for i in range(w * h)), (name, tone)
+
+
+def test_every_tone_is_the_art_modules_on_a_house_row(built):
+    """All ten tones through the DLL, body and head, worst difference 0 (with the sheen). One emulated world: each
+    tone is given through Revive's export, as family() does."""
+    w = family(world(built))
+    for tone in range(1, 11):
+        assert w.tone_give(0, tone, tone) == 1
+        blits = w.house(0, body_grid=0x245, cell=3)
+        body = next(b for b in swapped(blits, w) if w.made[b["surface"]][0] == 2912)
+        check_recolour(w, body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91, tone)
+        head = next(b for b in swapped(blits, w) if w.made[b["surface"]] == (672, 56))
+        check_recolour(w, head, "male_heads00.png", w.e.r32(w.villager(0) + S.VILLAGER_HEAD), 56, tone)
+
+
+def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
+    """The Virtual Villagers patcher's soft cuts (2026-11-30), in the DLL: an 8-bit grey mask's value is how much of the
+    tone a pixel gets, against the sprite's own alpha; a part share blends the toned colour over the game's own; only
+    pixels with a share of 128 or more set the row's shading. Pixels outside the mask, and every alpha, stay the game's
+    own; a value of 255 is the black and white mask's wholly toned pixel."""
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    name, row, cell_h = "male_bodies00.png", 6, 91          # Adam's outfit (family(): body 6)
+    soft = mask_values(name).copy()
+    band = soft[row * cell_h:(row + 1) * cell_h]
+    ys, xs = np.nonzero(band)
+    rng = np.random.default_rng(7)
+    picked = rng.choice(len(ys), size=len(ys) // 3, replace=False)
+    band[ys[picked], xs[picked]] = rng.integers(1, 255, size=len(picked), dtype=np.uint8)
+    soft[row * cell_h:(row + 1) * cell_h] = band
+    path = tmp_path / name
+    Image.fromarray(soft, "L").save(path)
+    data = path.read_bytes()
+    assert data[24:26] == bytes([8, 0])
+    import b200_skin_world as Wd
+    w = family(world(built), tones={0: TONE})
+    w.fs.overrides[Wd.FOLDER + "Skin Masks\\" + name] = data        # read when the sheet is first drawn
+    blits = w.house(0, body_grid=0x245, cell=3)
+    body = next(b for b in swapped(blits, w) if w.made[b["surface"]][0] == 2912)
+    assert w.e.r32(w.villager(0) + S.VILLAGER_BODY) == row
+    made = made_rgba(w, body["surface"])
+    a = np.array(Image.open(images() / name).convert("RGBA"))[row * cell_h:(row + 1) * cell_h]
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    flat = a.reshape(-1, 4)
+    members = {}
+    for i, value in enumerate(band.reshape(-1)):
+        share = A.share(int(value), int(flat[i, 3]))
+        if share:
+            members[i] = share
+    assert any(v < 128 for v in members.values()) and any(128 <= v < 255 for v in members.values())
+    want = a.copy().reshape(-1, 4)
+    for i, rgb in A.Band(flat.tobytes(), members).toned(TONE).items():
+        want[i, :3] = rgb
+    assert (made.reshape(-1, 4) == want).all(), "the DLL's soft-mask row is vf2_skin_art's"
+    part = [i for i, v in members.items() if v < 255]
+    assert any(tuple(want[i, :3]) != tuple(flat[i, :3]) for i in part)
+
+
+@pytest.mark.parametrize("text,preferred", [(b"3\n", 3), (b"10\r\n", 10), (b"0\n", 0), (b"11\n", 0), (b"x", 0),
+                                            (None, 0)])
+def test_the_preferred_skin_tone_file_is_read_at_start(built, text, preferred):
+    w = world(built, preferred=text)
+    assert w.status()["preferred"] == preferred
+
+
+def test_a_preferred_tone_goes_to_about_4_in_5_of_random_people(built):
+    """Everybody of a family played the first time gets a random tone; with a Preferred skin tone about 4 in 5 get it
+    (VV's rule) and the others one of the other nine; with none, any tone."""
+    import b200_skin_world as Wd
+
+    def first_load(preferred):
+        w = world(built, preferred=preferred)
+        w.set_generations(1)
+        for slot in range(30):
+            w.set_villager(slot, f"P{slot}", slot % 2, head=1, body=1)
+        w.fs.write(Wd.SAVE_DIR + "\\Virtual Families 21.ldw", w.save_bytes)
+        assert w.load(1) == 1
+        return [w.tone_of(slot) & 0xFF for slot in range(30)]
+
+    got = first_load(b"4\n")
+    assert all(1 <= t <= 10 for t in got)
+    assert 18 <= got.count(4) <= 29, got
+    assert any(t != 4 for t in got)
+    plain = first_load(None)
+    assert all(1 <= t <= 10 for t in plain) and plain.count(4) < 18 and len(set(plain)) >= 4, plain
 
 
 def test_game_own_and_no_tone_draw_exactly_the_games_own(built):
@@ -536,8 +696,8 @@ def test_dan_bald_with_crossed_arms_is_toned_everywhere(built):
     body = next(b for b in blits if w.made[b["surface"]] == (328, 164))
     check_recolour(w, body, "highrez_bodies_final2.png", 3, 164, 5)
     np = pytest.importorskip("numpy")
-    a, skin = sheet_row("highrez_bodies_final2.png", 3, 164)
-    arms = skin[60:125, :164]                        # the crossed arms of the man's column
+    a, values = sheet_row("highrez_bodies_final2.png", 3, 164)
+    arms = values[60:125, :164] > 0                        # the crossed arms of the man's column
     assert arms.sum() > 300, "the crossed arms are in the mask"
     made = made_rgba(w, body["surface"]).astype(int)
     moved = np.abs(made[:, :164][60:125][arms][:, :3] - a[:, :164][60:125][arms][:, :3].astype(int)).sum(-1)

@@ -48,13 +48,12 @@ import vf2_rename_family as rename
 import vf2_save_backup as save_backup
 import vf2_save_reader as reader
 
-# HELD FOR THE NEXT RELEASE (the owner's decision, 2026-11-28): Skin Tones does not ship in B210, because the owner
-# first hand-edits the skin mask pictures (the GIMP files). While this is True the exporter
+# HELD FOR THE NEXT RELEASE (the owner's decision, 2026-11-28): B210 did not ship Skin Tones while the owner looked at
+# the skin mask pictures. The owner offers it again from the release after B210 (2026-11-30, a "(PREVIEW)" release so
+# the tones can be checked in the game), with the masks as they are. While this switch is True the exporter
 # (work/export_offline_patch_bundle.py) leaves out the Skin Tones setting row, its DLL, its ini and its mask pictures,
-# so every executable's dormant .vf2skin byte stays 00 as built and the loader does nothing; and the Tools tab shows
-# no Skin Tones... link and no Skin Tones guide. The code, the DLL source and the tests stay for the next release:
-# set this to False to offer Skin Tones again.
-HELD_FOR_NEXT_RELEASE = True
+# and the Tools tab shows no Skin Tones... link and no Skin Tones guide.
+HELD_FOR_NEXT_RELEASE = False
 
 FOLDER = "Skin Tones"
 SLOTS = tuple(reader.FAMILY_SLOTS)
@@ -79,11 +78,66 @@ _MASK = (1 << 64) - 1
 
 TONE_NAMES = ("Porcelain", "Fair", "Light golden", "Light olive", "Copper", "Warm brown", "Medium brown",
               "Deep brown", "Dark", "Ebony")
+# Each tone's lit mid-skin, light to dark: the Virtual Villagers patcher's final colours (its src/vv_skin_tones.py
+# TONE_COLOURS, the owner, 2026-11-29). src/vf2_skin_art.py and the DLL's tables (runtime/tools/gen_b200_skin_tables.py)
+# are made from these.
+TONE_COLOURS = ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a", "#4a2d1c",
+                "#2b1b12")
+
+# THE PREFERRED SKIN TONE (the owner, 2026-11-28, the same as the Virtual Villagers patcher): the Skin Tones row's
+# Settings... window holds "No preference" or one of the ten tones. The patcher writes it beside the DLL as CHOICE_FILE
+# ("0" none, else "1".."10"); with a tone chosen, PREFERRED_PERCENT of the people given a random tone (founders,
+# arrivals, Adoption and proposal candidates, everybody already in a family the first time) get it and the rest one of
+# the other nine. Babies always inherit from their parents.
+CHOICE_FILE = "vf2skin_preferred.txt"
+PREFERRED_PERCENT = 80          # 4 in 5
+NO_PREFERENCE = 0
+NO_PREFERENCE_LABEL = "No preference"
+PREFERENCE_CHOICES = (NO_PREFERENCE_LABEL,) + tuple(f"S{k} {name}" for k, name in enumerate(TONE_NAMES, start=1))
 GAME_OWN_LABEL = "Game's own"
 RESET_LABEL = "Reset to birth tone"
 NOT_SET_LABEL = "(not set yet)"
 NO_TONE_YET = "(no tone yet: play this family once)"
 PRESETS = (GAME_OWN_LABEL,) + tuple(f"S{k} {name}" for k, name in enumerate(TONE_NAMES, start=1))
+
+
+def random_tone(preferred: int, r100: int, rn: int, rn9: int | None = None) -> int:
+    """A randomly made person's tone (the Virtual Villagers patcher's rule; the DLL's RandomTone). `preferred`: 0 none,
+    else 1..TONE_COUNT. r100: a roll 0..99; rn: a roll 0..TONE_COUNT-1; rn9 (default rn): a roll 0..TONE_COUNT-2."""
+    if not 1 <= preferred <= TONE_COUNT:
+        return rn % TONE_COUNT + 1
+    if r100 % 100 < PREFERRED_PERCENT:
+        return preferred
+    other = (rn if rn9 is None else rn9) % (TONE_COUNT - 1) + 1          # one of the other nine
+    return other + 1 if other >= preferred else other
+
+
+def choice_text(preferred: int) -> str:
+    """CHOICE_FILE's text: "0\n" for no preference, else the tone's number."""
+    if isinstance(preferred, bool) or not isinstance(preferred, int) or not 0 <= preferred <= TONE_COUNT:
+        raise ValueError(f"a preferred skin tone is 0 (none) or 1 to {TONE_COUNT}, not {preferred!r}")
+    return f"{preferred}\n"
+
+
+def preference_label(preferred: int) -> str:
+    """The Settings window's words for a preference: "No preference" or "S3 Light golden"."""
+    if isinstance(preferred, int) and not isinstance(preferred, bool) and 0 <= preferred <= TONE_COUNT:
+        return PREFERENCE_CHOICES[preferred]
+    return NO_PREFERENCE_LABEL
+
+
+def preference_from(value) -> int:
+    """A preference from a label ("S3 Light golden", "No preference") or a number (0..10); 0 for anything else."""
+    if isinstance(value, bool):
+        return NO_PREFERENCE
+    if isinstance(value, int):
+        return value if 0 <= value <= TONE_COUNT else NO_PREFERENCE
+    text = str(value or "").strip()
+    if text in PREFERENCE_CHOICES:
+        return PREFERENCE_CHOICES.index(text)
+    if text.isdigit() and 0 <= int(text) <= TONE_COUNT:
+        return int(text)
+    return NO_PREFERENCE
 
 
 class SkinToneError(Exception):
