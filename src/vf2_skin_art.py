@@ -1,0 +1,368 @@
+"""Skin Tones: the recolour, exactly as the Virtual Villagers Fun Patcher makes its tones, and the tone preview.
+
+THE RECOLOUR (the owner, 2026-11-28 and 2026-11-30: the Virtual Families skin tones look exactly like the Virtual
+Villagers patcher's final ones). This is that patcher's method (its src/vv_skin_tone_art.py shade(), recolour(),
+tone_scales(), oklch_to_rgb() and the sheen, its src/vv_skin_tones.py TONE_TABLE), copied number for number;
+vf2skin_b200.dll does the same in C (runtime/native/b200skin/b200skin.cpp MakeRow) and tests/test_b200_skin_tones.py
+holds the DLL's pixels to this file's on the real sheets and masks:
+
+  * A ROW is one row of cells of a sheet (one head, one outfit in every pose), or one Holiday frame or portrait. Of a
+    row's skin pixels (the mask, and not fully transparent), the OKLab lightness of each, counted once per pixel, gives
+    the row's middle skin (the 50th percentile) and how far its skin reaches below and above it (the 2nd and 98th).
+  * A skin pixel takes the tone's hue and chroma in OKLCh; its lightness is the tone's plus the pixel's own offset from
+    the row's middle, at SHADING strength, so the art's shading shows (tone_scales: less where the floor L_FLOOR or the
+    ceiling L_CEIL is in the way, and GIVE more on the other side). Shadows get up to SHADOW_CHROMA more chroma.
+  * THE SHEEN (the owner, 2026-11-29): the lit half of the row's skin (from its middle to its 98th percentile) is
+    lifted by up to SHEEN_MAX in lightness (SHEEN_POWER sets how it rises), its chroma growing by up to SHEEN_CHROMA,
+    on every tone.
+  * Outside sRGB the hue always stays; chroma gives way first, never below CHROMA_FLOOR of the tone's own, and then
+    lightness moves toward the tone's.
+  * SOFT MASKS (the Virtual Villagers patcher's rule of 2026-11-30): a mask pixel's value 0..255 is how much of the
+    tone it gets, measured against the sprite's own alpha (share = min(255, ceil(mask * 255 / alpha))), so a mask
+    that follows the sprite's faint outline still tones it wholly. A pixel with a share under 255 is the game's own
+    colour blended toward the toned one by share / 255; only pixels with a share of 128 or more count in the row's
+    percentiles (all of them when none has). The shipped masks are black and white (0 or 255), so every skin pixel
+    is wholly toned, as before; a soft, hand-cut mask (8-bit grey) works the same way.
+  * Alpha and every pixel outside the mask are left exactly as they are.
+
+THE PREVIEW (preview()): a woman and a man standing and facing you (the event pictures' pose), in each of the ten
+tones, drawn from the player's own game pictures at run time with the masks the patcher ships. Nothing of the game's
+art is in the patcher.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import struct
+import zlib
+from pathlib import Path
+
+import vf2_picture_image as pi
+import vf2_skin_tones as tones
+
+HERE = Path(__file__).resolve().parent
+# The mask pictures: in the bundle, the Skin Tones payload beside these scripts; in the repository, patcher_assets.
+MASK_FOLDERS = (HERE / "payload" / "SkinTones" / "Skin Masks", HERE.parent / "patcher_assets" / "skin_masks")
+# What each mask was made from (runtime/tools/gen_b200_skin_masks.py writes both copies, the same bytes).
+MASKS_INFO = HERE / "vf2_skin_masks.json"
+
+L_FLOOR, L_CEIL = 0.14, 0.985
+GIVE, SHADING, CHROMA_FLOOR, SHADOW_CHROMA = 0.3, 0.65, 0.78, 0.22
+SHEEN_MAX, SHEEN_POWER, SHEEN_CHROMA = 0.15, 0.9, 0.15
+PERCENTILES = (2, 50, 98)
+SOLID = 128                 # a pixel with this share or more counts in its row's percentiles
+
+
+def sheen_gain(L):
+    """How much a tone of lightness L lifts its brightest skin: the same for every tone."""
+    return SHEEN_MAX
+
+
+# ---- colour ---------------------------------------------------------------------------------------------------------
+
+_LINEAR = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in range(256)]
+
+
+def oklch(text: str):
+    """(lightness, chroma, hue in degrees) of a "#rrggbb" colour in OKLCh."""
+    lin = []
+    for i in (1, 3, 5):
+        c = int(text[i:i + 2], 16) / 255
+        lin.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    r, g, b = lin
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+    A = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+    B = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+    return L, math.hypot(A, B), math.degrees(math.atan2(B, A))
+
+
+# (name, hex, OKLab lightness, chroma, hue in degrees) of each tone's lit mid-skin, light to dark.
+TONE_TABLE = tuple((name, text) + oklch(text) for name, text in zip(tones.TONE_NAMES, tones.TONE_COLOURS))
+
+
+def lightness(r: int, g: int, b: int) -> float:
+    """OKLab lightness of an 8-bit colour."""
+    lr, lg, lb = _LINEAR[r], _LINEAR[g], _LINEAR[b]
+    l_ = (0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb) ** (1 / 3)
+    m_ = (0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb) ** (1 / 3)
+    s_ = (0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb) ** (1 / 3)
+    return 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+
+
+def _linear_rgb(L: float, c: float, cos_h: float, sin_h: float):
+    a, b = c * cos_h, c * sin_h
+    l_ = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m_ = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s_ = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    return (4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+            -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+            -0.0041960863 * l_ - 0.7034186147 * m_ + 1.7076147010 * s_)
+
+
+def _fits(L: float, c: float, cos_h: float, sin_h: float) -> bool:
+    return all(-1e-4 <= v <= 1 + 1e-4 for v in _linear_rgb(L, c, cos_h, sin_h))
+
+
+def oklch_to_rgb(L: float, c: float, hue: float, floor: float, toward: float):
+    """The 8-bit sRGB colour of an OKLCh colour.  Outside sRGB it keeps its hue always; it gives up chroma first, never
+    below `floor`, and where even that does not fit its lightness moves toward `toward`."""
+    cos_h, sin_h = math.cos(math.radians(hue)), math.sin(math.radians(hue))
+    floor = min(floor, c)
+    if not _fits(L, floor, cos_h, sin_h):
+        lo, hi = L, toward
+        for _ in range(14):
+            mid = (lo + hi) / 2
+            if _fits(mid, floor, cos_h, sin_h):
+                hi = mid
+            else:
+                lo = mid
+        L = hi
+    if not _fits(L, c, cos_h, sin_h):
+        lo, hi = floor, c
+        for _ in range(14):
+            mid = (lo + hi) / 2
+            if _fits(L, mid, cos_h, sin_h):
+                lo = mid
+            else:
+                hi = mid
+        c = lo
+    out = []
+    for v in _linear_rgb(L, c, cos_h, sin_h):
+        v = min(max(v, 0.0), 1.0)
+        v = v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+        out.append(int(round(v * 255)))
+    return tuple(out)
+
+
+# ---- replace --------------------------------------------------------------------------------------------------------
+
+def percentile(ordered, q):
+    """The q-th percentile of an ordered list, between neighbours in a straight line."""
+    at = (len(ordered) - 1) * q / 100
+    lo = int(math.floor(at))
+    hi = min(lo + 1, len(ordered) - 1)
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * (at - lo)
+
+
+def tone_scales(L, down, up):
+    """How much of the art's shading below and above a row's middle skin a tone of lightness L keeps: 1, or less where
+    the floor or the ceiling is in the way -- and then a little more on the other side."""
+    s_down = max(min(1.0, (L - L_FLOOR) / max(down, 1e-6)), 0.0)
+    s_up = max(min(1.0, (L_CEIL - L) / max(up, 1e-6)), 0.0)
+    more_up = min(1 + GIVE * (1 - s_down), (L_CEIL - L) / max(up, 1e-6))
+    more_down = min(1 + GIVE * (1 - s_up), (L - L_FLOOR) / max(down, 1e-6))
+    return (more_down if s_up < 1 else s_down), (more_up if s_down < 1 else s_up)
+
+
+def shade(offset, tone, down, up):
+    """The 8-bit colour of tone `tone` (a TONE_TABLE row) at lightness `offset` from a row's middle skin, the row's
+    skin reaching `down` below and `up` above it."""
+    _name, _hex, L, c, hue = tone
+    lit = min(max(offset / max(up, 1e-6), 0.0), 1.0) ** SHEEN_POWER
+    offset, down, up = offset * SHADING, down * SHADING, up * SHADING
+    s_down, s_up = tone_scales(L, down, up)
+    out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
+    depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
+    return oklch_to_rgb(out_L, c * (1 + SHADOW_CHROMA * depth) * (1 + SHEEN_CHROMA * lit), hue, CHROMA_FLOOR * c, L)
+
+
+def share(mask: int, alpha: int) -> int:
+    """How much of the tone a pixel gets, 0..255: its mask value against the sprite's own alpha (rounded up)."""
+    if mask <= 0 or alpha <= 0:
+        return 0
+    return min(255, (mask * 255 + alpha - 1) // alpha)
+
+
+def blend(toned, original, amount: int):
+    """`amount` / 255 of the toned colour over the game's own (the Virtual Villagers patcher's rounding)."""
+    if amount >= 255:
+        return tuple(toned)
+    return tuple(int(round((t * amount + o * (255 - amount)) / 255)) for t, o in zip(toned, original))
+
+
+class Band:
+    """One row of cells' skin: each skin pixel's colour and share, each colour's lightness, and the row's middle skin
+    and reach (the 2nd, 50th and 98th percentiles of the pixels with a share of SOLID or more)."""
+
+    def __init__(self, data: bytes, members: dict) -> None:
+        self.colours = {i: bytes(data[4 * i:4 * i + 3]) for i in members}
+        self.shares = dict(members)
+        self.light = {rgb: lightness(*rgb) for rgb in set(self.colours.values())}
+        if self.colours:
+            solid = [i for i, s in members.items() if s >= SOLID] or list(members)
+            ordered = sorted(self.light[self.colours[i]] for i in solid)
+            self.lo, self.mid, self.hi = (percentile(ordered, q) for q in PERCENTILES)
+
+    def toned(self, tone: int) -> dict:
+        """{pixel number: (r, g, b)} of every skin pixel in tone `tone` (1..10)."""
+        if not self.colours:
+            return {}
+        made = {rgb: shade(L - self.mid, TONE_TABLE[tone - 1], self.mid - self.lo, self.hi - self.mid)
+                for rgb, L in self.light.items()}
+        return {i: blend(made[rgb], rgb, self.shares[i]) for i, rgb in self.colours.items()}
+
+
+def band_members(data: bytes, weights, width: int, height: int, x0: int = 0, y0: int = 0, mask_width: int = 0) -> dict:
+    """{pixel number in the band: share} of a band of RGBA `data` (width x height) whose mask is `weights` (one byte a
+    pixel, mask_width a row) from (x0, y0)."""
+    mw = mask_width or width
+    out = {}
+    for y in range(height):
+        row = (y0 + y) * mw + x0
+        for x in range(width):
+            w = weights[row + x]
+            if w:
+                s = share(w, data[4 * (y * width + x) + 3])
+                if s:
+                    out[y * width + x] = s
+    return out
+
+
+# ---- the masks the patcher ships -------------------------------------------------------------------------------------
+
+def read_mask(data: bytes) -> tuple[int, int, bytes]:
+    """(width, height, one byte a pixel 0..255) of a shipped mask picture: black and white (1-bit: 0 or 255) or a soft
+    one (8-bit grey)."""
+    if data[:8] != pi.PNG_MAGIC or data[12:16] != b"IHDR":
+        raise pi.PictureError("a skin mask is not a PNG picture")
+    w, h = struct.unpack(">II", data[16:24])
+    depth, kind, interlace = data[24], data[25], data[28]
+    if kind != 0 or depth not in (1, 8) or data[26:28] != b"\0\0" or interlace:
+        raise pi.PictureError("a skin mask is not a grey picture")
+    pos, idat = 8, b""
+    while pos + 8 <= len(data):
+        n = struct.unpack(">I", data[pos:pos + 4])[0]
+        if data[pos + 4:pos + 8] == b"IDAT":
+            idat += data[pos + 8:pos + 8 + n]
+        pos += 12 + n
+    raw = zlib.decompress(idat)
+    row_bytes = (w + 7) // 8 if depth == 1 else w
+    rows = pi._unfilter(raw, h, 1, row_bytes)
+    if depth == 8:
+        return w, h, bytes(rows)
+    out = bytearray(w * h)
+    for y in range(h):
+        line = rows[y * row_bytes:(y + 1) * row_bytes]
+        for x in range(w):
+            if line[x >> 3] >> (7 - (x & 7)) & 1:
+                out[y * w + x] = 255
+    return w, h, bytes(out)
+
+
+def mask_info(path: Path | None = None) -> dict[str, dict]:
+    """masks.json: each sheet's size, rows and the SHA-256 of the vanilla file its mask was made from."""
+    data = json.loads(Path(path or MASKS_INFO).read_text(encoding="utf-8"))
+    return {m["sheet"].lower(): m for m in data["masks"]}
+
+
+def mask_file(name: str) -> Path | None:
+    for folder in MASK_FOLDERS:
+        path = folder / name
+        if path.is_file():
+            return path
+    return None
+
+
+# ---- the preview ----------------------------------------------------------------------------------------------------
+
+PREVIEW_PEOPLE = ((1, 7, 12), (0, 7, 12))           # (sex: 1 female, 0 male; head; outfit): a woman, then a man
+PREVIEW_AGE = 400                                   # 20 years: a grown-up, drawn at full size
+PREVIEW_GAP = 6
+
+
+class PreviewError(pi.PictureError):
+    """The preview cannot be drawn, in words for the player."""
+
+
+class _TonedArt:
+    """The game folder's pictures, with each sheet's rows of cells toned as the DLL tones them."""
+
+    def __init__(self, folder: Path) -> None:
+        import vf2_people_pictures as pp
+        self.art = pp.GameArt(folder)
+        self.info = mask_info()
+        self.tone = 0
+        self._masks: dict[str, tuple] = {}
+        self._bands: dict[tuple, tuple] = {}
+        self._toned: dict[tuple, pi.Image] = {}
+
+    def mask(self, relative: str):
+        name = Path(relative).name.lower()
+        if name not in self._masks:
+            entry = self.info.get(name)
+            source = self.art.folder / relative
+            path = mask_file(entry["sheet"]) if entry else None
+            if entry is None or path is None:
+                raise PreviewError(f"Images\\{Path(relative).name} has no skin mask.")
+            if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sheet_sha256"]:
+                raise PreviewError(f"Images\\{Path(relative).name} is not the game's own picture, so Skin Tones "
+                                   "draws it as it is and there is no preview.")
+            w, h, weights = read_mask(path.read_bytes())
+            if (w, h) != (entry["width"], entry["height"]):
+                raise PreviewError(f"The skin mask for Images\\{Path(relative).name} does not fit it.")
+            self._masks[name] = (entry, weights)
+        return self._masks[name]
+
+    def piece(self, layer) -> pi.Image:
+        import vf2_people_pictures as pp
+        if layer.file is not None or not self.tone:
+            return self.art.piece(layer)
+        picture, rect = self.art.cell(layer.image, layer.col, layer.row)
+        relative = next(key for key, value in self.art._pictures.items() if value is picture)
+        entry, weights = self.mask(relative)
+        cell_h = entry["height"] // entry["rows"]
+        row = rect[1] // cell_h
+        key = (relative, row)
+        if key not in self._bands:
+            band = picture.sub(0, row * cell_h, picture.width, cell_h)
+            members = band_members(band.data, weights, picture.width, cell_h, 0, row * cell_h, entry["width"])
+            self._bands[key] = (band, Band(band.data, members))
+        band, skin = self._bands[key]
+        if (key, self.tone) not in self._toned:
+            out = band.copy()
+            for i, rgb in skin.toned(self.tone).items():
+                out.data[4 * i:4 * i + 3] = bytes(rgb)
+            self._toned[(key, self.tone)] = out
+        toned = self._toned[(key, self.tone)]
+        local = (rect[0], rect[1] - row * cell_h, rect[2], rect[3] - row * cell_h)
+        return pi.game_scaled_cell(toned, local, layer.percent)
+
+
+def preview(folder: Path) -> pi.Image:
+    """A woman (top row) and a man (bottom row), standing and facing you as in an event's picture, in tones S1..S10
+    from left to right, drawn from the game folder's own pictures with the shipped masks."""
+    import vf2_people_pictures as pp
+    toned = _TonedArt(Path(folder))
+    if not toned.art.present():
+        raise PreviewError("Choose the game folder first: its Images folder has the pictures the preview is drawn "
+                           "from.")
+    pictures: list[list[pi.Image]] = []
+    for sex, head, body in PREVIEW_PEOPLE:
+        person = pp.Person(sex=sex, head=head, body=body, age=PREVIEW_AGE)
+        plan = [layer for layer in pp.event_plan(person, facing_you=True) if layer.what != "shadow"]
+        row_pictures = []
+        for tone in range(1, tones.TONE_COUNT + 1):
+            toned.tone = tone
+            placed = [(*pp.where(toned.art, layer), toned.piece(layer)) for layer in plan]
+            left = min(x for x, _y, _p in placed)
+            top = min(y for _x, y, _p in placed)
+            right = max(x + p.width for x, _y, p in placed)
+            bottom = max(y + p.height for _x, y, p in placed)
+            canvas = pi.Image(right - left, bottom - top)
+            for x, y, piece in placed:
+                canvas.draw(piece, x - left, y - top)
+            row_pictures.append(canvas.cropped(1))
+        pictures.append(row_pictures)
+    cell_w = max(p.width for row in pictures for p in row)
+    cell_h = max(p.height for row in pictures for p in row)
+    out = pi.Image(tones.TONE_COUNT * (cell_w + PREVIEW_GAP) - PREVIEW_GAP,
+                   len(pictures) * (cell_h + PREVIEW_GAP) - PREVIEW_GAP)
+    for r, row in enumerate(pictures):
+        for k, p in enumerate(row):
+            out.draw(p, k * (cell_w + PREVIEW_GAP) + (cell_w - p.width) // 2,
+                     r * (cell_h + PREVIEW_GAP) + (cell_h - p.height))
+    return out

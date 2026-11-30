@@ -41,6 +41,8 @@ GUI_TOOL_FILES = (
     "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
     "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders: the patcher and the GUI read its table
     "vf2_skin_tones.py",     # Skin Tones: the window's file reader/writer (the Skin Tones DLL's tones file)
+    "vf2_skin_art.py",       # Skin Tones: the recolour (the DLL's, in Python) and the ten-tone "?" preview
+    "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
     "vf2_game_mechanics_family.py",
@@ -675,10 +677,10 @@ SETTINGS = [
     {
         "id": "skin_tones",
         "label": "Skin Tones",
-        "description": "Gives every family member a skin tone, drawn in the game: one of ten, S1 Porcelain to S10 Ebony, or Game's own (the game's own skin). All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals, candidates and everybody already in a family get a random tone the first time the family is played with this patch; a baby gets its parents' average tone (one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. Change anyone's tone with Tools > Skin Tones... while the game is closed (each change is noted in the Family History log when that log is on). The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
+        "description": "Gives every family member a skin tone, drawn in the game: one of ten, S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark or S10 Ebony, or Game's own (the game's own skin). The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals, candidates and everybody already in a family get a random tone the first time the family is played with this patch. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the ten chosen, 4 in 5 of them get that tone and the rest one of the other nine. A baby's tone always comes from its parents, whatever the preference: their average tone (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed (each change is noted in the Family History log when that log is on). The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin); Select All and Owner's Defaults tick it. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
         # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-28, the same as the
-        # Virtual Villagers patcher) -- for the release that offers it. HELD for the next release (owner, 2026-11-28):
-        # while vf2_skin_tones.HELD_FOR_NEXT_RELEASE is True no bundle offers this row (see skin_tones_held()).
+        # Virtual Villagers patcher). Offered again from the release after B210 (owner, 2026-11-30: a "(PREVIEW)"
+        # release). Setting vf2_skin_tones.HELD_FOR_NEXT_RELEASE to True would leave the row out (skin_tones_held()).
         "default": False,
         "category": "optional",
     },
@@ -1911,8 +1913,8 @@ def skin_tones_asset_patches(
                "Skin Tones switch (SkinTones=1) read by the companion DLL.")]
     for name in masks:
         raw = (SKIN_TONES_MASKS / name).read_bytes()
-        if raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[24:29] != bytes([1, 0, 0, 0, 0]):
-            raise ValueError(f"Skin mask {name} is not a 1-bit picture (masks hold shapes only).")
+        if raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[24:29] not in (bytes([1, 0, 0, 0, 0]), bytes([8, 0, 0, 0, 0])):
+            raise ValueError(f"Skin mask {name} is not a 1-bit or 8-bit grey picture (masks hold shapes only).")
         staged.append((payload_dir / SKIN_TONES_MASK_FOLDER / name, raw, f"{SKIN_TONES_MASK_FOLDER}/{name}",
                        "Skin Tones mask picture (shape only, no game art)."))
     records: list[dict[str, Any]] = []

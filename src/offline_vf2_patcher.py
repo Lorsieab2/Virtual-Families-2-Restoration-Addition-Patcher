@@ -1201,6 +1201,51 @@ def slider_choices_report(args: argparse.Namespace, enabled_settings: set[str]) 
     }
 
 
+# Skin Tones' "Preferred skin tone" (the row's Settings... window; the owner, 2026-11-28, the same as the Virtual
+# Villagers patcher): 0 no preference, else a tone 1..10 that 4 in 5 randomly made family members get. Written beside
+# the Skin Tones DLL as vf2_skin_tones.CHOICE_FILE ("0".."10"), read by the DLL when the game starts (missing or
+# unreadable: no preference). --skin-tone-preference sets it; when it is not given the file is left as it is.
+SKIN_TONES_SETTING = "skin_tones"
+SKIN_TONES_DLL = "vf2skin_b200.dll"
+SKIN_TONES_FOLDER = "Virtual Families 2 Patcher Files"
+
+
+def skin_tone_preference_for(args: argparse.Namespace) -> int | None:
+    """The Preferred skin tone this run writes (0..10), or None to leave the file as it is."""
+    value = getattr(args, "skin_tone_preference", None)
+    if value is None:
+        return None
+    import vf2_skin_tones
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= vf2_skin_tones.TONE_COUNT:
+        raise PatchError(f"Skin Tones: the preferred skin tone must be 0 (no preference) or a tone from 1 to "
+                         f"{vf2_skin_tones.TONE_COUNT}, not {value!r}. Nothing was written.")
+    return value
+
+
+def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                               process_log: list[dict[str, Any]]) -> None:
+    """With Skin Tones installed, the Preferred skin tone beside its DLL; without it, that file taken out."""
+    import vf2_skin_tones
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / vf2_skin_tones.CHOICE_FILE
+    preferred = skin_tone_preference_for(args)
+    installed = SKIN_TONES_SETTING in enabled_settings and (folder / SKIN_TONES_DLL).is_file()
+    try:
+        if not installed:
+            if target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="skin_tone_preference", status="removed",
+                                  output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}")
+            return
+        if preferred is None:
+            return
+        atomic_write(target, vf2_skin_tones.choice_text(preferred).encode("ascii"))
+    except OSError as exc:
+        raise PatchError(f"Could not write the Preferred skin tone ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="skin_tone_preference", status="success",
+                      output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}", preferred=preferred)
+
+
 def manifest_settings(manifest: dict[str, Any]) -> dict[str, PatchSetting]:
     raw_settings = manifest.get("settings", [])
     settings: dict[str, PatchSetting] = {}
@@ -4374,6 +4419,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 post_asset_checks,
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
+            write_skin_tone_preference(args, output_dir, enabled_settings, process_log)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
 
@@ -4765,6 +4811,15 @@ def build_parser() -> argparse.ArgumentParser:
             help=f"{slider.label}: {slider.meaning}. {span}; used only while {slider.setting_id} is "
                  "enabled.".replace("%", "%%"),
         )
+    apply_cmd.add_argument(
+        "--skin-tone-preference",
+        type=int,
+        choices=range(0, 11),
+        metavar="0-10",
+        help="Skin Tones' Preferred skin tone: 0 no preference, else a tone 1 (Porcelain) to 10 (Ebony) that 4 in 5 "
+             "randomly made family members get; used only while skin_tones is enabled. When omitted, the folder's "
+             "own choice is kept.",
+    )
     apply_cmd.set_defaults(func=apply_manifest)
 
     settings_cmd = sub.add_parser("settings", help="List toggleable settings declared by a manifest.")
