@@ -50,8 +50,7 @@ class SkinTonesWindowTests(unittest.TestCase):
         except Exception:
             self.skipTest("no display available for Tk")
         self.root.withdraw()
-        # Skin Tones is held for the next release (owner, 2026-11-28): these tests build the Tools tab as that
-        # release will, with the hold lifted; test_held_* builds the tab B210 ships.
+        # Skin Tones is offered again (owner, 2026-11-30); test_held_* builds the tab as B210 shipped it (held).
         held = self._testMethodName.startswith("test_held_")
         with mock.patch.object(sk, "HELD_FOR_NEXT_RELEASE", True if held else False):
             self.app = gui.VF2PatcherGUI(self.root)
@@ -93,7 +92,8 @@ class SkinTonesWindowTests(unittest.TestCase):
         return {member.name: box for member, box in dialog._vf2_state["rows"]}
 
     def test_the_link_and_its_guide_are_on_the_tools_tab_after_revive_records(self):
-        self.assertIn("skin_tones", self.app.help_keys)
+        self.assertIs(sk.HELD_FOR_NEXT_RELEASE, False)     # the shipped value: offered again (owner, 2026-11-30)
+        self.assertIn("skin_tones_window", self.app.help_keys)
         found = []
 
         def walk(widget):
@@ -108,11 +108,10 @@ class SkinTonesWindowTests(unittest.TestCase):
         self.assertEqual(texts[at - 1], "Revive Records...")
         self.assertIs(links[at].master, links[texts.index("Back Up Saves")].master)   # the first row of links
 
-    def test_held_for_the_next_release_the_tools_tab_has_no_skin_tones(self):
-        """B210 ships without Skin Tones (owner, 2026-11-28): no link, no "?" and no How to Use topic."""
-        self.assertIs(sk.HELD_FOR_NEXT_RELEASE, True)      # the shipped value
-        app = self.app                                      # built with it
-        self.assertNotIn("skin_tones", app.help_keys)
+    def test_held_the_tools_tab_has_no_skin_tones(self):
+        """With the switch on (as B210 shipped): no link, no "?" and no How to Use topic."""
+        app = self.app                                      # built with the switch on
+        self.assertNotIn("skin_tones_window", app.help_keys)
         found = []
 
         def walk(widget):
@@ -129,6 +128,8 @@ class SkinTonesWindowTests(unittest.TestCase):
         titles = [title.strip() for title in window._vf2_topics.get(0, "end")]
         self.assertIn("Revive Records", titles)
         self.assertNotIn("Skin Tones", titles)
+        self.assertNotIn("Skin Tones window", titles)
+        self.assertNotIn("Preferred skin tone", titles)
 
     def test_the_window_lists_the_family_with_a_box_per_member(self):
         dialog = self.app.skin_tones()

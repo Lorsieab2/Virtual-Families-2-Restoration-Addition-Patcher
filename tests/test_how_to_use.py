@@ -60,7 +60,7 @@ class GuideContentTests(unittest.TestCase):
     def test_the_family_history_setting_is_covered(self):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
-                                                "copy_paste_text_boxes", "revive", "pick_an_event", *SLIDER_GUIDES, "title_screen_player_name_box",
+                                                "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "pick_an_event", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs"])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",
@@ -76,6 +76,17 @@ class GuideContentTests(unittest.TestCase):
                        "Email Event", "Popup Event", "current spouse", "backfilled, no date", "head and body",
                        "Virtual Families 2 Patcher\\Save N\\Logs\\Family History", "back up your saves"):
             self.assertIn(needle, text)
+
+    def test_the_skin_tones_guides_are_covered(self):
+        text = guides.guide("skin_tones").text
+        for needle in ("S1 Porcelain to S10 Ebony", "Game's own", "soft sheen", "Preferred skin tone",
+                       "Settings...", "1 baby in 20", "Off by default", "Owner's Defaults", "woman and a man"):
+            self.assertIn(needle, text)
+        text = guides.guide("skin_tone_preference").text
+        for needle in ("No preference", "4 in 5", "other nine", "Babies always", "woman and a man"):
+            self.assertIn(needle, text)
+        self.assertEqual(guides.section("skin_tones_window"), "Tools")
+        self.assertNotIn("skin_tones_window", guides.setting_keys())
 
     def test_the_fix_vanilla_game_bugs_setting_is_covered(self):
         text = guides.guide("fix_vanilla_game_bugs").text

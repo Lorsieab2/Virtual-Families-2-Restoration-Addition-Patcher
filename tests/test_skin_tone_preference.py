@@ -1,0 +1,240 @@
+"""Skin Tones (the release after B210): the Preferred skin tone (its rule, the file beside the DLL, the command line, the
+GUI's Settings... window and its "?"), and the recolour module the DLL is held to (src/vf2_skin_art.py: soft masks,
+the mask reader, the ten-tone preview). The DLL itself is tested in tests/test_b200_skin_tones.py.
+"""
+from __future__ import annotations
+
+import json
+import os
+import struct
+import sys
+import zlib
+from argparse import Namespace
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import offline_vf2_patcher as patcher  # noqa: E402
+import vf2_skin_art as art  # noqa: E402
+import vf2_skin_tones as tones  # noqa: E402
+
+
+# ===================================================================== the rule
+def test_the_preferred_tone_rule_is_the_virtual_villagers_patchers():
+    assert tones.PREFERRED_PERCENT == 80 and tones.CHOICE_FILE == "vf2skin_preferred.txt"
+    for rn in range(10):
+        assert tones.random_tone(0, 0, rn) == rn + 1                       # no preference: any tone
+    for preferred in range(1, 11):
+        assert all(tones.random_tone(preferred, r, 0) == preferred for r in range(80))
+        others = {tones.random_tone(preferred, 80 + r, 0, rn9) for r in range(20) for rn9 in range(9)}
+        assert others == set(range(1, 11)) - {preferred}                   # one of the other nine, never it
+    assert sum(tones.random_tone(3, r, 0, r % 9) == 3 for r in range(100)) == 80
+
+
+def test_the_choice_text_and_labels():
+    assert tones.choice_text(0) == "0\n" and tones.choice_text(10) == "10\n"
+    for bad in (-1, 11, True, "3", 2.0):
+        with pytest.raises(ValueError):
+            tones.choice_text(bad)
+    assert tones.PREFERENCE_CHOICES[0] == "No preference" and tones.PREFERENCE_CHOICES[10] == "S10 Ebony"
+    assert len(tones.PREFERENCE_CHOICES) == 11
+    for k, label in enumerate(tones.PREFERENCE_CHOICES):
+        assert tones.preference_label(k) == label and tones.preference_from(label) == k
+    assert tones.preference_from("7") == 7 and tones.preference_from(11) == 0 and tones.preference_from(None) == 0
+    assert tones.preference_from(True) == 0 and tones.preference_label(99) == "No preference"
+
+
+# ===================================================================== the patcher
+def _output(tmp_path, dll=True):
+    folder = tmp_path / "out" / patcher.SKIN_TONES_FOLDER
+    folder.mkdir(parents=True)
+    if dll:
+        (folder / patcher.SKIN_TONES_DLL).write_bytes(b"MZ")
+    return tmp_path / "out", folder / tones.CHOICE_FILE
+
+
+def test_the_patcher_writes_the_choice_beside_the_dll(tmp_path):
+    out, target = _output(tmp_path)
+    log: list = []
+    patcher.write_skin_tone_preference(Namespace(skin_tone_preference=4), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"4\n"
+    assert log[-1]["kind"] == "skin_tone_preference" and log[-1]["preferred"] == 4
+    patcher.write_skin_tone_preference(Namespace(skin_tone_preference=0), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"0\n"
+    # not given (the command line without --skin-tone-preference): the folder's own choice is kept
+    target.write_bytes(b"9\n")
+    patcher.write_skin_tone_preference(Namespace(), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"9\n"
+    # Skin Tones off: the file is taken out with the DLL
+    patcher.write_skin_tone_preference(Namespace(skin_tone_preference=4), out, {"revive"}, log)
+    assert not target.exists() and log[-1]["status"] == "removed"
+
+
+def test_without_the_dll_nothing_is_written_and_a_bad_value_is_refused(tmp_path):
+    out, target = _output(tmp_path, dll=False)
+    patcher.write_skin_tone_preference(Namespace(skin_tone_preference=4), out, {"skin_tones"}, [])
+    assert not target.exists()
+    out2, _ = _output(tmp_path / "b")
+    for bad in (11, -1, True, "3"):
+        with pytest.raises(patcher.PatchError):
+            patcher.write_skin_tone_preference(Namespace(skin_tone_preference=bad), out2, {"skin_tones"}, [])
+
+
+def test_the_command_line_takes_the_preference():
+    parser = patcher.build_parser()
+    base = ["apply", "--game-dir", "C:/Game", "--manifest", "m.json"]
+    assert parser.parse_args(base + ["--skin-tone-preference", "3"]).skin_tone_preference == 3
+    assert parser.parse_args(base).skin_tone_preference is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--skin-tone-preference", "11"])
+
+
+# ===================================================================== the GUI
+def test_the_gui_keeps_the_preference_and_passes_it(tmp_path):
+    import offline_vf2_patcher_gui as gui
+    path = tmp_path / "patcher_local_settings.json"
+    path.write_text(json.dumps({"vanilla_game_dir": "C:/Game"}), encoding="utf-8")
+    assert gui.load_saved_skin_tone_preference(path) == 0
+    gui.save_saved_skin_tone_preference(6, path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["skin_tone_preference"] == 6 and saved["vanilla_game_dir"] == "C:/Game"
+    assert gui.load_saved_skin_tone_preference(path) == 6
+    path.write_text(json.dumps({"skin_tone_preference": 42}), encoding="utf-8")
+    assert gui.load_saved_skin_tone_preference(path) == 0
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", skin_tone_preference=6)
+    assert args.skin_tone_preference == 6
+
+
+def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import offline_vf2_patcher_gui as gui
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    try:
+        root = tk.Tk()
+    except Exception:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+    try:
+        app = gui.VF2PatcherGUI(root)
+        rows = [{"id": "skin_tones", "label": "Skin Tones", "description": "d", "default": False,
+                 "category": "optional"},
+                {"id": "revive", "label": "Revive", "description": "d", "default": True, "category": "optional"}]
+        manifest = tmp_path / "manifest.json"
+        manifest.write_text(json.dumps({"manifest_version": 1, "settings": rows}), encoding="utf-8")
+        app.manifest_var.set(str(manifest))
+        app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
+        assert app.load_manifest_settings()
+        # off by default; Select All and Owner's Defaults tick it
+        app.select_default_settings()
+        assert not app.setting_vars["skin_tones"].get()
+        app.select_all_settings()
+        assert app.setting_vars["skin_tones"].get()
+        app.clear_all_settings()
+        app.select_owners_default_settings()
+        assert app.setting_vars["skin_tones"].get()
+        assert "skin_tones" in app.help_keys                     # the row's "?"
+        buttons = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                if child.winfo_class() == "TButton":
+                    buttons.append(str(child.cget("text")))
+                walk(child)
+        walk(app.settings_inner)
+        assert buttons.count("Settings...") == 1
+        window = app.open_skin_tone_settings()
+        assert "Skin Tones" in window.title() and window._vf2_box.get() == "No preference"
+        assert tuple(window._vf2_box.cget("values")) == tones.PREFERENCE_CHOICES
+        assert "skin_tone_preference" in app.help_keys
+        window._vf2_box.set("S3 Light golden")
+        window._vf2_box.event_generate("<<ComboboxSelected>>")
+        root.update()
+        assert app.skin_tone_preference == 3
+        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["skin_tone_preference"] == 3
+        app.select_default_settings()                            # the presets leave it as it is
+        assert app.skin_tone_preference == 3
+        assert app.open_skin_tone_settings() is window           # a second click brings it forward
+        window._vf2_close()
+        # the "?" guides show the ten tones (here: no game folder chosen, so the line says so)
+        app.game_dir_var.set("")
+        for key in ("skin_tones", "skin_tone_preference"):
+            guide = app._show_how_to_use(key)
+            texts = []
+
+            def labels(widget):
+                for child in widget.winfo_children():
+                    if child.winfo_class() == "TLabel":
+                        texts.append(str(child.cget("text")))
+                    labels(child)
+            labels(guide)
+            assert any("Choose the game folder first" in t for t in texts), key
+            guide.destroy()
+    finally:
+        root.destroy()
+
+
+# ===================================================================== the recolour module
+def test_a_soft_edged_cut_gives_part_of_the_tone():
+    """The Virtual Villagers patcher's test_a_soft_edged_cut_gives_part_of_the_tone (2026-11-30), on vf2_skin_art: a
+    wholly painted pixel is wholly toned; a half-painted one gets half the tone over the game's own colour."""
+    data = bytearray()
+    colours = [(200, 150, 120, 255), (190, 140, 110, 255), (180, 135, 100, 255), (170, 120, 95, 255)]
+    for c in colours:
+        data += bytes(c)
+    full, half = 1, 2
+    soft = art.Band(bytes(data), {0: 255, full: 255, half: art.share(128, 255), 3: 255}).toned(10)
+    whole = art.Band(bytes(data), {0: 255, full: 255, half: 255, 3: 255}).toned(10)
+    assert soft[full] == whole[full]
+    assert soft[half] == tuple(int(round((t * 128 + o * 127) / 255)) for t, o in zip(whole[half], colours[half][:3]))
+
+
+def test_the_share_is_against_the_sprites_own_alpha_and_weak_pixels_do_not_shade():
+    assert art.share(255, 255) == 255 and art.share(255, 40) == 255 and art.share(0, 255) == 0
+    assert art.share(64, 128) == 128 and art.share(1, 255) == 1 and art.share(100, 0) == 0
+    assert art.share(129, 255) == 129 and art.share(127, 254) == 128      # rounded up, as VV
+    data = bytes([250, 200, 180, 255, 100, 60, 40, 255, 30, 20, 10, 255])
+    solid_only = art.Band(data, {0: 255, 1: 255})
+    with_weak = art.Band(data, {0: 255, 1: 255, 2: 60})                   # a weak, dark edge pixel
+    assert (with_weak.lo, with_weak.mid, with_weak.hi) == (solid_only.lo, solid_only.mid, solid_only.hi)
+    only_weak = art.Band(data, {2: 60})                                    # none solid: every pixel counts
+    assert only_weak.mid == art.lightness(30, 20, 10)
+
+
+def _png(width, height, depth, rows):
+    raw = b"".join(b"\0" + r for r in rows)
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def test_the_mask_reader_takes_black_and_white_and_soft_masks():
+    w, h, m = art.read_mask(_png(10, 2, 1, [bytes([0b10100000, 0b01000000]), bytes([0, 0])]))
+    assert (w, h) == (10, 2) and list(m[:10]) == [255, 0, 255, 0, 0, 0, 0, 0, 0, 255] and not any(m[10:])
+    w, h, m = art.read_mask(_png(3, 1, 8, [bytes([0, 128, 255])]))
+    assert (w, h, list(m)) == (3, 1, [0, 128, 255])
+    with pytest.raises(art.pi.PictureError):
+        art.read_mask(_png(3, 1, 16, [bytes(6)]))
+
+
+def test_every_shipped_mask_reads_and_the_masks_record_is_the_guis():
+    info = art.mask_info(ROOT / "patcher_assets" / "skin_masks" / "masks.json")
+    assert art.mask_info() == info
+    for name, entry in info.items():
+        w, h, m = art.read_mask(art.mask_file(entry["sheet"]).read_bytes())
+        assert (w, h) == (entry["width"], entry["height"]) and set(m) <= {0, 255}
+        assert sum(1 for v in m if v) == entry["skin_pixels"], name
+
+
+def test_the_preview_from_the_vanilla_game():
+    vanilla = os.environ.get("VF2_VANILLA_GAME_DIR")
+    if not vanilla or not (Path(vanilla) / "Images" / "male_bodies00.png").is_file():
+        pytest.skip("VF2_VANILLA_GAME_DIR is not set to the vanilla game (its Images are read)")
+    picture = art.preview(Path(vanilla))
+    assert 300 < picture.width < 1200 and 100 < picture.height < 600
+    assert picture.bbox() is not None
+    with pytest.raises(art.PreviewError):
+        art.preview(ROOT / "no such game folder")

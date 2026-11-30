@@ -9,7 +9,40 @@ babies inherit by the Virtual Villagers rule. The picker is the patcher's Tools 
 All and Owner's Defaults. *Superseded (owner, 2026-11-28):* off by default for players, ticked by Select All and
 Owner's Defaults, the same as the Virtual Villagers patcher.
 
-**Held for the next release (owner, 2026-11-28): B210 does not offer Skin Tones.** The owner first hand-edits the
+**Offered again (owner, 2026-11-30): the release after B210, a "(PREVIEW)" release so the owner can check the tones
+in the game, offers Skin Tones with the masks as they are.** `HELD_FOR_NEXT_RELEASE` is `False`; the switch stays.
+What changed with it (the owner's 2026-11-28/29/30 decisions, the same as the Virtual Families 1 patcher's #105):
+
+- **The look is the Virtual Villagers patcher's final one** (its `src/vv_skin_tone_art.py` and `src/vv_skin_tones.py`
+  at b13c2a2f), number for number: the colours Porcelain #f2cfcf, Fair #e1bd9c, Light golden #d4aa7f, Light olive
+  #c19b6b, Copper #bf7e4e, Warm brown #a46d43, Medium brown #885834, Deep brown #69442a, Dark #4a2d1c, Ebony #2b1b12;
+  for each row of cells the 2nd, 50th and 98th percentiles of the skin's OKLab lightness; SHADING 0.65, L_FLOOR 0.14,
+  L_CEIL 0.985, GIVE 0.3, CHROMA_FLOOR 0.78, SHADOW_CHROMA 0.22; and the sheen on the lit half of every tone
+  (SHEEN_MAX 0.15, SHEEN_POWER 0.9, SHEEN_CHROMA 0.15). `src/vf2_skin_art.py` is the Python copy;
+  `runtime/tools/gen_b200_skin_tables.py` makes `skin_tables.h` from it; the DLL's `MakeRow` counts a row's skin
+  colours, sorts them, takes the percentiles and shades each colour (`pow` from the static CRT for the sheen).
+  This replaces the earlier fixed-anchor recolour (`vfskin.recolour`).
+- **Soft masks** (the Virtual Villagers patcher's soft cuts, 2026-11-30): a mask may be an 8-bit grey picture; a pixel's
+  share of the tone is min(255, ceil(mask x 255 / sprite alpha)); a share under 255 blends the toned colour over the
+  game's own (round((toned x share + own x (255 - share)) / 255)); only shares of 128 or more count in the row's
+  percentiles (all of them when none does). The shipped masks are still black and white (1-bit), which behave exactly
+  as before; a 1-bit mask stays 1 bit a pixel in memory.
+- **Preferred skin tone**: the `skin_tones` row's Settings... window (No preference, S1..S10; saved in the patcher's
+  settings file; the preset buttons leave it alone; `--skin-tone-preference 0-10` on the command line, kept as it is
+  when omitted). The patcher writes `vf2skin_preferred.txt` ("0".."10") beside the DLL while Skin Tones is on and
+  removes it otherwise; the DLL reads it at start (`B200Skin_Status.preferred`, status version 2). With a tone, 80 in
+  100 randomly made family members get it and the rest one of the other nine; babies always inherit.
+- **The description** carries the owner's genetics note word for word (the Virtual Villagers patcher's).
+- **The "?" preview**: the row's "?" and the Preferred skin tone's "?" show a woman and a man standing and facing you
+  (the event picture's pose) in all ten tones, made at run time in a background thread from the vanilla game folder
+  chosen in the window and the shipped masks (`vf2_skin_art.preview`); nothing of the game's art ships.
+- **Masks from the workbench**: `runtime/tools/vf2_skin_masks_from_workbench.py --workbench "<workbench>\VF2"
+  [--write]` rebuilds the 14 stock masks and the 16 Holiday masks (and masks.json, and its GUI copies) from the
+  workbench's `layers\<sheet>\Skin mask.png` alpha: 1-bit when the alpha is only 0 and 255, 8-bit grey when it is
+  soft; a wrong size is refused. On the workbench as of 2026-11-30 every mask comes out byte for byte the shipped one.
+- No executable change: the 32 matrix executables already carry the `.vf2skin` byte and loader.
+
+*Superseded:* **Held for the next release (owner, 2026-11-28): B210 does not offer Skin Tones.** The owner first hand-edits the
 skin mask pictures (the GIMP files). One switch, `HELD_FOR_NEXT_RELEASE = True` in `src/vf2_skin_tones.py` (and its
 `work/` copy), makes the exporter (`skin_tones_held()` in `work/export_offline_patch_bundle.py`) leave out the
 `skin_tones` setting row, the DLL, the ini, the mask pictures and the `.vf2skin` post-asset toggle, and makes the

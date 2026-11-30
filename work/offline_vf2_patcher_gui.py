@@ -25,6 +25,7 @@ import offline_vf2_patcher as patcher
 import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
+import vf2_skin_tones
 from vf2_tools_gui import ToolsTabMixin
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
@@ -69,6 +70,13 @@ PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # Optional Content leave them off too; Owner's Defaults ticks them and sets each to its Owner's Defaults number
 # (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
 SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS)
+SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the ten tones chosen, about 4 in 5 of the people the game "
+                            "makes at random (founders, arrivals, Adoption and proposal candidates, your family the "
+                            "first time) get it, and the rest one of the other nine. Babies always take their tone "
+                            "from their parents.")
+SKIN_TONE_SETTINGS_NOTE = ("No preference is the normal choice; the preset buttons leave it as it is. Apply the "
+                           "patches again after changing it. The \"?\" shows the ten tones on a woman and a man, "
+                           "made from your own game's pictures.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -151,6 +159,26 @@ def save_saved_sliders(values: dict[str, int | float], settings_path: Path | Non
         value = slider.clamp(values.get(slider.key, slider.default_number))
         group[slider.settings_key] = slider.default_number if value is None else value
     data[difficulty_sliders.SETTINGS_GROUP] = group
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+# Skin Tones' Preferred skin tone (the row's Settings... window): 0 no preference, 1..10 a tone; kept in the settings
+# file and passed to the patcher, which writes it beside the Skin Tones DLL.
+SKIN_TONE_PREFERENCE_KEY = "skin_tone_preference"
+SKIN_TONES_SETTING_ID = "skin_tones"
+
+
+def load_saved_skin_tone_preference(settings_path: Path | None = None) -> int:
+    """The Preferred skin tone the settings file keeps (0, no preference, when missing or not 0..10)."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return vf2_skin_tones.preference_from(data.get(SKIN_TONE_PREFERENCE_KEY, 0))
+
+
+def save_saved_skin_tone_preference(value: int, settings_path: Path | None = None) -> None:
+    """Keep the Preferred skin tone in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SKIN_TONE_PREFERENCE_KEY] = vf2_skin_tones.preference_from(value)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -284,6 +312,7 @@ def build_apply_namespace(
     settings: dict[str, patcher.PatchSetting] | None = None,
     selected_settings: set[str] | None = None,
     slider_values: dict[str, int | float] | None = None,
+    skin_tone_preference: int | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -312,6 +341,8 @@ def build_apply_namespace(
             slider.setting_id: (slider_values or {}).get(slider.key, slider.default_number)
             for slider in difficulty_sliders.SLIDERS
         },
+        # Skin Tones' Preferred skin tone (0 none, 1..10); written beside its DLL only while Skin Tones is ticked.
+        skin_tone_preference=skin_tone_preference,
     )
 
 
@@ -746,6 +777,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The Difficulty Sliders' numbers (by key), kept in the local settings file, and their open windows.
         self.slider_values: dict[str, int | float] = load_saved_sliders()
         self.slider_windows: dict[str, tk.Toplevel] = {}
+        # Skin Tones' Preferred skin tone (0 none, 1..10), kept in the local settings file, and its open window.
+        self.skin_tone_preference: int = load_saved_skin_tone_preference()
+        self.skin_tone_window: tk.Toplevel | None = None
 
         self._init_tools()
         self._load_saved_paths()
@@ -1167,6 +1201,10 @@ class VF2PatcherGUI(ToolsTabMixin):
                             item, text=difficulty_sliders.SETTINGS_BUTTON,
                             command=lambda setting_id=setting.id: self.open_slider_settings(setting_id),
                         ).grid(row=0, column=2, sticky="e", padx=(4, 0))
+                    if setting.id == SKIN_TONES_SETTING_ID:
+                        # Skin Tones: its Preferred skin tone is in its own Settings... window.
+                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                                   command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.blocked:
                         details = f"{setting.id} - BLOCKED - {setting.readiness_reason}"
                     elif informational:
@@ -1620,6 +1658,70 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
+    # -- Skin Tones' Settings window ---------------------------------------------
+
+    def set_skin_tone_preference(self, value) -> int:
+        """Choose the Preferred skin tone (a label or 0..10), save it, and show it in an open window."""
+        chosen = vf2_skin_tones.preference_from(value)
+        if chosen != self.skin_tone_preference:
+            self.skin_tone_preference = chosen
+            try:
+                save_saved_skin_tone_preference(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save the Preferred skin tone: {exc}\n")
+        window = self.skin_tone_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return chosen
+
+    def open_skin_tone_settings(self) -> tk.Toplevel:
+        """Skin Tones' Settings window: the Preferred skin tone (No preference or S1..S10) and its "?" guide, which
+        shows the ten tones on a woman and a man. The choice is saved at once and used the next time the patches are
+        applied."""
+        existing = self.skin_tone_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        label = self.settings[SKIN_TONES_SETTING_ID].label if SKIN_TONES_SETTING_ID in self.settings else "Skin Tones"
+        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.skin_tone_window = dialog
+        ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
+        ttk.Label(frame, text=SKIN_TONE_SETTINGS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        line = ttk.Frame(frame)
+        line.pack(fill="x", anchor="w")
+        ttk.Label(line, text="Preferred skin tone:").pack(side="left")
+        choice = tk.StringVar(value=vf2_skin_tones.preference_label(self.skin_tone_preference))
+        box = ttk.Combobox(line, textvariable=choice, values=vf2_skin_tones.PREFERENCE_CHOICES, state="readonly",
+                           width=18)
+        box.pack(side="left", padx=(8, 0))
+        box.bind("<<ComboboxSelected>>", lambda _event: self.set_skin_tone_preference(choice.get()))
+        self._help_button(line, "skin_tone_preference").pack(side="left", padx=(4, 0))
+        ttk.Label(frame, text=SKIN_TONE_SETTINGS_NOTE, wraplength=520, justify="left",
+                  foreground="#555555").pack(anchor="w", pady=(8, 0))
+
+        def show() -> None:
+            choice.set(vf2_skin_tones.preference_label(self.skin_tone_preference))
+
+        def close() -> None:
+            self.skin_tone_window = None
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_show = show
+        dialog._vf2_box = box
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
     def select_category_settings(self, category: str) -> None:
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
@@ -1755,6 +1857,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 settings=self.settings,
                 selected_settings=selected,
                 slider_values=self.slider_values,
+                skin_tone_preference=self.skin_tone_preference,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

@@ -286,6 +286,8 @@ def main(argv=None) -> int:
         for name, data in files.items():
             targets[name].parent.mkdir(parents=True, exist_ok=True)
             targets[name].write_bytes(data)
+        for folder in ("src", "work"):       # the GUI's copy for the Skin Tones preview (src/vf2_skin_art.py)
+            (ROOT / folder / "vf2_skin_masks.json").write_bytes(files["masks.json"])
         print(f"wrote {len(files)} files")
         return 0
     stale = [str(p) for name, p in targets.items() if not p.is_file() or p.read_bytes() != files[name]]
