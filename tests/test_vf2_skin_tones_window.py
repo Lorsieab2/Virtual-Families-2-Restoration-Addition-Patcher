@@ -111,6 +111,9 @@ class SkinTonesWindowTests(unittest.TestCase):
     def test_held_the_tools_tab_has_no_skin_tones(self):
         """With the switch on (as B210 shipped): no link, no "?" and no How to Use topic."""
         app = self.app                                      # built with the switch on
+        held = mock.patch.object(sk, "HELD_FOR_NEXT_RELEASE", True)   # and the guide window opened with it on
+        held.start()
+        self.addCleanup(held.stop)
         self.assertNotIn("skin_tones_window", app.help_keys)
         found = []
 

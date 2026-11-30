@@ -244,13 +244,14 @@ def read_mask(data: bytes) -> tuple[int, int, bytes]:
     rows = pi._unfilter(raw, h, 1, row_bytes)
     if depth == 8:
         return w, h, bytes(rows)
-    out = bytearray(w * h)
-    for y in range(h):
+    out = bytearray()
+    for y in range(h):             # each byte of bits becomes 8 values at once (the big sheets are millions of pixels)
         line = rows[y * row_bytes:(y + 1) * row_bytes]
-        for x in range(w):
-            if line[x >> 3] >> (7 - (x & 7)) & 1:
-                out[y * w + x] = 255
+        out += b"".join(_EIGHT[b] for b in line)[:w]
     return w, h, bytes(out)
+
+
+_EIGHT = [bytes(255 if b >> (7 - k) & 1 else 0 for k in range(8)) for b in range(256)]
 
 
 def mask_info(path: Path | None = None) -> dict[str, dict]:

@@ -507,9 +507,11 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
 
 
 def test_every_tone_is_the_art_modules_on_a_house_row(built):
-    """All ten tones through the DLL, body and head, worst difference 0 (with the sheen)."""
+    """All ten tones through the DLL, body and head, worst difference 0 (with the sheen). One emulated world: each
+    tone is given through Revive's export, as family() does."""
+    w = family(world(built))
     for tone in range(1, 11):
-        w = family(world(built), tones={0: tone})
+        assert w.tone_give(0, tone, tone) == 1
         blits = w.house(0, body_grid=0x245, cell=3)
         body = next(b for b in swapped(blits, w) if w.made[b["surface"]][0] == 2912)
         check_recolour(w, body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91, tone)
@@ -694,8 +696,8 @@ def test_dan_bald_with_crossed_arms_is_toned_everywhere(built):
     body = next(b for b in blits if w.made[b["surface"]] == (328, 164))
     check_recolour(w, body, "highrez_bodies_final2.png", 3, 164, 5)
     np = pytest.importorskip("numpy")
-    a, skin = sheet_row("highrez_bodies_final2.png", 3, 164)
-    arms = skin[60:125, :164]                        # the crossed arms of the man's column
+    a, values = sheet_row("highrez_bodies_final2.png", 3, 164)
+    arms = values[60:125, :164] > 0                        # the crossed arms of the man's column
     assert arms.sum() > 300, "the crossed arms are in the mask"
     made = made_rgba(w, body["surface"]).astype(int)
     moved = np.abs(made[:, :164][60:125][arms][:, :3] - a[:, :164][60:125][arms][:, :3].astype(int)).sum(-1)
