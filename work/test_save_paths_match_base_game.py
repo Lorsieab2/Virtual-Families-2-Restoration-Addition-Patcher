@@ -174,12 +174,26 @@ class TheGeneratorAddsNoSavePath(unittest.TestCase):
         # reach the player -- "C:/Users/Owner" appears inside the guard that
         # rejects a leaked build path, and r"C:\Windows" is the WinSxS
         # lookup default. Flagging those would be flagging the check itself.
+        # A "<placeholder>" in angle brackets is prose describing a path, not
+        # a path: "<" and ">" are not allowed in a Windows file name, so no
+        # usable path constant can hold one. Keep the Game's Own Log's (#555)
+        # manifest entry "Documents\LDW\<executable name>\ldwLog.txt, rolled
+        # to ..." is such a description; it goes to patch-manifest.json, never
+        # into the image (the image scan below still checks every executable).
         def looks_like_a_path(lit):
+            if re.search(r"<[^<>]+>", lit):
+                return False
             if not any(marker in lit for marker in SAVE_PATH_MARKERS
                        if marker not in ("LDW", "ldw")):
                 return False
             return BACKSLASH in lit or "/" in lit or lit.endswith(":")
 
+        # the narrowing must not blind the check: a real constant still counts
+        self.assertTrue(looks_like_a_path(
+            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "Virtual Families 2"))
+        self.assertFalse(looks_like_a_path(
+            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "<executable name>"
+            + BACKSLASH + "ldwLog.txt"))
         offenders = sorted(lit for lit in literals if looks_like_a_path(lit))
         self.assertEqual(
             offenders, [],
