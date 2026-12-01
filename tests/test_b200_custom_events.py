@@ -390,3 +390,50 @@ def test_the_dll_empties_exactly_the_filtered_stock_entries(harness):
     ini.unlink()
     run = subprocess.run([str(harness), "filters"], capture_output=True, timeout=60)
     assert run.stdout.split() == []
+
+
+# ===================================================================== Codex review (#563)
+def test_the_dll_path_reaches_cpp_as_an_escaped_backslash():
+    """The generator's Python source writes four backslashes, as the neighbouring DLL paths: the C++ literal gets two,
+    the path one. With two in the Python source C++ read "\v" as a vertical tab and LoadLibraryW never found the DLL."""
+    gen = gen_text()
+    line = gen.split('"__VF2_CUSTOM_EVENTS_RELATIVE_PATH__",', 1)[1].split("\n", 2)[1]
+    assert line.strip() == 'TIME_CONTROLS_PATCHER_FOLDER + "\\\\\\\\" + CUSTOM_EVENTS_DLL_NAME,'
+    neighbour = gen.split('"__VF2_REVIVE_RELATIVE_PATH__",', 1)[1].split("\n", 2)[1]
+    assert neighbour.strip() == 'TIME_CONTROLS_PATCHER_FOLDER + "\\\\\\\\" + REVIVE_DLL_NAME,'
+
+
+def test_a_page_reached_only_through_a_filtered_outcome_never_keeps_the_event_out():
+    text = ("Event: E\nText: x\nChoice: a\nOutcome: 1\nContent: F08\nNext: sick\nOutcome: 1\nResult: safe\n"
+            "Page: sick\nText: y\nSick: allergies person\n")
+    ev = one(text)
+    assert ev.ok, ev.problems
+    out = ce.apply_filters(ev, {"F08"}).event
+    assert out is not None and [p.name for p in out.pages] == ["start"]
+    assert [o.result for o in out.pages[0].choices[0].outcomes] == ["safe"]
+    # a choice the player can still reach that loses every outcome still keeps the event out
+    assert ce.apply_filters(one("Event: E\nText: x\nChoice: a\nSick: allergies person\n"), {"F08"}).event is None
+
+
+def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_custom_events():
+    import export_offline_patch_bundle as exporter
+    import offline_vf2_patcher as patcher
+    assert exporter.PATCHER_FILE_SETTINGS == {"content_filters": ("custom_events",),
+                                              "content_notes": ("custom_events",)}
+    rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
+    marked = {r["id"]: r for r in exporter.mark_informational_settings(
+        rows, [{"requires": ["core_executable", "custom_events"]}], set())}
+    assert "informational" not in marked["content_filters"] and marked["other"].get("informational") is True
+    manifest = {
+        "settings": [{"id": i, "label": i, "description": "", "default": False, "category": "optional"}
+                     for i in ("core_executable", "custom_events", "content_filters")],
+        "asset_patches": [{"file_path": "a", "requires": ["core_executable", "custom_events"]}],
+        "export_summary": {"patcher_file_settings": {"content_filters": ["custom_events"]}},
+    }
+    settings = patcher.manifest_settings(manifest)
+    assert "content_filters" not in patcher.informational_settings(manifest, settings)
+    assert patcher.setting_dependencies(manifest, settings)["content_filters"] == frozenset({"custom_events"})
+    on = patcher.effective_settings_report(manifest, settings, {"core_executable", "custom_events", "content_filters"})
+    assert "content_filters" in on["enabled"]
+    off = patcher.effective_settings_report(manifest, settings, {"core_executable", "content_filters"})
+    assert "content_filters" not in off["enabled"] and "custom_events" in off["inactive"]["content_filters"]

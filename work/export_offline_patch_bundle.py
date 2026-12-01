@@ -2191,6 +2191,15 @@ def store_refresh_asset_patches(
 
 
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
+# Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
+# setting it needs: Content Filters' "Content Filters.ini" and Content Notes' notes in "Custom Events.dat" exist only
+# beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
+# the patcher enables one exactly when it is selected and its prerequisite is enabled (export_summary
+# "patcher_file_settings").
+PATCHER_FILE_SETTINGS = {
+    "content_filters": ("custom_events",),
+    "content_notes": ("custom_events",),
+}
 
 
 def custom_events_asset_patches(
@@ -5296,7 +5305,7 @@ def mark_informational_settings(
     marked: list[dict[str, Any]] = []
     for row in settings:
         row = dict(row)
-        if row["id"] not in required:
+        if row["id"] not in required and row["id"] not in PATCHER_FILE_SETTINGS:
             row["informational"] = True
             note = INFORMATIONAL_NATIVE_NOTE if row["id"] in native_core_settings else INFORMATIONAL_EMPTY_NOTE
             if note.strip() not in str(row.get("description", "")):
@@ -6943,6 +6952,8 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         include_exe_replacement=exe_replacement_record is not None,
     )
     available_settings.update(native_core_settings)
+    available_settings.update(setting_id for setting_id, needs in PATCHER_FILE_SETTINGS.items()
+                              if set(needs) <= available_settings)
 
     refuse_to_drop_overlay_settings(
         available_settings,
@@ -7051,6 +7062,8 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             "post_asset_patch_count": len(post_asset_patches),
             "asset_counts_by_setting": dict(sorted(asset_counts_by_setting.items())),
             "native_core_settings": sorted(native_core_settings),
+            "patcher_file_settings": {setting_id: list(needs) for setting_id, needs in PATCHER_FILE_SETTINGS.items()
+                                      if setting_id in available_settings},
             "payload_file_count": count_files(bundle_dir / "payload"),
             "payload_pruning": payload_pruning,
             "payload_deduplication": payload_deduplication,

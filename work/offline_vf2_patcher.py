@@ -1671,6 +1671,17 @@ def manifest_change_record_requirements(manifest: dict[str, Any]) -> list[tuple[
     return rows
 
 
+def patcher_file_settings(manifest: dict[str, Any]) -> dict[str, frozenset[str]]:
+    """Settings whose only effect is a file the patcher writes at apply time (Content Filters, Content Notes), each
+    with the settings it needs (export_summary "patcher_file_settings"): selectable, never informational, enabled
+    exactly when selected with every prerequisite enabled."""
+    summary = manifest.get("export_summary")
+    raw = summary.get("patcher_file_settings", {}) if isinstance(summary, dict) else {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): frozenset(str(v) for v in needs) for k, needs in raw.items() if isinstance(needs, list)}
+
+
 def informational_settings(
     manifest: dict[str, Any],
     settings: dict[str, PatchSetting],
@@ -1698,9 +1709,10 @@ def informational_settings(
     summary = manifest.get("export_summary")
     native = summary.get("native_core_settings", []) if isinstance(summary, dict) else []
     native_ids = {str(value) for value in native} if isinstance(native, list) else set()
+    file_settings = patcher_file_settings(manifest)
     result: dict[str, frozenset[str]] = {}
     for setting_id, setting in settings.items():
-        if setting.blocked:
+        if setting.blocked or setting_id in file_settings:
             continue
         if setting_id in required and setting_id not in explicit:
             continue
@@ -1726,10 +1738,14 @@ def setting_dependencies(
     """
     requirements = manifest_change_record_requirements(manifest)
     informational = informational_settings(manifest, settings)
+    file_settings = patcher_file_settings(manifest)
     dependencies: dict[str, frozenset[str]] = {}
     for setting_id in settings:
         if setting_id in informational:
             dependencies[setting_id] = informational[setting_id]
+            continue
+        if setting_id in file_settings:
+            dependencies[setting_id] = frozenset(other for other in file_settings[setting_id] if other in settings)
             continue
         rows = [set(row) for row in requirements if setting_id in row]
         common = set.intersection(*rows) - {setting_id} if rows else set()
@@ -1770,8 +1786,17 @@ def effective_settings_report(
         if rows:
             missing = sorted(set.intersection(*rows) - selected) or sorted(set().union(*rows) - selected)
             inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
-        else:
+        elif setting_id not in patcher_file_settings(manifest):
             inactive[setting_id] = "selected but inactive: no patch record uses this setting"
+    # A patcher-file setting (Content Filters, Content Notes) works exactly when its prerequisites took effect.
+    for setting_id, needs in patcher_file_settings(manifest).items():
+        if setting_id not in selected or setting_id not in settings:
+            continue
+        missing = sorted(needs - enabled)
+        if missing:
+            inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
+        else:
+            enabled.add(setting_id)
     return {
         "enabled": enabled,
         "inactive": inactive,

@@ -20207,7 +20207,7 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         "__VF2_CUSTOM_EVENTS_PRICE__", str(CUSTOM_EVENTS_PRICE))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_CUSTOM_EVENTS_RELATIVE_PATH__",
-        TIME_CONTROLS_PATCHER_FOLDER + "\\" + CUSTOM_EVENTS_DLL_NAME,
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + CUSTOM_EVENTS_DLL_NAME,
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
