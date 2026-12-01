@@ -634,6 +634,25 @@ PICK_EVENT_ITEM_ID = 0x15D
 PICK_EVENT_PRICE = 2000                  # Roll the Dice's own price (the Virtual Families 1 port's)
 PICK_EVENT_ICON_ITEM = 0x11A             # the row shows the Lucky Rock's own icon (native art)
 PICK_EVENT_STOCK_LIST_END = 0x61         # CIslandEvents::FireEvent scans mEventList[1..0x60]
+# "Custom Events" and "Content Filters" (after B210; a port of the Virtual Families 1 Fun Patcher's #113, itself the
+# Virtual Villagers patcher's Custom Island Events, content filters and Scrolling Popups): the companion DLL
+# vf2customevents_b200.dll (runtime/native/b200customevents) holds no game address. One dormant byte (.vf2cuev, the
+# Custom Events setting); zero never loads the DLL and lists no row. While it is 1 the Time Controls wrapper loads the
+# DLL once and hands it VF2CustomEventsHost (the event list and three callbacks made of the game's own classes): the
+# DLL takes the stock events the ticked Content Filters keep out of mEventList (its "Content Filters.ini", written by
+# the patcher), and the Special Upgrades row CUSTOM_EVENTS_ITEM_ID (Pick an Event's price) lets the player play one of
+# their own events (its "Custom Events.dat", compiled by the patcher); nothing played gives the money back.
+CUSTOM_EVENTS_SETTING = "custom_events"
+CONTENT_FILTERS_SETTING = "content_filters"
+CONTENT_NOTES_SETTING = "content_notes"
+CUSTOM_EVENTS_FLAG_SECTION = ".vf2cuev"
+CUSTOM_EVENTS_FLAG_SYMBOL = "_gVF2CustomEvents"
+CUSTOM_EVENTS_ITEM_ID = 0x15E
+CUSTOM_EVENTS_PRICE = PICK_EVENT_PRICE   # Pick an Event's own price (the Virtual Families 1 port's)
+CUSTOM_EVENTS_ICON_ITEM = 0x11A          # the Lucky Rock's own icon, as Pick an Event's row (native art)
+CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
+CUSTOM_EVENTS_STARTUP = "B200CustomEvents_Startup"
+CUSTOM_EVENTS_PLAY = "B200CustomEvents_Play"
 # "Keep the Game's Own Log (ldwLog.txt)" (after B210; a port of the Virtual Families 1 Fun Patcher's KeepGameLog, itself
 # the Virtual Villagers patcher's VVFP Game Log.dll): the companion DLL vf2gamelog_b200.dll (runtime/native/b200gamelog)
 # replaces the first instruction of the game's own ldwLog::WriteLine (ldwLog.obj) with a jump to its own writer, which
@@ -7198,6 +7217,11 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventEmail", "Email Event"),
     ("eString_PickEventNone", "No event was picked. Nothing was charged."),
     ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Nothing was charged."),
+    # Custom Events (VF2PurchaseCustomEvent): the Special Upgrades row and its message (the list is the DLL's window)
+    ("eString_CustomEventsTitle", "Custom Events"),
+    ("eString_CustomEventsDescription", "Play an event you wrote yourself, from the patcher's Custom Events folder. "
+     "It happens at once; if you play none, your money is given back."),
+    ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
 )
 
 
@@ -11897,7 +11921,7 @@ def visible_special_upgrade_desc_id_for(index):
 
 def special_upgrades_added_ids():
     """The rows gServicesList gains after its 6 stock rows, in this variant."""
-    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID] + (
+    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID] + (
         [item["item_id"] for item in CHEAT_UPGRADE_ITEMS if not item.get("details_only")]
         if ENABLE_CHEAT_UPGRADES
         else []
@@ -12849,7 +12873,7 @@ def patch_visible_special_upgrades(manifest):
     if original_visible_ids != [0x111, 0x112, 0x113, 0x115, 0x116, 0x114]:
         raise RuntimeError(f"Unexpected visible Special Upgrades base list: {[hex(x) for x in original_visible_ids]}")
 
-    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID] + (
+    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID] + (
         [
             item["item_id"]
             for item in CHEAT_UPGRADE_ITEMS
@@ -12884,6 +12908,10 @@ def patch_visible_special_upgrades(manifest):
         PICK_EVENT_ITEM_ID: [PICK_EVENT_ITEM_ID, visible_special_upgrade_icon_id_for(PICK_EVENT_ICON_ITEM), 1,
                              PICK_EVENT_PRICE, 0, patch_text_string_id("eString_PickEventTitle"),
                              patch_text_string_id("eString_PickEventDescription"), 0, 0],
+        # Custom Events: a repeatable row (never owned), the Lucky Rock's icon, its own two strings
+        CUSTOM_EVENTS_ITEM_ID: [CUSTOM_EVENTS_ITEM_ID, visible_special_upgrade_icon_id_for(CUSTOM_EVENTS_ICON_ITEM), 1,
+                                CUSTOM_EVENTS_PRICE, 0, patch_text_string_id("eString_CustomEventsTitle"),
+                                patch_text_string_id("eString_CustomEventsDescription"), 0, 0],
     }
     if ENABLE_CHEAT_UPGRADES:
         for index, item in enumerate(CHEAT_UPGRADE_ITEMS):
@@ -13518,7 +13546,9 @@ public:
     ) + (f"\n    case 0x{REVIVE_ITEM_ID:X}: return "               # Revive: the Health Plan's own icon
          f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)};"
          f"\n    case 0x{PICK_EVENT_ITEM_ID:X}: return "             # Pick an Event: the Lucky Rock's own icon
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)};")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)};"
+         f"\n    case 0x{CUSTOM_EVENTS_ITEM_ID:X}: return "          # Custom Events: the Lucky Rock's own icon
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)};")
     mobile_renovation_store_icon_cases = "\n".join(
         f"    case 0x{spec['pc_item']:X}: return kVF2MobileRenovationStoreIconImageBase + {index};"
         for index, spec in enumerate(MOBILE_RENOVATION_USER_STORE_ICON_MAPPING.values())
@@ -14155,6 +14185,8 @@ static void VF2DeactivateWorker(int workerId, int expiryOffset) {{
 extern "C" void __cdecl VF2PurchaseRevive();
 // Pick an Event (vf2_special_upgrade_effects.cpp): the row's purchase, after the store took its price.
 extern "C" void __cdecl VF2PurchasePickEvent();
+// Custom Events (vf2_special_upgrade_effects.cpp): the row's purchase, after the store took its price.
+extern "C" void __cdecl VF2PurchaseCustomEvent();
 
 extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     // The Revive row rides the first helper every purchase calls: handled here, the stock purchase never runs.
@@ -14164,6 +14196,10 @@ extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     }}
     if (itemId == {PICK_EVENT_ITEM_ID:#x}) {{
         VF2PurchasePickEvent();
+        return true;
+    }}
+    if (itemId == {CUSTOM_EVENTS_ITEM_ID:#x}) {{
+        VF2PurchaseCustomEvent();
         return true;
     }}
     if (!kVF2EnableB150CheatUpgrades && !kVF2EnableAIBathroom2 &&
@@ -14244,10 +14280,13 @@ static bool VF2HideFreeGuaranteedCheatRows() {{
 extern "C" bool __cdecl VF2ReviveRowAvailable();
 // Pick an Event (vf2_special_upgrade_effects.cpp): its row is listed only while its .vf2pkev byte is 1.
 extern "C" bool __cdecl VF2PickEventRowAvailable();
+// Custom Events (vf2_special_upgrade_effects.cpp): its row is listed only while its .vf2cuev byte is 1.
+extern "C" bool __cdecl VF2CustomEventsRowAvailable();
 
 static bool VF2IsHiddenSpecialUpgradeRow(int itemId) {{
     if (itemId == {REVIVE_ITEM_ID:#x}) return !VF2ReviveRowAvailable();
     if (itemId == {PICK_EVENT_ITEM_ID:#x}) return !VF2PickEventRowAvailable();
+    if (itemId == {CUSTOM_EVENTS_ITEM_ID:#x}) return !VF2CustomEventsRowAvailable();
     return VF2HideFreeGuaranteedCheatRows() && VF2IsFreeGuaranteedCheatRow(itemId);
 }}
 
@@ -15820,7 +15859,9 @@ def patch_scrolling_store_scene(manifest):
     ) + (f"\n        case 0x{REVIVE_ITEM_ID:X}: frame = "
          f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(REVIVE_ICON_ITEM)}; break;"
          f"\n        case 0x{PICK_EVENT_ITEM_ID:X}: frame = "
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)}; break;")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)}; break;"
+         f"\n        case 0x{CUSTOM_EVENTS_ITEM_ID:X}: frame = "
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)}; break;")
     inventory_item_info_locks = inventory_item_info_generation_locks()
     inventory_item_info_restore_locks = list(inventory_item_info_locks)
     if ENABLE_MOBILE_RENOVATIONS:
@@ -16123,6 +16164,8 @@ enum ECauseOfDeath {
     eCauseOfDeathNone = 0
 };
 
+enum ESymptom { eSymptomDummy = 0 };
+
 class CVillagerState {
 public:
     int FoodGroupsActive(bool includeOrganic);
@@ -16134,6 +16177,7 @@ public:
     void SetHappiness(int value);
     void SetHunger(int value);
     void SetHealth(int value, ECauseOfDeath cause);
+    void SetSymptom(ESymptom symptom);   // Custom Events: the island events' own sickness call
 };
 
 enum ECareerType {
@@ -16144,6 +16188,7 @@ class CVillagerSkills {
 public:
     ECareerType const CareerType();
     void UpdateSalary();
+    void AdvanceCareer(CVillager &villager, bool announce, bool guaranteed);   // Professional Career Training's
 };
 
 enum EGender {
@@ -17372,6 +17417,13 @@ static void VF2LoadUnicodeDll(const char *tail) {
     if (startup) startup();
 }
 
+// Custom Events (see CUSTOM_EVENTS_* in the generator): one dormant byte (.vf2cuev). Zero never loads the companion
+// DLL and lists no Special Upgrades row; its loader and the row's purchase are below, with the cheats' helpers.
+#pragma section(".vf2cuev", read, write)
+extern "C" __declspec(allocate(".vf2cuev"))
+volatile unsigned char gVF2CustomEvents = 0;
+static void VF2LoadCustomEventsDll();
+
 extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
     static bool tried = false;
     if (!tried) {
@@ -17390,6 +17442,7 @@ extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
         else if (gVF2UnicodeFont == 1) VF2LoadUnicodeDll("__VF2_UNICODE_FONT_RELATIVE_PATH__");
         if (gVF2Translations == 1) VF2LoadTranslationsDll();
         if (gVF2Revive == 1) VF2LoadReviveDll();
+        if (gVF2CustomEvents == 1) VF2LoadCustomEventsDll();
     }
     return theGameState::Get();
 }
@@ -19654,6 +19707,124 @@ static void VF2ApplyResidentStat(EVF2ResidentStat stat) {
     }
 }
 
+// Custom Events and Content Filters (see CUSTOM_EVENTS_* in the generator; a port of the Virtual Families 1 Fun
+// Patcher's, itself the Virtual Villagers patcher's Custom Island Events and content filters). One dormant byte
+// (.vf2cuev): the Special Upgrades row is listed, and vf2customevents_b200.dll loaded, only while it is 1. The DLL holds
+// no game address: it gets VF2CustomEventsHost, whose callbacks are the game's own classes, as the cheats use them.
+// The byte (gVF2CustomEvents) is defined above the Time Controls wrapper, which reads it.
+
+extern "C" bool __cdecl VF2CustomEventsRowAvailable() {
+    return gVF2CustomEvents == 1;
+}
+
+// Must match the DLL's struct (runtime/native/b200customevents/b200customevents.cpp).
+struct VF2CustomEventsHost {
+    int version;
+    void **eventList;
+    int eventListEnd;
+    int (__cdecl *people)(int *slots, int cap);
+    const char *(__cdecl *name)(int slot);
+    void (__cdecl *effect)(int code, int amount, int slot);
+};
+
+// A family member at home and alive (the cheats' own test: a dead villager can still hold a slot).
+static CVillager *VF2CustomEventsMember(int slot) {
+    if (slot < 0 || slot >= kVF2ResidentSlotCount || !VillagerManager.VillagerExists(slot, false)) return 0;
+    CVillager &villager = VillagerManager.GetVillager(slot);
+    if (*reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(&villager) + 0x6B00) <= 0) return 0;
+    return &villager;
+}
+
+static int __cdecl VF2CustomEventsPeople(int *slots, int cap) {
+    int n = 0;
+    for (int slot = 0; slot < kVF2ResidentSlotCount && n < cap; ++slot)
+        if (VF2CustomEventsMember(slot)) slots[n++] = slot;
+    return n;
+}
+
+static const char *__cdecl VF2CustomEventsName(int slot) {
+    CVillager *villager = VF2CustomEventsMember(slot);
+    return villager ? reinterpret_cast<const char *>(villager) + 0x6A54 + 0x10 : 0;   // the bio's name (25 bytes)
+}
+
+static int VF2CustomEventsClamp(int value, int low, int high) {
+    return value < low ? low : value > high ? high : value;
+}
+
+// One effect (the DLL's EFFECT_CODES): slot -1 is the house's, else one member's. Only what the game's own events or
+// the cheats already do: health never below 1 (no event kills), every bar within 0..100, food never below 0.
+static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {
+    switch (code) {
+    case 1: Money.Adjust((float)amount, false); return;                                   // money
+    case 2: FoodStore.Adjust(amount < -FoodStore.food ? -FoodStore.food : amount); return;  // food
+    case 3: FoodStore.Adjust((amount < 0 ? 0 : amount) - FoodStore.food); return;          // food set to
+    case 11: CollectableItem.SpawnTrashInHouse(VF2CustomEventsClamp(amount, 1, 15)); return;   // The Blowing Trash
+    case 12: CollectableItem.SpawnWeedsInYard(VF2CustomEventsClamp(amount, 1, 15)); return;    // The Free Lawn Service
+    case 13: VF2CleanHouse(); return;                                                     // Housekeeping Services
+    case 14: CollectableItem.RemoveAll((ECarrying)0x7D); return;                          // Landscaping: the weeds
+    }
+    CVillager *villager = VF2CustomEventsMember(slot);
+    if (!villager) return;
+    CVillagerState *state = VF2ResidentState(*villager);
+    int *field = reinterpret_cast<int *>(state);
+    switch (code) {
+    case 4: state->SetHappiness(VF2CustomEventsClamp(field[0x38 / 4] + amount, 1, kVF2VillagerStatMaximum)); return;
+    case 5: state->SetHealth(VF2CustomEventsClamp(field[0x0C / 4] + amount, 1, kVF2VillagerStatMaximum),
+                             eCauseOfDeathNone); return;
+    case 6: state->SetEnergy(VF2CustomEventsClamp(field[0x34 / 4] + amount, 1, kVF2VillagerStatMaximum)); return;
+    case 7: state->SetHunger(VF2CustomEventsClamp(field[0x40 / 4] - amount, 1, 100)); return;   // Fed = less hunger
+    case 8: if (amount == 2 || amount == 5 || amount == 6) state->SetSymptom((ESymptom)amount); return;
+    case 9: VF2ClearIllnesses(state); return;
+    case 10: {
+        CVillagerSkills *skills = reinterpret_cast<CVillagerSkills *>(reinterpret_cast<unsigned char *>(villager) + 0x6B8C);
+        if (skills->CareerType() != 0) skills->AdvanceCareer(*villager, false, true);
+        return;
+    }
+    }
+}
+
+static VF2CustomEventsHost gVF2CustomEventsHost = {
+    1, 0, __VF2_PICK_EVENT_LIST_END__, VF2CustomEventsPeople, VF2CustomEventsName, VF2CustomEventsEffect,
+};
+static void *gVF2CustomEventsModule = 0;
+
+static void VF2LoadCustomEventsDll() {
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return;
+    const char *tail = "__VF2_CUSTOM_EVENTS_RELATIVE_PATH__";
+    unsigned long out = cut;
+    for (const char *c = tail; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    void *module = LoadLibraryW(path);
+    if (!module) return;
+    gVF2CustomEventsHost.eventList = VF2PickEventList;
+    int (__cdecl *startup)(const VF2CustomEventsHost *) =
+        (int (__cdecl *)(const VF2CustomEventsHost *))GetProcAddress(module, "B200CustomEvents_Startup");
+    if (startup && startup(&gVF2CustomEventsHost)) gVF2CustomEventsModule = module;
+}
+
+// The row was bought (VF2RemoveOwnedUpgrade, after the store took the price CalcPrice gave: Pick an Event's $2,000, or 0
+// with Free and Guaranteed Cheats, times any price cheat and the Prices slider). The DLL's list, then the picked event;
+// nothing played (or no DLL) gives the money back.
+extern "C" void __cdecl VF2PurchaseCustomEvent() {
+    void *scene = VF2ReviveStoreScene();
+    int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__);
+    int played = 0;
+    if (gVF2CustomEventsModule) {
+        int (__cdecl *play)() = (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Play");
+        if (play) played = play();
+    }
+    if (!played) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+    }
+    theGameState::Get()->SaveCurrentGame();
+}
+
 static void VF2ResetAntPuzzle() {
     theGameState::Get()->ResetWorldState(0x13);
     for (int prop = 0x4D; prop <= 0x54; ++prop) {
@@ -19692,6 +19863,7 @@ extern "C" int __stdcall VF2CollectionPageCount(int page) {
 extern "C" int __cdecl VF2GetVisibleSpecialUpgradePrice(int itemId) {
     if (itemId == __VF2_REVIVE_ITEM_ID__) return gVF2FreeGuaranteedCheats == 1 ? 0 : -1;
     if (itemId == __VF2_PICK_EVENT_ITEM_ID__) return gVF2FreeGuaranteedCheats == 1 ? 0 : -1;
+    if (itemId == __VF2_CUSTOM_EVENTS_ITEM_ID__) return gVF2FreeGuaranteedCheats == 1 ? 0 : -1;
     int mobileRenovationPrice = VF2GetMobileRenovationStylePrice(itemId);
     if (mobileRenovationPrice != -1) return mobileRenovationPrice;
     int b150Price = VF2GetB150UpgradePrice(itemId);
@@ -20030,6 +20202,14 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_ITEM_ID__", hex(PICK_EVENT_ITEM_ID))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_PRICE__", str(PICK_EVENT_PRICE))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_CUSTOM_EVENTS_ITEM_ID__", hex(CUSTOM_EVENTS_ITEM_ID))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_CUSTOM_EVENTS_PRICE__", str(CUSTOM_EVENTS_PRICE))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_CUSTOM_EVENTS_RELATIVE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + CUSTOM_EVENTS_DLL_NAME,
+    )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_GAME_LOG_RELATIVE_PATH__",
@@ -20297,6 +20477,7 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_EVENT_EMAIL_STRING_ID__", "eString_PickEventEmail"),
         ("__VF2_PICK_EVENT_NONE_STRING_ID__", "eString_PickEventNone"),
         ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "eString_PickEventCannot"),
+        ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),
     ):
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, str(patch_text_string_id(key)))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -24575,6 +24756,45 @@ def patch_pick_event_manifest(manifest):
     }
 
 
+def patch_custom_events_manifest(manifest):
+    """Custom Events and Content Filters: the dormant .vf2cuev byte (special upgrade helper C++) loads
+    vf2customevents_b200.dll from the Time Controls wrapper and lists the Special Upgrades row CUSTOM_EVENTS_ITEM_ID;
+    the DLL gets VF2CustomEventsHost (the event list and the game's own calls) and holds no game address."""
+    if "TimeControls" not in manifest:
+        raise RuntimeError("Custom Events rides the Time Controls loader; patch it first")
+    manifest["CustomEvents"] = {
+        "status": "dormant loader and row byte installed in every executable",
+        "offline_patcher_setting": CUSTOM_EVENTS_SETTING,
+        "label": "Custom Events",
+        "category": "optional",
+        "default": True,
+        "runtime_flag": {
+            "symbol": CUSTOM_EVENTS_FLAG_SYMBOL,
+            "source_section": CUSTOM_EVENTS_FLAG_SECTION,
+            "size": 1,
+            "default": "00",
+            "enabled": "01",
+            "linked_location_status": "pending_link_metadata",
+        },
+        "companion_dll": CUSTOM_EVENTS_DLL_NAME,
+        "startup_export": CUSTOM_EVENTS_STARTUP,
+        "play_export": CUSTOM_EVENTS_PLAY,
+        "store_row": {"item_id": hex(CUSTOM_EVENTS_ITEM_ID), "price": CUSTOM_EVENTS_PRICE,
+                      "free_with": FREE_GUARANTEED_CHEATS_SETTING, "title": "Custom Events",
+                      "icon_item": hex(CUSTOM_EVENTS_ICON_ITEM)},
+        "files_written_by_the_patcher": {
+            "Custom Events.dat": "the player's events, compiled (src/vf2_custom_events.py)",
+            "Content Filters.ini": "the ticked Content Filters, only while " + CONTENT_FILTERS_SETTING + " is on",
+        },
+        "event_list": {"symbol": "?mEventList@CIslandEvents@@0PAPAVCIslandEvent@@A",
+                       "end": hex(pick_event_list_end()),
+                       "rule": "the stock events a ticked Content Filter keeps out are emptied once at startup; "
+                               "a custom event is never added to the list"},
+        "save_format": "unchanged",
+        "flag_off": "the DLL is never loaded and the row is not listed: the game without it",
+    }
+
+
 def patch_allow_older_pregnancies(manifest):
     """Install a dormant, post-asset-flagged late-age pregnancy path."""
     obj = CoffObject(PATCHED / "VillagerState.obj")
@@ -28296,12 +28516,14 @@ def patch_free_guaranteed_cheats_manifest(manifest):
         "category_id": hex(SPECIAL_UPGRADES_CATEGORY),
         "rows": [hex(item) for item in FREE_GUARANTEED_CHEAT_ITEM_IDS],
         "rows_listed_in_this_variant": free_guaranteed_cheat_rows_listed(),
-        # the Revive row (REVIVE_ITEM_ID) is in gServicesList but listed only while the Revive DLL runs, and the Pick
-        # an Event row (PICK_EVENT_ITEM_ID) only while its .vf2pkev byte is 1: these counts are with both hidden
-        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 2,
-        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 2 - free_guaranteed_cheat_rows_listed(),
+        # the Revive row (REVIVE_ITEM_ID) is in gServicesList but listed only while the Revive DLL runs, the Pick
+        # an Event row (PICK_EVENT_ITEM_ID) only while its .vf2pkev byte is 1 and the Custom Events row
+        # (CUSTOM_EVENTS_ITEM_ID) only while its .vf2cuev byte is 1: these counts are with all three hidden
+        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 3,
+        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 3 - free_guaranteed_cheat_rows_listed(),
         "revive_row": {"item_id": hex(REVIVE_ITEM_ID), "listed": "only while the Revive DLL runs"},
         "pick_event_row": {"item_id": hex(PICK_EVENT_ITEM_ID), "listed": "only while the .vf2pkev byte is 1"},
+        "custom_events_row": {"item_id": hex(CUSTOM_EVENTS_ITEM_ID), "listed": "only while the .vf2cuev byte is 1"},
         "time_warp": "vf2time_b200.dll charges the store's Time Warp price unless this byte is 1",
         "runtime_flag": {
             "symbol": FREE_GUARANTEED_CHEATS_FLAG_SYMBOL,
@@ -44785,6 +45007,8 @@ def main():
     patch_revive_manifest(manifest)
     # Pick an Event (.vf2pkev; its Special Upgrades row, no DLL of its own).
     patch_pick_event_manifest(manifest)
+    # Custom Events and Content Filters (.vf2cuev; the same loader, and its Special Upgrades row).
+    patch_custom_events_manifest(manifest)
     # Invisible furniture counts as its stock donor where stock code tests
     # the donor's item id (every executable).
     patch_invisible_furniture_parity(manifest)

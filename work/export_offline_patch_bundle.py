@@ -43,6 +43,8 @@ GUI_TOOL_FILES = (
     "vf2_skin_tones.py",     # Skin Tones: the window's file reader/writer (the Skin Tones DLL's tones file)
     "vf2_skin_art.py",       # Skin Tones: the recolour (the DLL's, in Python) and the ten-tone "?" preview
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
+    "vf2_custom_events.py",  # Custom Events: the format, its checks, the Content Filters and the compiler
+    "Custom Events/Example Custom Event (example, off).txt",   # Custom Events: the players' folder, its one example (off)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
     "vf2_game_mechanics_family.py",
@@ -161,6 +163,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "translations",
     "revive",
     "pick_an_event",
+    "custom_events",
     "keep_game_log",
 })
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
@@ -423,6 +426,9 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "translations",
     "revive",
     "pick_an_event",
+    "custom_events",
+    "content_filters",
+    "content_notes",
     "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
@@ -779,6 +785,27 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "custom_events",
+        "label": "Custom Events",
+        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. The picked event happens at once, for $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply); playing none gives the money back. Its popups' text scrolls, so long text is never cut. A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "content_filters",
+        "label": "Content Filters",
+        "description": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too. A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "content_notes",
+        "label": "Content Notes",
+        "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** On in Owner's Defaults only.",
+        "default": False,
+        "category": "optional",
+    },
+    {
         "id": "render_unicode_in_game_fonts",
         "label": "Render Unicode with In-Game Fonts",
         "description": "The game shows and accepts every letter and character: accents (é ñ ş ı İ ğ), other alphabets (Greek, Cyrillic, Japanese, Chinese, Korean ...), symbols and emoji, in names and everywhere text appears. Type them with your keyboard's own keys, dead keys, Alt codes or an input method. Characters the game's own fonts lack are drawn in the same fonts' style: patcher-made letters (accents made from the game's own letters) and, for anything else, Windows' own fonts at the game font's size. A name still fits its field: a letter that would not fit is not added. Saves keep plain bytes: names with only Latin letters (é, ü ...) are stored exactly as before, so the original game shows them too; other names show as odd letters in the original game, never a crash. Cannot be on together with Use Unicode Font (overrides in-game fonts). Installs a small companion DLL and the patcher-made letters in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the game is unmodified again.",
@@ -880,7 +907,7 @@ SETTINGS = [
             "the Anti-Spam Software Ownership row (installs the Anti-spam Software for $0, without a computer) and the Rockhound "
             "Certificate Ownership row (grants the $1,500 Rockhound Certificate for $0); and a free Time Warp in Time "
             "Controls (unticked, the Time Controls Time Warp costs the store's own Time Warp price); and Revive a "
-            "Family Member and Pick an Event (with those settings ticked) cost $0. Unticked, those "
+            "Family Member, Pick an Event and Custom Events (with those settings ticked) cost $0. Unticked, those "
             "three rows are not listed and every other Cheat Upgrades row is unchanged. Nothing in a save is changed: "
             "a Force Successful Pregnancy already bought stays armed."
         ),
@@ -1338,6 +1365,7 @@ RUNTIME_FLAG_SECTION_BY_SETTING = {
     "r_refreshes_store": ".vf2rfsh",
     "revive": ".vf2rviv",
     "pick_an_event": ".vf2pkev",
+    "custom_events": ".vf2cuev",
     "render_unicode_in_game_fonts": ".vf2utxt",
     "use_unicode_font": ".vf2ufnt",
     "copy_paste_text_boxes": ".vf2clip",
@@ -2024,6 +2052,29 @@ def pick_event_post_asset_patches(
     )
 
 
+def custom_events_post_asset_patches(
+    executable_sources: list[Path],
+    *,
+    output_exe_name: str,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Custom Events: the dormant .vf2cuev byte loads its DLL and lists its Special Upgrades row."""
+    contract = build_manifest_data.get("CustomEvents")
+    if not isinstance(contract, dict):
+        return []
+    runtime_flag = contract.get("runtime_flag")
+    if not isinstance(runtime_flag, dict):
+        raise ValueError("Build manifest has an invalid CustomEvents contract.")
+    return setting_runtime_flag_post_asset_patches(
+        executable_sources,
+        output_exe_name=output_exe_name,
+        runtime_flag=runtime_flag,
+        section_name=RUNTIME_FLAG_SECTION_BY_SETTING["custom_events"],
+        setting_id="custom_events",
+        feature_label="Custom Events",
+    )
+
+
 REVIVE_DLL_NAME = "vf2revive_b200.dll"
 REVIVE_INI_NAME = "vf2revive.ini"
 REVIVE_INI_TEXT = "[Patches]\r\nRevive=1\r\n"
@@ -2137,6 +2188,63 @@ def store_refresh_asset_patches(
             "note": note + " Disabling R Refreshes the Store removes only this exact file.",
         })
     return records
+
+
+CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
+# Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
+# setting it needs: Content Filters' "Content Filters.ini" and Content Notes' notes in "Custom Events.dat" exist only
+# beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
+# the patcher enables one exactly when it is selected and its prerequisite is enabled (export_summary
+# "patcher_file_settings").
+PATCHER_FILE_SETTINGS = {
+    "content_filters": ("custom_events",),
+    "content_notes": ("custom_events",),
+}
+
+
+def custom_events_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Custom Events companion DLL, placed beside the game only while Custom Events is on (its .vf2cuev byte loads
+    it). Its two data files, Custom Events.dat and Content Filters.ini, are the player's: the patcher writes them at
+    apply time (src/offline_vf2_patcher.py write_custom_events). A build without the loader has no CustomEvents
+    contract and gets no records."""
+    contract = build_manifest_data.get("CustomEvents")
+    if not isinstance(contract, dict):
+        return []
+    if contract.get("companion_dll") != CUSTOM_EVENTS_DLL_NAME:
+        raise ValueError("Build manifest's CustomEvents contract names another companion file.")
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Custom Events loader; pass --custom-events-dll with the built "
+            f"{CUSTOM_EVENTS_DLL_NAME} (runtime\\native\\build_b200customevents.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != CUSTOM_EVENTS_DLL_NAME:
+        raise ValueError(f"--custom-events-dll must be an existing {CUSTOM_EVENTS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Custom Events DLL")
+    data = dll_path.read_bytes()
+    if b"B200CustomEvents_Play" not in data or b"B200CustomEvents_TestLoad" in data:
+        raise ValueError(
+            "The Custom Events DLL must be the shipped build (exports B200CustomEvents_Play, no test entry points)."
+        )
+    payload_dir = bundle_dir / "payload" / "CustomEvents"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / CUSTOM_EVENTS_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "custom_events"],
+        "note": "Custom Events companion DLL, loaded by the executable's dormant .vf2cuev loader. Disabling Custom "
+                "Events removes only this exact file.",
+    }]
 
 
 def unicode_text_post_asset_patches(
@@ -3183,6 +3291,11 @@ def b152_runtime_flag_post_asset_patches(
             build_manifest_data=build_manifest_data,
         ),
         *pick_event_post_asset_patches(
+            executable_sources,
+            output_exe_name=output_exe_name,
+            build_manifest_data=build_manifest_data,
+        ),
+        *custom_events_post_asset_patches(
             executable_sources,
             output_exe_name=output_exe_name,
             build_manifest_data=build_manifest_data,
@@ -5192,7 +5305,7 @@ def mark_informational_settings(
     marked: list[dict[str, Any]] = []
     for row in settings:
         row = dict(row)
-        if row["id"] not in required:
+        if row["id"] not in required and row["id"] not in PATCHER_FILE_SETTINGS:
             row["informational"] = True
             note = INFORMATIONAL_NATIVE_NOTE if row["id"] in native_core_settings else INFORMATIONAL_EMPTY_NOTE
             if note.strip() not in str(row.get("description", "")):
@@ -6450,6 +6563,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(custom_events_asset_patches(
+            bundle_dir,
+            Path(args.custom_events_dll).resolve() if getattr(args, "custom_events_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(revive_asset_patches(
             bundle_dir,
             Path(args.revive_dll).resolve() if getattr(args, "revive_dll", None) else None,
@@ -6834,6 +6952,8 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         include_exe_replacement=exe_replacement_record is not None,
     )
     available_settings.update(native_core_settings)
+    available_settings.update(setting_id for setting_id, needs in PATCHER_FILE_SETTINGS.items()
+                              if set(needs) <= available_settings)
 
     refuse_to_drop_overlay_settings(
         available_settings,
@@ -6942,6 +7062,8 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             "post_asset_patch_count": len(post_asset_patches),
             "asset_counts_by_setting": dict(sorted(asset_counts_by_setting.items())),
             "native_core_settings": sorted(native_core_settings),
+            "patcher_file_settings": {setting_id: list(needs) for setting_id, needs in PATCHER_FILE_SETTINGS.items()
+                                      if setting_id in available_settings},
             "payload_file_count": count_files(bundle_dir / "payload"),
             "payload_pruning": payload_pruning,
             "payload_deduplication": payload_deduplication,
@@ -7060,6 +7182,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
+    parser.add_argument("--custom-events-dll", help="The built vf2customevents_b200.dll (runtime\\native\\build_b200customevents.bat) to ship behind the custom_events setting. Required when the build has the Custom Events loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")

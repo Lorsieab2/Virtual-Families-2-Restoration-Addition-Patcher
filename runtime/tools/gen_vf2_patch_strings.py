@@ -40,6 +40,7 @@ WIDE_MIN, WIDE_MAX = 80, 600          # vf2tr_b200.dll's patch_room_w: three tim
 # tests/test_vf2_translation_strings.py proves it).
 DLL_WHERE = {
     "b200time": "Time Controls: the Settings menu button and its dialog",
+    "b200customevents": "Custom Events: the list of your events and their popups",
 }
 MARK = re.compile(r'\bTR([WA])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')
 PIECE = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
@@ -122,7 +123,7 @@ SOURCES = (
     (r"OutfitBody", "Outfits"), (r"Hairstyle", "Hairstyles"), (r"CheatUpgrade", "Cheat Upgrades"),
     (r"CustomAchievement", "Patcher Achievements"), (r"MobileRenovation", "Mobile Renovations"),
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
-    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"),
+    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",
      "Holiday Ornaments and furniture"),
 )

@@ -242,6 +242,39 @@
         "A Family History log gets a Pick an Event record after the event's own. On by default."
       ]
     },
+    "custom_events": {
+      "section": "Patching",
+      "title": "Custom Events",
+      "setting": true,
+      "guide": [
+        "Adds Custom Events to the store's Special Upgrades: events you write yourself, played when you pick one.",
+        "Write them in plain text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
+        "An event has its text, up to 4 choices, random outcomes and pages that branch, with money, food, happiness, health, sickness and the other effects the game's own events have.",
+        "$2,000 each, like Pick an Event (free with Free and Guaranteed Cheats). Long text scrolls, never cut; playing none gives the money back.",
+        "The game's own Random Events keep their odds: a custom event happens only when you pick it. On by default."
+      ]
+    },
+    "content_filters": {
+      "section": "Patching",
+      "title": "Content Filters",
+      "setting": true,
+      "guide": [
+        "Keeps kinds of content you choose out of the events: tick them in Settings... (28 filters, such as Fires or Serious disasters).",
+        "A game event that touches a ticked filter no longer happens; Settings... names the ones each filter keeps out.",
+        "A custom event that touches one is left out; an outcome that alone touches one is dropped.",
+        "Needs Custom Events, which takes the game's events out. Off by default."
+      ]
+    },
+    "content_notes": {
+      "section": "Patching",
+      "title": "Content Notes",
+      "setting": true,
+      "guide": [
+        "A custom event that may show a sensitive subject starts with a short note, such as \"Content note: Bereavement\".",
+        "It never says which outcome will come. Needs Custom Events.",
+        "On in Owner's Defaults only."
+      ]
+    },
     "prices_slider": {
       "section": "Patching",
       "title": "0.1-10x Prices",

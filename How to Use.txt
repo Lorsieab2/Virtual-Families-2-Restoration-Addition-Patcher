@@ -147,6 +147,21 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    it happen now; if it can't happen now, or you pick none, nothing happens
    and the money is given back. A Family History log gets a record of it.
 
+   Custom Events (on by default): adds Custom Events to the store's Special
+   Upgrades ($2,000, or free with Free and Guaranteed Cheats): events you
+   write yourself in .txt files in the Custom Events folder, inside the
+   "Virtual Families 2 Fun Patcher Files" folder (the row's Settings... window
+   opens it; the example file there is off and shows how). Click
+   Enable/Disable Patches after each change. The picked event happens at
+   once; its text scrolls, so it is never cut. Playing none gives the money
+   back. Custom events never change how often the game's own events come.
+
+   Content Filters (off by default; tick the filters in its Settings...
+   window; needs Custom Events): keeps the ticked kinds of content out of
+   the game's own events and your custom ones. Content Notes (on in Owner's
+   Defaults only): a custom event about a sensitive subject starts with a
+   short note.
+
    Keep the Game's Own Log (ldwLog.txt) (on by default): the game writes a
    short log of its own problems (a missing picture, sound or font, a walk
    that was blocked) as ldwLog.txt in its save folder, and the original game

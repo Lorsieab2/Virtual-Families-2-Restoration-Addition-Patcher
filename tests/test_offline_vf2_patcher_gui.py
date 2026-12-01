@@ -1610,7 +1610,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_default_settings()
         self.root.update()
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
-                                             "no_ai_icons", "use_unicode_font", "skin_tones"} - self.SLIDERS
+                                             "no_ai_icons", "use_unicode_font", "skin_tones",
+                                             "content_filters", "content_notes"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1626,7 +1627,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_owners_default_settings()
         self.root.update()
         # of the two exclusive text settings: Render Unicode with In-Game Fonts on, Use Unicode Font off
-        owners = self.ids - {"up_to_28_children", "use_unicode_font"}
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters"}
         self.assertEqual(self.ticked(), owners)
         for setting_id in self.CHEATS | {"no_ai_icons", "invisible_furniture_visible_graphics",
                                          "invisible_furniture_transparent_graphics", "time_controls",

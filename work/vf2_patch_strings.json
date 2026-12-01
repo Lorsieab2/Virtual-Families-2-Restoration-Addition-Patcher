@@ -8712,9 +8712,108 @@
    "key": "eString_PickEventCannot",
    "english": "That event can't happen right now, so nothing happened. Nothing was charged.",
    "source": "Pick an Event"
+  },
+  {
+   "id": 4108,
+   "key": "eString_CustomEventsTitle",
+   "english": "Custom Events",
+   "source": "Custom Events"
+  },
+  {
+   "id": 4109,
+   "key": "eString_CustomEventsDescription",
+   "english": "Play an event you wrote yourself, from the patcher's Custom Events folder. It happens at once; if you play none, your money is given back.",
+   "source": "Custom Events"
+  },
+  {
+   "id": 4110,
+   "key": "eString_CustomEventsNone",
+   "english": "No custom event was played. Nothing was charged.",
+   "source": "Custom Events"
   }
  ],
  "literals": [
+  {
+   "name": "customevents.close",
+   "english": "Close",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.custom_event",
+   "english": "Custom Event",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.custom_events",
+   "english": "Custom Events",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.no_custom_events_yet_write_them_in_the_p",
+   "english": "No custom events yet. Write them in the patcher's Custom Events folder (see the example file there), then click Enable/Disable Patches. Your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 483 letters",
+   "max_length": 483,
+   "is_format": null
+  },
+  {
+   "name": "customevents.play_this_event",
+   "english": "Play This Event",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.someone",
+   "english": "someone",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.this_event_can_lower_health_or_set_the_f",
+   "english": "This event can lower health or set the food to 0. Do this at your own risk?",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 225 letters",
+   "max_length": 225,
+   "is_format": null
+  },
+  {
+   "name": "customevents.virtual_families_2_fun_patcher",
+   "english": "Virtual Families 2 Fun Patcher",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_own_events_from_the_patcher_s_custo",
+   "english": "Your own events, from the patcher's Custom Events folder. The picked one happens at once. Close without playing one and your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 435 letters",
+   "max_length": 435,
+   "is_format": null
+  },
   {
    "name": "game.brokerage_settings",
    "english": "Your brokerage has increased your interest rate by %d",
@@ -8853,15 +8952,6 @@
   {
    "name": "time.5x",
    "english": "5x",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
-   "is_format": null
-  },
-  {
-   "name": "time.close",
-   "english": "Close",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
