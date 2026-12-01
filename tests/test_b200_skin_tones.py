@@ -153,9 +153,56 @@ def test_the_art_modules_and_the_dll_tables_agree():
     assert (A.SHADING, A.L_FLOOR, A.L_CEIL, A.GIVE, A.CHROMA_FLOOR, A.SHADOW_CHROMA) == (0.65, 0.14, 0.985, 0.3, 0.78,
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
+    assert A.LIT_KEEP == {"Ebony": 0.85}
     shipped = (M.OUT / "masks.json").read_bytes()
     for folder in ("src", "work"):
         assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
+
+
+def _lightness(A, tone, offset):
+    """The lightness vf2_skin_art.shade() hands to oklch_to_rgb (its out_L), and the colour it returns."""
+    seen = []
+    real = A.oklch_to_rgb
+    A.oklch_to_rgb = lambda L, *rest: (seen.append(L), real(L, *rest))[1]
+    try:
+        rgb = A.shade(offset, tone, 0.2, 0.18)
+    finally:
+        A.oklch_to_rgb = real
+    return seen[0], rgb
+
+
+def test_ebony_is_a_teensy_bit_less_light():
+    """The Virtual Villagers patcher (the owner, 2026-12-01, chose 85%): Ebony's lit skin keeps 85% of its rise above
+    Ebony's own lightness; shadows, the middle, chroma and hue unchanged; every other tone unchanged. The DLL's table
+    gives each tone the same share and ShadeColours applies it the same way."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    assert A.LIT_KEEP == {"Ebony": 0.85} and A.TONE_TABLE[9][0] == "Ebony"
+    offsets = (-0.1, 0.0, 0.05, 0.1, 0.18)
+    old = dict(A.LIT_KEEP)
+    try:
+        A.LIT_KEEP.clear()
+        before = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
+    finally:
+        A.LIT_KEEP.update(old)
+    for row in A.TONE_TABLE:
+        name, L = row[0], row[2]
+        now = [_lightness(A, row, o) for o in offsets]
+        assert now[:2] == before[name][:2], (name, "shadows and the middle stay as they were")
+        if name != "Ebony":
+            assert now == before[name], (name, "every other tone is unchanged")
+            continue
+        for (l_now, rgb_now), (l_was, rgb_was) in zip(now[2:], before[name][2:]):
+            assert l_was > L
+            assert l_now == pytest.approx(l_was - 0.15 * (l_was - L), abs=1e-12)   # 15% of its rise taken off
+            assert sum(rgb_now) < sum(rgb_was), "Ebony's lit side is darker than it was"
+            assert sum(rgb_now) > sum(now[1][1]), "but still lighter than its middle"
+    tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
+    for name, *_ in A.TONE_TABLE:
+        line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
+        assert line.endswith(f", {float(A.LIT_KEEP.get(name, 1.0))!r} }},"), name
+    assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
+        encoding="utf-8")
 
 
 def test_the_generator_manifest_contract():
@@ -493,7 +540,7 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.TONE_TABLE == T.TONE_TABLE
+    assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP
     a, values = sheet_row(name, row, cell_h)
     skin = (values >= 128) & (a[..., 3] > 0)
     h, w = skin.shape
@@ -504,6 +551,19 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
         want = V.recolour((w, h, px), mask, T.TONE_TABLE[tone - 1], h)
         got = art_row(a, np.where(skin, 255, 0).astype(np.uint8), tone).reshape(-1, 4)
         assert all(tuple(int(v) for v in got[i]) == tuple(want[i]) for i in range(w * h)), (name, tone)
+
+
+def test_shade_is_the_virtual_villagers_patchers_own():
+    """vf2_skin_art.shade() is the Virtual Villagers patcher's own shade() (LIT_KEEP too), every tone, on a grid."""
+    V, T = vv_art()
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    assert A.LIT_KEEP == V.LIT_KEEP
+    for mine, theirs in zip(A.TONE_TABLE, T.TONE_TABLE):
+        for k in range(101):
+            offset = -0.25 + k * 0.005
+            for down, up in ((0.2, 0.18), (0.05, 0.3), (0.3, 0.04)):
+                assert A.shade(offset, mine, down, up) == V.shade(offset, theirs, down, up), (mine[0], offset)
 
 
 def test_every_tone_is_the_art_modules_on_a_house_row(built):

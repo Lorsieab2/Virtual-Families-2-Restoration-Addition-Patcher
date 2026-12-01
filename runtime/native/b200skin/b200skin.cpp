@@ -1207,7 +1207,7 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
 }
 
 // tone_scales and shade (with the sheen): every colour of the row in tone t, the row's middle skin `mid`, its reach
-// `down` and `up`.
+// `down` and `up`; a tone keeps t.litKeep of its lit rise (LIT_KEEP).
 static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
     const double rawUp = up;
     down *= SkinShading;
@@ -1223,8 +1223,9 @@ static void ShadeColours(const SkinTone &t, double mid, double down, double up) 
         const double litBase = Min(Max(raw / Max(rawUp, 1e-6), 0.0), 1.0);
         const double lit = litBase > 0 ? pow(litBase, SkinSheenPower) : 0.0;
         const double offset = raw * SkinShading;
-        const double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax,
-                                     SkinFloor), SkinCeil);
+        double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax, SkinFloor),
+                           SkinCeil);
+        if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85% of its lit rise
         const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
         c.value = ToRgb(light, t.chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), t,
                         SkinChromaFloor * t.chroma, t.L);
