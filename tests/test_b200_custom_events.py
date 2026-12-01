@@ -437,3 +437,11 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
     assert "content_filters" in on["enabled"]
     off = patcher.effective_settings_report(manifest, settings, {"core_executable", "content_filters"})
     assert "content_filters" not in off["enabled"] and "custom_events" in off["inactive"]["content_filters"]
+
+
+def test_the_release_wrapper_builds_and_passes_the_dll():
+    """Codex (#563): work/export_release_bundle.py forwards --custom-events-dll (default: the built DLL), and
+    release_parallel.ps1 builds it, so a release export of a build with the CustomEvents contract has the DLL."""
+    rel = (ROOT / "work" / "export_release_bundle.py").read_text(encoding="utf-8")
+    assert '("--custom-events-dll", args.custom_events_dll)' in rel and "vf2customevents_b200.dll" in rel
+    assert '"build_b200customevents.bat"' in (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")

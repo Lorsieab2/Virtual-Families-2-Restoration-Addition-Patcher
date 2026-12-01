@@ -108,6 +108,11 @@ def main() -> int:
     parser.add_argument("--revive-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2revive_b200.dll"),
                         help="Built vf2revive_b200.dll (build_b200revive.bat) shipped behind the revive setting")
+    # Custom Events: the .vf2cuev loader loads it (build_b200customevents.bat).
+    parser.add_argument("--custom-events-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2customevents_b200.dll"),
+                        help="Built vf2customevents_b200.dll (build_b200customevents.bat) shipped behind the "
+                             "custom_events setting")
     # Outfit Pictures has no byte of its own: its loader rides Fix Vanilla Game Bugs' .vf2bugs byte, and the
     # exporter ships the DLL behind that setting (build_b200outfits.bat).
     parser.add_argument("--outfit-pictures-dll",
@@ -218,6 +223,7 @@ def main() -> int:
                         ("--skin-tones-dll", args.skin_tones_dll),
                         ("--store-refresh-dll", args.store_refresh_dll),
                         ("--revive-dll", args.revive_dll),
+                        ("--custom-events-dll", args.custom_events_dll),
                         ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
