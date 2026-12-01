@@ -2,7 +2,14 @@
 #
 #   powershell -File work\release_parallel.ps1 -Python <python.exe> -ReleaseConfig data\vf2\build-matrix-release-bNNN.json `
 #       -Worktrees C:\vf2w\bNNN-m1,C:\vf2w\bNNN-m2,C:\vf2w\bNNN-m3 -Vcvars32 <vcvars32.bat> `
-#       -B200CoreExe <B200 core exe> -B201CoreExe <B201 core exe> [-Workers 12] [-SkipMatrix] [-SeedsFrom <checkout>]
+#       -B200CoreExe <B200 core exe> -B201CoreExe <B201 core exe> -FsMouseCoreExe <B210 core exe> `
+#       [-Workers 12] [-SkipMatrix] [-SeedsFrom <checkout>]
+#
+# -B200CoreExe is the B200 core (C:\vf2w\vf2\outputs\VF2-B200-matrix-core\Virtual Families 2 - B200.exe): the
+# Translations sites and the room scan are pinned to it, so the limits generator takes it as --b200 (a newer core
+# is refused). -FsMouseCoreExe is the core the Fullscreen Mouse and Window Restore pins were taken from (the B210
+# core, outputs\VF2-B210-matrix-core\Virtual Families 2 - B210.exe); it becomes VF2_FSMOUSE_CORE_EXE, and the
+# tests resolve every new matrix executable against it.
 #
 # -Worktrees takes any number of parts (8 since B206: C:\vf2w\b202-m1 ... b202-m8). -SeedsFrom is passed to
 # work\build_matrix_parallel.ps1: each part gets the previous matrix's seed folders for its own variants from
@@ -18,8 +25,12 @@
 #               and manifests, so folders arriving during the early run would be read half-copied), and
 #             the release test run, --release, with VF2_KIDS_EXE and VF2_B200_MATRIX_GLOB pointing at the new
 #               matrix, so the tests that need it run. This is the run the release gate reads.
-#   last:     the companion DLLs (runtime\native\build_b200time.bat, build_b200kids.bat, build_b200history.bat,
-#               build_b200outfits.bat, build_b200refresh.bat, build_b200unicode.bat). Last, because
+#             Between the two: the patch strings (runtime\tools\gen_vf2_patch_strings.py) and the translation
+#               limits (runtime\tools\gen_b200_translations_sites.py --b200 <B200 core> --limits-from <matrix>)
+#               are regenerated from the new matrix and written (src\ and the work\ copies of both); commit
+#               what changes.
+#   last:     the companion DLLs (every runtime\native\build_b200*.bat, stats and skin included: the export ships
+#               them all, and tests\test_parallel_runner.py checks the list). Last, because
 #               tests\test_b200_time_controls.py, test_b200_up_to_28_children.py, test_b200_family_history.py,
 #               test_b200_outfit_pictures.py, test_b200_store_refresh.py and test_b200_unicode_dll.py
 #               rebuild the same runtime\build files; building the release DLLs after them means runtime\build
@@ -35,6 +46,7 @@ param(
     [Parameter(Mandatory = $true)] [string]$Vcvars32,
     [string]$B200CoreExe,
     [string]$B201CoreExe,
+    [string]$FsMouseCoreExe,
     [string]$MatrixConfig = "data\vf2\build-matrix-toggles.json",
     [int]$Workers = 12,
     [string]$SeedsFrom,
@@ -56,6 +68,7 @@ $ps = Join-Path $PSHOME "powershell.exe"
 $env:VF2_VCVARS32 = $Vcvars32
 if ($B200CoreExe) { $env:VF2_B200_CORE_EXE = $B200CoreExe }
 if ($B201CoreExe) { $env:VF2_B201_CORE_EXE = $B201CoreExe }
+if ($FsMouseCoreExe) { $env:VF2_FSMOUSE_CORE_EXE = $FsMouseCoreExe }
 
 $matrix = $null
 if (-not $SkipMatrix) {
@@ -93,6 +106,20 @@ $env:VF2_REFRESH_EXE = $env:VF2_KIDS_EXE
 # The Unicode text tests run the DLL's resolver and hooks over the new core executable.
 $env:VF2_UNICODE_EXE = $env:VF2_KIDS_EXE
 if (-not (Test-Path -LiteralPath $env:VF2_KIDS_EXE)) { throw "No core executable at $env:VF2_KIDS_EXE" }
+# The patch strings and the translation limits from the new matrix. The limits generator proves its sites on the
+# B200 core (a newer core is refused), so it needs -B200CoreExe.
+if (-not $B200CoreExe) { throw "-B200CoreExe is needed: the translation limits are proved on the B200 core." }
+$matrixExes = @(Get-ChildItem (Join-Path $root "outputs") -Directory -Filter "$prefix-*" |
+    ForEach-Object { Get-ChildItem $_.FullName -Filter *.exe } | ForEach-Object { $_.FullName })
+& $Python runtime\tools\gen_vf2_patch_strings.py --vanilla (Join-Path $root "work\vanilla_runtime_payload\Virtual Families 2.exe") `
+    --exes $matrixExes --write
+if ($LASTEXITCODE -ne 0) { throw "gen_vf2_patch_strings.py failed." }
+& $Python runtime\tools\gen_b200_translations_sites.py --b200 $B200CoreExe --limits-from $matrixExes --write
+if ($LASTEXITCODE -ne 0) { throw "gen_b200_translations_sites.py failed." }
+# work\ holds copies of both files (the export and its tests read them there; the parity test compares them)
+foreach ($name in @("vf2_patch_strings.json", "vf2_translation_limits.json")) {
+    Copy-Item -LiteralPath (Join-Path $root "src\$name") -Destination (Join-Path $root "work\$name") -Force
+}
 & $Python scripts\run_tests_parallel.py --release --workers $Workers --out (Join-Path $runDir "tests-release")
 $gate = $LASTEXITCODE
 if ($null -ne $saved.kids) { $env:VF2_KIDS_EXE = $saved.kids }
@@ -101,7 +128,7 @@ if ($null -ne $saved.refresh) { $env:VF2_REFRESH_EXE = $saved.refresh } else { R
 if ($null -ne $saved.unicode) { $env:VF2_UNICODE_EXE = $saved.unicode } else { Remove-Item Env:VF2_UNICODE_EXE -ErrorAction SilentlyContinue }
 if ($gate -ne 0) { throw "The release test run still fails alone; see $runDir\tests-release\summary.txt. DLLs not built." }
 
-foreach ($bat in @("build_b200time.bat", "build_b200kids.bat", "build_b200history.bat", "build_b200outfits.bat", "build_b200refresh.bat", "build_b200unicode.bat", "build_b200titlebox.bat", "build_b200tr.bat", "build_b200gamelog.bat", "build_b200revive.bat", "build_b200lastnames.bat", "build_b200winrestore.bat", "build_b200fsmouse.bat", "build_b200customevents.bat")) {
+foreach ($bat in @("build_b200time.bat", "build_b200kids.bat", "build_b200history.bat", "build_b200outfits.bat", "build_b200refresh.bat", "build_b200unicode.bat", "build_b200titlebox.bat", "build_b200tr.bat", "build_b200gamelog.bat", "build_b200revive.bat", "build_b200lastnames.bat", "build_b200winrestore.bat", "build_b200fsmouse.bat", "build_b200customevents.bat", "build_b200stats.bat", "build_b200skin.bat")) {
     & cmd.exe /d /c "`"$(Join-Path $root "runtime\native\$bat")`"" > (Join-Path $runDir "$bat.log") 2>&1
     if ($LASTEXITCODE -ne 0) { throw "$bat failed; see $runDir\$bat.log" }
 }

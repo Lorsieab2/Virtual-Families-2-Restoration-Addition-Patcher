@@ -3093,8 +3093,9 @@ class MobileRenovationArtTests(unittest.TestCase):
                         if patcher.ENABLE_CHEAT_UPGRADES
                         else 0
                     )
-                    # the Revive row: in gServicesList in every variant (listed only while its DLL runs)
-                    + 1,
+                    # the Revive, Pick an Event and Custom Events rows: in gServicesList in every variant (listed
+                    # only while the Revive DLL runs, the .vf2pkev byte is 1, the .vf2cuev byte is 1)
+                    + 3,
                 )
 
                 obj = CoffObject(temp / "InventoryManager.obj")
@@ -3464,6 +3465,11 @@ class MobileRenovationArtTests(unittest.TestCase):
                 'extern "C" bool __cdecl VF2NativeBathroom2Owned() {\n'
                 "    return InventoryManager.HaveUpgrade((EInventoryItem)0xE6);\n"
                 "}\n"
+                "\n"
+                # Difficulty Sliders (#552): the price slider's scaler is declared between the two
+                "// 0.1-10x Prices (Difficulty Sliders, vf2_special_upgrade_effects.cpp): after the game's price"
+                " and the price cheats.\n"
+                'extern "C" int __cdecl VF2SliderScalePrice(int price);\n'
                 "\n"
                 'extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) {\n',
                 source,
@@ -8858,7 +8864,8 @@ class MobileSpecialUpgradeContractTests(unittest.TestCase):
 
     def test_exact_effect_math_and_health_plan_persistence(self):
         source = Path(patcher.__file__).read_text(encoding="utf-8")
-        self.assertIn("Money.bankingInterest + 0.02f", source)
+        # Difficulty Sliders (#552): a family at the untouched 10% climbs from the 1-11% slider's rate
+        self.assertIn("VF2SliderBankBaseRate(Money.bankingInterest) + 0.02f", source)
         self.assertIn("if (next > 0.11f)", source)
         self.assertIn("FoodStore.JoinFoodClub();", source)
         self.assertIn(
@@ -10121,7 +10128,10 @@ class OutfitStoreMappingTests(unittest.TestCase):
                     )
                     self.assertIn("if (!kVF2EnableB150CheatUpgrades) return -1;", source)
                     self.assertIn("if (!kVF2EnableB150CheatUpgrades) return false;", source)
-                    self.assertIn("if (!kVF2EnableB150CheatUpgrades) return price;", source)
+                    # Difficulty Sliders (#552): the multiplier runs in every variant; the cheats count only
+                    # under the gate, and the price slider scales the result
+                    self.assertIn("    if (kVF2EnableB150CheatUpgrades) {\n        if (InventoryManager.HaveUpgrade", source)
+                    self.assertIn("return VF2SliderScalePrice(price);", source)
                     self.assertIn("if (kVF2EnableB150CheatUpgrades &&", source)
                     self.assertIn("VF2ResetB150PriceMode", source)
                     self.assertIn("for (int mode = 0x128; mode <= 0x12A; ++mode)", source)
@@ -10131,7 +10141,7 @@ class OutfitStoreMappingTests(unittest.TestCase):
                     self.assertIn("if (InventoryManager.HaveUpgrade((EInventoryItem)0x12A)) multiplier = 100;", source)
                     self.assertIn("else if (InventoryManager.HaveUpgrade((EInventoryItem)0x129)) multiplier = 5;", source)
                     self.assertIn("else if (InventoryManager.HaveUpgrade((EInventoryItem)0x128)) multiplier = 2;", source)
-                    self.assertIn("if (price <= 0 || multiplier == 1) return price;", source)
+                    self.assertIn("if (price > 0 && multiplier != 1) {", source)
                     self.assertIn("VF2ResetB150PriceMode();", source)
                     patch_source = Path(patcher.__file__).read_text(encoding="utf-8")
                     self.assertIn(

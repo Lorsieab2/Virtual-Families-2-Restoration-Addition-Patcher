@@ -107,3 +107,15 @@ def test_counts_are_read_from_the_summary_line(tmp_path):
     log = tmp_path / "x.log"
     log.write_text("....\n= 1 failed, 3 passed, 2 skipped, 10 subtests passed, 1 error in 2.10s =\n")
     assert runner.counts_of(log) == {"failed": 1, "passed": 3, "skipped": 2, "subtests passed": 10, "errors": 1}
+
+
+def test_the_release_script_builds_every_companion_dll():
+    """work/release_parallel.ps1 builds every runtime/native/build_b200*.bat: the bundle export ships each DLL
+    (vf2stats_b200.dll and vf2skin_b200.dll were once shipped but not built by it)."""
+    script = (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
+    bats = sorted(p.name for p in (ROOT / "runtime" / "native").glob("build_b200*.bat"))
+    assert bats and [b for b in bats if f'"{b}"' not in script] == []
+    # the limits generator gets the B200 core; the Fullscreen Mouse pins come from VF2_FSMOUSE_CORE_EXE
+    assert "--b200 $B200CoreExe" in script and "$env:VF2_FSMOUSE_CORE_EXE = $FsMouseCoreExe" in script
+    # both regenerated files reach their work/ copies (the export reads them there)
+    assert '"vf2_patch_strings.json", "vf2_translation_limits.json"' in script
