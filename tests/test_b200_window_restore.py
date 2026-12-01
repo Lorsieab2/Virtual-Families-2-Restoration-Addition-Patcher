@@ -131,7 +131,9 @@ def test_every_matrix_window_is_resizable_and_its_full_screen_is_full_screen_des
     sys.path.insert(0, str(RUNTIME / "tools"))
     import gen_b200_fsmouse_sites as G
     exes = _matrix()
-    core = next((p for p in exes if Path(p).parent.name.endswith("-core")), None)
+    # the pins are the core the Fullscreen Mouse sites were taken from (VF2_FSMOUSE_CORE_EXE), as in
+    # tests/test_b200_fullscreen_mouse.py; a newer matrix's own core links elsewhere and only resolves against them
+    core = os.environ.get("VF2_FSMOUSE_CORE_EXE") or next((p for p in exes if Path(p).parent.name.endswith("-core")), None)
     if core is None:
         pytest.skip("no core variant in VF2_B200_MATRIX_GLOB")
     model = G.validate(Path(core).read_bytes())
