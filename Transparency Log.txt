@@ -629,6 +629,22 @@ Changelog
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
 
+- After B210 (Custom Events, Content Filters and Content Notes; Optional:
+  Custom Events on by default, Content Filters off, Content Notes on in
+  Owner's Defaults only): installs vf2customevents_b200.dll in the Virtual
+  Families 2 Patcher Files folder while Custom Events is on, and writes there
+  Custom Events.dat (the player's own events from the patcher's Custom
+  Events folder, checked and compiled) and, while Content Filters is on,
+  Content Filters.ini (the ticked filters). The executable's .vf2cuev byte
+  loads the DLL and lists the Special Upgrades row Custom Events ($2,000;
+  free with Free and Guaranteed Cheats). The DLL holds no game address: the
+  executable hands it the event list and its own calls. Content Filters empty
+  the entries of the game's own events they keep out of the game's event
+  list once at start; nothing is written to code or a vtable and a save is
+  never changed. Unticking Custom Events removes the DLL and both files.
+  Tested with its own tests; never tested in a running game; needs the
+  executables rebuilt.
+
 - After B210 (Pick an Event; Optional, on by default, on in Owner's
   Defaults): nothing is installed. The executable's .vf2pkev byte lists the
   Special Upgrades row Pick an Event ($2,000; free with Free and Guaranteed

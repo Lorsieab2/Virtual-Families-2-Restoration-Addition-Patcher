@@ -392,14 +392,14 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 64 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics** and **Skin Tones**, which B210 held (below).
+the release you downloaded. The next bundle offers 67 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes** and **Skin Tones**, which B210 held (below).
 
 That number is not simply the count of settings the patcher defines, which is
-65. The settings list drops any optional setting that has no packaged source
+68. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 65 defined, less 2
-without packaged assets, plus 1 generated, is the 64 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, less 1
+generated assets that are not tied to a single feature. So 68 defined, less 2
+without packaged assets, plus 1 generated, is the 67 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, less 1
 held, B209's 48 plus **Revive**: the owner held **Skin Tones** out of B210 (2026-11-28) while the skin mask pictures
 were looked at, so B210 has no Skin Tones setting, DLL or masks and its Tools tab has no Skin Tones... window. The owner
 offers it again in the next release, a "(PREVIEW)" release, 2026-11-30, with the masks as they are.) (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
@@ -722,6 +722,27 @@ release bundle, like almost everything else)
   DLL's new `B200History_PickedEvent`. Evidence: `tests/test_b200_pick_event.py` (the generated code, the game's own
   objects: every one of the 96 events' `GetTitle` and e-mail flag is a plain return, FireEvent's scan, the B210
   matrix executables) and the emulated Family History record (`tests/b200_history_scenarios.py`); **not live tested**.
+- **Custom Events**, **Content Filters** and **Content Notes** (`.vf2cuev`, three Optional patches: Custom Events **on
+  by default**, Content Filters **off** (also in Owner's Defaults), Content Notes **on in Owner's Defaults only**; new
+  after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's (#113), itself the
+  Virtual Villagers patcher's Custom Island Events, content filters and notes, and Scrolling Popups. Players write
+  events in plain text files in the patcher's **Custom Events** folder (in "Virtual Families 2 Fun Patcher Files"; the
+  one example file there is marked as an example and off); `src/vf2_custom_events.py` is Virtual Families 1's format,
+  checks and compiler (a file works in both games): a title, text, up to 4 choices, weighted random outcomes and pages
+  that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
+  "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
+  promotion, house mess, weeds, cleaning). The patcher compiles the accepted ones into `Custom Events.dat` and, while
+  Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
+  `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
+  byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
+  cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
+  Lucky Rock's icon) shows the DLL's list; the picked event plays at once in the DLL's popups, whose text scrolls.
+  Playing none gives the money back. As in Virtual Villagers, a custom event happens only when picked, so the game's
+  own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
+  Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
+  game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
+  that can show a noted subject with "Content note: ...". Tests: `tests/test_b200_custom_events.py`; **not live
+  tested**.
 - **Difficulty Sliders** (`.vf2sldr`, ten Optional patches, **off by default**, all ticked by Owner's Defaults and
   never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**) - ten
   sliders, as in the Virtual Villagers patcher: nine 0.1x-10x multipliers and a 1-11% bank interest rate. Each row has a **Settings...** button beside its "?": a

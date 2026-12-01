@@ -4180,6 +4180,47 @@ Title Screen Player Name Box (owner request 2026-11-02; for B207)
   executable's .vf2tbox loader byte is unchanged. The tests check the exact
   blend at 77 and the ini mapping (30 -> 4Dh, 20 -> 33h, 100 -> FFh).
 
+Custom Events, Content Filters and Content Notes (next release; after B210)
+--------------------------------------------------------------------------
+
+- Request: port Virtual Families 1's merged Custom Events, Content Filters
+  and Content Notes (#113: patcher/vf1_custom_events.py and
+  native/vf1fun/custom_events.inc), matching its behaviour and windows, with
+  Pick an Event's price function and the Prices slider.
+- Settings custom_events (Custom Events, Optional, on by default),
+  content_filters (Content Filters, Optional, off; Owner's Defaults leaves it
+  off) and content_notes (Content Notes, Optional, off; Owner's Defaults
+  ticks it). One byte .vf2cuev (gVF2CustomEvents), set by custom_events.
+- src/vf2_custom_events.py (and its work/ copy): Virtual Families 1's format,
+  checks, filters, notes and compiler; Virtual Families 2's own stock-event
+  tags (13 of the 96, by their own words or a sickness effect) and
+  sicknesses (stomach 2, skin rash 5, runny nose 6). The example file, marked
+  Example: yes and Enabled: no, ships beside the scripts in "Custom Events".
+- The executable (special upgrade helper C++): the Time Controls wrapper
+  loads vf2customevents_b200.dll while the byte is 1 and calls
+  B200CustomEvents_Startup(VF2CustomEventsHost): mEventList and its end, the
+  members at home and alive, a member's name (the bio's 25 bytes), and one
+  effect through the cheats' own calls (Money.Adjust, FoodStore.Adjust kept
+  at 0 or more, the CVillagerState setters kept within 1..100 so health never
+  reaches 0, SetSymptom 2/5/6, VF2ClearIllnesses, AdvanceCareer for someone
+  with a career, SpawnTrashInHouse / SpawnWeedsInYard 1..15, VF2CleanHouse,
+  RemoveAll of the weeds). Row 0x15E in gServicesList after Pick an Event's
+  (listed only while the byte is 1), {0x15E, the Lucky Rock's icon, 1, 2000,
+  0, eString_CustomEventsTitle, eString_CustomEventsDescription}; CalcPrice's
+  helper gives 0 with Free and Guaranteed Cheats. The purchase calls
+  B200CustomEvents_Play and gives the money back when nothing was played
+  (eString_CustomEventsNone). Three new strings.
+- The DLL (runtime/native/b200customevents): no game address. It reads
+  Content Filters.ini and empties the filtered stock events' mEventList
+  entries once (only when all of 1..0x60 are there), reads Custom Events.dat,
+  shows the list and the popups (a read-only text box with a scrollbar: no
+  text is cut), with its own random numbers (never the game's rand()).
+- The patcher writes Custom Events.dat and Content Filters.ini at apply time
+  (backed up; removed with their rows); --content-filters and
+  --custom-events-dir. The GUI rows get Settings... windows.
+- Needs: the 32-variant executable matrix rebuilt, then the string table
+  rows regenerated (gen_vf2_patch_strings.py); a live check.
+
 Pick an Event (next release; after B210)
 ----------------------------------------
 
