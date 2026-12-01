@@ -112,8 +112,8 @@ def test_the_unicode_contract():
 def test_the_limits_are_a_table_of_the_games_copies():
     assert LIMITS["executables"] >= 1 and LIMITS["get_string_calls"] > 600
     assert LIMITS["never"] == {"36": "the decimal point (eString_Decimal): numbers are written with it"}
-    # 0x1003 is the newest record (Revive's), not a capacity: see test_the_reader_finds_the_table_in_a_patched_game
-    assert all(1 <= int(i) <= 0x1003 for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
+    # 0x100E is the newest record (Custom Events'), not a capacity: see test_the_reader_finds_the_table_in_a_patched_game
+    assert all(1 <= int(i) <= 0x100E for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
     # the B209 records the generated code copies into fixed fields: the caption strncpy(.., 0x27), the two counters'
     # labels (.., 55): the count less the NUL. (The Adoption Services choice's records 0xFF7..0xFF9 have no copy in
     # any build: patch_vf3_style_child_adoption_chooser is not called by the generator, so no executable holds it.)
@@ -125,6 +125,9 @@ def test_the_limits_are_a_table_of_the_games_copies():
     assert [LIMITS["strncpy_room"][str(i)] for i in (0xFFF, 0x1000)] == [62, 62]
     assert all(str(i) not in LIMITS["strncpy_room"] and i not in LIMITS["english_length"]
                for i in (0xFFB, 0xFFC, 0xFFD, 0xFFE, 0x1001, 0x1002, 0x1003))
+    # Pick an Event (B211): its Pick This Event button is the same strncpy(.., 63) as Revive's (62 bytes), and the
+    # "That event can't happen right now" line is copied no longer than the English
+    assert LIMITS["strncpy_room"]["4103"] == 62 and 0x100B in LIMITS["english_length"]
     header = (SRC / "b200tr_limits.h").read_text()
     for k, v in LIMITS["strncpy_room"].items():
         assert "{ %d, %d }," % (int(k), v) in header
