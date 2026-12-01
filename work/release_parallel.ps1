@@ -27,7 +27,7 @@
 #               matrix, so the tests that need it run. This is the run the release gate reads.
 #             Between the two: the patch strings (runtime\tools\gen_vf2_patch_strings.py) and the translation
 #               limits (runtime\tools\gen_b200_translations_sites.py --b200 <B200 core> --limits-from <matrix>)
-#               are regenerated from the new matrix and written (src\ and the work\ copy of the limits); commit
+#               are regenerated from the new matrix and written (src\ and the work\ copies of both); commit
 #               what changes.
 #   last:     the companion DLLs (every runtime\native\build_b200*.bat, stats and skin included: the export ships
 #               them all, and tests\test_parallel_runner.py checks the list). Last, because
@@ -116,7 +116,10 @@ $matrixExes = @(Get-ChildItem (Join-Path $root "outputs") -Directory -Filter "$p
 if ($LASTEXITCODE -ne 0) { throw "gen_vf2_patch_strings.py failed." }
 & $Python runtime\tools\gen_b200_translations_sites.py --b200 $B200CoreExe --limits-from $matrixExes --write
 if ($LASTEXITCODE -ne 0) { throw "gen_b200_translations_sites.py failed." }
-Copy-Item -LiteralPath (Join-Path $root "src\vf2_translation_limits.json") -Destination (Join-Path $root "work\vf2_translation_limits.json") -Force
+# work\ holds copies of both files (the export and its tests read them there; the parity test compares them)
+foreach ($name in @("vf2_patch_strings.json", "vf2_translation_limits.json")) {
+    Copy-Item -LiteralPath (Join-Path $root "src\$name") -Destination (Join-Path $root "work\$name") -Force
+}
 & $Python scripts\run_tests_parallel.py --release --workers $Workers --out (Join-Path $runDir "tests-release")
 $gate = $LASTEXITCODE
 if ($null -ne $saved.kids) { $env:VF2_KIDS_EXE = $saved.kids }

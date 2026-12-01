@@ -117,3 +117,5 @@ def test_the_release_script_builds_every_companion_dll():
     assert bats and [b for b in bats if f'"{b}"' not in script] == []
     # the limits generator gets the B200 core; the Fullscreen Mouse pins come from VF2_FSMOUSE_CORE_EXE
     assert "--b200 $B200CoreExe" in script and "$env:VF2_FSMOUSE_CORE_EXE = $FsMouseCoreExe" in script
+    # both regenerated files reach their work/ copies (the export reads them there)
+    assert '"vf2_patch_strings.json", "vf2_translation_limits.json"' in script
