@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import math
+import os
 import re
 import subprocess
 import threading
@@ -26,6 +27,7 @@ import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
 import vf2_skin_tones
+import vf2_custom_events
 from vf2_tools_gui import ToolsTabMixin
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
@@ -64,7 +66,8 @@ PRESET_BUTTONS = (
 # swap overrides the visible graphics). Of the two exclusive text settings it ticks "Render Unicode with
 # In-Game Fonts" and leaves "Use Unicode Font (overrides in-game fonts)" off (owner, 2026-11-01, later the
 # same day: it was the reverse before).
-OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font"})
+# Content Filters stays off there too: the Virtual Villagers Fun Patcher's filters are off everywhere.
+OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters"})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players: Select All Patches and Enable all
 # Optional Content leave them off too; Owner's Defaults ticks them and sets each to its Owner's Defaults number
@@ -179,6 +182,37 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
     path = settings_path or local_settings_path()
     data = _read_settings_file(path)
     data[SKIN_TONE_PREFERENCE_KEY] = vf2_skin_tones.preference_from(value)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+# Content Filters (the row's Settings... window): the ticked filters, kept in the settings file and passed to the
+# patcher, which writes them beside the Custom Events DLL. Custom Events' Settings window shows the player's events.
+CONTENT_FILTERS_KEY = "content_filters"
+CONTENT_FILTERS_SETTING_ID = "content_filters"
+CUSTOM_EVENTS_SETTING_ID = "custom_events"
+CONTENT_FILTERS_INTRO = (
+    "Tick the kinds of content to keep out. A game event whose own words or effects touch a ticked filter no longer "
+    "happens (the ones it keeps out are named beside it). A custom event that touches one is left out, and a random "
+    "outcome that alone touches one is dropped. Used only while Content Filters (and Custom Events) are ticked. Click "
+    "Enable/Disable Patches again after changing them.")
+CUSTOM_EVENTS_INTRO = (
+    "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) "
+    "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
+    "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.")
+
+
+def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
+    """The Content Filters the settings file keeps (["F03", ...]); unknown ids are dropped."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    saved = data.get(CONTENT_FILTERS_KEY)
+    return {f for f in saved if f in vf2_custom_events.FILTERS} if isinstance(saved, list) else set()
+
+
+def save_saved_content_filters(ticked: set[str], settings_path: Path | None = None) -> None:
+    """Keep the Content Filters in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[CONTENT_FILTERS_KEY] = [f for f in vf2_custom_events.FILTER_IDS if f in ticked]
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -313,6 +347,7 @@ def build_apply_namespace(
     selected_settings: set[str] | None = None,
     slider_values: dict[str, int | float] | None = None,
     skin_tone_preference: int | None = None,
+    content_filters: set[str] | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -343,6 +378,11 @@ def build_apply_namespace(
         },
         # Skin Tones' Preferred skin tone (0 none, 1..10); written beside its DLL only while Skin Tones is ticked.
         skin_tone_preference=skin_tone_preference,
+        # The Content Filters ticked in their Settings window (None keeps the folder's own); used only while Content
+        # Filters is ticked. Custom Events' folder is the patcher's own.
+        content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
+                                                              if f in content_filters],
+        custom_events_dir=None,
     )
 
 
@@ -779,6 +819,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.slider_windows: dict[str, tk.Toplevel] = {}
         # Skin Tones' Preferred skin tone (0 none, 1..10), kept in the local settings file, and its open window.
         self.skin_tone_preference: int = load_saved_skin_tone_preference()
+        self.content_filters: set[str] = load_saved_content_filters()
+        self.content_filter_window: tk.Toplevel | None = None
+        self.custom_events_window: tk.Toplevel | None = None
         self.skin_tone_window: tk.Toplevel | None = None
 
         self._init_tools()
@@ -1205,6 +1248,16 @@ class VF2PatcherGUI(ToolsTabMixin):
                         # Skin Tones: its Preferred skin tone is in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
+                    if setting.id == CONTENT_FILTERS_SETTING_ID:
+                        # Content Filters: the 28 filters are in its own Settings... window.
+                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                                   command=self.open_content_filter_settings).grid(row=0, column=2, sticky="e",
+                                                                                   padx=(4, 0))
+                    if setting.id == CUSTOM_EVENTS_SETTING_ID:
+                        # Custom Events: the folder and what the patcher will do with each event.
+                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                                   command=self.open_custom_events_window).grid(row=0, column=2, sticky="e",
+                                                                                padx=(4, 0))
                     if setting.blocked:
                         details = f"{setting.id} - BLOCKED - {setting.readiness_reason}"
                     elif informational:
@@ -1722,6 +1775,118 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
+    # -- Content Filters' and Custom Events' Settings windows ----------------------
+
+    def set_content_filter(self, fid: str, ticked: bool) -> set[str]:
+        """Tick or untick one Content Filter and save the choice at once."""
+        chosen = set(self.content_filters)
+        (chosen.add if ticked else chosen.discard)(fid)
+        if chosen != self.content_filters:
+            self.content_filters = chosen
+            try:
+                save_saved_content_filters(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save the Content Filters: {exc}\n")
+        return chosen
+
+    def open_content_filter_settings(self) -> tk.Toplevel:
+        """Content Filters' Settings window: the Virtual Villagers Fun Patcher's 28 filters, one tick box each (saved at
+        once), with the game's own events each one keeps out."""
+        existing = self.content_filter_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        dialog, frame = self._scrolling_dialog(f"Content Filters - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.content_filter_window = dialog
+        ttk.Label(frame, text="Content Filters", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=CONTENT_FILTERS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        boxes = {}
+        for fid, label in vf2_custom_events.FILTERS.items():
+            stock = [vf2_custom_events.STOCK_EVENT_TITLES[i]
+                     for i, tags in sorted(vf2_custom_events.STOCK_EVENT_FILTERS.items()) if fid in tags]
+            var = tk.BooleanVar(master=dialog, value=fid in self.content_filters)
+            boxes[fid] = var
+            ttk.Checkbutton(frame, text=f"{fid}  {label}" + (f"  (keeps out: {', '.join(stock)})" if stock else ""),
+                            variable=var,
+                            command=lambda f=fid, v=var: self.set_content_filter(f, v.get())).pack(anchor="w")
+
+        def close() -> None:
+            self.content_filter_window = None
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_boxes = boxes
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
+    def custom_events_report(self) -> list[str]:
+        """What the patcher will do with each event of the Custom Events folder, with the rows ticked now."""
+        ticked = {setting_id for setting_id, var in self.setting_vars.items() if var.get()}
+        events = vf2_custom_events.load_folder(vf2_custom_events.default_folder())
+        _data, report = vf2_custom_events.compile_events(
+            events, self.content_filters if CONTENT_FILTERS_SETTING_ID in ticked else set(),
+            "content_notes" in ticked)
+        return report
+
+    def open_custom_events_window(self) -> tk.Toplevel:
+        """Custom Events' Settings window: the folder, every event found there and what the patcher will do with it
+        (ready, off, kept out by a filter, or not used and why), with Open the Folder and Check Again."""
+        existing = self.custom_events_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        folder = vf2_custom_events.default_folder()
+        dialog, frame = self._scrolling_dialog(f"Custom Events - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.custom_events_window = dialog
+        ttk.Label(frame, text="Custom Events", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=CUSTOM_EVENTS_INTRO.format(folder=folder), wraplength=520, justify="left").pack(
+            anchor="w", pady=(4, 8))
+        box = tk.Text(frame, width=80, height=14, wrap="word")
+        box.pack(fill="both", expand=True)
+
+        def check() -> None:
+            report = self.custom_events_report()
+            box.configure(state="normal")
+            box.delete("1.0", "end")
+            box.insert("end", "\n".join(report) if report else
+                       "No events yet: the folder has no .txt file with an Event: line.")
+            box.configure(state="disabled")
+
+        def open_folder() -> None:
+            with contextlib.suppress(OSError):
+                folder.mkdir(parents=True, exist_ok=True)
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+
+        def close() -> None:
+            self.custom_events_window = None
+            dialog.destroy()
+
+        check()
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Open the Custom Events Folder", command=open_folder).pack(side="left")
+        ttk.Button(buttons, text="Check Again", command=check).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_report = box
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()
+        return dialog
+
     def select_category_settings(self, category: str) -> None:
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
@@ -1858,6 +2023,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 selected_settings=selected,
                 slider_values=self.slider_values,
                 skin_tone_preference=self.skin_tone_preference,
+                content_filters=self.content_filters,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

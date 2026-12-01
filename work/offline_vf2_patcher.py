@@ -1280,6 +1280,104 @@ def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabl
                       output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}", preferred=preferred)
 
 
+# Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
+# installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
+# DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
+# ticked filters to "Content Filters.ini" while Content Filters is on. --content-filters F03,F21 (or none) sets them;
+# when it is not given the folder's own choice is kept. --custom-events-dir names another folder of events.
+CUSTOM_EVENTS_SETTING = "custom_events"
+CONTENT_FILTERS_SETTING = "content_filters"
+CONTENT_NOTES_SETTING = "content_notes"
+CUSTOM_EVENTS_DLL = "vf2customevents_b200.dll"
+CUSTOM_EVENTS_FILE = "Custom Events.dat"
+CONTENT_FILTERS_FILE = "Content Filters.ini"
+
+
+def custom_events_paths() -> tuple[str, str]:
+    """The two files the patcher writes for Custom Events, relative to the game folder (backed up with every apply)."""
+    return (f"{SKIN_TONES_FOLDER}/{CUSTOM_EVENTS_FILE}", f"{SKIN_TONES_FOLDER}/{CONTENT_FILTERS_FILE}")
+
+
+def read_content_filters(output_dir: Path | None) -> set[str] | None:
+    """The Content Filters the folder has now, or None when it has no file. Read before the output folder is refreshed,
+    which removes it, so an apply without --content-filters keeps them."""
+    if output_dir is None:
+        return None
+    import vf2_custom_events
+    path = output_dir / SKIN_TONES_FOLDER / CONTENT_FILTERS_FILE
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
+    values = {}
+    for line in text.splitlines():
+        if "=" in line and not line.lstrip().startswith((";", "[")):
+            key, value = line.split("=", 1)
+            values[key.strip().upper()] = value.strip()
+    return vf2_custom_events.read_filters_ini(values)
+
+
+def content_filters_for(args: argparse.Namespace, kept: set[str] | None) -> set[str]:
+    """The Content Filters this run ticks: the ones given (the Settings window or --content-filters), else the folder's."""
+    import vf2_custom_events
+    given = getattr(args, "content_filters", None)
+    if given is None:
+        return set(kept or ())
+    if isinstance(given, str):
+        given = [] if given.strip().lower() in ("", "none") else given.split(",")
+    ids, bad = vf2_custom_events.parse_filter_ids(",".join(given))
+    if bad:
+        raise PatchError(f"Content Filters: unknown filter {', '.join(bad)} (F01 to F28). Nothing was written.")
+    return set(ids)
+
+
+def _custom_events_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
+    """The two files, for the run's backup, when the run may write or remove them."""
+    return tuple(rel for rel in custom_events_paths()
+                 if CUSTOM_EVENTS_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file())
+
+
+def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                        process_log: list[dict[str, Any]], kept_filters: set[str] | None = None) -> list[str]:
+    """With Custom Events installed: Custom Events.dat (compiled) and, while Content Filters is on, Content
+    Filters.ini; without it (or for the .ini, without Content Filters), the file taken out. Returns the compiler's
+    report, one line per event."""
+    import vf2_custom_events
+    folder = output_dir / SKIN_TONES_FOLDER
+    events_file = folder / CUSTOM_EVENTS_FILE
+    filters_file = folder / CONTENT_FILTERS_FILE
+    installed = CUSTOM_EVENTS_SETTING in enabled_settings and (folder / CUSTOM_EVENTS_DLL).is_file()
+    filters_on = installed and CONTENT_FILTERS_SETTING in enabled_settings
+    ticked = content_filters_for(args, kept_filters)
+    report: list[str] = []
+    try:
+        for target, keep in ((events_file, installed), (filters_file, filters_on)):
+            if not keep and target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="custom_events", status="removed",
+                                  output_file_path=f"{SKIN_TONES_FOLDER}/{target.name}")
+        if not installed:
+            return report
+        source = getattr(args, "custom_events_dir", None)
+        source = Path(source) if source else vf2_custom_events.default_folder()
+        events = vf2_custom_events.load_folder(source)
+        data, report = vf2_custom_events.compile_events(events, ticked if filters_on else set(),
+                                                        CONTENT_NOTES_SETTING in enabled_settings)
+        atomic_write(events_file, data)
+        if filters_on:
+            lines = ["[ContentFilters]"] + [f"{k}={v}" for k, v in vf2_custom_events.filters_ini_values(
+                ticked, CONTENT_NOTES_SETTING in enabled_settings).items()]
+            atomic_write(filters_file, ("\r\n".join(lines) + "\r\n").encode("ascii"))
+    except OSError as exc:
+        raise PatchError(f"Could not write the Custom Events files ({folder}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="custom_events", status="success",
+                      output_file_path=f"{SKIN_TONES_FOLDER}/{CUSTOM_EVENTS_FILE}", events=report,
+                      content_filters=sorted(ticked) if filters_on else [])
+    for line in report:
+        emit_progress(args, f"Custom Events: {line}")
+    return report
+
+
 def manifest_settings(manifest: dict[str, Any]) -> dict[str, PatchSetting]:
     raw_settings = manifest.get("settings", [])
     settings: dict[str, PatchSetting] = {}
@@ -4327,6 +4425,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output),
         )
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
+        kept_content_filters = read_content_filters(output_dir)
+        content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -4374,7 +4474,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 # the Preferred skin tone file, whether it is there or not, when this run may write or remove it,
                 # so Restore Backup puts its state back
                 extra_output_paths=(*_my_pictures_backup_paths(output_dir, held_pictures),
-                                    *_skin_tone_preference_backup_paths(output_dir, enabled_settings)),
+                                    *_skin_tone_preference_backup_paths(output_dir, enabled_settings),
+                                    *_custom_events_backup_paths(output_dir, enabled_settings)),
             )
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
@@ -4461,6 +4562,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
+            write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
 
@@ -4860,6 +4962,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skin Tones' Preferred skin tone: 0 no preference, else a tone 1 (Porcelain) to 10 (Ebony) that 4 in 5 "
              "randomly made family members get; used only while skin_tones is enabled. When omitted, the folder's "
              "own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--content-filters",
+        default=None,
+        metavar="IDS",
+        help="The Content Filters to tick (content_filters), comma-separated F01..F28, or none. When omitted, the "
+             "folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--custom-events-dir",
+        default=None,
+        metavar="FOLDER",
+        help="The folder of Custom Events text files (custom_events). Default: the patcher's own Custom Events folder.",
     )
     apply_cmd.set_defaults(func=apply_manifest)
 
