@@ -49,6 +49,9 @@ __pycache__/
 # The Family Tree Maker's backgrounds and logo stickers: the owner's pictures, shipped from work/ (GUI_TOOL_FILES).
 !/work/family_tree_backgrounds/
 !/work/family_tree_backgrounds/*.png
+# Custom Events: the folder players write their own events in, with the one example file (off), shipped from work/.
+!/work/Custom Events/
+!/work/Custom Events/*.txt
 !/work/*.csv
 !/work/*.txt
 !/work/*.md
