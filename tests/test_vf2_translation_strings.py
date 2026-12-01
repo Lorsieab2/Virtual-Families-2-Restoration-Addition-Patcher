@@ -48,11 +48,11 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x100B
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x100E
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1443
+    assert len(data["table"]) == 1446
     by_id = {r["id"]: r for r in data["table"]}
     assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in range(0xFF3, 0xFFB)] == [
         ("eString_VF2PrivateRomanticTime", "Having private adult romantic time", "Behavior Patches"),
@@ -77,8 +77,13 @@ def test_the_patch_data_is_well_formed():
                                        "eString_PickEventEmail", "eString_PickEventNone", "eString_PickEventCannot")]
     # the stock line Island Events used to rewrite keeps its stock words everywhere: it is not a changed line
     assert 2494 not in {r["id"] for r in data["changed"]}
-    # the Time Controls dialog's texts, and (B209) the original game's own words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "game.")) for r in data["literals"])
+    # the Time Controls dialog's texts, the Custom Events list and popups' (customevents.: its "Close" is shared with
+    # Time Controls, and the tool names a shared text by the first DLL folder it reads), and (B209) the original game's
+    # own words its code hands over itself
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "game."))
+                                    for r in data["literals"])
+    assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
+        "customevents.close", "customevents.play_this_event", "customevents.someone"}
     assert sum(r["name"].startswith("game.") for r in data["literals"]) == 14
     names = [r["name"] for r in data["literals"]]
     assert len(names) == len(set(names)) and all(re.fullmatch(r"[a-z0-9_.-]+", n) for n in names)
@@ -145,6 +150,7 @@ ALLOWED_FILE_TEXT = (
     r"^slot %u: ",                                               # the rest of a Log() call on a later line
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
+    r"^VF2CE$", r"^\{name\}$",                                   # Custom Events.dat's header; the player's placeholder
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")
@@ -263,7 +269,7 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # stop at INDEX + 4 * 0x1004, GetString and the template filler refuse id - 1 > 0x1002, and the index's 4 * 0x1004
     # bytes end before the next variable (12 bytes on). vf2tr_b200.dll reads that bound from the same loop (at most
     # 0x2000) and allocates by it. So the bound here is the newest record, not a capacity.
-    assert len(table) >= 3557 and max(table) <= 0x100B  # Pick an Event: to 0x100B
+    assert len(table) >= 3557 and max(table) <= 0x100E  # Pick an Event: to 0x100B; Custom Events: to 0x100E
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 

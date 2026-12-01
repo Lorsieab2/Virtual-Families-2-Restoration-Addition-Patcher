@@ -262,7 +262,7 @@
         "Keeps kinds of content you choose out of the events: tick them in Settings... (28 filters, such as Fires or Serious disasters).",
         "A game event that touches a ticked filter no longer happens; Settings... names the ones each filter keeps out.",
         "A custom event that touches one is left out; an outcome that alone touches one is dropped.",
-        "Needs Custom Events (its DLL takes the game's events out). Off by default."
+        "Needs Custom Events, which takes the game's events out. Off by default."
       ]
     },
     "content_notes": {

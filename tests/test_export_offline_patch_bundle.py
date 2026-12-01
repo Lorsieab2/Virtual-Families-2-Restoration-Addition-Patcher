@@ -194,10 +194,15 @@ class EveryPatchDefaultsOn(unittest.TestCase):
         for name in ("vf2_skin_tones.py", "vf2_skin_art.py", "vf2_skin_masks.json"):
             self.assertIn(name, exporter.GUI_TOOL_FILES)
 
+    # Content Filters and Content Notes (the Virtual Families 1 port, #113): the Virtual Villagers patcher's content
+    # filters are off everywhere (Owner's Defaults leaves them off) and its content notes are on in Owner's Defaults
+    # only; both only take something away or add a note to the player's own events.
+    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes"})
+
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
-                | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY))
+                | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS))
 
     def test_the_release_profile_ships_the_tables_defaults(self):
         """Every release bundle is exported with the final playtest profile. B206's first export shipped
