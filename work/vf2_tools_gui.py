@@ -38,6 +38,9 @@ from vf2_tree_editor_tools import scrollable_frame
 TOOLS_TITLE = "Virtual Families 2 Restoration/Addition Patcher"
 # The Tools tab's box: the game its tools work on (the Virtual Villagers patcher's box names its game).
 TOOLS_GAME_TITLE = vf2_save_backup.GAME_TITLE
+# The Tools tab tool that records family members who died before Revive was on (Revive Records in B210; the same
+# name in the Virtual Families 1 patcher; the owner, 2026-12-02: "rename to make it clearer").
+REVIVE_EARLIER_TITLE = "Add Earlier Deaths to Revive"
 WRAP = 640
 # A guide's warning lines (Owner's Defaults): red and bold.
 GUIDE_WARNING_COLOUR = "#c00000"
@@ -139,7 +142,7 @@ class ToolsTabMixin:
                   justify="left").grid(row=0, column=0, sticky="w")
         links = ttk.Frame(box)
         links.grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self._link(links, "Back Up Saves", self.back_up_saves).pack(side="left")
+        self._link(links, "Back Up Saves...", self.back_up_saves).pack(side="left")
         self._help_button(links, "back_up_saves").pack(side="left", padx=(3, 0))
         self._link(links, "Restore Saves...", self.restore_saves).pack(side="left", padx=(18, 0))
         self._help_button(links, "restore_saves").pack(side="left", padx=(3, 0))
@@ -149,11 +152,8 @@ class ToolsTabMixin:
         self._help_button(links, "rename_family").pack(side="left", padx=(3, 0))
         self._link(links, "Game Speed...", self.game_speed).pack(side="left", padx=(18, 0))
         self._help_button(links, "game_speed").pack(side="left", padx=(3, 0))
-        self._link(links, "Revive Records...", self.revive_records).pack(side="left", padx=(18, 0))
+        self._link(links, REVIVE_EARLIER_TITLE + "...", self.revive_records).pack(side="left", padx=(18, 0))
         self._help_button(links, "revive_records").pack(side="left", padx=(3, 0))
-        if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
-            self._link(links, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
-            self._help_button(links, "skin_tones_window").pack(side="left", padx=(3, 0))
         family = ttk.Frame(box)
         family.grid(row=2, column=0, sticky="w", pady=(6, 0))
         self._link(family, "Family Tree Maker...", self.open_family_tree).pack(side="left")
@@ -162,7 +162,7 @@ class ToolsTabMixin:
         self._help_button(family, "last_names_tool").pack(side="left", padx=(3, 0))
         self._link(family, "Game Mechanics...", self.game_mechanics).pack(side="left", padx=(18, 0))
         self._help_button(family, "game_mechanics").pack(side="left", padx=(3, 0))
-        self._link(family, "Picture Maker...", self.picture_maker).pack(side="left", padx=(18, 0))
+        self._link(family, "Picture Studio...", self.picture_maker).pack(side="left", padx=(18, 0))
         self._help_button(family, "picture_maker").pack(side="left", padx=(3, 0))
         self._link(family, "Game Text...", self.game_font_text).pack(side="left", padx=(18, 0))
         self._help_button(family, "game_font_text").pack(side="left", padx=(3, 0))
@@ -172,6 +172,11 @@ class ToolsTabMixin:
         language.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self._link(language, "Translations...", self.translations).pack(side="left")
         self._help_button(language, "translations_tool").pack(side="left", padx=(3, 0))
+        # Skin Tones sits beside Translations: with Add Earlier Deaths to Revive's longer name the first row would
+        # be wider than the window.
+        if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
+            self._link(language, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
+            self._help_button(language, "skin_tones_window").pack(side="left", padx=(3, 0))
 
         guide = ttk.LabelFrame(tab, text="How to Use", padding=10)
         guide.pack(fill="x", pady=(10, 0))
@@ -1782,28 +1787,28 @@ class ToolsTabMixin:
         self._hold(dialog)
         return dialog
 
-    # -- Revive Records -----------------------------------------------------
+    # -- Add Earlier Deaths to Revive (called Revive Records in B210) -------
 
     def revive_records(self) -> tk.Toplevel | None:
         """Pick save folders, then record every family member who died before the patch (vf2_revive.backfill)."""
-        folders = self._tool_save_folders("Revive Records")
+        folders = self._tool_save_folders(REVIVE_EARLIER_TITLE)
         if folders is None:
             return None
         if not folders:
             messagebox.showinfo(
-                "Revive Records",
+                REVIVE_EARLIER_TITLE,
                 f"No {TOOLS_GAME_TITLE} save folders were found in your Documents\\LDW folder.\n\n"
                 "The game makes its save folder the first time it is played.",
             )
             return None
-        dialog, frame = self._scrolling_dialog("Revive Records")
+        dialog, frame = self._scrolling_dialog(REVIVE_EARLIER_TITLE)
         ttk.Label(frame, text="Choose the save folders to record:", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(
             frame,
             text=(
-                "Records each family member of the current generation who died, so Revive can bring them back: who "
-                "they were, their looks, likes, career and the age they would return at (18 if they died at 18 or "
-                "older, else the age they died at). Your saves, backups, logs and names are only read. Your backups "
+                "Records each family member of the current generation who died before Revive was on, so Revive can "
+                "bring them back: who they were, their looks, likes, career and the age they would return at (20 "
+                "if they died at 20 or older, else the age they died at). Your saves, backups, logs and names are only read. Your backups "
                 "are recorded even while the game runs; a running game's own saves wait until you quit it."
             ),
             wraplength=WRAP, justify="left",
@@ -1822,7 +1827,7 @@ class ToolsTabMixin:
         def start() -> None:
             chosen = [folder for folder, var in choices if var.get()]
             if not chosen:
-                messagebox.showinfo("Revive Records", "Tick at least one save folder.", parent=dialog)
+                messagebox.showinfo(REVIVE_EARLIER_TITLE, "Tick at least one save folder.", parent=dialog)
                 return
             dialog.destroy()
             self._run_revive_records(chosen)
@@ -1848,8 +1853,8 @@ class ToolsTabMixin:
             return outcomes
 
         outcomes = self._run_with_wait("Recording the family members who died…", work)
-        self.status_var.set(f"Revive Records: {len(outcomes)} save folder(s) read.")
-        dialog, frame = self._scrolling_dialog("Revive Records")
+        self.status_var.set(f"{REVIVE_EARLIER_TITLE}: {len(outcomes)} save folder(s) read.")
+        dialog, frame = self._scrolling_dialog(REVIVE_EARLIER_TITLE)
         for folder, result, error in outcomes:
             ttk.Label(frame, text=folder.name, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 0))
             problem = error or (result.error and f"nothing was changed: {result.error}")

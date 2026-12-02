@@ -772,7 +772,7 @@ SETTINGS = [
         "id": "revive",
         "label": "Revive",
         "description": (
-            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets an Arrived record. Revive Records on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
+            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets an Arrived record. Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
         ),
         "default": True,
         "category": "optional",
@@ -5816,7 +5816,7 @@ family saves (your own saves are unchanged), so a restored backup opens paused
 and never catches up on the time since it was made. Restore Saves shows
 exactly what will change, asks first, and backs up your current saves before
 it restores anything.
-Picture Maker draws your family members exactly as the game draws them and
+Picture Studio draws your family members exactly as the game draws them and
 saves them as PNG pictures with a clear background: everyone in a save (in the
 house in any body frame and head turn, on the Details screen, on an event
 screen or in the Family Tree, and the outfits in the tool tray), or family

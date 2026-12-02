@@ -287,7 +287,7 @@ def decode(path: Path, data_: bytes | None = None) -> pi.Image:
     if raw[:2] == b"BM":
         import vf2_small_formats
         return vf2_small_formats.decode_bmp(raw)
-    raise pi.PictureError(f"{path.name} is not a picture the Picture Maker can read")
+    raise pi.PictureError(f"{path.name} is not a picture the Picture Studio can read")
 
 
 def load_picture(path) -> pi.Image:
