@@ -363,6 +363,21 @@ class SetTonesTests(Base):
         self.assertTrue(backups[0].label.endswith("(before skin tones)"))
         self.assertEqual((result.backup.backup_folder / DATA / "Skin Tones" / self.tones.name).read_bytes(), original)
 
+    def test_a_file_changed_during_the_backup_is_left_as_the_other_program_wrote_it(self):
+        real = sb.copy_save_folder
+        theirs = bytearray(self.tones.read_bytes())
+        theirs[-9] ^= 1                                              # someone else's newer file
+
+        def copy(folder, when, suffix=""):
+            result = real(folder, when, suffix=suffix)
+            self.tones.write_bytes(bytes(theirs))
+            return result
+
+        with mock.patch.object(sb, "copy_save_folder", copy):
+            with self.assertRaisesRegex(sk.SkinToneError, "nothing was changed"):
+                self.set({0: 5})
+        self.assertEqual(self.tones.read_bytes(), bytes(theirs))     # never overwritten with ours
+
     def test_a_failed_write_leaves_the_file_as_it_was(self):
         before = self.snapshot()
         real = os.replace
