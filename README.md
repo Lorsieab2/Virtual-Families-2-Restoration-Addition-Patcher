@@ -178,7 +178,7 @@ actions, as before. **Tools** holds:
   are re-keyed to it (as Copy Player Slot does), so the game keeps every extra child and the outfit pictures;
   one that did not match is left as it is. Slow and Fast are not offered: the game sets
   no speed but 10 and the +999 pause. Code: `src/vf2_game_speed.py`; tests: `tests/test_game_speed.py`.
-- **Revive Records...** (new, 2026-11-26) records each family member of the current generation who died, for the
+- **Add Earlier Deaths to Revive...** (new, 2026-11-26; called Revive Records in B210) records each family member of the current generation who died, for the
   in-game Revive purchase (the **Revive** setting, below; `docs/revive.md`). It is the backfill for people who died before
   the patch: read-only sources in the owner's order (their own dead record still in the save, the game's previous
   save and the patcher's Backups, the Family Tree entry, the Family History log and the Names file), every field
@@ -243,7 +243,7 @@ actions, as before. **Tools** holds:
   and `tests/test_family_tree_memory.py`, `tests/test_relationships.py`, `tests/test_tree_namesakes.py`,
   `tests/test_tree_big_speed.py`.
 - **Game Text...** (called Game Font Text in B207) writes any text in the game's own four fonts and saves it as a PNG (Game size, 2x, 4x,
-  a custom size, the Picture Maker's export): a text box, the font, the game's tint colours, a wrap width, a
+  a custom size, the Picture Studio's export): a text box, the font, the game's tint colours, a wrap width, a
   live preview drawn exactly as the game draws text (`src/vf2_game_text.py`, proved against the game's own code),
   and a character picker (accents by language, and any Unicode character by name or code). Letters the fonts lack
   are patcher-made in the fonts' own style and labelled "(patcher-made)". Code: `src/vf2_text_tool.py`,
@@ -253,7 +253,7 @@ actions, as before. **Tools** holds:
   (as VF1 v1.7's): the modded game folder, any installed font (with a search) or a .ttf/.otf/.ttc file, a
   preview of the game's four fonts drawn as the game will draw them, and Save. Code: `src/vf2_unicode_font.py`;
   tests: `tests/test_unicode_font.py`.
-- **Picture Maker...** draws family members exactly as Virtual Families 2 draws them and saves them as PNG
+- **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
   in the Family Tree) and the Male and Female Outfits in the tool tray. A family member at home can be drawn in
@@ -366,7 +366,7 @@ actions, as before. **Tools** holds:
   `src/vf2_my_pictures.py`, `src/vf2_my_pictures_tab.py`; checked by `tests/test_my_pictures.py` (the JPEG writer
   against the game's libjpeg-9 decoding, cells, keep / install / put back to the byte, a real output-folder
   reconfigure whose asset patch writes the same file, the tab, and text drawn exactly as the game's fonts).
-- **How to Use...** opens the guide: one short page per control. A small **?** button beside each control
+- **How to Use...** opens the guide: every topic in a list, one short page per control. A small **?** button beside each control
   opens the page for it. The pages are `src/vf2_how_to_use.json`, read by `src/vf2_how_to_use.py`.
 
 The code is `src/vf2_save_backup.py`, `src/vf2_rename_family.py` and `src/vf2_game_speed.py` (no Tk; the
@@ -699,7 +699,7 @@ release bundle, like almost everything else)
   grown-up of 20 with no career can have a baby when they are a parent of the generation.
   Only the dead (never divorced, away or evicted). The companion DLL `vf2revive_b200.dll` takes a snapshot at every
   death (the executable's `SetHealth` / `AdjustHealth` call it on the path that stores a cause of death) into the
-  same per-save file as Revive Records, rotated with the save; it holds no game address and patches no code. The
+  same per-save file as Add Earlier Deaths to Revive, rotated with the save; it holds no game address and patches no code. The
   Family History log gets an `Arrived` record (`How: Revived (Revive a Family Member)`). Emulated (the DLL in its
   harness, the executable's own health setters, the tree code on all 32 B209 executables); **not live tested**.
   See `docs/revive.md`; tests: `tests/test_b200_revive.py`.

@@ -42,7 +42,7 @@ import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
 
-TITLE = "Picture Maker"
+TITLE = "Picture Studio"
 PREVIEW = 300                          # the preview area's side, in pixels
 WIDTH, HEIGHT = 1100, 760
 MIN_WIDTH, MIN_HEIGHT = 760, 520
