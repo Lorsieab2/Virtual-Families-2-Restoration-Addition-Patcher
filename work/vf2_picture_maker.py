@@ -166,12 +166,74 @@ def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, int]:
     return {k: v for k, v in found.items() if v}, (tone_of(babies[0]) if babies else 0)
 
 
+def _tone_file(folder: Path, slot: int, data: bytes, save):
+    try:
+        return skin.choose_file(Path(folder), slot, data, save)[2]
+    except (OSError, ValueError, skin.SkinToneError):
+        return None
+
+
+def tree_tones(folder: Path, slot: int, data: bytes, save) -> dict[str, int]:
+    """{Family Tree seat ("g<generation>.p1", ".p2", ".c<k>"): tone 1-10} of every Family Tree entry the Skin Tones
+    file holds, each found as vf2skin_b200.dll's TreePerson finds it: the person in the house the entry names (its
+    villager slot, while the name and sex are theirs), else the entry holding this generation and place with the
+    same name and sex, else the same person (name, sex, head and body) one generation over on the other side (an
+    heir: a child of one generation, a parent of the next). Read only."""
+    file = _tone_file(folder, slot, data, save)
+    if file is None:
+        return {}
+    base = reader.gs_to_file(reader.GS_FAMILY_TREE)
+    names_len = 25                                       # SKIN_VILLAGER_NAME_LEN: NameEquals compares 25 bytes
+
+    def raw_name(at: int) -> bytes:
+        name = data[at:at + names_len]
+        end = name.find(b"\0")
+        return bytes(name if end < 0 else name[:end])
+
+    def is_peep(entry, peep, name: bytes) -> bool:
+        return peep.present and entry.gender == peep.gender and entry.stored_name == name
+
+    def slot_person(villager: int):
+        record = save.villagers[villager]
+        stored = skin._stored_name(data, villager)
+        return next((e for e in file.entries if e.slot == villager and e.gender == record.gender
+                     and e.stored_name == stored), None)
+
+    out: dict[str, int] = {}
+    for index, rec in enumerate(save.family_tree.generations):
+        g = index + 1
+        at = base + 4 + index * reader.FAMILY_RECORD_SIZE
+        places = [(rec.parent1, at + 0x04, "p1"), (rec.parent2, at + 0xDC, "p2")]
+        places += [(peep, at + 0x1B8 + k * reader.PEEP_RECORD_SIZE, f"c{k}") for k, peep in enumerate(rec.children)]
+        for p, (peep, peep_at, seat) in enumerate(places):
+            if not peep.present:
+                continue
+            name = raw_name(peep_at)
+            entry = None
+            if 0 <= peep.slot < len(save.villagers) and save.villagers[peep.slot].active:
+                held = slot_person(peep.slot)
+                if held is not None and is_peep(held, peep, name):
+                    entry = held
+            if entry is None:
+                entry = next((e for e in file.entries if any(e.gen[j] == g and e.place[j] == p for j in range(2))
+                              and is_peep(e, peep, name)), None)
+            if entry is None:
+                entry = next((e for e in file.entries if is_peep(e, peep, name) and e.head == peep.head
+                              and e.body == peep.body and any(e.gen[j] and e.gen[j] in (g - 1, g + 1)
+                                                              and (e.place[j] < 2) != (p < 2) for j in range(2))),
+                             None)
+            if entry is not None and 1 <= entry.tone <= skin.TONE_COUNT:
+                out[f"g{g}.{seat}"] = entry.tone
+    return out
+
+
 def saved_items(folder: Path, slot: int) -> list[SavedItem]:
     """Everyone the save names, in family words, and the tool tray's outfits. Read only."""
     path = gen.save_path(folder, slot)
     data = path.read_bytes()
     save = reader.parse_family_save(data)
     tones, baby_tone = kept_tones(folder, slot, data, save)
+    seats = tree_tones(folder, slot, data, save)
     family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot))
     items: list[SavedItem] = []
     seen_slots: set[int] = set()
@@ -203,8 +265,11 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
                           age=person.age if person.age is not None else 400)
         why = "died" if person.gone == "died" else ("left home" if person.gone == "left" or person.left_home
                                                     else "no longer in the house")
+        tone = seats.get(person.seat, 0)
+        kept = f" Skin tone: {skin.tone_name(tone)} (the Skin Tones file)." if tone else ""
         items.append(SavedItem(f"tree{person.id}", person.name or "(no name)", "In the Family Tree", (TREE,), drawn,
-                               detail=f"{pp.SEXES[drawn.sex]}; {why}. The game draws them only in the Family Tree."))
+                               detail=f"{pp.SEXES[drawn.sex]}; {why}. The game draws them only in the Family "
+                                      f"Tree.{kept}", tone=tone))
     sidecar = None
     with contextlib.suppress(OSError):
         sidecar = pp.outfit_sidecar_path(folder, slot).read_bytes()

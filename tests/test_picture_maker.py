@@ -1130,3 +1130,43 @@ def test_the_window_offers_the_new_choices(tk_root, tmp_path):
     maker._game_changed()
     assert maker.art.look == "stock" and "stock game" in maker.status_var.get()
     maker.close()
+
+
+def test_a_family_tree_member_keeps_their_tone_from_the_skin_tones_file(tmp_path):
+    """Someone only in the Family Tree is found as the DLL's TreePerson finds them: by their generation and place, or
+    one generation over (an heir), with the same name and sex."""
+    import vf2_skin_tones as skin
+    import vf2_save_reader as reader
+    folder = _save_folder(tmp_path, "ten_generations_slot4.ldw.gz", 4)
+    data = gen_save(folder, 4)
+    save = reader.parse_family_save(data)
+    first = save.family_tree.generations[0]
+    jessiana, brunory = first.parent1, first.children[0]
+
+    def entry(peep, tone, gen, place):
+        return skin.Entry(-1, peep.gender, peep.name.encode("cp1252").ljust(26, b"\0"), tone, tone, peep.head,
+                          peep.body, (gen, 0), (place, 0), place)
+
+    sidecar = skin.sidecar_path(folder, 4)
+    sidecar.parent.mkdir(parents=True)
+
+    def write(*entries):
+        sidecar.write_bytes(skin.make_file(skin.ToneFile(skin.fnv1a64(data), len(data), 10, 0, 1, entries)))
+
+    write(entry(jessiana, 8, 1, 0), entry(brunory, 3, 1, 2))
+    assert {k: v for k, v in pm.tree_tones(folder, 4, data, save).items() if k.startswith("g1.")} == \
+        {"g1.p1": 8, "g1.c0": 3}
+    items = {it.label: it for it in pm.saved_items(folder, 4) if it.group == "In the Family Tree"}
+    assert items["Jessiana"].tone == 8 and "Skin tone: Deep brown" in items["Jessiana"].detail
+    if HAVE_GAME:                                       # As the Skin Tones file has it: drawn in her tone
+        art = pp.GameArt(GAME_DIR)
+        assert pm.render_item(art, items["Jessiana"], pm.TREE) ==             pm.render_item(art, items["Jessiana"], pm.TREE, skin_tone=8) !=             pm.render_item(art, items["Jessiana"], pm.TREE, skin_tone=0)
+    # the wrong name at that place: not her
+    write(skin.Entry(-1, jessiana.gender, b"Someone".ljust(26, b"\0"), 8, 8, jessiana.head, jessiana.body, (1, 0),
+                     (0, 0), 0))
+    assert "g1.p1" not in pm.tree_tones(folder, 4, data, save)
+    # held at the place of the generation over on the other side (an heir): found by name, sex, head and body
+    write(entry(jessiana, 6, 2, 3))
+    assert pm.tree_tones(folder, 4, data, save).get("g1.p1") == 6
+    write(entry(jessiana, 6, 2, 0))                     # a parent's place both times: not the heir rule
+    assert "g1.p1" not in pm.tree_tones(folder, 4, data, save)
