@@ -600,10 +600,11 @@ class PeopleRig:
         return self.draws
 
     def house(self, sex, head, body, age, frame, turn, direction=0, babies=0, at=(0, 0), carrying=-1,
-              position=0) -> list:
+              position=0, ghost=False, ghost_time=0.0) -> list:
         """CVillagerManager::DrawVillager(0, 1.0) for a villager at place `at` in body frame `frame`, head turn
         `turn`, facing `direction`, in body position `position`, carrying `carrying` (ECarrying; -1 nothing), not
-        lifted, not fading, on no water."""
+        lifted, on no water; a `ghost` (CVillager+1BB50, CVillagerManager::SpawnGhost's flag) `ghost_time` seconds
+        into its rise (CVillager+6BA0, its CAnimControl's time)."""
         e = self.e
         self.record_draws()
         manager = self.block("manager", 0x40000)
@@ -621,6 +622,8 @@ class PeopleRig:
         e.w32(manager + 0x38804, turn)
         e.w32(manager + 0x38808, position)              # CVillager+1BB98: its body position (EBodyPosition)
         e.w32(manager + 0x3880C, carrying & 0xFFFFFFFF)  # CVillager+1BB9C: what it carries (ECarrying)
+        e.write(manager + 0x387C0, bytes([1 if ghost else 0]))     # CVillager+1BB50: a ghost
+        e.wf(manager + 0x23810, float(ghost_time))                 # CVillager+6BA0: how long it has risen
         self.draws = []
         e.call("?DrawVillager@CVillagerManager@@QAEXHM@Z", [0, 1.0], ecx=manager)
         return self.draws
@@ -647,8 +650,8 @@ class PeopleRig:
         return self.draws
 
     def blit(self, pixels: bytes, width: int, height: int, rect: tuple, x: int, y: int, percent: int,
-             screen: tuple, background: tuple = (40, 90, 160)) -> bytes:
-        """ldwGameWindowImpl::BlitRectWithAlpha(source, x, y, rect, 1.0, percent / 100, false) onto an opaque
+             screen: tuple, background: tuple = (40, 90, 160), alpha: float = 1.0) -> bytes:
+        """ldwGameWindowImpl::BlitRectWithAlpha(source, x, y, rect, alpha, percent / 100, false) onto an opaque
         screen of `screen` (w, h) filled with `background`; the source and the result are R, G, B, A bytes
         (the surfaces hold them as B, G, R, A: ARGB8888)."""
         e = self.e
@@ -686,7 +689,7 @@ class PeopleRig:
         scale = struct.unpack("<f", struct.pack("<f", percent / 100.0))[0]
         left, top, right, bottom = rect
         e.call("?BlitRectWithAlpha@ldwGameWindowImpl@@AAEXPAUSDL_Surface@@HHHHHHMM_N@Z",
-               [src, x, y, left, top, right, bottom, 1.0, scale, 0], ecx=impl)
+               [src, x, y, left, top, right, bottom, float(alpha), scale, 0], ecx=impl)
         return bgra(e.read(dst_buf, sw * sh * 4))
 
     # ---- seams

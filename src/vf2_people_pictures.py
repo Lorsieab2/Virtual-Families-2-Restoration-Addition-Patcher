@@ -40,13 +40,21 @@ tests/test_picture_maker.py runs that code under emulation (tests/vf2_people_emu
   and VF2DrawSceneVillagerBodyFrameImpl; the frames' offsets are 0). The link points stay row 49's (the stock
   clamp). The original game has no rows past 49: GetCellRect draws row 49 for them.
 
+* Direction, body position and ghost (CVillagerManager::DrawVillager): the villager's direction (CVillager+1BB90)
+  turns a walking step (frame step + direction * 8) and puts what is carried behind (0, 3, 4) or in front; a body
+  position (+1BB98) is the frame and direction CVillager::StartWaiting gives (CAnimManager::GetAnimFrame's table),
+  and position 6 has no shadow; a ghost (+1BB50, CVillagerManager::SpawnGhost) has no shadow and its body and head
+  are drawn at the surface alpha 0.75 * (1 - t / 30), which BlitRectWithAlpha applies as vf2_picture_image.game_faded.
+* Skin tones: render(tone, baby_tone) draws the person (and the babies they hold) as vf2skin_b200.dll does
+  (vf2_skin_art.Toner).
+
 Nothing here writes anything but the PNGs the player saves; saves and game folders are only read.
 """
 from __future__ import annotations
 
 import json
 import struct
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import vf2_picture_image as pi
@@ -85,6 +93,11 @@ YEAR = 20                                   # age units per year (theVillagerSce
 DETAIL_FRAME = 56                           # CVillager::DrawDetailVillager / CFamilyTreeScene::DrawPeep
 EVENT_FRAME = 0x2E                          # CVillager::DrawEventVillager
 TREE_HEAD = 13                              # CFamilyTreeScene::DrawPeep's head turn
+WALK_FRAMES = 32                            # frames 0-31: eight walking steps in each of four directions
+DIRECTIONS = 8                              # EDirection 0-7 (CVillager::StartWaiting keeps a direction below 8)
+FALLBACK_DIRECTION = 2                      # StartWaiting: a direction outside 0-7 becomes 2
+NO_SHADOW_POSITION = 6                      # DrawVillager draws no shadow in this body position
+GHOST_ALPHA = 0.75                          # DrawVillager: a ghost at 0.75 * (1 - t / 30), t = 0 when it appears
 
 FRAME_NAMES = (
     [f"Walking NE, frame {k + 1}" for k in range(8)] + [f"Walking SE, frame {k + 1}" for k in range(8)]
@@ -92,6 +105,18 @@ FRAME_NAMES = (
     + [f"Action {k + 1}" for k in range(15)] + [f"Sitting or lying {k + 1}" for k in range(9)]
     + ["The Details screen's big body"])
 HEAD_NAMES = [f"Head turn {k + 1}" for k in range(12)] + [f"Big head {k + 1}" for k in range(3)]
+WALK_NAMES = ("NE", "SE", "SW", "NW")       # the walking frames' directions 0-3 (FRAME_NAMES)
+
+
+def direction_name(direction: int) -> str:
+    """A direction in words: NE, SE, SW and NW for 0-3 (the walking frames'); the others by number, with the
+    frames that face it (CAnimManager::GetDirection)."""
+    if 0 <= direction < len(WALK_NAMES):
+        return f"Direction {direction + 1}: {WALK_NAMES[direction]}"
+    frames = [f for f in range(WALK_FRAMES, DETAIL_FRAME) if facing(f) == direction]
+    if not frames:
+        return f"Direction {direction + 1}: no frame faces it"
+    return f"Direction {direction + 1}: as {', '.join(FRAME_NAMES[f] for f in frames)} face"
 
 
 def tier(body: int) -> str:
@@ -199,6 +224,7 @@ class Layer:
     row: int = 0
     file: str | None = None
     centre: bool = False            # the blitter's centring flag: a scaled picture keeps its unscaled centre
+    alpha: float = 1.0              # the surface alpha the draw passes (below 1: a ghost)
 
 
 @dataclass(frozen=True)
@@ -252,17 +278,35 @@ def details_plan(person: Person, turn: int = 0, patched: bool = False, at: tuple
 
 
 def house_plan(person: Person, frame: int, turn: int, shadow: bool = True, patched: bool = False,
-               at: tuple = (0, 0), carried: "CarriedItem | None" = None, position: int = 0) -> list[Layer]:
+               at: tuple = (0, 0), carried: "CarriedItem | None" = None, position: int = 0,
+               direction: int | None = None, ghost: bool = False) -> list[Layer]:
     """CVillagerManager::DrawVillager at the house's 100% zoom, the villager's place `at`: its shadow, the body
     (frame 0-55) with its "next" point on the feet (CVillager::FeetPos: the place plus 28 x 81 scaled), the head
     (turn 0-11) on the neck, and DrawCarriedItems' pictures -- an expecting mother's babies, then the item carried
-    (`carried`; body position `position` sets its height) -- behind them when the frame faces NE, NW or N
-    (GetDirection 0, 3 or 4), else in front."""
+    (`carried`; body position `position` sets its height) -- behind them when the villager faces NE, NW or N
+    (its direction, CVillager+1BB90: 0, 3 or 4), in front for 1, 2, 5, 6 and 7.
+
+    `direction` None: the way the frame faces (GetDirection), 2 where the frame has none (CVillager::StartWaiting's
+    fallback). A walking frame (0-31) is its step (frame % 8) in the direction: DrawVillager draws frame
+    step + direction * 8. No shadow in body position 6 (DrawVillager skips it), nor for a `ghost`
+    (CVillager+1BB50, set by CVillagerManager::SpawnGhost): its body and head are drawn at the surface alpha
+    0.75 * (1 - t / 30), t its rising time, GHOST_ALPHA when it appears; what it carries is drawn as it is."""
+    if direction is None:
+        direction = facing(frame)
+        if not 0 <= direction < DIRECTIONS:
+            direction = FALLBACK_DIRECTION
+    elif not 0 <= direction < DIRECTIONS:
+        raise pi.PictureError(f"There is no direction {direction + 1}.")
+    if frame < WALK_FRAMES:
+        if direction >= 4:
+            raise pi.PictureError("A walking frame has four directions (NE, SE, SW and NW).")
+        frame = frame % 8 + 8 * direction
+    alpha = GHOST_ALPHA if ghost else 1.0
     px, py = at
     s, hs = body_scale(person.age), head_scale(person.age)
     fx, fy = px - int(pi.f32(s * -28.0)), py - int(pi.f32(s * -81.0))
     layers = []
-    if shadow:
+    if shadow and not ghost and position != NO_SHADOW_POSITION:
         layers.append(Layer("shadow", fx - int(pi.f32(s * 34.0)), fy - int(pi.f32(s * 32.0)), percent(s),
                             file=f"Images/{SHADOW}"))
     babies = []
@@ -274,22 +318,40 @@ def house_plan(person: Person, frame: int, turn: int, shadow: bool = True, patch
                   for x, y in spots[:min(3, person.babies)]]
     if carried is not None:
         babies.append(carried_layer(carried, bx, by))
-    direction = facing(frame)
     behind = direction in (0, 3, 4)
     if behind:
         layers += babies
     hx, hy = link("head", "next", turn, person.sex, person.head, hs)
     nx, ny = link("body", "next", frame, person.sex, person.body, s)
     bx, by = fx - nx, fy - ny
-    layers.append(_body_layer(person, frame, bx, by, percent(s), patched, False))
+    body = _body_layer(person, frame, bx, by, percent(s), patched, False)
+    layers.append(replace(body, alpha=alpha) if ghost else body)
     vx, vy = link("body", "prev", frame, person.sex, person.body, s)
     entry = link_entry("head", turn, person.sex)
     col = entry["cell"] + (12 if person.age >= OLD_HEAD_AGE else 0)
     layers.append(Layer("head", bx + vx - hx, by + vy - hy, percent(hs), image=entry["image"], col=col,
-                        row=person.head))
+                        row=person.head, alpha=alpha))
     if not behind:
         layers += babies
     return layers
+
+
+def waiting_frame(position: int, frame: int, direction: int | None) -> tuple[int, int | None, bool]:
+    """(frame, direction, from the game) a villager has in body position `position` (CVillager::StartWaiting:
+    CAnimManager::GetAnimFrame's table, src/vf2_people_links.json "positions"). A walking step whose direction the
+    table leaves open (-2: the game picks one at random, RandomDirection) is drawn in `direction` (None: the way
+    `frame` faces when it walks, else NE); a direction of -1 (or any outside 0-7) becomes 2. Position 4 has no frame
+    of its own (-1, which no picture has, and nothing in the game waits in it): it keeps `frame`, and the third value
+    is False."""
+    anim, table = body_positions()[position]
+    if table == -2:
+        if direction is None or not 0 <= direction < 4:
+            direction = frame // 8 if 0 <= frame < WALK_FRAMES else 0
+    else:
+        direction = table if 0 <= table < DIRECTIONS else FALLBACK_DIRECTION
+    if anim < 0:
+        return frame, direction, False
+    return anim, direction, True
 
 
 def event_plan(person: Person, facing_you: bool = False, scale: float = 1.0, patched: bool = False,
@@ -616,14 +678,52 @@ def carried_layer(item: CarriedItem, x: int, y: int) -> Layer:
 # ------------------------------------------------------------------ the game's pictures
 
 
+LOOKS = (("game", "As this game folder has them"), ("stock", "Stock game"))
+
+
 class GameArt:
     """A game folder's pictures (its Images), read once each; `patched` when it holds the patcher's frames for
-    the expansion outfits."""
+    the expansion outfits.
 
-    def __init__(self, game_folder) -> None:
+    `look` "game": the folder's pictures as they are. "stock": the stock game's -- where the Picture Studio's My
+    pictures tab has put one of the player's own pictures over a game picture, the game's original it keeps
+    (vf2_my_pictures: "Virtual Families 2 Patcher Files\\My Pictures\\Originals"); the patcher itself replaces no
+    picture of people (its Holiday outfits are pictures of their own, drawn only with Patched look)."""
+
+    def __init__(self, game_folder, look: str = "game") -> None:
         self.folder = Path(game_folder) if game_folder else None
+        self.look = look if look in dict(LOOKS) else "game"
         self._pictures: dict[str, pi.Image] = {}
         self._grids: dict[int, tuple] = {}
+        self._toner = None
+
+    def source(self, relative: str) -> Path | None:
+        """The file a picture is read from in this look."""
+        if self.folder is None:
+            return None
+        rel = relative.replace("\\", "/")
+        if self.look == "stock":
+            import vf2_my_pictures as mine
+            row = mine.read_record(self.folder).get(mine.key(rel))
+            if row is not None and not row.get("held"):
+                original = self.folder.joinpath(*f"{mine.ORIGINALS}/{rel}".split("/"))
+                if original.is_file():
+                    return original
+        return self.folder.joinpath(*rel.split("/"))
+
+    def replaced(self) -> list[str]:
+        """The pictures of people this folder has the player's own picture in (My pictures), the stock one kept."""
+        if self.folder is None:
+            return []
+        import vf2_my_pictures as mine
+        names = {n.casefold() for n in required_files()}
+        return sorted(str(row.get("slot", "")) for row in mine.read_record(self.folder).values()
+                      if not row.get("held") and str(row.get("slot", "")).replace("\\", "/").split("/")[-1].casefold()
+                      in names)
+
+    def relative_of(self, picture: pi.Image) -> str:
+        """The relative path a picture this art read was read as (lower case)."""
+        return next(key for key, value in self._pictures.items() if value is picture)
 
     @property
     def images(self) -> Path | None:
@@ -652,7 +752,7 @@ class GameArt:
         if key not in self._pictures:
             if self.folder is None:
                 raise pi.PictureError("No game folder was chosen.")
-            path = self.folder / relative
+            path = self.source(relative)
             if not path.is_file():
                 raise pi.PictureError(f"The game picture {relative} was not found in {self.folder}.")
             self._pictures[key] = pi.load_png(path)
@@ -698,7 +798,24 @@ class GameArt:
             rect = (0, 0, picture.width, picture.height)
         else:
             picture, rect = self.cell(layer.image, layer.col, layer.row)
-        return pi.game_scaled_cell(picture, rect, layer.percent)
+        return pi.game_faded(pi.game_scaled_cell(picture, rect, layer.percent), layer.alpha)
+
+    def toned_piece(self, layer: Layer, tone: int, problems: list | None = None) -> pi.Image:
+        """The layer in skin tone `tone` (1-10; 0 the game's own) as vf2skin_b200.dll draws it (vf2_skin_art.Toner);
+        a picture the DLL would not tone is drawn as it is and why is added to `problems`."""
+        if 1 <= tone:
+            import vf2_skin_art as skin
+            if self._toner is None:
+                self._toner = skin.Toner(self)
+            try:
+                made = self._toner.piece(layer, tone)
+            except pi.PictureError as exc:
+                made = None
+                if problems is not None and str(exc) not in problems:
+                    problems.append(str(exc))
+            if made is not None:
+                return pi.game_faded(made, layer.alpha)
+        return self.piece(layer)
 
 
 def required_files() -> tuple:
@@ -712,9 +829,12 @@ def required_files() -> tuple:
     return tuple(names) + (SHADOW,)
 
 
-def render(art: GameArt, plan: list[Layer]) -> pi.Image:
-    """The plan drawn in order on a clear canvas just big enough for it."""
-    placed = [(*where(art, layer), piece) for layer in plan for piece in [art.piece(layer)]]
+def render(art: GameArt, plan: list[Layer], tone: int = 0, baby_tone: int = 0,
+           problems: list | None = None) -> pi.Image:
+    """The plan drawn in order on a clear canvas just big enough for it; the person in skin tone `tone` and the
+    babies they hold in `baby_tone` (0: the game's own art), as the Skin Tones DLL draws them."""
+    placed = [(*where(art, layer), piece) for layer in plan
+              for piece in [art.toned_piece(layer, baby_tone if layer.what == "baby" else tone, problems)]]
     if not placed:
         return pi.Image(1, 1)
     left = min(x for x, _y, _p in placed)
