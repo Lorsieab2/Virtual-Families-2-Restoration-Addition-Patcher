@@ -26,7 +26,7 @@ Conception and Birth records name them.
 | Piece | Where | What |
 |---|---|---|
 | Snapshot file | `<save folder>\Virtual Families 2 Patcher Data\Revive\<save file>.dat` | `src/vf2_revive.py` format (header as the Children / Outfits files, keyed to the save's FNV-1a 64 + size); Copy / Move / Rename / Game Speed / Back Up / Restore carry and re-key it. |
-| Backfill | Tools tab, **Revive Records...** (`vf2_revive.backfill`) | People who died before the patch: read-only sources in the owner's order, marks, idempotent, backups repaired while the game runs. |
+| Backfill | Tools tab, **Add Earlier Deaths to Revive...** (`vf2_revive.backfill`) | People who died before the patch: read-only sources in the owner's order, marks, idempotent, backups repaired while the game runs. |
 | Companion DLL | `runtime/native/b200revive/b200revive.cpp` -> `vf2revive_b200.dll` (+ `vf2revive.ini`, Revive=1) | Capture at death, the file beside the save (rotated with N -> N+20 after `theGameState::Save`, read after `Load`, a damaged file set aside), the candidate list, the log record. **No game address, no code patching, no executable buffer**: everything comes from the executable's host table; its only writes into the game are theGameState vtable slots 13 / 14 (data, PAGE_READWRITE, the old protection put back), chained like the Time Controls and Outfit Pictures DLLs. |
 | Executable | `work/patch_mobile_furniture_pack.py` (`REVIVE_*`, `patch_revive_death_capture`, `patch_revive_manifest`) | `.vf2rviv` byte (0 as built) and the loader (last, after Translations); the host table; two caves in `VillagerState.obj`: `CVillagerState::SetHealth` / `AdjustHealth` call `VF2ReviveOnDeath(this)` on the path that stores a cause of death; the Special Upgrades row 0x15C (the Health Plan's own icon, two new string-table records), listed only while the DLL runs; the purchase rides `VF2RemoveOwnedUpgrade`, the first helper `HandlePurchaseItem` already calls (**no byte of HandlePurchaseItem changes**). |
 | Patcher | `work/export_offline_patch_bundle.py` (`revive`), `work/export_release_bundle.py` (`--revive-dll`) | The setting, the byte, the DLL and its ini. |
@@ -119,4 +119,4 @@ Fixed (the end-to-end check, 2026-11-27):
 6. The Family History log (if on) gets `Arrived` with `How: Revived (Revive a Family Member)`.
 7. Not offered: someone alive, away at college / Boarding School / Talent Scout, divorced, or of an earlier
    generation or an evicted family.
-8. Tools > Revive Records on a folder with old deaths; then those people are offered in game.
+8. Tools > Add Earlier Deaths to Revive on a folder with old deaths; then those people are offered in game.

@@ -49,7 +49,7 @@ import vf2_picture_image as pi
 import vf2_save_reader as reader
 import vf2_skin_tones as skin
 
-TITLE = "Picture Maker"
+TITLE = "Picture Studio"
 PREVIEW = 300                          # the preview area's side, in pixels
 WIDTH, HEIGHT = 1100, 760
 MIN_WIDTH, MIN_HEIGHT = 760, 520

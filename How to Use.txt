@@ -213,7 +213,7 @@ Tools tab:
 The patcher window has two tabs. Patches is where you choose and apply patches.
 Tools holds Back Up Saves, Restore Saves, Copy Player Slot, Rename Family and Game Speed for your
 Virtual Families 2 families (they live in Documents/LDW/<game folder name>), Game
-Mechanics, the Family Tree Maker, the Picture Maker, and a How to Use guide for
+Mechanics, the Family Tree Maker, the Picture Studio, and a How to Use guide for
 every button. Small ? buttons beside controls open the page for that control.
 Back Up Saves copies the save folder, including the patcher's own files in
 "Virtual Families 2 Patcher Data", into its Backups folder (the game is paused
@@ -262,26 +262,26 @@ or type the names) and Apply: each living family member at home is renamed in
 the save and in the Family History log. A last name is added only when the
 whole name fits 18 bytes. Your saves are backed up first as "Backup <date>
 (before last names)".
-Revive Records records each family member of the current generation who
-died, so Revive can bring them back as the same person (name, looks, likes,
-career, whether they want kids). For people who died before this patcher it
-reads the save, the game's previous save, your backups, the family tree, the
-Family History log and the Names file, and never changes them; each detail is
-marked exact, inferred or unknown. Someone who died younger than 20 would
-return at the age they died; at 20 or older (or an unknown age), at 20 with
-their career. Divorced spouses, children away
-from home and evicted families are never recorded. Backups are recorded even
-while the game runs; the family's own saves wait until you quit. Running it
-again changes nothing already recorded. Bringing someone back is the Special
-Upgrades row Revive a Family Member in the game (the Revive setting: $25,000,
-free with Free and Guaranteed Cheats).
+Add Earlier Deaths to Revive records each family member of the current
+generation who died, so Revive can bring them back as the same person (name,
+looks, likes, career, whether they want kids). For people who died before this
+patcher it reads the save, the game's previous save, your backups, the family
+tree, the Family History log and the Names file, and never changes them; each
+detail is marked exact, inferred or unknown. Someone who died younger than 20
+would return at the age they died; at 20 or older (or an unknown age), at 20
+with their career. Divorced spouses, children away from home and evicted
+families are never recorded. Backups are recorded even while the game runs;
+the family's own saves wait until you quit. Running it again changes nothing
+already recorded. Bringing someone back is the Special Upgrades row Revive a
+Family Member in the game (the Revive setting: $25,000, free with Free and
+Guaranteed Cheats).
 Game Mechanics shows how the game works underneath: ageing, needs, illness, old
 age, babies, careers, money, leaving home, dating, Random Events (Email and Popup Events), weather,
 messes, collectibles and the store, with every chance and timer in real time.
 Each line is marked VERIFIED-E (the game's own code was run and counted),
 VERIFIED-C (read from the game's own code) or UNCONFIRMED. It only shows text
 and changes nothing, so the game may be running.
-Picture Maker draws your family members exactly as the game draws them and
+Picture Studio draws your family members exactly as the game draws them and
 saves them as PNG pictures with a clear background. Pick the game folder (the
 pictures come from it; nothing of the game ships with the patcher). From my
 save: choose the save folder and the family. Everyone at home can be drawn in

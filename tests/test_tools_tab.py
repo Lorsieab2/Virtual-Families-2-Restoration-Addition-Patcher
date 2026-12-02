@@ -97,7 +97,7 @@ class ToolsTabTests(unittest.TestCase):
                 walk(child)
 
         walk(self.app.tools_tab)
-        self.assertIn("Back Up Saves", labels)
+        self.assertIn("Back Up Saves...", labels)
         self.assertIn("Restore Saves...", labels)
         self.assertIn("How to Use...", labels)
 
@@ -114,11 +114,11 @@ class ToolsTabTests(unittest.TestCase):
         walk(self.app.tools_tab)
         links = [str(w.cget("text")) for w in found
                  if w.winfo_class() == "TLabel" and str(w.cget("style")) == "Link.TLabel"]
-        self.assertEqual(links, ["Back Up Saves", "Restore Saves...", "Copy Player Slot...", "Rename Family...",
-                                 "Game Speed...", "Revive Records...", "Skin Tones...",
+        self.assertEqual(links, ["Back Up Saves...", "Restore Saves...", "Copy Player Slot...", "Rename Family...",
+                                 "Game Speed...", "Add Earlier Deaths to Revive...",
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
-                                 "Picture Maker...",
-                                 "Game Text...", "Unicode Font...", "Translations...", "How to Use..."])
+                                 "Picture Studio...",
+                                 "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
@@ -744,7 +744,7 @@ class ToolsTabTests(unittest.TestCase):
         self.assertIn("Close the game first", self.error.call_args[0][1])
         self.assertEqual(self.app.status_var.get(), "Game Speed: nothing was changed.")
 
-    # -- Revive Records -----------------------------------------------------
+    # -- Add Earlier Deaths to Revive ---------------------------------------
 
     def test_revive_records_records_the_dead_and_reads_the_saves_only(self):
         sys.path.insert(0, str(ROOT / "tests"))
@@ -756,6 +756,7 @@ class ToolsTabTests(unittest.TestCase):
         self.assertIn("revive_records", self.app.help_keys)
         dialog = self.app.revive_records()
         try:
+            self.assertEqual(dialog.title(), "Add Earlier Deaths to Revive")
             self.assertEqual({f.name: v.get() for f, v in dialog._vf2_choices}, {FOLDER: True})
             with mock.patch.object(self.app, "_hold"):
                 dialog._vf2_start()
@@ -765,7 +766,7 @@ class ToolsTabTests(unittest.TestCase):
         self.assertEqual((self.folder / "Virtual Families 21.ldw").read_bytes(), save)
         records = vf2_revive.read_file(vf2_revive.sidecar_path(self.folder, 1).read_bytes())
         self.assertEqual(sorted(s.name_text for s in records.entries), ["Bob", tr.FAY_SHORT])
-        self.assertIn("1 save folder", self.app.status_var.get())
+        self.assertEqual(self.app.status_var.get(), "Add Earlier Deaths to Revive: 1 save folder(s) read.")
 
 
 if __name__ == "__main__":

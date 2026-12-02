@@ -172,4 +172,4 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
    emulation as a separate scene.
 5. Two Family Tree people with the same name and sex in neighbouring generations, not the same person, with the same
    head and body could share a tone (the heir rule, as Virtual Families 1).
-6. The patcher's own pictures (Family Tree Maker, Picture Maker, the store's previews) still show the game's own skin.
+6. The patcher's own pictures (Family Tree Maker, Picture Studio, the store's previews) still show the game's own skin.

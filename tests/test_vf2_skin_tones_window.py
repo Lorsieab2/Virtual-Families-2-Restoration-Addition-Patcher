@@ -91,7 +91,7 @@ class SkinTonesWindowTests(unittest.TestCase):
     def rows(self, dialog):
         return {member.name: box for member, box in dialog._vf2_state["rows"]}
 
-    def test_the_link_and_its_guide_are_on_the_tools_tab_after_revive_records(self):
+    def test_the_link_and_its_guide_are_on_the_tools_tab_beside_translations(self):
         self.assertIs(sk.HELD_FOR_NEXT_RELEASE, False)     # the shipped value: offered again (owner, 2026-11-30)
         self.assertIn("skin_tones_window", self.app.help_keys)
         found = []
@@ -105,8 +105,8 @@ class SkinTonesWindowTests(unittest.TestCase):
         links = [w for w in found if w.winfo_class() == "TLabel" and str(w.cget("style")) == "Link.TLabel"]
         texts = [str(w.cget("text")) for w in links]
         at = texts.index("Skin Tones...")
-        self.assertEqual(texts[at - 1], "Revive Records...")
-        self.assertIs(links[at].master, links[texts.index("Back Up Saves")].master)   # the first row of links
+        self.assertEqual(texts[at - 1], "Translations...")
+        self.assertIs(links[at].master, links[texts.index("Translations...")].master)   # the row of Translations
 
     def test_held_the_tools_tab_has_no_skin_tones(self):
         """With the switch on (as B210 shipped): no link, no "?" and no How to Use topic."""
@@ -126,10 +126,10 @@ class SkinTonesWindowTests(unittest.TestCase):
         texts = [str(w.cget("text")) for w in found
                  if w.winfo_class() == "TLabel" and str(w.cget("style")) == "Link.TLabel"]
         self.assertNotIn("Skin Tones...", texts)
-        self.assertIn("Revive Records...", texts)
+        self.assertIn("Add Earlier Deaths to Revive...", texts)
         window = app.show_how_to_use_guide()
         titles = [title.strip() for title in window._vf2_topics.get(0, "end")]
-        self.assertIn("Revive Records", titles)
+        self.assertIn("Add Earlier Deaths to Revive", titles)
         self.assertNotIn("Skin Tones", titles)
         self.assertNotIn("Skin Tones window", titles)
         self.assertNotIn("Preferred skin tone", titles)
