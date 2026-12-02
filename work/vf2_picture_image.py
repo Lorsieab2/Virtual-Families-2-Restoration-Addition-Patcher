@@ -316,6 +316,33 @@ def game_scaled_cell(sheet: Image, rect: tuple, percent: int) -> Image:
     return out
 
 
+def surface_alpha_weight(alpha: float) -> int:
+    """BlitRectWithAlpha's weight for a surface alpha below 1: trunc(alpha * 255.0 + 0.5), the float widened to a
+    double first."""
+    return int(float(f32(alpha)) * 255.0 + 0.5)
+
+
+def game_faded(piece: Image, alpha: float) -> Image:
+    """A drawn cell with the surface alpha `alpha` (below 1: a ghost) as BlitRectWithAlpha applies it: each pixel's
+    alpha a becomes (a * A + 127) >> 8 with A = surface_alpha_weight(alpha), its colour kept; the game then blends
+    it like any other pixel (game_blend). A pixel whose alpha comes out 0 is left clear (on the game's screen it
+    still rounds the colour behind it by at most one step; a clear picture has nothing behind it)."""
+    if alpha >= 1.0:
+        return piece
+    weight = surface_alpha_weight(alpha)
+    out = piece.copy()
+    data = out.data
+    for o in range(3, len(data), 4):
+        a = data[o]
+        if a:
+            faded = (a * weight + 0x7F) >> 8
+            if faded:
+                data[o] = faded
+            else:
+                data[o - 3:o + 1] = b"\0\0\0\0"
+    return out
+
+
 def game_blend(under: tuple, pixel: tuple) -> tuple:
     """One scaled pixel (colour, a) blended onto an opaque screen pixel as the game's blitter does."""
     r, g, b, a = pixel

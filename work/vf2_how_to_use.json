@@ -600,10 +600,10 @@
         "Draws the game's pictures exactly as the game does, saved as PNGs with a clear background.",
         "From my save: pick the save folder and family. Everyone at home can be drawn in the house, on the Details screen, an event screen or the Family Tree; others in the Family Tree.",
         "Make your own: pick the sex, age, head, outfit and how it is drawn. Children are smaller and heads turn old at 45, as in the game.",
-        "Carrying (in the house): any item a family member can hold, even ones the game never shows (marked).",
+        "House: carry any item (unused marked), direction, body position, ghost. Any skin tone.",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
-        "Pick the game folder: the pictures come from it. Patched look off: the stock outfits.",
-        "Save PNG: game size, 2x, 4x or your own size. Saves are only read.",
+        "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
+        "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",
         "My pictures: yours for any game picture, from a file, game-font text or another tab. Keep it, then put it in a modded copy; the game's can go back."
       ]
     },

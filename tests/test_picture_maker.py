@@ -90,7 +90,9 @@ def test_make_your_own_offers_every_head_outfit_and_view():
     assert [c.key for c in fields["body"].options] == list(range(50))
     assert not any(c.patcher for c in fields["body"].options)
     assert [c.key for c in fields["sex"].options] == [pp.FEMALE, pp.MALE]
-    assert [c.key for c in fields["view"].options] == [pm.HOUSE, pm.DETAILS, pm.EVENT, pm.TREE]
+    assert [c.key for c in fields["view"].options] == [pm.HOUSE, pm.DETAILS, pm.EVENT, pm.TREE, pm.TRAY]
+    ages = [c.key // pp.YEAR for c in fields["age"].options]
+    assert ages[:14] == list(range(14))                         # every year the game draws a little bigger
     assert [c.key for c in fields["frame"].options] == list(range(56))
     assert [c.key for c in fields["turn"].options] == list(range(12))
     assert [c.key for c in fields["big_turn"].options] == [0, 1, 2]
@@ -428,7 +430,8 @@ def test_tool_tray_outfits_keep_their_own_pictures():
 def _canon_layer(layer) -> tuple:
     if layer.file is not None:
         return ("file", layer.file, layer.x, layer.y, layer.percent)
-    return ("cell", layer.image, layer.x, layer.y, layer.col, layer.row, layer.percent)
+    out = ("cell", layer.image, layer.x, layer.y, layer.col, layer.row, layer.percent)
+    return out + (round(layer.alpha, 6),) if layer.alpha != 1.0 else out
 
 
 def _canon_draw(draw) -> tuple:
@@ -442,8 +445,8 @@ def _canon_draw(draw) -> tuple:
         return ("cell", image, x, y, col, row, pct)
     if kind == "scene":
         _k, image, x, y, row, col, scale, alpha = draw
-        assert alpha == 1.0
-        return ("cell", image, x, y, col, row, int(pi.f32(100.0 * pi.f32(scale))))
+        out = ("cell", image, x, y, col, row, int(pi.f32(100.0 * pi.f32(scale))))
+        return out + (alpha,) if alpha != 1.0 else out
     if kind == "scene_cell":
         _k, image, x, y, cell, alpha = draw
         cols = pp.IMAGES[image][1]
@@ -845,3 +848,285 @@ def test_what_is_not_checked_is_said():
     assert any("frame" in n for n in pm.notes(pm.TREE, holiday, patched=True))
     tray = pp.TrayOutfit(2, pp.MALE, 52, True)
     assert any(pm.NOT_CHECKED in n for n in pm.notes(pm.TRAY, None, True, tray))
+
+
+# ====================================================================== direction, ghost, pictures, skin tone
+TONE_LABELS = ["Game's own", "Porcelain", "Fair", "Light golden", "Light olive", "Copper", "Warm brown", "Medium brown",
+               "Deep brown", "Dark", "Ebony"]
+
+
+def test_the_virtual_families_1_choices_are_offered_on_both_people_tabs():
+    fields = {f.key: f for f in pm.custom_fields(patched=False)}
+    assert [c.key for c in fields["direction"].options] == [None] + list(range(8))
+    assert [c.label for c in fields["direction"].options][:5] == [
+        "As the body frame faces", "Direction 1: NE", "Direction 2: SE", "Direction 3: SW", "Direction 4: NW"]
+    assert [c.key for c in fields["ghost"].options] == [False, True] and fields["ghost"].default is False
+    assert [c.label for c in fields["skin"].options] == TONE_LABELS
+    assert [c.key for c in fields["skin"].options] == list(range(11)) and fields["skin"].default == 0
+    assert [c.patcher for c in fields["skin"].options] == [False] + [True] * 10
+    assert [c.key for c in fields["baby_skin"].options] == [pm.SAME_TONE] + list(range(11))
+    assert [c.key for c in pm.tone_choices(saved=True)] == [pm.SAVED_TONE] + list(range(11))
+    assert [c.label for c in pm.baby_tone_choices(saved=True)][:2] == ["As the game draws them", "Game's own"]
+    assert [k for k, _label in pp.LOOKS] == ["game", "stock"]
+
+
+def test_direction_turns_a_walking_frame_and_sets_where_the_babies_go():
+    mum = pp.Person(pp.FEMALE, 3, 10, 400, babies=1)
+    for direction in range(4):                       # a walking step in each direction: step + 8 * direction
+        body = next(layer for layer in pp.house_plan(mum, 3, 5, direction=direction) if layer.what == "body")
+        assert body.col == 3 + 8 * direction
+    for direction, behind in ((0, True), (3, True), (4, True), (1, False), (2, False), (5, False), (6, False),
+                              (7, False)):
+        order = [layer.what for layer in pp.house_plan(mum, 46, 5, direction=direction)]
+        assert (order.index("baby") < order.index("body")) is behind, direction
+    assert pp.house_plan(mum, 46, 5) == pp.house_plan(mum, 46, 5, direction=pp.facing(46))
+    assert pp.facing(32) == -1 and pp.house_plan(mum, 32, 5) == pp.house_plan(mum, 32, 5, direction=2)
+    with pytest.raises(pi.PictureError):
+        pp.house_plan(mum, 3, 5, direction=4)        # a walking frame has four directions
+
+
+def test_a_body_position_sets_the_frame_and_direction_as_the_game_waits():
+    adult = pp.Person(pp.MALE, 7, 20, 400)
+    for position, (anim, table) in enumerate(pp.body_positions()):
+        frame, direction, own = pp.waiting_frame(position, 9, 1)
+        assert own is (anim >= 0)
+        assert frame == (anim if anim >= 0 else 9)
+        assert direction == (1 if table == -2 else (table if 0 <= table < 8 else 2))
+        plan = pm.plan_for(adult, pm.HOUSE, frame=9, direction=1, position=position)
+        assert plan == pp.house_plan(adult, frame, pm.DEFAULT_TURN, position=position, direction=direction)
+    walking = pm.plan_for(adult, pm.HOUSE, frame=46, direction=3, position=0)      # (2, -2): step 3, any direction
+    assert next(layer for layer in walking if layer.what == "body").col == 2 + 8 * 3
+    assert "shadow" not in [layer.what for layer in pm.plan_for(adult, pm.HOUSE, position=pp.NO_SHADOW_POSITION)]
+    assert "shadow" in [layer.what for layer in pm.plan_for(adult, pm.HOUSE, position=3)]
+    assert any("no frame of its own" in n for n in pm.notes(pm.HOUSE, adult, False, options={"position": 4}))
+
+
+def test_a_ghost_is_drawn_faded_without_a_shadow(art):
+    mum = pp.Person(pp.FEMALE, 3, 10, 400, babies=1)
+    plan = pp.house_plan(mum, 46, 5, ghost=True)
+    assert [layer.what for layer in plan] == ["body", "head", "baby"]
+    assert [layer.alpha for layer in plan] == [pp.GHOST_ALPHA, pp.GHOST_ALPHA, 1.0]   # what is held is drawn as it is
+    alive = pp.render(art, pp.house_plan(mum, 46, 5, shadow=False))
+    ghost = pp.render(art, plan)
+    assert (alive.width, alive.height) == (ghost.width, ghost.height)
+    weight = pi.surface_alpha_weight(pp.GHOST_ALPHA)
+    assert weight == 191
+    body = art.piece(pp.house_plan(mum, 46, 5, shadow=False)[0])
+    faded = pi.game_faded(body, pp.GHOST_ALPHA)
+    for a, b in zip(body.data[3::4], faded.data[3::4]):
+        assert b == ((a * weight + 0x7F) >> 8)
+    assert any(pm.NOT_CHECKED not in n and "ghost" in n for n in pm.notes(pm.HOUSE, mum, False,
+                                                                          options={"ghost": True}))
+
+
+@needs_code
+def test_direction_ghost_and_body_position_draws_are_the_games(rig):
+    """DrawVillager with the villager's direction (CVillager+1BB90), body position (+1BB98) and ghost flag (+1BB50):
+    the walking steps in each of their four directions, the other frames in all eight, babies and a carried fish on
+    both sides, no shadow in position 6 or for a ghost, a ghost's body and head at 0.75."""
+    fish = pp.carried_item("carrying:8")
+    checked = 0
+    for k, (sex, head, body, age) in enumerate(PEOPLE[::5]):
+        babies = (k % 3) + 1 if sex == pp.FEMALE else 0
+        cases = [(step, d) for step in (0, 5) for d in range(4)] + [(frame, d) for frame in (33, 46, 48, 55)
+                                                                   for d in range(8)]
+        for n, (frame, direction) in enumerate(cases):
+            ghost = n % 3 == 0
+            position = (6, 16, 2, 23, 0)[n % 5]
+            at = (500 + n, 300 + k)
+            game = [_canon_draw(d) for d in rig.house(sex, head, body, age, frame, 5, direction, babies, at,
+                                                       carrying=fish.value, position=position, ghost=ghost)]
+            mine = [_canon_layer(layer) for layer in
+                    pp.house_plan(pp.Person(sex, head, body, age, babies), frame, 5, at=at, carried=fish,
+                                  position=position, direction=direction, ghost=ghost)]
+            assert mine == game, (sex, head, body, age, frame, direction, ghost, position)
+            checked += 1
+    assert checked == len(PEOPLE[::5]) * 40
+    # a ghost 15 seconds into its rise is half as solid again: 0.75 * (1 - 15 / 30)
+    draws = rig.house(0, 7, 20, 400, 46, 5, 6, 0, (500, 300), ghost=True, ghost_time=15.0)
+    assert {d[-1] for d in draws if d[0] == "scene"} == {0.375}
+
+
+@needs_code
+def test_a_ghosts_pixels_are_the_games(rig, art):
+    """game_faded against BlitRectWithAlpha with a surface alpha below 1, at full size and scaled."""
+    for (image, col, row), pct in (((577, 9, 10), 100), ((577, 9, 10), 76), ((580, 5, 3), 100), ((580, 5, 3), 84)):
+        sheet, rect = art.cell(image, col, row)
+        cell = sheet.sub(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
+        for alpha in (pp.GHOST_ALPHA, 0.375):
+            bg = (200, 90, 30)
+            sw, sh = cell.width + 12, cell.height + 12
+            out = rig.blit(bytes(cell.data), cell.width, cell.height, (0, 0, cell.width, cell.height), 5, 7, pct,
+                           (sw, sh), bg, alpha)
+            layer = pi.game_faded(pi.game_scaled_cell(cell, (0, 0, cell.width, cell.height), pct), alpha)
+            for y in range(sh):
+                for x in range(sw):
+                    got = tuple(out[(y * sw + x) * 4:(y * sw + x) * 4 + 3])
+                    lx, ly = x - 5, y - 7
+                    inside = 0 <= lx < layer.width and 0 <= ly < layer.height
+                    px = layer.pixel(lx, ly) if inside else (0, 0, 0, 0)
+                    if px[3]:
+                        assert got == pi.game_blend(bg, px), (image, pct, alpha, x, y)
+                    else:            # a pixel the blitter writes at alpha 0 rounds the screen by at most one step
+                        assert got in (bg, tuple((0x7F + u * 255) >> 8 for u in bg)), (image, pct, alpha, x, y)
+
+
+def test_the_stock_look_reads_the_original_my_pictures_kept(tmp_path):
+    import json
+    import vf2_my_pictures as mine
+    game = tmp_path / "game"
+    (game / "Images").mkdir(parents=True)
+    (game / "Images" / "carrying.png").write_bytes(b"mine")
+    originals = game.joinpath(*mine.ORIGINALS.split("/"), "Images")
+    originals.mkdir(parents=True)
+    (originals / "carrying.png").write_bytes(b"stock")
+    record = game.joinpath(*mine.RECORD.split("/"))
+    record.write_text(json.dumps({"installed": [{"slot": "Images/carrying.png", "sha256": "", "original_sha256": ""}]}),
+                      encoding="utf-8")
+    assert pp.GameArt(game).source("Images/carrying.png").read_bytes() == b"mine"
+    assert pp.GameArt(game, "stock").source("Images/carrying.png").read_bytes() == b"stock"
+    assert pp.GameArt(game, "stock").source("Images/peep_shadow1.png") == game / "Images" / "peep_shadow1.png"
+    assert pp.GameArt(game).replaced() == ["Images/carrying.png"]
+    record.write_text(json.dumps({"installed": [{"slot": "Images/carrying.png", "held": True}]}), encoding="utf-8")
+    assert pp.GameArt(game, "stock").source("Images/carrying.png").read_bytes() == b"mine"   # held: the slot is stock
+
+
+def _independent_row(sheet: str, row: int, tone: int) -> bytes:
+    """A row of cells recoloured as the Skin Tones DLL does, cut with Pillow straight from the game's sheet and its
+    shipped mask (the same Band the DLL is held to in tests/test_b200_skin_tones.py)."""
+    image_mod = pytest.importorskip("PIL.Image")
+    import vf2_skin_art as skin_art
+    image_mod.MAX_IMAGE_PIXELS = None
+    entry = skin_art.mask_info()[sheet.lower()]
+    cell_h = entry["height"] // entry["rows"]
+    picture = image_mod.open(GAME_DIR / "Images" / sheet).convert("RGBA")
+    band = picture.crop((0, row * cell_h, picture.width, (row + 1) * cell_h)).tobytes()
+    _w, _h, weights = skin_art.read_mask(skin_art.mask_file(entry["sheet"]).read_bytes())
+    members = {}
+    for y in range(cell_h):
+        for x in range(picture.width):
+            value = weights[(row * cell_h + y) * entry["width"] + x]
+            share = skin_art.share(value, band[4 * (y * picture.width + x) + 3])
+            if share:
+                members[y * picture.width + x] = share
+    out = bytearray(band)
+    for i, rgb in skin_art.Band(band, members).toned(tone).items():
+        out[4 * i:4 * i + 3] = bytes(rgb)
+    return bytes(out)
+
+
+@needs_game
+def test_a_skin_tone_is_the_skin_tones_dlls_recolour_pixel_for_pixel(art):
+    import vf2_skin_art as skin_art
+    toner = skin_art.Toner(art)
+    for sheet, row, tone in (("female_bodies00.png", 12, 10), ("male_heads10.png", 46, 5), ("bigheads00.png", 7, 1),
+                             ("highrez_bodies_final2.png", 3, 8), ("carrying.png", 0, 6)):
+        made = toner.toned_row(f"Images/{sheet}", row, tone)
+        assert bytes(made.data) == _independent_row(sheet, row, tone), (sheet, row, tone)
+    mum = pp.Person(pp.FEMALE, 7, 12, 400, babies=2)
+    plan = pp.house_plan(mum, 46, 5, carried=pp.carried_item("carrying:8"))
+    toned = {layer.what: art.toned_piece(layer, 4) for layer in plan}
+    plain = {layer.what: art.piece(layer) for layer in plan}
+    assert toned["shadow"] == plain["shadow"] and toned["carried"] == plain["carried"]     # never toned
+    assert toned["body"] != plain["body"] and toned["head"] != plain["head"] and toned["baby"] != plain["baby"]
+    body = plan[1]
+    sheet, rect = art.cell(body.image, body.col, body.row)
+    assert art.relative_of(sheet) == "images/female_actions00.png"             # standing: the actions sheet
+    row = toner.toned_row("Images/female_actions00.png", body.row, 4)
+    assert toned["body"] == row.sub(rect[0], 0, rect[2] - rect[0], rect[3] - rect[1])
+    assert pp.render(art, plan) == pp.render(art, plan, 0, 0)
+    assert pp.render(art, plan, 4, 4) != pp.render(art, plan, 4, 0)                   # the babies have their own
+    preview = skin_art._TonedArt(GAME_DIR)
+    preview.tone = 4
+    assert preview.piece(body) == toned["body"]                                        # one toner for both
+    for view in (pm.DETAILS, pm.EVENT, pm.TREE):
+        layers = pm.plan_for(mum, view)
+        assert all(art.toned_piece(layer, 9) != art.piece(layer) for layer in layers if layer.what != "shadow")
+    assert art.toned_piece(pp.tray_outfit_plan(pp.FEMALE, 12)[0], 9) == art.piece(pp.tray_outfit_plan(pp.FEMALE, 12)[0])
+
+
+@needs_game
+def test_a_sheet_that_is_not_the_games_own_is_drawn_in_the_games_own_skin(tmp_path):
+    changed = tmp_path / "female_heads00.png"
+    changed.write_bytes((GAME_DIR / "Images" / "female_heads00.png").read_bytes() + b"\0")
+    art = pp.GameArt(GAME_DIR)
+    real = art.source
+    art.source = lambda rel: changed if rel.replace("\\", "/").lower().endswith("female_heads00.png") else real(rel)
+    problems: list = []
+    plan = pp.house_plan(pp.Person(pp.FEMALE, 7, 12, 400), 46, 5)
+    picture = pp.render(art, plan, 3, 0, problems)
+    assert problems == ["Images\\female_heads00.png is not the game's own picture, so Skin Tones draws it as it is."]
+    assert art.toned_piece(plan[2], 3) == art.piece(plan[2]) and art.toned_piece(plan[1], 3) != art.piece(plan[1])
+    assert picture != pp.render(art, plan)
+    assert any("game's own skin" in n for n in pm.notes(pm.HOUSE, pp.Person(1, 7, 12), False, problems=problems))
+
+
+def test_the_skin_tones_file_gives_a_saved_family_member_their_tone(tmp_path):
+    import vf2_skin_tones as skin
+    import vf2_save_reader as reader
+    folder = _save_folder(tmp_path, "pending_birth_slot1.ldw.gz", 1)
+    data = gen_save(folder, 1)
+    save = reader.parse_family_save(data)
+    entries = []
+    for slot, tone in ((0, 6), (9, skin.GAME_OWN), (1, 9)):            # Wizzy, Oslo (Game's own), her baby
+        record = save.villagers[slot]
+        entries.append(skin.Entry(slot, record.gender, skin._stored_name(data, slot).ljust(26, b"\0"), tone,
+                                  tone if tone <= skin.TONE_COUNT else 0,
+                                  record.head, record.body, (0, 0), (0, 0), slot))
+    sidecar = skin.sidecar_path(folder, 1)
+    sidecar.parent.mkdir(parents=True)
+    sidecar.write_bytes(skin.make_file(skin.ToneFile(skin.fnv1a64(data), len(data), 1, 0, 1, tuple(entries))))
+    assert pm.kept_tones(folder, 1, data, save) == ({0: 6}, 9)
+    items = {it.label: it for it in pm.saved_items(folder, 1) if it.group == "At home"}
+    wizzy, oslo = items["Wizzy"], items["Oslo"]
+    assert (wizzy.tone, wizzy.baby_tone, oslo.tone) == (6, 9, 0)
+    assert "Skin tone: Warm brown" in wizzy.detail
+    assert pm.kept_tones(folder, 3, data, save) == ({}, 0)                # no file for that save
+    sidecar.write_bytes(b"damaged")
+    assert pm.kept_tones(folder, 1, data, save) == ({}, 0)
+
+
+def gen_save(folder: Path, slot: int) -> bytes:
+    import vf2_genealogy as gen
+    return gen.save_path(folder, slot).read_bytes()
+
+
+@needs_game
+def test_the_window_offers_the_new_choices(tk_root, tmp_path):
+    (tmp_path / "saves").mkdir()
+    saves = _save_folder(tmp_path / "saves", "pending_birth_slot1.ldw.gz", 1)
+    maker = pm.PictureMaker(tk_root, [saves], str(GAME_DIR))
+    maker.quiet = True
+    node = next(n for n, it in maker.item_nodes.items() if it.label == "Wizzy")
+    maker.save_tree.selection_set(node)
+    maker._picked_saved()
+    wizzy = maker.selected_item()
+    controls = maker.save_controls
+    assert list(controls["skin"].cget("values")) == ["As the Skin Tones file has it"] + TONE_LABELS
+    assert list(controls["baby_skin"].cget("values"))[0] == "As the game draws them"
+    assert list(controls["ghost"].cget("values")) == ["Alive", "Ghost (as the game draws one when they die)"]
+    assert len(controls["direction"].cget("values")) == 9
+    controls["ghost"].current(1)
+    controls["skin"].current(1 + 5)                                     # Copper
+    controls["direction"].current(1 + 1)                                # SE
+    maker._show_saved()
+    assert maker.shown["save"] == pm.render_item(maker.art, wizzy, pm.HOUSE, ghost=True, skin_tone=5, direction=1)
+    assert "ghost" in maker.save_preview["info"].cget("text") and "Copper" in maker.save_preview["info"].cget("text")
+    controls["position"].current(1 + 2)                                 # sitting: the frame and direction are its own
+    maker._show_saved()
+    assert str(controls["frame"].cget("state")) == "disabled" and str(controls["direction"].cget("state")) == "disabled"
+    maker.custom_boxes["skin"]["box"].current(10)
+    maker.custom_boxes["ghost"]["box"].current(1)
+    maker._show_custom()
+    assert maker.custom_spec()["skin"] == 10 and maker.custom_spec()["ghost"] is True
+    assert maker.shown["custom"] == pm.render_custom(maker.art, maker.custom_spec())
+    assert "Ebony" in maker.picture_name("custom") and "ghost" in maker.picture_name("custom")
+    maker.custom_boxes["view"]["box"].current(4)                        # the tool tray
+    maker._show_custom()
+    assert maker.shown["custom"] == pp.render(maker.art, pp.tray_outfit_plan(maker.custom_spec()["sex"],
+                                                                             maker.custom_spec()["body"]))
+    assert str(maker.custom_boxes["skin"]["box"].cget("state")) == "disabled"
+    maker.look_box.current(1)
+    maker._game_changed()
+    assert maker.art.look == "stock" and "stock game" in maker.status_var.get()
+    maker.close()

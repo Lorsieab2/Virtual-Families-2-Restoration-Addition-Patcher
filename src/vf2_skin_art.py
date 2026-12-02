@@ -285,58 +285,152 @@ class PreviewError(pi.PictureError):
     """The preview cannot be drawn, in words for the player."""
 
 
+HOLIDAY_FRAME = 91                  # a Holiday outfit's frame (the DLL's SKIN_FRAME)
+HOLIDAY_PORTRAIT = 164              # a Holiday outfit's Details body (SKIN_PORTRAIT)
+HOLIDAY_ROLE_FIRST = {"bodies": 0, "actions": 32, "sit": 47}      # a frame's place in its outfit's mask strip
+CARRYING_SHEET = "carrying.png"
+BABY_CELL, CARRYING_COLUMNS = 3, 13  # carrying.png: only the held baby (cell 3) is toned (SwapBlit)
+
+
+def _holiday_info() -> tuple[dict, dict]:
+    """{file (lower case): its masks.json entry} of every Holiday frame and portrait body, and {mask: its entry}."""
+    data = json.loads(MASKS_INFO.read_text(encoding="utf-8"))
+    files = {e["file"].lower(): e for e in data.get("holiday_frames", []) + data.get("holiday_portraits", [])}
+    return files, {m["mask"].lower(): m for m in data.get("holiday_masks", [])}
+
+
+class Toner:
+    """The pictures of a game folder (a vf2_people_pictures.GameArt) toned as vf2skin_b200.dll tones them while a
+    toned person is drawn (b200skin.cpp SwapBlit and SwapHoliday): a cell of a sheet of people comes from a copy of
+    its whole row of cells with the skin recoloured (Band: the row's own skin sets the shading, MakeRow); a Holiday
+    outfit's frame or Details body from a copy of that one picture; of carrying.png only the held baby (cell 3). A
+    picture that is not the very file its mask was made from, or has no mask, is drawn as it is (the DLL refuses
+    it): piece() raises PreviewError saying so. Each copy is kept while the toner lives. Shared by the Skin Tones
+    preview and the Picture Maker, so the two cannot differ."""
+
+    def __init__(self, art) -> None:
+        self.art = art
+        self.info = mask_info()
+        self.holiday_files, self.holiday_masks = _holiday_info()
+        self._checked: dict[str, bool] = {}
+        self._masks: dict[str, bytes] = {}
+        self._bands: dict[tuple, tuple] = {}
+        self._toned: dict[tuple, pi.Image] = {}
+
+    # ---- which file, which mask
+    def _same_file(self, relative: str, sha256: str) -> bool:
+        key = relative.replace("\\", "/").lower()
+        if key not in self._checked:
+            source = self.art.source(relative)
+            self._checked[key] = source is not None and source.is_file() and \
+                hashlib.sha256(source.read_bytes()).hexdigest() == sha256
+        return self._checked[key]
+
+    def _mask(self, name: str, width: int, height: int) -> bytes:
+        if name.lower() not in self._masks:
+            path = mask_file(name)
+            if path is None:
+                raise PreviewError(f"The skin mask {name} is missing.")
+            w, h, weights = read_mask(path.read_bytes())
+            if (w, h) != (width, height):
+                raise PreviewError(f"The skin mask {name} does not fit its picture.")
+            self._masks[name.lower()] = weights
+        return self._masks[name.lower()]
+
+    def sheet_mask(self, relative: str):
+        """(the masks.json entry, the mask) of a sheet of people (Images\\<sheet>)."""
+        name = Path(relative).name
+        entry = self.info.get(name.lower())
+        if entry is None:
+            raise PreviewError(f"Images\\{name} has no skin mask.")
+        if not self._same_file(relative, entry["sheet_sha256"]):
+            raise PreviewError(f"Images\\{name} is not the game's own picture, so Skin Tones draws it as it is.")
+        return entry, self._mask(entry["sheet"], entry["width"], entry["height"])
+
+    # ---- the toned copies
+    def _copy(self, key: tuple, tone: int, band: pi.Image, members) -> pi.Image:
+        if key not in self._bands:
+            self._bands[key] = (band, Band(band.data, members()))
+        band, skin = self._bands[key]
+        if (key, tone) not in self._toned:
+            out = band.copy()
+            for i, rgb in skin.toned(tone).items():
+                out.data[4 * i:4 * i + 3] = bytes(rgb)
+            self._toned[(key, tone)] = out
+        return self._toned[(key, tone)]
+
+    def toned_row(self, relative: str, row: int, tone: int) -> pi.Image:
+        """Row `row` of cells of a sheet of people in tone `tone`, as the DLL's MakeRow makes it."""
+        picture = self.art.picture(relative)
+        entry, weights = self.sheet_mask(relative)
+        cell_h = entry["height"] // entry["rows"]
+        band = picture.sub(0, row * cell_h, picture.width, cell_h)
+        return self._copy((relative.replace("\\", "/").lower(), row), tone, band,
+                          lambda: band_members(band.data, weights, picture.width, cell_h, 0, row * cell_h,
+                                               entry["width"]))
+
+    def toned_holiday(self, relative: str, tone: int) -> pi.Image:
+        """A Holiday outfit's own frame or Details body in tone `tone` (SwapHoliday: the copy is of that picture,
+        its mask the outfit's strip of 56 frames, or its portrait mask)."""
+        rel = relative.replace("\\", "/")
+        inner = rel.split("/", 1)[1] if rel.lower().startswith("images/") else rel
+        entry = self.holiday_files.get(inner.lower())
+        if entry is None:
+            raise PreviewError(f"{relative} has no skin mask.")
+        if not self._same_file(relative, entry["sha256"]):
+            raise PreviewError(f"{relative} is not the patcher's own picture, so Skin Tones draws it as it is.")
+        parts = inner.split("/")          # VillagerBodies/<Sex>/Body_NN/<role>/FrameNN.png, or
+        picture = self.art.picture(relative)   # VillagerDetailBodies/<Sex>/Body_NN/Frame00.png
+        if parts[0].lower() == "villagerdetailbodies":
+            name, size, offset = f"Holiday/{parts[1]}_{parts[2]}_portrait.png", HOLIDAY_PORTRAIT, 0
+        else:
+            name, size = f"Holiday/{parts[1]}_{parts[2]}.png", HOLIDAY_FRAME
+            offset = (HOLIDAY_ROLE_FIRST[parts[3].lower()] + int(parts[4][5:7])) * HOLIDAY_FRAME
+        mask = self.holiday_masks.get(name.lower())
+        if mask is None or (picture.width, picture.height) != (size, size):
+            raise PreviewError(f"{relative} is not a picture Skin Tones tones.")
+        weights = self._mask(name, mask["width"], mask["height"])
+        return self._copy((rel.lower(), 0), tone, picture,
+                          lambda: band_members(picture.data, weights, size, size, offset, 0, mask["width"]))
+
+    def piece(self, layer, tone: int) -> pi.Image | None:
+        """The layer's pixels in tone `tone` as the game puts them on the screen (before any surface alpha), or None
+        for one the DLL never tones (a shadow, a carried item, an outfit in the tool tray, every carrying.png cell
+        but the held baby)."""
+        if not 1 <= tone <= tones.TONE_COUNT or layer.what not in ("body", "head", "baby"):
+            return None
+        if layer.file is not None:
+            toned = self.toned_holiday(layer.file, tone)
+            return pi.game_scaled_cell(toned, (0, 0, toned.width, toned.height), layer.percent)
+        picture, rect = self.art.cell(layer.image, layer.col, layer.row)
+        relative = self.art.relative_of(picture)
+        name = Path(relative).name.lower()
+        if name == CARRYING_SHEET and (layer.what != "baby" or layer.col + CARRYING_COLUMNS * layer.row != BABY_CELL):
+            return None
+        if name not in self.info:
+            return None
+        entry, _weights = self.sheet_mask(relative)
+        cell_h = entry["height"] // entry["rows"]
+        row = rect[1] // cell_h
+        toned = self.toned_row(relative, row, tone)
+        return pi.game_scaled_cell(toned, (rect[0], rect[1] - row * cell_h, rect[2], rect[3] - row * cell_h),
+                                   layer.percent)
+
+
 class _TonedArt:
-    """The game folder's pictures, with each sheet's rows of cells toned as the DLL tones them."""
+    """The game folder's pictures, with each sheet's rows of cells toned as the DLL tones them (the preview)."""
 
     def __init__(self, folder: Path) -> None:
         import vf2_people_pictures as pp
         self.art = pp.GameArt(folder)
-        self.info = mask_info()
+        self.toner = Toner(self.art)
         self.tone = 0
-        self._masks: dict[str, tuple] = {}
-        self._bands: dict[tuple, tuple] = {}
-        self._toned: dict[tuple, pi.Image] = {}
-
-    def mask(self, relative: str):
-        name = Path(relative).name.lower()
-        if name not in self._masks:
-            entry = self.info.get(name)
-            source = self.art.folder / relative
-            path = mask_file(entry["sheet"]) if entry else None
-            if entry is None or path is None:
-                raise PreviewError(f"Images\\{Path(relative).name} has no skin mask.")
-            if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sheet_sha256"]:
-                raise PreviewError(f"Images\\{Path(relative).name} is not the game's own picture, so Skin Tones "
-                                   "draws it as it is and there is no preview.")
-            w, h, weights = read_mask(path.read_bytes())
-            if (w, h) != (entry["width"], entry["height"]):
-                raise PreviewError(f"The skin mask for Images\\{Path(relative).name} does not fit it.")
-            self._masks[name] = (entry, weights)
-        return self._masks[name]
 
     def piece(self, layer) -> pi.Image:
-        import vf2_people_pictures as pp
         if layer.file is not None or not self.tone:
             return self.art.piece(layer)
-        picture, rect = self.art.cell(layer.image, layer.col, layer.row)
-        relative = next(key for key, value in self.art._pictures.items() if value is picture)
-        entry, weights = self.mask(relative)
-        cell_h = entry["height"] // entry["rows"]
-        row = rect[1] // cell_h
-        key = (relative, row)
-        if key not in self._bands:
-            band = picture.sub(0, row * cell_h, picture.width, cell_h)
-            members = band_members(band.data, weights, picture.width, cell_h, 0, row * cell_h, entry["width"])
-            self._bands[key] = (band, Band(band.data, members))
-        band, skin = self._bands[key]
-        if (key, self.tone) not in self._toned:
-            out = band.copy()
-            for i, rgb in skin.toned(self.tone).items():
-                out.data[4 * i:4 * i + 3] = bytes(rgb)
-            self._toned[(key, self.tone)] = out
-        toned = self._toned[(key, self.tone)]
-        local = (rect[0], rect[1] - row * cell_h, rect[2], rect[3] - row * cell_h)
-        return pi.game_scaled_cell(toned, local, layer.percent)
+        made = self.toner.piece(layer, self.tone)
+        return self.art.piece(layer) if made is None else made
 
 
 def preview(folder: Path) -> pi.Image:

@@ -15,7 +15,13 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
   pets and animations, screens, fonts), by category; Find and Show (used, unused, not checked, the patcher's);
   "(unused)" says why the game never shows it. Save PNG, or Save all (shown, or one group) in a folder per category.
 * Both people tabs: in the house, any item a family member can carry (every cell of carrying.png and
-  collectables_small.png, the ones the game never shows too, each labelled), in any body position.
+  collectables_small.png, the ones the game never shows too, each labelled), in any body position (which sets the
+  frame and direction, as CVillager::StartWaiting does), facing any direction (CVillager+1BB90), alive or as the
+  ghost the game draws when one dies. On every view, any skin tone of the patcher's Skin Tones (Game's own and the
+  ten, offered whether or not the patch is in the game; From my save starts at the tone its file keeps), and the
+  held babies' own tone, drawn as vf2skin_b200.dll draws them (vf2_skin_art.Toner). "Pictures": as the game
+  folder has them, or the stock game's (where My pictures put the player's own over a game picture, the original
+  it keeps). Make your own also draws an outfit as the tool tray shows it, at every age below 14.
 * PNGs: clear, cut to the drawn pixels with a small margin (or none), at the game's size, 2x or 4x (crisp) or any
   width and height (smooth).
 
@@ -41,6 +47,7 @@ import vf2_game_pictures as gp
 import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
+import vf2_skin_tones as skin
 
 TITLE = "Picture Maker"
 PREVIEW = 300                          # the preview area's side, in pixels
@@ -57,8 +64,11 @@ VIEW_NAMES = {
 }
 DEFAULT_FRAME = pp.EVENT_FRAME          # standing, facing out (the event screens' own frame)
 DEFAULT_TURN = 5                        # the face looking straight out
-AGES = [0, 1, 2, 3, 5, 8, 10, 12, 13, 14, 15, 17, 19, 20, 25, 30, 35, 40, 44, 45, 50, 55, 60, 70]
+AGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 19, 20, 25, 30, 35, 40, 44, 45, 50, 55, 60,
+        70]                             # every year below 14 (each is drawn a little bigger), then the looks
 GROUPS = ("At home", "Left home", "Died", "In the Family Tree", "Tool tray")
+SAVED_TONE = "saved"                    # From my save: the tone the Skin Tones file keeps
+SAME_TONE = "same"                      # the babies: the family member's own tone
 
 
 # ------------------------------------------------------------------ what the save holds
@@ -73,6 +83,8 @@ class SavedItem:
     person: pp.Person | None = None
     tray: pp.TrayOutfit | None = None
     detail: str = ""
+    tone: int = 0                       # the skin tone the Skin Tones file keeps for them (0: none, Game's own)
+    baby_tone: int = 0                  # the tone it keeps for the babies she is expecting (0: the game's own art)
 
 
 def describe(person: pp.Person) -> str:
@@ -89,10 +101,30 @@ NOT_CHECKED = "not checked against the game"
 
 
 def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfit | None = None,
-          carrying: str | None = None) -> list[str]:
+          carrying: str | None = None, options: dict | None = None, tones: tuple = (0, 0),
+          problems: list | None = None) -> list[str]:
     """What the picture does not show of the game's screen, and what has not been checked against the running
-    game's own drawing (said in the window and in the README)."""
+    game's own drawing (said in the window and in the README). `options`: the house's choices (position,
+    direction, ghost); `tones`: the skin tone and the babies' (0 the game's own); `problems`: why a picture was
+    drawn in the game's own skin."""
     out = []
+    options = options or {}
+    if view == HOUSE and person is not None:
+        position = options.get("position")
+        if position is not None and not pp.waiting_frame(int(position), DEFAULT_FRAME, None)[2]:
+            out.append(f"Body position {position} has no frame of its own (nothing in the game waits in it): "
+                       f"drawn in the body frame picked ({NOT_CHECKED}).")
+        elif position is not None:
+            out.append(f"Body position {position} sets the body frame and direction, as the game does.")
+        if options.get("ghost"):
+            out.append("Drawn as the game draws a ghost when it appears (three quarters solid, no shadow); it "
+                       "fades as it rises.")
+    if view != TRAY and person is not None and tones[0]:
+        out.append(f"Skin tone {skin.tone_name(tones[0])}: drawn as the patcher's Skin Tones draws it.")
+    if view == HOUSE and person is not None and person.babies and tones[1] != tones[0]:
+        out.append(f"The babies she is expecting: {skin.tone_name(tones[1]) if tones[1] else skin.GAME_OWN_LABEL}.")
+    for problem in problems or ():
+        out.append(f"Drawn in the game's own skin: {problem}")
     item = pp.carried_item(carrying)
     if item is not None:
         if view == HOUSE:
@@ -111,11 +143,35 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
     return out
 
 
+def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, int]:
+    """({villager slot: tone 1-10}, the expecting mother's babies' tone) the patcher's Skin Tones file keeps for this
+    save ("Virtual Families 2 Patcher Data\\Skin Tones\\<save>.dat", vf2_skin_tones), each found as
+    vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies by the first slot the
+    game reserved for them (BabyTone). Game's own, no tone yet, or no file: not in it (0). Read only."""
+    try:
+        _path, _raw, file, _problem = skin.choose_file(Path(folder), slot, data, save)
+    except (OSError, ValueError, skin.SkinToneError):
+        return {}, 0
+    if file is None:
+        return {}, 0
+
+    def tone_of(record) -> int:
+        stored = skin._stored_name(data, record.slot)
+        entry = next((e for e in file.entries if e.slot == record.slot and e.gender == record.gender
+                      and e.stored_name == stored), None)
+        return entry.tone if entry is not None and 1 <= entry.tone <= skin.TONE_COUNT else 0
+
+    found = {v.slot: tone_of(v) for v in save.villagers if v.active}
+    babies = save.unborn()
+    return {k: v for k, v in found.items() if v}, (tone_of(babies[0]) if babies else 0)
+
+
 def saved_items(folder: Path, slot: int) -> list[SavedItem]:
     """Everyone the save names, in family words, and the tool tray's outfits. Read only."""
     path = gen.save_path(folder, slot)
     data = path.read_bytes()
     save = reader.parse_family_save(data)
+    tones, baby_tone = kept_tones(folder, slot, data, save)
     family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot))
     items: list[SavedItem] = []
     seen_slots: set[int] = set()
@@ -136,7 +192,10 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
                 group, views = "Left home", (TREE,)
             else:
                 group, views = "Died", (TREE,)
-            items.append(SavedItem(f"slot{person.slot}", name, group, views, drawn, detail=describe(drawn)))
+            tone = tones.get(person.slot, 0)
+            detail = describe(drawn) + (f" Skin tone: {skin.tone_name(tone)} (the Skin Tones file)." if tone else "")
+            items.append(SavedItem(f"slot{person.slot}", name, group, views, drawn, detail=detail, tone=tone,
+                                   baby_tone=baby_tone if babies else 0))
             continue
         if person.head is None or person.body is None or person.sex not in ("Male", "Female"):
             continue
@@ -163,28 +222,40 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
 
 def render_item(art: pp.GameArt, item: SavedItem, view: str, *, frame: int = DEFAULT_FRAME,
                 turn: int = DEFAULT_TURN, big_turn: int = 1, facing_you: bool = True, shadow: bool = True,
-                patched: bool | None = None, carrying: str | None = None, position: int | None = None) -> pi.Image:
-    """The picture of one saved item, in one of its views."""
+                patched: bool | None = None, carrying: str | None = None, position: int | None = None,
+                direction: int | None = None, ghost: bool = False, skin_tone=SAVED_TONE, baby_skin=SAVED_TONE,
+                problems: list | None = None) -> pi.Image:
+    """The picture of one saved item, in one of its views. `skin_tone` and `baby_skin`: a tone 1-10, 0 for the
+    game's own art, SAVED_TONE for the one the Skin Tones file keeps (the babies: as the game draws them)."""
     if view not in item.views:
         view = item.views[0]
+    tone = item.tone if skin_tone == SAVED_TONE else int(skin_tone or 0)
+    baby = item.baby_tone if baby_skin == SAVED_TONE else (tone if baby_skin == SAME_TONE else int(baby_skin or 0))
     return pp.render(art, plan_for(item.person, view, frame=frame, turn=turn, big_turn=big_turn,
                                    facing_you=facing_you, shadow=shadow,
                                    patched=art.patched if patched is None else patched, tray=item.tray,
-                                   carrying=carrying, position=position))
+                                   carrying=carrying, position=position, direction=direction, ghost=ghost),
+                     tone=tone if item.person is not None else 0, baby_tone=baby, problems=problems)
 
 
 def plan_for(person: pp.Person | None, view: str, *, frame: int = DEFAULT_FRAME, turn: int = DEFAULT_TURN,
              big_turn: int = 1, facing_you: bool = True, shadow: bool = True, patched: bool = False,
-             tray: pp.TrayOutfit | None = None, carrying: str | None = None, position: int | None = None) -> list:
-    """The layers of one picture. `carrying` is a carried item's key (pp.carried_items) and `position` the body
-    position (None: the one the game waits in for `frame`); both matter only in the house, the one place the game
-    draws carried items."""
+             tray: pp.TrayOutfit | None = None, carrying: str | None = None, position: int | None = None,
+             direction: int | None = None, ghost: bool = False) -> list:
+    """The layers of one picture. `carrying` is a carried item's key (pp.carried_items), `position` the body
+    position (None: the one the game waits in for `frame`; a position picked sets the frame and direction, as
+    CVillager::StartWaiting does), `direction` the way the family member faces (None: as the frame faces) and
+    `ghost` the ghost the game draws when one dies; they matter only in the house."""
     if view == TRAY:
         return pp.tray_outfit_plan(tray.sex, tray.picture)
     if view == HOUSE:
-        where = pp.default_position(frame) if position is None else int(position)
+        if position is None:
+            where = pp.default_position(frame)
+        else:
+            where = int(position)
+            frame, direction, _own = pp.waiting_frame(where, frame, direction)
         return pp.house_plan(person, frame, turn, shadow=shadow, patched=patched,
-                             carried=pp.carried_item(carrying), position=where)
+                             carried=pp.carried_item(carrying), position=where, direction=direction, ghost=ghost)
     if view == DETAILS:
         return pp.details_plan(person, big_turn, patched=patched)
     if view == EVENT:
@@ -222,7 +293,8 @@ def custom_fields(patched: bool) -> list[Field]:
                                   for y in AGES), 25 * pp.YEAR),
         Field("head", "Head and hairstyle", tuple(Choice(h, f"Head {h:02d}") for h in range(pp.ROWS)), 0),
         Field("body", "Outfit", tuple(bodies), 0),
-        Field("view", "Drawn as", tuple(Choice(v, VIEW_NAMES[v]) for v in (HOUSE, DETAILS, EVENT, TREE)), HOUSE),
+        Field("view", "Drawn as", tuple(Choice(v, VIEW_NAMES[v]) for v in (HOUSE, DETAILS, EVENT, TREE, TRAY)),
+              HOUSE),
         Field("frame", "Body frame (in the house)", tuple(Choice(f, pp.FRAME_NAMES[f]) for f in range(56)),
               DEFAULT_FRAME),
         Field("turn", "Head turn (in the house)", tuple(Choice(t, pp.HEAD_NAMES[t]) for t in range(12)),
@@ -233,8 +305,36 @@ def custom_fields(patched: bool) -> list[Field]:
               tuple(Choice(n, "None" if n == 0 else str(n)) for n in range(4)), 0),
         Field("carrying", "Carrying (in the house)", carrying_choices(), None),
         Field("position", "Body position (in the house)", position_choices(), None),
+        Field("direction", "Direction (in the house)", direction_choices(), None),
         Field("shadow", "Shadow (in the house)", (Choice(True, "Shown"), Choice(False, "Not shown")), True),
+        Field("ghost", "Ghost (in the house)", GHOST_CHOICES, False),
+        Field("skin", "Skin tone", tone_choices(), 0),
+        Field("baby_skin", "Baby's skin tone (in the house)", baby_tone_choices(), SAME_TONE),
     ]
+
+
+GHOST_CHOICES = (Choice(False, "Alive"), Choice(True, "Ghost (as the game draws one when they die)"))
+
+
+def direction_choices() -> tuple:
+    """"As the body frame faces", then the eight directions (CVillager+1BB90)."""
+    return (Choice(None, "As the body frame faces"),) + tuple(Choice(d, pp.direction_name(d))
+                                                               for d in range(pp.DIRECTIONS))
+
+
+def tone_choices(saved: bool = False) -> tuple:
+    """Game's own and the ten tones of the patcher's Skin Tones, offered whether or not the patch is on; From my
+    save first the tone the Skin Tones file keeps."""
+    out = (Choice(0, skin.GAME_OWN_LABEL),) + tuple(Choice(n, skin.tone_name(n), patcher=True)
+                                                    for n in range(1, skin.TONE_COUNT + 1))
+    return ((Choice(SAVED_TONE, "As the Skin Tones file has it"),) if saved else ()) + out
+
+
+def baby_tone_choices(saved: bool = False) -> tuple:
+    """The babies an expecting mother holds: as the game draws them (From my save: the tone the Skin Tones file
+    keeps for them, else the game's own art), or the same as hers (Make your own), or any tone."""
+    first = Choice(SAVED_TONE, "As the game draws them") if saved else Choice(SAME_TONE, "Same as the skin tone")
+    return (first,) + tone_choices()
 
 
 def carrying_choices() -> tuple:
@@ -257,28 +357,45 @@ def position_choices() -> tuple:
     return tuple(out)
 
 
+def spec_tones(spec: dict) -> tuple[int, int]:
+    """(the person's tone, the held babies') of a Make your own choice, 0 for the game's own art."""
+    tone = int(spec.get("skin", 0) or 0)
+    baby = spec.get("baby_skin", SAME_TONE)
+    return tone, tone if baby in (SAME_TONE, None) else int(baby or 0)
+
+
 def person_from_spec(spec: dict) -> pp.Person:
     sex = pp.FEMALE if spec.get("sex", pp.FEMALE) else pp.MALE
     return pp.Person(sex=sex, head=int(spec.get("head", 0)), body=int(spec.get("body", 0)),
                      age=int(spec.get("age", 25 * pp.YEAR)), babies=int(spec.get("babies", 0) or 0))
 
 
-def render_custom(art: pp.GameArt, spec: dict, patched: bool | None = None) -> pi.Image:
+def render_custom(art: pp.GameArt, spec: dict, patched: bool | None = None, problems: list | None = None) -> pi.Image:
     person = person_from_spec(spec)
-    return pp.render(art, plan_for(person, spec.get("view", HOUSE), frame=int(spec.get("frame", DEFAULT_FRAME)),
+    view = spec.get("view", HOUSE)
+    tray = pp.TrayOutfit(0, person.sex, person.body, False) if view == TRAY else None
+    tone, baby = spec_tones(spec)
+    return pp.render(art, plan_for(person, view, frame=int(spec.get("frame", DEFAULT_FRAME)),
                                    turn=int(spec.get("turn", DEFAULT_TURN)), big_turn=int(spec.get("big_turn", 1)),
                                    facing_you=bool(spec.get("facing", True)), shadow=bool(spec.get("shadow", True)),
-                                   patched=art.patched if patched is None else patched,
-                                   carrying=spec.get("carrying"), position=spec.get("position")))
+                                   patched=art.patched if patched is None else patched, tray=tray,
+                                   carrying=spec.get("carrying"), position=spec.get("position"),
+                                   direction=spec.get("direction"), ghost=bool(spec.get("ghost", False))),
+                     tone=0 if view == TRAY else tone, baby_tone=baby, problems=problems)
 
 
 def custom_name(spec: dict) -> str:
     person = person_from_spec(spec)
     view = VIEW_NAMES.get(spec.get("view", HOUSE), "")
+    if spec.get("view", HOUSE) == TRAY:
+        return f"{pp.SEXES[person.sex]} Outfit {person.body:02d} - {view}"
     item = pp.carried_item(spec.get("carrying")) if spec.get("view", HOUSE) == HOUSE else None
     holding = f", carrying {item.name}" if item is not None else ""
+    ghost = ", ghost" if spec.get("view", HOUSE) == HOUSE and spec.get("ghost") else ""
+    tone, _baby = spec_tones(spec)
+    toned = f", {skin.tone_name(tone)}" if tone and spec.get("view", HOUSE) != TRAY else ""
     return (f"{pp.SEXES[person.sex]}, {person.age // pp.YEAR} years, head {person.head:02d}, outfit "
-            f"{person.body:02d}{holding} - {view}")
+            f"{person.body:02d}{holding}{ghost}{toned} - {view}")
 
 
 # ------------------------------------------------------------------ export choices
@@ -427,6 +544,10 @@ class PictureMaker:
         self.custom_boxes: dict[str, dict] = {}
         self.carrying_options = carrying_choices()
         self.position_options = position_choices()
+        self.direction_options = direction_choices()
+        self.saved_tone_options = tone_choices(saved=True)
+        self.saved_baby_options = baby_tone_choices(saved=True)
+        self.problems: list[str] = []
         self.quiet = False                            # tests: messages are kept, not shown
         self.last_message = ""
         self._build()
@@ -465,6 +586,11 @@ class PictureMaker:
         self.patched_check = ttk.Checkbutton(options, text="Patched look", variable=self.patched_var,
                                              command=self._refresh_pictures)
         self.patched_check.pack(side="left", padx=(0, 18))
+        ttk.Label(options, text="Pictures:").pack(side="left")
+        self.look_box = ttk.Combobox(options, values=[label for _k, label in pp.LOOKS], state="readonly", width=28)
+        self.look_box.current(0)
+        self.look_box.pack(side="left", padx=(4, 18))
+        self.look_box.bind("<<ComboboxSelected>>", lambda _e: self._game_changed())
         ttk.Label(options, text="PNG size:").pack(side="left")
         for label, value in (("Game size", "1x"), ("2x", "2x"), ("4x", "4x"), ("Custom:", "custom")):
             ttk.Radiobutton(options, text=label, value=value, variable=self.size_var).pack(side="left", padx=(4, 0))
@@ -544,10 +670,15 @@ class PictureMaker:
                 ("facing", "Event head:", ["Facing you", "Turned"]),
                 ("shadow", "Shadow:", ["Shown", "Not shown"]),
                 ("carrying", "Carrying:", [c.label for c in self.carrying_options]),
-                ("position", "Body position:", [c.label for c in self.position_options]))
+                ("position", "Body position:", [c.label for c in self.position_options]),
+                ("direction", "Direction:", [c.label for c in self.direction_options]),
+                ("ghost", "Ghost:", [c.label for c in GHOST_CHOICES]),
+                ("skin", "Skin tone:", [c.label for c in self.saved_tone_options]),
+                ("baby_skin", "Baby's skin tone:", [c.label for c in self.saved_baby_options]))
         for row, (key, label, values) in enumerate(rows):
             ttk.Label(ways, text=label).grid(row=row, column=0, sticky="w", pady=2)
-            box = ttk.Combobox(ways, state="readonly", width=44 if key in ("carrying", "position") else 30,
+            box = ttk.Combobox(ways, state="readonly",
+                               width=44 if key in ("carrying", "position", "direction") else 30,
                                values=values)
             box.grid(row=row, column=1, sticky="w", padx=(4, 0), pady=2)
             box.bind("<<ComboboxSelected>>", lambda _e: self._show_saved())
@@ -559,8 +690,11 @@ class PictureMaker:
         self.save_controls["shadow"].current(0)
         self.save_controls["carrying"].current(0)
         self.save_controls["position"].current(0)
-        ttk.Label(ways, text="A save does not keep what anyone is carrying: pick it here. The game draws carried "
-                             "items only in the house.", wraplength=320, justify="left", foreground="#555555").grid(
+        for key in ("direction", "ghost", "skin", "baby_skin"):
+            self.save_controls[key].current(0)
+        ttk.Label(ways, text="A save does not keep what anyone is carrying, their pose or a ghost: pick them here. "
+                             "The game draws carried items only in the house. Skin tone starts at the one the Skin "
+                             "Tones file keeps for them.", wraplength=320, justify="left", foreground="#555555").grid(
             row=len(rows), column=0, columnspan=2, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(pane, padding=(0, 6))
         buttons.pack(fill="x")
@@ -862,13 +996,18 @@ class PictureMaker:
         folder = Path(text) if text else None
         if folder is not None and folder.name.lower() == "images":
             folder = folder.parent
-        self.art = pp.GameArt(folder)
+        self.art = pp.GameArt(folder, self.look())
         self._refresh_pictures()
         if hasattr(self, "my_pictures"):
             self.my_pictures.fill()
 
+    def look(self) -> str:
+        """"game" or "stock": the Pictures choice."""
+        index = self.look_box.current() if hasattr(self, "look_box") else 0
+        return pp.LOOKS[index][0] if 0 <= index < len(pp.LOOKS) else "game"
+
     def look_patched(self) -> bool:
-        return self.art.patched and bool(self.patched_var.get())
+        return self.art.patched and bool(self.patched_var.get()) and self.art.look != "stock"
 
     def _status(self) -> None:
         words = []
@@ -888,9 +1027,18 @@ class PictureMaker:
                             else ", with Patched look off: as the original game draws them."))
         else:
             words.append(f"Drawn from {self.art.folder}: the original game's pictures (no patcher outfits there).")
+        if self.art.folder is not None and not missing:
+            replaced = self.art.replaced()
+            if self.art.look == "stock":
+                words.append("Pictures: the stock game's (no patcher outfits; "
+                             + (f"the game's own {', '.join(replaced)} kept by My pictures)." if replaced
+                                else "this folder has none of your own pictures of people)."))
+            elif replaced:
+                words.append(f"This folder has your own {', '.join(replaced)} (My pictures): drawn as it has them.")
         self.status_var.set(" ".join(words))
         with contextlib.suppress(tk.TclError):
-            self.patched_check.configure(state="normal" if self.art.patched else "disabled")
+            self.patched_check.configure(state="normal" if self.art.patched and self.art.look != "stock"
+                                         else "disabled")
 
     def _refresh_pictures(self) -> None:
         self._status()
@@ -1002,11 +1150,41 @@ class PictureMaker:
                 "big_turn": max(0, c["big_turn"].current()), "facing_you": c["facing"].current() != 1,
                 "shadow": c["shadow"].current() != 1,
                 "carrying": self.carrying_options[max(0, c["carrying"].current())].key,
-                "position": self.position_options[max(0, c["position"].current())].key}
+                "position": self.position_options[max(0, c["position"].current())].key,
+                "direction": self.direction_options[max(0, c["direction"].current())].key,
+                "ghost": GHOST_CHOICES[max(0, c["ghost"].current())].key,
+                "skin_tone": self.saved_tone_options[max(0, c["skin"].current())].key,
+                "baby_skin": self.saved_baby_options[max(0, c["baby_skin"].current())].key}
 
-    def render_saved(self, item: SavedItem, view: str | None = None) -> pi.Image:
+    def render_saved(self, item: SavedItem, view: str | None = None, problems: list | None = None) -> pi.Image:
         return render_item(self.art, item, view or self.saved_view(item), patched=self.look_patched(),
-                           **self.saved_options())
+                           problems=problems, **self.saved_options())
+
+    def saved_tones(self, item: SavedItem) -> tuple[int, int]:
+        o = self.saved_options()
+        tone = item.tone if o["skin_tone"] == SAVED_TONE else int(o["skin_tone"] or 0)
+        baby = item.baby_tone if o["baby_skin"] == SAVED_TONE else int(o["baby_skin"] or 0)
+        return tone, baby
+
+    def _grey(self, boxes: dict, view: str, options: dict) -> None:
+        """The house's choices only in the house; a body position with a frame of its own sets the frame (and,
+        unless the game picks a walking direction at random, the direction), so those are greyed out."""
+        house = {"frame", "turn", "babies", "carrying", "position", "direction", "shadow", "ghost", "baby_skin"}
+        greys = set() if view == HOUSE else set(house)
+        position = options.get("position")
+        if view == HOUSE and position is not None:
+            anim, direction = pp.body_positions()[int(position)]
+            greys |= ({"frame"} if anim >= 0 else set()) | ({"direction"} if direction != -2 else set())
+        if view == TRAY:
+            greys |= {"age", "head", "turn", "big_turn", "facing", "skin"}
+        greys |= {"big_turn"} if view != DETAILS else set()
+        greys |= {"facing"} if view != EVENT else set()
+        for key, box in boxes.items():
+            widget = box["box"] if isinstance(box, dict) else box
+            if key == "view":
+                continue
+            with contextlib.suppress(tk.TclError):
+                widget.configure(state="disabled" if key in greys else "readonly")
 
     def _show_saved(self) -> None:
         item = self.selected_item()
@@ -1015,15 +1193,19 @@ class PictureMaker:
         if not self.art.present():
             self._show(self.save_preview, None, "Choose the game folder first: the pictures come from it.")
             return
+        options = self.saved_options()
+        self._grey(self.save_controls, self.saved_view(item), options)
+        problems: list[str] = []
         try:
-            image = self.render_saved(item)
+            image = self.render_saved(item, problems=problems)
         except (OSError, pi.PictureError, KeyError, ValueError) as exc:
             self.shown.pop("save", None)
             self._show(self.save_preview, None, f"{item.label}: this cannot be drawn ({exc}).")
             return
         self.shown["save"] = image
         said = notes(self.saved_view(item), item.person, self.look_patched(), item.tray,
-                     self.saved_options()["carrying"] if item.person is not None else None)
+                     options["carrying"] if item.person is not None else None, options,
+                     self.saved_tones(item), problems)
         self._show(self.save_preview, image, " ".join([f"{item.label}: {item.detail}"] + said))
 
     def _show(self, preview: dict, image: pi.Image | None, text: str) -> None:
@@ -1071,7 +1253,10 @@ class PictureMaker:
                               "the body and head are drawn smaller every age unit, as the game does. Every "
                               "carried-item picture the game has can be carried, the ones the game never puts in "
                               "a family member's hands too (they say so); the game draws carried items only in the "
-                              "house, at their own size, held lower in some sitting and lying positions.",
+                              "house, at their own size, held lower in some sitting and lying positions. A body "
+                              "position sets the body frame and direction, as the game does when someone waits in "
+                              "it. Skin tone draws the patcher's Skin Tones (the ten tones are offered whether or "
+                              "not the patch is in the game).",
                   wraplength=520, justify="left", foreground="#555555").grid(
             row=len(self.custom_boxes), column=0, columnspan=2, sticky="w", pady=(10, 0))
         self._show_custom()
@@ -1092,16 +1277,22 @@ class PictureMaker:
             self._show(self.custom_preview, None, "Choose the game folder first: the pictures come from it.")
             return
         spec = self.custom_spec()
+        view = spec.get("view", HOUSE)
+        self._grey(self.custom_boxes, view, spec)
+        problems: list[str] = []
         try:
-            image = render_custom(self.art, spec, patched=self.look_patched())
+            image = render_custom(self.art, spec, patched=self.look_patched(), problems=problems)
         except (OSError, pi.PictureError, KeyError, ValueError) as exc:
             self.shown.pop("custom", None)
             self._show(self.custom_preview, None, f"This cannot be drawn: {exc}")
             return
         self.shown["custom"] = image
         person = person_from_spec(spec)
-        said = notes(spec.get("view", HOUSE), person, self.look_patched(), carrying=spec.get("carrying"))
-        self._show(self.custom_preview, image, " ".join([describe(person)] + said))
+        tray = pp.TrayOutfit(0, person.sex, person.body, False) if view == TRAY else None
+        said = notes(view, person, self.look_patched(), tray, spec.get("carrying"), spec, spec_tones(spec), problems)
+        first = (f"{pp.SEXES[person.sex]} Outfit {person.body:02d} ({pp.outfit_name(person.sex, person.body)}), as "
+                 "the tool tray shows it." if view == TRAY else describe(person))
+        self._show(self.custom_preview, image, " ".join([first] + said))
 
     # ---- saving
     def export_choice(self) -> dict:
