@@ -685,7 +685,7 @@ class GameArt:
     """A game folder's pictures (its Images), read once each; `patched` when it holds the patcher's frames for
     the expansion outfits.
 
-    `look` "game": the folder's pictures as they are. "stock": the stock game's -- where the Picture Maker's My
+    `look` "game": the folder's pictures as they are. "stock": the stock game's -- where the Picture Studio's My
     pictures tab has put one of the player's own pictures over a game picture, the game's original it keeps
     (vf2_my_pictures: "Virtual Families 2 Patcher Files\\My Pictures\\Originals"); the patcher itself replaces no
     picture of people (its Holiday outfits are pictures of their own, drawn only with Patched look)."""

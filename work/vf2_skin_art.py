@@ -306,7 +306,7 @@ class Toner:
     outfit's frame or Details body from a copy of that one picture; of carrying.png only the held baby (cell 3). A
     picture that is not the very file its mask was made from, or has no mask, is drawn as it is (the DLL refuses
     it): piece() raises PreviewError saying so. Each copy is kept while the toner lives. Shared by the Skin Tones
-    preview and the Picture Maker, so the two cannot differ."""
+    preview and the Picture Studio, so the two cannot differ."""
 
     def __init__(self, art) -> None:
         self.art = art
