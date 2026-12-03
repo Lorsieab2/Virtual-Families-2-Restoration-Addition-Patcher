@@ -294,8 +294,22 @@ static int __cdecl TestQuery(int what, int slot) {
     return 0;
 }
 static const char *__cdecl TestFamily() { return "Lorna"; }
-static bool gPrint;
+static bool gPrint, gPrintEscaped;
+static void PutEscaped(const wchar_t *s) {   // one line: a line break written as \n, a CR left out
+    static wchar_t b[1 << 15]; int n = 0;
+    for (; *s && n < (1 << 15) - 3; ++s) {
+        if (*s == L'\r') continue;
+        if (*s == L'\n') { b[n++] = L'\\'; b[n++] = L'n'; } else b[n++] = *s;
+    }
+    b[n] = 0;
+    Put(b);
+}
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    if (gPrintEscaped) {
+        printf("T|"); PutEscaped(title); printf("|"); PutEscaped(text);
+        for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); PutEscaped(page->choices[k].label); }
+        printf("\n");
+    }
     if (gPrint) {
         printf("T|"); Put(title); printf("|"); Put(text);
         for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); Put(page->choices[k].label); }
@@ -391,6 +405,25 @@ int wmain(int argc, wchar_t **argv) {
         gMoreOn = false; gCount = 3;
         for (int r = 0; r < 1000; ++r) none += B200CustomEvents_Natural(2);
         printf("off %d\n", none);
+        return 0;
+    }
+    if (!wcscmp(what, L"tr")) {                   // every popup with a stand-in vf2tr_b200.dll: what it is asked, what shows
+        HMODULE tr = LoadLibraryW(argc > 2 ? argv[2] : L"");
+        typedef int (__cdecl *CountFn)();
+        typedef const wchar_t *(__cdecl *AskedFn)(int);
+        CountFn count = tr ? (CountFn)GetProcAddress(tr, "StubCount") : 0;
+        AskedFn asked = tr ? (AskedFn)GetProcAddress(tr, "StubAsked") : 0;
+        if (!count || !asked) return 2;
+        gPrintEscaped = true;
+        gMoreNotes = true;                        // a content note too, where an event has one
+        for (int k = 0; k < ME_COUNT; ++k)
+            for (int slot = 5; slot <= 9; slot += 4)          // a woman, then a boy
+                for (int c = 0; c < (gMoreEvents[k].page->choiceCount ? gMoreEvents[k].page->choiceCount : 1); ++c)
+                    for (int mess = 0; mess < 2; ++mess) {    // no weeds or trash, then plenty (every If:)
+                        gWeeds = mess ? 8 : 0; gTrash = mess;
+                        for (int r = 0; r < 12; ++r) { gChoice = c; MePlay(k, slot); gEffectCount = 0; }
+                    }
+        for (int i = 0; i < count(); ++i) { printf("A|"); PutEscaped(asked(i)); printf("\n"); }
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -520,3 +553,66 @@ def test_pick_an_event_lines_filters_and_refunds(harness):
     assert lines[1] == "filtered 39"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
+
+
+# ===================================================================== translated where shown
+STUB_TR = r"""
+#include <windows.h>
+// A stand-in vf2tr_b200.dll: every text it is asked for comes back as "@@" and the English, and it remembers each.
+static const wchar_t *gAsked[1 << 14];
+static int gCount;
+extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Tr_TextW(const wchar_t *english) {
+    size_t n = lstrlenW(english);
+    wchar_t *out = (wchar_t *)HeapAlloc(GetProcessHeap(), 0, (n + 3) * sizeof(wchar_t));
+    if (!out) return english;
+    out[0] = L'@'; out[1] = L'@';
+    memcpy(out + 2, english, (n + 1) * sizeof(wchar_t));
+    for (int i = 0; i < gCount; ++i) if (gAsked[i] == english) return out;   // each text once
+    if (gCount < (1 << 14)) gAsked[gCount++] = english;
+    return out;
+}
+extern "C" __declspec(dllexport) int __cdecl StubCount() { return gCount; }
+extern "C" __declspec(dllexport) const wchar_t *__cdecl StubAsked(int i) { return gAsked[i]; }
+"""
+
+
+@pytest.fixture(scope="module")
+def stub_tr(harness):
+    src = harness.parent / "stub_tr.cpp"
+    src.write_text(STUB_TR, encoding="utf-8")
+    dll = harness.parent / "vf2tr_b200.dll"
+    bat = harness.parent / "build_stub.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /W4 /WX /LD "{src}" /Fo"{harness.parent}\\\\" /Fe"{dll}" '
+                   "/link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return dll
+
+
+def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harness, stub_tr):
+    """With a Translations DLL that answers every text as "@@" and its English: every More Events popup (its title,
+    text, content note, choice labels and every result), for a woman and a boy, holds only answers, with the person's
+    words put in; and every marked text of the table (each title, text, label and result, each pronoun) was asked for
+    by its own English. The same rule as the Virtual Families 1 patcher's sentinel test."""
+    out = subprocess.run([str(harness), "tr", str(stub_tr)], capture_output=True, timeout=300)
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.decode("utf-8").splitlines()
+    shown = [line.split("|")[1:] for line in lines if line.startswith("T|")]
+    asked = {line[2:].replace("\\n", "\n") for line in lines if line.startswith("A|")}
+    assert len(shown) > 40 * 2 * 2
+    untranslated = [part for popup in shown for part in popup if part and not part.startswith("@@")]   # "": no label (OK)
+    assert untranslated == [], untranslated[:5]
+    assert not any("{" in part for popup in shown for part in popup)             # every placeholder filled
+    want = set()
+    for ev in me.events_for("VF2"):
+        want.add(ev.title)
+        page = ev.pages[0]
+        want.add(me.with_placeholders(page.text))
+        for c in page.choices:
+            for words in [c.label] + [o.result for o in c.outcomes]:
+                if words:
+                    want.add(me.with_placeholders(words))
+    want |= {"he", "she", "He", "She", "his", "her", "His", "Her", "him", "Him", "himself", "herself"}
+    assert want - asked == set()
