@@ -700,7 +700,7 @@ release bundle, like almost everything else)
   Only the dead (never divorced, away or evicted). The companion DLL `vf2revive_b200.dll` takes a snapshot at every
   death (the executable's `SetHealth` / `AdjustHealth` call it on the path that stores a cause of death) into the
   same per-save file as Add Earlier Deaths to Revive, rotated with the save; it holds no game address and patches no code. The
-  Family History log gets an `Arrived` record (`How: Revived (Revive a Family Member)`). Emulated (the DLL in its
+  Family History log gets a `Revived` record (Virtual Families 1's layout: Name, Age, Sex, Head, Body, Age at death, `How: Revive a Family Member`, Returned as, Family role, Generation; before 2026-12-03 an `Arrived` record with `How: Revived (Revive a Family Member)`, which every reader still reads as a revival). Emulated (the DLL in its
   harness, the executable's own health setters, the tree code on all 32 B209 executables); **not live tested**.
   See `docs/revive.md`; tests: `tests/test_b200_revive.py`.
 - **Pick an Event** (`.vf2pkev`, an Optional patch, **on by default** and in Owner's Defaults; new after B210,
@@ -779,6 +779,35 @@ release bundle, like almost everything else)
   patching (no code byte changes), the patcher's value records; **not live tested**. Code:
   `src/vf2_difficulty_sliders.py`, `patch_difficulty_sliders` in `work/patch_mobile_furniture_pack.py`; tests:
   `tests/test_difficulty_sliders.py`.
+- **Difficulty presets: Easy / Normal / Hard** (owner 2026-12-03; patcher window only, nothing new in the game) - a
+  "Difficulty:" line with Easy, Normal and Hard buttons and a "?" just above the first Difficulty Slider row. Each
+  sets all ten sliders' numbers at once (saved as the Settings... windows save them) and ticks exactly the sliders
+  whose number is not the normal 1x (the bank's 10%); Normal puts every number back and unticks all ten. Owner's
+  Defaults is separate and unchanged. The numbers are **proposed, for the owner's approval before release**
+  (`PRESETS` in `src/vf2_difficulty_sliders.py`):
+
+  | Slider | Easy | Normal | Hard |
+  | --- | --- | --- | --- |
+  | Prices | 0.5x | 1x | 2x |
+  | Sickness Speed | 0.5x | 1x | 2x |
+  | Food Eaten | 0.5x | 1x | 2x |
+  | Career Progress Speed | 2x | 1x | 0.5x |
+  | Salary Payouts | 2x | 1x | 0.5x |
+  | Bank Interest Rate | 11% | 10% | 5% |
+  | Food Gained per Food Source | 2x | 1x | 0.5x |
+  | Age Timer Speed | 1x | 1x | 1x |
+  | Skill/Career Practice Success | 2x | 1x | 0.5x |
+  | Event and Collectible Frequency | 1x | 1x | 1x |
+
+  Tests: `tests/test_difficulty_presets.py`.
+- **Learning Skills Never Fails** (`learning_skills_never_fails`, an Optional patch, **off by default** and off in
+  Select All Patches, Default Patches and Owner's Defaults, as in the Virtual Villagers patcher; owner 2026-12-03) -
+  every piece of career work succeeds: `ChanceOfCareerSuccess`'s rand(160) < 10 x (level + 9) always passes. No new
+  game code: while it is ticked the patcher writes the Skill/Career Practice Success slider's `.vf2sldr` word as 10x
+  (100 tenths; (10 x 159 + 9) / 100 = 16, below the lowest threshold, 90), even with that slider's row unticked, so
+  **no executable rebuild is needed**. It wins over the slider: the slider's own number is not used while it is
+  ticked. The row is offered whenever the bundle has the slider's value record. Tests:
+  `tests/test_difficulty_presets.py`.
 - **Keep the Game's Own Log (ldwLog.txt)** (`.vf2glog`, an Optional patch, **on by default** and in Owner's Defaults;
   new after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's KeepGameLog
   (itself the Virtual Villagers patcher's VVFP Game Log.dll). The game's engine log, `ldwLog.txt` in its save folder

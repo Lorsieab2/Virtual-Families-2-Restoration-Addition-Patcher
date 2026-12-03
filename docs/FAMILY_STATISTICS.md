@@ -35,13 +35,15 @@ The "now" rows are the game's memory at the save. Each row counts exactly what i
 | Family members who left home | `Left Home` records, then one line per `What happened:` ("... is going to college!" as "Went to college") |
 | Deaths | `Death` records, then one line per `Cause of death:` (the game's own words) |
 | Oldest age at death | the greatest `Age at death:`, with the name |
+| Family members revived | `Revived` records (Revive a Family Member), and an older `Arrived` record whose `How:` starts `Revived` |
 | Family members renamed | `Renamed` records (a rename in the Details box) |
 | Random Events / Email Events / Popup Events | `Random Event` records and their `Email Event:` / `Popup Event:` line |
 
 **Left out, because Virtual Families 2 does not record them and a guess is not a count:** money earned and money
 spent (the save holds only the balance), careers reached (no history of promotions), and anything before the Family
 History log began (the backfilled `Family Tree` record has no dates or events and counts for nothing). A revival
-is an `Arrived` record (`How: Revived (Revive a Family Member)`) and is counted there, under who joined. Virtual
+is a `Revived` record (Virtual Families 1's layout); before 2026-12-03 it was an `Arrived` record (`How: Revived (Revive
+a Family Member)`), and such an old record counts as a revival, never under who joined. Virtual
 Families 2 has no family surname: the file names the family by the player name the save holds, as the log does. The Villagers-only
 rows (food gathered, tech points, mushrooms, stews, puzzles, Village Elders, graves) have no family equivalent.
 

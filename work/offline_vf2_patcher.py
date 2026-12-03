@@ -121,6 +121,10 @@ class PostAssetPatch:
     # A Difficulty Sliders value record: the slider's setting id. Its replacement is the player's number (one
     # little-endian word of tenths), not the record's bytes, which hold the 1x default.
     slider_setting: str | None = None
+    # Learning Skills Never Fails is ticked and this is the Skill/Career Practice Success word: it is written as
+    # difficulty_sliders.NEVER_FAILS_TENTHS whatever the slider's own number (never-fails wins), and the record is
+    # applied even while the slider's row is unticked.
+    never_fails: bool = False
 
 
 # Settings in this category are experimental: they default off, and no "all" option turns them on (the
@@ -1192,12 +1196,28 @@ def slider_tenths_for(args: argparse.Namespace, setting_id: str) -> int:
     return word
 
 
+def never_fails_writes(raw: dict[str, Any], requires: tuple[str, ...], enabled_settings: set[str]) -> bool:
+    """Whether Learning Skills Never Fails writes this record: the Skill/Career Practice Success slider's word, with
+    Learning Skills Never Fails ticked and every other setting the record needs ticked (the slider's row need not be)."""
+    info = raw.get("slider")
+    if not isinstance(info, dict) or info.get("setting") != difficulty_sliders.NEVER_FAILS_SLIDER_SETTING:
+        return False
+    if difficulty_sliders.NEVER_FAILS_SETTING_ID not in enabled_settings:
+        return False
+    return set(requires) - {difficulty_sliders.NEVER_FAILS_SLIDER_SETTING} <= enabled_settings
+
+
 def slider_choices_report(args: argparse.Namespace, enabled_settings: set[str]) -> dict[str, str]:
-    """Each ticked slider's number, for the patch log ("prices_multiplier": "2")."""
+    """Each ticked slider's number, for the patch log ("prices_multiplier": "2"); the Skill/Career Practice Success
+    slider says "always" while Learning Skills Never Fails is ticked (it wins)."""
+    never_fails = difficulty_sliders.NEVER_FAILS_SETTING_ID in enabled_settings
     return {
-        slider.settings_key: slider.text_for(slider.number(slider_tenths_for(args, slider.setting_id)))
+        slider.settings_key: ("always (Learning Skills Never Fails)"
+                              if never_fails and slider.setting_id == difficulty_sliders.NEVER_FAILS_SLIDER_SETTING
+                              else slider.text_for(slider.number(slider_tenths_for(args, slider.setting_id))))
         for slider in difficulty_sliders.SLIDERS
         if slider.setting_id in enabled_settings
+        or (never_fails and slider.setting_id == difficulty_sliders.NEVER_FAILS_SLIDER_SETTING)
     }
 
 
@@ -3105,7 +3125,8 @@ def manifest_post_asset_patches(
         )
         requires = record_requires(raw, f"post-asset patch #{index}")
         ensure_known_settings(requires, settings, f"Post-asset patch #{index}")
-        if not record_is_active(requires, enabled_settings):
+        never_fails = never_fails_writes(raw, requires, enabled_settings)
+        if not never_fails and not record_is_active(requires, enabled_settings):
             continue
         raw_variants = raw.get("variants")
         if not isinstance(raw_variants, list) or not raw_variants:
@@ -3176,6 +3197,7 @@ def manifest_post_asset_patches(
                 note=str(raw.get("note", "")).strip(),
                 requires=requires,
                 slider_setting=slider_setting,
+                never_fails=never_fails and slider_setting is not None,
             )
         )
     return patches
@@ -3754,7 +3776,9 @@ def verify_post_asset_patches(
         note = variant.note or patch.note
         replacement = variant.replacement
         if patch.slider_setting is not None:
-            replacement = difficulty_sliders.word_bytes(slider_tenths_for(args, patch.slider_setting))
+            replacement = difficulty_sliders.word_bytes(
+                difficulty_sliders.NEVER_FAILS_TENTHS if patch.never_fails
+                else slider_tenths_for(args, patch.slider_setting))
         check = {
             "index": patch.index,
             "variant_index": variant.index,

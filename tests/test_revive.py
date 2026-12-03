@@ -467,3 +467,20 @@ def test_real_saves_backfill_without_changing_them(tmp_path, name, slot):
         assert not rv.sidecar_path(folder, slot).exists()
     assert [t.status for t in rv.backfill(folder, Processes(), NOW).targets] == \
         ["unchanged"] * len([t for t in result.targets])
+
+
+def test_the_revived_record_and_the_old_arrived_form_read_the_same():
+    """Revive writes a "Revived" record (Virtual Families 1's layout, 2026-12-03); before that an "Arrived" record with
+    "How: Revived (Revive a Family Member)". Both read as the same revival, never a Random Event's doing."""
+    text = ("Family: Test (Save 1)\r\n\r\n"
+            "[2026-11-01 10:00:00] Random Event 1\r\n  Popup Event: The Little Visitor\r\n  Choice: A\r\n\r\n"
+            "[2026-11-01 10:00:01] Arrived 1\r\n  Name: Bob\r\n  Age at arrival: 20\r\n  Sex: Male\r\n  Head: 2\r\n"
+            "  Body: 3\r\n  How: Revived (Revive a Family Member)\r\n  Family role: Parent (married in)\r\n"
+            "  Generation: 1\r\n\r\n"
+            "[2026-11-02 10:00:00] Random Event 2\r\n  Popup Event: The Little Visitor\r\n  Choice: A\r\n\r\n"
+            "[2026-11-02 10:00:01] Revived 1\r\n  Name: Cal\r\n  Age: 8\r\n  Sex: Male\r\n  Head: 4\r\n  Body: 5\r\n"
+            "  Age at death: 8\r\n  How: Revive a Family Member\r\n  Returned as: Child\r\n  Family role: Child\r\n"
+            "  Generation: 1\r\n\r\n")
+    h = history.parse(text)
+    assert h.joined == [("Bob", "Male", 20, history.REVIVED_HOW, [], 1, None),
+                        ("Cal", "Male", 8, history.REVIVED_HOW, [], 1, None)]

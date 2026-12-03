@@ -96,7 +96,7 @@ Fixed (the end-to-end check, 2026-11-27):
 * A revival tells the Family History DLL (`B200History_Revived(slot)`, when it is loaded) that the slot lives again,
   so a revived person who dies again in the same session is logged when it happens (before, the second death in the
   same slot at the same age waited for the next load). Emulated in tests/b200_history_scenarios.py.
-* The `Arrived` record (and so the late spouse's) names the person by the whole name: the Family History DLL's
+* The `Revived` record (and so the late spouse's) names the person by the whole name: the Family History DLL's
   `B200History_LogName` reads it from the slot's Names file as for its own records; without that DLL, the snapshot's
   whole name, else the stored one. Proved with a stand-in Family History DLL in the harness.
 
@@ -116,7 +116,7 @@ Fixed (the end-to-end check, 2026-11-27):
 4a. A revived spouse at 20 with no career and their partner can have a baby; the Family History log names them as a
    parent.
 5. Save, quit, reload: the revived person is there; the snapshot list no longer offers them.
-6. The Family History log (if on) gets `Arrived` with `How: Revived (Revive a Family Member)`.
+6. The Family History log (if on) gets a `Revived` record (Virtual Families 1's layout: Name, Age, Sex, Head, Body, Age at death, `How: Revive a Family Member`, Returned as, Family role, Generation; before 2026-12-03 an `Arrived` record with `How: Revived (Revive a Family Member)`, which every reader still reads as a revival).
 7. Not offered: someone alive, away at college / Boarding School / Talent Scout, divorced, or of an earlier
    generation or an evicted family.
 8. Tools > Add Earlier Deaths to Revive on a folder with old deaths; then those people are offered in game.
