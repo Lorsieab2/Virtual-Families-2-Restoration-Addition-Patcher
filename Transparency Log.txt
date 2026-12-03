@@ -271,8 +271,9 @@ Changelog
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
   (the father's by default, or by the rules kept with Tools > Last Names...),
-  and a married-in spouse, a founder and an adopted child get a random last
-  name from a pool of 151, only when the whole name fits 18 bytes. The last
+  an adopted child takes the family's last name (the founder's when the rule
+  gives none), and a married-in spouse and a founder get a random last name
+  from a pool of 151, only when the whole name fits 18 bytes. The last
   name is part of the name the game stores. The rules are kept in Virtual
   Families 2 Patcher\Save N\Data\Last Names in the save folder. Tools > Last
   Names... renames living family members in the save and the Family History

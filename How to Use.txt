@@ -259,8 +259,8 @@ first as "Backup <date> (before speed change)".
 Last Names keeps how your family's babies get their last name (from the father,
 the default; from the mother; 50:50; or random from the names the family has
 used) and each person's own rule for their children, which always wins. With
-the Last Names patch on, babies get the family name, and a married-in spouse, a
-founder and an adopted child arrive with a random one. For the people already in
+the Last Names patch on, babies and adopted children get the family name, and a
+married-in spouse and a founder arrive with a random one. For the people already in
 your save, quit the game, pick the family, click Suggest by the rules (or pick
 or type the names) and Apply: each living family member at home is renamed in
 the save and in the Family History log. A last name is added only when the

@@ -15,7 +15,7 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 | A baby (a birth: Impregnate's three AddOffspring calls) | the family name, by the parents' rule (below) |
 | A married-in spouse (CDatingScene's UpdateParents call) | a random name from the pool |
 | A founder (CAdoptionScene's StartFamilyTree call; also after Evict Family) | a random name from the pool |
-| An adopted child (The Little Visitor 1 and 2, Adoption Services) | a random name from the pool (as the Virtual Villagers patcher's arrivals: OWNER DECISION, see below) |
+| An adopted child (The Little Visitor 1 and 2, Adoption Services) | the family's last name (the owner, 2026-12-03): the one a baby of the current generation's couple (the current Family Tree record's two parents, living or not) would get by the same rules; when that gives none (the parent the rule names has none, or no couple), the founder's last name, else the current head of the family's |
 | A revived family member (Revive) | the name they died with (nothing is hooked) |
 | The heir of Next Generation | their own name (a child of the family: nothing is hooked) |
 
@@ -63,8 +63,8 @@ log (as the Virtual Villagers patcher's record goes with Start Over).
 The Virtual Villagers patcher's "Rename in game + logs" (Repair Saves & Logs) as a window of its own: Virtual
 Families 2 has no Repair window. Pick the family; choose the family rule; each living member at home gets a row with
 their own rule and their last name (a list: none, a custom name, the pool). **Suggest by the rules** fills in the
-last names the rules give (a founder, spouse or adopted child keeps the last name they carry, or gets a draw; a child
-born into the family its parents'). **Apply** keeps the rules and renames, with the game closed and after a backup
+last names the rules give (a founder or spouse keeps the last name they carry, or gets a draw; a child born into the
+family its parents'; an adopted child the one its adoptive parents' rules give, else the founder's last name). **Apply** keeps the rules and renames, with the game closed and after a backup
 (`Backup <date> (before last names)`), each member whose name changes:
 
 - the save: their villager record, every Family Tree record of them (name, sex, head and body), and the father's /
@@ -96,7 +96,7 @@ installs nothing unless `vf2lastnames.ini` says `LastNames=1` and every pin reso
 | Impregnate +188h, +23Fh, +2A9h: `CFamilyTree::AddOffspring(baby)` | a birth (twins and triplets each) | the family name by the rules; the mother is Impregnate's `this` (edi) |
 | CDatingScene's `UpdateParents(esi, edi)` | the married-in spouse | a name from the pool for the one who is not parent 1 |
 | CAdoptionScene's `StartFamilyTree(villager)` | the founder | a name from the pool |
-| The Little Visitor 1 / 2, Adoption Services: `AddOffspring(child)` | an adopted child | a name from the pool |
+| The Little Visitor 1 / 2, Adoption Services: `AddOffspring(child)` | an adopted child | the family's last name (`OnAdopted`) |
 
 Each name is given before the game copies it anywhere, so the Family Tree, Up to 28 Children's record and every
 Family History record have the whole name. The Family History DLL retargets the marriage, new-family and adoption
@@ -121,13 +121,12 @@ executables.
 - `tests/test_b200_last_names.py`: the headers, the loader order, the exporter; with the core executable every pin;
   with Visual Studio the real DLL in unicorn: the same rules as the patcher, the plan of eight calls (also relocated),
   chaining to another companion's handler, refusing a call into the executable; and with the game's own
-  AddOffspring and UpdateParents run through the handlers, babies by the rules and a spouse and an adopted child
-  from the pool, with the Family Tree records holding the whole name.
+  AddOffspring and UpdateParents run through the handlers, babies by the rules, a spouse from the pool and an adopted
+  child with the family's last name (also when the rule gives none: the founder's), with the Family Tree records holding the whole name.
 
 ## Not done / needs the owner
 
-- **Adopted children** get a random last name, as the Virtual Villagers patcher's arrivals do; the owner may want
-  them to take the family name instead (one line in `OnArrival` / `proposed`).
+- **Adopted children** take the family's last name (the owner, 2026-12-03; it was a random one before).
 - **A long name (a short form) gets no last name**, in the game or in the window: the whole name would not fit.
 - **The executables need rebuilding** (the matrix): no executable before this branch has the `.vf2lnam` loader, and
   the exporter gives a build without it no Last Names records.

@@ -155,8 +155,8 @@ actions, as before. **Tools** holds:
   patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
   each member's own rule for their children (the same, or Random from the list), which always beats the family's.
-  **Suggest by the rules** fills in each member's last name (a founder, spouse or adopted child keeps theirs or gets
-  a draw from the pool of 151 names; a child born into the family its parents'); any can be picked or typed. A last
+  **Suggest by the rules** fills in each member's last name (a founder or spouse keeps theirs or gets a draw from the
+  pool of 151 names; a child born into the family its parents'; an adopted child the family's); any can be picked or typed. A last
   name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
   up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
   save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
@@ -887,9 +887,9 @@ release bundle, like almost everything else)
   names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
   by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
   has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
-  for each child); a married-in spouse, the founder of a family and an adopted child (The Little Visitor, Adoption
-  Services) arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games'
-  names). From the father and From the mother never give the other parent's last name; a father the game does not
+  for each child); an adopted child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of
+  the current couple would (the founder's when that gives none); a married-in spouse and the founder of a family
+  arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games' names). From the father and From the mother never give the other parent's last name; a father the game does not
   know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
   18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
