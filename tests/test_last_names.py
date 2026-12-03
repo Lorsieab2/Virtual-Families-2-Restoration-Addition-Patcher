@@ -303,6 +303,27 @@ def test_from_the_father_gives_nothing_when_the_father_has_no_last_name(folder):
     assert all(got[k] == "" for k in (MERLINO, LOLA, SNAP))
 
 
+def test_an_adopted_child_takes_the_familys_last_name():
+    # the owner, 2026-12-03: the name the couple's baby would get, else the founder's, else the head's
+    rng = random.Random(3)
+    assert L.adopted_last_name("father", "Lee", "Bo", True, True, ("Bo",), "Gus", set(), rng) == "Lee"
+    assert L.adopted_last_name("mother", "Lee", "Bo", True, True, ("Lee",), "Gus", set(), rng) == "Bo"
+    assert L.adopted_last_name("father", "", "Bo", True, True, ("Ray", "Bo"), "Gus", set(), rng) == "Ray"
+    assert L.adopted_last_name("father", "", "", False, False, ("", "Bo"), "Gus", set(), rng) == "Bo"
+    assert L.adopted_last_name("list", "", "", False, False, (), "Gus", set(), rng) == "", "no couple: no draw"
+    ann, bob, gus, ida = ("Ann Bo", 3, 4, "Female"), ("Bob Lee", 7, 8, "Male"), ("Gus", 9, 9, "Male"),         ("Ida Kay", 9, 8, "Female")
+    member = lambda key, how, father=None, mother=None, family=(): L.Member(
+        key, key[0], key[0], 0, key[3], key[1], key[2], 5, father, mother, how, family=family)
+    fam = L.Family(Path("."), 1, [member(ann, "founder"), member(bob, "married in"),
+                                  member(gus, "adopted", bob, ann, (ann,)),
+                                  member(ida, "adopted", None, None, (ann,))], {}, b"")
+    got = L.proposed(fam, L.Record())
+    assert got[gus] == "Lee" and got[ida] == "Bo", "the father's; with no couple, the founder's"
+    assert L.proposed(fam, L.Record("mother"))[gus] == "Bo"
+    fam.members[1].name = "Bobbobbobbobbobbo"                              # the father has none (nothing fits)
+    assert L.proposed(fam, L.Record("father"))[gus] == "Bo", "none by the rule: the founder's"
+
+
 # ===================================================================== giving last names
 def test_giving_last_names_renames_the_save_the_tree_and_the_parents_fields(folder):
     chosen = {ELSA: "Lee", PAULOLO: "Bo", MERLINO: "Bo", LOLA: "Bo"}
