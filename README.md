@@ -392,14 +392,18 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 68 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held (below).
+the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings.
 
 That number is not simply the count of settings the patcher defines, which is
-68. The settings list drops any optional setting that has no packaged source
+72. The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 68 defined, less 2
-without packaged assets, plus 1 generated, is the 67 the GUI shows. (B210 offered 49: 51 - 2 - 1 + 1, less 1
+generated assets that are not tied to a single feature. So 72 defined, less 2
+without packaged assets, plus 1 generated, is the 71 the GUI shows. (B211 offered 71: B210's 49 plus the ten
+**Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
+**Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
+**Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
+(below).) (B210 offered 49: 51 - 2 - 1 + 1, less 1
 held, B209's 48 plus **Revive**: the owner held **Skin Tones** out of B210 (2026-11-28) while the skin mask pictures
 were looked at, so B210 has no Skin Tones setting, DLL or masks and its Tools tab has no Skin Tones... window. The owner
 offers it again in the next release, a "(PREVIEW)" release, 2026-11-30, with the masks as they are.) (B208 offered 48: 49 - 2 + 1, B207's 47 plus **Translations**; B207 offered 47: 48 - 2 + 1, B206's 43 plus **Render Unicode with In-Game
@@ -974,14 +978,15 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Almost everything in the release bundle is on by default.** Of B210's 49
-settings, 42 arrive enabled when you pick **Default Patches** (**Revive** is new and on; **Skin Tones** was held
-out of B210 and is off by default in the next release; B208 and B209: 41 of 48; B207: 40 of 47); the
-seven off are the four cheats above, **Swap Invisible Furniture Graphics with
-Transparent Graphics**, **Use Unicode Font (overrides in-game fonts)** (the other
-way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28 Children**,
-which is Experimental and which **Select All Patches** leaves off too (B206: 37 of 43 on;
-B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
+**Most of the release bundle is on by default.** Of B211's 71
+settings, 47 arrive enabled when you pick **Default Patches**; the 24 off are the seven B210 had off (the four
+cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
+in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
+Children**, which is Experimental and which **Select All Patches** leaves off too), the ten **Difficulty
+Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
+Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events** and
+**Every Random Event Can Happen** (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
 authority, and the GUI shows each setting's real initial state. Unticking a

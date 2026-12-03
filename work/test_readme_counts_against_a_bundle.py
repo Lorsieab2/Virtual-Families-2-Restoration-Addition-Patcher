@@ -175,9 +175,12 @@ class ReadmeCountsTests(unittest.TestCase):
             # Guaranteed Cheats, All 36 Flea Market goods and All outfits and
             # hairstyles always for sale. (Two from the 26 October 2026 update
             # of B204 through B205.)
+            # Twenty-four since B211 (PREVIEW): B210's seven, the ten Difficulty Sliders (off for players),
+            # Learning Skills Never Fails, Skin Tones, Sharp Full Screen Picture (4K Filter), Content
+            # Filters, Content Notes, More Events and Every Random Event Can Happen.
             self.assertEqual(
-                7, off,
-                "the legend names exactly seven default-off settings; update it "
+                24, off,
+                "the legend names exactly twenty-four default-off settings; update it "
                 "if the bundle ever ships a different number",
             )
 
