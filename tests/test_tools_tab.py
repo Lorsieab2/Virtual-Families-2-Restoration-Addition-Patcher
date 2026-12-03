@@ -143,10 +143,16 @@ class ToolsTabTests(unittest.TestCase):
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "pick_an_event",
                                                 "custom_events", "content_filters", "content_notes",
                                                 *SLIDER_GUIDES, "title_screen_player_name_box",
-                                                "translations", "keep_game_log", "fix_vanilla_game_bugs"])
+                                                "translations", "keep_game_log", "fix_vanilla_game_bugs",
+                                                # the guides VF1 had and VF2 lacked (feature parity, 2026-12-03)
+                                                "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",
+                                                "older_villager_mortality", "mobile_purchases", "time_controls",
+                                                "up_to_28_children", "render_unicode_in_game_fonts", "use_unicode_font",
+                                                "custom_lorsieab2_map_images", "optional_song_mods",
+                                                "glowing_collectibles", "cheat_upgrades", "free_guaranteed_cheats"])
         rows = [{"id": "family_history", "label": "Family History log", "description": "The log.",
                  "default": False, "category": "experimental"},
-                {"id": "time_controls", "label": "Time Controls", "description": "Speeds.", "default": True,
+                {"id": "no_guide_row", "label": "A row with no guide", "description": "None.", "default": True,
                  "category": "optional"}]
         path = Path(self._tmp.name) / "manifest.json"
         path.write_text(json.dumps({"manifest_version": 1, "settings": rows}), encoding="utf-8")
