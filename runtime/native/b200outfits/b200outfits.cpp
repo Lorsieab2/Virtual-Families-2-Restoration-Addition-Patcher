@@ -1,6 +1,7 @@
 // vf2outfits_b200.dll -- "Outfit Pictures", the companion DLL for the B200 Virtual Families 2 executable.
 // One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
-// setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion).
+// setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
+// and Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll when the patcher put it beside this one.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -1004,6 +1005,9 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     Folder[cut] = 0;
     Log("vf2outfits_b200 started");
 #ifndef B200OUTFITS_TEST
+    // Sharp Full Screen Picture (4K Filter): beside this DLL only while its own setting is on (and this one's, Fix
+    // Vanilla Game Bugs); started first, so that vf2fsmouse_b200.dll can ask it where the picture is.
+    StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");
     StartFixCompanion(L"vf2winrestore_b200.dll", "B200WindowRestore_Startup");
     StartFixCompanion(L"vf2fsmouse_b200.dll", "B200FullscreenMouse_Startup");
 #endif
