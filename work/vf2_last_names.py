@@ -419,8 +419,13 @@ def read_family(folder: Path, slot: int) -> Family:
             how = "founder"
         heads = ()
         if how == "adopted":                    # the family's name, when the couple's rule gives none
+            # village.couples is keyed by the save's record generation, the one in the child's seat ("g2.c3": the
+            # record that adopted them); p.generation is the display generation, one more (vf2_genealogy).
+            seat = re.fullmatch(r"g(\d+)\.c\d+", p.seat or "")
+            adopting = int(seat.group(1)) if seat else p.generation - 1
+            founding = min(village.couples) if village.couples else 1
             heads = tuple(k for k in (_key(people.get((village.couples.get(g) or [None])[0]))
-                                      for g in (1, p.generation)) if k is not None)
+                                      for g in (founding, adopting)) if k is not None)
         members.append(Member(key, p.name, v.name, p.slot, p.sex, p.head, p.body, v.age_years,
                               _key(people.get(p.father)) if p.father is not None else None,
                               _key(people.get(p.mother)) if p.mother is not None else None,
@@ -481,6 +486,11 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
         pick = [n for n in POOL if fits(m.name, n, whole)]
         return _seeded("list", m.key).choice(pick) if pick else have
 
+    def family_name(m: Member, seen: frozenset) -> str:
+        """An adopted child's fallback: the founder's, then their generation's head's -- the last name each is given
+        here, or the one they carry (the name the DLL reads in the Family Tree)."""
+        return next((n for n in (last(k, seen) or last_of(k[0], whole) for k in m.family) if n), "")
+
     def give(m: Member, seen: frozenset = frozenset()) -> str:
         if m.key in out:
             return out[m.key]
@@ -488,7 +498,7 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
         if m.how not in ("born", "adopted") or m.key in seen:
             result = have or arrival_last_name(m.name, _seeded("arrival", m.key))
         elif m.how == "adopted" and m.father is None and m.mother is None:      # no couple: the family's name
-            result = next((n for n in (last(k, seen | {m.key}) for k in m.family) if n), "")
+            result = family_name(m, seen | {m.key})
         else:
             seen = seen | {m.key}
             fr = record.own.get(m.father) if m.father else None
@@ -499,7 +509,7 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
             else:
                 result = by_rule(m, decide(fr, mr, record.family_rule, True), seen)
             if not result and m.how == "adopted":
-                result = next((n for n in (last(k, seen) for k in m.family) if n), "")
+                result = family_name(m, seen)
         if result and not fits(m.name, result, whole):
             result = have
         out[m.key] = result

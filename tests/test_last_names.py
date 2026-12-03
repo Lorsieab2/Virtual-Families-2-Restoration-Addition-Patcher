@@ -324,6 +324,35 @@ def test_an_adopted_child_takes_the_familys_last_name():
     assert L.proposed(fam, L.Record("father"))[gus] == "Bo", "none by the rule: the founder's"
 
 
+def test_an_adopted_childs_fallback_is_the_adopting_generations_head(monkeypatch, tmp_path):
+    """Codex review of #573: village.couples is keyed by the save's record generation (the child's seat "g2.c0"), not
+    by the display generation (one more). A generation-2 head Ann Bo, a husband and a founder with no last name: the
+    adopted child's suggestion is "Bo", never empty."""
+    from types import SimpleNamespace as NS
+    people = {
+        0: gen.Person(0, "Zed", 1, 1, "Male", alive=False, gone="died", generation=1, seat="g1.p1"),
+        1: gen.Person(1, "Ann Bo", 3, 4, "Female", alive=True, generation=2, seat="g1.c0", father=0),
+        2: gen.Person(2, "Bob", 7, 8, "Male", alive=True, generation=2, seat="g2.p2", arrived=True, how="Married in"),
+        3: gen.Person(3, "Gus", 9, 9, "Male", alive=True, generation=3, seat="g2.c0", father=2, mother=1),
+    }
+    for pid, p in people.items():
+        p.slot = pid
+    people[3].adopted = True
+    village = NS(people=people, couples={1: [0], 2: [1, 2]})
+    home = [NS(slot=p.slot, head=p.head, body=p.body, gender=0 if p.sex == "Male" else 1, name=p.name, age_years=30)
+            for p in people.values() if p.alive]
+    save_file = tmp_path / "save.ldw"
+    save_file.write_bytes(b"x")
+    monkeypatch.setattr(L.rename, "save_path", lambda folder, slot: save_file)
+    monkeypatch.setattr(L.reader, "parse_family_save", lambda data: NS(household=lambda: home))
+    monkeypatch.setattr(L.gen, "load_village", lambda folder, slot: village)
+    fam = L.read_family(tmp_path, 1)
+    gus = next(m for m in fam.members if m.how == "adopted")
+    assert gus.family == (("Zed", 1, 1, "Male"), ("Ann Bo", 3, 4, "Female"))
+    fam.members[[m.name for m in fam.members].index("Bob")].name = "Bobbobbobbobbobbo"     # no last name fits him
+    assert L.proposed(fam, L.Record("father"))[gus.key] == "Bo"
+
+
 # ===================================================================== giving last names
 def test_giving_last_names_renames_the_save_the_tree_and_the_parents_fields(folder):
     chosen = {ELSA: "Lee", PAULOLO: "Bo", MERLINO: "Bo", LOLA: "Bo"}

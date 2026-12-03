@@ -150,7 +150,8 @@
       "setting": true,
       "guide": [
         "Gives family members last names. A baby gets the family name when it is conceived: by default its father's, or by the rule chosen in Tools > Last Names.",
-        "An adopted child takes the family's last name, as a baby of the current couple would (the founder's when that gives none). A married-in spouse and the founder of a family arrive with a random last name from a list of 151. A name typed with a last name keeps it.",
+        "An adopted child takes the family's last name, as a baby of the current couple would (the founder's when that gives none).",
+        "A married-in spouse and the founder of a family arrive with a random last name from a list of 151. A name typed with a last name keeps it.",
         "A last name is added only when the whole name fits the room a name has (18 plain letters; fewer with some accents or emoji). Others keep their names: Tools > Last Names gives them one.",
         "The last name is part of the name the game saves, so it stays even if the patch is removed later. Needs no other patch.",
         "It is on by default. It is not yet tested in a running game, so back up your saves first."

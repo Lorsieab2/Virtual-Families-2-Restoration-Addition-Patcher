@@ -545,11 +545,16 @@ static void OnAdopted(unsigned char *villager) {
     int slot = CurrentSlot();
     LoadRecord(slot);
     unsigned char *rec = RecordOf(Generations());
+    // Father and mother as src/vf2_genealogy._parents_by_sex gives them, in the tree's order: a woman is the mother
+    // and a man the father while that place is free; a same-sex couple (Allow Same-Sex Marriage) fills both.
     const unsigned char *father = 0, *mother = 0;
     for (unsigned k = 0; rec && k < 2; ++k) {
         unsigned char *p = Peep(rec, k);
         if (!PeepValid(p)) continue;
-        if (I32(p, LN_PEEP_GENDER) == 0) { if (!father) father = p; }
+        bool female = I32(p, LN_PEEP_GENDER) != 0;
+        if (female && !mother) mother = p;
+        else if (!female && !father) father = p;
+        else if (!father) father = p;
         else if (!mother) mother = p;
     }
     Name fatherLast, motherLast, last;
@@ -558,7 +563,8 @@ static void OnAdopted(unsigned char *villager) {
     if (father) {
         unsigned fn = Len((const char *)father, LN_VILLAGER_NAME_LEN - 1);
         LastOf(Rec, father, fn, fatherLast);
-        fatherRule = OwnRule(Rec, father, fn, I32(father, LN_PEEP_HEAD), I32(father, LN_PEEP_BODY), 0);
+        fatherRule = OwnRule(Rec, father, fn, I32(father, LN_PEEP_HEAD), I32(father, LN_PEEP_BODY),
+                             I32(father, LN_PEEP_GENDER));   // each parent's own rule by their own sex
     }
     if (mother) {
         unsigned mn = Len((const char *)mother, LN_VILLAGER_NAME_LEN - 1);

@@ -544,6 +544,24 @@ def test_an_adopted_child_whose_rule_gives_none_takes_the_founders_last_name(bui
     assert alone.name(kid) == "Jo Ray"
 
 
+def test_an_adopted_child_of_a_same_sex_couple_uses_both_parents(built):
+    """Codex review of #573: with Allow Same-Sex Marriage, both parents count, in the tree's order (as the window's
+    vf2_genealogy._parents_by_sex): two women, the second stands as the father; each parent's own rule is found by
+    their own sex."""
+    w, sites = _installed(built)
+    e = w.e
+    fam = Family(w, sites)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Cy Ray", 1, 5, 6, 1)
+    child = fam.villager("Gus", 0, 9, 9, 2)
+    e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
+    assert fam.name(child) == "Gus Ray", "From the father: the second woman stands as the father"
+    w.files[_record_path()] = L.render_record(L.Record("father", {("Cy Ray", 5, 6, "Female"): "mother"}))
+    girl = fam.villager("Ida", 1, 9, 9, 3)
+    e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [girl], ecx=fam.tree)
+    assert fam.name(girl) == "Ida Bo", "her own rule, found by her own sex, reaches the decision"
+
+
 def test_a_new_family_sets_the_earlier_familys_record_aside(built):
     """With or without the Family History DLL, a new family (StartFamilyTree) starts with the default rules: the
     earlier family's record is moved aside, never deleted, and the founder's name starts the new one (Codex review
