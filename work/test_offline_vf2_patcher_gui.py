@@ -1612,7 +1612,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "sharp_picture",
                                              "content_filters", "content_notes",
-                                             "more_events", "every_event_can_happen"} - self.SLIDERS
+                                             "more_events", "every_event_can_happen",
+                                             "learning_skills_never_fails"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1628,7 +1629,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_owners_default_settings()
         self.root.update()
         # of the two exclusive text settings: Render Unicode with In-Game Fonts on, Use Unicode Font off
-        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters"}
+        # Learning Skills Never Fails is off there too, as in the Virtual Villagers patcher (owner, 2026-12-03)
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails"}
         self.assertEqual(self.ticked(), owners)
         for setting_id in self.CHEATS | {"no_ai_icons", "invisible_furniture_visible_graphics",
                                          "invisible_furniture_transparent_graphics", "time_controls",
@@ -1642,7 +1644,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         experimental = {row["id"] for row in self.rows if row.get("category") == "experimental"}
         self.assertEqual(experimental, {"up_to_28_children"})
         # of the two exclusive text settings Select All keeps the default one
-        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font"} - self.SLIDERS)
+        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font", "learning_skills_never_fails"}
+                         - self.SLIDERS)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())

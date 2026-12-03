@@ -116,8 +116,8 @@ def test_docs_and_guides_describe_it():
 ROWS = ["Family members at home", "Oldest family member at home", "Current generation", "Generations begun",
         "Babies conceived", "Babies born", "Single births", "Babies born as twins", "Babies born as triplets",
         "Marriages", "Remarriages", "Same-sex marriages", "Divorces", "Family members who joined",
-        "Family members who left home", "Deaths", "Oldest age at death", "Family members renamed",
-        "Random Events", "Email Events", "Popup Events"]
+        "Family members who left home", "Deaths", "Oldest age at death", "Family members revived",
+        "Family members renamed", "Random Events", "Email Events", "Popup Events"]
 
 
 # ===================================================================== built
@@ -247,7 +247,9 @@ def test_every_row_counts_exactly_its_records(tools, tmp_path):
              rec("Random Event", 2, "  Email Event: Subject: Tax Audit"),
              rec("Random Event", 3, "  Email Event: A marriage proposal (the dating e-mail)"),
              rec("Renamed", 1, "  Old name: Cid", "  New name: Zed"),
-             rec("Arrived", 4, "  Name: Bob", "  How: Revived (Revive a Family Member)"),
+             rec("Arrived", 4, "  Name: Bob", "  How: Revived (Revive a Family Member)"),     # the old form
+             rec("Revived", 1, "  Name: Gus", "  Age: 20", "  Age at death: 82", "  How: Revive a Family Member",
+                 "  Returned as: Parent", "  Family role: Parent"),
              rec("New Generation", 1, "  Name: Wren", "  How: Heir (inherited the house)"),
              rec("Family Renamed", 1, "  Old name: Smith", "  New name: Smith"))
     people = family(tools, (0, (1, 3, 4), 61, "Ann"), (2, (0, 5, 6), 20, "Bob"), (3, (1, 7, 7), 61, "Wren"))
@@ -262,7 +264,9 @@ def test_every_row_counts_exactly_its_records(tools, tmp_path):
         ("6", "1", "2", "3")
     assert (r["Marriages"], r["  Remarriages"], r["  Same-sex marriages"]) == ("2", "1", "1")
     assert r["Divorces"] == "1"
-    assert r["Family members who joined"] == "4" and r["  Revived (Revive a Family Member)"] == "1"
+    # an old "Arrived" record whose How is "Revived ..." is a revival, not one who joined (2026-12-03)
+    assert r["Family members who joined"] == "3" and "  Revived (Revive a Family Member)" not in r
+    assert r["Family members revived"] == "2"
     assert r["  Adopted (Adopt Outside Child)"] == "2" and r["  Adopted (Popup Event: The Little Visitor)"] == "1"
     assert r["Family members who left home"] == "3"
     assert r["  Went to college"] == "2" and r["  Sent to Boarding School"] == "1"
@@ -270,10 +274,10 @@ def test_every_row_counts_exactly_its_records(tools, tmp_path):
     assert r["Oldest age at death"] == "82 (Gus)"
     assert r["Family members renamed"] == "1"
     assert (r["Random Events"], r["  Email Events"], r["  Popup Events"]) == ("3", "2", "1")
-    for vf1_only in ("Family members revived", "Roll the Dice used", "Pick an Event used"):
+    for vf1_only in ("Roll the Dice used", "Pick an Event used"):
         assert vf1_only not in r, vf1_only          # Virtual Families 1 rows
     # the backfilled Family Tree record counts for nothing; every other record is one of the counted ones
-    assert "28 records from 2026-10-24 12:34:56 on" in slot.stats.read_text(encoding="utf-8")
+    assert "29 records from 2026-10-24 12:34:56 on" in slot.stats.read_text(encoding="utf-8")
     for row in ROWS:
         assert row in r or "  " + row in r, row
 

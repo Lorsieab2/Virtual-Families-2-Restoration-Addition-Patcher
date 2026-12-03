@@ -67,12 +67,15 @@ PRESET_BUTTONS = (
 # In-Game Fonts" and leaves "Use Unicode Font (overrides in-game fonts)" off (owner, 2026-11-01, later the
 # same day: it was the reverse before).
 # Content Filters stays off there too: the Virtual Villagers Fun Patcher's filters are off everywhere.
-OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters"})
+# Learning Skills Never Fails stays off there as well, as in the Virtual Villagers patcher (the owner, 2026-12-03).
+OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
+                                            difficulty_sliders.NEVER_FAILS_SETTING_ID})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players: Select All Patches and Enable all
 # Optional Content leave them off too; Owner's Defaults ticks them and sets each to its Owner's Defaults number
 # (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
-SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS)
+# Learning Skills Never Fails is off in Select All Patches too, as in the Virtual Villagers patcher: tick it yourself.
+SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {difficulty_sliders.NEVER_FAILS_SETTING_ID}
 SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the ten tones chosen, about 4 in 5 of the people the game "
                             "makes at random (founders, arrivals, Adoption and proposal candidates, your family the "
                             "first time) get it, and the rest one of the other nine. Babies always take their tone "
@@ -1249,6 +1252,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._render_settings_placeholder("This manifest does not declare toggleable settings.")
         else:
             row = 0
+            presets_shown = False
             for _key, label, color, category_settings in categorized_settings(settings):
                 self._category_header(self.settings_inner, label, color).grid(row=row, column=0, sticky="ew", pady=(8 if row else 0, 4))
                 row += 1
@@ -1257,6 +1261,12 @@ class VF2PatcherGUI(ToolsTabMixin):
                         row=row, column=0, sticky="ew", pady=(0, 4))
                     row += 1
                 for setting in category_settings:
+                    if setting.slider_key is not None and not presets_shown:
+                        # The Difficulty presets, just above the first Difficulty Slider row.
+                        presets_shown = True
+                        self._difficulty_presets_line(self.settings_inner).grid(row=row, column=0, sticky="w",
+                                                                                pady=(4, 2))
+                        row += 1
                     informational = setting.id in self.informational_settings
                     var = tk.BooleanVar(value=informational or (setting.default and not setting.blocked))
                     self.setting_vars[setting.id] = var
@@ -1511,6 +1521,31 @@ class VF2PatcherGUI(ToolsTabMixin):
         with self._bulk_setting_change():
             for var in self.setting_vars.values():
                 var.set(False)
+
+    def select_difficulty_preset(self, name: str) -> None:
+        """Easy, Normal or Hard: all ten Difficulty Sliders set to the preset's numbers (saved at once, as the
+        Settings... windows save them); a slider at its normal number is unticked, any other ticked. Normal is the
+        normal game, with every slider unticked. Owner's Defaults is separate and is not changed."""
+        numbers = difficulty_sliders.preset_numbers(name)
+        ticks = difficulty_sliders.preset_ticks(name)
+        with self._bulk_setting_change():
+            for setting_id in difficulty_sliders.SETTING_IDS:
+                var = self.setting_vars.get(setting_id)
+                if var is not None and not self.settings[setting_id].blocked:
+                    var.set(setting_id in ticks)
+        self.set_slider_values({difficulty_sliders.SLIDER_BY_SETTING[setting_id].key: value
+                                for setting_id, value in numbers.items()})
+
+    def _difficulty_presets_line(self, parent: tk.Widget) -> ttk.Frame:
+        """"Difficulty:" with Easy, Normal and Hard buttons and their "?" (the Virtual Villagers games' three levels)."""
+        line = ttk.Frame(parent)
+        ttk.Label(line, text="Difficulty:").pack(side="left")
+        for name in difficulty_sliders.PRESET_NAMES:
+            # Not a busy control: Load Manifest Settings rebuilds this line (as the rows' Settings... buttons).
+            ttk.Button(line, text=name, command=lambda name=name: self.select_difficulty_preset(name)).pack(
+                side="left", padx=(6, 0))
+        self._help_button(line, "difficulty_presets").pack(side="left", padx=(4, 0))
+        return line
 
     def select_owners_default_settings(self) -> None:
         """Owner's Defaults: every patch but Up to 28 Children (the cheats and both invisible-furniture rows too)."""

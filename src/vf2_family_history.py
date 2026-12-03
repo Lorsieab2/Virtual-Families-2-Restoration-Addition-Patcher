@@ -9,7 +9,7 @@ not known.  Only read.
 Each record is the Virtual Villagers patcher's layout: a heading "[YYYY-MM-DD HH:MM:SS] <Kind> <n>" (or
 "[backfilled, no date] Family Tree <g>" for what the save's Family Tree held when the log began), then
 "  Label: value" lines, a family member's own lines one step further in ("    Sex: Female"), then a blank line.
-The kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Left Home, Generation, New Generation, Random
+The kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Revived, Left Home, Generation, New Generation, Random
 Event (an "Email Event" or a "Popup Event"), Roll the Dice, Pick an Event, Evict Family, Start Over, Family Renamed, Appearance
 changed, Family Tree.
 Only the records after the last Evict Family belong to the family in the save.
@@ -157,6 +157,9 @@ def parse(text: str, history: History | None = None) -> History:
     return h
 
 
+REVIVED_HOW = "Revived (Revive a Family Member)"      # how a revived family member is read, from either record
+
+
 def _take(h: History, e: Entry) -> None:
     if e.kind == "Evict Family":
         # Another family follows: what came before is not this family's.
@@ -198,6 +201,11 @@ def _take(h: History, e: Entry) -> None:
             last.babies.append(baby)
         else:
             h.births.append(Birth(e.get("Mother", ""), father, g, [baby], size))
+    elif e.kind == "Revived" or (e.kind == "Arrived" and (e.get("How") or "").startswith("Revived")):
+        # Revive a Family Member: a "Revived" record (Virtual Families 1's layout), or before 2026-12-03 an "Arrived"
+        # record with "How: Revived (Revive a Family Member)". Both read the same; never a Random Event's doing.
+        years = _years(e.get("Age") if e.kind == "Revived" else e.get("Age at arrival"))
+        h.joined.append((e.get("Name", ""), e.get("Sex", ""), years, REVIVED_HOW, [], g, None))
     elif e.kind == "Arrived":
         parents = [v for k, v in e.sub("Parents").items() if k in ("Mother", "Father")]
         h.joined.append((e.get("Name", ""), e.get("Sex", ""), _years(e.get("Age at arrival")), e.get("How", ""),

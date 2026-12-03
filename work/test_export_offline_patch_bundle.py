@@ -203,11 +203,16 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Owner's Defaults and Select All; its forty added events replace 30-50% of natural ones. Every Random Event Can
     # Happen (Virtual Families 1's #125): the same, and it only lifts More Events' age limits and needs.
     CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen"})
+    # Learning Skills Never Fails (owner, 2026-12-03: the Virtual Villagers patcher's row, in both Virtual Families
+    # patchers) is that same rule's "succeed in skills 100%, no failing": off by default, and off in Select All and
+    # Owner's Defaults too, as in the Virtual Villagers patcher.
+    NEVER_FAILS_EXCEPTIONS = frozenset({"learning_skills_never_fails"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
-                | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS))
+                | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
+                | set(self.NEVER_FAILS_EXCEPTIONS))
 
     def test_the_release_profile_ships_the_tables_defaults(self):
         """Every release bundle is exported with the final playtest profile. B206's first export shipped

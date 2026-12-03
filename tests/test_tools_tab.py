@@ -126,8 +126,9 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_every_guide_has_a_question_mark_button_that_opens_it(self):
         # A setting's guide has its "?" on the setting's row (see the next test); every other guide's "?" is
-        # there from the start.
-        controls = set(guides.keys()) - set(guides.setting_keys())
+        # there from the start, but the Difficulty presets' (it is on the line above the first Difficulty Slider row,
+        # so it comes with the manifest's rows: tests/test_difficulty_presets.py).
+        controls = set(guides.keys()) - set(guides.setting_keys()) - {"difficulty_presets"}
         self.assertEqual(self.app.help_keys - {"getting_started"}, controls - {"getting_started"})
         self.assertEqual(self.app.help_keys, controls)
         for key in guides.keys():
@@ -142,7 +143,8 @@ class ToolsTabTests(unittest.TestCase):
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "pick_an_event",
                                                 "custom_events", "content_filters", "content_notes",
-                                                *SLIDER_GUIDES, "title_screen_player_name_box",
+                                                *SLIDER_GUIDES, "learning_skills_never_fails",
+                                                "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs",
                                                 # the guides VF1 had and VF2 lacked (feature parity, 2026-12-03)
                                                 "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",

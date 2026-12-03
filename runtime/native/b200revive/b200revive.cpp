@@ -15,7 +15,8 @@
 //   * the list the Special Upgrades row "Revive a Family Member" offers (B200Revive_Candidates: the age they come
 //     back at is the age they died at when younger than 20, else 20 -- 400 age units -- as when it is not known) and,
 //     once the
-//     executable has brought one back, its "Arrived" record in the slot's Family History log (B200Revive_Done).
+//     executable has brought one back, its "Revived" record in the slot's Family History log (B200Revive_Done;
+//     Virtual Families 1's layout).
 //
 // It holds NO game address and patches NO code: everything it needs from the game comes from the host table the
 // executable's loader passes to B200Revive_Startup (compiled into every variant from the same source), and the only
@@ -484,8 +485,9 @@ extern "C" __declspec(dllexport) int __cdecl B200Revive_Candidates(B200ReviveCan
     return n;
 }
 
-// ---- the "Arrived" record in the slot's Family History log, when the slot has one (the Family History DLL's
-// layout; its own record numbers are read from the files at every write, so a record appended here is counted)
+// ---- the "Revived" record in the slot's Family History log, when the slot has one (Virtual Families 1's Revived
+// record: Name, Age, Sex, Head, Body, Age at death, How, Returned as, Family role, Generation; the Family History
+// DLL's record numbers are read from the files at every write, so a record appended here is counted)
 static char LogBuffer[0x100000];
 static char Line[8192];                         // a record: a whole name is up to 3,600 bytes
 
@@ -555,10 +557,10 @@ static const char *LogName(const unsigned char *e, const char *stored) {
     return stored;
 }
 
-static void LogRevived(int slot, const unsigned char *e, int ageUnits, const char *how) {
+static void LogRevived(int slot, const unsigned char *e, int ageUnits, const char *returned, const char *role) {
     char base[MAX_PATH + 128], path[MAX_PATH + 160];
     if (!LogFolder(slot, base, sizeof(base))) return;
-    unsigned arrived = 0, newest = 0;
+    unsigned revived = 0, newest = 0;
     for (unsigned k = 1; k < 1000; ++k) {
         unsigned n = AppendText(path, 0, base);
         n = AppendNum(path, n, (int)k);
@@ -567,8 +569,8 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
         newest = k;
         unsigned got = 0;
         if (ReadFileAll(path, (unsigned char *)LogBuffer, sizeof(LogBuffer), &got)) {
-            unsigned h = Highest(LogBuffer, got, "Arrived");
-            if (h > arrived) arrived = h;
+            unsigned h = Highest(LogBuffer, got, "Revived");
+            if (h > revived) revived = h;
         }
     }
     if (!newest) return;                         // no Family History log for this slot: nothing is started here
@@ -590,14 +592,14 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
     k = AppendNum(Line, k, now.wMinute); k = AppendText(Line, k, ":");
     if (now.wSecond < 10) k = AppendText(Line, k, "0");
     k = AppendNum(Line, k, now.wSecond);
-    k = AppendText(Line, k, "] Arrived ");
-    k = AppendNum(Line, k, (int)arrived + 1);
+    k = AppendText(Line, k, "] Revived ");
+    k = AppendNum(Line, k, (int)revived + 1);
     k = AppendText(Line, k, "\r\n  Name: ");
     char name[28];
     Zero(name, sizeof(name));
     for (unsigned i = 0; i < 25 && e[E_NAME + i]; ++i) name[i] = (char)e[E_NAME + i];
     k = AppendText(Line, k, LogName(e, name));
-    k = AppendText(Line, k, "\r\n  Age at arrival: ");
+    k = AppendText(Line, k, "\r\n  Age: ");
     k = AppendNum(Line, k, ageUnits / 20);
     k = AppendText(Line, k, "\r\n  Sex: ");
     k = AppendText(Line, k, I32(e, E_SEX) == 1 ? "Female" : "Male");
@@ -605,8 +607,13 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
     k = AppendNum(Line, k, I32(e, E_HEAD));
     k = AppendText(Line, k, "\r\n  Body: ");
     k = AppendNum(Line, k, I32(e, E_BODY));
-    k = AppendText(Line, k, "\r\n  How: Revived (Revive a Family Member)\r\n  Family role: ");
-    k = AppendText(Line, k, how);
+    k = AppendText(Line, k, "\r\n  Age at death: ");
+    if (e[E_MARKS + F_AGE] == M_UNKNOWN || I32(e, E_AGE) < 0) k = AppendText(Line, k, "unknown");
+    else k = AppendNum(Line, k, I32(e, E_AGE) / 20);
+    k = AppendText(Line, k, "\r\n  How: Revive a Family Member\r\n  Returned as: ");
+    k = AppendText(Line, k, returned);
+    k = AppendText(Line, k, "\r\n  Family role: ");
+    k = AppendText(Line, k, role);
     k = AppendText(Line, k, "\r\n  Generation: ");
     k = AppendNum(Line, k, I32(e, E_GENERATION));
     k = AppendText(Line, k, "\r\n\r\n");
@@ -636,8 +643,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Revive_Done(int index, int new
     bool member = role && Same(role, "Family member", 14);
     int slot = Host->currentSlot();
     if (slot >= 1 && slot <= 5)
-        LogRevived(slot, e, ageUnits, member ? "Family member (shown under the current spouse in the Family Tree)"
-                                             : role ? role : "Child");
+        LogRevived(slot, e, ageUnits,
+                   member ? "Family member (shown under the current spouse in the Family Tree)"
+                   : !role ? "Child" : Same(role, "Parent (married in)", 20) ? "Spouse" : role,
+                   member ? "(not in the Family Tree)" : role ? role : "Child");
     if (member && newSlot >= 0 && newSlot < 30) {
         Put32(e, E_SOURCE, SRC_MEMBER);
         e[S_SLOT] = (unsigned char)newSlot;

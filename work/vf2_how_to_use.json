@@ -435,6 +435,29 @@
         "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
     },
+    "difficulty_presets": {
+      "section": "Patching",
+      "title": "Difficulty: Easy, Normal, Hard",
+      "guide": [
+        "Sets all ten Difficulty Sliders at once. Easy: cheaper prices, less sickness, less food eaten, more pay and more food. Hard: the other way round.",
+        "Normal is the normal game: every slider back to 1 (the bank to the game's own 10%) and every slider row unticked.",
+        "A slider row is ticked when the level moves its number, and unticked when it leaves it at 1. Open a row's Settings... to see or change its number.",
+        "Owner's Defaults is separate: these buttons never change it, and it never changes them.",
+        "The numbers are saved at once and used the next time you click Enable/Disable Patches."
+      ]
+    },
+    "learning_skills_never_fails": {
+      "section": "Patching",
+      "title": "Learning Skills Never Fails",
+      "setting": true,
+      "guide": [
+        "Every piece of career work a family member does succeeds, at every career level, so the promotion bar and the pay for the work come every time.",
+        "Nothing to click: tick it, patch, and play as usual.",
+        "How much a success brings stays the game's own; the Career Progress Speed and Salary sliders still apply.",
+        "It wins over the 0.1-10x Skill/Career Practice Success slider: while it is ticked that slider's number is not used.",
+        "Off in Select All Patches, Default Patches and Owner's Defaults: tick it yourself if you want it. Not yet tested in a running game."
+      ]
+    },
     "title_screen_player_name_box": {
       "section": "Patching",
       "title": "Title Screen Player Name Box",

@@ -62,7 +62,7 @@ more than one member, is left alone. Records before the last Evict Family belong
 The format is the Virtual Families 1 Family History log's, the Virtual Villagers record layout (VF1
 `origin/feat/family-history` a5f7ed9, `docs/FAMILY_HISTORY.md`): a `[YYYY-MM-DD HH:MM:SS] <Kind> <n>` heading,
 `  Label: value` lines with each family member's own lines (age, sex, head, body) one step in, then a blank line.
-Kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Left Home, Generation / New Generation, Random Event
+Kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Revived, Left Home, Generation / New Generation, Random Event
 (`Email Event:` / `Popup Event:`), Roll the Dice, Evict Family, Start Over, Family Renamed, and the backfill's
 Family Tree. `src/vf2_family_history.py` is VF1's reader ported; the older one-line forms are not read (no
 Virtual Families 2 log ever wrote them). It matches VF2's own log (`origin/feat/family-history` 9bfd948,

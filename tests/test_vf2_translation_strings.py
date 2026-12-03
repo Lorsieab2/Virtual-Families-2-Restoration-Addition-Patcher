@@ -171,7 +171,7 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
-# The Revive DLL writes only its snapshot files and the Family History log's "Arrived" record (English, as the Family
+# The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
 # History DLL's); its harness is a test stand-in, never shipped.
 # The Last Names DLL shows no text: its only words are the keywords of its record file, which the patcher reads back.
 # Family Statistics' harness (family_stats_harness.cpp) is a test stand-in, never shipped; its DLL has no literal.

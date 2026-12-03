@@ -9,7 +9,7 @@ Layers (nothing here starts the game; there is no live test):
 * with Visual Studio (VF2_VCVARS32): the REAL DLL is built (/W4 /WX) and driven by its harness (a stand-in for the
   executable's host table, runtime/native/b200revive/revive_harness.cpp): the snapshot at each death, its file
   beside the save rotating with the game's own N -> N+20, the load, a damaged file set aside, only the dead of the
-  current generation offered, the age rule, the "Arrived" record in the Family History log, and a host it cannot
+  current generation offered, the age rule, the "Revived" record in the Family History log, and a host it cannot
   trust refused (nothing installed, the vtable untouched). Every file it writes is read back by vf2_revive;
 * with an executable built from this branch (VF2_REVIVE_EXE): the executable's own CVillagerState::SetHealth and
   AdjustHealth run in unicorn (at the link address and relocated) and reach VF2ReviveOnDeath only on the path that
@@ -244,25 +244,31 @@ def test_a_revival_leaves_the_list_and_is_logged_in_the_family_history(built, tm
     logs = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History"
     logs.mkdir(parents=True)
     (logs / "Family History 1.txt").write_bytes(b"Family: Test (Save 1)\r\n\r\n[2026-11-01 10:00:00] Arrived 3\r\n"
-                                                b"  Name: Ivy\r\n\r\n[2026-11-02 10:00:00] Death 1\r\n  Name: Bob\r\n\r\n")
+                                                b"  Name: Ivy\r\n\r\n[2026-11-01 11:00:00] Revived 2\r\n"
+                                                b"  Name: Ann\r\n\r\n[2026-11-02 10:00:00] Death 1\r\n  Name: Bob\r\n\r\n")
     out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "done", "0", "5", "Parent (married in)",
                 "cands", "status")
     assert "cands 0" in out and any("revived 1" in line for line in out)
     text = (logs / "Family History 1.txt").read_text(encoding="utf-8")
     import vf2_family_history as fh
     last = fh.entries(text)[-1]
-    assert (last.kind, last.number) == ("Arrived", 4)
-    assert last.get("Name") == "Bob" and last.get("How") == "Revived (Revive a Family Member)"
-    assert last.get("Age at arrival") == "20" and last.get("Family role") == "Parent (married in)"
-    assert last.get("Generation") == "1"
+    # a "Revived" record, numbered after the Revived records, never the Arrived ones (Virtual Families 1's layout)
+    assert (last.kind, last.number) == ("Revived", 3)
+    assert [label for label, _v, _s in last.fields] == ["Name", "Age", "Sex", "Head", "Body", "Age at death", "How",
+                                                        "Returned as", "Family role", "Generation"]
+    assert last.get("Name") == "Bob" and last.get("How") == "Revive a Family Member"
+    assert last.get("Age") == "20" and last.get("Returned as") == "Spouse"
+    assert last.get("Family role") == "Parent (married in)" and last.get("Generation") == "1"
+    assert fh.parse(text).joined[-1][3] == fh.REVIVED_HOW
 
 
 def test_the_revival_record_writes_the_whole_name_and_the_history_dll_forgets_the_death(built, tmp_path):
-    """The Arrived record names the person by the whole name the Family History DLL reads from the slot's Names file
+    """The Revived record names the person by the whole name the Family History DLL reads from the slot's Names file
     (a stand-in here), as every other record does -- the late spouse's record too -- and that DLL is told the slot
     lives again, so the person's next death is logged when it happens."""
-    for role, shown in (("Parent (married in)", "Parent (married in)"),
-                        ("Family member", "Family member (shown under the current spouse in the Family Tree)")):
+    for role, returned, shown in (("Parent (married in)", "Spouse", "Parent (married in)"),
+                                  ("Family member", "Family member (shown under the current spouse in the Family Tree)",
+                                   "(not in the Family Tree)")):
         g = Game(built, tmp_path / role.split()[0])
         logs = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History"
         logs.mkdir(parents=True)
@@ -277,7 +283,7 @@ def test_the_revival_record_writes_the_whole_name_and_the_history_dll_forgets_th
         import vf2_family_history as fh
         last = fh.entries((logs / "Family History 1.txt").read_text(encoding="utf-8"))[-1]
         assert last.get("Name") == "Bob Bartholomew \u00c9lodie-Whole-Name-Longer-Than-The-Field"
-        assert last.get("Family role") == shown
+        assert last.get("Family role") == shown and last.get("Returned as") == returned
 
 
 def test_without_the_history_dll_the_record_keeps_the_stored_name(built, tmp_path):
