@@ -84,8 +84,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(malfunction.label, gm.VERIFIED_E)
         # The window describes the game: it never claims to fix anything. (More Events' lines quote an event's own
         # choice, "Help Fix It": the event's words, not a claim.)
-        own = "\n".join(line for line in self.text.splitlines() if "Help Fix It:" not in line)
-        self.assertNotRegex(own,r"(?i)\b(a bug|is a bug|fix(es|ed)? (it|this|the game)|fixed by)\b")
+        own = re.sub(r'"[^"\n]*"', '""', self.text)
+        self.assertNotRegex(own, r"(?i)\b(a bug|is a bug|fix(es|ed)? (it|this|the game)|fixed by)\b")
 
     def test_the_intro_says_the_page_is_the_patched_game_with_the_unpatched_differences(self):
         self.assertIn("The page describes the game with the patcher applied, and gives the unpatched game's "

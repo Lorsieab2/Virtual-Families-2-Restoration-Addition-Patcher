@@ -724,7 +724,7 @@ def describe(ev: ce.CustomEvent, game: str = GAME) -> str:
             cond = f"with {o.conditions[0]}: " if o.conditions else ""
             share = f"{o.weight * 100 // total}%: " if len(c.outcomes) > 1 and not o.conditions else ""
             outs.append(f"{cond}{share}{what}")
-        choices.append((f"{c.label}: " if c.label else "") + "; ".join(outs))
+        choices.append((f'"{c.label}": ' if c.label else "") + "; ".join(outs))   # the event's own words, quoted
     return f"{label(ev)} ({', '.join(parts)}): " + " / ".join(choices)
 
 
