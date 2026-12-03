@@ -311,6 +311,18 @@
         "Needs Custom Events. Off by default; Select All and Owner's Defaults tick it."
       ]
     },
+    "every_event_can_happen": {
+      "section": "Patching",
+      "title": "Every Random Event Can Happen",
+      "setting": true,
+      "guide": [
+        "More Events' added events can happen at any time: their age limits and their needs (night, two people at home, a kind of weather) are skipped.",
+        "Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free tray slot.",
+        "The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (as a popup): nothing changes for it.",
+        "The game's own events and how often events come are unchanged. Needs More Events (and Custom Events).",
+        "Off by default; Owner's Defaults and Select All Patches tick it."
+      ]
+    },
     "prices_slider": {
       "section": "Patching",
       "title": "0.1-10x Prices",

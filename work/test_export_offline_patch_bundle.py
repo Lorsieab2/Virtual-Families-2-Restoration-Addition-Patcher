@@ -200,8 +200,9 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # filters are off everywhere (Owner's Defaults leaves them off) and its content notes are on in Owner's Defaults
     # only; both only take something away or add a note to the player's own events.
     # More Events (the owner's decision for the Virtual Families 1 port, 2026-12-03): off for players, ticked by
-    # Owner's Defaults and Select All; its forty added events replace 30-50% of natural ones.
-    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events"})
+    # Owner's Defaults and Select All; its forty added events replace 30-50% of natural ones. Every Random Event Can
+    # Happen (Virtual Families 1's #125): the same, and it only lifts More Events' age limits and needs.
+    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen"})
 
     @property
     def EXCEPTIONS(self):

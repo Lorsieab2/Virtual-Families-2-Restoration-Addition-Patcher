@@ -214,10 +214,19 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     log: list = []
     ini = folder / patcher.MORE_EVENTS_FILE
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\n"
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\n"
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "content_notes"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\n"
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\n"
+    # Every Random Event Can Happen: the row writes the key the DLL reads (MeEveryEventCanHappen)
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "more_events", "every_event_can_happen"}, log)
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\n"
+    assert log[-1]["every_event_can_happen"] is True
+    # without More Events the row has nothing to lift: no file
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "every_event_can_happen"}, log)
+    assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events"}, log)
     assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"more_events"}, log)
@@ -228,6 +237,31 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
 def test_the_owners_defaults_and_select_all_tick_it():
     import offline_vf2_patcher_gui as gui
     assert "more_events" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+    assert "every_event_can_happen" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+
+
+def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
+    """Virtual Families 1's #125 row (EveryEventCanHappen): the same label, off by default, ticked by Owner's Defaults and
+    Select All. In Virtual Families 2 it lifts More Events' age limits and needs (all but the impossible: a TV, a free
+    tray slot); the spam e-mail "Funny" already comes (as a popup), so nothing changes for it."""
+    import export_offline_patch_bundle as exporter
+    row = next(s for s in exporter.SETTINGS if s["id"] == "every_event_can_happen")
+    assert (row["label"], row["default"], row["category"]) == ("Every Random Event Can Happen", False, "optional")
+    for words in ("age limits", "needs a TV", "free slot in the tray", '"Funny"', "**Needs More Events",
+                  "Owner's Defaults and Select All Patches tick it", "Not yet tested in a running game."):
+        assert words in row["description"], words
+    ids = [s["id"] for s in exporter.SETTINGS]
+    assert ids.index("every_event_can_happen") == ids.index("more_events") + 1
+    assert exporter.PATCHER_FILE_SETTINGS["every_event_can_happen"] == ("custom_events", "more_events")
+    assert "every_event_can_happen" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
+    import offline_vf2_patcher as patcher
+    assert patcher.EVERY_EVENT_SETTING == "every_event_can_happen"
+    assert patcher.more_events_ini(False, True).endswith(b"EveryEventCanHappen=1\r\n")
+    # the DLL reads exactly that key, and when it is on skips ages and needs but keeps the TV and the tray
+    assert 'L"EveryEventCanHappen"' in DLL
+    can = DLL[DLL.index("static int MeCanHappen("):]
+    can = can[:can.index("\n}\n")]
+    assert "every" in can and "ME_Q_TV" in can and "ME_Q_TRAY_FREE" in can
 
 
 # ===================================================================== the DLL's own source, built

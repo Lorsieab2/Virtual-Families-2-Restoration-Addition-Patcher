@@ -233,8 +233,8 @@ def test_the_exporter_rows_byte_and_dll():
     import export_offline_patch_bundle as exporter
     rows = {s["id"]: s for s in exporter.SETTINGS}
     ids = [s["id"] for s in exporter.SETTINGS]
-    assert ids[ids.index("pick_an_event") + 1: ids.index("pick_an_event") + 5] == [
-        "custom_events", "content_filters", "content_notes", "more_events"]
+    assert ids[ids.index("pick_an_event") + 1: ids.index("pick_an_event") + 6] == [
+        "custom_events", "content_filters", "content_notes", "more_events", "every_event_can_happen"]
     assert (rows["custom_events"]["default"], rows["content_filters"]["default"], rows["content_notes"]["default"]) == (
         True, False, False)
     assert "**Needs Custom Events" in rows["content_filters"]["description"]
@@ -421,7 +421,8 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
     import offline_vf2_patcher as patcher
     assert exporter.PATCHER_FILE_SETTINGS == {"content_filters": ("custom_events",),
                                               "content_notes": ("custom_events",),
-                                              "more_events": ("custom_events",)}
+                                              "more_events": ("custom_events",),
+                                              "every_event_can_happen": ("custom_events", "more_events")}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
     marked = {r["id"]: r for r in exporter.mark_informational_settings(
         rows, [{"requires": ["core_executable", "custom_events"]}], set())}

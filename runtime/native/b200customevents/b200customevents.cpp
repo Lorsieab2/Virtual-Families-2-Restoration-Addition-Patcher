@@ -13,8 +13,9 @@
 // Guaranteed Cheats, times the price cheats and the Prices slider); nothing played gives the money back.
 //
 // MORE EVENTS ("More Events.ini" beside this DLL, written by the patcher only while More Events is on: [MoreEvents]
-// On=1, Notes=0/1). Forty added Random Events (src/vf2_more_events.py, generated into b200moreevents_data.inc by
-// runtime/tools/gen_vf2_more_events.py) need host version 2 (its query and family-name calls). UpdateScene's natural
+// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen). Forty added Random Events
+// (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
+// host version 2 (its query and family-name calls). UpdateScene's natural
 // FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: a
 // share drawn in 30..50 is rolled with this DLL's own random numbers, and on a pass an eligible added event of the
 // same kind (all equally likely) plays in place of the stock one; otherwise the game's own call runs unchanged.
@@ -645,8 +646,9 @@ enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM,
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 
-// Every Event Can Happen (the Virtual Villagers patcher's override, kept as a hook: no row sets it yet). When the
-// setting is 1 an added event skips its Who: ages and every Needs: but a TV (an event that shows the TV needs one).
+// Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
+// Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
+// the TV needs one); a package still needs a free tray slot.
 static bool MeEveryEventCanHappen(const wchar_t *ini) {
     return GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1;
 }

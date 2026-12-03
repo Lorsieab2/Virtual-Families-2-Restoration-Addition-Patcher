@@ -25205,7 +25205,7 @@ def patch_more_events_callsites(manifest):
         "natural_export": MORE_EVENTS_NATURAL_EXPORT,
         "pick_an_event_exports": ["B200CustomEvents_MoreCount", "B200CustomEvents_MoreLabel",
                                   "B200CustomEvents_MorePlay"],
-        "file_written_by_the_patcher": "More Events.ini ([MoreEvents] On=1, Notes=0/1), only while more_events and "
+        "file_written_by_the_patcher": "More Events.ini ([MoreEvents] On=1, Notes=0/1, EveryEventCanHappen=0/1), only while more_events and "
                                        "custom_events are both on",
         "calls": calls,
         "rule": "at each natural popup and opened e-mail the DLL draws a share in 30..50, rolls it with its own "

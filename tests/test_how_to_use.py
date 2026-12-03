@@ -69,7 +69,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "pick_an_event", "custom_events", "content_filters",
-                                                "content_notes", "more_events", *SLIDER_GUIDES, "title_screen_player_name_box",
+                                                "content_notes", "more_events", "every_event_can_happen", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs", *PARITY_GUIDES])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",
@@ -85,6 +85,12 @@ class GuideContentTests(unittest.TestCase):
                        "Email Event", "Popup Event", "current spouse", "backfilled, no date", "head and body",
                        "Virtual Families 2 Patcher\\Save N\\Logs\\Family History", "back up your saves"):
             self.assertIn(needle, text)
+
+    def test_the_every_event_guide_says_what_it_lifts_and_what_stays(self):
+        text = guides.guide("every_event_can_happen").text
+        for words in ("age limits", "needs a TV", "free tray slot", '"Funny"', "Needs More Events",
+                      "Owner's Defaults and Select All Patches tick it"):
+            self.assertIn(words, text)
 
     def test_the_more_events_guide_says_how_they_come(self):
         text = guides.guide("more_events").text

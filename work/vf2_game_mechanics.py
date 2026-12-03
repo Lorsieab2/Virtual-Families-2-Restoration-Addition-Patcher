@@ -1079,6 +1079,8 @@ def facts() -> list[Fact]:
                    "drawn and rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
                    "e-mail is opened), picked evenly among those that can happen now; otherwise, or when none can, "
                    "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
+                   "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
+                   "but a TV and a free tray slot. "
                    "Each one, with who it picks, what it needs and what each choice does:", C,
            "src/vf2_more_events.py; vf2customevents_b200.dll B200CustomEvents_Natural and MeCanHappen"))
     for ev in more_events.events_for("VF2"):

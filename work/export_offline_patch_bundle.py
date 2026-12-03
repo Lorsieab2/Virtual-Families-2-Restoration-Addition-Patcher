@@ -431,6 +431,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "content_filters",
     "content_notes",
     "more_events",
+    "every_event_can_happen",
     "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
@@ -820,6 +821,13 @@ SETTINGS = [
         "id": "more_events",
         "label": "More Events",
         "description": "Adds 40 new Random Events made for Virtual Families 2 (20 Email Events and 20 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event and Collectible Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "every_event_can_happen",
+        "label": "Every Random Event Can Happen",
+        "description": "The Virtual Villagers Fun Patcher's Every Island Event Can Happen, for Virtual Families 2's Random Events (the Virtual Families 1 patcher's Every Random Event Can Happen). More Events' added events can happen at any time: their age limits (an event for a child, a teen or an adult) and their needs (night, two people at home, a kind of weather) are skipped. Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free slot in the tray. The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (the game shows it as a popup), so nothing changes for it. The game's own events, how often events come and how one is chosen stay as in the normal game. **Needs More Events (and Custom Events).** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -2261,6 +2269,7 @@ PATCHER_FILE_SETTINGS = {
     "content_filters": ("custom_events",),
     "content_notes": ("custom_events",),
     "more_events": ("custom_events",),
+    "every_event_can_happen": ("custom_events", "more_events"),
 }
 
 
