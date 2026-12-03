@@ -1076,6 +1076,20 @@ The Dryer lint fire remains a legitimate native random malfunction and requires 
 | Max out Fed Bar | Fills the Fed bar, so nobody is hungry. |
 | Max out Health Bar | Fills the Health bar. Does not revive anyone who has already died. |
 
+**Story / Cheat Upgrades** (the Virtual Families 1 patcher's page, after B211; **needs the executable rebuilt**,
+**not live tested**)
+
+The free row **Story / Cheat Upgrades** (item 0x15F, the Health Plan's icon) opens a window of the companion DLL
+`vf2story_b200.dll`, which an executable with Cheat Upgrades built loads (the patcher installs it in the Virtual
+Families 2 Patcher Files folder only while Cheat Upgrades is ticked; the row is listed only while it runs). The DLL
+holds no game address: the executable hands it `VF2StoryHost`.
+
+| Part | Effect |
+| --- | --- |
+| Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
+| Set exact values | One family member at home: age 0 to 100,000,000 years, health 1-100 (0 is how the game marks a death, so it is refused), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
+
 **Stock Flea Market ownership toggles**
 
 | Row | Effect |

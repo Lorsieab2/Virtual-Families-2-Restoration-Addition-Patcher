@@ -629,6 +629,18 @@ Changelog
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
 
+- After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
+  default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
+  Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
+  built loads it and lists the free Special Upgrades row Story / Cheat
+  Upgrades. Its page sets one family member's age, health, happiness, energy
+  and Fed through the fields and setters the cheats already use, and its
+  Story buttons buy Revive a Family Member, Pick an Event and Custom Events
+  as the store does. The DLL holds no game address; nothing is written to
+  code or a vtable; the save format is unchanged. Unticking Cheat Upgrades
+  removes the DLL. Tested with its own tests; never tested in a running
+  game; needs the executables rebuilt.
+
 - After B210 (Custom Events, Content Filters and Content Notes; Optional:
   Custom Events on by default, Content Filters off, Content Notes on in
   Owner's Defaults only): installs vf2customevents_b200.dll in the Virtual
