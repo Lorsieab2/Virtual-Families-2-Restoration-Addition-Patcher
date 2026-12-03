@@ -150,7 +150,8 @@
       "setting": true,
       "guide": [
         "Gives family members last names. A baby gets the family name when it is conceived: by default its father's, or by the rule chosen in Tools > Last Names.",
-        "A married-in spouse, the founder of a family and an adopted child arrive with a random last name from a list of 151. A name typed with a last name keeps it.",
+        "An adopted child takes the family's last name, as a baby of the current couple would (the founder's when that gives none).",
+        "A married-in spouse and the founder of a family arrive with a random last name from a list of 151. A name typed with a last name keeps it.",
         "A last name is added only when the whole name fits the room a name has (18 plain letters; fewer with some accents or emoji). Others keep their names: Tools > Last Names gives them one.",
         "The last name is part of the name the game saves, so it stays even if the patch is removed later. Needs no other patch.",
         "It is on by default. It is not yet tested in a running game, so back up your saves first."
@@ -458,6 +459,165 @@
         "Adopt now saves at once, so a new family is kept. Full screen: no frozen picture after alt-tab; clicks hit the pointer.",
         "Outfits bought before this fix work as before. These fixes are not yet tested in a running game.",
         "Untick it and click Enable/Disable Patches for the original game's behaviour."
+      ]
+    },
+    "behavior_patches": {
+      "section": "Patching",
+      "title": "Behavior Patches",
+      "setting": true,
+      "guide": [
+        "More things for your family to do, and more words for what they are doing: a nap, the web, the sink, the shower, a meal, homework, play and more.",
+        "New everyday actions too: Needs to sit down, Mending a button, Ironing clothes, Checking weight, and a nursing mother teaching first words.",
+        "Each action keeps the game's own rules for age, weather and furniture; working out is now also chosen when it is Sunny.",
+        "A married man and woman with six children can still have private romantic time; no baby comes of it, and they never argue over it.",
+        "Nothing to click: tick it, patch, and play as usual. On by default.",
+        "Untick it and click Enable/Disable Patches for the original game's actions and words."
+      ]
+    },
+    "allow_older_pregnancies": {
+      "section": "Patching",
+      "title": "Allow Older Pregnancies",
+      "setting": true,
+      "guide": [
+        "A mother or father of 50 or older can still have a baby now and then: 10% at 50, falling to a lasting 0.1% from 69.",
+        "Below 50 the game's own chances are unchanged. A try with a parent of 50 or older that fails does not start the wait before the next try.",
+        "Next Generation is also offered once the oldest person at home is 60, if a child of the family is living.",
+        "Nothing to click: tick it, patch, and play as usual. On by default."
+      ]
+    },
+    "same_sex_marriage": {
+      "section": "Patching",
+      "title": "Allow Same-Sex Marriage",
+      "setting": true,
+      "guide": [
+        "Lets a family member marry someone of the same sex. Turn it on in the game with the store's Enable Same-Sex Marriage row (a Cheat Upgrades row).",
+        "The marriage proposal is the game's own: only the candidate's sex changes.",
+        "Same-sex spouses have private romantic time as any couple does, never become pregnant, and never refuse or argue over it.",
+        "A same-sex marriage that already exists is kept even without Cheat Upgrades; new ones need it. On by default."
+      ]
+    },
+    "older_villager_mortality": {
+      "section": "Patching",
+      "title": "Older Villager Mortality Curve",
+      "setting": true,
+      "guide": [
+        "Changes only the yearly roll for dying of old age: the chance grows slowly with age and faster after 110.",
+        "There is no fixed maximum age, and old age never becomes certain. Reaching 110 should take several long games; reaching 122 is very rare.",
+        "The food groups still take 0 to 4 years off a family member's age for the roll, as in the game.",
+        "Nothing to click: tick it, patch, and play as usual. On by default. Unticked, the game's own old age is back."
+      ]
+    },
+    "mobile_purchases": {
+      "section": "Patching",
+      "title": "Add visible mobile version purchases",
+      "setting": true,
+      "guide": [
+        "Adds the mobile game's Special Upgrades to the store: Brokerage Account, Food Club, Health Plan and Lucky Rock.",
+        "Buy them in the store's Special Upgrades, as any other store item; a family that cannot afford one cannot buy it.",
+        "The Brokerage Account raises the bank's interest rate; the Food Club brings food; the Health Plan makes health care cheaper; the Lucky Rock brings more and rarer collectibles.",
+        "On by default."
+      ]
+    },
+    "time_controls": {
+      "section": "Patching",
+      "title": "Time Controls",
+      "setting": true,
+      "guide": [
+        "Adds a Time Controls button to the game's Settings screen, left of Done.",
+        "Pause and resume the game, choose Slow, Normal or Fast (the game's own speeds), or the extra 5x and 10x.",
+        "Time Warp moves everyone at home three years on: birthdays, leaving home and old age still happen as usual.",
+        "Time Warp costs the store's own Time Warp price ($2,000); a family that cannot afford it is told so. Free with Free and Guaranteed Cheats.",
+        "The speed you pick is never saved: a family always comes back at normal speed. On by default."
+      ]
+    },
+    "up_to_28_children": {
+      "section": "Patching",
+      "title": "Up to 28 Children",
+      "setting": true,
+      "guide": [
+        "One generation may have up to 28 children instead of 6. Only the first 6 appear in the Family Tree, but any child can be chosen to inherit the house.",
+        "Twins and triplets never take a family past 28. Nothing to click.",
+        "Children 7 to 28 are remembered in a small file beside each save, in Virtual Families 2 Patcher Data\\Children; the save itself is not changed.",
+        "Experimental: not yet tested in a running game. Select All Patches and Owner's Defaults never tick it; tick it yourself.",
+        "Back up your saves before using it: use Back Up Saves on the Tools tab."
+      ]
+    },
+    "render_unicode_in_game_fonts": {
+      "section": "Patching",
+      "title": "Render Unicode with In-Game Fonts",
+      "setting": true,
+      "guide": [
+        "Lets the game take and show any letter: accents, Turkish, Polish, Vietnamese, Greek, Cyrillic, Japanese, Chinese, Korean, emoji and more.",
+        "Type them in the game's own name boxes with your keyboard's accent keys, Alt codes or an input method.",
+        "Letters the game's fonts lack are made in the same style, or drawn by Windows in the font's size and colour.",
+        "A name too long for the save is kept whole in a small file beside the save; the save keeps its short form.",
+        "With the patch off, or in the original game, the save still works, but an accented letter shows as two or three odd letters.",
+        "On by default. It cannot be on with Use Unicode Font: ticking one unticks the other."
+      ]
+    },
+    "use_unicode_font": {
+      "section": "Patching",
+      "title": "Use Unicode Font (overrides in-game fonts)",
+      "setting": true,
+      "guide": [
+        "Draws all of the game's text in a font you choose instead of the game's own letters, in any language.",
+        "Pick the font with Unicode Font... on the Tools tab: any installed font or a font file. Segoe UI if you pick none.",
+        "Each of the game's text sizes keeps its height and colour, and is sized so a line is as wide as before, so screens still fit.",
+        "It cannot be on with Render Unicode with In-Game Fonts: ticking one unticks the other. Typing and names work the same with either.",
+        "Off by default, and Owner's Defaults leaves it off (it ticks Render Unicode with In-Game Fonts)."
+      ]
+    },
+    "custom_lorsieab2_map_images": {
+      "section": "Patching",
+      "title": "Lorsieab2's Custom Map Images",
+      "setting": true,
+      "guide": [
+        "Replaces the house map pictures with Lorsieab2's custom ones.",
+        "Pictures only: gameplay and saves are not touched.",
+        "Untick it and click Enable/Disable Patches to get the original pictures back."
+      ]
+    },
+    "optional_song_mods": {
+      "section": "Patching",
+      "title": "Add optional song mods",
+      "setting": true,
+      "guide": [
+        "Adds the songs of Virtual Families 1 to the songs of Virtual Families 2.",
+        "Nothing to click: the game plays them with its own.",
+        "Untick it and click Enable/Disable Patches to get only the original songs."
+      ]
+    },
+    "glowing_collectibles": {
+      "section": "Patching",
+      "title": "Glowing Collectibles",
+      "setting": true,
+      "guide": [
+        "Adds a white glow around the things you can pick up, so they are easier to spot.",
+        "Pictures only: gameplay and saves are not touched.",
+        "Untick it and click Enable/Disable Patches to get the original look back."
+      ]
+    },
+    "cheat_upgrades": {
+      "section": "Patching",
+      "title": "Cheat Upgrades",
+      "setting": true,
+      "guide": [
+        "Adds cheat rows to the store's Special Upgrades: money, food, achievements, collections, store prices, house malfunctions, trash, weeds and the sock pile.",
+        "Family rows too: Force Marriage Email, Enable Same-Sex Marriage, Divorce Spouse, Allow Reroll of Marriage Candidates and the next babies' sex and number.",
+        "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
+        "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
+        "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
+      ]
+    },
+    "free_guaranteed_cheats": {
+      "section": "Patching",
+      "title": "Free and Guaranteed Cheats",
+      "setting": true,
+      "guide": [
+        "The cheats that give something for nothing or never fail: Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership (with Cheat Upgrades).",
+        "It also makes these free: Time Warp in Time Controls, Revive a Family Member, Pick an Event and Custom Events.",
+        "Off by default: without it those three rows are hidden and the paid items cost their prices.",
+        "Nothing in a save is changed: a Force Successful Pregnancy already bought stays ready."
       ]
     },
     "dry_run": {

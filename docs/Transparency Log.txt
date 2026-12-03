@@ -4209,6 +4209,41 @@ Title Screen Player Name Box (owner request 2026-11-02; for B207)
   executable's .vf2tbox loader byte is unchanged. The tests check the exact
   blend at 77 and the ini mapping (30 -> 4Dh, 20 -> 33h, 100 -> FFh).
 
+Story / Cheat Upgrades (next release; after B211)
+-------------------------------------------------
+
+- Request: build the Virtual Families 1 patcher's Story / Cheat Upgrades page
+  (#115, translated reasons #118) for Virtual Families 2 ("both patchers
+  should have the same additional tools"; "if a feature doesnt exist build
+  it"), gated as VF1's is (Cheat Upgrades; Free and Guaranteed Cheats makes
+  the story rows free), with VF1's risk words.
+- Approach: a Special Upgrades row (as Revive, Pick an Event and Custom
+  Events), not a new Settings-menu button: the Settings menu's one added
+  button is Time Controls', made by retargeting a call and a vtable slot that
+  a second DLL would have to share. The row needs the executable rebuilt (the
+  32-variant matrix); no byte of its own (Cheat Upgrades is a matrix
+  dimension: only an executable with Cheat Upgrades built loads the DLL).
+- The executable (special upgrade helper C++): the Time Controls wrapper
+  loads vf2story_b200.dll when Cheat Upgrades is built and calls
+  B200Story_Startup(VF2StoryHost): the members at home and alive and a name
+  (Custom Events' own callbacks), a value (age units at CVillager +0x6A54,
+  the state's health +0x0C, happiness +0x38, energy +0x34, hunger +0x40, a
+  career, pregnant +0x24), a write (the age as Set Age to 18 writes it; the
+  bars through SetHealth / SetHappiness / SetEnergy / SetHunger kept within
+  1..100), a Story row's price now (-1 while not listed), the money, and the
+  .vf2mort / .vf2free bytes. Row 0x15F in gServicesList after Custom Events'
+  (listed only while the DLL runs), {0x15F, the Health Plan's icon, 1, 0, 0,
+  eString_StoryTitle, eString_StoryDescription}. The purchase calls
+  B200Story_Show; a Story button's row is then paid through
+  VF2MoneyAdjustAndAward (the store's money call) and bought through its own
+  purchase function. Two new strings.
+- The DLL (runtime/native/b200story): no game address. VF1's StoryCheck and
+  StoryNumber with VF2's own numbers (health, happiness, energy 1-100 by the
+  setters; old age 70, 150 with the curve, the Oldest Villager record's
+  3,276 years); every shown text marked TRW.
+- Needs: the 32-variant executable matrix rebuilt, then the string table
+  rows regenerated (gen_vf2_patch_strings.py); a live check.
+
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------
 

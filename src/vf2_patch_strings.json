@@ -8730,6 +8730,18 @@
    "key": "eString_CustomEventsNone",
    "english": "No custom event was played. Nothing was charged.",
    "source": "Custom Events"
+  },
+  {
+   "id": 4111,
+   "key": "eString_StoryTitle",
+   "english": "Story / Cheat Upgrades",
+   "source": "Story / Cheat Upgrades"
+  },
+  {
+   "id": 4112,
+   "key": "eString_StoryDescription",
+   "english": "Set one family member's exact age, health, happiness, energy and Fed, and open Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at your own risk.",
+   "source": "Story / Cheat Upgrades"
   }
  ],
  "literals": [
@@ -8938,6 +8950,330 @@
    "where": "the title screen: the version line (%s is the distributor, LDW)",
    "note": "the original game's own words, drawn by the game, at most 120 letters; the % places are filled with the words or numbers shown",
    "max_length": 120,
+   "is_format": true
+  },
+  {
+   "name": "story.age_is_0_to_100_000_000_years_a_value_th",
+   "english": "Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a child made older than 18, an age past the game's oldest) asks first: do this at your own risk.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 567 letters",
+   "max_length": 567,
+   "is_format": null
+  },
+  {
+   "name": "story.age_is_a_number_of_years_from_0_to_100_0",
+   "english": "Age is a number of years from 0 to 100,000,000.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 141 letters",
+   "max_length": 141,
+   "is_format": null
+  },
+  {
+   "name": "story.age_years",
+   "english": "Age (years):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.custom_events",
+   "english": "Custom Events...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.custom_events_free",
+   "english": "Custom Events (free)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.custom_events_s",
+   "english": "Custom Events (%s)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "story.energy_1_100",
+   "english": "Energy (1-100):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.energy_is_a_number_from_1_to_100_the_gam",
+   "english": "Energy is a number from 1 to 100 (the game keeps it at 1 or more).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 198 letters",
+   "max_length": 198,
+   "is_format": null
+  },
+  {
+   "name": "story.fed_0_99",
+   "english": "Fed (0-99):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.fed_is_a_number_from_0_starving_to_99_th",
+   "english": "Fed is a number from 0 (starving) to 99 (the game's fullest).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 183 letters",
+   "max_length": 183,
+   "is_format": null
+  },
+  {
+   "name": "story.happiness_1_100",
+   "english": "Happiness (1-100):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.happiness_is_a_number_from_1_to_100_the",
+   "english": "Happiness is a number from 1 to 100 (the game keeps it at 1 or more).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 207 letters",
+   "max_length": 207,
+   "is_format": null
+  },
+  {
+   "name": "story.health_1_100",
+   "english": "Health (1-100):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.health_is_a_number_from_1_to_100_a_healt",
+   "english": "Health is a number from 1 to 100. A health of 0 is how the game marks someone who has died, so only the game's own death may set it.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 396 letters",
+   "max_length": 396,
+   "is_format": null
+  },
+  {
+   "name": "story.nothing_to_change_every_box_holds_the_va",
+   "english": "Nothing to change: every box holds the value they already have.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 189 letters",
+   "max_length": 189,
+   "is_format": null
+  },
+  {
+   "name": "story.older_than_150_years_with_older_villager",
+   "english": "Older than 150 years: with Older Villager Mortality Curve, old age takes 94 in 100 or more at each birthday from 150 on, so they are likely to die at their next birthday.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 510 letters",
+   "max_length": 510,
+   "is_format": null
+  },
+  {
+   "name": "story.older_than_3_276_years_the_oldest_villag",
+   "english": "Older than 3,276 years: the Oldest Villager record holds no more than 3,276 years, and old age is likely to take them at their next birthday.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 423 letters",
+   "max_length": 423,
+   "is_format": null
+  },
+  {
+   "name": "story.older_than_70_years_the_game_s_own_old_a",
+   "english": "Older than 70 years: the game's own old age lets nobody live past 70, so they are likely to die at their next birthday (Older Villager Mortality Curve lets them live longer).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 522 letters",
+   "max_length": 522,
+   "is_format": null
+  },
+  {
+   "name": "story.pick_a_family_member_first",
+   "english": "Pick a family member first.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "story.pick_an_event",
+   "english": "Pick an Event...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.pick_an_event_free",
+   "english": "Pick an Event (free)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.pick_an_event_s",
+   "english": "Pick an Event (%s)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "story.recommended_to_make_a_backup_of_the_save",
+   "english": "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 300 letters",
+   "max_length": 300,
+   "is_format": null
+  },
+  {
+   "name": "story.revive_a_family_member",
+   "english": "Revive a Family Member...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.revive_a_family_member_free",
+   "english": "Revive a Family Member (free)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "story.revive_a_family_member_s",
+   "english": "Revive a Family Member (%s)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "story.s_age_s_health_s_happy_s_energy_s_fed_s",
+   "english": "%s\tAge %s  Health %s  Happy %s  Energy %s  Fed %s",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 147 letters; the %s places are filled with the words shown",
+   "max_length": 147,
+   "is_format": true
+  },
+  {
+   "name": "story.set_exact_values_for_one_family_member_a",
+   "english": "Set exact values for one family member (a blank box keeps the value)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 204 letters",
+   "max_length": 204,
+   "is_format": null
+  },
+  {
+   "name": "story.set_these_values",
+   "english": "Set these values...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.set_these_values_for_s",
+   "english": "Set these values for %s?",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "story.story_cheat_upgrades",
+   "english": "Story / Cheat Upgrades",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.story_cheat_upgrades_do_at_your_own_risk",
+   "english": "Story / Cheat Upgrades: do at your own risk",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 129 letters",
+   "max_length": 129,
+   "is_format": null
+  },
+  {
+   "name": "story.story_the_special_upgrades_rows_for_even",
+   "english": "Story: the Special Upgrades rows for events and family moments",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 186 letters",
+   "max_length": 186,
+   "is_format": null
+  },
+  {
+   "name": "story.they_are_a_child_the_game_s_own_step_at",
+   "english": "They are a child. The game's own step at 19 (leaving for college when there is no career) happens when a child turns 19, so a child made older than 18 may skip it and stay at home as a grown-up with no career. (Set Age to 18 on the Details screen makes them exactly 18.)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "story.they_are_a_grown_up_18_or_older_or_with",
+   "english": "They are a grown-up (18 or older, or with a career or a baby on the way). The game never makes a grown-up young again, so a child with a career or a pregnancy is something the game itself never has.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 594 letters",
+   "max_length": 594,
+   "is_format": null
+  },
+  {
+   "name": "story.your_family_does_not_have_enough_money_f",
+   "english": "Your family does not have enough money for this (%s).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 159 letters; the %s places are filled with the words shown",
+   "max_length": 159,
    "is_format": true
   },
   {

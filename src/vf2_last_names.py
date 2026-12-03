@@ -6,9 +6,12 @@ vf2-save-format.md section 4), the game rolls a first name for every new person 
 player name (gs+0x25ABC) is the player's, not the family's. With Last Names:
 
 * **The family name** is the last name of everyone born into the family: a baby gets the last name its parents'
-  rule gives it -- by default its father's (From the father). A **married-in spouse**, a **founder** (the person the
-  player adopts to start the family) and an **adopted child** (The Little Visitor, Adoption Services) arrive with a
-  last name of their own, drawn at random from the pool (POOL). A name that already has a last name (the player
+  rule gives it -- by default its father's (From the father). A **married-in spouse** and a **founder** (the person
+  the player adopts to start the family) arrive with a last name of their own, drawn at random from the pool (POOL).
+  An **adopted child** (The Little Visitor, Adoption Services; the owner, 2026-12-03) takes the family's last name
+  (adopted_last_name): the one a baby of the current generation's couple would get by the same rules; when that is
+  none (the parent the rule names has none, or there is no couple), the family's name: the founder's last name,
+  else the current head of the family's. A name that already has a last name (the player
   typed "Ann Lee" into the box) keeps it. A revived family member comes back with the name they died with.
 * **The family rule** (RULES): From the father (the default), From the mother, 50:50 (the father's or the mother's,
   a fair coin for each child), or Random from the names the family has ever used. "From the father" and "From the
@@ -41,8 +44,8 @@ History DLL empties that folder for a new family (a new game, Start Over), and t
 Villagers patcher's goes with Start Over.
 
 The game reads the same record: vf2lastnames_b200.dll (runtime/native/b200lastnames) gives each baby, spouse, founder
-and adopted child their last name as the game makes them, by the rules above (birth_last_name is the same rule in
-Python). The Last Names window (vf2_tools_gui) keeps the rules and gives the family members already in a save their
+and adopted child their last name as the game makes them, by the rules above (birth_last_name and adopted_last_name
+are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the rules and gives the family members already in a save their
 last names: with the game closed, each LIVING family member at home the player chooses gets " <last name>" after
 their name in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
 be closed; the whole save folder is backed up first ("(before last names)"); every file is written through a
@@ -237,9 +240,20 @@ def birth_last_name(rule: str, father_last: str, mother_last: str, father_known:
     return rng.choice(drawn) if drawn else ""
 
 
+def adopted_last_name(rule: str, father_last: str, mother_last: str, father_known: bool, couple: bool,
+                      family_names: tuple[str, ...], first_name: str, used: set[str] | frozenset,
+                      rng: random.Random) -> str:
+    """An adopted child's last name (the DLL's OnAdopted; the owner, 2026-12-03): the family's. ``rule`` and the
+    parents' last names are the current generation's couple's (``couple`` False: there is none), as for their baby
+    (birth_last_name); when that gives none, the first of ``family_names`` (the founder's last name, then the current
+    head of the family's) that is not empty."""
+    last = birth_last_name(rule, father_last, mother_last, father_known, first_name, used, rng) if couple else ""
+    return last or next((n for n in family_names if n), "")
+
+
 def arrival_last_name(first_name: str, rng: random.Random) -> str:
-    """A spouse's, a founder's or an adopted child's last name: a draw from the pool, every name that fits equally
-    likely ("" when none fits)."""
+    """A spouse's or a founder's last name: a draw from the pool, every name that fits equally likely ("" when none
+    fits)."""
     drawn = [n for n in POOL if fits(first_name, n)]
     return rng.choice(drawn) if drawn else ""
 
@@ -341,6 +355,7 @@ class Member:
     mother: Key | None
     how: str                        # "born", "founder", "married in", "adopted"
     extra_child: bool = False       # child 7..28 (Up to 28 Children): its name is in the Children file too
+    family: tuple = ()              # an adopted child: the founder, then the head of their generation (their keys)
 
     @property
     def label(self) -> str:
@@ -402,10 +417,19 @@ def read_family(folder: Path, slot: int) -> Family:
             how = "married in"
         else:
             how = "founder"
+        heads = ()
+        if how == "adopted":                    # the family's name, when the couple's rule gives none
+            # village.couples is keyed by the save's record generation, the one in the child's seat ("g2.c3": the
+            # record that adopted them); p.generation is the display generation, one more (vf2_genealogy).
+            seat = re.fullmatch(r"g(\d+)\.c\d+", p.seat or "")
+            adopting = int(seat.group(1)) if seat else p.generation - 1
+            founding = min(village.couples) if village.couples else 1
+            heads = tuple(k for k in (_key(people.get((village.couples.get(g) or [None])[0]))
+                                      for g in (founding, adopting)) if k is not None)
         members.append(Member(key, p.name, v.name, p.slot, p.sex, p.head, p.body, v.age_years,
                               _key(people.get(p.father)) if p.father is not None else None,
                               _key(people.get(p.mother)) if p.mother is not None else None,
-                              how, extra_child=p.seat.startswith("house.")))
+                              how, extra_child=p.seat.startswith("house."), family=heads))
     return Family(folder, slot, members, known, data)
 
 
@@ -422,10 +446,11 @@ def _seeded(*parts) -> random.Random:
 
 
 def proposed(family: Family, record: Record) -> dict[Key, str]:
-    """Each living member's last name by the rules, for the window to offer ("" none): a founder, a married-in spouse
-    and an adopted child keep the last name they carry, or get a draw from the pool (the same each time for the same
-    person); a child born into the family gets the one its parents' rules give it -- their parents' as this gives
-    them, parents first. A random pick (50:50, the lists, a disagreement's coin) keeps the last name a child already
+    """Each living member's last name by the rules, for the window to offer ("" none): a founder and a married-in
+    spouse keep the last name they carry, or get a draw from the pool (the same each time for the same person); a
+    child born into the family gets the one its parents' rules give it -- their parents' as this gives them, parents
+    first; an adopted child (the owner, 2026-12-03) the one its adoptive parents' (the Family Tree's couple) rules give,
+    or when that is none the family's name: the founder's last name, else their generation's head's. A random pick (50:50, the lists, a disagreement's coin) keeps the last name a child already
     carries when that pick could have given it (the game's draw at the birth); else it is the same each time."""
     by_key = {m.key: m for m in family.members}
     whole = record.whole
@@ -461,12 +486,19 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
         pick = [n for n in POOL if fits(m.name, n, whole)]
         return _seeded("list", m.key).choice(pick) if pick else have
 
+    def family_name(m: Member, seen: frozenset) -> str:
+        """An adopted child's fallback: the founder's, then their generation's head's -- the last name each is given
+        here, or the one they carry (the name the DLL reads in the Family Tree)."""
+        return next((n for n in (last(k, seen) or last_of(k[0], whole) for k in m.family) if n), "")
+
     def give(m: Member, seen: frozenset = frozenset()) -> str:
         if m.key in out:
             return out[m.key]
         have = last_of(m.name, whole)
-        if m.how != "born" or m.key in seen:
+        if m.how not in ("born", "adopted") or m.key in seen:
             result = have or arrival_last_name(m.name, _seeded("arrival", m.key))
+        elif m.how == "adopted" and m.father is None and m.mother is None:      # no couple: the family's name
+            result = family_name(m, seen | {m.key})
         else:
             seen = seen | {m.key}
             fr = record.own.get(m.father) if m.father else None
@@ -476,6 +508,8 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
                 result = have if have and have in (a, b) else (a if _seeded("coin", m.key).random() < 0.5 else b)
             else:
                 result = by_rule(m, decide(fr, mr, record.family_rule, True), seen)
+            if not result and m.how == "adopted":
+                result = family_name(m, seen)
         if result and not fits(m.name, result, whole):
             result = have
         out[m.key] = result

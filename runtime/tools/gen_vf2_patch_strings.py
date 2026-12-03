@@ -41,6 +41,7 @@ WIDE_MIN, WIDE_MAX = 80, 600          # vf2tr_b200.dll's patch_room_w: three tim
 DLL_WHERE = {
     "b200time": "Time Controls: the Settings menu button and its dialog",
     "b200customevents": "Custom Events: the list of your events and their popups",
+    "b200story": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
 }
 MARK = re.compile(r'\bTR([WA])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')
 PIECE = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
@@ -124,6 +125,7 @@ SOURCES = (
     (r"CustomAchievement", "Patcher Achievements"), (r"MobileRenovation", "Mobile Renovations"),
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
     (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
+    (r"^eString_Story", "Story / Cheat Upgrades"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",
      "Holiday Ornaments and furniture"),
 )

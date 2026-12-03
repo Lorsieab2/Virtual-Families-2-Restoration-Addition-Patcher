@@ -303,6 +303,56 @@ def test_from_the_father_gives_nothing_when_the_father_has_no_last_name(folder):
     assert all(got[k] == "" for k in (MERLINO, LOLA, SNAP))
 
 
+def test_an_adopted_child_takes_the_familys_last_name():
+    # the owner, 2026-12-03: the name the couple's baby would get, else the founder's, else the head's
+    rng = random.Random(3)
+    assert L.adopted_last_name("father", "Lee", "Bo", True, True, ("Bo",), "Gus", set(), rng) == "Lee"
+    assert L.adopted_last_name("mother", "Lee", "Bo", True, True, ("Lee",), "Gus", set(), rng) == "Bo"
+    assert L.adopted_last_name("father", "", "Bo", True, True, ("Ray", "Bo"), "Gus", set(), rng) == "Ray"
+    assert L.adopted_last_name("father", "", "", False, False, ("", "Bo"), "Gus", set(), rng) == "Bo"
+    assert L.adopted_last_name("list", "", "", False, False, (), "Gus", set(), rng) == "", "no couple: no draw"
+    ann, bob, gus, ida = ("Ann Bo", 3, 4, "Female"), ("Bob Lee", 7, 8, "Male"), ("Gus", 9, 9, "Male"),         ("Ida Kay", 9, 8, "Female")
+    member = lambda key, how, father=None, mother=None, family=(): L.Member(
+        key, key[0], key[0], 0, key[3], key[1], key[2], 5, father, mother, how, family=family)
+    fam = L.Family(Path("."), 1, [member(ann, "founder"), member(bob, "married in"),
+                                  member(gus, "adopted", bob, ann, (ann,)),
+                                  member(ida, "adopted", None, None, (ann,))], {}, b"")
+    got = L.proposed(fam, L.Record())
+    assert got[gus] == "Lee" and got[ida] == "Bo", "the father's; with no couple, the founder's"
+    assert L.proposed(fam, L.Record("mother"))[gus] == "Bo"
+    fam.members[1].name = "Bobbobbobbobbobbo"                              # the father has none (nothing fits)
+    assert L.proposed(fam, L.Record("father"))[gus] == "Bo", "none by the rule: the founder's"
+
+
+def test_an_adopted_childs_fallback_is_the_adopting_generations_head(monkeypatch, tmp_path):
+    """Codex review of #573: village.couples is keyed by the save's record generation (the child's seat "g2.c0"), not
+    by the display generation (one more). A generation-2 head Ann Bo, a husband and a founder with no last name: the
+    adopted child's suggestion is "Bo", never empty."""
+    from types import SimpleNamespace as NS
+    people = {
+        0: gen.Person(0, "Zed", 1, 1, "Male", alive=False, gone="died", generation=1, seat="g1.p1"),
+        1: gen.Person(1, "Ann Bo", 3, 4, "Female", alive=True, generation=2, seat="g1.c0", father=0),
+        2: gen.Person(2, "Bob", 7, 8, "Male", alive=True, generation=2, seat="g2.p2", arrived=True, how="Married in"),
+        3: gen.Person(3, "Gus", 9, 9, "Male", alive=True, generation=3, seat="g2.c0", father=2, mother=1),
+    }
+    for pid, p in people.items():
+        p.slot = pid
+    people[3].adopted = True
+    village = NS(people=people, couples={1: [0], 2: [1, 2]})
+    home = [NS(slot=p.slot, head=p.head, body=p.body, gender=0 if p.sex == "Male" else 1, name=p.name, age_years=30)
+            for p in people.values() if p.alive]
+    save_file = tmp_path / "save.ldw"
+    save_file.write_bytes(b"x")
+    monkeypatch.setattr(L.rename, "save_path", lambda folder, slot: save_file)
+    monkeypatch.setattr(L.reader, "parse_family_save", lambda data: NS(household=lambda: home))
+    monkeypatch.setattr(L.gen, "load_village", lambda folder, slot: village)
+    fam = L.read_family(tmp_path, 1)
+    gus = next(m for m in fam.members if m.how == "adopted")
+    assert gus.family == (("Zed", 1, 1, "Male"), ("Ann Bo", 3, 4, "Female"))
+    fam.members[[m.name for m in fam.members].index("Bob")].name = "Bobbobbobbobbobbo"     # no last name fits him
+    assert L.proposed(fam, L.Record("father"))[gus.key] == "Bo"
+
+
 # ===================================================================== giving last names
 def test_giving_last_names_renames_the_save_the_tree_and_the_parents_fields(folder):
     chosen = {ELSA: "Lee", PAULOLO: "Bo", MERLINO: "Bo", LOLA: "Bo"}

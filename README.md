@@ -155,8 +155,8 @@ actions, as before. **Tools** holds:
   patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
   each member's own rule for their children (the same, or Random from the list), which always beats the family's.
-  **Suggest by the rules** fills in each member's last name (a founder, spouse or adopted child keeps theirs or gets
-  a draw from the pool of 151 names; a child born into the family its parents'); any can be picked or typed. A last
+  **Suggest by the rules** fills in each member's last name (a founder or spouse keeps theirs or gets a draw from the
+  pool of 151 names; a child born into the family its parents'; an adopted child the family's); any can be picked or typed. A last
   name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
   up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
   save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
@@ -896,9 +896,9 @@ release bundle, like almost everything else)
   names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
   by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
   has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
-  for each child); a married-in spouse, the founder of a family and an adopted child (The Little Visitor, Adoption
-  Services) arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games'
-  names). From the father and From the mother never give the other parent's last name; a father the game does not
+  for each child); an adopted child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of
+  the current couple would (the founder's when that gives none); a married-in spouse and the founder of a family
+  arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games' names). From the father and From the mother never give the other parent's last name; a father the game does not
   know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
   18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
@@ -1084,6 +1084,20 @@ The Dryer lint fire remains a legitimate native random malfunction and requires 
 | Max out Energy Bar | Fills the Energy bar. |
 | Max out Fed Bar | Fills the Fed bar, so nobody is hungry. |
 | Max out Health Bar | Fills the Health bar. Does not revive anyone who has already died. |
+
+**Story / Cheat Upgrades** (the Virtual Families 1 patcher's page, after B211; **needs the executable rebuilt**,
+**not live tested**)
+
+The free row **Story / Cheat Upgrades** (item 0x15F, the Health Plan's icon) opens a window of the companion DLL
+`vf2story_b200.dll`, which an executable with Cheat Upgrades built loads (the patcher installs it in the Virtual
+Families 2 Patcher Files folder only while Cheat Upgrades is ticked; the row is listed only while it runs). The DLL
+holds no game address: the executable hands it `VF2StoryHost`.
+
+| Part | Effect |
+| --- | --- |
+| Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
+| Set exact values | One family member at home: age 0 to 100,000,000 years, health 1-100 (0 is how the game marks a death, so it is refused), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 
 **Stock Flea Market ownership toggles**
 

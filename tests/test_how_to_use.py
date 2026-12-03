@@ -19,6 +19,14 @@ SLIDER_GUIDES = ["prices_slider", "sickness_slider", "food_eaten_slider", "caree
                  "event_frequency_slider"]
 
 
+# The rows the Virtual Families 1 patcher has a "?" guide for, with their Virtual Families 2 counterparts (the owner:
+# "both patchers should have the same additional tools"), after Fix Vanilla Game Bugs'.
+PARITY_GUIDES = ["behavior_patches", "allow_older_pregnancies", "same_sex_marriage", "older_villager_mortality",
+                 "mobile_purchases", "time_controls", "up_to_28_children", "render_unicode_in_game_fonts",
+                 "use_unicode_font", "custom_lorsieab2_map_images", "optional_song_mods", "glowing_collectibles",
+                 "cheat_upgrades", "free_guaranteed_cheats"]
+
+
 class GuideContentTests(unittest.TestCase):
     def test_every_guide_is_short_and_plain(self):
         self.assertTrue(guides.keys())
@@ -62,7 +70,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "pick_an_event", "custom_events", "content_filters",
                                                 "content_notes", *SLIDER_GUIDES, "title_screen_player_name_box",
-                                                "translations", "keep_game_log", "fix_vanilla_game_bugs"])
+                                                "translations", "keep_game_log", "fix_vanilla_game_bugs", *PARITY_GUIDES])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",
                        "either Unicode text setting or neither", "nothing is saved"):
@@ -95,6 +103,20 @@ class GuideContentTests(unittest.TestCase):
                        "Virtual Families 2 Patcher Data\\Outfits", "save itself is not changed",
                        "not yet tested in a running game"):
             self.assertIn(needle, text)
+    def test_the_rows_with_a_virtual_families_1_guide_have_one_here_too(self):
+        export = ROOT / "work" / "export_offline_patch_bundle.py"
+        source = export.read_text(encoding="utf-8")
+        for key in PARITY_GUIDES:
+            with self.subTest(key=key):
+                self.assertIn(f'"id": "{key}"', source)          # a real row of the manifest
+                self.assertEqual(guides.section(key), "Patching")
+        self.assertIn("Experimental", guides.guide("up_to_28_children").text)
+        self.assertIn("Off by default", guides.guide("cheat_upgrades").text)
+        self.assertIn("Free and Guaranteed Cheats", guides.guide("cheat_upgrades").text)
+        self.assertIn("Off by default", guides.guide("free_guaranteed_cheats").text)
+        self.assertIn("Unicode Font...", guides.guide("use_unicode_font").text)
+        self.assertIn("Time Warp", guides.guide("time_controls").text)
+
     def test_the_store_settings_are_covered(self):
         flea = guides.guide("expanded_flea_market").text
         for needle in ("all 36", "off by default", "Owner's Defaults ticks it", "5 goods", "6 hours of real time", "always in stock", "Towelette",

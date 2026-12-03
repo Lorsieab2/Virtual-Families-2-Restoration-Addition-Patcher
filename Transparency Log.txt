@@ -271,8 +271,9 @@ Changelog
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
   (the father's by default, or by the rules kept with Tools > Last Names...),
-  and a married-in spouse, a founder and an adopted child get a random last
-  name from a pool of 151, only when the whole name fits 18 bytes. The last
+  an adopted child takes the family's last name (the founder's when the rule
+  gives none), and a married-in spouse and a founder get a random last name
+  from a pool of 151, only when the whole name fits 18 bytes. The last
   name is part of the name the game stores. The rules are kept in Virtual
   Families 2 Patcher\Save N\Data\Last Names in the save folder. Tools > Last
   Names... renames living family members in the save and the Family History
@@ -650,6 +651,18 @@ Changelog
   emulating the arithmetic, compiling the hooks with a counted GetRandom and
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
+
+- After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
+  default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
+  Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
+  built loads it and lists the free Special Upgrades row Story / Cheat
+  Upgrades. Its page sets one family member's age, health, happiness, energy
+  and Fed through the fields and setters the cheats already use, and its
+  Story buttons buy Revive a Family Member, Pick an Event and Custom Events
+  as the store does. The DLL holds no game address; nothing is written to
+  code or a vtable; the save format is unchanged. Unticking Cheat Upgrades
+  removes the DLL. Tested with its own tests; never tested in a running
+  game; needs the executables rebuilt.
 
 - After B210 (Custom Events, Content Filters and Content Notes; Optional:
   Custom Events on by default, Content Filters off, Content Notes on in

@@ -674,7 +674,7 @@ SETTINGS = [
     {
         "id": "last_names",
         "label": "Last Names",
-        "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. A married-in spouse, the founder who starts a family, and an adopted child (The Little Visitor, Adoption Services) arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
+        "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. An adopted child (The Little Visitor, Adoption Services) takes the family's last name: the one a baby of the current couple would get by the same rules, or the founder's last name when that gives none. A married-in spouse and the founder who starts a family arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
         # On by default, an Optional row, as the Virtual Villagers patcher's Villagers Have Last Names
         # (data/vv*_last_names_feature.json "enabled": true).
         "default": True,
@@ -903,7 +903,7 @@ SETTINGS = [
     {
         "id": "cheat_upgrades",
         "label": "Cheat Upgrades",
-        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well.",
+        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well. Also adds the free Story / Cheat Upgrades row (the Virtual Families 1 patcher's page): set one family member's exact age (0 to 100,000,000 years), health, happiness and energy (1-100) and Fed (0-99), and buttons that buy Revive a Family Member, Pick an Event and Custom Events at their own prices (greyed out while their settings are off). A grown-up made a child, a child made older than 18 or an age past the game's oldest asks \"do this at your own risk\" first (Cancel is the default). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -2200,6 +2200,49 @@ def store_refresh_asset_patches(
 
 
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
+STORY_DLL_NAME = "vf2story_b200.dll"
+
+
+def story_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Story / Cheat Upgrades companion DLL, placed beside the game only while Cheat Upgrades is on (an executable
+    with Cheat Upgrades built loads it; it has no byte of its own). A build without the loader has no
+    StoryCheatUpgrades contract and gets no records."""
+    contract = build_manifest_data.get("StoryCheatUpgrades")
+    if not isinstance(contract, dict):
+        return []
+    if contract.get("companion_dll") != STORY_DLL_NAME:
+        raise ValueError("Build manifest's StoryCheatUpgrades contract names another companion file.")
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Story / Cheat Upgrades loader; pass --story-dll with the built "
+            f"{STORY_DLL_NAME} (runtime\\native\\build_b200story.bat) or its row would never be listed."
+        )
+    if not dll_path.is_file() or dll_path.name != STORY_DLL_NAME:
+        raise ValueError(f"--story-dll must be an existing {STORY_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Story / Cheat Upgrades DLL")
+    data = dll_path.read_bytes()
+    if b"B200Story_Show" not in data or b"B200Story_Startup" not in data:
+        raise ValueError("The Story / Cheat Upgrades DLL must export B200Story_Startup and B200Story_Show.")
+    payload_dir = bundle_dir / "payload" / "StoryCheatUpgrades"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / STORY_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "cheat_upgrades"],
+        "note": "Story / Cheat Upgrades companion DLL, loaded by an executable with Cheat Upgrades built. Disabling "
+                "Cheat Upgrades removes only this exact file.",
+    }]
 # Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
 # setting it needs: Content Filters' "Content Filters.ini" and Content Notes' notes in "Custom Events.dat" exist only
 # beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
@@ -6624,6 +6667,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(story_asset_patches(
+            bundle_dir,
+            Path(args.story_dll).resolve() if getattr(args, "story_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(custom_events_asset_patches(
             bundle_dir,
             Path(args.custom_events_dll).resolve() if getattr(args, "custom_events_dll", None) else None,
@@ -7243,6 +7291,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
+    parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
     parser.add_argument("--custom-events-dll", help="The built vf2customevents_b200.dll (runtime\\native\\build_b200customevents.bat) to ship behind the custom_events setting. Required when the build has the Custom Events loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
