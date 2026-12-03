@@ -350,6 +350,12 @@ int wmain(int argc, wchar_t **argv) {
         Effects();
         return 0;
     }
+    if (!wcscmp(what, L"weeds")) {                // a player's own "Weeds: 5" (no upper bound) and a range
+        CeEffect fixed = { CE_WEEDS, 5, 0, 0 }, range = { CE_WEEDS, 3, 6, 0 };
+        for (int k = 0; k < 16; ++k) { CeApply(fixed, -1); CeApply(range, -1); }
+        Effects();
+        return 0;
+    }
     if (!wcscmp(what, L"effects")) {              // If:, everyone else, a range, the tray, the weather, a sock
         gChoice = 0;
         gWeeds = 3; MePlay(Find(L"The Garden Club Newsletter"), 5); Effects();
@@ -468,6 +474,15 @@ def test_every_placeholder_is_filled_in_the_text_and_the_choices(harness):
     fix = next(line for line in out.splitlines() if line.startswith("T|Fix-It Afternoon|"))
     assert "|Let Him Try|" in fix and "{" not in fix
     assert "\r\n" in out                                     # "\n" became the text box's own line break
+
+
+def test_a_players_own_fixed_weeds_amount_is_kept(harness):
+    """Codex on #576: a custom event's "Weeds: 5" compiles with no upper bound (b = 0); it stays 5, never a range."""
+    effects = [tuple(int(v) for v in line.split("|")[1:]) for line in run(harness, "weeds").splitlines()
+               if line.startswith("X|")]
+    fixed, ranged = effects[0::2], effects[1::2]
+    assert len(fixed) == len(ranged) == 16 and set(fixed) == {(12, 5, -1)}
+    assert {e[1] for e in ranged} <= {3, 4, 5, 6} and len({e[1] for e in ranged}) > 1
 
 
 def test_if_others_ranges_tray_weather_sock_and_groups(harness):

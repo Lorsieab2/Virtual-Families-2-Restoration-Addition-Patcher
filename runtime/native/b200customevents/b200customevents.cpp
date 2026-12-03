@@ -399,7 +399,8 @@ static void CeApply(const CeEffect &x, int person) {
     case CE_FOOD: gHost->effect(CE_FOOD, CeAmount(x), -1); return;
     case CE_FOOD_SET: gHost->effect(CE_FOOD_SET, x.a < 0 ? 0 : x.a, -1); return;
     case CE_HOUSE_MESS: gHost->effect(CE_HOUSE_MESS, ClampTo(x.a, 1, 15), -1); return;
-    case CE_WEEDS: gHost->effect(CE_WEEDS, ClampTo(CeAmount(x), 1, 15), -1); return;   // "3 to 6" (More Events)
+    // A range "3 to 6" (More Events); a player's own "Weeds: 5" has no upper bound (b is 0) and stays exactly 5.
+    case CE_WEEDS: gHost->effect(CE_WEEDS, ClampTo(x.b > x.a ? CeAmount(x) : x.a, 1, 15), -1); return;
     case CE_CLEAN_HOUSE: gHost->effect(CE_CLEAN_HOUSE, 0, -1); return;
     case CE_CLEAN_YARD: gHost->effect(CE_CLEAN_YARD, 0, -1); return;
     }
