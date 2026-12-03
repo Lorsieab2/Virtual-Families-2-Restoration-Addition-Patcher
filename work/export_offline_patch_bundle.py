@@ -676,7 +676,7 @@ SETTINGS = [
     {
         "id": "last_names",
         "label": "Last Names",
-        "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. A married-in spouse, the founder who starts a family, and an adopted child (The Little Visitor, Adoption Services) arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
+        "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. An adopted child (The Little Visitor, Adoption Services) takes the family's last name: the one a baby of the current couple would get by the same rules, or the founder's last name when that gives none. A married-in spouse and the founder who starts a family arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
         # On by default, an Optional row, as the Virtual Villagers patcher's Villagers Have Last Names
         # (data/vv*_last_names_feature.json "enabled": true).
         "default": True,
@@ -689,6 +689,15 @@ SETTINGS = [
         # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-28, the same as the
         # Virtual Villagers patcher). Offered again from the release after B210 (owner, 2026-11-30: a "(PREVIEW)"
         # release). Setting vf2_skin_tones.HELD_FOR_NEXT_RELEASE to True would leave the row out (skin_tones_held()).
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "sharp_picture",
+        "label": "Sharp Full Screen Picture (4K Filter)",
+        "description": "Draws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with a filter made for these games (the Virtual Villagers Fun Patcher's own; not an AI upscale, and no art is replaced): edges and text come out smooth and crisp instead of blocky or blurred. The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Select All and Owner's Defaults tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-27/28, the same as the
+        # Virtual Villagers patcher's Sharp Full Screen Picture (4K Filter)).
         "default": False,
         "category": "optional",
     },
@@ -903,7 +912,7 @@ SETTINGS = [
     {
         "id": "cheat_upgrades",
         "label": "Cheat Upgrades",
-        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well.",
+        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well. Also adds the free Story / Cheat Upgrades row (the Virtual Families 1 patcher's page): set one family member's exact age (0 to 100,000,000 years), health, happiness and energy (1-100) and Fed (0-99), and buttons that buy Revive a Family Member, Pick an Event and Custom Events at their own prices (greyed out while their settings are off). A grown-up made a child, a child made older than 18 or an age past the game's oldest asks \"do this at your own risk\" first (Cancel is the default). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -2200,6 +2209,49 @@ def store_refresh_asset_patches(
 
 
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
+STORY_DLL_NAME = "vf2story_b200.dll"
+
+
+def story_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Story / Cheat Upgrades companion DLL, placed beside the game only while Cheat Upgrades is on (an executable
+    with Cheat Upgrades built loads it; it has no byte of its own). A build without the loader has no
+    StoryCheatUpgrades contract and gets no records."""
+    contract = build_manifest_data.get("StoryCheatUpgrades")
+    if not isinstance(contract, dict):
+        return []
+    if contract.get("companion_dll") != STORY_DLL_NAME:
+        raise ValueError("Build manifest's StoryCheatUpgrades contract names another companion file.")
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Story / Cheat Upgrades loader; pass --story-dll with the built "
+            f"{STORY_DLL_NAME} (runtime\\native\\build_b200story.bat) or its row would never be listed."
+        )
+    if not dll_path.is_file() or dll_path.name != STORY_DLL_NAME:
+        raise ValueError(f"--story-dll must be an existing {STORY_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Story / Cheat Upgrades DLL")
+    data = dll_path.read_bytes()
+    if b"B200Story_Show" not in data or b"B200Story_Startup" not in data:
+        raise ValueError("The Story / Cheat Upgrades DLL must export B200Story_Startup and B200Story_Show.")
+    payload_dir = bundle_dir / "payload" / "StoryCheatUpgrades"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / STORY_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "cheat_upgrades"],
+        "note": "Story / Cheat Upgrades companion DLL, loaded by an executable with Cheat Upgrades built. Disabling "
+                "Cheat Upgrades removes only this exact file.",
+    }]
 # Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
 # setting it needs: Content Filters' "Content Filters.ini", Content Notes' notes in "Custom Events.dat" and More
 # Events' "More Events.ini" exist only beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
@@ -2875,6 +2927,53 @@ def sdl_fixes_asset_patches(
             "note": note + " Disabling Fix Vanilla Game Bugs removes only this exact file.",
         })
     return records
+
+
+SHARP_PICTURE_DLL_NAME = "vf2sharp_b200.dll"
+
+
+def sharp_picture_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Sharp Full Screen Picture (4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
+    Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
+    while the .vf2bugs byte is 1, starts it when the file is there. Its bars-or-stretch choice (vf2sharp.ini) is
+    written by the patcher from the row's Settings... window, not shipped. A build without the Outfit Pictures loader
+    (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --sharp-picture-dll with the built "
+            f"{SHARP_PICTURE_DLL_NAME} (runtime\\native\\build_b200sharp.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SHARP_PICTURE_DLL_NAME:
+        raise ValueError(f"--sharp-picture-dll must be an existing {SHARP_PICTURE_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=SHARP_PICTURE_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200SharpPicture_Startup" not in data or b"B200SharpPicture_TestPicture" in data:
+        raise ValueError(f"{SHARP_PICTURE_DLL_NAME} must be the shipped build (exports B200SharpPicture_Startup, no "
+                         "test entry points).")
+    payload_dir = bundle_dir / "payload" / "SharpPicture"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / SHARP_PICTURE_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "sharp_picture"],
+        "note": "Sharp Full Screen Picture (4K Filter): the game's picture drawn sharp at the window's own size; "
+                "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
+                "removes only this exact file.",
+    }]
+
 
 def same_sex_marriage_post_asset_patches(
     executable_sources: list[Path],
@@ -6568,9 +6667,19 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.fullscreen_mouse_dll).resolve() if getattr(args, "fullscreen_mouse_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(sharp_picture_asset_patches(
+            bundle_dir,
+            Path(args.sharp_picture_dll).resolve() if getattr(args, "sharp_picture_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(story_asset_patches(
+            bundle_dir,
+            Path(args.story_dll).resolve() if getattr(args, "story_dll", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(custom_events_asset_patches(
@@ -7192,11 +7301,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
+    parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
     parser.add_argument("--custom-events-dll", help="The built vf2customevents_b200.dll (runtime\\native\\build_b200customevents.bat) to ship behind the custom_events setting. Required when the build has the Custom Events loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")

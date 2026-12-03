@@ -1372,8 +1372,8 @@ class ToolsTabMixin:
             frame,
             text=(
                 "Virtual Families 2 has no last names of its own. With the Last Names patch on, every baby gets the "
-                "family name by the rule below, and a married-in spouse, a founder and an adopted child arrive with "
-                "a random last name. Here you choose the rules, and give the family members already in your save "
+                "family name by the rule below, an adopted child takes the family's last name, and a married-in "
+                "spouse and a founder arrive with a random last name. Here you choose the rules, and give the family members already in your save "
                 "their last names. A last name is added only when the whole name fits the 18 bytes a name keeps. "
                 "The game must be closed. The save folder is backed up first, into <save folder>\\Backups\\Backup "
                 "<date and time> (before last names); the save and every Family History record of each renamed "

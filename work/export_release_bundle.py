@@ -113,6 +113,10 @@ def main() -> int:
                         default=str(ROOT / "runtime" / "build" / "vf2customevents_b200.dll"),
                         help="Built vf2customevents_b200.dll (build_b200customevents.bat) shipped behind the "
                              "custom_events setting")
+    # Story / Cheat Upgrades: an executable with Cheat Upgrades built loads it (build_b200story.bat).
+    parser.add_argument("--story-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2story_b200.dll"),
+                        help="Built vf2story_b200.dll (build_b200story.bat) shipped behind the cheat_upgrades setting")
     # Outfit Pictures has no byte of its own: its loader rides Fix Vanilla Game Bugs' .vf2bugs byte, and the
     # exporter ships the DLL behind that setting (build_b200outfits.bat).
     parser.add_argument("--outfit-pictures-dll",
@@ -126,6 +130,11 @@ def main() -> int:
     parser.add_argument("--fullscreen-mouse-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2fsmouse_b200.dll"),
                         help="Built vf2fsmouse_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    # Sharp Full Screen Picture (4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
+    # no executable byte of its own.
+    parser.add_argument("--sharp-picture-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),
+                        help="Built vf2sharp_b200.dll shipped behind the sharp_picture setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -224,10 +233,12 @@ def main() -> int:
                         ("--store-refresh-dll", args.store_refresh_dll),
                         ("--revive-dll", args.revive_dll),
                         ("--custom-events-dll", args.custom_events_dll),
+                        ("--story-dll", args.story_dll),
                         ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
+                        ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

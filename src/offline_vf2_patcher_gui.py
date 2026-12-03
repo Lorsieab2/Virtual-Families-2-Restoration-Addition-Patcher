@@ -185,6 +185,31 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Sharp Full Screen Picture (4K Filter) (the Virtual Villagers Fun Patcher's, off by default; Select All and Owner's
+# Defaults tick it): black bars or stretch, chosen in the row's Settings... window, kept in the settings file and
+# passed to the patcher, which writes it beside the DLL (vf2sharp.ini).
+SHARP_PICTURE_SETTING_ID = "sharp_picture"
+SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
+SHARP_PICTURE_SETTINGS_INTRO = "How the sharp picture fills a screen wider than the game. Patch again after a change."
+SHARP_PICTURE_BARS_LABEL = "Keep the picture's shape: black bars at the sides (a click on a bar does nothing)"
+SHARP_PICTURE_STRETCH_LABEL = "Stretch the picture to fill the whole screen"
+SHARP_PICTURE_SETTINGS_TEXTS = (SHARP_PICTURE_SETTINGS_INTRO, SHARP_PICTURE_BARS_LABEL, SHARP_PICTURE_STRETCH_LABEL)
+
+
+def load_saved_sharp_picture_fit(settings_path: Path | None = None) -> str:
+    """The fit the settings file keeps: "stretch" only when it says so, else "bars"."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return "stretch" if data.get(SHARP_PICTURE_FIT_KEY) == "stretch" else "bars"
+
+
+def save_saved_sharp_picture_fit(fit: str, settings_path: Path | None = None) -> None:
+    """Keep the fit in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SHARP_PICTURE_FIT_KEY] = "stretch" if fit == "stretch" else "bars"
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # Content Filters (the row's Settings... window): the ticked filters, kept in the settings file and passed to the
 # patcher, which writes them beside the Custom Events DLL. Custom Events' Settings window shows the player's events.
 CONTENT_FILTERS_KEY = "content_filters"
@@ -348,6 +373,7 @@ def build_apply_namespace(
     slider_values: dict[str, int | float] | None = None,
     skin_tone_preference: int | None = None,
     content_filters: set[str] | None = None,
+    sharp_picture_fit: str | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -383,6 +409,9 @@ def build_apply_namespace(
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
                                                               if f in content_filters],
         custom_events_dir=None,
+        # Sharp Full Screen Picture (4K Filter)'s fit, bars or stretch (None keeps the folder's own); written beside
+        # its DLL only while the row is ticked.
+        sharp_picture_fit=sharp_picture_fit,
     )
 
 
@@ -823,6 +852,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
         self.skin_tone_window: tk.Toplevel | None = None
+        # Sharp Full Screen Picture (4K Filter)'s fit (bars or stretch), kept in the local settings file.
+        self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
+        self.sharp_picture_window: tk.Toplevel | None = None
 
         self._init_tools()
         self._load_saved_paths()
@@ -1248,6 +1280,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                         # Skin Tones: its Preferred skin tone is in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
+                    if setting.id == SHARP_PICTURE_SETTING_ID:
+                        # Sharp Full Screen Picture (4K Filter): black bars or stretch, in its own Settings... window.
+                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                                   command=self.open_sharp_picture_settings).grid(row=0, column=2, sticky="e",
+                                                                                  padx=(4, 0))
                     if setting.id == CONTENT_FILTERS_SETTING_ID:
                         # Content Filters: the 28 filters are in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
@@ -1459,6 +1496,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 var.set(setting.default and not setting.blocked)
         # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
+        self.set_sharp_picture_fit("bars")
 
     def select_all_settings(self) -> None:
         # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
@@ -1483,6 +1521,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Each Difficulty Slider at its Owner's Defaults number (Prices 2x, Salary 0.5x, Bank Interest Rate 1% ...).
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
+        self.set_sharp_picture_fit("bars")
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -1775,6 +1814,66 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
+    # -- Sharp Full Screen Picture (4K Filter)'s Settings window -----------------
+
+    def set_sharp_picture_fit(self, fit: str) -> str:
+        """Choose black bars or stretch, save it, and show it in an open window."""
+        chosen = "stretch" if fit == "stretch" else "bars"
+        if chosen != self.sharp_picture_fit:
+            self.sharp_picture_fit = chosen
+            try:
+                save_saved_sharp_picture_fit(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save Sharp Full Screen Picture's fit: {exc}\n")
+        window = self.sharp_picture_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return chosen
+
+    def open_sharp_picture_settings(self) -> tk.Toplevel:
+        """Sharp Full Screen Picture (4K Filter)'s Settings window: black bars (the default) or stretch, and its "?"
+        guide. The choice is saved at once and used the next time the patches are applied."""
+        existing = self.sharp_picture_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        label = (self.settings[SHARP_PICTURE_SETTING_ID].label if SHARP_PICTURE_SETTING_ID in self.settings
+                 else "Sharp Full Screen Picture (4K Filter)")
+        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.sharp_picture_window = dialog
+        ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
+        line = ttk.Frame(frame)
+        line.pack(fill="x", anchor="w", pady=(4, 8))
+        ttk.Label(line, text=SHARP_PICTURE_SETTINGS_INTRO, wraplength=480, justify="left").pack(side="left")
+        self._help_button(line, "sharp_picture_fit").pack(side="left", padx=(4, 0))
+        choice = tk.StringVar(value=self.sharp_picture_fit)
+        for value, text in (("bars", SHARP_PICTURE_BARS_LABEL), ("stretch", SHARP_PICTURE_STRETCH_LABEL)):
+            ttk.Radiobutton(frame, text=text, value=value, variable=choice,
+                            command=lambda: self.set_sharp_picture_fit(choice.get())).pack(anchor="w", pady=(2, 0))
+
+        def show() -> None:
+            choice.set(self.sharp_picture_fit)
+
+        def close() -> None:
+            self.sharp_picture_window = None
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_show = show
+        dialog._vf2_choice = choice
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
     # -- Content Filters' and Custom Events' Settings windows ----------------------
 
     def set_content_filter(self, fid: str, ticked: bool) -> set[str]:
@@ -2024,6 +2123,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 slider_values=self.slider_values,
                 skin_tone_preference=self.skin_tone_preference,
                 content_filters=self.content_filters,
+                sharp_picture_fit=self.sharp_picture_fit,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

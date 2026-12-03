@@ -271,8 +271,9 @@ Changelog
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
   (the father's by default, or by the rules kept with Tools > Last Names...),
-  and a married-in spouse, a founder and an adopted child get a random last
-  name from a pool of 151, only when the whole name fits 18 bytes. The last
+  an adopted child takes the family's last name (the founder's when the rule
+  gives none), and a married-in spouse and a founder get a random last name
+  from a pool of 151, only when the whole name fits 18 bytes. The last
   name is part of the name the game stores. The rules are kept in Virtual
   Families 2 Patcher\Save N\Data\Last Names in the save folder. Tools > Last
   Names... renames living family members in the save and the Family History
@@ -304,6 +305,28 @@ Changelog
   Skin Tones is on; the executable's own .vf2skin loader loads it. The "?"
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
+
+- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default;
+  Select All and Owner's Defaults tick it; needs Fix Vanilla Game Bugs): the
+  game's 1024x768 picture is drawn sharp at the window's own size, up to
+  3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
+  edge-directed 2x step, run twice for 4x when the picture is shown at more
+  than twice its size, then a Catmull-Rom fit; no art is replaced or
+  upscaled), on a Direct3D 9Ex device of its own on the game's window. Black
+  bars keep the picture's shape (a click on a bar does nothing), or stretch
+  fills the screen (the row's Settings... window). Over 20 ms of graphics time
+  per frame it steps down to 2x for the session; any Direct3D failure and the
+  game draws its picture as before. The game is not made DPI aware, so above
+  100% Windows scaling Windows enlarges the finished picture. Not yet tested
+  in a running game.
+  Installs vf2sharp_b200.dll and its choice (vf2sharp.ini, [SharpPicture]
+  Fit=bars or stretch) in the Virtual Families 2 Patcher Files folder only
+  while both settings are on; vf2outfits_b200.dll starts it. It replaces four
+  entries of the game's import table (SDL_UpdateTexture, SDL_RenderClear,
+  SDL_RenderCopy, SDL_RenderPresent) only after proving the game's frame
+  calls them (no byte of the game or of SDL2.dll is written), and sets SDL's
+  event filter for the bar clicks. vf2fsmouse_b200.dll asks it where the
+  picture is. Game files, art and saves are untouched.
 
 - Fix Vanilla Game Bugs, outfit pictures (27 October 2026 update of B204): in
   the original game every Male Outfit and every Female Outfit in the tool tray
@@ -628,6 +651,18 @@ Changelog
   emulating the arithmetic, compiling the hooks with a counted GetRandom and
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
+
+- After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
+  default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
+  Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
+  built loads it and lists the free Special Upgrades row Story / Cheat
+  Upgrades. Its page sets one family member's age, health, happiness, energy
+  and Fed through the fields and setters the cheats already use, and its
+  Story buttons buy Revive a Family Member, Pick an Event and Custom Events
+  as the store does. The DLL holds no game address; nothing is written to
+  code or a vtable; the save format is unchanged. Unticking Cheat Upgrades
+  removes the DLL. Tested with its own tests; never tested in a running
+  game; needs the executables rebuilt.
 
 - After B210 (Custom Events, Content Filters and Content Notes; Optional:
   Custom Events on by default, Content Filters off, Content Notes on in

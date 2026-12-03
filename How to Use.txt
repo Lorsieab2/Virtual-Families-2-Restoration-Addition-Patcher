@@ -35,8 +35,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    - Select All Patches: every patch except the Experimental ones and the
      ten Difficulty Sliders.
    - Default Patches: the recommended set. Every content patch and fix is
-     on; the cheats are off (see below), and so are Up to 28 Children and
-     the transparent invisible-furniture swap (place the furniture first).
+     on; the cheats are off (see below), and so are Up to 28 Children,
+     Sharp Full Screen Picture (4K Filter) and the transparent
+     invisible-furniture swap (place the furniture first).
    - Owner's Defaults: every patch except Up to 28 Children, the cheats and
      both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
@@ -68,6 +69,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    - Cheat Upgrades: the Special Upgrades cheat rows (money, food, prices,
      achievements, babies and more). No AI Icons only changes these rows'
      icons, so it waits for Cheat Upgrades and comes back on with it.
+     Its free Story / Cheat Upgrades row opens a page that sets one family
+     member's exact age, health, happiness, energy and Fed, with buttons for
+     Revive a Family Member, Pick an Event and Custom Events (each at its
+     own price). A value the game never makes asks first: at your own risk.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat
@@ -205,6 +210,20 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2winrestore_b200.dll, vf2fsmouse_b200.dll) and are not yet tested in a
    running game.
 
+   Sharp Full Screen Picture (4K Filter) (off by default; Select All and
+   Owner's Defaults tick it) draws the game's picture sharp at your screen's
+   own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
+   own filter (not an AI upscale; no art is replaced): smooth, crisp edges and
+   text instead of blocky or blurred. The window keeps the game's own
+   1024x768; full screen uses the whole screen. The picture keeps its shape
+   with black bars at the sides (a click on a bar does nothing), or fills the
+   whole screen: choose in the patch's Settings... window. On slow graphics it
+   switches to a lighter version by itself; if the graphics card cannot run it
+   at all, the game draws as before. With Windows display scaling above 100%,
+   Windows enlarges the finished picture a little, so it is sharpest at 100%.
+   It needs Fix Vanilla Game Bugs (which starts it, and whose mouse fix puts
+   the mouse on the right spot). Not yet tested in a running game.
+
 7. Optional but recommended: click Dry Run (Validate Only).
    Dry Run validates that the patcher's working. It does not actually
    change/write files.
@@ -265,8 +284,8 @@ first as "Backup <date> (before speed change)".
 Last Names keeps how your family's babies get their last name (from the father,
 the default; from the mother; 50:50; or random from the names the family has
 used) and each person's own rule for their children, which always wins. With
-the Last Names patch on, babies get the family name, and a married-in spouse, a
-founder and an adopted child arrive with a random one. For the people already in
+the Last Names patch on, babies and adopted children get the family name, and a
+married-in spouse and a founder arrive with a random one. For the people already in
 your save, quit the game, pick the family, click Suggest by the rules (or pick
 or type the names) and Apply: each living family member at home is renamed in
 the save and in the Family History log. A last name is added only when the

@@ -11,10 +11,13 @@
 //     pool, or a draw from the names the family has ever used. A parent's own rule always beats the family rule; when
 //     the parents' own rules disagree, a fair coin for each child picks one of them. "From the father" and "From the
 //     mother" never give the other parent's last name; a father the game does not know leaves the mother's;
-//   * a MARRIED-IN SPOUSE (CDatingScene's CFamilyTree::UpdateParents call), a FOUNDER (CAdoptionScene's
-//     StartFamilyTree call) and an ADOPTED CHILD (The Little Visitor 1 and 2, Adoption Services: their AddOffspring
-//     calls): a last name drawn at random from the pool (b200lastnames_pool.h: the owner's list and the Virtual
-//     Villagers games' names), every name that fits equally likely.
+//   * a MARRIED-IN SPOUSE (CDatingScene's CFamilyTree::UpdateParents call) and a FOUNDER (CAdoptionScene's
+//     StartFamilyTree call): a last name drawn at random from the pool (b200lastnames_pool.h: the owner's list and
+//     the Virtual Villagers games' names), every name that fits equally likely;
+//   * an ADOPTED CHILD (The Little Visitor 1 and 2, Adoption Services: their AddOffspring calls; the owner,
+//     2026-12-03): the family's last name -- the one a baby of the current generation's couple (the current record's
+//     two parents, living or not) would get by the same rules; when that gives none (the parent the rule names has
+//     none, or no couple), the family's name: the founder's last name, else the current head of the family's.
 //
 // A last name is added only when "<name> <last name>" fits 18 bytes in the save's stored form (src/vf2_game_text: a
 // Windows-1252 letter one byte, anything else UTF-8); a name that already has a space (the player typed a last name)
@@ -531,6 +534,60 @@ static void OnArrival(unsigned char *villager) {
     if (DrawPool(field, n, last)) Give(villager, last, slot);
 }
 
+// An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple
+// who adopt it stand in for the parents it has none of in the family.
+static void OnAdopted(unsigned char *villager) {
+    if (!villager) return;
+    ++B200LastNames_Status.arrivals;
+    unsigned char *field = villager + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    int slot = CurrentSlot();
+    LoadRecord(slot);
+    unsigned char *rec = RecordOf(Generations());
+    // Father and mother as src/vf2_genealogy._parents_by_sex gives them, in the tree's order: a woman is the mother
+    // and a man the father while that place is free; a same-sex couple (Allow Same-Sex Marriage) fills both.
+    const unsigned char *father = 0, *mother = 0;
+    for (unsigned k = 0; rec && k < 2; ++k) {
+        unsigned char *p = Peep(rec, k);
+        if (!PeepValid(p)) continue;
+        bool female = I32(p, LN_PEEP_GENDER) != 0;
+        if (female && !mother) mother = p;
+        else if (!female && !father) father = p;
+        else if (!father) father = p;
+        else if (!mother) mother = p;
+    }
+    Name fatherLast, motherLast, last;
+    fatherLast.n = motherLast.n = 0; fatherLast.b[0] = motherLast.b[0] = 0;
+    char fatherRule = 0, motherRule = 0;
+    if (father) {
+        unsigned fn = Len((const char *)father, LN_VILLAGER_NAME_LEN - 1);
+        LastOf(Rec, father, fn, fatherLast);
+        fatherRule = OwnRule(Rec, father, fn, I32(father, LN_PEEP_HEAD), I32(father, LN_PEEP_BODY),
+                             I32(father, LN_PEEP_GENDER));   // each parent's own rule by their own sex
+    }
+    if (mother) {
+        unsigned mn = Len((const char *)mother, LN_VILLAGER_NAME_LEN - 1);
+        LastOf(Rec, mother, mn, motherLast);
+        motherRule = OwnRule(Rec, mother, mn, I32(mother, LN_PEEP_HEAD), I32(mother, LN_PEEP_BODY),
+                             I32(mother, LN_PEEP_GENDER));
+    }
+    last.n = 0; last.b[0] = 0;
+    if (father || mother) {
+        char rule = Decide(fatherRule, motherRule, Rec.rule);
+        if (rule == 'v') { CollectUsed(); AddUsedNow(fatherLast); AddUsedNow(motherLast); }
+        BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0,
+                      last);
+    }
+    // None by the rule: the family's name, the founder's (generation 1's first parent), else the current head's.
+    unsigned char *founders = RecordOf(1);
+    unsigned char *heads[2] = { founders ? Peep(founders, 0) : 0, rec ? Peep(rec, 0) : 0 };
+    for (unsigned k = 0; k < 2 && !last.n; ++k)
+        if (heads[k] && PeepValid(heads[k]))
+            LastOf(Rec, heads[k], Len((const char *)heads[k], LN_VILLAGER_NAME_LEN - 1), last);
+    if (last.n && Fits(field, n, last)) Give(villager, last, slot);
+}
+
 static void OnBirth(unsigned char *mother, unsigned char *baby) {
     if (!mother || !baby) return;
     ++B200LastNames_Status.births;
@@ -604,9 +661,10 @@ static bool __fastcall NewFamily(void *tree, void *, void *villager) {
     OnArrival((unsigned char *)villager);
     return NextNewFamily(tree, villager);
 }
-static bool __fastcall Arrival1(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[0](tree, v); }
-static bool __fastcall Arrival2(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[1](tree, v); }
-static bool __fastcall Arrival3(void *tree, void *, void *v) { OnArrival((unsigned char *)v); return NextArrival[2](tree, v); }
+// The Little Visitor 1 and 2 and Adoption Services: an adopted child (OnAdopted).
+static bool __fastcall Arrival1(void *tree, void *, void *v) { OnAdopted((unsigned char *)v); return NextArrival[0](tree, v); }
+static bool __fastcall Arrival2(void *tree, void *, void *v) { OnAdopted((unsigned char *)v); return NextArrival[1](tree, v); }
+static bool __fastcall Arrival3(void *tree, void *, void *v) { OnAdopted((unsigned char *)v); return NextArrival[2](tree, v); }
 
 // ================================================================ resolver
 struct ImageRange { unsigned base, size; };

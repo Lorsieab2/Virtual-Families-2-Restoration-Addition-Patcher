@@ -48,12 +48,15 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x100E
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1010
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1446
+    assert len(data["table"]) == 1448
     by_id = {r["id"]: r for r in data["table"]}
+    # Story / Cheat Upgrades (after B211): its Special Upgrades row's two lines, the newest records
+    assert [(by_id[i]["key"], by_id[i]["source"]) for i in (0x100F, 0x1010)] == [
+        ("eString_StoryTitle", "Story / Cheat Upgrades"), ("eString_StoryDescription", "Story / Cheat Upgrades")]
     assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in range(0xFF3, 0xFFB)] == [
         ("eString_VF2PrivateRomanticTime", "Having private adult romantic time", "Behavior Patches"),
         ("eEventThePowerFailureResultB2Patched", "The food was not ok.", "Island Events"),
@@ -78,12 +81,20 @@ def test_the_patch_data_is_well_formed():
     # the stock line Island Events used to rewrite keeps its stock words everywhere: it is not a changed line
     assert 2494 not in {r["id"] for r in data["changed"]}
     # the Time Controls dialog's texts, the Custom Events list and popups' (customevents.: its "Close" is shared with
-    # Time Controls, and the tool names a shared text by the first DLL folder it reads), and (B209) the original game's
-    # own words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "game."))
+    # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
+    # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
+    # words its code hands over itself
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
+    story = {r["name"]: r for r in data["literals"] if r["name"].startswith("story.")}
+    assert {"story.set_these_values_for_s", "story.recommended_to_make_a_backup_of_the_save",
+            "story.story_cheat_upgrades_do_at_your_own_risk", "story.pick_an_event_free"} <= set(story)
+    assert all(r["wide"] for r in story.values())
+    assert story["story.set_these_values_for_s"]["is_format"] is True
+    # Time Controls' "free" keeps its name: a later DLL never takes an earlier text's name (its translations stay)
+    assert "time.free" in {r["name"] for r in data["literals"]}
     assert sum(r["name"].startswith("game.") for r in data["literals"]) == 14
     names = [r["name"] for r in data["literals"]]
     assert len(names) == len(set(names)) and all(re.fullmatch(r"[a-z0-9_.-]+", n) for n in names)
@@ -151,12 +162,13 @@ ALLOWED_FILE_TEXT = (
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
     r"^VF2CE$", r"^\{(name|family|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
+    r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
-                       r"FindFirst\w*|lstrcat\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
+                       r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Arrived" record (English, as the Family
@@ -169,7 +181,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "game_log_harness.cpp",
                  "family_stats_harness.cpp",
                  # test stand-ins of Fix Vanilla Game Bugs' two SDL fixes (never shipped): their checks' own lines
-                 "window_restore_harness.c", "fullscreen_mouse_harness.c"}
+                 "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
+                 # Sharp Full Screen Picture's filter reference (the Virtual Villagers patcher's, byte for byte): its
+                 # filter names are only the harness's labels
+                 "vv4k_filters.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
@@ -269,7 +284,8 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # stop at INDEX + 4 * 0x1004, GetString and the template filler refuse id - 1 > 0x1002, and the index's 4 * 0x1004
     # bytes end before the next variable (12 bytes on). vf2tr_b200.dll reads that bound from the same loop (at most
     # 0x2000) and allocates by it. So the bound here is the newest record, not a capacity.
-    assert len(table) >= 3557 and max(table) <= 0x100E  # Pick an Event: to 0x100B; Custom Events: to 0x100E
+    # Pick an Event: to 0x100B; Custom Events: to 0x100E; Story / Cheat Upgrades: to 0x1010
+    assert len(table) >= 3557 and max(table) <= 0x1010
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 

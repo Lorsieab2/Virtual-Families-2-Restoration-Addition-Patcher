@@ -1280,6 +1280,88 @@ def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabl
                       output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}", preferred=preferred)
 
 
+# Sharp Full Screen Picture (4K Filter)'s one setting (the row's Settings... window; the owner, 2026-11-27, the same as
+# the Virtual Villagers patcher: "bars AND stretch, both as a choice"): how the picture fills a screen wider than the
+# game. Written beside its DLL as vf2sharp.ini, [SharpPicture] Fit=bars or stretch, read by the DLL when the game
+# starts (missing or anything else: black bars). --sharp-picture-fit sets it; when it is not given the file is kept.
+SHARP_PICTURE_SETTING = "sharp_picture"
+SHARP_PICTURE_DLL = "vf2sharp_b200.dll"
+SHARP_PICTURE_INI = "vf2sharp.ini"
+SHARP_PICTURE_FITS = ("bars", "stretch")
+
+
+def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
+    """The fit this run writes ("bars" or "stretch"), or None to leave the file as it is."""
+    value = getattr(args, "sharp_picture_fit", None)
+    if value is None:
+        return None
+    if value not in SHARP_PICTURE_FITS:
+        raise PatchError(f"Sharp Full Screen Picture (4K Filter): the fit must be \"bars\" or \"stretch\", not "
+                         f"{value!r}. Nothing was written.")
+    return value
+
+
+def sharp_picture_fit_text(fit: str) -> str:
+    """vf2sharp.ini's text for a fit."""
+    return f"[SharpPicture]\r\nFit={'stretch' if fit == 'stretch' else 'bars'}\r\n"
+
+
+def sharp_picture_fit_path() -> str:
+    """vf2sharp.ini, relative to the game folder (backed up with every apply that may change it)."""
+    return f"{SKIN_TONES_FOLDER}/{SHARP_PICTURE_INI}"
+
+
+def read_sharp_picture_fit(output_dir: Path | None) -> str | None:
+    """The fit the folder has now ("bars" or "stretch"), or None when it has none or it cannot be read. Read before the
+    output folder is refreshed, which removes it, so an apply without --sharp-picture-fit keeps it."""
+    if output_dir is None:
+        return None
+    try:
+        text = (output_dir / SKIN_TONES_FOLDER / SHARP_PICTURE_INI).read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip().casefold() == "fit":
+            return "stretch" if value.strip().casefold() == "stretch" else "bars"
+    return None
+
+
+def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
+    """vf2sharp.ini, for the run's backup, when the run may change it: the setting is ticked (it may be written) or the
+    file is there (it may be rewritten or removed)."""
+    rel = sharp_picture_fit_path()
+    if SHARP_PICTURE_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file():
+        return (rel,)
+    return ()
+
+
+def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                            process_log: list[dict[str, Any]], kept: str | None = None) -> None:
+    """With Sharp Full Screen Picture installed, vf2sharp.ini beside its DLL; without it, that file taken out. `kept`:
+    the folder's own choice from before the run (read_sharp_picture_fit), used when the run names none (and black bars
+    when there is none either)."""
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / SHARP_PICTURE_INI
+    fit = sharp_picture_fit_for(args) or kept or "bars"
+    installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
+    try:
+        if not installed:
+            if target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
+                                  output_file_path=sharp_picture_fit_path())
+            return
+        data = sharp_picture_fit_text(fit).encode("ascii")
+        if target.is_file() and target.read_bytes() == data:
+            return
+        atomic_write(target, data)
+    except OSError as exc:
+        raise PatchError(f"Could not write Sharp Full Screen Picture's fit ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="success",
+                      output_file_path=sharp_picture_fit_path(), fit=fit)
+
+
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
 # installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
 # DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
@@ -4465,6 +4547,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output),
         )
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
+        kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
+        sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         if not args.dry_run:
@@ -4515,6 +4599,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 # so Restore Backup puts its state back
                 extra_output_paths=(*_my_pictures_backup_paths(output_dir, held_pictures),
                                     *_skin_tone_preference_backup_paths(output_dir, enabled_settings),
+                                    *_sharp_picture_backup_paths(output_dir, enabled_settings),
                                     *_custom_events_backup_paths(output_dir, enabled_settings)),
             )
             if not reconfigure_output:
@@ -4602,6 +4687,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
+            write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
@@ -5002,6 +5088,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skin Tones' Preferred skin tone: 0 no preference, else a tone 1 (Porcelain) to 10 (Ebony) that 4 in 5 "
              "randomly made family members get; used only while skin_tones is enabled. When omitted, the folder's "
              "own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-fit",
+        choices=SHARP_PICTURE_FITS,
+        help="Sharp Full Screen Picture (4K Filter): the picture's shape kept with black bars at the sides (bars, the "
+             "default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
+             "omitted, the folder's own choice is kept.",
     )
     apply_cmd.add_argument(
         "--content-filters",

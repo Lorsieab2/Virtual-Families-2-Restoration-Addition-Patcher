@@ -502,7 +502,7 @@ def test_a_baby_takes_the_family_name_and_the_tree_records_it(built):
     assert fam.name(long) == "Maximilianusss Lee"
 
 
-def test_a_spouse_and_an_adopted_child_arrive_with_a_name_from_the_pool(built):
+def test_a_spouse_arrives_with_a_name_from_the_pool_and_an_adopted_child_takes_the_familys(built):
     w, sites = _installed(built)
     e = w.e
     fam = Family(w, sites)
@@ -515,12 +515,51 @@ def test_a_spouse_and_an_adopted_child_arrive_with_a_name_from_the_pool(built):
     assert fam.name(head) == "Ann Bo"                               # the family member keeps her name
     p2 = fam.rec + S.RECORD_PARENT2
     assert T.decode(w.text(p2, 25)) == fam.name(spouse)              # the game's UpdateParents copied the whole name
+    # the owner, 2026-12-03: an adopted child takes the family's last name, as the couple's baby would
     child = fam.villager("Gus", 0, 9, 9, 2)
     e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
-    assert fam.name(child).split(" ")[1] in L.POOL and fam.child_record(0) == fam.name(child)
+    assert fam.name(child) == f"Gus {last}" and fam.child_record(0) == fam.name(child)     # From the father
+    w.files[_record_path()] = L.render_record(L.Record("mother"))
+    girl = fam.villager("Ida", 1, 9, 9, 4)
+    e.call(_handler(w, sites["CALL_LITTLE_VISITOR2"]), [girl], ecx=fam.tree)
+    assert fam.name(girl) == "Ida Bo"
     typed = fam.villager("Hal Smith", 0, 9, 8, 3)                    # typed with a last name: kept
     e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [typed], ecx=fam.tree)
     assert fam.name(typed) == "Hal Smith"
+
+
+def test_an_adopted_child_whose_rule_gives_none_takes_the_founders_last_name(built):
+    w, sites = _installed(built)
+    e = w.e
+    fam = Family(w, sites)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Bob", 0, 7, 8, 1)                                   # From the father, and he has none
+    child = fam.villager("Gus", 0, 9, 9, 2)
+    e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
+    assert fam.name(child) == "Gus Bo"
+    alone = Family(w, sites)                                          # a founder with no spouse: his, by the rule
+    alone.peep(0, "Cy Ray", 0, 3, 4, 0)
+    kid = alone.villager("Jo", 1, 9, 9, 5)
+    e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [kid], ecx=alone.tree)
+    assert alone.name(kid) == "Jo Ray"
+
+
+def test_an_adopted_child_of_a_same_sex_couple_uses_both_parents(built):
+    """Codex review of #573: with Allow Same-Sex Marriage, both parents count, in the tree's order (as the window's
+    vf2_genealogy._parents_by_sex): two women, the second stands as the father; each parent's own rule is found by
+    their own sex."""
+    w, sites = _installed(built)
+    e = w.e
+    fam = Family(w, sites)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Cy Ray", 1, 5, 6, 1)
+    child = fam.villager("Gus", 0, 9, 9, 2)
+    e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
+    assert fam.name(child) == "Gus Ray", "From the father: the second woman stands as the father"
+    w.files[_record_path()] = L.render_record(L.Record("father", {("Cy Ray", 5, 6, "Female"): "mother"}))
+    girl = fam.villager("Ida", 1, 9, 9, 3)
+    e.call(_handler(w, sites["CALL_LITTLE_VISITOR1"]), [girl], ecx=fam.tree)
+    assert fam.name(girl) == "Ida Bo", "her own rule, found by her own sex, reaches the decision"
 
 
 def test_a_new_family_sets_the_earlier_familys_record_aside(built):

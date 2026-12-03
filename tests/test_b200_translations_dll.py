@@ -112,8 +112,9 @@ def test_the_unicode_contract():
 def test_the_limits_are_a_table_of_the_games_copies():
     assert LIMITS["executables"] >= 1 and LIMITS["get_string_calls"] > 600
     assert LIMITS["never"] == {"36": "the decimal point (eString_Decimal): numbers are written with it"}
-    # 0x100E is the newest record (Custom Events'), not a capacity: see test_the_reader_finds_the_table_in_a_patched_game
-    assert all(1 <= int(i) <= 0x100E for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
+    # 0x1010 is the newest record (Story / Cheat Upgrades'), not a capacity: see
+    # test_the_reader_finds_the_table_in_a_patched_game
+    assert all(1 <= int(i) <= 0x1010 for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
     # the B209 records the generated code copies into fixed fields: the caption strncpy(.., 0x27), the two counters'
     # labels (.., 55): the count less the NUL. (The Adoption Services choice's records 0xFF7..0xFF9 have no copy in
     # any build: patch_vf3_style_child_adoption_chooser is not called by the generator, so no executable holds it.)
