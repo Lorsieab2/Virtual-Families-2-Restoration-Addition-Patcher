@@ -150,7 +150,7 @@ NEVER_FAILS_SLIDER_SETTING = "skill_success_slider"
 NEVER_FAILS_TENTHS = MAXIMUM_TENTHS
 
 # The Difficulty presets (the owner, 2026-12-03: Easy / Normal / Hard, as the Virtual Villagers games' Options dialog
-# names them; the numbers are PROPOSED and the owner approves them before release). Each sets all ten sliders at once:
+# names them; the owner approved these numbers on 2026-12-03). Each sets all ten sliders at once:
 # a slider at its normal number (1x, or the game's own 10%) is unticked, any other is ticked. Normal is the normal
 # game. Owner's Defaults is separate and unchanged.
 PRESET_NAMES = ("Easy", "Normal", "Hard")

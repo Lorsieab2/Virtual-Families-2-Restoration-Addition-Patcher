@@ -787,7 +787,7 @@ release bundle, like almost everything else)
   "Difficulty:" line with Easy, Normal and Hard buttons and a "?" just above the first Difficulty Slider row. Each
   sets all ten sliders' numbers at once (saved as the Settings... windows save them) and ticks exactly the sliders
   whose number is not the normal 1x (the bank's 10%); Normal puts every number back and unticks all ten. Owner's
-  Defaults is separate and unchanged. The numbers are **proposed, for the owner's approval before release**
+  Defaults is separate and unchanged. The numbers are the owner's approved ones (2026-12-03)
   (`PRESETS` in `src/vf2_difficulty_sliders.py`):
 
   | Slider | Easy | Normal | Hard |
