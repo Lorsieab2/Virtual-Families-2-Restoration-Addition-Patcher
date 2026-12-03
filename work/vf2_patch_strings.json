@@ -8746,8 +8746,134 @@
  ],
  "literals": [
   {
+   "name": "customevents.a_forgotten_sandwich_behind_the_fridge",
+   "english": "a forgotten sandwich behind the fridge",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 114 letters",
+   "max_length": 114,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_letter_from_the_mayor",
+   "english": "A Letter From the Mayor",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_neighbor_drops_off_a_tray_of_leftover",
+   "english": "A neighbor drops off a tray of leftover cookies from the school bake sale. \"We made too many,\" she says, which nobody has ever said about cookies before.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 459 letters",
+   "max_length": 459,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_neighbor_is_testing_a_weather_balloon",
+   "english": "A neighbor is testing a \"weather balloon\" he built from a kit. He says it will predict tomorrow. It looks like it might change today.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 399 letters",
+   "max_length": 399,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_small_puppy_follows_name_all_the_way_h",
+   "english": "A small puppy follows {name} all the way home and sits on the doorstep, wagging. After a long, happy afternoon, the owner arrives, very relieved, and takes the puppy home.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 513 letters",
+   "max_length": 513,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_squirrel_has_carried_off_a_bread_roll",
+   "english": "A squirrel has carried off a bread roll from the kitchen window. It is now sitting on the fence eating it, and looking at the family as if they owe it butter.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 474 letters",
+   "max_length": 474,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_stray_puppy",
+   "english": "A Stray Puppy",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_whistling_act_nobody_expected",
+   "english": "a whistling act nobody expected",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
+   "is_format": null
+  },
+  {
+   "name": "customevents.ask_them_to_practise_elsewhere",
+   "english": "Ask Them to Practise Elsewhere",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.buy_ice_cream_for_everyone_15",
+   "english": "Buy Ice Cream for Everyone ($15)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "customevents.call_somebody_20",
+   "english": "Call Somebody ($20)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.cheer_from_the_side",
+   "english": "Cheer From the Side",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.clean_everything",
+   "english": "Clean Everything",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.close",
    "english": "Close",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.coupon_mix_up",
+   "english": "Coupon Mix-Up",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -8773,12 +8899,426 @@
    "is_format": null
   },
   {
+   "name": "customevents.decline_politely",
+   "english": "Decline Politely",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.email_event",
+   "english": "Email Event",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.enjoy_the_free_watering",
+   "english": "Enjoy the Free Watering",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.fireflies",
+   "english": "Fireflies",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.fix_it_afternoon",
+   "english": "Fix-It Afternoon",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_a_fair_answer",
+   "english": "Give a Fair Answer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_some_food",
+   "english": "Give Some Food",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.go_and_cheer",
+   "english": "Go and Cheer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.he",
+   "english": "he",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.he_2",
+   "english": "He",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.help_fix_it",
+   "english": "Help Fix It",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.help_set_it_up",
+   "english": "Help Set It Up",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.her",
+   "english": "her",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.her_2",
+   "english": "Her",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.herself",
+   "english": "herself",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.him",
+   "english": "him",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.him_2",
+   "english": "Him",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.himself",
+   "english": "himself",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.his",
+   "english": "his",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.his_2",
+   "english": "His",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.ignore_it",
+   "english": "Ignore It",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_rained_all_morning_name_has_found_the",
+   "english": "It rained all morning. {name} has found the biggest puddle in the yard and is testing, very scientifically, how high a splash can go.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 399 letters",
+   "max_length": 399,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_squeaks_louder",
+   "english": "it squeaks louder",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_was_coming_from_outside",
+   "english": "it was coming from outside",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.let_him_try",
+   "english": "Let {Him} Try",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.let_them_play",
+   "english": "Let Them Play",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.library_late_fee_amnesty",
+   "english": "Library Late Fee Amnesty",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.lost_cat_found",
+   "english": "Lost Cat Found",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.lost_glove",
+   "english": "Lost Glove",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.lost_tooth",
+   "english": "Lost Tooth",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.maybe_another_day",
+   "english": "Maybe Another Day",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.maybe_next_weekend",
+   "english": "Maybe Next Weekend",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.movie_night",
+   "english": "Movie Night",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_and_some_friends_want_to_practise_t",
+   "english": "{name} and some friends want to practise their band in the garage. They know three songs. Two of them are the same song.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 360 letters",
+   "max_length": 360,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_has_decided_to_fix_the_squeaky_door",
+   "english": "{name} has decided to fix the squeaky door by {himself}. {He} has watched one video about it and owns one screwdriver.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 354 letters",
+   "max_length": 354,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_has_lost_a_tooth_and_is_showing_eve",
+   "english": "{name} has lost a tooth and is showing everybody the gap. By morning there is a coin under the pillow and a very small thank-you note.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 402 letters",
+   "max_length": 402,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_sits_down_just_for_a_minute_and_wak",
+   "english": "{name} sits down \"just for a minute\" and wakes up an hour later with a cushion pattern on {his} face.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 303 letters",
+   "max_length": 303,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_wants_to_set_up_a_lemonade_stand_in",
+   "english": "{name} wants to set up a lemonade stand in front of the house. {He} has already made a sign. It says \"LEMMONADE.\"",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 339 letters",
+   "max_length": 339,
+   "is_format": null
+  },
+  {
+   "name": "customevents.neighborhood_yard_sale",
+   "english": "Neighborhood Yard Sale",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.no_custom_events_yet_write_them_in_the_p",
    "english": "No custom events yet. Write them in the patcher's Custom Events folder (see the example file there), then click Enable/Disable Patches. Your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 483 letters",
    "max_length": 483,
+   "is_format": null
+  },
+  {
+   "name": "customevents.no_effect",
+   "english": "(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_this_time",
+   "english": "Not This Time",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_today",
+   "english": "Not Today",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.old_photo_found",
+   "english": "Old Photo Found",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.on_the_way_in_the_bottom_of_the_grocery",
+   "english": "On the way in, the bottom of the grocery bag gives out. Oranges roll down the whole street. A few neighbors help chase them. One orange is never seen again.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 468 letters",
+   "max_length": 468,
+   "is_format": null
+  },
+  {
+   "name": "customevents.open_a_window_and_hope",
+   "english": "Open a Window and Hope",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.pen_pal",
+   "english": "Pen Pal",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -8791,12 +9331,579 @@
    "is_format": null
   },
   {
+   "name": "customevents.pollen_day",
+   "english": "Pollen Day",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.popup_event",
+   "english": "Popup Event",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.power_company_survey",
+   "english": "Power Company Survey",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.power_nap",
+   "english": "Power Nap",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.rainy_day_puddles",
+   "english": "Rainy Day Puddles",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.recipe_swap",
+   "english": "Recipe Swap",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.run_it",
+   "english": "Run It",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.school_is_closed_because_of_the_snow_nam",
+   "english": "School is closed because of the snow! {name} is outside before breakfast, building something that is either a snowman or a very short dragon.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 423 letters",
+   "max_length": 423,
+   "is_format": null
+  },
+  {
+   "name": "customevents.science_fair_volunteer",
+   "english": "Science Fair Volunteer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.search_the_kitchen",
+   "english": "Search the Kitchen",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sell_some_old_things",
+   "english": "Sell Some Old Things",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.she",
+   "english": "she",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.she_2",
+   "english": "She",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.snow_day",
+   "english": "Snow Day",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.somebody_found_an_old_family_movie_in_a",
+   "english": "Somebody found an old family movie in a box. Everyone gathers to watch, mostly to laugh at the haircuts.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 312 letters",
+   "max_length": 312,
+   "is_format": null
+  },
+  {
    "name": "customevents.someone",
    "english": "someone",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.someone_dusts_off_an_old_board_game_nobo",
+   "english": "Someone dusts off an old board game. Nobody remembers the rules, so everyone makes up their own. Nobody wins. It is the best night in weeks.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 420 letters",
+   "max_length": 420,
+   "is_format": null
+  },
+  {
+   "name": "customevents.spring_cleaning",
+   "english": "Spring Cleaning",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.stay_home",
+   "english": "Stay Home",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.stay_inside",
+   "english": "Stay Inside",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_about_the_box_hi_a_box_for_you_w",
+   "english": "Subject: About the Box\n\nHi, a box for you was left at our house. It was labelled \"fragile\" and also \"this side up\" on every side. We brought it over.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 447 letters",
+   "max_length": 447,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_book_club_this_thursday_hi_name",
+   "english": "Subject: Book Club, This Thursday\n\nHi {name}! We are reading the one about the lighthouse keeper. Nobody has finished it. Come anyway, there will be cake, and we will mostly talk about the cake.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 582 letters",
+   "max_length": 582,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_charity_fun_run_name_the_town_fu",
+   "english": "Subject: Charity Fun Run\n\n{name}, the town fun run is this weekend. Every runner gets a T-shirt in a colour we are calling \"bold.\"",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 390 letters",
+   "max_length": 390,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_delivery_mix_up_dear_customer_la",
+   "english": "Subject: Delivery Mix-Up\n\nDear customer, last night one of our drivers left a large pineapple-and-anchovy pizza at your door by mistake. We are very sorry. We will not ask what happened to it. A coupon is attached.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_did_it_work_dear_name_did_my_hic",
+   "english": "Subject: Did It Work?\n\nDear {name}, did my hiccup cure work? Hold your breath, drink water upside down, and think about a giraffe. If it did not work, try a different giraffe.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 525 letters",
+   "max_length": 525,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_energy_saver_rebate_your_househo",
+   "english": "Subject: Energy Saver Rebate\n\nYour household used less power this season. Thank you for turning off the lights. (We assume it was you and not a power cut.)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 465 letters",
+   "max_length": 465,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_found_one_glove_someone_left_a_s",
+   "english": "Subject: Found: One Glove\n\nSomeone left a single blue glove on our fence. If it's yours, it is waiting there, waving at everybody who walks by.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 429 letters",
+   "max_length": 429,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_garden_club_newsletter_dear_fami",
+   "english": "Subject: Garden Club Newsletter\n\nDear {family} family, this month's newsletter is mostly about tomatoes. Mrs. Pickering's tomatoes, to be exact, which she says are \"the size of a toddler's head.\" We have asked her to stop saying that. Members who weed their yard this week get a free packet of seeds at the meeting.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_good_news_from_the_library_this",
+   "english": "Subject: Good News from the Library\n\nThis month only, we forgive every late fee! Bring back that book about birds. We know it was you. We are not angry.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 456 letters",
+   "max_length": 456,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_grandma_rosa_s_soup_dear_neighbo",
+   "english": "Subject: Grandma Rosa's Soup\n\nDear neighbor, here is the soup recipe you asked about. Do not skip the bay leaf. Grandma Rosa will know.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 405 letters",
+   "max_length": 405,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_hello_from_far_away_dear_name_my",
+   "english": "Subject: Hello from far away!\n\nDear {name}, my name is Ana and my class picked your town on the map. Do you have a dog? We have three goats. One of them eats socks. Please write back!",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 549 letters",
+   "max_length": 549,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_holiday_food_drive_the_food_bank",
+   "english": "Subject: Holiday Food Drive\n\nThe food bank is collecting for families this winter. Anything you can spare helps.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 336 letters",
+   "max_length": 336,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_judges_needed_we_need_one_more_j",
+   "english": "Subject: Judges Needed\n\nWe need one more judge for the school science fair. Last year's winner made a volcano. The year before, also a volcano. Please come and be amazed by a volcano.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 549 letters",
+   "max_length": 549,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_look_what_i_found_hi_name_i_was",
+   "english": "Subject: Look What I Found!\n\nHi {name}, I was cleaning the attic and found a photo of us at the lake, the summer you fell out of the canoe twice. I'm framing it. You're welcome.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 531 letters",
+   "max_length": 531,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_oops_our_mistake_dear_shopper_ou",
+   "english": "Subject: Oops! Our Mistake\n\nDear shopper, our coupon printer printed \"99% off\" instead of \"9% off.\" We have honoured it for exactly one customer before anyone noticed. That customer was you.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 570 letters",
+   "max_length": 570,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_school_talent_show_dear_family_f",
+   "english": "Subject: School Talent Show\n\nDear {family} family, {name} has signed up for the talent show. {He} has not told us what the talent is. {He} only said \"you'll see.\"",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 486 letters",
+   "max_length": 486,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_tell_us_how_we_re_doing_please_r",
+   "english": "Subject: Tell Us How We're Doing\n\nPlease rate our service from 1 to 10. Before you answer, please remember that we are the ones with the lights.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 432 letters",
+   "max_length": 432,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_thank_you_dear_family_family_our",
+   "english": "Subject: Thank you!!!\n\nDear {family} family, our cat Biscuit was found sleeping in your flower box. She is home now and very proud of herself. Please accept a small thank-you. Biscuit says nothing, because she is a cat.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_tidy_town_award_the_town_thanks",
+   "english": "Subject: Tidy Town Award\n\nThe town thanks every household that kept its yard tidy this year. Yours was on the list. The list was short.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 405 letters",
+   "max_length": 405,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject_yard_sale_saturday_neighbors_bri",
+   "english": "Subject: Yard Sale Saturday!\n\nNeighbors! Bring your old things and your loose change. Last year somebody sold a lamp shaped like a duck for $40, and we are still talking about it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 537 letters",
+   "max_length": 537,
+   "is_format": null
+  },
+  {
+   "name": "customevents.surprise_bake_sale_leftovers",
+   "english": "Surprise Bake Sale Leftovers",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters",
+   "max_length": 84,
+   "is_format": null
+  },
+  {
+   "name": "customevents.thank_you_from_the_food_bank",
+   "english": "Thank You From the Food Bank",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters",
+   "max_length": 84,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_board_game_night",
+   "english": "The Board Game Night",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_book_club",
+   "english": "The Book Club",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_broken_sprinkler",
+   "english": "The Broken Sprinkler",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_door_stops_squeaking",
+   "english": "the door stops squeaking",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_dropped_groceries",
+   "english": "The Dropped Groceries",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_garage_band",
+   "english": "The Garage Band",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_garden_club_newsletter",
+   "english": "The Garden Club Newsletter",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_hiccup_cure",
+   "english": "The Hiccup Cure",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_ice_cream_truck",
+   "english": "The Ice Cream Truck",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_ice_cream_truck_is_playing_its_song",
+   "english": "The ice cream truck is playing its song at the end of the street. {name} is already at the window with both hands pressed to the glass.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 405 letters",
+   "max_length": 405,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_lemonade_stand",
+   "english": "The Lemonade Stand",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_marathon",
+   "english": "The Marathon",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_mystery_smell",
+   "english": "The Mystery Smell",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_neighbors_sprinkler_is_stuck_and_is",
+   "english": "The neighbors' sprinkler is stuck and is watering your whole yard, the path and the mail carrier.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 291 letters",
+   "max_length": 291,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_smell_goes_away_no_effect",
+   "english": "the smell goes away\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_squirrel_thief",
+   "english": "The Squirrel Thief",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_sun_is_out_and_the_windows_are_open",
+   "english": "The sun is out and the windows are open. It feels like the right day to clean the whole house.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 282 letters",
+   "max_length": 282,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_talent_show",
+   "english": "The Talent Show",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_trees_on_the_street_are_all_blooming",
+   "english": "The trees on the street are all blooming at once. Everything is covered in yellow dust, including the cat.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 318 letters",
+   "max_length": 318,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_wrong_pizza",
+   "english": "The Wrong Pizza",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_yard_is_full_of_fireflies_tonight_ev",
+   "english": "The yard is full of fireflies tonight. Everyone goes outside to watch them blink on and off over the grass.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 321 letters",
+   "max_length": 321,
+   "is_format": null
+  },
+  {
+   "name": "customevents.there_is_a_strange_smell_in_the_kitchen",
+   "english": "There is a strange smell in the kitchen. Nobody knows what it is. Everyone has a theory. The dog, if there is one, has an alibi.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 384 letters",
+   "max_length": 384,
    "is_format": null
   },
   {
@@ -8809,12 +9916,66 @@
    "is_format": null
   },
   {
+   "name": "customevents.too_busy_tonight",
+   "english": "Too Busy Tonight",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.utility_rebate",
+   "english": "Utility Rebate",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.virtual_families_2_fun_patcher",
    "english": "Virtual Families 2 Fun Patcher",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 90 letters",
    "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.volunteer",
+   "english": "Volunteer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.watch_the_launch",
+   "english": "Watch the Launch",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.weather_gadget",
+   "english": "Weather Gadget",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.wrong_address_package",
+   "english": "Wrong Address Package",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {

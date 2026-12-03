@@ -44,6 +44,7 @@ GUI_TOOL_FILES = (
     "vf2_skin_art.py",       # Skin Tones: the recolour (the DLL's, in Python) and the ten-tone "?" preview
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
     "vf2_custom_events.py",  # Custom Events: the format, its checks, the Content Filters and the compiler
+    "vf2_more_events.py",    # More Events: its forty events (built into the Custom Events DLL) and Game Mechanics
     "Custom Events/Example Custom Event (example, off).txt",   # Custom Events: the players' folder, its one example (off)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
@@ -430,6 +431,8 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "custom_events",
     "content_filters",
     "content_notes",
+    "more_events",
+    "every_event_can_happen",
     "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
@@ -812,6 +815,20 @@ SETTINGS = [
         "id": "content_notes",
         "label": "Content Notes",
         "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** On in Owner's Defaults only.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "more_events",
+        "label": "More Events",
+        "description": "Adds 40 new Random Events made for Virtual Families 2 (20 Email Events and 20 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event and Collectible Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "every_event_can_happen",
+        "label": "Every Random Event Can Happen",
+        "description": "The Virtual Villagers Fun Patcher's Every Island Event Can Happen, for Virtual Families 2's Random Events (the Virtual Families 1 patcher's Every Random Event Can Happen). More Events' added events can happen at any time: their age limits (an event for a child, a teen or an adult) and their needs (night, two people at home, a kind of weather) are skipped. Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free slot in the tray. The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (the game shows it as a popup), so nothing changes for it. The game's own events, how often events come and how one is chosen stay as in the normal game. **Needs More Events (and Custom Events).** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -2261,13 +2278,15 @@ def story_asset_patches(
                 "Cheat Upgrades removes only this exact file.",
     }]
 # Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
-# setting it needs: Content Filters' "Content Filters.ini" and Content Notes' notes in "Custom Events.dat" exist only
-# beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
+# setting it needs: Content Filters' "Content Filters.ini", Content Notes' notes in "Custom Events.dat" and More
+# Events' "More Events.ini" exist only beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
 # the patcher enables one exactly when it is selected and its prerequisite is enabled (export_summary
 # "patcher_file_settings").
 PATCHER_FILE_SETTINGS = {
     "content_filters": ("custom_events",),
     "content_notes": ("custom_events",),
+    "more_events": ("custom_events",),
+    "every_event_can_happen": ("custom_events", "more_events"),
     # Learning Skills Never Fails writes the Skill/Career Practice Success slider's word into the patched executable
     # (src/vf2_difficulty_sliders.py) whether or not that slider's row is ticked: it needs the executable, not the row.
     difficulty_sliders.NEVER_FAILS_SETTING_ID: ("core_executable",),

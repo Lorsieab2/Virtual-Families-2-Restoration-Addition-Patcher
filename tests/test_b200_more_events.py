@@ -1,0 +1,522 @@
+"""More Events for the B200 executable: the owner's 40 new Random Events (src/vf2_more_events.py), built into the Custom
+Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
+starts the game; there is no live test.
+
+* always: the list (40 events, all valid, 20 of each kind, the draft's names turned into placeholders), the generated
+  table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
+  DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
+  Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
+  export; the exporter's row and the patcher's "More Events.ini";
+* with Visual Studio (VF2_VCVARS32): the DLL's own source, built into a harness with a stand-in host, plays the events
+  without windows: the 30-50% share (about 40% over many rolls), the same kind only, the Who: ages and the Needs:, the
+  If: conditions, "everyone else", every placeholder (and the Last Names' last name), the Content Filters, Pick an
+  Event's lines, the achievements count and the Family History record of each event played.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "work"))
+sys.path.insert(0, str(ROOT / "runtime" / "tools"))
+
+import vf2_custom_events as ce  # noqa: E402
+import vf2_more_events as me  # noqa: E402
+
+VCVARS = os.environ.get("VF2_VCVARS32")
+DLL_SOURCE = ROOT / "runtime" / "native" / "b200customevents" / "b200customevents.cpp"
+DLL = DLL_SOURCE.read_text(encoding="utf-8")
+INC = ROOT / me.NATIVE_INC
+HISTORY = (ROOT / "runtime" / "native" / "b200history" / "b200history.cpp").read_text(encoding="utf-8")
+
+
+def gen_text() -> str:
+    return (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+
+
+def gen_block() -> str:
+    gen = gen_text()
+    return gen.split('special_upgrade_helper_cpp = r"""', 1)[1].split('""".lstrip()', 1)[0]
+
+
+def func(text: str, head: str) -> str:
+    return text.split(head, 1)[1].split("\n}\n", 1)[0]
+
+
+# ===================================================================== the list
+def test_the_list_is_the_drafts_forty_and_all_build_in_virtual_families_2():
+    events = me.events_for("VF2")
+    assert len(me.all_events()) == len(events) == 40
+    assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 21)] + [f"P{i:02d}" for i in range(1, 21)]
+    assert [ev.more.kind for ev in events].count("email") == 20
+    assert me.GAME == "VF2" and me.ce is ce
+    assert (me.REPLACE_PERCENT_LOW, me.REPLACE_PERCENT_HIGH) == (30, 50)
+    # the weather needs stay in Virtual Families 2 (Virtual Families 1 has no weather)
+    needs = {ev.title: me.needs_for(ev) for ev in events}
+    assert needs["Snow Day"] == ("snow",) and needs["Rainy Day Puddles"] == ("rain or storm",)
+    assert needs["Weather Gadget"] == ("normal or sunny",) and needs["Movie Night"] == ("tv",)
+
+
+def test_the_extra_lines_are_refused_in_a_players_own_file():
+    # a player's Custom Events file never reads More Events' lines
+    ev = ce.parse("Event: A\nText: x\nWho: adult\nMoney: +5\n", "t.txt")
+    assert ev[0].more is None and any("unknown line Who:" in p for p in ev[0].problems)
+    bad = ce.parse("Event: A\nId: E01\nGames: VF2\nKind: Email\nWho: robot\nText: x\n", "More", more=me.MoreSyntax)
+    assert any("Who: write" in p for p in bad[0].problems)
+
+
+def test_every_draft_name_is_a_placeholder_and_no_text_is_left_with_one():
+    events = me.events_for("VF2")
+    texts = []
+    for ev in events:
+        page = ev.pages[0]
+        texts.append(me.with_placeholders(page.text))
+        for c in page.choices:
+            texts.append(me.with_placeholders(c.label))
+            texts.extend(me.with_placeholders(o.result) for o in c.outcomes)
+    joined = "\n".join(texts)
+    for draft in me.PLACEHOLDERS:
+        assert draft not in joined
+    assert set(re.findall(r"\{\w+\}", joined)) <= set(me.PLACEHOLDERS.values())
+    assert "{family}" in joined and "{Him}" in joined
+
+
+def test_the_dlls_table_is_up_to_date_and_every_text_is_in_the_patch_strings():
+    import gen_vf2_patch_strings as ps
+    assert INC.read_text(encoding="utf-8") == me.native_table()
+    marked = {r["english"] for r in ps.marked_texts()}
+    for ev in me.events_for("VF2"):
+        assert ev.title in marked
+        page = ev.pages[0]
+        assert me.with_placeholders(page.text) in marked
+        for c in page.choices:
+            for words in [c.label] + [o.result for o in c.outcomes]:
+                if words:
+                    assert me.with_placeholders(words) in marked, words
+    for word in ("he", "she", "He", "She", "his", "her", "His", "Her", "him", "Him", "himself", "herself",
+                 "Email Event", "Popup Event"):
+        assert word in marked
+
+
+# ===================================================================== the DLL's source
+def struct_fields(text: str) -> list[str]:
+    body = text.split("struct VF2CustomEventsHost {", 1)[1].split("};", 1)[0]
+    return [re.sub(r"\s+", " ", line.split("//")[0]).strip() for line in body.splitlines() if line.split("//")[0].strip()]
+
+
+def test_the_host_is_version_2_in_both_and_a_version_1_executable_gets_no_more_events():
+    assert struct_fields(gen_block()) == struct_fields(DLL)
+    assert struct_fields(DLL)[-2:] == ["int (__cdecl *query)(int what, int slot);",
+                                       "const char *(__cdecl *familyName)();"]
+    host = gen_block().split("static VF2CustomEventsHost gVF2CustomEventsHost = {", 1)[1].split("};", 1)[0]
+    assert host.split()[0] == "2," and "VF2CustomEventsQuery, VF2CustomEventsFamilyName" in host
+    read = func(DLL, "static void ReadMoreEvents() {")
+    assert "gHost->version < 2" in read and 'L"More Events.ini"' in read
+    assert 'GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1' in DLL
+
+
+def test_the_dll_rolls_with_its_own_numbers_only():
+    natural = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {')
+    assert "ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1))" in natural
+    assert "if ((int)CeRandom(100) >= share) return 0;" in natural
+    assert "gMoreEvents[i].kind != kind" in natural and "CeRandom((unsigned)n)" in natural
+    assert "rand(" not in DLL.replace("CeRandom(", "").replace("rand()", "")   # the comments' "rand()" only
+    assert "GetRandom" not in DLL
+
+
+# ===================================================================== the executable (the generator)
+def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own():
+    gen = gen_text()
+    patch = func(gen, "def patch_more_events_callsites(manifest):")
+    assert "MORE_EVENTS_UPDATE_SCENE" in patch and "len(found) != 1" in patch and "0xE8" in patch
+    assert 'MORE_EVENTS_FIRE_EVENT_HELPER = "@VF2MoreEventsFireEvent@16"' in gen
+    assert 'MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER = "@VF2MoreEventsFireEmailEvent@12"' in gen
+    assert "    patch_more_events_callsites(manifest)\n" in gen.replace("\r\n", "\n")
+    block = gen_block()
+    popup = func(block, 'extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *scene, bool test) {')
+    assert "if (!test && VF2MoreEventsNatural(2)) return true;" in popup
+    assert "&VF2PickEventFireEventSymbol)(events, 0, scene, test);" in popup
+    email = func(block, 'extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {')
+    assert "if (VF2MoreEventsNatural(1)) return true;" in email
+    assert "&VF2PickEventFireEmailEventSymbol)(events, 0, scene);" in email
+    # Pick an Event and Roll the Dice call the game's own FireEvent, never the helpers
+    assert "VF2MoreEventsFireEvent(" not in func(block, "static bool VF2PickEventFire(void *scene, int index) {")
+
+
+def test_pick_an_event_offers_the_added_events_after_the_games_own():
+    pick = func(gen_block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
+    assert "int added = VF2MoreEventsCount();" in pick and "total += added;" in pick
+    assert "for (int i = 1; i < stockEnd + added && !picked; ++i) {" in pick
+    assert "else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    assert "picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)" in pick
+    assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick and "VF2PickEventLog(paid);" in pick
+
+
+def test_the_effects_are_the_games_own_routines():
+    effect = func(gen_block(), "static void VF2MoreEventsEffect(int code, int amount) {")
+    assert "VF2EventCollectableAddImpl(&CollectableItem, -1, 0, 0, 1);" in effect
+    assert "if (amount < 24 || amount > 29 || !VF2MoreEventsTrayFree()) return;" in effect
+    assert "(&VillagerManager, 0, 0x3E, 7, 7, -1, 0, 0)" in effect                  # TV Night's
+    assert "ldwRect yard = { 0xAE, 0x10D, 0xF0, 0x135 };" in effect                  # The Rare Bird's
+    assert "(&VillagerManager, 0, 0x7D, 7, 7, -1, 0, 0)" in effect
+    assert "if (amount != 2 && amount != 4) return;" in effect                     # the Weather Machine's two
+    assert "Achievement.IncrementProgress((EAchievement)4, 1);" in effect
+    assert "Achievement.IncrementProgress((EAchievement)5, 1);" in effect
+    tv = func(gen_block(), "static bool VF2MoreEventsHaveTv() {")
+    assert "(CContentMap::EObject)0x0D, origin, info, true, 0, false" in tv and "info.padding[0] == 0x0D" in tv
+    assert "CollectableItem.Remove(2 + slot);" in func(gen_block(), "static bool VF2MoreEventsRemoveSock() {")
+
+
+def test_the_history_dll_writes_an_added_event_as_a_random_event():
+    added = func(HISTORY, 'extern "C" __declspec(dllexport) void __cdecl B200History_AddedEvent(int email, const char *title, int choice) {')
+    assert 'gEventKind = email ? "Email Event" : "Popup Event";' in added
+    assert "EventRecord(slot, gEventKind, gEventTitle, choice);" in added
+    assert "(char)('A' + choice)" in func(HISTORY, "static void EventRecord(int slot, const char *kind, const char *title, int choice) {")
+    assert '"B200History_AddedEvent"' in DLL
+
+
+# ===================================================================== the exporter and the patcher
+def test_the_row_needs_custom_events_and_says_how_the_events_come():
+    import export_offline_patch_bundle as exporter
+    row = next(s for s in exporter.SETTINGS if s["id"] == "more_events")
+    assert (row["label"], row["default"], row["category"]) == ("More Events", False, "optional")
+    for words in ("from 30% to 50%", "They come only two ways: as natural Random Events, and from Pick an Event",
+                  "**Needs Custom Events", "Off by default; Select All and Owner's Defaults tick it.",
+                  "Not yet tested in a running game."):
+        assert words in row["description"], words
+    assert exporter.PATCHER_FILE_SETTINGS["more_events"] == ("custom_events",)
+    assert "more_events" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
+    assert "vf2_more_events.py" in exporter.GUI_TOOL_FILES
+
+
+def ns(**kw):
+    base = dict(progress_callback=lambda message: None, content_filters=None, custom_events_dir=None)
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
+    import offline_vf2_patcher as patcher
+    folder = tmp_path / patcher.SKIN_TONES_FOLDER
+    folder.mkdir()
+    (folder / patcher.CUSTOM_EVENTS_DLL).write_bytes(b"MZ")
+    events = tmp_path / "events"
+    events.mkdir()
+    log: list = []
+    ini = folder / patcher.MORE_EVENTS_FILE
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log)
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\n"
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "more_events", "content_notes"}, log)
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\n"
+    # Every Random Event Can Happen: the row writes the key the DLL reads (MeEveryEventCanHappen)
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "more_events", "every_event_can_happen"}, log)
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\n"
+    assert log[-1]["every_event_can_happen"] is True
+    # without More Events the row has nothing to lift: no file
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "every_event_can_happen"}, log)
+    assert not ini.exists()
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events"}, log)
+    assert not ini.exists()
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"more_events"}, log)
+    assert not ini.exists()
+    assert f"{patcher.SKIN_TONES_FOLDER}/{patcher.MORE_EVENTS_FILE}" in patcher.custom_events_paths()
+
+
+def test_the_owners_defaults_and_select_all_tick_it():
+    import offline_vf2_patcher_gui as gui
+    assert "more_events" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+    assert "every_event_can_happen" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+
+
+def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
+    """Virtual Families 1's #125 row (EveryEventCanHappen): the same label, off by default, ticked by Owner's Defaults and
+    Select All. In Virtual Families 2 it lifts More Events' age limits and needs (all but the impossible: a TV, a free
+    tray slot); the spam e-mail "Funny" already comes (as a popup), so nothing changes for it."""
+    import export_offline_patch_bundle as exporter
+    row = next(s for s in exporter.SETTINGS if s["id"] == "every_event_can_happen")
+    assert (row["label"], row["default"], row["category"]) == ("Every Random Event Can Happen", False, "optional")
+    for words in ("age limits", "needs a TV", "free slot in the tray", '"Funny"', "**Needs More Events",
+                  "Owner's Defaults and Select All Patches tick it", "Not yet tested in a running game."):
+        assert words in row["description"], words
+    ids = [s["id"] for s in exporter.SETTINGS]
+    assert ids.index("every_event_can_happen") == ids.index("more_events") + 1
+    assert exporter.PATCHER_FILE_SETTINGS["every_event_can_happen"] == ("custom_events", "more_events")
+    assert "every_event_can_happen" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
+    import offline_vf2_patcher as patcher
+    assert patcher.EVERY_EVENT_SETTING == "every_event_can_happen"
+    assert patcher.more_events_ini(False, True).endswith(b"EveryEventCanHappen=1\r\n")
+    # the DLL reads exactly that key, and when it is on skips ages and needs but keeps the TV and the tray
+    assert 'L"EveryEventCanHappen"' in DLL
+    can = DLL[DLL.index("static int MeCanHappen("):]
+    can = can[:can.index("\n}\n")]
+    assert "every" in can and "ME_Q_TV" in can and "ME_Q_TRAY_FREE" in can
+
+
+# ===================================================================== the DLL's own source, built
+HARNESS = r'''
+#include "@SOURCE@"
+#include <io.h>
+#include <fcntl.h>
+static void Put(const wchar_t *s) {
+    static char b[1 << 16]; int n = WideCharToMultiByte(CP_UTF8, 0, s, -1, b, sizeof b, 0, 0);
+    fwrite(b, 1, n > 0 ? n - 1 : 0, stdout);
+}
+// the stand-in game: three at home (slot 3 a girl of 8, slot 5 a woman of 30, slot 9 a boy teen of 16)
+static int gSlots[3] = { 3, 5, 9 }, gAges[3] = { 8 * 20, 30 * 20, 16 * 20 }, gGender[3] = { 1, 1, 0 };
+static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0, gTray = 1;
+static int gEffects[32][3], gEffectCount, gDone, gChoice;
+static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
+static int __cdecl TestPeople(int *slots, int) { for (int i = 0; i < gCount; ++i) slots[i] = gSlots[i]; return gCount; }
+static void __cdecl TestEffect(int code, int amount, int slot) {
+    if (code == 20) { ++gDone; return; }
+    if (gEffectCount < 32) { gEffects[gEffectCount][0] = code; gEffects[gEffectCount][1] = amount; gEffects[gEffectCount][2] = slot; ++gEffectCount; }
+}
+static int Index(int slot) { for (int i = 0; i < 3; ++i) if (gSlots[i] == slot) return i; return -1; }
+static int __cdecl TestQuery(int what, int slot) {
+    switch (what) {
+    case ME_Q_AGE: return Index(slot) >= 0 ? gAges[Index(slot)] : -1;
+    case ME_Q_GENDER: return Index(slot) >= 0 ? gGender[Index(slot)] : -1;
+    case ME_Q_TV: return gTv; case ME_Q_NIGHT: return gNight; case ME_Q_WEATHER: return gWeather;
+    case ME_Q_WEEDS: return gWeeds; case ME_Q_TRASH: return gTrash; case ME_Q_TRAY_FREE: return gTray;
+    }
+    return 0;
+}
+static const char *__cdecl TestFamily() { return "Lorna"; }
+static bool gPrint;
+static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    if (gPrint) {
+        printf("T|"); Put(title); printf("|"); Put(text);
+        for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); Put(page->choices[k].label); }
+        printf("\n");
+    }
+    return gChoice;
+}
+static int Find(const wchar_t *title) { for (int i = 0; i < ME_COUNT; ++i) if (!wcscmp(gMoreEvents[i].title, title)) return i; return -1; }
+static int Person(const wchar_t *title) { return MeCanHappen(gMoreEvents[Find(title)]); }
+static void Effects() { for (int i = 0; i < gEffectCount; ++i) printf("X|%d|%d|%d\n", gEffects[i][0], gEffects[i][1], gEffects[i][2]); gEffectCount = 0; }
+int wmain(int argc, wchar_t **argv) {
+    gModule = GetModuleHandleW(0);
+    _setmode(_fileno(stdout), _O_BINARY);
+    static VF2CustomEventsHost host = { 2, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily };
+    gHost = &host;
+    gMoreOn = true;
+    gTestPopup = TestPopup;
+    gCeSeed = 12345;
+    const wchar_t *what = argc > 1 ? argv[1] : L"";
+    if (!wcscmp(what, L"startup")) {             // the ini beside the harness, read by B200CustomEvents_Startup
+        static void *list[0x61];
+        for (int i = 1; i < 0x61; ++i) list[i] = (void *)(size_t)(0x1000 + i);
+        host.eventList = list; host.eventListEnd = 0x61;
+        gMoreOn = true;
+        int started = B200CustomEvents_Startup(&host);   // first: a call's arguments are read in no set order
+        printf("%d %d %d %d\n", started, gMoreOn ? 1 : 0, gMoreNotes ? 1 : 0, gEveryEventCanHappen ? 1 : 0);
+        static VF2CustomEventsHost old = { 1, list, 0x61, TestPeople, TestName, TestEffect, 0, 0 };
+        started = B200CustomEvents_Startup(&old);
+        printf("%d %d\n", started, gMoreOn ? 1 : 0);
+        return 0;
+    }
+    if (!wcscmp(what, L"who")) {                  // Who: and Needs:
+        printf("child %d teen %d adult %d anyone_count_ok %d\n", Person(L"The Ice Cream Truck"), Person(L"The Garage Band"),
+               Person(L"Power Nap"), Person(L"Lost Cat Found") >= 0);
+        printf("tv %d", Person(L"Movie Night")); gTv = 1; printf(" %d\n", Person(L"Movie Night"));
+        printf("night %d", Person(L"Fireflies")); gNight = 1; printf(" %d\n", Person(L"Fireflies"));
+        printf("snow %d", Person(L"Snow Day")); gWeather = 5; printf(" %d", Person(L"Snow Day"));
+        printf(" sunny %d", Person(L"Weather Gadget")); gWeather = 3; printf(" rain %d\n", Person(L"Rainy Day Puddles"));
+        printf("tray %d", Person(L"Wrong Address Package")); gTray = 0; printf(" %d\n", Person(L"Wrong Address Package"));
+        gCount = 1; printf("two %d", Person(L"The Board Game Night")); gCount = 3; printf(" %d\n", Person(L"The Board Game Night") >= 0);
+        printf("tooth %d", Person(L"Lost Tooth")); gAges[0] = 11 * 20; printf(" %d\n", Person(L"Lost Tooth"));
+        gEveryEventCanHappen = true; gTv = 0; gWeather = 0; gNight = 0;
+        printf("every %d %d %d %d\n", Person(L"Lost Tooth") >= 0, Person(L"Snow Day") >= 0, Person(L"Fireflies") >= 0,
+               Person(L"Movie Night"));
+        return 0;
+    }
+    if (!wcscmp(what, L"fill")) {                 // the placeholders, in the text and the choice labels
+        gPrint = true;
+        gChoice = 0;
+        MePlay(Find(L"The Talent Show"), 3);
+        MePlay(Find(L"Fix-It Afternoon"), 9);
+        Effects();
+        return 0;
+    }
+    if (!wcscmp(what, L"weeds")) {                // a player's own "Weeds: 5" (no upper bound) and a range
+        CeEffect fixed = { CE_WEEDS, 5, 0, 0 }, range = { CE_WEEDS, 3, 6, 0 };
+        for (int k = 0; k < 16; ++k) { CeApply(fixed, -1); CeApply(range, -1); }
+        Effects();
+        return 0;
+    }
+    if (!wcscmp(what, L"effects")) {              // If:, everyone else, a range, the tray, the weather, a sock
+        gChoice = 0;
+        gWeeds = 3; MePlay(Find(L"The Garden Club Newsletter"), 5); Effects();
+        gWeeds = 8; MePlay(Find(L"The Garden Club Newsletter"), 5); Effects();
+        gWeeds = 0; gTrash = 0; MePlay(Find(L"A Letter From the Mayor"), 5); Effects();
+        gTrash = 1; MePlay(Find(L"A Letter From the Mayor"), 5); Effects();
+        MePlay(Find(L"The Garage Band"), 9); Effects();
+        gChoice = 1; MePlay(Find(L"The Broken Sprinkler"), 5); Effects();
+        gChoice = 0; MePlay(Find(L"Wrong Address Package"), 5); Effects();
+        MePlay(Find(L"Weather Gadget"), 5); Effects();
+        MePlay(Find(L"Pen Pal"), 3); Effects();
+        MePlay(Find(L"Movie Night"), 3); Effects();
+        MePlay(Find(L"Fireflies"), 3); Effects();
+        return 0;
+    }
+    if (!wcscmp(what, L"natural")) {              // many natural popups and e-mails: how often, and which
+        gTv = 1; gNight = 1;
+        int played[2] = { 0, 0 };
+        const int rolls = 20000;
+        for (int kind = 1; kind <= 2; ++kind)
+            for (int r = 0; r < rolls; ++r) {
+                int before = gDone;
+                int one = B200CustomEvents_Natural(kind);
+                played[kind - 1] += one;
+                if (gDone - before != one) printf("count!\n");
+            }
+        gEffectCount = 0;
+        printf("%d %d %d %d\n", rolls, played[0], played[1], gDone);
+        gCount = 0;
+        int none = 0;
+        for (int r = 0; r < 1000; ++r) none += B200CustomEvents_Natural(2);
+        printf("nobody %d\n", none);
+        gMoreOn = false; gCount = 3;
+        for (int r = 0; r < 1000; ++r) none += B200CustomEvents_Natural(2);
+        printf("off %d\n", none);
+        return 0;
+    }
+    if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
+        char line[256];
+        int n = B200CustomEvents_MoreCount();
+        B200CustomEvents_MoreLabel(0, line, 256); printf("%d|%s|", n, line);
+        B200CustomEvents_MoreLabel(n - 1, line, 256); printf("%s|", line);
+        printf("%d\n", B200CustomEvents_MoreLabel(n, line, 256));
+        gContentFilters = 1u << 7;                // F08: the sickness outcomes (Pollen Day is all sickness)
+        printf("filtered %d\n", B200CustomEvents_MoreCount());
+        gContentFilters = 0;
+        gChoice = 0;
+        int played = B200CustomEvents_MorePlay(1);
+        printf("play %d done %d\n", played, gDone);
+        gTray = 0;
+        int tray = -1;
+        for (int k = 0; k < n; ++k) { B200CustomEvents_MoreLabel(k, line, 256); if (strstr(line, "Wrong Address Package")) tray = k; }
+        played = B200CustomEvents_MorePlay(tray);
+        printf("cannot %d done %d\n", played, gDone);
+        return 0;
+    }
+    return 1;
+}
+'''
+
+
+@pytest.fixture(scope="module")
+def harness(tmp_path_factory):
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
+    tmp = tmp_path_factory.mktemp("more_events")
+    src = tmp / "harness.cpp"
+    src.write_text(HARNESS.replace("@SOURCE@", DLL_SOURCE.as_posix()), encoding="utf-8")
+    exe = tmp / "harness.exe"
+    bat = tmp / "build.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200CUSTOMEVENTS_TEST /utf-8 "{src}" /Fo"{tmp}\\\\" '
+                   f'/Fe"{exe}" /link kernel32.lib user32.lib || exit /b 1\r\n', encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return exe
+
+
+def run(harness, what: str) -> str:
+    out = subprocess.run([str(harness), what], capture_output=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    return out.stdout.decode("utf-8")
+
+
+def test_the_ini_turns_it_on_and_a_version_1_host_never_does(harness):
+    ini = harness.parent / "More Events.ini"
+    ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\n")
+    try:
+        assert run(harness, "startup").split() == ["1", "1", "1", "0", "1", "0"]
+        ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\n")
+        assert run(harness, "startup").split()[:4] == ["1", "1", "0", "1"]
+    finally:
+        ini.unlink()
+    assert run(harness, "startup").split()[:2] == ["1", "0"]
+
+
+def test_who_and_needs_pick_the_right_person(harness):
+    lines = run(harness, "who").splitlines()
+    assert lines[0] == "child 3 teen 9 adult 5 anyone_count_ok 1"   # the girl of 8, the teen of 16, the woman of 30
+    assert lines[1].startswith("tv -1 ") and not lines[1].endswith(" -1")
+    assert lines[2].startswith("night -1 ") and not lines[2].endswith(" -1")
+    snow = lines[3].split()
+    assert snow[1] == "-1" and snow[2] == "3" and snow[4] == "-1" and snow[6] == "3"   # snow; not sunny; rain/storm
+    assert lines[4].split()[1] != "-1" and lines[4].split()[2] == "-1"                # a full tray: no package
+    assert lines[5] == "two -1 1"
+    assert lines[6] == "tooth 3 -1"                                                   # 5 to 10: 8 yes, 11 no
+    assert lines[7].split()[1:4] == ["1", "1", "1"] and lines[7].split()[4] == "-1"   # every event, but a TV still
+
+
+def test_every_placeholder_is_filled_in_the_text_and_the_choices(harness):
+    out = run(harness, "fill")
+    talent = out[out.index("T|The Talent Show|"):out.index("T|The Talent Show|a ")]    # the text keeps its line breaks
+    assert "Dear Lorna family, Zoë Smith has signed up for the talent show. She has not told us" in talent
+    assert "{" not in talent
+    fix = next(line for line in out.splitlines() if line.startswith("T|Fix-It Afternoon|"))
+    assert "|Let Him Try|" in fix and "{" not in fix
+    assert "\r\n" in out                                     # "\n" became the text box's own line break
+
+
+def test_a_players_own_fixed_weeds_amount_is_kept(harness):
+    """Codex on #576: a custom event's "Weeds: 5" compiles with no upper bound (b = 0); it stays 5, never a range."""
+    effects = [tuple(int(v) for v in line.split("|")[1:]) for line in run(harness, "weeds").splitlines()
+               if line.startswith("X|")]
+    fixed, ranged = effects[0::2], effects[1::2]
+    assert len(fixed) == len(ranged) == 16 and set(fixed) == {(12, 5, -1)}
+    assert {e[1] for e in ranged} <= {3, 4, 5, 6} and len({e[1] for e in ranged}) > 1
+
+
+def test_if_others_ranges_tray_weather_sock_and_groups(harness):
+    out = run(harness, "effects").splitlines()
+    effects = [tuple(int(v) for v in line.split("|")[1:]) for line in out if line.startswith("X|")]
+    # Garden Club: at most 5 weeds pays $10; more than 5 nothing. The Mayor: $50 only with no weeds and no trash
+    assert effects[0] == (1, 10, -1) and effects[1] == (1, 50, -1)
+    garage = [e for e in effects if e[0] == 6]
+    assert {e[2] for e in garage} == {3, 5}                  # "-5 energy everyone else": not the teen (slot 9)
+    weeds = [e for e in effects if e[0] == 12]
+    assert len(weeds) == 1 and 3 <= weeds[0][1] <= 6
+    tray = [e for e in effects if e[0] == 16]
+    assert len(tray) == 1 and 24 <= tray[0][1] <= 29
+    weather = [e for e in effects if e[0] == 19]
+    assert len(weather) == 1 and weather[0][1] in (2, 4)
+    assert (17, 1, -1) in effects                            # Pen Pal: one sock picked up
+    assert (18, 1, -1) in effects and (18, 2, -1) in effects  # TV Night's group; The Rare Bird's run to the yard
+
+
+def test_natural_events_replace_about_forty_in_a_hundred_and_only_when_one_can(harness):
+    lines = run(harness, "natural").splitlines()
+    assert "count!" not in lines
+    rolls, email, popup, done = (int(v) for v in lines[0].split())
+    for played in (email, popup):
+        assert 0.37 < played / rolls < 0.43                  # the share is drawn in 30..50 each time: 40 on average
+    assert done == email + popup                             # each one counts the game's two event achievements
+    assert lines[1] == "nobody 0" and lines[2] == "off 0"
+
+
+def test_pick_an_event_lines_filters_and_refunds(harness):
+    lines = run(harness, "pick").splitlines()
+    n, first, last, past = lines[0].split("|")
+    assert int(n) == 40 and first == "Email Event: The Garden Club Newsletter"
+    assert last == "Popup Event: Fix-It Afternoon" and past == "0"
+    assert lines[1] == "filtered 39"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[2] == "play 1 done 1"
+    assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back

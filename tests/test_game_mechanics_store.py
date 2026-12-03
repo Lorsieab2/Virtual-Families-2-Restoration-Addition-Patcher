@@ -63,8 +63,10 @@ def test_every_store_item_has_its_own_entry():
 
 
 def test_no_vague_words_and_no_cloudy():
-    assert not re.search(r"\b(some|etc\.|a bit)\b", TEXT, re.I), re.search(r".{40}\b(some|etc\.|a bit)\b.{40}", TEXT,
-                                                                             re.I)
+    # A quoted text is an event's own words (More Events' choice "Sell Some Old Things"), not the page's.
+    own = re.sub(r'"[^"\n]*"', '""', TEXT)
+    assert not re.search(r"\b(some|etc\.|a bit)\b", own, re.I), re.search(r".{40}\b(some|etc\.|a bit)\b.{40}", own,
+                                                                            re.I)
     # the code's enum name eWeather_Cloudy appears once, in the "Weather names" line; the page says Sunny
     assert TEXT.count("Cloudy") == 1 and "eWeather_Cloudy" in TEXT and "cloudy" not in TEXT
 

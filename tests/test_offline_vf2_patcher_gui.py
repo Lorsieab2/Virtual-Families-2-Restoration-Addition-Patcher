@@ -1612,6 +1612,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "sharp_picture",
                                              "content_filters", "content_notes",
+                                             "more_events", "every_event_can_happen",
                                              "learning_skills_never_fails"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.

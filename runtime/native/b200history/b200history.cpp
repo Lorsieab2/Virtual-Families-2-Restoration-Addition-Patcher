@@ -1455,12 +1455,16 @@ static void OnRename(const Person &p, const char *name) {
 
 // ---- a Random Event: an Email Event when the event is an e-mail (its vtable +14h, which FireEvent's own scan and
 // the dialog's draw ask), else a Popup Event; the title as the dialog draws it (+54h); the choice (+830h, 0 A, 1 B)
-// on an event with choices (vtable +10h), as CIslandEventDialog::HandleMessage keeps it.
+// on an event with choices (vtable +10h), as CIslandEventDialog::HandleMessage keeps it. More Events' events (up to
+// four choices: A, B, C, D) come through B200History_AddedEvent.
 static void EventRecord(int slot, const char *kind, const char *title, int choice) {
     Text t;
     if (!Begin(t)) return;
     t.S("  ").S(kind).S(": ").Utf8(title, 200).NL();
-    if (choice >= 0) t.S("  Choice: ").S(choice ? "B" : "A").NL();
+    if (choice >= 0 && choice < 4) {
+        char letter[2] = { (char)('A' + choice), 0 };
+        t.S("  Choice: ").S(letter).NL();
+    }
     Generation(t, Generations());
     Write(slot, "Random Event", Body);
 }
@@ -1988,6 +1992,19 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
     t.Init(out, (unsigned)cap);
     t.Whole(stored, 25);
     return (int)t.n;
+}
+
+// ---- for More Events (vf2customevents_b200.dll), right after one of its events has happened: its Random Event
+// record, as a game event's (the kind, the English title, the choice: 0 A, 1 B ..., -1 for an event with one OK). It
+// is kept as the last event shown, so Pick an Event's record after it names it.
+extern "C" __declspec(dllexport) void __cdecl B200History_AddedEvent(int email, const char *title, int choice) {
+    if (!title || gInLoad) return;
+    Text t;
+    t.Init(gEventTitle, sizeof(gEventTitle));
+    if (title[0]) t.Name(title, sizeof(gEventTitle) - 1); else t.S("(no title)");
+    gEventKind = email ? "Email Event" : "Popup Event";
+    int slot = CurrentSlot();
+    if (slot) EventRecord(slot, gEventKind, gEventTitle, choice);
 }
 
 // ---- for the executable's Pick an Event (VF2PurchasePickEvent), right after the event it picked has happened

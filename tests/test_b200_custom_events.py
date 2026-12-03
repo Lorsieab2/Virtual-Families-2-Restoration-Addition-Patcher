@@ -201,7 +201,8 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert [n[3:].lower() for n in names] == list(ce.EFFECT_CODES)
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
     cases = {int(c) for c in re.findall(r"case (\d+):", effect)}
-    assert cases == set(ce.EFFECT_CODES.values())
+    # Custom Events' codes, and More Events' own (15..19) and its event-done count (20): tests/test_b200_more_events.py
+    assert cases == set(ce.EFFECT_CODES.values()) | set(range(15, 21))
     assert "VF2CustomEventsClamp(field[0x0C / 4] + amount, 1, kVF2VillagerStatMaximum)" in effect   # never kills
     assert "if (amount == 2 || amount == 5 || amount == 6) state->SetSymptom((ESymptom)amount);" in effect
     assert "amount < -FoodStore.food ? -FoodStore.food : amount" in effect                         # food never < 0
@@ -232,8 +233,8 @@ def test_the_exporter_rows_byte_and_dll():
     import export_offline_patch_bundle as exporter
     rows = {s["id"]: s for s in exporter.SETTINGS}
     ids = [s["id"] for s in exporter.SETTINGS]
-    assert ids[ids.index("pick_an_event") + 1: ids.index("pick_an_event") + 4] == [
-        "custom_events", "content_filters", "content_notes"]
+    assert ids[ids.index("pick_an_event") + 1: ids.index("pick_an_event") + 6] == [
+        "custom_events", "content_filters", "content_notes", "more_events", "every_event_can_happen"]
     assert (rows["custom_events"]["default"], rows["content_filters"]["default"], rows["content_notes"]["default"]) == (
         True, False, False)
     assert "**Needs Custom Events" in rows["content_filters"]["description"]
@@ -420,6 +421,8 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
     import offline_vf2_patcher as patcher
     assert exporter.PATCHER_FILE_SETTINGS == {"content_filters": ("custom_events",),
                                               "content_notes": ("custom_events",),
+                                              "more_events": ("custom_events",),
+                                              "every_event_can_happen": ("custom_events", "more_events"),
                                               "learning_skills_never_fails": ("core_executable",)}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
     marked = {r["id"]: r for r in exporter.mark_informational_settings(

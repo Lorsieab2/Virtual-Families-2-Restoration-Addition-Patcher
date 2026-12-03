@@ -298,6 +298,31 @@
         "On in Owner's Defaults only."
       ]
     },
+    "more_events": {
+      "section": "Patching",
+      "title": "More Events",
+      "setting": true,
+      "guide": [
+        "Adds 40 new Random Events (20 Email Events and 20 Popup Events), such as a garden club newsletter, movie night and a snow day.",
+        "They come only as natural Random Events and from Pick an Event.",
+        "Each time a natural event is due, a 30% to 50% chance (drawn each time) brings one of these, of the same kind, instead.",
+        "It is picked evenly among those that can happen now; when none can, the game's own event comes as always.",
+        "Pick an Event lists them after the game's own. They follow the Content Filters and Content Notes.",
+        "Needs Custom Events. Off by default; Select All and Owner's Defaults tick it."
+      ]
+    },
+    "every_event_can_happen": {
+      "section": "Patching",
+      "title": "Every Random Event Can Happen",
+      "setting": true,
+      "guide": [
+        "More Events' added events can happen at any time: their age limits and their needs (night, two people at home, a kind of weather) are skipped.",
+        "Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free tray slot.",
+        "The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (as a popup): nothing changes for it.",
+        "The game's own events and how often events come are unchanged. Needs More Events (and Custom Events).",
+        "Off by default; Owner's Defaults and Select All Patches tick it."
+      ]
+    },
     "prices_slider": {
       "section": "Patching",
       "title": "0.1-10x Prices",

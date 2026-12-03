@@ -12,6 +12,15 @@
 // byte is 1) calls B200CustomEvents_Play after the store took its price (Pick an Event's: $2,000, free with Free and
 // Guaranteed Cheats, times the price cheats and the Prices slider); nothing played gives the money back.
 //
+// MORE EVENTS ("More Events.ini" beside this DLL, written by the patcher only while More Events is on: [MoreEvents]
+// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen). Forty added Random Events
+// (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
+// host version 2 (its query and family-name calls). UpdateScene's natural
+// FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: a
+// share drawn in 30..50 is rolled with this DLL's own random numbers, and on a pass an eligible added event of the
+// same kind (all equally likely) plays in place of the stock one; otherwise the game's own call runs unchanged.
+// Pick an Event lists them after the stock events (B200CustomEvents_MoreCount/_MoreLabel/_MorePlay).
+//
 // CONTENT FILTERS ("Content Filters.ini" beside this DLL, written by the patcher only while the Content Filters row
 // is on: [ContentFilters] F01..F28 = 1 for a ticked filter). The game's own events whose words or effects touch a
 // ticked filter (StockEventFilters, src/vf2_custom_events.py STOCK_EVENT_FILTERS bit for bit) are taken out of
@@ -42,12 +51,14 @@ static HINSTANCE gModule;
 // ---------------------------------------------------------------- the executable's side (VF2CustomEventsHost)
 // Must match the executable's generated struct (work/patch_mobile_furniture_pack.py, VF2CustomEventsHost).
 struct VF2CustomEventsHost {
-    int version;                                        // 1
+    int version;                                        // 2 (1: no More Events)
     void **eventList;                                   // CIslandEvents::mEventList
     int eventListEnd;                                   // its exclusive end in this executable
     int (__cdecl *people)(int *slots, int cap);         // the family members at home (living), their slots
     const char *(__cdecl *name)(int slot);              // a member's name as the save holds it
     void (__cdecl *effect)(int code, int amount, int slot);   // one effect (slot -1: the house)
+    int (__cdecl *query)(int what, int slot);           // version 2: what the game is now (ME_Q_*)
+    const char *(__cdecl *familyName)();                // version 2: the save's player name (the family's name)
 };
 static const VF2CustomEventsHost *gHost;
 
@@ -364,6 +375,22 @@ static int CeAmount(const CeEffect &x) { return x.a + (int)CeRandom((unsigned)(x
 
 static int ClampTo(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
 
+// ---- More Events' own effects (src/vf2_more_events.py MORE_CODES), through the executable's version 2 effect
+enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, ME_WEATHER, ME_EVENT_DONE };
+static void MeApply(const CeEffect &x) {
+    if (!gHost || gHost->version < 2) return;
+    switch (x.code) {
+    case ME_COLLECTIBLE: gHost->effect(ME_COLLECTIBLE, 0, -1); return;        // Oh! A collectible!'s own spawn
+    // A Small Package's list: its items 24..29 (the event draws one of the six with the game's numbers; here this
+    // DLL's own draw it).
+    case ME_TRAY_ITEM: gHost->effect(ME_TRAY_ITEM, 24 + (int)CeRandom(6), -1); return;
+    case ME_REMOVE_SOCK: gHost->effect(ME_REMOVE_SOCK, ClampTo(x.a, 1, 15), -1); return;
+    case ME_GROUP: gHost->effect(ME_GROUP, x.a == 2 ? 2 : 1, -1); return;    // 1 TV Night's, 2 The Rare Bird's
+    // The Weather Machine's own two (Raining 2 or Foggy 4), one of them drawn here.
+    case ME_WEATHER: gHost->effect(ME_WEATHER, CeRandom(2) ? 4 : 2, -1); return;
+    }
+}
+
 // One effect: the house's (money, food, mess, cleaning) through the executable at slot -1, or each person's.
 static void CeApply(const CeEffect &x, int person) {
     if (!gHost) return;
@@ -372,16 +399,19 @@ static void CeApply(const CeEffect &x, int person) {
     case CE_FOOD: gHost->effect(CE_FOOD, CeAmount(x), -1); return;
     case CE_FOOD_SET: gHost->effect(CE_FOOD_SET, x.a < 0 ? 0 : x.a, -1); return;
     case CE_HOUSE_MESS: gHost->effect(CE_HOUSE_MESS, ClampTo(x.a, 1, 15), -1); return;
-    case CE_WEEDS: gHost->effect(CE_WEEDS, ClampTo(x.a, 1, 15), -1); return;
+    // A range "3 to 6" (More Events); a player's own "Weeds: 5" has no upper bound (b is 0) and stays exactly 5.
+    case CE_WEEDS: gHost->effect(CE_WEEDS, ClampTo(x.b > x.a ? CeAmount(x) : x.a, 1, 15), -1); return;
     case CE_CLEAN_HOUSE: gHost->effect(CE_CLEAN_HOUSE, 0, -1); return;
     case CE_CLEAN_YARD: gHost->effect(CE_CLEAN_YARD, 0, -1); return;
     }
+    if (x.code > CE_CLEAN_YARD) { MeApply(x); return; }   // More Events' own effects
     int amount = x.code == CE_SICK ? x.a : ClampTo(x.a, -100, 100);
     if (x.code == CE_SICK && amount != 2 && amount != 5 && amount != 6) return;
-    if (x.target == 1) {
+    if (x.target == 1 || x.target == 2) {     // everyone at home; 2: everyone but the event's person (More Events)
         int slots[30];
         int n = gHost->people(slots, 30);
-        for (int k = 0; k < n && k < 30; ++k) gHost->effect(x.code, amount, slots[k]);
+        for (int k = 0; k < n && k < 30; ++k)
+            if (x.target == 1 || slots[k] != person) gHost->effect(x.code, amount, slots[k]);
     } else if (person >= 0) {
         gHost->effect(x.code, amount, person);
     }
@@ -401,6 +431,9 @@ static const wchar_t *PersonName(int slot, wchar_t *out, int cap) {
     out[w > 0 ? w : 0] = 0;
     return out;
 }
+
+static wchar_t *MeFill(const wchar_t *text, int person);
+static bool gMeFill;   // the popup being shown is a More Event's: all its placeholders, and "\n" as a line break
 
 // "{name}" becomes the person's name (or "someone" with nobody at home); a new string the caller frees.
 static wchar_t *CeWithName(const wchar_t *text, int person) {
@@ -466,9 +499,17 @@ static Template &CustomEventPopupTemplate() {
     return t;
 }
 
+#ifdef B200CUSTOMEVENTS_TEST
+// The test harness answers the popups itself (no window): the shown title and text, and the choice it makes.
+static int (*gTestPopup)(const wchar_t *title, const wchar_t *text, const CePage *page);
+#endif
+
 static int CeShowPopup(const wchar_t *title, const wchar_t *text, int person, const CePage *page) {
-    wchar_t *shown = CeWithName(text, person);
+    wchar_t *shown = gMeFill ? MeFill(text, person) : CeWithName(text, person);
     CePopup p = { title, shown ? shown : text, page };
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestPopup) { int pick = gTestPopup(title, p.text, page); free(shown); return pick; }
+#endif
     INT_PTR r = DialogBoxIndirectParamW(gModule, CustomEventPopupTemplate().Get(), GetActiveWindow(), CePopupProc, (LPARAM)&p);
     free(shown);
     return r < 0 ? 0 : (int)r;
@@ -563,12 +604,359 @@ static void PlayCustomEvent(int index) {
     }
 }
 
+// ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
+// The owner's 40 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
+// Custom Events' own structures (b200moreevents_data.inc, written by runtime/tools/gen_vf2_more_events.py), shown in
+// the same popups with the same effects, and they come in two ways only:
+//
+//   * NATURALLY (B200CustomEvents_Natural): the executable asks at each natural popup (theMainScene::UpdateScene's
+//     FireEvent call) and each opened e-mail (its FireEmailEvent call). The share is drawn each time in
+//     ME_REPLACE_LOW..ME_REPLACE_HIGH (30..50 in 100), then rolled; on a pass one added event of the same kind that
+//     can happen now is played, every one of them equally likely. When none can, or the roll fails, the game's own
+//     call runs exactly as before, so the game's own events keep their own odds among themselves;
+//   * PICK AN EVENT (B200CustomEvents_MoreCount / _MoreLabel / _MorePlay): listed after the game's own events.
+//
+// Every roll and draw (the share, the roll, the event, the person, an outcome, an amount "5 to 50", the tray item and
+// the weather) is CeRandom, this DLL's own numbers: the game's rand() is never called for them. An added event counts
+// the game's two event achievements as the game's FireEvent counts a natural one, and the Family History log writes
+// it as a Random Event (vf2history_b200.dll's B200History_AddedEvent).
+//
+// "More Events.ini" beside this DLL (written by the patcher only while More Events and Custom Events are both on):
+// [MoreEvents] On=1, Notes=1 with Content Notes. Without it, or with a version 1 executable, nothing here happens.
+
+// A More Events text: its English is the key the patch-strings list holds (runtime/tools/gen_vf2_patch_strings.py
+// reads TRN as it reads TRW); it is translated with TRW where it is shown.
+#define TRN(text) text
+
+struct MeInfo {
+    const wchar_t *title;
+    int kind;                    // 1 an Email Event, 2 a Popup Event
+    int ageLow, ageHigh;         // the person's age [low, high) in the game's age units (20 a year); -1: no bound
+    unsigned needs;              // bit k: src/vf2_more_events.py NEEDS k
+    unsigned filters;            // the event's own Content Filters (bit k = F(k+1))
+    unsigned outcomeFilters[CE_MAX_CHOICES * CE_MAX_OUTCOMES];   // each outcome's, in choice order
+    unsigned char conditions[CE_MAX_CHOICES * CE_MAX_OUTCOMES];  // each outcome's If: (CONDITIONS; 0 none)
+    const wchar_t *note;         // "Content note: ..." or 0
+    CePage *page;
+};
+#include "b200moreevents_data.inc"
+
+// The executable's version 2 query (VF2CustomEventsQuery): what the game is now.
+enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE };
+enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY };
+
+static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
+
+// Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
+// Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
+// the TV needs one); a package still needs a free tray slot.
+static bool MeEveryEventCanHappen(const wchar_t *ini) {
+    return GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1;
+}
+
+static void ReadMoreEvents() {
+    gMoreOn = gMoreNotes = gEveryEventCanHappen = false;
+    wchar_t path[MAX_PATH];
+    if (!gHost || gHost->version < 2 || !FolderFile(path, L"More Events.ini")) return;
+    gMoreOn = GetPrivateProfileIntW(L"MoreEvents", L"On", 0, path) == 1;
+    gMoreNotes = GetPrivateProfileIntW(L"MoreEvents", L"Notes", 0, path) == 1;
+    gEveryEventCanHappen = MeEveryEventCanHappen(path);
+}
+
+static bool MeNeeds(const MeInfo &m, int need) { return ((m.needs >> need) & 1u) != 0; }
+
+static bool MeHasEffect(const MeInfo &m, int code) {
+    const CePage &p = m.page[0];
+    for (int c = 0; c < p.choiceCount; ++c)
+        for (int o = 0; o < p.choices[c].outcomeCount; ++o)
+            for (int k = 0; k < p.choices[c].outcomes[o].effectCount; ++k)
+                if (p.choices[c].outcomes[o].effects[k].code == code) return true;
+    return false;
+}
+
+static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first outcome in the flat (choice) order
+    int flat = 0;
+    for (int c = 0; c < choice; ++c) flat += m.page[0].choices[c].outcomeCount;
+    return flat;
+}
+
+// An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now.
+static bool MeConditionHolds(int condition) {
+    if (!condition) return true;
+    int weeds = gHost->query(ME_Q_WEEDS, -1), trash = gHost->query(ME_Q_TRASH, -1);
+    switch (condition) {
+    case 1: return weeds <= 5;                    // at most 5 weeds
+    case 2: return weeds > 5;                     // more than 5 weeds
+    case 3: return weeds == 0 && trash == 0;      // no weeds and no trash
+    case 4: return weeds > 0 || trash > 0;        // weeds or trash
+    }
+    return false;
+}
+
+// The ticked Content Filters keep the event out: its own filters, or a choice whose every outcome they drop (as
+// src/vf2_custom_events.py apply_filters keeps a custom event out).
+static bool MeKeptOut(const MeInfo &m) {
+    if (m.filters & gContentFilters) return true;
+    const CePage &p = m.page[0];
+    for (int c = 0; c < p.choiceCount; ++c) {
+        bool kept = false;
+        for (int o = 0, flat = MeFirstOutcome(m, c); o < p.choices[c].outcomeCount; ++o, ++flat)
+            if (!(m.outcomeFilters[flat] & gContentFilters)) kept = true;
+        if (!kept) return true;
+    }
+    return false;
+}
+
+// The person an added event picks now (-1: it can't happen now): the Content Filters leave it, its Needs: are met,
+// and a family member at home is of its Who: ages (drawn among them).
+static int MeCanHappen(const MeInfo &m) {
+    if (!gHost || gHost->version < 2 || MeKeptOut(m)) return -1;
+    int people[30];
+    int n = gHost->people(people, 30);
+    if (n <= 0) return -1;
+    if (n > 30) n = 30;
+    bool every = gEveryEventCanHappen;
+    if (MeNeeds(m, ME_NEED_TV) && !gHost->query(ME_Q_TV, -1)) return -1;
+    if (!every) {
+        int weather = gHost->query(ME_Q_WEATHER, -1);     // 0 Normal, 1 Sunny, 2 Raining, 3 Stormy, 4 Foggy, 5 Snowing
+        if (MeNeeds(m, ME_NEED_NIGHT) && !gHost->query(ME_Q_NIGHT, -1)) return -1;
+        if (MeNeeds(m, ME_NEED_TWO_PEOPLE) && n < 2) return -1;
+        if (MeNeeds(m, ME_NEED_RAIN_OR_STORM) && weather != 2 && weather != 3) return -1;
+        if (MeNeeds(m, ME_NEED_SNOW) && weather != 5) return -1;
+        if (MeNeeds(m, ME_NEED_NORMAL_OR_SUNNY) && weather != 0 && weather != 1) return -1;
+    }
+    // A tray item needs a free tray slot, as the game's own A Small Package (its AddItem gives nothing without one).
+    if (MeHasEffect(m, ME_TRAY_ITEM) && !gHost->query(ME_Q_TRAY_FREE, -1)) return -1;
+    int fit[30], k = 0;
+    for (int i = 0; i < n; ++i) {
+        int age = gHost->query(ME_Q_AGE, people[i]);
+        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh))) fit[k++] = people[i];
+    }
+    return k ? fit[CeRandom((unsigned)k)] : -1;
+}
+
+// ---- the placeholders
+static bool MeLastNamesOn() {    // the Last Names DLL is loaded and installed (its status block's `installed`)
+    HMODULE module = GetModuleHandleW(L"vf2lastnames_b200.dll");
+    const volatile unsigned *status = module ? (const volatile unsigned *)GetProcAddress(module, "B200LastNames_Status") : 0;
+    return status && status[4] != 0;
+}
+
+static void MeStoredText(const char *stored, int n, wchar_t *out, int cap) {   // UTF-8 with the Unicode settings, else 1252
+    int w = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, stored, n, out, cap - 1);
+    if (w <= 0) w = MultiByteToWideChar(1252, 0, stored, n, out, cap - 1);
+    out[w > 0 ? w : 0] = 0;
+}
+
+// {name}: the person's name; with Last Names on, the part before the last name. {family}: with Last Names on, the
+// person's last name (the part after the name's last space); else the family's name, the save's player name.
+static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
+    PersonName(person, name, cap);
+    family[0] = 0;
+    wchar_t *space = wcsrchr(name, L' ');
+    if (MeLastNamesOn() && space && space[1] && space > name) {
+        wcscpy_s(family, cap, space + 1);
+        *space = 0;
+        return;
+    }
+    const char *stored = gHost && gHost->familyName ? gHost->familyName() : 0;
+    if (stored) {
+        int n = 0;
+        while (n < 20 && stored[n]) ++n;
+        MeStoredText(stored, n, family, cap);
+    }
+}
+
+// The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the
+// caller frees.
+static wchar_t *MeFill(const wchar_t *text, int person) {
+    wchar_t name[64], family[64];
+    MeNames(person, name, family, 64);
+    bool she = gHost && gHost->query && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
+    const wchar_t *keys[] = { L"{name}", L"{family}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}", L"{Him}",
+                              L"{himself}" };
+    const wchar_t *words[] = {
+        name[0] ? name : TRW(L"someone"), family,
+        she ? TRW(L"she") : TRW(L"he"), she ? TRW(L"She") : TRW(L"He"),
+        she ? TRW(L"her") : TRW(L"his"), she ? TRW(L"Her") : TRW(L"His"),
+        she ? TRW(L"her") : TRW(L"him"), she ? TRW(L"Her") : TRW(L"Him"),
+        she ? TRW(L"herself") : TRW(L"himself"),
+    };
+    const int count = (int)(sizeof(keys) / sizeof(keys[0]));
+    size_t longest = 2;
+    for (int k = 0; k < count; ++k) if (wcslen(words[k]) > longest) longest = wcslen(words[k]);
+    size_t cap = wcslen(text) * (longest + 2) + 1;   // a placeholder is at least 4 letters; a line break 2
+    wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));
+    if (!out) return 0;
+    wchar_t *o = out;
+    for (const wchar_t *p = text; *p;) {
+        bool done = false;
+        for (int k = 0; k < count && !done; ++k) {
+            size_t n = wcslen(keys[k]);
+            if (wcsncmp(p, keys[k], n) == 0) {
+                size_t w = wcslen(words[k]);
+                memcpy(o, words[k], w * sizeof(wchar_t));
+                o += w;
+                p += n;
+                done = true;
+            }
+        }
+        if (done) continue;
+        if (*p == L'\n' && (p == text || p[-1] != L'\r')) *o++ = L'\r';
+        *o++ = *p++;
+    }
+    *o = 0;
+    return out;
+}
+
+// ---- playing one
+// The event's popup (its note first with Content Notes), the choice, one outcome the filters leave and whose If:
+// holds, its effects and its words. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
+static int MePlay(int index, int person) {
+    const MeInfo &m = gMoreEvents[index];
+    const CePage &src = m.page[0];
+    CeChoice choices[CE_MAX_CHOICES];
+    wchar_t *labels[CE_MAX_CHOICES] = { 0 };
+    int choiceCount = src.choiceCount < CE_MAX_CHOICES ? src.choiceCount : CE_MAX_CHOICES;
+    for (int k = 0; k < choiceCount; ++k) {
+        choices[k] = src.choices[k];
+        if (src.choices[k].label[0]) labels[k] = MeFill(TRW(src.choices[k].label), person);
+        if (labels[k]) choices[k].label = labels[k];
+    }
+    CePage page = { src.text, choiceCount, choices };
+    const wchar_t *text = TRW(src.text);
+    wchar_t *withNote = 0;
+    if (m.note && gMoreNotes) {
+        const wchar_t *note = TRW(m.note);
+        size_t n = wcslen(note) + 2 + wcslen(text) + 1;
+        withNote = (wchar_t *)malloc(n * sizeof(wchar_t));
+        if (withNote) swprintf(withNote, n, L"%s\n\n%s", note, text);
+    }
+    const wchar_t *title = TRW(m.title);
+    LeaveFullscreen windowed;
+    gMeFill = true;
+    int pick = CeShowPopup(title, withNote ? withNote : text, person, &page);
+    if (pick < 0 || pick >= choiceCount) pick = 0;
+    const CeChoice &c = src.choices[pick];
+    int first = MeFirstOutcome(m, pick), total = 0;
+    bool usable[CE_MAX_OUTCOMES] = { false };
+    for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
+        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters) && MeConditionHolds(m.conditions[first + o]);
+        if (usable[o]) total += c.outcomes[o].weight;
+    }
+    if (total > 0) {
+        int roll = (int)CeRandom((unsigned)total), chosen = -1;
+        for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES && chosen < 0; ++o) {
+            if (!usable[o]) continue;
+            roll -= c.outcomes[o].weight;
+            if (roll < 0) chosen = o;
+        }
+        if (chosen >= 0) {
+            const CeOutcome &out = c.outcomes[chosen];
+            for (int k = 0; k < out.effectCount; ++k) CeApply(out.effects[k], person);
+            if (out.result[0]) CeShowPopup(title, TRW(out.result), person, 0);
+        }
+    }
+    gMeFill = false;
+    free(withNote);
+    for (int k = 0; k < choiceCount; ++k) free(labels[k]);
+    return src.choices[0].label[0] ? pick : -1;
+}
+
+// The Family History log's Random Event record (vf2history_b200.dll, when it is loaded): the kind, the English title
+// (the log is written in English) and the choice.
+static void MeLog(int index, int choice) {
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    typedef void (__cdecl *AddedFn)(int email, const char *title, int choice);
+    AddedFn added = history ? (AddedFn)GetProcAddress(history, "B200History_AddedEvent") : 0;
+    if (!added) return;
+    char title[256];
+    if (!WideCharToMultiByte(CP_UTF8, 0, gMoreEvents[index].title, -1, title, (int)sizeof(title), 0, 0)) return;
+    added(gMoreEvents[index].kind == 1, title, choice);
+}
+
+static void MeHappen(int index, int person) {
+    int choice = MePlay(index, person);
+    gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
+    MeLog(index, choice);
+}
+
+// The n-th event Pick an Event lists (the Content Filters leave it), or -1.
+static int MeListed(int n) {
+    if (!gHost || !gMoreOn || n < 0) return -1;
+    for (int i = 0; i < ME_COUNT; ++i)
+        if (!MeKeptOut(gMoreEvents[i]) && n-- == 0) return i;
+    return -1;
+}
+
+static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL is installed), else Windows-1252
+    static const wchar_t *const names[2] = { L"vf2unicode_b200.dll", L"vf2unicodefont_b200.dll" };
+    for (int k = 0; k < 2; ++k) {
+        HMODULE module = GetModuleHandleW(names[k]);
+        FARPROC p = module ? GetProcAddress(module, "B200Unicode_UnicodeTextActive") : 0;
+        if (p && ((int (__stdcall *)())(void *)p)() != 0) return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- More Events: the executable's calls
+// A natural event is due (kind 1: the player opened an Email Event's e-mail; 2: a Popup Event). 1 when an added event
+// was played instead (the executable then skips the game's own call), 0 when the game's own event comes.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {
+    if (!gHost || !gMoreOn || (kind != 1 && kind != 2)) return 0;
+    int share = ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1));
+    if ((int)CeRandom(100) >= share) return 0;
+    int which[ME_COUNT], who[ME_COUNT], n = 0;
+    for (int i = 0; i < ME_COUNT; ++i) {
+        if (gMoreEvents[i].kind != kind) continue;
+        int person = MeCanHappen(gMoreEvents[i]);
+        if (person >= 0) { which[n] = i; who[n] = person; ++n; }
+    }
+    if (!n) return 0;
+    int k = (int)CeRandom((unsigned)n);
+    MeHappen(which[k], who[k]);
+    return 1;
+}
+
+// Pick an Event: how many added events it lists after the game's own (0 with More Events off).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCount() {
+    int n = 0;
+    while (MeListed(n) >= 0) ++n;
+    return n;
+}
+
+// Its line, "Email Event: <title>" / "Popup Event: <title>", as the game draws text. The length, 0 for no such event.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreLabel(int n, char *out, int cap) {
+    int index = MeListed(n);
+    if (!out || cap < 2) return 0;
+    out[0] = 0;
+    if (index < 0) return 0;
+    wchar_t line[256];
+    swprintf(line, 256, L"%s: %s", gMoreEvents[index].kind == 1 ? TRW(L"Email Event") : TRW(L"Popup Event"),
+             TRW(gMoreEvents[index].title));
+    int written = WideCharToMultiByte(MeUnicodeText() ? CP_UTF8 : 1252, 0, line, -1, out, cap, 0, 0);
+    if (written <= 0) { out[0] = 0; return 0; }
+    return written - 1;
+}
+
+// The picked one: 1 when it happened (counted and logged as a natural one), 0 when it can't happen now.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlay(int n) {
+    int index = MeListed(n);
+    if (index < 0) return 0;
+    int person = MeCanHappen(gMoreEvents[index]);
+    if (person < 0) return 0;
+    MeHappen(index, person);
+    return 1;
+}
+
 // ---------------------------------------------------------------- the executable's calls
 // theGame::Init's wrapper, once (the .vf2cuev byte is 1): the host, and the Content Filters.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2CustomEventsHost *host) {
-    if (!host || host->version != 1 || !host->people || !host->name || !host->effect) return 0;
+    if (!host || host->version < 1 || !host->people || !host->name || !host->effect) return 0;
+    if (host->version >= 2 && (!host->query || !host->familyName)) return 0;
     gHost = host;
     gContentFilters = ReadContentFilters();
+    ReadMoreEvents();
     ApplyStockContentFilters(host->eventList, host->eventListEnd, gContentFilters);
     return 1;
 }

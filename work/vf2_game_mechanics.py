@@ -1072,6 +1072,19 @@ def facts() -> list[Fact]:
             ("the Tax Audit gift: no money check;", E),
             ("the Electric Bill Correction: no money check.", C)):
         add(_f(EVENTS, text, label, "CanFire run as linked (E) or read (C)", sub=True))
+    # More Events (src/vf2_more_events.py): the patcher's own 40 events, each line as the patcher builds it.
+    import vf2_more_events as more_events
+    add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds 40 Random Events, 20 Email "
+                   "Events and 20 Popup Events. Each time a natural Random Event is due a share from 30% to 50% is "
+                   "drawn and rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
+                   "e-mail is opened), picked evenly among those that can happen now; otherwise, or when none can, "
+                   "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
+                   "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
+                   "but a TV and a free tray slot. "
+                   "Each one, with who it picks, what it needs and what each choice does:", C,
+           "src/vf2_more_events.py; vf2customevents_b200.dll B200CustomEvents_Natural and MeCanHappen"))
+    for ev in more_events.events_for("VF2"):
+        add(_f(EVENTS, more_events.describe(ev, "VF2") + ";", C, "src/vf2_more_events.py EVENTS_TEXT", sub=True))
 
     # ------------------------------------------------------------------ Weather (spec 12)
     add(_f(WEATHER, "Weather names (the code's type number and enum name): Normal 0 eWeather_Sunny, Sunny 1 "
