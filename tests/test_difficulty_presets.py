@@ -1,7 +1,7 @@
 """The Difficulty presets (Easy / Normal / Hard) and Learning Skills Never Fails (the owner, 2026-12-03).
 
-* the presets: a table of all ten Difficulty Sliders' numbers per level (PROPOSED: the owner approves the numbers
-  before release), Normal the normal game; the GUI's "Difficulty:" line above the first slider row sets them, saves
+* the presets: a table of all ten Difficulty Sliders' numbers per level (the owner approved the numbers
+  on 2026-12-03), Normal the normal game; the GUI's "Difficulty:" line above the first slider row sets them, saves
   them, and ticks exactly the sliders a level moves; Owner's Defaults stays its own;
 * Learning Skills Never Fails: the Virtual Villagers patcher's row, off in Select All, Default Patches and Owner's
   Defaults; it writes the Skill/Career Practice Success slider's word as 10x (every work session's practice roll
@@ -29,7 +29,7 @@ SKILL = ds.NEVER_FAILS_SLIDER_SETTING
 
 
 # ===================================================================== the presets' table
-def test_the_proposed_table():
+def test_the_approved_table():
     assert ds.PRESET_NAMES == ("Easy", "Normal", "Hard")
     by_key = {name: {ds.SLIDER_BY_SETTING[s].key: v for s, v in ds.PRESETS[name].items()} for name in ds.PRESET_NAMES}
     assert by_key["Easy"] == {"prices": 0.5, "sickness": 0.5, "food_eaten": 0.5, "career_progress": 2, "salary": 2,
