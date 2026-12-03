@@ -18,6 +18,11 @@ between) is written as an 8-bit grey PNG holding the alpha itself: vf2skin_b200.
 pixel that share of the tone (the Virtual Villagers patcher's soft cuts). A mask of the wrong size is refused, and so
 is skin on carrying.png outside the held baby (cell 3 of the first row); nothing is written then.
 
+Before a mask is written, the head sheets follow the automatic rules of skin_mask_rules.py (the Virtual Villagers
+patcher's, the owner 2026-12-03), read against the workbench's "Game art (locked).png" of each head sheet: eye whites
+are never skin, and an old head's mask follows its young head's. They only remove skin, and are deterministic, so a
+re-run gives the same masks.
+
 masks.json keeps every field about the game's own pictures (their sizes and hashes: the DLL's header,
 runtime/native/b200skin/skin_masks.h, is unchanged) and gets each mask's new SHA-256 and skin pixel count; its copies
 for the GUI (src/ and work/vf2_skin_masks.json) are written with it.
@@ -77,6 +82,26 @@ def read_alpha(path: Path, width: int, height: int):
     return picture[..., 3].copy()
 
 
+def game_art(layers: Path, alphas: dict) -> dict:
+    """The game's own head sheets as the workbench holds them (layers\\<sheet>\\Game art (locked).png, the vanilla
+    sheet's pixels), for the rules of skin_mask_rules.py; numpy RGBA by layer name."""
+    import numpy as np
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    import skin_mask_rules as R
+    arts = {}
+    for stem in R.HEAD_SHEETS:
+        if stem in alphas:
+            path = layers / stem / "Game art (locked).png"
+            if not path.is_file():
+                raise SystemExit(f"missing: {path}")
+            with Image.open(path) as opened:
+                arts[stem] = np.array(opened.convert("RGBA"))
+            if arts[stem].shape[:2] != alphas[stem].shape:
+                raise SystemExit(f"{path}: not the size of its Skin mask")
+    return arts
+
+
 def mask_bytes(alpha) -> tuple[bytes, int, bool]:
     """(the PNG, its skin pixels, soft?) for an alpha."""
     import numpy as np
@@ -105,8 +130,12 @@ def build(workbench: Path, out: Path = OUT) -> tuple[dict[str, bytes], dict, lis
     files: dict[str, bytes] = {}
     report: list[str] = []
     entries = [(m, m["sheet"]) for m in info["masks"]] + [(m, m["mask"]) for m in info["holiday_masks"]]
+    alphas = {layer_name(target): read_alpha(layers / layer_name(target) / "Skin mask.png", entry["width"],
+                                             entry["height"]) for entry, target in entries}
+    import skin_mask_rules as R
+    alphas = R.apply_rules(game_art(layers, alphas), alphas)    # eye whites and old heads: only removes
     for entry, target in entries:
-        alpha = read_alpha(layers / layer_name(target) / "Skin mask.png", entry["width"], entry["height"])
+        alpha = alphas[layer_name(target)]
         if target == G.CARRYING:
             cell = entry["width"] // G.CARRYING_COLUMNS
             keep = np.zeros(alpha.shape, bool)
