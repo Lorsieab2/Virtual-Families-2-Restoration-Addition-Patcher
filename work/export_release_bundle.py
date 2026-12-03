@@ -130,6 +130,11 @@ def main() -> int:
     parser.add_argument("--fullscreen-mouse-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2fsmouse_b200.dll"),
                         help="Built vf2fsmouse_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    # Sharp Full Screen Picture (4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
+    # no executable byte of its own.
+    parser.add_argument("--sharp-picture-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),
+                        help="Built vf2sharp_b200.dll shipped behind the sharp_picture setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -233,6 +238,7 @@ def main() -> int:
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
+                        ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

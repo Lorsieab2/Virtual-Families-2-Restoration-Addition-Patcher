@@ -183,6 +183,22 @@ def test_never_fails_writes_the_skill_word_as_10x_and_wins(tmp_path):
     assert _written(tmp_path, {NEVER}, {})[0] == {}
 
 
+def test_never_fails_does_not_depend_on_the_slider_row():
+    # Codex, #575: ticking never-fails must not tick the slider's row, unticking the row (the Normal preset) must not
+    # untick never-fails, and never-fails alone is reported as working.
+    settings = _settings()
+    manifest = {"asset_patches": [{"file_path": "Game.exe", "requires": ["core_executable"]}],   # the patched game
+                "post_asset_patches": [_record(s, "0" * 64, 0x32 + 4 * s.index) for s in ds.SLIDERS],
+                "export_summary": {"patcher_file_settings": {NEVER: ["core_executable"]}}}
+    deps = patcher.setting_dependencies(manifest, settings)
+    assert deps[NEVER] == frozenset({"core_executable"})
+    assert NEVER not in deps[SKILL]
+    report = patcher.effective_settings_report(manifest, settings, {"core_executable", NEVER})
+    assert NEVER in report["enabled"] and NEVER not in report["inactive"]
+    report = patcher.effective_settings_report(manifest, settings, {NEVER})
+    assert NEVER not in report["enabled"] and "core_executable" in report["inactive"][NEVER]
+
+
 def test_10x_passes_the_practice_roll_at_every_level_and_every_roll():
     # CVillagerSkills::ChanceOfCareerSuccess: rand(160) < 10 x (level + 9); the lowest threshold is 90 (level 0)
     for roll in range(160):
@@ -198,7 +214,9 @@ def test_the_bundle_row():
     assert row["category"] == "optional" and "requires" not in row
     assert "wins over the 0.1-10x Skill/Career Practice Success slider" in row["description"]
     assert NEVER in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
-    assert exporter.PATCHER_FILE_SETTINGS[NEVER] == (SKILL,)
+    # it needs the patched game, not the slider's row (Codex, #575): available only where the slider is built
+    assert exporter.PATCHER_FILE_SETTINGS[NEVER] == ("core_executable",)
+    assert exporter.PATCHER_FILE_SETTING_BUILT_WITH[NEVER] == (SKILL,)
     assert NEVER not in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     import offline_vf2_patcher_gui as gui
     assert NEVER in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and NEVER in gui.SELECT_ALL_OFF_SETTING_IDS

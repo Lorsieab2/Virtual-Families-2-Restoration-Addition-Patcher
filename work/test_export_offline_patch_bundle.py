@@ -174,8 +174,10 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # release (owner, 2026-11-30: a "(PREVIEW)" release; test_skin_tones_is_offered_off_by_default).
     # The owner's decision (2026-11-29, the Virtual Villagers patcher's sliders): the ten Difficulty Sliders are OFF
     # for players and ticked by Owner's Defaults (never by Select All).
+    # The owner's 4K filter spec (2026-11-26/27, all patchers): Sharp Full Screen Picture (4K Filter) is OFF by default
+    # and ON in Owner's Defaults (Select All ticks it too; test_b200_sharp_picture.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
-        "skin_tones",
+        "skin_tones", "sharp_picture",
         "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
         "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
         "event_frequency_slider",

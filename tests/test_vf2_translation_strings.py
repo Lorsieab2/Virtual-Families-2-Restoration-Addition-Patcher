@@ -162,12 +162,13 @@ ALLOWED_FILE_TEXT = (
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
     r"^VF2CE$", r"^\{name\}$",                                   # Custom Events.dat's header; the player's placeholder
+    r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
-                       r"FindFirst\w*|lstrcat\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
+                       r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
@@ -180,7 +181,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "game_log_harness.cpp",
                  "family_stats_harness.cpp",
                  # test stand-ins of Fix Vanilla Game Bugs' two SDL fixes (never shipped): their checks' own lines
-                 "window_restore_harness.c", "fullscreen_mouse_harness.c"}
+                 "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
+                 # Sharp Full Screen Picture's filter reference (the Virtual Villagers patcher's, byte for byte): its
+                 # filter names are only the harness's labels
+                 "vv4k_filters.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

@@ -419,7 +419,8 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
     import export_offline_patch_bundle as exporter
     import offline_vf2_patcher as patcher
     assert exporter.PATCHER_FILE_SETTINGS == {"content_filters": ("custom_events",),
-                                              "content_notes": ("custom_events",)}
+                                              "content_notes": ("custom_events",),
+                                              "learning_skills_never_fails": ("core_executable",)}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
     marked = {r["id"]: r for r in exporter.mark_informational_settings(
         rows, [{"requires": ["core_executable", "custom_events"]}], set())}
