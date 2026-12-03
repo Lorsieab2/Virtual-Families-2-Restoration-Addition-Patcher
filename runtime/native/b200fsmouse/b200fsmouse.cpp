@@ -29,6 +29,8 @@
 // The renderer whose viewport and scale it reads is the game's own, found when the companion starts: ldwGame's
 // constructor makes the one window and renderer (ldwGameWindow::Create -> ldwGameWindowImpl's constructor), before
 // theGame::Init, where the executable's loader starts vf2outfits_b200.dll, which starts this DLL.
+// While vf2sharp_b200.dll (Sharp Full Screen Picture) draws the picture itself, black bars or stretched, both
+// conversions use the rectangle it says the picture fills (B200SharpPicture_Rect) instead of SDL's viewport.
 //
 // EVERY CALLER (b200_fsmouse_sites.py lists them): an import table entry serves every caller, and all ten callers
 // of SDL_GetMouseState in the executable (the pump's three, GetCursorPos, Update's pointer picture, the four that
@@ -288,11 +290,42 @@ static void fm_set(void **slot, void *value) {
     }
 }
 
+typedef int(__cdecl *fm_picture_fn)(int *, int *, int *, int *);
+
+// While vf2sharp_b200.dll (Sharp Full Screen Picture, the 4K filter) draws the game's picture itself, the picture's
+// place in the window is its own (black bars or stretched), not SDL's viewport: it says where (x, y, w, h in window
+// pixels). As the Virtual Villagers Fun Patcher's "VVFP Fullscreen Mouse.dll" asks "VVFP Sharp Picture.dll".
+static int fm_picture(int *x, int *y, int *w, int *h) {
+    static fm_picture_fn picture;
+    if (picture == NULL) {
+        HMODULE sharp = GetModuleHandleA("vf2sharp_b200.dll");   // only if it is already loaded
+        if (sharp == NULL) return 0;
+        picture = (fm_picture_fn)GetProcAddress(sharp, "B200SharpPicture_Rect");
+        if (picture == NULL) return 0;
+    }
+    return picture(x, y, w, h) && *w > 0 && *h > 0;
+}
+
 // The window pixels SDL keeps -> the game's own pixels, exactly as SDL's event watch converts its events; inside
-// the game's picture. Without a logical size (never, in this game) nothing changes.
+// the game's picture. Without a logical size (never, in this game) nothing changes. While the sharp picture is drawn,
+// its own rectangle instead of SDL's viewport.
 static void fm_to_game(int *x, int *y) {
     const unsigned char *r = (const unsigned char *)g_renderer;
     if (r == NULL || *(const int *)(r + FM_LOGICAL_W) == 0) return;
+    int px, py, pw, ph;
+    if (fm_picture(&px, &py, &pw, &ph)) {
+        int w = 0, h = 0;
+        g_logical_size(g_renderer, &w, &h);
+        if (x != NULL) {
+            int v = (int)floor((double)(*x - px) * (double)w / (double)pw);
+            *x = v < 0 ? 0 : (v >= w ? w - 1 : v);
+        }
+        if (y != NULL) {
+            int v = (int)floor((double)(*y - py) * (double)h / (double)ph);
+            *y = v < 0 ? 0 : (v >= h ? h - 1 : v);
+        }
+        return;
+    }
     float sx = *(const float *)(r + FM_SCALE_X);
     float sy = *(const float *)(r + FM_SCALE_Y);
     if (!(sx > 0.0f) || !(sy > 0.0f)) return;
@@ -312,6 +345,16 @@ static void fm_to_game(int *x, int *y) {
 static void fm_to_window(void *renderer, int *x, int *y) {
     const unsigned char *r = (const unsigned char *)renderer;
     if (r == NULL || *(const int *)(r + FM_LOGICAL_W) == 0) return;
+    int px, py, pw, ph;
+    if (fm_picture(&px, &py, &pw, &ph)) {
+        int w = 0, h = 0;
+        g_logical_size(renderer, &w, &h);
+        if (w <= 0 || h <= 0) return;
+        double ax = (double)pw / w, ay = (double)ph / h;
+        *x = px + (int)ceil((double)*x * ax + (ax > 1.0 ? (ax - 1.0) * 0.5 : 0.0));
+        *y = py + (int)ceil((double)*y * ay + (ay > 1.0 ? (ay - 1.0) * 0.5 : 0.0));
+        return;
+    }
     float sx = *(const float *)(r + FM_SCALE_X);
     float sy = *(const float *)(r + FM_SCALE_Y);
     if (!(sx > 0.0f) || !(sy > 0.0f)) return;

@@ -767,6 +767,35 @@ Family History log (companion DLL, after B203; not live tested)
   name) to a slot that already has a log; it never starts one.
 - Static and emulated evidence only. No live test.
 
+Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live tested)
+---------------------------------------------------------------------------------
+
+- Setting sharp_picture, Optional, off by default for players (Select All and
+  Owner's Defaults tick it; owner, 2026-11-27/28, as the Virtual Villagers
+  patcher). No executable byte of its own: vf2outfits_b200.dll (Fix Vanilla
+  Game Bugs) starts vf2sharp_b200.dll (runtime/native/b200sharp) first, before
+  the two SDL fixes, when the file is there; the exporter's record requires
+  core_executable, fix_vanilla_game_bugs and sharp_picture.
+- The DLL holds no game address: it proves the frame (the one jmp [slot] thunk
+  of SDL_UpdateTexture, its one E8 caller in the code, then the
+  SDL_RenderClear, SDL_RenderCopy and SDL_RenderPresent thunks within 0x48
+  bytes), checks SDL 2.0.3, the four import entries holding SDL2.dll's own
+  addresses, one SDL window with a 1024x768 logical size, then replaces those
+  four import entries and sets SDL's event filter (chaining one already set).
+- The filter is the Virtual Villagers patcher's (sharp_picture.hlsl and the
+  CPU reference vv4k_filters.c/.h, byte for byte; fxc shader model 3): Direct3D
+  9Ex from the d3d9.dll SDL already loaded, a dynamic texture of the picture,
+  edge-directed 2x (twice for 4x above twice the picture's size), Catmull-Rom
+  rows then columns into the window; timestamp queries step down to 2x over
+  20 ms a frame. vf2sharp.ini [SharpPicture] Fit=stretch fills the window;
+  anything else keeps black bars and drops a press (and its release) on a bar.
+- vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
+  filter draws (bars and stretch).
+- The window stays the game's 1024x768 and DPI-unaware (the DLL starts after
+  the window exists).
+- Evidence: offline harness (runtime/native/b200sharp/sharp_picture_harness.c)
+  with the game's own frame code and SDL2.dll; no live test.
+
 Skin Tones (companion DLL, after B209; not live tested)
 ------------------------------------------------------
 

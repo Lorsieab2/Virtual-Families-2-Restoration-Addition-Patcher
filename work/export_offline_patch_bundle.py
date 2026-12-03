@@ -691,6 +691,15 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "sharp_picture",
+        "label": "Sharp Full Screen Picture (4K Filter)",
+        "description": "Draws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with a filter made for these games (the Virtual Villagers Fun Patcher's own; not an AI upscale, and no art is replaced): edges and text come out smooth and crisp instead of blocky or blurred. The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Select All and Owner's Defaults tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-27/28, the same as the
+        # Virtual Villagers patcher's Sharp Full Screen Picture (4K Filter)).
+        "default": False,
+        "category": "optional",
+    },
+    {
         "id": "mobile_sound_assets",
         "label": "Use mobile sound assets",
         "description": "Stages all 67 hash-pinned mobile behavior sounds and replaces the four PC WAV filename routes that must point to OGG assets. Default-on for player QA; audible parity remains pending runtime QA.",
@@ -2908,6 +2917,53 @@ def sdl_fixes_asset_patches(
             "note": note + " Disabling Fix Vanilla Game Bugs removes only this exact file.",
         })
     return records
+
+
+SHARP_PICTURE_DLL_NAME = "vf2sharp_b200.dll"
+
+
+def sharp_picture_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Sharp Full Screen Picture (4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
+    Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
+    while the .vf2bugs byte is 1, starts it when the file is there. Its bars-or-stretch choice (vf2sharp.ini) is
+    written by the patcher from the row's Settings... window, not shipped. A build without the Outfit Pictures loader
+    (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --sharp-picture-dll with the built "
+            f"{SHARP_PICTURE_DLL_NAME} (runtime\\native\\build_b200sharp.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SHARP_PICTURE_DLL_NAME:
+        raise ValueError(f"--sharp-picture-dll must be an existing {SHARP_PICTURE_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=SHARP_PICTURE_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200SharpPicture_Startup" not in data or b"B200SharpPicture_TestPicture" in data:
+        raise ValueError(f"{SHARP_PICTURE_DLL_NAME} must be the shipped build (exports B200SharpPicture_Startup, no "
+                         "test entry points).")
+    payload_dir = bundle_dir / "payload" / "SharpPicture"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / SHARP_PICTURE_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "sharp_picture"],
+        "note": "Sharp Full Screen Picture (4K Filter): the game's picture drawn sharp at the window's own size; "
+                "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
+                "removes only this exact file.",
+    }]
+
 
 def same_sex_marriage_post_asset_patches(
     executable_sources: list[Path],
@@ -6601,6 +6657,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.fullscreen_mouse_dll).resolve() if getattr(args, "fullscreen_mouse_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(sharp_picture_asset_patches(
+            bundle_dir,
+            Path(args.sharp_picture_dll).resolve() if getattr(args, "sharp_picture_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
@@ -7236,6 +7297,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")

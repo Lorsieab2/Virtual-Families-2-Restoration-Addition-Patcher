@@ -392,7 +392,7 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The next bundle offers 67 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes** and **Skin Tones**, which B210 held (below).
+the release you downloaded. The next bundle offers 68 settings: B210's 49 plus ten **Difficulty Sliders**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**, **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held (below).
 
 That number is not simply the count of settings the patcher defines, which is
 68. The settings list drops any optional setting that has no packaged source
@@ -855,6 +855,15 @@ release bundle, like almost everything else)
   Tools > Skin Tones... while the game is closed. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
+- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players, ticked by Select All
+  and Owner's Defaults, as the Virtual Villagers patcher's; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
+  starts it): the Virtual Villagers Fun Patcher's own filter (an edge-directed 2x step, run twice for 4x when the
+  picture is shown at more than twice its size, then a Catmull-Rom fit; no art upscaling) draws the game's 1024x768
+  picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
+  stretch, chosen in the row's **Settings...** window (`vf2sharp.ini`). Over 20 ms of GPU time per frame it steps
+  down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
+  picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
+  frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
 - **Family History log** (`.vf2hist`, an Optional patch, **on by default**, and Enable All and
   `--enable-all` tick it; it was Experimental and off until the 26 October 2026 update of B204;
   new in B204, whose executables carry its loader) - one Family History log per family, in the

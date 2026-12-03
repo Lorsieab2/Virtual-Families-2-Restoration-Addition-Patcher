@@ -1,0 +1,501 @@
+"""Sharp Full Screen Picture (4K Filter) (vf2sharp_b200.dll, runtime/native/b200sharp; a port of the Virtual Villagers
+Fun Patcher's "VVFP Sharp Picture.dll" by way of the Virtual Families 1 Fun Patcher's vf1sharp.dll; the owner,
+2026-11-26/27: its own filter, up to 3840x2160, 4x above twice the picture's size and a step-down on slow GPUs, black
+bars or stretch, the same window size for every game, off by default and on in Owner's Defaults).
+
+Layers (nothing here starts the game; there is no live test):
+
+* always: the row (off by default; Select All and Owner's Defaults tick it), the exporter's record (it needs Fix
+  Vanilla Game Bugs too) and release scripts, the fit file the patcher writes beside the DLL (vf2sharp.ini), the
+  command line, the GUI's Settings... window and the presets, the guides, vf2outfits_b200.dll starting it before the
+  SDL fixes, vf2fsmouse_b200.dll asking it for the picture's rectangle; the DLL's source holds no game address and
+  writes only four import table entries; the filter files are the Virtual Villagers patcher's, byte for byte;
+* with the matrix's executables (VF2_B200_MATRIX_GLOB) or one B200 executable (VF2_SHARP_EXE): the frame proof
+  (capstone-free, the DLL's own rule written again in Python) finds exactly one frame in every executable;
+* with Visual Studio (VF2_VCVARS32), the game's SDL2.dll and pictures (VF2_VANILLA_GAME_DIR or
+  work/vanilla_runtime_payload) and a B200 executable as well: the DLL builds with /W4 /WX, and
+  sharp_picture_harness.c maps the executable, runs the game's OWN frame code with the real SDL2.dll and Direct3D
+  on a hidden window, and compares the picture the companion drew on the GPU with the CPU reference (vv4k_filters.c)
+  in the game's 1024x768 window, a screen-size window and after the step-down; bar clicks, vf2fsmouse_b200.dll's
+  mapping, and one more caller of the SDL_UpdateTexture thunk installing nothing.
+"""
+from __future__ import annotations
+
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from argparse import Namespace
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNTIME = ROOT / "runtime"
+NATIVE = RUNTIME / "native" / "b200sharp"
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "work"))
+
+import offline_vf2_patcher as patcher  # noqa: E402
+
+SOURCE = (NATIVE / "b200sharp.c").read_text(encoding="utf-8")
+OUTFITS = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
+MOUSE = (RUNTIME / "native" / "b200fsmouse" / "b200fsmouse.cpp").read_text(encoding="utf-8")
+VCVARS = os.environ.get("VF2_VCVARS32")
+SDL_SHA256 = "D197286029C12F95C519BB7F7E41D07C20CA134E66FD7E2B59015ED11551FABD"
+# The Virtual Villagers Fun Patcher's filter files (its native/vvfp_sharp_picture), LF line ends.
+VV_FILES = {
+    "sharp_picture.hlsl": "F4EBF9FC0471102E7B676FE45C21C541B712DD19CBA3E6335CEDFB8221BF5EFD",
+    "vv4k_filters.c": "453FA2A4CF9CB35A2B2548CEBCC7433F5700841DF96EE2D516F6EA48FF7A9403",
+    "vv4k_filters.h": "967B3515C2BF3E565D96EEB2CA7109D9D1DAD8CBBC7238D3C26CF0BF0BEC9735",
+}
+ROW_ID = "sharp_picture"
+FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
+
+
+def exporter():
+    import export_offline_patch_bundle as ex
+    return ex
+
+
+def row() -> dict:
+    return next(s for s in exporter().SETTINGS if s["id"] == ROW_ID)
+
+
+# ===================================================================== the row and the exporter
+def test_the_row_is_off_by_default_and_names_its_need():
+    r = row()
+    assert r["label"] == "Sharp Full Screen Picture (4K Filter)"
+    assert r["default"] is False and r["category"] == "optional"
+    for bold in ("**Needs Fix Vanilla Game Bugs**", "**Not yet seen in a running game**",
+                 "**If the graphics card cannot run it, the game draws its picture as before.**"):
+        assert bold in r["description"]
+    assert "3840x2160" in r["description"] and "1024x768" in r["description"]
+
+
+def test_select_all_and_owners_defaults_tick_it():
+    import offline_vf2_patcher_gui as gui
+    assert ROW_ID not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and ROW_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
+    setting = patcher.PatchSetting(id=ROW_ID, label="x", description="d", default=False, category="optional")
+    assert ROW_ID in gui.owners_default_selection({ROW_ID: setting})
+
+
+def test_the_exporters_record_needs_both_settings(tmp_path):
+    ex = exporter()
+    assert ex.sharp_picture_asset_patches(tmp_path, None, {}) == []          # no Outfit Pictures loader: no record
+    with pytest.raises(ValueError, match="--sharp-picture-dll"):
+        ex.sharp_picture_asset_patches(tmp_path, None, {"OutfitPictures": {}})
+    bad = tmp_path / "other.dll"
+    bad.write_bytes(b"MZ")
+    with pytest.raises(ValueError):
+        ex.sharp_picture_asset_patches(tmp_path, bad, {"OutfitPictures": {}})
+    source = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
+    body = source[source.index("def sharp_picture_asset_patches("):source.index("def same_sex_marriage_post_asset")]
+    assert '"requires": ["core_executable", "fix_vanilla_game_bugs", "sharp_picture"]' in body
+    assert 'b"B200SharpPicture_TestPicture" in data' in body                  # the test build is refused
+    run = source[source.index("asset_patches.extend(sdl_fixes_asset_patches("):]
+    assert run.index("sharp_picture_asset_patches(") < 400
+    assert '"--sharp-picture-dll"' in source
+
+
+def test_the_release_scripts_build_and_pass_it():
+    ps1 = (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
+    assert '"build_b200fsmouse.bat", "build_b200sharp.bat"' in ps1
+    bundle = (ROOT / "work" / "export_release_bundle.py").read_text(encoding="utf-8")
+    assert '("--sharp-picture-dll", args.sharp_picture_dll)' in bundle
+    assert 'ROOT / "runtime" / "build" / "vf2sharp_b200.dll"' in bundle
+
+
+# ===================================================================== the patcher's fit file
+def _output(tmp_path, dll=True):
+    folder = tmp_path / "out" / patcher.SKIN_TONES_FOLDER
+    folder.mkdir(parents=True)
+    if dll:
+        (folder / patcher.SHARP_PICTURE_DLL).write_bytes(b"MZ")
+    return tmp_path / "out", folder / patcher.SHARP_PICTURE_INI
+
+
+def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
+    out, target = _output(tmp_path)
+    log: list = []
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, log)
+    assert target.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
+    assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch"
+    assert patcher.read_sharp_picture_fit(out) == "stretch"
+    # not given: the folder's own choice is kept; none at all: black bars
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch")
+    assert target.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
+    target.unlink()
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
+    assert target.read_bytes() == b"[SharpPicture]\r\nFit=bars\r\n" and patcher.read_sharp_picture_fit(out) == "bars"
+    # the row off: the file is taken out with the DLL
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {"revive"}, log)
+    assert not target.exists() and log[-1]["status"] == "removed"
+    assert patcher.read_sharp_picture_fit(out) is None and patcher.read_sharp_picture_fit(None) is None
+
+
+def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
+    out, target = _output(tmp_path, dll=False)
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, [])
+    assert not target.exists()
+    with pytest.raises(patcher.PatchError):
+        patcher.sharp_picture_fit_for(Namespace(sharp_picture_fit="wide"))
+    parser = patcher.build_parser()
+    base = ["apply", "--game-dir", "C:/Game", "--manifest", "m.json"]
+    assert parser.parse_args(base + ["--sharp-picture-fit", "stretch"]).sharp_picture_fit == "stretch"
+    assert parser.parse_args(base).sharp_picture_fit is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--sharp-picture-fit", "wide"])
+
+
+def _bundle(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    original = b"\x00\x01\x03\x04"
+    (game / "Virtual Families 2.exe").write_bytes(original)
+    payload = tmp_path / "payload"
+    payload.mkdir()
+    dll = b"MZ stand-in Sharp Picture DLL"
+    (payload / "vf2sharp_b200.dll").write_bytes(dll)
+    manifest = {
+        "manifest_version": 1,
+        "name": "sharp picture test",
+        "settings": [{"id": ROW_ID, "label": "Sharp", "default": False, "category": "optional"},
+                     {"id": "fix_vanilla_game_bugs", "label": "Fix", "default": True, "category": "optional"}],
+        "target_files": [{"path": "Virtual Families 2.exe", "sha256": hashlib.sha256(original).hexdigest(),
+                          "size": len(original)}],
+        "patches": [],
+        "asset_patches": [{"file_path": "Virtual Families 2 Patcher Files/vf2sharp_b200.dll",
+                           "source_path": "payload/vf2sharp_b200.dll",
+                           "source_sha256": hashlib.sha256(dll).hexdigest(), "source_size": len(dll),
+                           "overwrite_existing": True, "allow_missing_target": True, "remove_when_disabled": True,
+                           "requires": ["fix_vanilla_game_bugs", ROW_ID]},
+                          # always on, so an apply without Fix Vanilla Game Bugs still has a patch to make
+                          {"file_path": "other.txt", "source_path": "payload/other.txt",
+                           "source_sha256": hashlib.sha256(b"other").hexdigest(), "source_size": 5,
+                           "overwrite_existing": True, "allow_missing_target": True}],
+    }
+    (payload / "other.txt").write_bytes(b"other")
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return game, path
+
+
+def _apply(*argv):
+    args = patcher.build_parser().parse_args(["apply", *argv])
+    assert args.func(args) == 0
+    return args
+
+
+def test_an_apply_writes_keeps_and_removes_the_fit(tmp_path):
+    game, manifest = _bundle(tmp_path)
+    ini = game / patcher.SKIN_TONES_FOLDER / patcher.SHARP_PICTURE_INI
+    _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+           "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch")
+    assert ini.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
+    _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+           "--enable", f"{ROW_ID},fix_vanilla_game_bugs")
+    assert ini.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"          # kept
+    _apply("--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+           "--enable", ROW_ID)                     # reconfiguring the patched folder without Fix Vanilla Game Bugs
+    assert not ini.exists() and not (ini.parent / patcher.SHARP_PICTURE_DLL).exists()
+
+
+# ===================================================================== the GUI
+def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
+    import offline_vf2_patcher_gui as gui
+    path = tmp_path / "patcher_local_settings.json"
+    path.write_text(json.dumps({"vanilla_game_dir": "C:/Game"}), encoding="utf-8")
+    assert gui.load_saved_sharp_picture_fit(path) == "bars"
+    gui.save_saved_sharp_picture_fit("stretch", path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["sharp_picture_fit"] == "stretch" and saved["vanilla_game_dir"] == "C:/Game"
+    assert gui.load_saved_sharp_picture_fit(path) == "stretch"
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_fit="stretch")
+    assert args.sharp_picture_fit == "stretch"
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_fit is None
+
+
+def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import offline_vf2_patcher_gui as gui
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    try:
+        root = tk.Tk()
+    except Exception:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+    try:
+        app = gui.VF2PatcherGUI(root)
+        rows = [{"id": ROW_ID, "label": "Sharp Full Screen Picture (4K Filter)", "description": "d",
+                 "default": False, "category": "optional"},
+                {"id": "fix_vanilla_game_bugs", "label": "Fix", "description": "d", "default": True,
+                 "category": "optional"}]
+        manifest = tmp_path / "manifest.json"
+        manifest.write_text(json.dumps({"manifest_version": 1, "settings": rows}), encoding="utf-8")
+        app.manifest_var.set(str(manifest))
+        app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
+        assert app.load_manifest_settings()
+        app.select_default_settings()
+        assert not app.setting_vars[ROW_ID].get()
+        app.select_all_settings()
+        assert app.setting_vars[ROW_ID].get()
+        assert ROW_ID in app.help_keys                                     # the row's "?"
+        window = app.open_sharp_picture_settings()
+        assert "Sharp Full Screen Picture (4K Filter)" in window.title() and window._vf2_choice.get() == "bars"
+        assert "sharp_picture_fit" in app.help_keys
+        radios = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                if child.winfo_class() == "TRadiobutton":
+                    radios.append(child)
+                walk(child)
+        walk(window)
+        assert [r.cget("text") for r in radios] == [gui.SHARP_PICTURE_BARS_LABEL, gui.SHARP_PICTURE_STRETCH_LABEL]
+        radios[1].invoke()
+        assert app.sharp_picture_fit == "stretch"
+        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
+        assert app.open_sharp_picture_settings() is window                 # a second click brings it forward
+        app.clear_all_settings()
+        app.select_owners_default_settings()                                # ticks it, back to black bars
+        assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        assert window._vf2_choice.get() == "bars"
+        app.set_sharp_picture_fit("stretch")
+        app.select_default_settings()
+        assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        window._vf2_close()
+    finally:
+        root.destroy()
+
+
+def test_the_guides():
+    data = json.loads((ROOT / "src" / "vf2_how_to_use.json").read_text(encoding="utf-8"))["controls"]
+    assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
+    assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
+    assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \
+        (ROOT / "src" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n")
+
+
+# ===================================================================== the companions that start it and ask it
+def test_the_outfit_pictures_dll_starts_it_first():
+    startup = OUTFITS[OUTFITS.index('extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {'):]
+    startup = startup[:startup.index("\n}\n")]
+    sharp = 'StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");'
+    assert startup.count(sharp) == 1
+    assert startup.index(sharp) < startup.index('StartFixCompanion(L"vf2winrestore_b200.dll"')
+    assert startup.index(sharp) < startup.index('StartFixCompanion(L"vf2fsmouse_b200.dll"')
+
+
+def test_the_mouse_fix_asks_it_where_the_picture_is():
+    assert 'GetModuleHandleA("vf2sharp_b200.dll")' in MOUSE and '"B200SharpPicture_Rect"' in MOUSE
+    for fn in ("static void fm_to_game(", "static void fm_to_window("):
+        body = MOUSE[MOUSE.index(fn):]
+        body = body[:body.index("\n}\n")]
+        assert "fm_picture(&px, &py, &pw, &ph)" in body, fn
+
+
+# ===================================================================== the DLL's source
+@pytest.mark.parametrize("name", sorted(VV_FILES))
+def test_the_filter_files_are_the_virtual_villagers_patchers(name):
+    data = (NATIVE / name).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest().upper() == VV_FILES[name]
+
+
+def test_the_source_has_no_game_address_and_writes_only_four_entries():
+    text = re.sub(r"/\*.*?\*/", "", SOURCE, flags=re.S)
+    text = re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
+    found = [x for x in re.findall(r"0x[0-9A-Fa-f]{5,8}\b", text) if int(x, 16) >= 0x400000]
+    assert not found, found
+    start = SOURCE[SOURCE.index("B200SharpPicture_Startup(void) {"):]
+    assert re.findall(r"sp_set\(frame_slots\[(\d)\]", start) == ["0", "1", "2", "3"]
+    assert SOURCE.count("sp_set(") == 5           # the definition and the four entries
+    assert start.index("sp_find_frame(module, frame_slots)") < start.index("sp_set(frame_slots[0]")
+    assert start.index("sp_game_window(sdl)") < start.index("sp_set(frame_slots[0]")
+    for never in ("WriteProcessMemory", "CreateFile", "WriteFile", "OutputDebugString", "printf", "MessageBox",
+                  "LoadLibrary", "SDL_SetWindowSize", "SetProcessDpiAware"):
+        assert never not in SOURCE, never
+    assert "version.major == 2 && version.minor == 0 && version.patch == 3 ? sdl : NULL" in SOURCE
+    assert "#define SP_FRAME_W 1024" in SOURCE and "#define SP_FRAME_H 768" in SOURCE
+    assert 'L"vf2sharp.ini"' in SOURCE and 'L"SharpPicture"' in SOURCE and 'L"Fit"' in SOURCE
+
+
+# ===================================================================== the frame proof on real executables
+def frame_site(path: str) -> int | None:
+    """The DLL's rule in Python: the one `jmp [slot]` of SDL_UpdateTexture, its one E8 caller (no E9), then the other
+    three thunks called within 0x48 bytes, in order. The site's RVA, or None."""
+    pefile = pytest.importorskip("pefile")
+    pe = pefile.PE(path)
+    img = pe.get_memory_mapped_image()
+    iat = {i.name.decode(): i.address for e in pe.DIRECTORY_ENTRY_IMPORT if e.dll.decode().upper() == "SDL2.DLL"
+           for i in e.imports if i.name}
+    code = [(s.VirtualAddress, min(s.Misc_VirtualSize, s.SizeOfRawData)) for s in pe.sections
+            if s.Characteristics & 0x20000000]
+
+    def find_all(pattern: bytes) -> list[int]:
+        out = []
+        for start, size in code:
+            at = img.find(pattern, start, start + size)
+            while at >= 0:
+                out.append(at)
+                at = img.find(pattern, at + 1, start + size)
+        return out
+    thunks = find_all(b"\xff\x25" + struct.pack("<I", iat["SDL_UpdateTexture"]))
+    if len(thunks) != 1:
+        return None
+    callers = []
+    for start, size in code:
+        for i in range(start, start + size - 5):
+            if img[i] in (0xE8, 0xE9) and (i + 5 + struct.unpack_from("<i", img, i + 1)[0]) & 0xFFFFFFFF == thunks[0]:
+                callers.append((i, img[i]))
+    if len(callers) != 1 or callers[0][1] != 0xE8:
+        return None
+    site, found, i = callers[0][0], 0, 0
+    while i < 0x48 and found < 4:
+        if img[site + i] == 0xE8:
+            target = (site + i + 5 + struct.unpack_from("<i", img, site + i + 1)[0]) & 0xFFFFFFFF
+            if img[target:target + 2] == b"\xff\x25" and \
+                    struct.unpack_from("<I", img, target + 2)[0] == iat[FRAME_NAMES[found]]:
+                found += 1
+                i += 5
+                continue
+        i += 1
+    return site if found == 4 else None
+
+
+def executables() -> list[str]:
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    exes = sorted(p for p in glob.glob(pattern) if "logs" not in Path(p).parent.name) if pattern else []
+    one = os.environ.get("VF2_SHARP_EXE")
+    if one and Path(one).is_file():
+        exes.append(one)
+    return exes
+
+
+def test_every_b200_executable_has_one_frame():
+    exes = executables()
+    if not exes:
+        pytest.skip("no B200 executable (VF2_B200_MATRIX_GLOB or VF2_SHARP_EXE)")
+    pytest.importorskip("pefile")
+    for exe in exes:
+        assert frame_site(exe) is not None, exe
+
+
+# ===================================================================== the game's frame code, a real window
+def game_dir() -> Path:
+    path = Path(os.environ.get("VF2_VANILLA_GAME_DIR") or ROOT / "work" / "vanilla_runtime_payload")
+    sdl = path / "SDL2.dll"
+    if not sdl.is_file() or hashlib.sha256(sdl.read_bytes()).hexdigest().upper() != SDL_SHA256:
+        pytest.skip("the game's SDL2.dll (2.0.3) is not in VF2_VANILLA_GAME_DIR / work/vanilla_runtime_payload")
+    return path
+
+
+def harness_exe() -> str:
+    one = os.environ.get("VF2_SHARP_EXE")
+    if one and Path(one).is_file():
+        return one
+    core = next((p for p in executables() if Path(p).parent.name.endswith("-core")), None)
+    if core is None:
+        pytest.skip("no B200 executable for the harness (VF2_SHARP_EXE, or a -core folder in VF2_B200_MATRIX_GLOB)")
+    return core
+
+
+@pytest.fixture(scope="module")
+def harness(tmp_path_factory):
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("needs VF2_VCVARS32 (Visual Studio's vcvars32.bat) on Windows")
+    image = pytest.importorskip("PIL.Image")
+    game = game_dir()
+    exe = harness_exe()
+    out = tmp_path_factory.mktemp("sharp_picture")
+    installer = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio" / "Installer"
+    for bat, var in (("build_b200sharp.bat", "VF2_SHARP_BUILD_DIR"), ("build_b200fsmouse.bat", "VF2_FSMOUSE_BUILD_DIR")):
+        env = dict(os.environ, PATH=f"{installer};{os.environ.get('PATH', '')}", **{var: str(out)})
+        r = subprocess.run(["cmd.exe", "/c", str(RUNTIME / "native" / bat), "harness"], capture_output=True, text=True,
+                           env=env)
+        assert r.returncode == 0, bat + "\n" + r.stdout + r.stderr
+    (out / "sdl").mkdir()
+    shutil.copy2(game / "SDL2.dll", out / "sdl" / "SDL2.dll")
+    shutil.copy2(exe, out / "game.exe")                    # a copy: the executable is only read
+    co = out / "co"
+    co.mkdir()
+    shutil.copy2(out / "vf2sharp_b200_test.dll", co / "vf2sharp_b200.dll")    # the name vf2fsmouse_b200.dll asks for
+    shutil.copy2(out / "vf2fsmouse_b200_test.dll", co / "vf2fsmouse_b200.dll")
+    with image.open(game / "Images" / "House.jpg") as picture:            # one of the game's own 1024x768 pictures
+        frame = picture.convert("RGBA")
+    assert frame.size == (1024, 768)
+    (out / "frame.argb").write_bytes(frame.tobytes("raw", "BGRA"))
+    return out
+
+
+def run(out: Path, mode: str, fit: str = "bars", mouse: bool = True) -> str:
+    args = [str(out / "sharp_picture_harness.exe"), str(out / "sdl"), str(out / "game.exe"),
+            str(out / "co" / "vf2sharp_b200.dll"), str(out / "frame.argb"), str(out / f"vf2.{mode}.{fit}"), mode, fit]
+    if mouse:
+        args.append(str(out / "co" / "vf2fsmouse_b200.dll"))
+    r = subprocess.run(args, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "\nFAIL " not in "\n" + r.stdout
+    return r.stdout
+
+
+def test_the_shipped_dll_exports_and_imports(harness):
+    pefile = pytest.importorskip("pefile")
+    shipped = {"B200SharpPicture_Startup", "B200SharpPicture_Installed", "B200SharpPicture_Rect"}
+    for name, exports in (("vf2sharp_b200.dll", shipped),
+                          ("vf2sharp_b200_test.dll", shipped | {"B200SharpPicture_TestPicture",
+                                                                "B200SharpPicture_TestUseModule",
+                                                                "B200SharpPicture_TestStepDown",
+                                                                "B200SharpPicture_TestFrameSite"})):
+        pe = pefile.PE(str(harness / name))
+        assert {s.name.decode() for s in pe.DIRECTORY_ENTRY_EXPORT.symbols if s.name} == exports, name
+        # Direct3D comes from the d3d9.dll SDL already loaded: nothing but KERNEL32 and USER32 is imported
+        assert {e.dll.decode().upper() for e in pe.DIRECTORY_ENTRY_IMPORT} <= {"KERNEL32.DLL", "USER32.DLL"}, name
+
+
+def _common(text: str) -> None:
+    assert "ok the companion's proof finds the game's frame" in text
+    assert "ok installed with the stock SDL 2.0.3 and game" in text
+    assert "ok vf2fsmouse_b200.dll installed beside it" in text
+    assert "ok the window is the game's own 1024x768 (the Virtual Villagers games' size): 1024x768" in text
+    for label in ("window", "screen", "screen-2x"):
+        assert re.search(rf"ok {re.escape(label)}: the picture is the window's size .*, [24]x\n", text), label
+        assert f"ok {label}: the picture is the filter's (largest difference" in text, label
+    assert re.search(r"ok screen-2x: the picture is the window's size .*, 2x\n", text)     # the step-down
+    assert "ok window: a click on the picture reaches the game" in text
+    assert "ok screen-size window: a click on the picture reaches the game" in text
+    for where in ("window", "screen-size window"):
+        assert f"ok {where}: the mouse in the middle of the sharp picture is the game's middle" in text
+        assert f"ok {where}: the picture's last pixel is the game's last (1023,767)" in text
+        assert f"ok {where}: the picture's first pixel is the game's first (0,0)" in text
+        assert f"ok {where}: the pointer warp lands on the same picture pixel (123,456 -> " in text
+    assert "ok the game putting its window back to 1024x768 gets 1024x768, through SDL's own SDL_SetWindowSize" in text
+
+
+def test_black_bars(harness):
+    text = run(harness, "fixed", "bars")
+    _common(text)
+    assert "ok window: the picture's rectangle" in text
+    assert "ok screen-size window: a click on a black bar does nothing" in text
+    assert "ok screen-size window: the mouse over the left bar is the picture's left edge (0," in text
+    assert re.search(r"== \d+ check\(s\), 0 failure\(s\) ==", text)
+
+
+def test_stretch(harness):
+    text = run(harness, "fixed", "stretch")
+    _common(text)
+    assert "ok window: the picture fills the window (stretch)" in text
+    assert "black bar" not in text
+    assert re.search(r"== \d+ check\(s\), 0 failure\(s\) ==", text)
+
+
+def test_one_more_caller_installs_nothing(harness):
+    text = run(harness, "refused", mouse=False)
+    assert "ok nothing installed when the SDL_UpdateTexture thunk has one more caller" in text
+    assert "ok refused: the game's window keeps its 1024x768" in text
+    assert "== 3 check(s), 0 failure(s) ==" in text

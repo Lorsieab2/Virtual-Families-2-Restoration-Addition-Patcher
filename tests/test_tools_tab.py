@@ -140,7 +140,7 @@ class ToolsTabTests(unittest.TestCase):
     def test_a_setting_with_a_guide_has_its_question_mark_on_its_row(self):
         import json
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
-                                                "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "pick_an_event",
+                                                "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "pick_an_event",
                                                 "custom_events", "content_filters", "content_notes",
                                                 *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs",
