@@ -21,6 +21,32 @@ NATIVE_CORE_SETTINGS = {
     "mobile_purchases",
 }
 ABSENT_ZERO_RECORD_SETTINGS = set()
+# Settings the shipped patcher carries out in its own code, with no asset or post record of their own (B211: #563,
+# #575, #576). They are not waved through: each one is accepted only when the shipped runner file holds every line
+# named here (the setting's id constant and the file or word it writes), and when the setting it works through has a
+# record in the same manifest. Before this list existed the gate rejected them as having no reachable record.
+#   setting id: (runner file under the patcher files folder, the lines it must hold, the setting it needs a record of)
+RUNNER_WRITTEN_SETTINGS = {
+    # "Content Filters.ini" beside the Custom Events DLL
+    "content_filters": ("offline_vf2_patcher.py",
+                        ('CONTENT_FILTERS_SETTING = "content_filters"', 'CONTENT_FILTERS_FILE = "Content Filters.ini"'),
+                        "custom_events"),
+    # the notes compiled into "Custom Events.dat" and Notes=1 in "More Events.ini"
+    "content_notes": ("offline_vf2_patcher.py", ('CONTENT_NOTES_SETTING = "content_notes"',), "custom_events"),
+    # "More Events.ini" ([MoreEvents] On=1); the forty events are built into the Custom Events DLL
+    "more_events": ("offline_vf2_patcher.py",
+                    ('MORE_EVENTS_SETTING = "more_events"', 'MORE_EVENTS_FILE = "More Events.ini"'),
+                    "custom_events"),
+    # EveryEventCanHappen=1 in "More Events.ini"
+    "every_event_can_happen": ("offline_vf2_patcher.py",
+                               ('EVERY_EVENT_SETTING = "every_event_can_happen"', "EveryEventCanHappen="),
+                               "custom_events"),
+    # writes the Skill/Career Practice Success slider's .vf2sldr word as 10x (that slider's own post record)
+    "learning_skills_never_fails": ("vf2_difficulty_sliders.py",
+                                    ('NEVER_FAILS_SETTING_ID = "learning_skills_never_fails"',
+                                     'NEVER_FAILS_SLIDER_SETTING = "skill_success_slider"'),
+                                    "skill_success_slider"),
+}
 CORE_ONLY_SETTINGS = {
     "settings_evict_button",
 }
@@ -849,7 +875,20 @@ def verify_archive(
             _fail("native core setting appears in an asset or post record")
         if CORE_ONLY_SETTINGS & record_settings:
             _fail(f"core-only setting appears in an asset or post record: {sorted(CORE_ONLY_SETTINGS & record_settings)}")
-        zero_record_settings = {"core_assets"} | NATIVE_CORE_SETTINGS
+        if set(RUNNER_WRITTEN_SETTINGS) & record_settings:
+            _fail(f"runner-written setting appears in an asset or post record: "
+                  f"{sorted(set(RUNNER_WRITTEN_SETTINGS) & record_settings)}")
+        runner_written = set(RUNNER_WRITTEN_SETTINGS) & setting_ids
+        for setting_id in sorted(runner_written):
+            runner, lines, through = RUNNER_WRITTEN_SETTINGS[setting_id]
+            text = _read_member(zipped, names, root, files_prefix + runner,
+                                f"runner for {setting_id}").decode("utf-8", "replace")
+            missing_lines = [line for line in lines if line not in text]
+            if missing_lines:
+                _fail(f"runner-written setting {setting_id}: {runner} does not hold {missing_lines}")
+            if through not in record_settings:
+                _fail(f"runner-written setting {setting_id} works through {through}, which has no asset/post record")
+        zero_record_settings = {"core_assets"} | NATIVE_CORE_SETTINGS | runner_written
         if setting_ids - zero_record_settings - record_settings:
             _fail(f"advertised setting has no reachable asset/post record: {sorted(setting_ids - zero_record_settings - record_settings)}")
         if record_settings - setting_ids:

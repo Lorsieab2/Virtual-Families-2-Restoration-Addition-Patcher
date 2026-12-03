@@ -3093,9 +3093,10 @@ class MobileRenovationArtTests(unittest.TestCase):
                         if patcher.ENABLE_CHEAT_UPGRADES
                         else 0
                     )
-                    # the Revive, Pick an Event and Custom Events rows: in gServicesList in every variant (listed
-                    # only while the Revive DLL runs, the .vf2pkev byte is 1, the .vf2cuev byte is 1)
-                    + 3,
+                    # the Revive, Pick an Event, Custom Events and Story / Cheat Upgrades rows: in gServicesList in
+                    # every variant (listed only while the Revive DLL runs, the .vf2pkev byte is 1, the .vf2cuev byte
+                    # is 1, the Story DLL runs)
+                    + 4,
                 )
 
                 obj = CoffObject(temp / "InventoryManager.obj")

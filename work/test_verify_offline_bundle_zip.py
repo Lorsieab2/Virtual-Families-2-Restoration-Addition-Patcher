@@ -715,6 +715,42 @@ class EveryRecordIsVerifiedTests(unittest.TestCase):
         summary = self.verify()
         self.assertEqual(summary["executable_variants"], len(verifier.EXECUTABLE_VARIANT_REQUIREMENTS))
 
+    def _with_runner_written_setting(self):
+        """The synthetic release plus More Events: a runner-written setting with the Custom Events record it needs."""
+        self.manifest["asset_patches"].append(_record(
+            "Virtual Families 2 Patcher/vf2customevents_b200.dll", b"MZ custom events",
+            ["core_executable", "custom_events"], self.files))
+        self.manifest["settings"] += [{"id": "custom_events"}, {"id": "more_events"}]
+        runner, lines, _through = verifier.RUNNER_WRITTEN_SETTINGS["more_events"]
+        self.files[runner] = ("\n".join(lines) + "\n").encode()
+        return runner, lines
+
+    def test_a_runner_written_setting_passes_when_the_runner_carries_it(self):
+        self._with_runner_written_setting()
+        self.verify()
+
+    def test_a_runner_written_setting_fails_without_its_runner_lines(self):
+        runner, lines = self._with_runner_written_setting()
+        before = self.files[runner]
+        self.files[runner] = before.replace(lines[-1].encode(), b"")
+        self.assertNotEqual(self.files[runner], before)
+        with self.assertRaisesRegex(ValueError, "runner-written setting more_events"):
+            self.verify()
+
+    def test_a_runner_written_setting_fails_without_the_record_it_works_through(self):
+        self._with_runner_written_setting()
+        before = len(self.manifest["asset_patches"])
+        self.manifest["asset_patches"] = [r for r in self.manifest["asset_patches"]
+                                          if "custom_events" not in r["requires"]]
+        self.assertEqual(len(self.manifest["asset_patches"]), before - 1)
+        with self.assertRaisesRegex(ValueError, "works through custom_events"):
+            self.verify()
+
+    def test_an_unlisted_setting_with_no_record_still_fails(self):
+        self.manifest["settings"].append({"id": "a_setting_nobody_wrote"})
+        with self.assertRaisesRegex(ValueError, "no reachable asset/post record"):
+            self.verify()
+
     def test_a_missing_non_executable_source_fails(self):
         for path in ("Assets/Wreath1.png.fmap", "Images/cheat_add_coins.png"):
             with self.subTest(path=path):
