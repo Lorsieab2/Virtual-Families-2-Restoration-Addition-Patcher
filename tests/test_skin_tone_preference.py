@@ -313,7 +313,7 @@ def test_every_shipped_mask_reads_and_the_masks_record_is_the_guis():
     assert art.mask_info() == info
     for name, entry in info.items():
         w, h, m = art.read_mask(art.mask_file(entry["sheet"]).read_bytes())
-        assert (w, h) == (entry["width"], entry["height"]) and set(m) <= {0, 255}
+        assert (w, h) == (entry["width"], entry["height"])      # a 1-bit mask reads as 0 and 255, a soft one as its alpha
         assert sum(1 for v in m if v) == entry["skin_pixels"], name
 
 
