@@ -43,7 +43,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_b200_skin_masks as G  # noqa: E402
-import skin_mask_rules as R  # noqa: E402
 
 OUT = ROOT / "patcher_assets" / "skin_masks"
 GUI_COPIES = (ROOT / "src" / "vf2_skin_masks.json", ROOT / "work" / "vf2_skin_masks.json")
@@ -89,6 +88,7 @@ def game_art(layers: Path, alphas: dict) -> dict:
     import numpy as np
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
+    import skin_mask_rules as R
     arts = {}
     for stem in R.HEAD_SHEETS:
         if stem in alphas:
@@ -132,6 +132,7 @@ def build(workbench: Path, out: Path = OUT) -> tuple[dict[str, bytes], dict, lis
     entries = [(m, m["sheet"]) for m in info["masks"]] + [(m, m["mask"]) for m in info["holiday_masks"]]
     alphas = {layer_name(target): read_alpha(layers / layer_name(target) / "Skin mask.png", entry["width"],
                                              entry["height"]) for entry, target in entries}
+    import skin_mask_rules as R
     alphas = R.apply_rules(game_art(layers, alphas), alphas)    # eye whites and old heads: only removes
     for entry, target in entries:
         alpha = alphas[layer_name(target)]
