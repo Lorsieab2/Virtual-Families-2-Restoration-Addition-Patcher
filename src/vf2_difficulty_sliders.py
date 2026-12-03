@@ -182,9 +182,8 @@ def preset_ticks(name: str) -> set[str]:
 # The Settings... window's lines (shown above the slider).
 SETTINGS_BUTTON = "Settings..."
 RATE_SETTINGS_INTRO = (
-    "The family's daily interest rate, 1% to 11% (the game's own is 10%). It is the rate until the family buys the "
-    "Brokerage Account; each purchase then adds 2% up to 11%, as in the game. Drag the slider or type a whole "
-    "percent in the box. It is used only while this patch is ticked. Apply the patches again after changing it.")
+    "Drag the slider or type a whole percent, 1% to 11%, in the box. It is used only while this patch is ticked. "
+    "Apply the patches again after changing it.")
 SETTINGS_INTRO = (
     "The slider reads -10 to 10: 10 is 10 times, -10 a tenth, -2 half, and 1, in the middle, the normal game. Drag "
     "it or type a number in the box (0.5 and -2 both mean half). It is used only while this patch is ticked. Apply "
