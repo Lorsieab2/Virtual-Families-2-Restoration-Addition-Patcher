@@ -653,6 +653,20 @@ CUSTOM_EVENTS_ICON_ITEM = 0x11A          # the Lucky Rock's own icon, as Pick an
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
 CUSTOM_EVENTS_STARTUP = "B200CustomEvents_Startup"
 CUSTOM_EVENTS_PLAY = "B200CustomEvents_Play"
+# "Story / Cheat Upgrades" (after B211; a port of the Virtual Families 1 Fun Patcher's #115 and #118, itself the
+# Virtual Villagers patcher's Story / Cheat Upgrades window): part of Cheat Upgrades, so no byte of its own. The Time
+# Controls wrapper of every executable with Cheat Upgrades built loads the companion DLL vf2story_b200.dll
+# (runtime/native/b200story; the patcher installs it only while Cheat Upgrades is on) and hands it VF2StoryHost (the
+# members at home, their age, health, happiness, energy and hunger read and written through the cheats' own fields and
+# the game's own setters, the Story rows' prices, the money, two settings). The Special Upgrades row STORY_ITEM_ID
+# (free; listed only while the DLL runs) shows its page; a Story button there buys Revive, Pick an Event or Custom
+# Events exactly as the store does (the row's own price, then the row's own purchase). The DLL holds no game address.
+STORY_ITEM_ID = 0x15F
+STORY_PRICE = 0                          # the page itself is free (Virtual Families 1's Upgrades menu page is)
+STORY_ICON_ITEM = 0x119                  # the Health Plan's own icon, as the well-being cheats' rows (native art)
+STORY_DLL_NAME = "vf2story_b200.dll"
+STORY_STARTUP = "B200Story_Startup"
+STORY_SHOW = "B200Story_Show"
 # "Keep the Game's Own Log (ldwLog.txt)" (after B210; a port of the Virtual Families 1 Fun Patcher's KeepGameLog, itself
 # the Virtual Villagers patcher's VVFP Game Log.dll): the companion DLL vf2gamelog_b200.dll (runtime/native/b200gamelog)
 # replaces the first instruction of the game's own ldwLog::WriteLine (ldwLog.obj) with a jump to its own writer, which
@@ -7222,6 +7236,11 @@ PATCH_TEXT_ROWS = (
     ("eString_CustomEventsDescription", "Play an event you wrote yourself, from the patcher's Custom Events folder. "
      "It happens at once; if you play none, your money is given back."),
     ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
+    # Story / Cheat Upgrades (VF2PurchaseStory): the Special Upgrades row (the page is the DLL's window)
+    ("eString_StoryTitle", "Story / Cheat Upgrades"),
+    ("eString_StoryDescription", "Set one family member's exact age, health, happiness, energy and Fed, and open "
+     "Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at "
+     "your own risk."),
 )
 
 
@@ -11921,7 +11940,7 @@ def visible_special_upgrade_desc_id_for(index):
 
 def special_upgrades_added_ids():
     """The rows gServicesList gains after its 6 stock rows, in this variant."""
-    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID] + (
+    return list(MOBILE_SPECIAL_UPGRADE_ITEM_IDS) + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID, STORY_ITEM_ID] + (
         [item["item_id"] for item in CHEAT_UPGRADE_ITEMS if not item.get("details_only")]
         if ENABLE_CHEAT_UPGRADES
         else []
@@ -12873,7 +12892,8 @@ def patch_visible_special_upgrades(manifest):
     if original_visible_ids != [0x111, 0x112, 0x113, 0x115, 0x116, 0x114]:
         raise RuntimeError(f"Unexpected visible Special Upgrades base list: {[hex(x) for x in original_visible_ids]}")
 
-    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID] + (
+    added_service_ids = MOBILE_SPECIAL_UPGRADE_ITEM_IDS + [
+        REVIVE_ITEM_ID, PICK_EVENT_ITEM_ID, CUSTOM_EVENTS_ITEM_ID, STORY_ITEM_ID] + (
         [
             item["item_id"]
             for item in CHEAT_UPGRADE_ITEMS
@@ -12912,6 +12932,10 @@ def patch_visible_special_upgrades(manifest):
         CUSTOM_EVENTS_ITEM_ID: [CUSTOM_EVENTS_ITEM_ID, visible_special_upgrade_icon_id_for(CUSTOM_EVENTS_ICON_ITEM), 1,
                                 CUSTOM_EVENTS_PRICE, 0, patch_text_string_id("eString_CustomEventsTitle"),
                                 patch_text_string_id("eString_CustomEventsDescription"), 0, 0],
+        # Story / Cheat Upgrades: a repeatable free row (never owned), the Health Plan's icon, its own two strings
+        STORY_ITEM_ID: [STORY_ITEM_ID, visible_special_upgrade_icon_id_for(STORY_ICON_ITEM), 1, STORY_PRICE, 0,
+                        patch_text_string_id("eString_StoryTitle"), patch_text_string_id("eString_StoryDescription"),
+                        0, 0],
     }
     if ENABLE_CHEAT_UPGRADES:
         for index, item in enumerate(CHEAT_UPGRADE_ITEMS):
@@ -13548,7 +13572,9 @@ public:
          f"\n    case 0x{PICK_EVENT_ITEM_ID:X}: return "             # Pick an Event: the Lucky Rock's own icon
          f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)};"
          f"\n    case 0x{CUSTOM_EVENTS_ITEM_ID:X}: return "          # Custom Events: the Lucky Rock's own icon
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)};")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)};"
+         f"\n    case 0x{STORY_ITEM_ID:X}: return "                  # Story / Cheat Upgrades: the Health Plan's own icon
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(STORY_ICON_ITEM)};")
     mobile_renovation_store_icon_cases = "\n".join(
         f"    case 0x{spec['pc_item']:X}: return kVF2MobileRenovationStoreIconImageBase + {index};"
         for index, spec in enumerate(MOBILE_RENOVATION_USER_STORE_ICON_MAPPING.values())
@@ -14187,6 +14213,8 @@ extern "C" void __cdecl VF2PurchaseRevive();
 extern "C" void __cdecl VF2PurchasePickEvent();
 // Custom Events (vf2_special_upgrade_effects.cpp): the row's purchase, after the store took its price.
 extern "C" void __cdecl VF2PurchaseCustomEvent();
+// Story / Cheat Upgrades (vf2_special_upgrade_effects.cpp): the free row's page.
+extern "C" void __cdecl VF2PurchaseStory();
 
 extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     // The Revive row rides the first helper every purchase calls: handled here, the stock purchase never runs.
@@ -14200,6 +14228,10 @@ extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     }}
     if (itemId == {CUSTOM_EVENTS_ITEM_ID:#x}) {{
         VF2PurchaseCustomEvent();
+        return true;
+    }}
+    if (itemId == {STORY_ITEM_ID:#x}) {{
+        VF2PurchaseStory();
         return true;
     }}
     if (!kVF2EnableB150CheatUpgrades && !kVF2EnableAIBathroom2 &&
@@ -14282,11 +14314,15 @@ extern "C" bool __cdecl VF2ReviveRowAvailable();
 extern "C" bool __cdecl VF2PickEventRowAvailable();
 // Custom Events (vf2_special_upgrade_effects.cpp): its row is listed only while its .vf2cuev byte is 1.
 extern "C" bool __cdecl VF2CustomEventsRowAvailable();
+// Story / Cheat Upgrades (vf2_special_upgrade_effects.cpp): its row is listed only in an executable with Cheat Upgrades
+// built and while its DLL runs.
+extern "C" bool __cdecl VF2StoryRowAvailable();
 
 static bool VF2IsHiddenSpecialUpgradeRow(int itemId) {{
     if (itemId == {REVIVE_ITEM_ID:#x}) return !VF2ReviveRowAvailable();
     if (itemId == {PICK_EVENT_ITEM_ID:#x}) return !VF2PickEventRowAvailable();
     if (itemId == {CUSTOM_EVENTS_ITEM_ID:#x}) return !VF2CustomEventsRowAvailable();
+    if (itemId == {STORY_ITEM_ID:#x}) return !VF2StoryRowAvailable();
     return VF2HideFreeGuaranteedCheatRows() && VF2IsFreeGuaranteedCheatRow(itemId);
 }}
 
@@ -15861,7 +15897,9 @@ def patch_scrolling_store_scene(manifest):
          f"\n        case 0x{PICK_EVENT_ITEM_ID:X}: frame = "
          f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(PICK_EVENT_ICON_ITEM)}; break;"
          f"\n        case 0x{CUSTOM_EVENTS_ITEM_ID:X}: frame = "
-         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)}; break;")
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(CUSTOM_EVENTS_ICON_ITEM)}; break;"
+         f"\n        case 0x{STORY_ITEM_ID:X}: frame = "
+         f"{list(VISIBLE_SPECIAL_UPGRADE_ICON_FILES).index(STORY_ICON_ITEM)}; break;")
     inventory_item_info_locks = inventory_item_info_generation_locks()
     inventory_item_info_restore_locks = list(inventory_item_info_locks)
     if ENABLE_MOBILE_RENOVATIONS:
@@ -17423,6 +17461,9 @@ static void VF2LoadUnicodeDll(const char *tail) {
 extern "C" __declspec(allocate(".vf2cuev"))
 volatile unsigned char gVF2CustomEvents = 0;
 static void VF2LoadCustomEventsDll();
+// Story / Cheat Upgrades (see STORY_* in the generator): part of Cheat Upgrades, no byte of its own. Only an
+// executable with Cheat Upgrades built loads its companion DLL; its loader and the row's purchase are below.
+static void VF2LoadStoryDll();
 
 extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
     static bool tried = false;
@@ -17443,6 +17484,7 @@ extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {
         if (gVF2Translations == 1) VF2LoadTranslationsDll();
         if (gVF2Revive == 1) VF2LoadReviveDll();
         if (gVF2CustomEvents == 1) VF2LoadCustomEventsDll();
+        if (__VF2_CHEAT_UPGRADES_BUILT__) VF2LoadStoryDll();
     }
     return theGameState::Get();
 }
@@ -19825,6 +19867,147 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
     theGameState::Get()->SaveCurrentGame();
 }
 
+// Story / Cheat Upgrades (see STORY_* in the generator; a port of the Virtual Families 1 Fun Patcher's page, itself the
+// Virtual Villagers patcher's window). Part of Cheat Upgrades: only an executable with Cheat Upgrades built loads
+// vf2story_b200.dll, and the Special Upgrades row is listed only while it runs. The DLL holds no game address: it gets
+// VF2StoryHost, whose callbacks read and write exactly the fields the cheats already do (Set Age to 18's age, the
+// well-being cheats' bars through the game's own setters) and buy a Story row as the store does.
+
+static void *gVF2StoryModule = 0;
+
+extern "C" bool __cdecl VF2StoryRowAvailable() {
+    return __VF2_CHEAT_UPGRADES_BUILT__ && gVF2StoryModule != 0;
+}
+
+// Must match the DLL's struct (runtime/native/b200story/b200story.cpp).
+struct VF2StoryHost {
+    int version;
+    int (__cdecl *people)(int *slots, int cap);
+    const char *(__cdecl *name)(int slot);
+    int (__cdecl *value)(int slot, int field);
+    void (__cdecl *set)(int slot, int field, int value);
+    int (__cdecl *rowPrice)(int row);
+    int (__cdecl *money)();
+    int (__cdecl *setting)(int which);
+};
+
+// One value of a member at home (the DLL's STORY_FIELD_*): 0 age units (CVillager +0x6A54, 20 a year: Set Age to 18's
+// field), 1 health, 2 happiness, 3 energy, 4 hunger (the state's +0x0C, +0x38, +0x34, +0x40: the well-being cheats'),
+// 5 a career (CareerType is not 0), 6 pregnant (the state's +0x24, which Impregnate writes).
+static int __cdecl VF2StoryValue(int slot, int field) {
+    CVillager *villager = VF2CustomEventsMember(slot);
+    if (!villager) return 0;
+    unsigned char *raw = reinterpret_cast<unsigned char *>(villager);
+    int *state = reinterpret_cast<int *>(VF2ResidentState(*villager));
+    switch (field) {
+    case 0: return *reinterpret_cast<int *>(raw + 0x6A54);
+    case 1: return state[0x0C / 4];
+    case 2: return state[0x38 / 4];
+    case 3: return state[0x34 / 4];
+    case 4: return state[0x40 / 4];
+    case 5: return reinterpret_cast<CVillagerSkills *>(raw + 0x6B8C)->CareerType() != 0 ? 1 : 0;
+    case 6: return state[0x24 / 4] != 0 ? 1 : 0;
+    }
+    return 0;
+}
+
+// Sets one value of a member at home (the DLL checked it first: StoryCheck). The age is written as Set Age to 18
+// writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them (health never
+// 0: that is the game's own mark of a death, stored only with a cause by SetHealth).
+static void __cdecl VF2StorySet(int slot, int field, int value) {
+    CVillager *villager = VF2CustomEventsMember(slot);
+    if (!villager) return;
+    CVillagerState *state = VF2ResidentState(*villager);
+    switch (field) {
+    case 0:
+        if (value >= 0 && value <= 2000000000) *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;
+        return;
+    case 1: state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone); return;
+    case 2: state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
+    case 3: state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
+    case 4: state->SetHunger(VF2CustomEventsClamp(value, 1, 100)); return;
+    }
+}
+
+// A Story row's price now, as the store's CalcPrice gives it (the row's own price, 0 with Free and Guaranteed Cheats,
+// times any price cheat and the Prices slider), or -1 while the row is not listed. The DLL's STORY_ROW_*.
+static int VF2StoryRowItem(int row) {
+    return row == 0 ? __VF2_REVIVE_ITEM_ID__ : row == 1 ? __VF2_PICK_EVENT_ITEM_ID__
+         : row == 2 ? __VF2_CUSTOM_EVENTS_ITEM_ID__ : 0;
+}
+
+static int __cdecl VF2StoryRowPrice(int row) {
+    int freeRows = gVF2FreeGuaranteedCheats == 1;
+    switch (VF2StoryRowItem(row)) {
+    case __VF2_REVIVE_ITEM_ID__:
+        return VF2ReviveRowAvailable() ? VF2ApplyPriceMultiplier(freeRows ? 0 : __VF2_REVIVE_PRICE__) : -1;
+    case __VF2_PICK_EVENT_ITEM_ID__:
+        return VF2PickEventRowAvailable() ? VF2ApplyPriceMultiplier(freeRows ? 0 : __VF2_PICK_EVENT_PRICE__) : -1;
+    case __VF2_CUSTOM_EVENTS_ITEM_ID__:
+        return VF2CustomEventsRowAvailable() ? VF2ApplyPriceMultiplier(freeRows ? 0 : __VF2_CUSTOM_EVENTS_PRICE__) : -1;
+    }
+    return -1;
+}
+
+// The family's money in whole dollars (the store shows it rounded down; it never goes below 0).
+static int __cdecl VF2StoryMoney() {
+    double balance = Money.balance;
+    return balance <= 0.0 ? 0 : balance >= 2147483647.0 ? 2147483647 : (int)balance;
+}
+
+// The DLL's STORY_SETTING_*: 0 Older Villager Mortality Curve (.vf2mort), 1 Free and Guaranteed Cheats (.vf2free).
+static int __cdecl VF2StorySetting(int which) {
+    if (which == 0) return gVF2OlderVillagerMortality == 1 ? 1 : 0;
+    if (which == 1) return gVF2FreeGuaranteedCheats == 1 ? 1 : 0;
+    return 0;
+}
+
+static VF2StoryHost gVF2StoryHost = {
+    1, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
+    VF2StorySetting,
+};
+
+static void VF2LoadStoryDll() {
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return;
+    const char *tail = "__VF2_STORY_RELATIVE_PATH__";
+    unsigned long out = cut;
+    for (const char *c = tail; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    void *module = LoadLibraryW(path);
+    if (!module) return;
+    int (__cdecl *startup)(const VF2StoryHost *) =
+        (int (__cdecl *)(const VF2StoryHost *))GetProcAddress(module, "B200Story_Startup");
+    if (startup && startup(&gVF2StoryHost)) gVF2StoryModule = module;
+}
+
+// The free row was bought (VF2RemoveOwnedUpgrade): the DLL's page. A Story button there closes it with a row's number,
+// and that row is bought here exactly as the store buys it: its price now (VF2StoryRowPrice) paid through the store's
+// own money call, then the row's own purchase, which gives the money back when nothing happens. A row no longer listed,
+// or a price the family cannot pay, buys nothing.
+extern "C" void __cdecl VF2PurchaseStory() {
+    int chosen = 0;
+    if (gVF2StoryModule) {
+        int (__cdecl *show)() = (int (__cdecl *)())GetProcAddress(gVF2StoryModule, "B200Story_Show");
+        if (show) chosen = show();
+    }
+    if (chosen >= 1 && chosen <= 3) {
+        int item = VF2StoryRowItem(chosen - 1);
+        int price = VF2StoryRowPrice(chosen - 1);
+        if (price >= 0 && (double)price <= Money.balance) {
+            if (price > 0) VF2MoneyAdjustAndAward(&Money, 0, -(float)price, false);   // the store's own money call
+            if (item == __VF2_REVIVE_ITEM_ID__) VF2PurchaseRevive();
+            else if (item == __VF2_PICK_EVENT_ITEM_ID__) VF2PurchasePickEvent();
+            else if (item == __VF2_CUSTOM_EVENTS_ITEM_ID__) VF2PurchaseCustomEvent();
+        }
+    }
+    theGameState::Get()->SaveCurrentGame();
+}
+
 static void VF2ResetAntPuzzle() {
     theGameState::Get()->ResetWorldState(0x13);
     for (int prop = 0x4D; prop <= 0x54; ++prop) {
@@ -20205,6 +20388,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         "__VF2_CUSTOM_EVENTS_ITEM_ID__", hex(CUSTOM_EVENTS_ITEM_ID))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_CUSTOM_EVENTS_PRICE__", str(CUSTOM_EVENTS_PRICE))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_STORY_RELATIVE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + STORY_DLL_NAME,
+    )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_CUSTOM_EVENTS_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + CUSTOM_EVENTS_DLL_NAME,
@@ -24795,6 +24982,38 @@ def patch_custom_events_manifest(manifest):
     }
 
 
+def patch_story_manifest(manifest):
+    """Story / Cheat Upgrades: part of Cheat Upgrades (no byte of its own). The Time Controls wrapper of an executable
+    with Cheat Upgrades built loads vf2story_b200.dll and hands it VF2StoryHost; the Special Upgrades row STORY_ITEM_ID
+    (free) is listed only while it runs. The DLL holds no game address."""
+    if "TimeControls" not in manifest:
+        raise RuntimeError("Story / Cheat Upgrades rides the Time Controls loader; patch it first")
+    manifest["StoryCheatUpgrades"] = {
+        "status": "loader and row in every executable; active only with Cheat Upgrades built",
+        "offline_patcher_setting": "cheat_upgrades",
+        "label": "Story / Cheat Upgrades",
+        "cheat_upgrades_built": bool(ENABLE_CHEAT_UPGRADES),
+        "companion_dll": STORY_DLL_NAME,
+        "startup_export": STORY_STARTUP,
+        "show_export": STORY_SHOW,
+        "store_row": {"item_id": hex(STORY_ITEM_ID), "price": STORY_PRICE, "title": "Story / Cheat Upgrades",
+                      "icon_item": hex(STORY_ICON_ITEM)},
+        "story_rows": {"revive": hex(REVIVE_ITEM_ID), "pick_an_event": hex(PICK_EVENT_ITEM_ID),
+                       "custom_events": hex(CUSTOM_EVENTS_ITEM_ID),
+                       "rule": "the row's own price (free with Free and Guaranteed Cheats), paid through the store's "
+                               "money call, then the row's own purchase; greyed out while the row is not listed"},
+        "fields": {
+            "age": "CVillager +0x6A54 in age units (20 a year), as Set Age to 18 writes it",
+            "health": "CVillagerState::SetHealth, 1-100 (0 is the game's mark of a death: refused)",
+            "happiness": "CVillagerState::SetHappiness, 1-100",
+            "energy": "CVillagerState::SetEnergy, 1-100",
+            "fed": "CVillagerState::SetHunger(100 - Fed), Fed 0-99",
+        },
+        "save_format": "unchanged",
+        "flag_off": "without Cheat Upgrades the DLL is never loaded and the row is not listed: the game without it",
+    }
+
+
 def patch_allow_older_pregnancies(manifest):
     """Install a dormant, post-asset-flagged late-age pregnancy path."""
     obj = CoffObject(PATCHED / "VillagerState.obj")
@@ -28517,13 +28736,16 @@ def patch_free_guaranteed_cheats_manifest(manifest):
         "rows": [hex(item) for item in FREE_GUARANTEED_CHEAT_ITEM_IDS],
         "rows_listed_in_this_variant": free_guaranteed_cheat_rows_listed(),
         # the Revive row (REVIVE_ITEM_ID) is in gServicesList but listed only while the Revive DLL runs, the Pick
-        # an Event row (PICK_EVENT_ITEM_ID) only while its .vf2pkev byte is 1 and the Custom Events row
-        # (CUSTOM_EVENTS_ITEM_ID) only while its .vf2cuev byte is 1: these counts are with all three hidden
-        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 3,
-        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 3 - free_guaranteed_cheat_rows_listed(),
+        # an Event row (PICK_EVENT_ITEM_ID) only while its .vf2pkev byte is 1, the Custom Events row
+        # (CUSTOM_EVENTS_ITEM_ID) only while its .vf2cuev byte is 1 and the Story / Cheat Upgrades row (STORY_ITEM_ID)
+        # only in a Cheat Upgrades executable while its DLL runs: these counts are with all four hidden
+        "special_upgrades_rows_flag_on": special_upgrades_list_count() - 4,
+        "special_upgrades_rows_flag_off": special_upgrades_list_count() - 4 - free_guaranteed_cheat_rows_listed(),
         "revive_row": {"item_id": hex(REVIVE_ITEM_ID), "listed": "only while the Revive DLL runs"},
         "pick_event_row": {"item_id": hex(PICK_EVENT_ITEM_ID), "listed": "only while the .vf2pkev byte is 1"},
         "custom_events_row": {"item_id": hex(CUSTOM_EVENTS_ITEM_ID), "listed": "only while the .vf2cuev byte is 1"},
+        "story_row": {"item_id": hex(STORY_ITEM_ID),
+                      "listed": "only with Cheat Upgrades built, while vf2story_b200.dll runs"},
         "time_warp": "vf2time_b200.dll charges the store's Time Warp price unless this byte is 1",
         "runtime_flag": {
             "symbol": FREE_GUARANTEED_CHEATS_FLAG_SYMBOL,
@@ -45009,6 +45231,8 @@ def main():
     patch_pick_event_manifest(manifest)
     # Custom Events and Content Filters (.vf2cuev; the same loader, and its Special Upgrades row).
     patch_custom_events_manifest(manifest)
+    # Story / Cheat Upgrades (part of Cheat Upgrades; the same loader, and its Special Upgrades row).
+    patch_story_manifest(manifest)
     # Invisible furniture counts as its stock donor where stock code tests
     # the donor's item id (every executable).
     patch_invisible_furniture_parity(manifest)

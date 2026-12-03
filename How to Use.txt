@@ -68,6 +68,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    - Cheat Upgrades: the Special Upgrades cheat rows (money, food, prices,
      achievements, babies and more). No AI Icons only changes these rows'
      icons, so it waits for Cheat Upgrades and comes back on with it.
+     Its free Story / Cheat Upgrades row opens a page that sets one family
+     member's exact age, health, happiness, energy and Fed, with buttons for
+     Revive a Family Member, Pick an Event and Custom Events (each at its
+     own price). A value the game never makes asks first: at your own risk.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat
