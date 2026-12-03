@@ -406,7 +406,8 @@ def test_the_gui_keeps_the_numbers_and_passes_them(tmp_path):
     assert args.slider_values["prices_slider"] == 2 and args.slider_values["salary_slider"] == 1
     assert args.slider_values["bank_interest_rate"] == 10
     assert patcher.slider_tenths_for(args, "prices_slider") == 20
-    assert gui.SELECT_ALL_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS)
+    # the ten sliders, and Learning Skills Never Fails (tests/test_difficulty_presets.py)
+    assert gui.SELECT_ALL_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS) | {ds.NEVER_FAILS_SETTING_ID}
 
 
 def test_the_gui_window_presets_and_box(tmp_path, monkeypatch):

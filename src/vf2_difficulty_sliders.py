@@ -139,6 +139,46 @@ SLIDER_BY_SETTING = {slider.setting_id: slider for slider in SLIDERS}
 SLIDER_BY_KEY = {slider.key: slider for slider in SLIDERS}
 SETTING_IDS = tuple(slider.setting_id for slider in SLIDERS)
 
+# Learning Skills Never Fails (the owner, 2026-12-03: the Virtual Villagers patcher's row of that name, in both Virtual
+# Families patchers): every work session's practice roll succeeds. It is the very roll the Skill/Career Practice
+# Success slider scales (CVillagerSkills::ChanceOfCareerSuccess's rand(160) < 10 x (level + 9), at least 90), so it
+# needs no code of its own: the patcher writes that slider's word as 10x, where (10 x 159 + 9) / 100 = 16 is below
+# 90 at every career level. It wins over the slider: while it is ticked the slider's own number is not used.
+NEVER_FAILS_SETTING_ID = "learning_skills_never_fails"
+NEVER_FAILS_LABEL = "Learning Skills Never Fails"
+NEVER_FAILS_SLIDER_SETTING = "skill_success_slider"
+NEVER_FAILS_TENTHS = MAXIMUM_TENTHS
+
+# The Difficulty presets (the owner, 2026-12-03: Easy / Normal / Hard, as the Virtual Villagers games' Options dialog
+# names them; the numbers are PROPOSED and the owner approves them before release). Each sets all ten sliders at once:
+# a slider at its normal number (1x, or the game's own 10%) is unticked, any other is ticked. Normal is the normal
+# game. Owner's Defaults is separate and unchanged.
+PRESET_NAMES = ("Easy", "Normal", "Hard")
+PRESETS: dict[str, dict[str, int | float]] = {
+    "Easy": {"prices_slider": 0.5, "sickness_slider": 0.5, "food_eaten_slider": 0.5, "career_progress_slider": 2,
+             "salary_slider": 2, "bank_interest_rate": 11, "food_gain_slider": 2, "age_speed_slider": 1,
+             "skill_success_slider": 2, "event_frequency_slider": 1},
+    "Normal": {"prices_slider": 1, "sickness_slider": 1, "food_eaten_slider": 1, "career_progress_slider": 1,
+               "salary_slider": 1, "bank_interest_rate": 10, "food_gain_slider": 1, "age_speed_slider": 1,
+               "skill_success_slider": 1, "event_frequency_slider": 1},
+    "Hard": {"prices_slider": 2, "sickness_slider": 2, "food_eaten_slider": 2, "career_progress_slider": 0.5,
+             "salary_slider": 0.5, "bank_interest_rate": 5, "food_gain_slider": 0.5, "age_speed_slider": 1,
+             "skill_success_slider": 0.5, "event_frequency_slider": 1},
+}
+PRESETS_INTRO = ("Difficulty: Easy, Normal or Hard sets all ten Difficulty Sliders at once; Normal is the normal "
+                 "game. Owner's Defaults is separate.")
+
+
+def preset_numbers(name: str) -> dict[str, int | float]:
+    """The ten numbers a preset gives, by setting id (KeyError for an unknown preset)."""
+    return dict(PRESETS[name])
+
+
+def preset_ticks(name: str) -> set[str]:
+    """The slider rows a preset ticks: those whose number is not the slider's normal one."""
+    numbers = PRESETS[name]
+    return {slider.setting_id for slider in SLIDERS if numbers[slider.setting_id] != slider.default_number}
+
 # The Settings... window's lines (shown above the slider).
 SETTINGS_BUTTON = "Settings..."
 RATE_SETTINGS_INTRO = (

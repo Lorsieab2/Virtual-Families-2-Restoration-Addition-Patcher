@@ -629,6 +629,21 @@ Changelog
   checking the object patching; never tested in a running game; needs the
   executables rebuilt.
 
+- Learning Skills Never Fails (owner 2026-12-03; Optional, off by default
+  and off in Select All Patches, Default Patches and Owner's Defaults, as in
+  the Virtual Villagers patcher): every piece of career work succeeds. It
+  adds no code: while it is ticked the patcher writes the Skill/Career
+  Practice Success slider's .vf2sldr word as 10x, which passes the game's
+  practice roll every time at every career level, even with the slider's
+  row unticked; it wins over the slider's own number. Never tested in a
+  running game.
+
+- Difficulty presets (owner 2026-12-03; the patcher window only): Easy,
+  Normal and Hard buttons above the Difficulty Sliders set all ten sliders'
+  numbers and tick the sliders a level moves (Normal: every number back to
+  1x and the bank's 10%, all ten unticked). Owner's Defaults is unchanged.
+  Nothing is written until Enable/Disable Patches.
+
 - After B210 (Custom Events, Content Filters and Content Notes; Optional:
   Custom Events on by default, Content Filters off, Content Notes on in
   Owner's Defaults only): installs vf2customevents_b200.dll in the Virtual

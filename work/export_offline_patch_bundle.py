@@ -385,6 +385,7 @@ MOBILE_FURNITURE_BEHAVIOR_FMAP_FILES = (
 )
 SOURCE_BACKED_OPTIONAL_SETTINGS = {
     *difficulty_sliders.SETTING_IDS,
+    difficulty_sliders.NEVER_FAILS_SETTING_ID,
     "unused_pets",
     "text_fixes",
     "fix_vanilla_game_bugs",
@@ -772,7 +773,7 @@ SETTINGS = [
         "id": "revive",
         "label": "Revive",
         "description": (
-            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets an Arrived record. Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
+            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1). Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
         ),
         "default": True,
         "category": "optional",
@@ -910,6 +911,22 @@ SETTINGS = [
             "Family Member, Pick an Event and Custom Events (with those settings ticked) cost $0. Unticked, those "
             "three rows are not listed and every other Cheat Upgrades row is unchanged. Nothing in a save is changed: "
             "a Force Successful Pregnancy already bought stays armed."
+        ),
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": difficulty_sliders.NEVER_FAILS_SETTING_ID,
+        "label": difficulty_sliders.NEVER_FAILS_LABEL,
+        "description": (
+            "Every piece of career work succeeds: the practice roll that decides whether a family member's work "
+            "succeeds always passes, at every career level, so the promotion bar and the pay for the work come "
+            "every time. How much a success brings stays the game's own (the "
+            "Career Progress Speed and Salary sliders still apply). It wins over the 0.1-10x Skill/Career Practice "
+            "Success slider: while this is ticked that slider's number is not used. Nothing in a save is changed. "
+            "**Needs Patch game executable (always on).** Off by default, and Select All Patches, Default Patches "
+            "and Owner's Defaults leave it off, as in the Virtual Villagers patcher: tick it yourself if you want it. "
+            "Unticked, work succeeds as often as the game (and the slider) says. Not yet tested in a running game."
         ),
         "default": False,
         "category": "optional",
@@ -2199,6 +2216,8 @@ CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
 PATCHER_FILE_SETTINGS = {
     "content_filters": ("custom_events",),
     "content_notes": ("custom_events",),
+    # Learning Skills Never Fails writes the Skill/Career Practice Success slider's word (src/vf2_difficulty_sliders.py)
+    difficulty_sliders.NEVER_FAILS_SETTING_ID: (difficulty_sliders.NEVER_FAILS_SLIDER_SETTING,),
 }
 
 
