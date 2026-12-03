@@ -113,6 +113,10 @@ def main() -> int:
                         default=str(ROOT / "runtime" / "build" / "vf2customevents_b200.dll"),
                         help="Built vf2customevents_b200.dll (build_b200customevents.bat) shipped behind the "
                              "custom_events setting")
+    # Story / Cheat Upgrades: an executable with Cheat Upgrades built loads it (build_b200story.bat).
+    parser.add_argument("--story-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2story_b200.dll"),
+                        help="Built vf2story_b200.dll (build_b200story.bat) shipped behind the cheat_upgrades setting")
     # Outfit Pictures has no byte of its own: its loader rides Fix Vanilla Game Bugs' .vf2bugs byte, and the
     # exporter ships the DLL behind that setting (build_b200outfits.bat).
     parser.add_argument("--outfit-pictures-dll",
@@ -224,6 +228,7 @@ def main() -> int:
                         ("--store-refresh-dll", args.store_refresh_dll),
                         ("--revive-dll", args.revive_dll),
                         ("--custom-events-dll", args.custom_events_dll),
+                        ("--story-dll", args.story_dll),
                         ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),

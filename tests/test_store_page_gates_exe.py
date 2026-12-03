@@ -197,11 +197,13 @@ def test_special_upgrades_and_house_renovations_have_their_own_counts(which, spe
     rows = exe.page(SPECIAL_UPGRADES)
     # gServicesList also holds the Revive row (0x15C) when the build has it; it is listed only while the Revive DLL
     # runs (VF2ReviveRowAvailable), which is never in this emulation.
-    # The Pick an Event row (0x15D) likewise, only while its .vf2pkev byte is 1 (0 here), and the Custom Events row
-    # (0x15E) only while its .vf2cuev byte is 1 (0 here).
-    hidden = ("Revive" in exe.manifest) + ("PickEvent" in exe.manifest) + ("CustomEvents" in exe.manifest)
+    # The Pick an Event row (0x15D) likewise, only while its .vf2pkev byte is 1 (0 here), the Custom Events row
+    # (0x15E) only while its .vf2cuev byte is 1 (0 here), and the Story / Cheat Upgrades row (0x15F) only while its
+    # DLL runs, which is never in this emulation.
+    hidden = (("Revive" in exe.manifest) + ("PickEvent" in exe.manifest) + ("CustomEvents" in exe.manifest)
+              + ("StoryCheatUpgrades" in exe.manifest))
     assert len(rows) == special == exe.manifest["VisibleSpecialUpgrades"]["new_count"] - hidden
-    assert 0x15C not in rows and 0x15D not in rows and 0x15E not in rows
+    assert 0x15C not in rows and 0x15D not in rows and 0x15E not in rows and 0x15F not in rows
     assert len(set(rows)) == len(rows), "no row twice"
     assert set(rows) <= set(range(0x111, 0x15A)), "every row is a Special Upgrade"
     exe.set_byte(b".vf2free", 0)
