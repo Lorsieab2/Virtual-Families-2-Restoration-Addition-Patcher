@@ -653,6 +653,18 @@ CUSTOM_EVENTS_ICON_ITEM = 0x11A          # the Lucky Rock's own icon, as Pick an
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
 CUSTOM_EVENTS_STARTUP = "B200CustomEvents_Startup"
 CUSTOM_EVENTS_PLAY = "B200CustomEvents_Play"
+# "More Events" (after B211; the owner's 40 new Random Events, src/vf2_more_events.py, the Virtual Villagers patcher's
+# More Island Events): Custom Events' DLL holds them; the patcher writes "More Events.ini" beside it while More Events
+# and Custom Events are both on (no byte of its own). theMainScene::UpdateScene's natural popup and opened e-mail
+# calls (FireEvent / FireEmailEvent) go through MORE_EVENTS_*_HELPER, which ask the DLL first (the 30-50% roll, its
+# own random numbers) and otherwise make the game's own call unchanged; Pick an Event lists them after the game's own.
+MORE_EVENTS_SETTING = "more_events"
+MORE_EVENTS_FIRE_EVENT = "?FireEvent@CIslandEvents@@QAE_NPAVldwScene@@_N@Z"
+MORE_EVENTS_FIRE_EMAIL_EVENT = "?FireEmailEvent@CIslandEvents@@QAE_NPAVldwScene@@@Z"
+MORE_EVENTS_FIRE_EVENT_HELPER = "@VF2MoreEventsFireEvent@16"
+MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER = "@VF2MoreEventsFireEmailEvent@12"
+MORE_EVENTS_UPDATE_SCENE = "?UpdateScene@theMainScene@@MAEXXZ"
+MORE_EVENTS_NATURAL_EXPORT = "B200CustomEvents_Natural"
 # "Keep the Game's Own Log (ldwLog.txt)" (after B210; a port of the Virtual Families 1 Fun Patcher's KeepGameLog, itself
 # the Virtual Villagers patcher's VVFP Game Log.dll): the companion DLL vf2gamelog_b200.dll (runtime/native/b200gamelog)
 # replaces the first instruction of the game's own ldwLog::WriteLine (ldwLog.obj) with a jump to its own writer, which
@@ -17248,26 +17260,36 @@ static void VF2PickEventLog(int paid) {
     if (picked) picked(paid);
 }
 
+// More Events' added events (vf2customevents_b200.dll, below with the Custom Events loader): how many Pick an Event
+// lists after the game's own, each one's line, and playing one (false: it can't happen now).
+static int VF2MoreEventsCount();
+static int VF2MoreEventsLabel(int n, char *out, int cap);
+static bool VF2MoreEventsPlay(int n);
+
 // The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
 // price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider).
-// Offer each event, one at a time ("Pick This Event" / "Next"); nothing picked, or an event that can't happen now,
-// gives the money back.
+// Offer each event, one at a time ("Pick This Event" / "Next"), the game's own and then More Events' (with More
+// Events on); nothing picked, or an event that can't happen now, gives the money back.
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
     int total = 0;
     for (int i = 1; i < kVF2PickEventListEnd; ++i)
         if (VF2PickEventList[i]) ++total;
+    int stockEnd = kVF2PickEventListEnd;
+    int added = VF2MoreEventsCount();
+    total += added;
     int picked = 0, shown = 0;
-    for (int i = 1; i < kVF2PickEventListEnd && !picked; ++i) {
-        if (!VF2PickEventList[i]) continue;
+    for (int i = 1; i < stockEnd + added && !picked; ++i) {
+        if (i < stockEnd && !VF2PickEventList[i]) continue;
         ++shown;
         char text[384];
         text[0] = '\0';
         VF2ReviveAppend(text, sizeof(text), theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_QUESTION_STRING_ID__));
         VF2ReviveAppend(text, sizeof(text), "\n\n");
         char label[256];
-        VF2PickEventLabel(i, label, sizeof(label));
+        if (i < stockEnd) VF2PickEventLabel(i, label, sizeof(label));
+        else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));   // an added event (More Events)
         VF2ReviveAppend(text, sizeof(text), label);
         VF2ReviveAppend(text, sizeof(text), "\n\n(");
         VF2ReviveAppendNumber(text, sizeof(text), shown);
@@ -17289,7 +17311,7 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
     if (!picked) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__));
-    } else if (!VF2PickEventFire(scene, picked)) {
+    } else if (picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)) {
         if (paid > 0) Money.Adjust((float)paid, false);              // the event can't happen now: nothing happened
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__));
     } else {
@@ -19725,6 +19747,8 @@ struct VF2CustomEventsHost {
     int (__cdecl *people)(int *slots, int cap);
     const char *(__cdecl *name)(int slot);
     void (__cdecl *effect)(int code, int amount, int slot);
+    int (__cdecl *query)(int what, int slot);
+    const char *(__cdecl *familyName)();
 };
 
 // A family member at home and alive (the cheats' own test: a dead villager can still hold a slot).
@@ -19751,6 +19775,161 @@ static int VF2CustomEventsClamp(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
 }
 
+// More Events (see MORE_EVENTS_* in the generator; src/vf2_more_events.py, the DLL's b200customevents.cpp). Its
+// events live in vf2customevents_b200.dll, loaded only with Custom Events, and they come two ways:
+//
+//   * a natural Random Event: theMainScene::UpdateScene's two calls (its CIslandEvents::FireEvent(scene, false) for
+//     a popup, its FireEmailEvent(scene) when an e-mail is opened) are retargeted to the two helpers below
+//     (patch_more_events_callsites). Each first asks the DLL's B200CustomEvents_Natural (the 30-50% roll, then an
+//     added event of the same kind that can happen now, all equally likely, with the DLL's own random numbers); when
+//     it plays one, the game's own call is skipped; otherwise (no DLL, More Events off, the roll failed, none can
+//     happen) the game's own call runs exactly as before, so the game's own events keep their own odds. Roll the
+//     Dice and Pick an Event call the game's FireEvent themselves, never these helpers;
+//   * Pick an Event (VF2PurchasePickEvent): the added events are offered after the game's own.
+//
+// No byte of its own: More Events is a file the patcher writes beside the DLL ("More Events.ini").
+#pragma comment(linker, "/alternatename:_VF2MoreEventsNight=?Night@@3VCNight@@A")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsAIIsDayTimeSymbol=?AIIsDayTime@CNight@@QAE_NXZ")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsWeather=?Weather@@3VCWeather@@A")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsSetCurrentWeatherSymbol=?SetCurrent@CWeather@@QAEXW4EWeather@@H@Z")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsSetNextWeatherSymbol=?SetNext@CWeather@@QAEXW4EWeather@@@Z")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsFurnitureManager=?FurnitureManager@@3VCFurnitureManager@@A")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsToolTray=?ToolTray@@3VCToolTray@@A")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsTraySlotFreeSymbol=?IsSlotAvailable@CToolTray@@QAE_NXZ")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsTrayAddSymbol=?AddItem@CToolTray@@QAE_NW4EInventoryItem@@H@Z")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsInventoryManager=?InventoryManager@@3VCInventoryManager@@A")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsUseCountSymbol=?GetUseCount@CInventoryManager@@QAEHW4EInventoryItem@@@Z")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsAllDoItSymbol=?MakeAllVillagersDoIt@CVillagerManager@@QAEXW4EBehavior@@HHW4EGender@@PAHH@Z")
+#pragma comment(linker, "/alternatename:_VF2MoreEventsAllRunToSymbol=?MakeAllVillagersRunTo@CVillagerManager@@QAEXUldwRect@@@Z")
+extern "C" unsigned char VF2MoreEventsNight[];
+extern "C" int VF2MoreEventsWeather[];                 // CWeather: +0 the current type (0 Normal .. 5 Snowing)
+extern "C" CFurnitureManager VF2MoreEventsFurnitureManager;
+extern "C" unsigned char VF2MoreEventsToolTray[];
+extern "C" unsigned char VF2MoreEventsInventoryManager[];
+extern "C" void __cdecl VF2MoreEventsAIIsDayTimeSymbol();
+extern "C" void __cdecl VF2MoreEventsSetCurrentWeatherSymbol();
+extern "C" void __cdecl VF2MoreEventsSetNextWeatherSymbol();
+extern "C" void __cdecl VF2MoreEventsTraySlotFreeSymbol();
+extern "C" void __cdecl VF2MoreEventsTrayAddSymbol();
+extern "C" void __cdecl VF2MoreEventsUseCountSymbol();
+extern "C" void __cdecl VF2MoreEventsAllDoItSymbol();
+extern "C" void __cdecl VF2MoreEventsAllRunToSymbol();
+// thiscall members called as fastcall (ecx `this`, edx unused, the rest on the stack, popped by the callee).
+typedef bool (__fastcall *VF2MoreEventsBoolFn)(void *self, void *unused);
+typedef void (__fastcall *VF2MoreEventsSetWeatherFn)(void *self, void *unused, int weather, int hold);
+typedef void (__fastcall *VF2MoreEventsNextWeatherFn)(void *self, void *unused, int weather);
+typedef bool (__fastcall *VF2MoreEventsTrayAddFn)(void *self, void *unused, int item, int count);
+typedef int (__fastcall *VF2MoreEventsUseCountFn)(void *self, void *unused, int item);
+typedef void (__fastcall *VF2MoreEventsAllDoItFn)(void *self, void *unused, int behavior, int a, int b, int gender,
+                                                  int *out, int c);
+typedef void (__fastcall *VF2MoreEventsAllRunToFn)(void *self, void *unused, ldwRect rect);
+
+// The junk slots (30 at CollectableItem+4, 0x1C apart: +0 active, +4 the sub-type; VF2SpawnJunkOfType's notes):
+// weeds 0x7D..0x80; the house's trash: socks 0x73..0x78, wrappers 0x79..0x7C, cobwebs 0x81, smudges 0x83..0x85.
+static int VF2MoreEventsJunk(int kind) {
+    unsigned char *base = reinterpret_cast<unsigned char *>(&CollectableItem);
+    int count = 0;
+    for (int slot = 0; slot < 30; ++slot) {
+        unsigned char *record = base + 4 + slot * 0x1C;
+        if (record[0] == 0) continue;
+        int c = *reinterpret_cast<int *>(record + 4);
+        bool weed = c >= 0x7D && c <= 0x80;
+        bool trash = (c >= 0x73 && c <= 0x7C) || c == 0x81 || (c >= 0x83 && c <= 0x85);
+        if (kind == 0 ? weed : trash) ++count;
+    }
+    return count;
+}
+
+// Picks up one sock (the first sock in the junk slots: CCollectableItem::Remove(2 + slot) clears junk slot `slot`).
+static bool VF2MoreEventsRemoveSock() {
+    unsigned char *base = reinterpret_cast<unsigned char *>(&CollectableItem);
+    for (int slot = 0; slot < 30; ++slot) {
+        unsigned char *record = base + 4 + slot * 0x1C;
+        int c = *reinterpret_cast<int *>(record + 4);
+        if (record[0] != 0 && c >= 0x73 && c <= 0x78) {
+            CollectableItem.Remove(2 + slot);
+            return true;
+        }
+    }
+    return false;
+}
+
+// A TV in the house: TV Night's own CanFire test (FindFurniture(object 0x0D, ..., true, 0, false), then the found
+// object, info+10h, is 0x0D), from the house's corner instead of a family member's feet.
+static bool VF2MoreEventsHaveTv() {
+    sFurnitureInfo2 info;
+    unsigned char *raw = reinterpret_cast<unsigned char *>(&info);
+    for (unsigned i = 0; i < sizeof(info); ++i) raw[i] = 0;
+    ldwPoint origin = { 0, 0 };
+    if (!VF2MoreEventsFurnitureManager.FindFurniture((CContentMap::EObject)0x0D, origin, info, true, 0, false)) return false;
+    return info.padding[0] == 0x0D;
+}
+
+static bool VF2MoreEventsTrayFree() {
+    return ((VF2MoreEventsBoolFn)(void *)&VF2MoreEventsTraySlotFreeSymbol)(VF2MoreEventsToolTray, 0);
+}
+
+// The DLL's version 2 query (its ME_Q_* numbers).
+static int __cdecl VF2CustomEventsQuery(int what, int slot) {
+    switch (what) {
+    case 1: case 2: {                                          // a member's age (20 units a year), gender (1 female)
+        CVillager *villager = VF2CustomEventsMember(slot);
+        if (!villager) return -1;
+        return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + (what == 1 ? 0x6A54 : 0x6A58));
+    }
+    case 3: return VF2MoreEventsHaveTv() ? 1 : 0;
+    case 4: return ((VF2MoreEventsBoolFn)(void *)&VF2MoreEventsAIIsDayTimeSymbol)(VF2MoreEventsNight, 0) ? 0 : 1;
+    case 5: return VF2MoreEventsWeather[0];
+    case 6: return VF2MoreEventsJunk(0);
+    case 7: return VF2MoreEventsJunk(1);
+    case 8: return VF2MoreEventsTrayFree() ? 1 : 0;
+    }
+    return 0;
+}
+
+// The family's name: the save's player name (gs+25ABCh, as Family History's log header names the family).
+static const char *__cdecl VF2CustomEventsFamilyName() {
+    unsigned char *state = reinterpret_cast<unsigned char *>(theGameState::Get());
+    return state ? reinterpret_cast<const char *>(state + 0x25ABC) : "";
+}
+
+// More Events' own effects (the DLL's ME_COLLECTIBLE..ME_EVENT_DONE): each one the game's own event already makes.
+static void VF2MoreEventsEffect(int code, int amount) {
+    switch (code) {
+    case 15:   // Oh! A collectible!'s CollectableItem.Add((ECarrying)-1, (0, 0), true), through the patcher's own
+               // replace-the-oldest rule for event spawns (VF2EventCollectableAddImpl)
+        VF2EventCollectableAddImpl(&CollectableItem, -1, 0, 0, 1);
+        return;
+    case 16:   // A Small Package's ToolTray.AddItem(item, InventoryManager.GetUseCount(item)), items 24..29
+        if (amount < 24 || amount > 29 || !VF2MoreEventsTrayFree()) return;
+        ((VF2MoreEventsTrayAddFn)(void *)&VF2MoreEventsTrayAddSymbol)(VF2MoreEventsToolTray, 0, amount,
+            ((VF2MoreEventsUseCountFn)(void *)&VF2MoreEventsUseCountSymbol)(VF2MoreEventsInventoryManager, 0, amount));
+        return;
+    case 17:
+        for (int i = 0; i < amount && i < 15; ++i)
+            if (!VF2MoreEventsRemoveSock()) return;
+        return;
+    case 18:
+        if (amount == 2) {   // The Rare Bird's: everyone runs to the yard and looks
+            ldwRect yard = { 0xAE, 0x10D, 0xF0, 0x135 };
+            ((VF2MoreEventsAllRunToFn)(void *)&VF2MoreEventsAllRunToSymbol)(&VillagerManager, 0, yard);
+            ((VF2MoreEventsAllDoItFn)(void *)&VF2MoreEventsAllDoItSymbol)(&VillagerManager, 0, 0x7D, 7, 7, -1, 0, 0);
+        } else {             // TV Night's: everyone watches TV
+            ((VF2MoreEventsAllDoItFn)(void *)&VF2MoreEventsAllDoItSymbol)(&VillagerManager, 0, 0x3E, 7, 7, -1, 0, 0);
+        }
+        return;
+    case 19:   // the Weather Machine's: SetCurrent(weather, 0), SetNext(weather); Raining 2 or Foggy 4 only
+        if (amount != 2 && amount != 4) return;
+        ((VF2MoreEventsSetWeatherFn)(void *)&VF2MoreEventsSetCurrentWeatherSymbol)(VF2MoreEventsWeather, 0, amount, 0);
+        ((VF2MoreEventsNextWeatherFn)(void *)&VF2MoreEventsSetNextWeatherSymbol)(VF2MoreEventsWeather, 0, amount);
+        return;
+    case 20:   // an event happened: the game's two event achievements, as CIslandEvents::FireEvent counts one
+        Achievement.IncrementProgress((EAchievement)4, 1);
+        Achievement.IncrementProgress((EAchievement)5, 1);
+        return;
+    }
+}
+
 // One effect (the DLL's EFFECT_CODES): slot -1 is the house's, else one member's. Only what the game's own events or
 // the cheats already do: health never below 1 (no event kills), every bar within 0..100, food never below 0.
 static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {
@@ -19762,6 +19941,7 @@ static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {
     case 12: CollectableItem.SpawnWeedsInYard(VF2CustomEventsClamp(amount, 1, 15)); return;    // The Free Lawn Service
     case 13: VF2CleanHouse(); return;                                                     // Housekeeping Services
     case 14: CollectableItem.RemoveAll((ECarrying)0x7D); return;                          // Landscaping: the weeds
+    case 15: case 16: case 17: case 18: case 19: case 20: VF2MoreEventsEffect(code, amount); return;   // More Events
     }
     CVillager *villager = VF2CustomEventsMember(slot);
     if (!villager) return;
@@ -19784,7 +19964,8 @@ static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {
 }
 
 static VF2CustomEventsHost gVF2CustomEventsHost = {
-    1, 0, __VF2_PICK_EVENT_LIST_END__, VF2CustomEventsPeople, VF2CustomEventsName, VF2CustomEventsEffect,
+    2, 0, __VF2_PICK_EVENT_LIST_END__, VF2CustomEventsPeople, VF2CustomEventsName, VF2CustomEventsEffect,
+    VF2CustomEventsQuery, VF2CustomEventsFamilyName,
 };
 static void *gVF2CustomEventsModule = 0;
 
@@ -19823,6 +20004,45 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
     }
     theGameState::Get()->SaveCurrentGame();
+}
+
+// More Events' calls into the DLL (0 / nothing without it, or with More Events off: the DLL answers 0 then).
+static void *VF2MoreEventsExport(const char *name) {
+    return gVF2CustomEventsModule ? GetProcAddress(gVF2CustomEventsModule, name) : 0;
+}
+
+static int VF2MoreEventsNatural(int kind) {
+    int (__cdecl *natural)(int) = (int (__cdecl *)(int))VF2MoreEventsExport("B200CustomEvents_Natural");
+    return natural ? natural(kind) : 0;
+}
+
+// theMainScene::UpdateScene's natural popup (its FireEvent(scene, false) call, retargeted here): an added Popup Event
+// in place of the game's own when the DLL plays one, else the game's own call, unchanged.
+extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *scene, bool test) {
+    if (!test && VF2MoreEventsNatural(2)) return true;
+    return ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, test);
+}
+
+// The opened e-mail (UpdateScene's FireEmailEvent(scene) call, retargeted here): an added Email Event, or the game's.
+extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {
+    if (VF2MoreEventsNatural(1)) return true;
+    return ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene);
+}
+
+static int VF2MoreEventsCount() {
+    int (__cdecl *count)() = (int (__cdecl *)())VF2MoreEventsExport("B200CustomEvents_MoreCount");
+    return count ? count() : 0;
+}
+
+static int VF2MoreEventsLabel(int n, char *out, int cap) {
+    int (__cdecl *label)(int, char *, int) = (int (__cdecl *)(int, char *, int))VF2MoreEventsExport("B200CustomEvents_MoreLabel");
+    out[0] = '\0';
+    return label ? label(n, out, cap) : 0;
+}
+
+static bool VF2MoreEventsPlay(int n) {
+    int (__cdecl *play)(int) = (int (__cdecl *)(int))VF2MoreEventsExport("B200CustomEvents_MorePlay");
+    return play && play(n) != 0;
 }
 
 static void VF2ResetAntPuzzle() {
@@ -24754,6 +24974,59 @@ def patch_pick_event_manifest(manifest):
         "save_format": "unchanged",
         "flag_off": "the row is not listed: the store is the game without it",
     }
+
+
+def patch_more_events_callsites(manifest):
+    """More Events: theMainScene::UpdateScene's one FireEvent call (the natural popup) and its one FireEmailEvent call
+    (an opened e-mail) are retargeted to VF2MoreEventsFireEvent / VF2MoreEventsFireEmailEvent (special upgrade helper
+    C++), which play an added event when vf2customevents_b200.dll's B200CustomEvents_Natural plays one, and otherwise
+    make the game's own call with the same arguments. Without the DLL (Custom Events off) or with More Events off the
+    helpers only make the game's own call. Same arguments, same stack: thiscall callsites, fastcall helpers that pop
+    what the native pops (8 and 4 bytes)."""
+    path = PATCHED / "theMainScene.obj"
+    obj = CoffObject(path)
+    update = obj.symbol(MORE_EVENTS_UPDATE_SCENE)
+    section = obj.section(update.section)
+    calls = []
+    for native, helper_name in ((MORE_EVENTS_FIRE_EVENT, MORE_EVENTS_FIRE_EVENT_HELPER),
+                                (MORE_EVENTS_FIRE_EMAIL_EVENT, MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER)):
+        section = obj.section(update.section)      # read again: adding the first helper's symbol re-parsed
+        found = []
+        for index in range(section.nreloc):
+            vaddr, symbol_index, kind = struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
+            if obj.symbol_by_index[symbol_index].name == native:
+                found.append((vaddr, kind))
+        if len(found) != 1 or found[0][1] != IMAGE_REL_I386_REL32:
+            raise RuntimeError(f"More Events: expected one call of {native} in UpdateScene, found {found}")
+        vaddr = found[0][0]
+        if obj.buf[section.raw_ptr + vaddr - 1] != 0xE8:
+            raise RuntimeError(f"More Events: the {native} relocation at {vaddr:#x} is not a call")
+        helper = obj.append_undefined_symbol(helper_name)
+        obj.retarget_relocation(section.index, vaddr, helper, IMAGE_REL_I386_REL32)
+        calls.append({"native": native, "helper": helper_name, "section": section.index,
+                      "relocation": hex(vaddr), "offset_in_update_scene": hex(vaddr - update.value)})
+    obj.write(path)
+    manifest["MoreEvents"] = {
+        "status": "both natural Random Event calls go through the helpers in every executable",
+        "offline_patcher_setting": MORE_EVENTS_SETTING,
+        "label": "More Events",
+        "category": "optional",
+        "default": False,
+        "needs": CUSTOM_EVENTS_SETTING,
+        "companion_dll": CUSTOM_EVENTS_DLL_NAME,
+        "natural_export": MORE_EVENTS_NATURAL_EXPORT,
+        "pick_an_event_exports": ["B200CustomEvents_MoreCount", "B200CustomEvents_MoreLabel",
+                                  "B200CustomEvents_MorePlay"],
+        "file_written_by_the_patcher": "More Events.ini ([MoreEvents] On=1, Notes=0/1), only while more_events and "
+                                       "custom_events are both on",
+        "calls": calls,
+        "rule": "at each natural popup and opened e-mail the DLL draws a share in 30..50, rolls it with its own "
+                "random numbers, and on a pass plays an added event of the same kind that can happen now (all "
+                "equally likely); otherwise the game's own call runs unchanged, so the stock odds are unchanged",
+        "save_format": "unchanged",
+        "flag_off": "the helpers make the game's own call: the game without it",
+    }
+    return calls
 
 
 def patch_custom_events_manifest(manifest):
@@ -45009,6 +45282,8 @@ def main():
     patch_pick_event_manifest(manifest)
     # Custom Events and Content Filters (.vf2cuev; the same loader, and its Special Upgrades row).
     patch_custom_events_manifest(manifest)
+    # More Events (no byte: the natural popup and e-mail calls ask Custom Events' DLL first).
+    patch_more_events_callsites(manifest)
     # Invisible furniture counts as its stock donor where stock code tests
     # the donor's item id (every executable).
     patch_invisible_furniture_parity(manifest)

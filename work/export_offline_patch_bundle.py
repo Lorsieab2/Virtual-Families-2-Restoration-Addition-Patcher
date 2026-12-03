@@ -44,6 +44,7 @@ GUI_TOOL_FILES = (
     "vf2_skin_art.py",       # Skin Tones: the recolour (the DLL's, in Python) and the ten-tone "?" preview
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
     "vf2_custom_events.py",  # Custom Events: the format, its checks, the Content Filters and the compiler
+    "vf2_more_events.py",    # More Events: its forty events (built into the Custom Events DLL) and Game Mechanics
     "Custom Events/Example Custom Event (example, off).txt",   # Custom Events: the players' folder, its one example (off)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
@@ -429,6 +430,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "custom_events",
     "content_filters",
     "content_notes",
+    "more_events",
     "keep_game_log",
 }
 EXECUTABLE_OVERLAY_OPTIONAL_SETTINGS = {
@@ -802,6 +804,13 @@ SETTINGS = [
         "id": "content_notes",
         "label": "Content Notes",
         "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** On in Owner's Defaults only.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "more_events",
+        "label": "More Events",
+        "description": "Adds 40 new Random Events made for Virtual Families 2 (20 Email Events and 20 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event and Collectible Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -2192,13 +2201,14 @@ def store_refresh_asset_patches(
 
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
 # Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
-# setting it needs: Content Filters' "Content Filters.ini" and Content Notes' notes in "Custom Events.dat" exist only
-# beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
+# setting it needs: Content Filters' "Content Filters.ini", Content Notes' notes in "Custom Events.dat" and More
+# Events' "More Events.ini" exist only beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
 # the patcher enables one exactly when it is selected and its prerequisite is enabled (export_summary
 # "patcher_file_settings").
 PATCHER_FILE_SETTINGS = {
     "content_filters": ("custom_events",),
     "content_notes": ("custom_events",),
+    "more_events": ("custom_events",),
 }
 
 

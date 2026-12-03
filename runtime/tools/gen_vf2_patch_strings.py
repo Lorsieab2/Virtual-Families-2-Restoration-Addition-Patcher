@@ -42,7 +42,8 @@ DLL_WHERE = {
     "b200time": "Time Controls: the Settings menu button and its dialog",
     "b200customevents": "Custom Events: the list of your events and their popups",
 }
-MARK = re.compile(r'\bTR([WA])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')
+# TRW / TRA mark a text where it is shown; TRN marks a wide text kept in a table (More Events' events, shown with TRW).
+MARK = re.compile(r'\bTR([WAN])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')
 PIECE = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
 ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
 
@@ -167,7 +168,7 @@ def marked_texts() -> list[dict]:
         text = _blank_comments(src.read_text(encoding="utf-8"))
         for m in MARK.finditer(text):
             english = "".join(_unescape(piece) for piece in PIECE.findall(m.group(2)))
-            wide = m.group(1) == "W"
+            wide = m.group(1) in "WN"
             n = len(english.encode("utf-8"))
             room = min(WIDE_MAX, max(WIDE_MIN, 3 * n)) if wide else int(m.group(3))
             same = next((o for o in out if o["english"] == english), None)

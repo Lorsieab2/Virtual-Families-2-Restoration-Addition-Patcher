@@ -150,7 +150,7 @@ ALLOWED_FILE_TEXT = (
     r"^slot %u: ",                                               # the rest of a Log() call on a later line
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
-    r"^VF2CE$", r"^\{name\}$",                                   # Custom Events.dat's header; the player's placeholder
+    r"^VF2CE$", r"^\{(name|family|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")

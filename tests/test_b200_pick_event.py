@@ -130,7 +130,10 @@ def test_the_money_comes_back_when_nothing_happens():
     purchase = function(block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
     assert purchase.count("Money.Adjust((float)paid, false);") == 2
     assert "int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);" in purchase
-    assert "} else if (!VF2PickEventFire(scene, picked)) {" in purchase
+    # a stock event fires as before; an added one (More Events, listed after the stock ones) plays through the DLL
+    assert ("} else if (picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)) {"
+            in purchase)
+    assert "total += added;" in purchase and "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in purchase
     assert purchase.index("VF2PickEventLog(paid);") > purchase.index("!VF2PickEventFire")
     assert purchase.rstrip().endswith("theGameState::Get()->SaveCurrentGame();\n}")
 
@@ -350,6 +353,11 @@ def harness(tmp_path_factory):
     # the generated block, with the game's symbols given to the stand-ins
     text = text.replace('#pragma comment(linker, "/alternatename:', "// (alternatename) ")
     text = text.replace("extern \"C\" void *VF2PickEventList[];", "")
+    # More Events' DLL calls: no added events here (tests/test_b200_more_events.py plays them)
+    text = text.replace("static int VF2MoreEventsCount();", "static int VF2MoreEventsCount() { return 0; }")
+    text = text.replace("static int VF2MoreEventsLabel(int n, char *out, int cap);",
+                        "static int VF2MoreEventsLabel(int, char *out, int) { *out = 0; return 0; }")
+    text = text.replace("static bool VF2MoreEventsPlay(int n);", "static bool VF2MoreEventsPlay(int) { return false; }")
     text = text.replace("extern \"C\" void *__cdecl VF2PickEventIslandEvents();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEventSymbol();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEmailEventSymbol();", "")

@@ -61,7 +61,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "pick_an_event", "custom_events", "content_filters",
-                                                "content_notes", *SLIDER_GUIDES, "title_screen_player_name_box",
+                                                "content_notes", "more_events", *SLIDER_GUIDES, "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs"])
         box = guides.guide("title_screen_player_name_box").text
         for needle in ("title screen", "30% opacity", "8 pixels on every side", "On by default",
@@ -77,6 +77,12 @@ class GuideContentTests(unittest.TestCase):
                        "Email Event", "Popup Event", "current spouse", "backfilled, no date", "head and body",
                        "Virtual Families 2 Patcher\\Save N\\Logs\\Family History", "back up your saves"):
             self.assertIn(needle, text)
+
+    def test_the_more_events_guide_says_how_they_come(self):
+        text = guides.guide("more_events").text
+        for words in ("40 new Random Events", "only as natural Random Events and from Pick an Event", "30% to 50%",
+                      "Needs Custom Events", "Off by default"):
+            self.assertIn(words, text)
 
     def test_the_skin_tones_guides_are_covered(self):
         text = guides.guide("skin_tones").text
