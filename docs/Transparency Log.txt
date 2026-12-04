@@ -1040,6 +1040,11 @@ Outfit pictures: each tray outfit keeps its own (Fix Vanilla Game Bugs, B204 upd
   .vf2bugs byte: one line in the Time Controls wrapper, after every other
   companion DLL. It needs a matrix rebuild; the B204 executables published
   before this update have no loader and get no DLL records.
+- Companions: before its own hooks, vf2outfits_b200.dll starts
+  (StartFixCompanion), each only when its file is installed,
+  vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
+  vf2slots_b200.dll (Scrollable Item Slots), in that order.
 - Evidence: static (capstone + pefile) and emulated (the real DLL with the real
   game code under unicorn, at the link address and relocated). No live test.
 
