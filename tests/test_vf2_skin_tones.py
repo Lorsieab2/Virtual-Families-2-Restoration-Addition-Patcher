@@ -648,5 +648,35 @@ class CopyMoveDeleteTests(tc.Base):
             self.assertIn(path, fake.kept)
 
 
+class NewestMasksEverywhereTests(unittest.TestCase):
+    """The owner, 2026-12-04: "Use the newest masks for everything even picture studio". Every path that applies a
+    tone (the DLL, the Tools window's preview, Picture Studio, the Picture Maker) reads the shipped masks
+    (patcher_assets/skin_masks, or the bundle's copy of them) and the current src/vf2_skin_masks.json; no older
+    painted layer or workbench file is read at run time."""
+
+    def test_every_tone_path_reads_the_shipped_masks(self):
+        import vf2_skin_art as art
+        self.assertEqual(art.MASK_FOLDERS, (ROOT / "src" / "payload" / "SkinTones" / "Skin Masks",
+                                            ROOT / "patcher_assets" / "skin_masks"))
+        self.assertEqual(art.MASKS_INFO, ROOT / "src" / "vf2_skin_masks.json")
+        # the bundle stages its mask copy from the same folder, where vf2_skin_art looks first in a bundle
+        bundle = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
+        self.assertIn('SKIN_TONES_MASKS = ROOT / "patcher_assets" / "skin_masks"', bundle)
+        self.assertIn('payload_dir = bundle_dir / "payload" / "SkinTones"', bundle)
+        # the DLL loads only "Skin Masks\\<file>" beside itself; skin_masks.h holds names, sizes and hashes, no pixels
+        dll = (ROOT / "runtime" / "native" / "b200skin" / "b200skin.cpp").read_text(encoding="utf-8")
+        self.assertEqual(dll.count('L"Skin Masks\\\\"'), 1)
+        # Picture Studio, the Picture Maker and the Tools window tone only through vf2_skin_art
+        for folder in ("src", "work"):
+            for path in sorted((ROOT / folder).glob("*.py")):
+                if path.name.startswith("test_"):
+                    continue
+                text = path.read_text(encoding="utf-8")
+                for old in ("Skin mask.png", "Game art (locked)", "Skin Tones Workbench", "skin_masks_from_workbench"):
+                    self.assertNotIn(old, text, f"{folder}/{path.name} reads an older painted layer ({old})")
+                if path.name not in ("vf2_skin_art.py", "export_offline_patch_bundle.py"):
+                    self.assertNotIn("skin_masks", text.replace("vf2_skin_masks.json", ""), f"{folder}/{path.name}")
+
+
 if __name__ == "__main__":
     unittest.main()

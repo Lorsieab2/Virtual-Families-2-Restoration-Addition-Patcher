@@ -72,6 +72,11 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
   hue and chroma move toward it with depth, and the chroma floor follows the tinted chroma): the Virtual Villagers
   patcher's `shade()` at 57c45ccb4, the look the owner chose (2026-12-04), in `src/vf2_skin_art.py`, `skin_tables.h`
   (`tintChroma`, `tintHue`) and `ShadeColours`. No mask changed.
+- **The newest masks everywhere** (the owner, 2026-12-04: "Use the newest masks for everything even picture studio"):
+  the DLL (`Skin Masks\` beside it), the Tools window's preview, Picture Studio and the Picture Maker all tone with the
+  shipped masks (`patcher_assets/skin_masks`, or the bundle's copy staged from it) and the current
+  `vf2_skin_masks.json`; no older painted layer or workbench file is read at run time
+  (`NewestMasksEverywhereTests` holds it).
 - **The row's red IMPORTANT line**: "IMPORTANT: Before patching, please check Settings beside this patch's name to
   configure how skin tones work in-game." (`SETTINGS_IMPORTANT_ENDINGS`).
 - **Free**: a skin tone change costs nothing ("Changing tone gender appearance is free"); the Skin Tones window and the
