@@ -222,12 +222,12 @@
       "title": "Skin Tones",
       "setting": true,
       "guide": [
-        "Gives everyone in the family a skin tone, drawn in the game: S1 Porcelain to S10 Ebony, or Game's own. Only the skin's colour changes: the game's own shading stays, with a soft sheen on the lit side.",
+        "Gives everyone in the family one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin), then S1 Porcelain to S10 Ebony. The game's own shading stays, with a soft sheen.",
         "All bare skin is toned: in the house, portraits, event pop-ups, the Family Tree and the menu. A held baby shows its own tone. Hair, eyes, lips and clothes never change.",
         "Founders, newcomers and your family the first time get a random tone, or mostly your Preferred skin tone (in Settings... beside the patch).",
-        "A baby's tone comes from its parents when it is conceived; about 1 baby in 20 is quite different from both, as in real life.",
-        "Change anyone's tone with Tools > Skin Tones... while the game is closed.",
-        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file itself is never changed.",
+        "A baby's tone comes from its parents; about 1 baby in 20 is quite different from both, as in real life. Random inheritance (same window) gives more babies any tone.",
+        "Change anyone's tone, free, with Tools > Skin Tones... while the game is closed.",
+        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file is never changed.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -236,10 +236,10 @@
       "title": "Preferred skin tone",
       "setting": true,
       "guide": [
-        "In Skin Tones' Settings... window. No preference: everyone the game makes at random gets a random tone.",
-        "Pick one of the ten tones: 4 in 5 of the people the game makes at random (founders, newcomers, Adoption and proposal candidates, your family the first time) get it; the rest, one of the other nine.",
-        "Babies always take their tone from their parents, whatever you pick here.",
-        "It is saved at once and used the next time you apply the patches; the preset buttons leave it as it is.",
+        "In Skin Tones' Settings... window. No preference: everyone the game makes at random gets any of the eleven tones.",
+        "Pick Default/Base Game or one of the ten: 4 in 5 of the people the game makes at random (founders, newcomers, spouses, your family the first time) get it; the rest, one of the other ten.",
+        "Random inheritance, with its Chance of random skin tone slider (1 to 100): that share of babies get any of the eleven; the rest take their tone from their parents.",
+        "Saved at once; used the next time you apply the patches. Default Patches: No preference, Random inheritance off. Owner's Defaults: No preference, Random inheritance on at 100.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -815,7 +815,7 @@
       "section": "Tools",
       "title": "Skin Tones window",
       "guide": [
-        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain to S10 Ebony, or Game's own (the game's own skin).",
+        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony. Free, as every skin tone change is.",
         "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
         "Reset to birth tone gives someone back the tone they were born with or first given.",
         "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",

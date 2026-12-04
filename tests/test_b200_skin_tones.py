@@ -88,7 +88,10 @@ def test_names_agree_everywhere():
                    "B200Skin_ToneOf", "B200Skin_ToneGive", 'L"vf2revive_b200.dll"', '"B200Revive_Members"'):
         assert needle in cpp, needle
     history = (RUNTIME / "native" / "b200history" / "b200history.cpp").read_text()
-    assert "vf2skin" not in history, "Skin Tones has its own loader: the Family History DLL never loads it"
+    # Skin Tones has its own loader: the Family History DLL never loads it, it only asks it for a tone's name and
+    # a member's tone when it is already loaded (the Birth record's "Skin tone:" line, 2026-12-04)
+    assert 'LoadLibraryW(L"vf2skin' not in history and 'LoadLibraryA("vf2skin' not in history
+    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 2 and "B200History_ToneChanged" in history
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('SKIN_TONES_FLAG_SECTION = ".vf2skin"', 'SKIN_TONES_DLL_NAME = "vf2skin_b200.dll"',
                    'SKIN_TONES_INI_NAME = "vf2skin.ini"', 'GetProcAddress(module, "B200Skin_Startup")',
@@ -111,7 +114,11 @@ def test_names_agree_everywhere():
     assert E.SKIN_TONES_INI_TEXT == "[Patches]\r\nSkinTones=1\r\n" and E.SKIN_TONES_MASK_FOLDER == S.MASK_FOLDER
     setting = next(s for s in E.SETTINGS if s["id"] == "skin_tones")
     assert setting["default"] is False and setting["category"] == "optional"  # off for players, on in Owner's Defaults (owner, 2026-11-28)
-    assert "Default" not in setting["description"].replace("Owner's Defaults", "") and "Game's own" in setting["description"]
+    text = setting["description"]
+    assert "Default/Base Game (the game's own skin) first" in text and "Game's own" not in text
+    assert "Default Patches sets No preference with Random inheritance off" in text
+    assert "Owner's Defaults sets No preference with Random inheritance on at 100" in text
+    assert "always free" in text and "Chance of random skin tone" in text
     assert "skin_tones" not in E.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert E.RUNTIME_FLAG_SECTION_BY_SETTING["skin_tones"] == ".vf2skin"
     assert "Family History log (its" not in setting["description"] and "**Requires" not in setting["description"]
@@ -148,12 +155,14 @@ def test_the_art_modules_and_the_dll_tables_agree():
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
     import vf2_skin_tones as V
-    assert V.TONE_COLOURS == ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
+    assert V.TONE_COLOURS == ("#fbe3d7", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
                               "#4a2d1c", "#2b1b12")
     assert (A.SHADING, A.L_FLOOR, A.L_CEIL, A.GIVE, A.CHROMA_FLOOR, A.SHADOW_CHROMA) == (0.65, 0.14, 0.985, 0.3, 0.78,
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
     assert A.LIT_KEEP == {"Ebony": 0.85}
+    # the owner's final Porcelain (VV #910, a72415433): shaded like Ebony, with pink shadows
+    assert A.SHADING_LIKE == {"Porcelain": "Ebony"} and A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
     shipped = (M.OUT / "masks.json").read_bytes()
     for folder in ("src", "work"):
         assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
@@ -189,6 +198,8 @@ def test_ebony_is_a_teensy_bit_less_light():
         name, L = row[0], row[2]
         now = [_lightness(A, row, o) for o in offsets]
         assert now[:2] == before[name][:2], (name, "shadows and the middle stay as they were")
+        if name == "Porcelain":
+            continue                         # shaded like Ebony (SHADING_LIKE), so Ebony's LIT_KEEP reaches it too
         if name != "Ebony":
             assert now == before[name], (name, "every other tone is unchanged")
             continue
@@ -200,8 +211,11 @@ def test_ebony_is_a_teensy_bit_less_light():
     tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
     for name, *_ in A.TONE_TABLE:
         line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
-        assert line.endswith(f", {float(A.LIT_KEEP.get(name, 1.0))!r} }},"), name
-    assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
+        fields = [x.strip() for x in line.split("{", 1)[1].rsplit("}", 1)[0].split(",")]
+        assert float(fields[5]) == float(A.LIT_KEEP.get(name, 1.0)), name           # litKeep
+        like = A.SHADING_LIKE.get(name)
+        assert int(fields[7]) == (next(i for i, r in enumerate(A.TONE_TABLE, 1) if r[0] == like) if like else 0), name
+    assert "if (light > shape.L) light = shape.L + shape.litKeep * (light - shape.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
 
 
@@ -624,16 +638,27 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
     assert any(tuple(want[i, :3]) != tuple(flat[i, :3]) for i in part)
 
 
-@pytest.mark.parametrize("text,preferred", [(b"3\n", 3), (b"10\r\n", 10), (b"0\n", 0), (b"11\n", 0), (b"x", 0),
-                                            (None, 0)])
+@pytest.mark.parametrize("text,preferred", [(b"3\n", 3), (b"10\r\n", 10), (b"15\n", 15), (b"0\n", 0), (b"11\n", 0),
+                                            (b"14\n", 0), (b"x", 0), (None, 0)])
 def test_the_preferred_skin_tone_file_is_read_at_start(built, text, preferred):
     w = world(built, preferred=text)
-    assert w.status()["preferred"] == preferred
+    assert w.status()["preferred"] == preferred and w.status()["version"] == 3
+
+
+@pytest.mark.parametrize("text,percent", [(b"100\n", 100), (b"20\r\n", 20), (b"1\n", 1), (b"0\n", 0), (b"101\n", 0),
+                                          (b"x", 0), (None, 0)])
+def test_the_random_inheritance_file_is_read_at_start(built, text, percent):
+    w = world(built, random=text)
+    assert w.status()["randomPercent"] == percent
+
+
+def is_tone(t):
+    return 1 <= t <= 10 or t == 15
 
 
 def test_a_preferred_tone_goes_to_about_4_in_5_of_random_people(built):
     """Everybody of a family played the first time gets a random tone; with a Preferred skin tone about 4 in 5 get it
-    (VV's rule) and the others one of the other nine; with none, any tone."""
+    (VV's rule) and the others one of the other ten; with none, any of the eleven, Default/Base Game (15) included."""
     import b200_skin_world as Wd
 
     def first_load(preferred):
@@ -646,11 +671,16 @@ def test_a_preferred_tone_goes_to_about_4_in_5_of_random_people(built):
         return [w.tone_of(slot) & 0xFF for slot in range(30)]
 
     got = first_load(b"4\n")
-    assert all(1 <= t <= 10 for t in got)
+    assert all(is_tone(t) for t in got)
     assert 18 <= got.count(4) <= 29, got
     assert any(t != 4 for t in got)
-    plain = first_load(None)
-    assert all(1 <= t <= 10 for t in plain) and plain.count(4) < 18 and len(set(plain)) >= 4, plain
+    base = first_load(b"15\n")                             # Default/Base Game may be preferred too
+    assert all(is_tone(t) for t in base) and 18 <= base.count(15) <= 29, base
+    plain = []
+    for _ in range(4):
+        plain += first_load(None)
+    assert all(is_tone(t) for t in plain) and plain.count(4) < 30 and len(set(plain)) >= 8, plain
+    assert 15 in plain, "a random person may get Default/Base Game"
 
 
 def test_game_own_and_no_tone_draw_exactly_the_games_own(built):
@@ -820,7 +850,7 @@ def test_first_load_gives_everybody_a_random_tone_kept_across_save_and_load(buil
     import b200_skin_world as W
     w = family(world(built))
     tones = [w.tone_of(s) & 0xFF for s in (0, 1)]
-    assert all(1 <= t <= 10 for t in tones)
+    assert all(is_tone(t) for t in tones)
     assert w.save() == 1 and w.status()["lastSave"] == 1
     data = w.fs.read(w.tones_path(1))
     assert data[:8] == b"VF2SKIN\0" and data[12:20] == b"VF2B200\0"
@@ -850,17 +880,53 @@ def test_babies_inherit_by_the_rule_and_twins_copy(built):
             assert w.tone_of(11) & 0xFF == t               # twins copy the first baby
         seen.append(t)
     assert w.status()["babies"] == 60 + 20
-    near = sum(1 for t in seen if t in (3, 4, 5))          # (2 + 6) / 2 = 4, give or take one
-    assert near >= 48 and all(1 <= t <= 10 for t in seen)
+    # on ranks (Default/Base Game 1, tone n rank n + 1): (3 + 7) / 2 = rank 5, give or take one: tones 3, 4, 5
+    near = sum(1 for t in seen if t in (3, 4, 5))
+    assert near >= 48 and all(is_tone(t) for t in seen)
 
 
-def test_a_parent_with_game_own_counts_as_the_other(built):
+def test_a_default_base_game_parent_is_rank_one_on_the_scale(built):
+    """The owner, 2026-12-04: Default/Base Game is a tone, first on the scale; it is inherited like the others."""
     w = family(world(built), tones={0: 15, 1: 9})
     seen = []
     for _ in range(30):
         w.conceive(1, 0, [10])
         seen.append(w.tone_of(10) & 0xFF)
-    assert sum(1 for t in seen if t in (8, 9, 10)) >= 24
+    assert sum(1 for t in seen if t in (3, 4, 5)) >= 24, seen        # (1 + 10) / 2 = rank 5: tones 3, 4, 5
+    w = family(world(built), tones={0: 15, 1: 15})
+    seen = []
+    for _ in range(30):
+        w.conceive(1, 0, [10])
+        seen.append(w.tone_of(10) & 0xFF)
+    assert sum(1 for t in seen if t in (15, 1)) >= 24 and 15 in seen, seen    # rank 1, or rank 2 (+1)
+
+
+def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
+    """Owner's Defaults (2026-12-04): Random Inheritance on at 100 -- every baby any of the eleven, whatever its
+    parents' tones; twins still copy the first."""
+    w = family(world(built, random=b"100\n"), tones={0: 10, 1: 10})
+    seen = []
+    for k in range(66):
+        w.conceive(1, 0, [10, 11] if k % 3 == 0 else [10])
+        t = w.tone_of(10) & 0xFF
+        if k % 3 == 0:
+            assert w.tone_of(11) & 0xFF == t
+        seen.append(t)
+    assert all(is_tone(t) for t in seen) and len(set(seen)) >= 8 and 15 in seen, seen
+    assert seen.count(10) < 30                              # by the head rule nearly all would be 9 or 10
+
+
+def test_reset_to_birth_tone_and_the_tone_names(built):
+    """B200Skin_ToneReset (Change Appearance's Reset to Original asks for it by name): the birth tone back on every
+    entry of that person; 0 with no birth tone kept or nobody there. B200Skin_ToneName: the names the logs write."""
+    w = family(world(built), tones={0: 4})
+    assert w.tone_of(0) == 4 | (4 << 8)
+    assert w.tone_give(0, 9, 15) == 1                       # a birth tone of Default/Base Game is kept
+    assert w.tone_of(0) == 9 | (15 << 8)
+    assert w.tone_reset(0) == 1 and w.tone_of(0) == 15 | (15 << 8)
+    assert w.tone_reset(0) == 1                             # already the birth tone: kept, nothing changed
+    assert w.tone_reset(25) == 0                            # nobody there
+    assert [w.tone_name(t) for t in (0, 1, 10, 15)] == ["Default/Base Game", "Porcelain", "Ebony", "Default/Base Game"]
 
 
 def test_a_rename_follows_the_person(built):
@@ -874,7 +940,7 @@ def test_a_rename_follows_the_person(built):
 def test_a_newcomer_gets_a_random_tone_and_a_copy_keeps_theirs(built):
     w = family(world(built), tones={1: 7})
     w.set_villager(6, "Tom", 0, head=20, body=21)          # an arrival
-    assert 1 <= w.tone_of(6) & 0xFF <= 10
+    assert is_tone(w.tone_of(6) & 0xFF)
     w.set_villager(7, "Eve", 1, head=7, body=8)            # Next Generation's adult copy of Eve
     assert w.tone_of(7) & 0xFF == 7
 

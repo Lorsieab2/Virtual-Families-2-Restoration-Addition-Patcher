@@ -901,16 +901,21 @@ release bundle, like almost everything else)
   `docs/b200-up-to-28-children.md` for the evidence and what is not covered.
 - **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players, ticked by Select All and Owner's
   Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
-  again): every family member has a skin tone, S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper,
-  S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark or S10 Ebony, or Game's own, drawn on all bare skin in the
+  again): every family member has one of eleven skin tones, Default/Base Game (the game's own skin) first, then S1
+  Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9
+  Dark and S10 Ebony (the Virtual Villagers patcher's eleven, 2026-12-04), drawn on all bare skin in the
   house, the portraits, event pop-ups, the Family Tree and the menu's family, and on the babies a mother holds. The
   tones look exactly like the Virtual Villagers patcher's final ones (2026-11-29/30): its colours, its recolour of
   each row of a sheet (the art's own shading kept, never ashy) and its sheen on the lit half of the skin, number for
-  number (the DLL is tested against that patcher's own Python, worst difference 0). The row's **Settings...** window
-  has the **Preferred skin tone**: No preference, or one of the ten that about 4 in 5 randomly made family members
-  get (founders, arrivals, candidates, the family the first time); babies always inherit from their parents. Its "?"
-  shows the ten tones on a woman and a man, made at run time from your own game's pictures. Change tones with
-  Tools > Skin Tones... while the game is closed. The tones live beside each save (Virtual Families 2 Patcher
+  number (the DLL is tested against that patcher's own Python, worst difference 0); Porcelain is #fbe3d7, shaded
+  like Ebony with pink #f2cfcf shadows. The row starts with a red **IMPORTANT** line pointing at its **Settings...**
+  window, which has the **Preferred skin tone**: No preference, or one of the eleven that about 4 in 5 randomly made
+  family members get (founders, arrivals, spouses, candidates, the family the first time); and **Random
+  inheritance**, a tick with its **Chance of random skin tone** slider (1-100): that share of babies get any of the
+  eleven, the rest inherit from their parents by the head rule on the scale. Default Patches: No preference, Random
+  inheritance off; Owner's Defaults: No preference, Random inheritance on at 100. Its "?" shows the ten tones on a
+  woman and a man, made at run time from your own game's pictures. Change tones with Tools > Skin Tones... while the
+  game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
 - **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players, ticked by Select All

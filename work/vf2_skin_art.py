@@ -16,6 +16,10 @@ holds the DLL's pixels to this file's on the real sheets and masks:
     lifted by up to SHEEN_MAX in lightness (SHEEN_POWER sets how it rises), its chroma growing by up to SHEEN_CHROMA,
     on every tone. LIT_KEEP (the owner, 2026-12-01): a tone named there keeps only that share of how far its lit
     skin rises above the tone's own lightness (Ebony 85%); its shadows, chroma and hue are unchanged.
+  * PORCELAIN (the owner, 2026-12-04; the Virtual Villagers patcher's shade() at a72415433): SHADING_LIKE -- its light
+    and shade follow Ebony's (each pixel's lightness moves from Porcelain's own as far as Ebony's moves from Ebony's,
+    Ebony's LIT_KEEP included); SHADOW_TINT -- its shadows take the hue and chroma of #f2cfcf (the earlier Porcelain's
+    pink), more the deeper the shadow.
   * Outside sRGB the hue always stays; chroma gives way first, never below CHROMA_FLOOR of the tone's own, and then
     lightness moves toward the tone's.
   * SOFT MASKS (the Virtual Villagers patcher's rule of 2026-11-30): a mask pixel's value 0..255 is how much of the
@@ -54,6 +58,15 @@ SHEEN_MAX, SHEEN_POWER, SHEEN_CHROMA = 0.15, 0.9, 0.15
 # Less light on Ebony (the Virtual Villagers patcher, the owner, 2026-12-01, chose 85%): a tone named here keeps only
 # this share of how far its lit skin rises above the tone's own lightness.
 LIT_KEEP = {"Ebony": 0.85}
+# A tone whose SHADOWS take another color's hue and chroma, more the deeper the shadow (the owner, 2026-12-04, of
+# Porcelain: "mske porcelain more like this but the shading can stay pink" -- its lit skin #fbe3d7, its shading the
+# pink of the earlier Porcelain #f2cfcf).
+SHADOW_TINT = {"Porcelain": "#f2cfcf"}
+# A tone whose light and shade follow another tone's (the owner, 2026-12-04: "I think there should be more shading
+# in porcelain", then "For porcelain use ebony shading but with light pink or tan color"): each pixel's lightness
+# moves from the tone's own as far as that other tone's moves from its own; the color stays the tone's own (and
+# SHADOW_TINT's in the shadows).
+SHADING_LIKE = {"Porcelain": "Ebony"}
 PERCENTILES = (2, 50, 98)
 SOLID = 128                 # a pixel with this share or more counts in its row's percentiles
 
@@ -162,17 +175,31 @@ def tone_scales(L, down, up):
     return (more_down if s_up < 1 else s_down), (more_up if s_down < 1 else s_up)
 
 
+def _lightness(offset, name, L, down, up, lit):
+    """The lightness a tone named `name` of lightness L gives a pixel `offset` from a row's middle skin."""
+    offset, down, up = offset * SHADING, down * SHADING, up * SHADING
+    s_down, s_up = tone_scales(L, down, up)
+    out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
+    if out_L > L:
+        out_L = L + LIT_KEEP.get(name, 1.0) * (out_L - L)
+    return out_L
+
+
 def shade(offset, tone, down, up):
     """The 8-bit colour of tone `tone` (a TONE_TABLE row) at lightness `offset` from a row's middle skin, the row's
     skin reaching `down` below and `up` above it."""
     _name, _hex, L, c, hue = tone
     lit = min(max(offset / max(up, 1e-6), 0.0), 1.0) ** SHEEN_POWER
+    like = next((t for t in TONE_TABLE if t[0] == SHADING_LIKE.get(_name)), None)
+    out_L = _lightness(offset, like[0] if like else _name, like[2] if like else L, down, up, lit)
+    if like is not None:
+        out_L = min(max(L + out_L - like[2], L_FLOOR), L_CEIL)
     offset, down, up = offset * SHADING, down * SHADING, up * SHADING
-    s_down, s_up = tone_scales(L, down, up)
-    out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
-    if out_L > L:
-        out_L = L + LIT_KEEP.get(_name, 1.0) * (out_L - L)
     depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
+    if _name in SHADOW_TINT and depth > 0:
+        _tl, tint_c, tint_h = oklch(SHADOW_TINT[_name])
+        c = c + (tint_c - c) * depth
+        hue = hue + ((tint_h - hue + 180) % 360 - 180) * depth
     return oklch_to_rgb(out_L, c * (1 + SHADOW_CHROMA * depth) * (1 + SHEEN_CHROMA * lit), hue, CHROMA_FLOOR * c, L)
 
 

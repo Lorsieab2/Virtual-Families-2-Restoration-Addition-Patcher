@@ -1525,11 +1525,14 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         from tkinter import ttk
 
         self.assertEqual(set(gui.SETTINGS_IMPORTANT_ENDINGS), set(gui.difficulty_sliders.SETTING_IDS) | {
-            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID})
+            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID,
+            gui.SKIN_TONES_SETTING_ID})
         self.assertEqual(gui.setting_important_line("prices_slider"),
                          "**IMPORTANT: Before patching, please check Settings beside this patch's name to set how "
                          "much everything in the store costs.** ")
-        self.assertEqual(gui.setting_important_line(gui.SKIN_TONES_SETTING_ID), "")
+        self.assertEqual(gui.setting_important_line(gui.SKIN_TONES_SETTING_ID),
+                         "**IMPORTANT: Before patching, please check Settings beside this patch's name to configure "
+                         "how skin tones work in-game.** ")
         with_button = set()
         for item in self.app.settings_inner.winfo_children():
             checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
@@ -1542,7 +1545,7 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
                              for c in item.winfo_children())
             if has_button:
                 with_button.add(setting_id)
-            if has_button and setting_id != gui.SKIN_TONES_SETTING_ID:
+            if has_button:
                 line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
                         f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
                 self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
