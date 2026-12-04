@@ -374,6 +374,28 @@ Changelog
   event filter for the bar clicks. vf2fsmouse_b200.dll asks it where the
   picture is. Game files, art and saves are untouched.
 
+- Scrollable Item Slots (like the Decorate tab) (an Optional patch, on by
+  default and in Owner's Defaults; needs Fix Vanilla Game Bugs). The owner,
+  2026-12-04: "Add a scrollable items list (the item slots on the left) that
+  acts like the vf2 decorate tab!!! For both vf1 and 2", "should have the same
+  amount of slots as the decorate tab. Items are remembered in a dll" and "use
+  dlls and outside files unless necessary!!!". The seven item slots below the
+  game's two tools become a window on a list of 512 items, the Decorate tab's
+  storage size. Drag up or down from an empty slot or turn the mouse wheel over
+  the slots to scroll. The store's "tray is full" and "already in the tray"
+  checks see the whole list. Not yet tested in a running game.
+  Installs vf2slots_b200.dll in the Virtual Families 2 Patcher Files folder
+  only while both settings are on; vf2outfits_b200.dll starts it. It changes
+  ten call instructions in the game's code in memory while the game runs (the
+  tool tray's free-place search at its three callers, the store's "already in
+  the tray" check, the tray's draw and its three mouse handlers, and the two
+  new-family resets) and the game's Load and Save entries in its own table,
+  each only after proving the bytes are the game's own; nothing is written to
+  the executable on disk. The save file is exactly as the game writes it; the
+  items out of sight are kept in Virtual Families 2 Patcher Data\Item
+  Slots\Virtual Families<N>.ldw.dat beside the save, which Copy, Move, Rename
+  and Delete Player Slot and Back Up Saves carry.
+
 - Fix Vanilla Game Bugs, outfit pictures (27 October 2026 update of B204): in
   the original game every Male Outfit and every Female Outfit in the tool tray
   shows, and puts on, the picture of the last one bought. Now each outfit in
@@ -384,7 +406,11 @@ Changelog
   what they showed before. Not yet tested in a running game.
   Installs vf2outfits_b200.dll in the Virtual Families 2 Patcher Files folder
   only while Fix Vanilla Game Bugs is on; it needs executables built with its
-  loader.
+  loader. It also starts the companion DLLs of the settings that need Fix
+  Vanilla Game Bugs, each only when its file is installed:
+  vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
+  vf2slots_b200.dll (Scrollable Item Slots).
 
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every

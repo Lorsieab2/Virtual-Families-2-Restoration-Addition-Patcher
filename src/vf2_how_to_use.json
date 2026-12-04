@@ -299,6 +299,18 @@
         "It is saved at once and used the next time you apply the patches; Default Patches and Owner's Defaults put it back to black bars."
       ]
     },
+    "scrollable_item_slots": {
+      "section": "Patching",
+      "title": "Scrollable Item Slots (like the Decorate tab)",
+      "setting": true,
+      "guide": [
+        "The item slots on the left of the screen hold up to 512 items, as many as the Decorate tab's storage. Seven still show at a time, below the game's own two tools.",
+        "To scroll, drag up or down from an empty slot, the way the Decorate tab's storage scrolls, or turn the mouse wheel over the slots.",
+        "The store only says the slots are full when all 512 are used. A new item goes in the first free slot and the list scrolls to show it.",
+        "Items out of sight are kept in a file beside each save (Patcher Data\\Item Slots). The save is not changed: the unpatched game loads it and shows the seven in view.",
+        "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
     "pick_an_event": {
       "section": "Patching",
       "title": "Pick an Event",

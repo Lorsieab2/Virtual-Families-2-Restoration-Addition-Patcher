@@ -261,6 +261,19 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    It needs Fix Vanilla Game Bugs (which starts it, and whose mouse fix puts
    the mouse on the right spot). Not yet tested in a running game.
 
+   Scrollable Item Slots (like the Decorate tab) (on by default; Owner's
+   Defaults ticks it) turns the item slots on the left of the screen into a
+   list of up to 512 items, as many as the Decorate tab's storage. Seven
+   still show at a time, below the game's own two tools. Drag up or down
+   from an empty slot to scroll, as the Decorate tab's storage scrolls, or
+   turn the mouse wheel over the slots. The store says the slots are full
+   only when all 512 are used. The items out of sight are kept in a small
+   file beside each save (Virtual Families 2 Patcher Data\Item Slots); the
+   save itself is not changed, so the unpatched game still loads it and
+   shows the seven in view. Copy, Move and Delete Player Slot and Back Up
+   Saves carry that file. It needs Fix Vanilla Game Bugs (which starts it).
+   Not yet tested in a running game.
+
 7. Optional but recommended: click Dry Run (Validate Only).
    Dry Run validates that the patcher's working. It does not actually
    change/write files.

@@ -2,8 +2,8 @@
 // One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
 // Full Names on the Details Screen's vf2details_b200.dll (the same way), Sharp Full Screen Picture (4K
-// Filter)'s vf2sharp_b200.dll and Add the Red Ball's vf2ball_b200.dll when the patcher put them beside
-// this one.
+// Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable Item Slots' vf2slots_b200.dll
+// when the patcher put them beside this one.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -194,9 +194,25 @@ static bool Inside(const ImageRange *code, unsigned count, unsigned va, unsigned
     return false;
 }
 
+// Scrollable Item Slots (vf2slots_b200.dll) starts before this DLL's own hooks and retargets some tray calls,
+// CToolTray::AddItem's GetAvailableSlot call among them. A call whose target lies outside the code is followed to the
+// game's own function only when that DLL says it changed that very call (B200Slots_StockTarget: the stock target it
+// replaced, 0 for any other call), so this DLL proves the game exactly as without it.
+static unsigned SlotsStockTarget(unsigned at) {
+    HMODULE slots = GetModuleHandleW(L"vf2slots_b200.dll");
+    if (!slots) return 0;
+    typedef unsigned (__cdecl *StockTargetFn)(unsigned site);
+    StockTargetFn stock = (StockTargetFn)GetProcAddress(slots, "B200Slots_StockTarget");
+    return stock ? stock(at) : 0;
+}
+
 static bool CallTarget(const ImageRange *code, unsigned count, unsigned at, unsigned *target) {
     if (!Inside(code, count, at, 5) || *(const unsigned char *)at != 0xE8) return false;
     *target = at + 5 + *(const unsigned *)(at + 1);
+    if (!Inside(code, count, *target, 1)) {
+        unsigned stock = SlotsStockTarget(at);
+        if (stock) *target = stock;
+    }
     return true;
 }
 
@@ -356,9 +372,17 @@ static int PictureOf(int place, int item) {
 // ================================================================ hooks
 // The store's buy: AddItem(item, uses) fills the first free place (GetAvailableSlot), and the picture just
 // bought is in +468h / +46Ch (TakeOne ran right before it, in the same run of HandlePurchaseItem).
+// The place is asked of the function AddItem itself calls now (Resolve proved the call at AddItem +6): the game's
+// GetAvailableSlot, or Scrollable Item Slots' handler, which first scrolls the list to a free place when the seven
+// in view are full, so AddItem then fills the very place asked here.
+static int AvailableNow(void *tray) {
+    unsigned at = SITE(TT_ADD_ITEM) + 6;
+    return ((AvailableFn)(at + 5 + *(const unsigned *)(at + 1)))(tray);
+}
+
 static bool __fastcall BuyAddItem(void *tray, void *, int item, int uses) {
     Sweep();
-    int place = ((AvailableFn)SITE(TT_AVAILABLE))(tray);
+    int place = AvailableNow(tray);
     bool ok = NextAddItem(tray, item, uses);
     if (ok && place >= 0 && place < (int)OUTF_TRAY_PLACES && TrayItem((unsigned)place) == item) {
         Place &p = Places[place];
@@ -994,6 +1018,25 @@ static void StartFixCompanion(const wchar_t *name, const char *startup) {
 }
 #endif
 
+// ---------------------------------------------------------------- Scrollable Item Slots
+// vf2slots_b200.dll (started above) scrolls the tray's seven player places over a longer list. Before it moves an
+// outfit out of sight it asks for that place's own picture, and when an item comes into a place it gives the
+// place its picture (-1: none, the stock one), so every outfit keeps its own picture while it is out of sight.
+// With Outfit Pictures not installed the answer is -1 and nothing is kept, as without that DLL.
+extern "C" __declspec(dllexport) int __cdecl B200Outfits_PlacePicture(int place) {
+    if (!B200Outfits_Status.installed || place < 0 || place >= (int)OUTF_TRAY_PLACES) return -1;
+    Sweep();
+    return PictureOf(place, TrayItem((unsigned)place));
+}
+
+extern "C" __declspec(dllexport) void __cdecl B200Outfits_SetPlacePicture(int place, int item, int picture) {
+    if (!B200Outfits_Status.installed || place < 0 || place >= (int)OUTF_TRAY_PLACES) return;
+    bool kept = IsOutfit(item) && IsPicture(picture) && TrayItem((unsigned)place) == item;
+    Places[place].item = kept ? item : 0;
+    Places[place].picture = kept ? picture : -1;
+    CountKnown();
+}
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     static bool started = false;
@@ -1017,6 +1060,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // Add the Red Ball: beside this DLL only while its own setting is on (and this one's, Fix Vanilla Game Bugs). It
     // needs no SDL and no other companion; it installs only while its own vf2ball.ini says RedBall=1.
     StartFixCompanion(L"vf2ball_b200.dll", "B200Ball_Startup");
+    // Scrollable Item Slots (like the Decorate tab): beside this DLL only while its own setting is on (and this
+    // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
+    // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.
+    StartFixCompanion(L"vf2slots_b200.dll", "B200Slots_Startup");
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

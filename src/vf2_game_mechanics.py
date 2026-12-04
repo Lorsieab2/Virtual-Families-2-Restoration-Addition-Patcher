@@ -2506,6 +2506,16 @@ def _store_lines() -> list[Fact]:
                   "every purchase.", C, "HandlePurchaseItem 0x48BF20: AddItem 0x4AB330 / HandleUpgrade 0x48C2E0 / "
                                         "AddToStorageAndAward 0x4B6A30; TakeOne owned flag for rows whose field +4 is 1; "
                                         "SaveCurrentGame"))
+    add(_f(STORE, "The tray: the game's two tools at the top, then 7 places for items. Unpatched game: with those 7 "
+                  "full the store says the tray is full and nothing more can go in. Patcher option \"Scrollable "
+                  "Item Slots (like the Decorate tab)\", on by default (needs Fix Vanilla Game Bugs): the 7 places "
+                  "show part of a list of 512 items, as many as the Decorate tab's storage holds; a new item goes in "
+                  "the first free place of the list and the list scrolls to show it, and the store says the tray is "
+                  "full only when all 512 are used. Drag from an empty place or turn the mouse wheel over the tray "
+                  "to scroll. The items out of sight are kept beside the save, not in it.", C,
+           "CToolTray 0x704000: 9 places, GetAvailableSlot 0x4AB4C0 from place 2; store IsSlotAvailable 0x48B9AA, "
+           "string 0x6C3; CFurnitureManager::AddToStorage cmp [esi+1004h],200h; vf2slots_b200.dll "
+           "(runtime/native/b200slots)"))
     add(_f(STORE, "\"From generation N\": the store keeps the item locked until the family tree counts N generations. "
                   "Lock 0 is from the start.", C, "CInventoryManager::IsLocked / CFurnitureManager::IsLocked: lock > "
                                                   "CFamilyTree::NumGenerations"))
