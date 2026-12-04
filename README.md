@@ -999,7 +999,7 @@ release bundle, like almost everything else)
   keeps each family member's first-seen sex, head and body in `...\Data\Original Looks\Original Looks - Save N.dat`
   (a look the game itself gives is folded in; the patcher's own changes are not) for the Story / Cheat Upgrades page's
   "Reset to original": the original head and body, gender presentation off and the sex back through Change sex, then
-  Skin Tones' reset-to-birth-tone export when it has one; one "Appearance changed" record (How: Reset to original).
+  Skin Tones' `B200Skin_ToneReset` when it has it; one "Appearance changed" record (How: Reset to original).
   `vf2origlook_b200.dll`, loaded by `vf2story_b200.dll` (switch `vf2origlook.ini`). **Not live tested.**
 
 **Asset and UI mods**

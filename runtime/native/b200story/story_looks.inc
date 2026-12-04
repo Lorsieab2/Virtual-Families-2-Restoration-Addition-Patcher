@@ -161,7 +161,7 @@ static void ResetClicked(HWND dlg) {
         return;
     }
     bool sexChanges = osex != sex && (osex == 0 || osex == 1) && GetModuleHandleProc(kGenderDll, "B200Gender_ResetSex") != 0;
-    bool skin = GetModuleHandleProc(L"vf2skin_b200.dll", "VvfpSkinToneResetToBirth") != 0;
+    bool skin = GetModuleHandleProc(L"vf2skin_b200.dll", "B200Skin_ToneReset") != 0;
     wchar_t name[64], h[16], b[16], text[6000], part[1200];
     PersonName(who, name, 64);
     PutNumber(h, ohead, false);

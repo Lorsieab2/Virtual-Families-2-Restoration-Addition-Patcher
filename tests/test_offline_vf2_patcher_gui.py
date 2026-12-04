@@ -1712,7 +1712,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_default_settings()
         self.root.update()
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
-                                             "no_ai_icons", "use_unicode_font", "skin_tones", "sharp_picture",
+                                             "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture",
                                              "content_filters", "content_notes",
                                              "more_events", "every_event_can_happen",
                                              "learning_skills_never_fails"} - self.SLIDERS

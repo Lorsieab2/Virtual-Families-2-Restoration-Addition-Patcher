@@ -134,7 +134,9 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Reset(int slot) {
         *(int *)(peep + LOOKS_PEEP_HEAD) = head;
         *(int *)(peep + LOOKS_PEEP_BODY) = body;
     });
-    if (void *skin = Export(L"vf2skin_b200.dll", "VvfpSkinToneResetToBirth")) CallSafe(skin, 2, slot, 0, 0);
+    // Skin Tones' reset to the birth tone, int __cdecl B200Skin_ToneReset(int slot) (free; it writes its own
+    // "Appearance changed" record); not there (Skin Tones off, or an older DLL): skipped quietly.
+    if (void *skin = Export(L"vf2skin_b200.dll", "B200Skin_ToneReset")) CallSafe(skin, slot, 0, 0, 0);
     typedef void (__cdecl *ChangedFn)(int, int, int, int, int, int, int, const char *);
     if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
         changed(slot, oldHead, oldBody, head, body, oldSex, I32(v, LOOKS_VILLAGER_GENDER), "Reset to original");

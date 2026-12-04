@@ -4301,7 +4301,7 @@ Change Sex and Gender Presentation, Original Looks (next release; after B211)
   Family History's new B200History_AppearanceChanged ("Appearance changed",
   How: Change sex). Reset to original: B200OrigLook_Reset (head, body, the
   peeps, presentation off and the sex through B200Gender_ResetSex, Skin
-  Tones' VvfpSkinToneResetToBirth when it has one; How: Reset to original).
+  Tones' B200Skin_ToneReset when it has one; How: Reset to original).
 - Not live tested; DLLs built to prove they compile; targeted tests
   tests/test_b200_looks.py.
 

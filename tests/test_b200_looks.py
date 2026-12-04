@@ -141,6 +141,8 @@ def test_the_companions_follow_a_sex_change():
                 "vf2origlook_b200.dll", "vf2history_b200.dll"):
         assert f'L"{dll}"' in gender
     assert '"B200Skin_ToneOf"' in gender and '"B200Skin_ToneGive"' in gender
+    orig = (NATIVE / "b200origlook" / "b200origlook.cpp").read_text(encoding="utf-8")
+    assert '"B200Skin_ToneReset"' in orig and "VvfpSkinToneResetToBirth" not in orig
 
 
 # The owner's words (the shared spec, 2026-12-04), exactly.
