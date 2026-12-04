@@ -145,6 +145,7 @@ static bool InstallSplices() {
 
 // ================================================================ the store
 static void Observe() {
+    if (gInstalled) CarryRename(gStore);
     if (!gInstalled || !Bind(gStore)) { RebuildFlips(); return; }
     Live live[LOOKS_HOUSEHOLD_SLOTS];
     ReadLive(live);
@@ -234,7 +235,7 @@ static int Change(int slot, int to, bool presentationOff, const char *how) {
 // ---------------------------------------------------------------- exports
 extern "C" __declspec(dllexport) int __cdecl B200Gender_Startup() {
     if (gInstalled) return 1;
-    if (!LooksResolve() || !InstallSplices()) return 0;
+    if (!LooksResolve() || !InstallSplices() || !InstallRenameHooks()) return 0;
     gInstalled = true;
     StartTick();
     return 1;
@@ -248,6 +249,20 @@ extern "C" __declspec(dllexport) int __cdecl B200Gender_Now(int slot, int *sex, 
     *head = I32(v, LOOKS_VILLAGER_HEAD);
     *body = I32(v, LOOKS_VILLAGER_BODY);
     return 1;
+}
+
+// The sex the three draws show for the person in `slot` now (the other one while their gender presentation is on),
+// for Skin Tones' Holiday outfits; -1 nobody. Reads nothing but memory: safe inside a draw.
+extern "C" __declspec(dllexport) int __cdecl B200Gender_DrawnSex(int slot) {
+    const unsigned char *v = Villager(slot);
+    if (!gInstalled || !Active(v)) return -1;
+    return DrawnSex(v);
+}
+
+// The person in `slot` (the game's own villager, read only), for Last Names' VvfpFamilyMemberSexChanged; 0 nobody.
+extern "C" __declspec(dllexport) const unsigned char *__cdecl B200Gender_Villager(int slot) {
+    const unsigned char *v = Villager(slot);
+    return gInstalled && Active(v) ? v : 0;
 }
 
 // Gender presentation of the person in `slot`: 1 on, 0 off, -1 nobody.

@@ -20,6 +20,9 @@
 // entry (Next Generation's copy) -> a copy of that entry; else ONE slot -1 entry of that name (Revive) -> that entry;
 // two or more -> a new one (never a guess).
 //
+// RENAMES on the Details screen (CFamilyTree::ChangeName): see "renames" below. The entry keeps its values under the
+// new name, and the founder key follows generation 1's first parent's stored name.
+//
 // THE TICK. Neither DLL hooks a game routine for it: Startup (on the game's thread, from the Story / Cheat Upgrades
 // DLL's own startup) sets a WH_GETMESSAGE hook on that thread only, which Windows calls each time the game takes a
 // message from its queue, and a 250 ms thread timer, so a message comes even while nobody touches the mouse.
@@ -528,8 +531,103 @@ static void Follow(Store &st, const Live *live, MakeFn make) {
     }
 }
 
-// ================================================================ the tick
+// ================================================================ renames
+// theVillagerScene's two calls of CFamilyTree::ChangeName (the name typed in the Details box) are retargeted at
+// Startup (the executable's loader starts Family History and Skin Tones, which retarget the same calls, before the
+// Story / Cheat Upgrades DLL that starts these two): each call's target must be the stock ChangeName or another
+// companion's handler outside the executable, which is chained to. The handler brings the files up to date with the old name, notes who is renamed, and calls on. The
+// game copies the new name into the villager after ChangeName returns, so the next Observe (CarryRename, before
+// Bind) moves that person's entry (slot, old name) to the name now stored, and the founder key when generation 1's
+// first parent's stored name changed with it; the file is written at once.
 static void LooksTick();          // each DLL's own
+typedef void (__thiscall *ChangeNameFn)(void *tree, void *villager, const char *name);
+static unsigned gRenameNext[2];
+static struct { bool on; int slot; Name old; } gRename;
+
+static bool InExe(unsigned va) {
+    const unsigned char *exe = (const unsigned char *)GetModuleHandleW(0);
+    if (!exe) return false;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
+    return va >= (unsigned)exe && va - (unsigned)exe < nt->OptionalHeader.SizeOfImage;
+}
+
+static void BeforeRename(void *villager) {
+    LooksTick();                                   // bound, with every entry under the old names
+    int slot = SlotOf(villager);
+    gRename.on = false;
+    if (slot < 0) return;
+    NameOf((const unsigned char *)villager + LOOKS_VILLAGER_NAME, gRename.old);
+    gRename.slot = slot;
+    gRename.on = gRename.old.n != 0;
+}
+static void __fastcall RenameHook0(void *tree, void *, void *villager, const char *name) {
+    BeforeRename(villager);
+    ((ChangeNameFn)gRenameNext[0])(tree, villager, name);
+}
+static void __fastcall RenameHook1(void *tree, void *, void *villager, const char *name) {
+    BeforeRename(villager);
+    ((ChangeNameFn)gRenameNext[1])(tree, villager, name);
+}
+
+// Both calls retargeted, or neither (nothing written).
+static bool InstallRenameHooks() {
+    static const unsigned kPin[2] = { LOOKS_RENAME_CALL0_PIN, LOOKS_RENAME_CALL1_PIN };
+    static const unsigned kOff[2] = { LOOKS_RENAME_CALL0_OFFSET, LOOKS_RENAME_CALL1_OFFSET };
+    void *handler[2] = { (void *)RenameHook0, (void *)RenameHook1 };
+    unsigned site[2], next[2];
+    for (int k = 0; k < 2; ++k) {
+        site[k] = gPin[kPin[k]] + kOff[k];
+        const unsigned char *at = (const unsigned char *)site[k];
+        if (at[0] != 0xE8) return false;
+        next[k] = site[k] + 5 + *(const unsigned *)(at + 1);
+        if (next[k] != gPin[LOOKS_RENAME_FUNCTION_PIN] && (!next[k] || InExe(next[k]))) return false;
+    }
+    DWORD old[2] = { 0, 0 };
+    if (!VirtualProtect((void *)site[0], 5, PAGE_EXECUTE_READWRITE, &old[0])) return false;
+    if (!VirtualProtect((void *)site[1], 5, PAGE_EXECUTE_READWRITE, &old[1])) {
+        VirtualProtect((void *)site[0], 5, old[0], &old[0]);
+        return false;
+    }
+    for (int k = 0; k < 2; ++k) {
+        gRenameNext[k] = next[k];
+        unsigned char call[5];
+        call[0] = 0xE8;
+        *(unsigned *)(call + 1) = (unsigned)handler[k] - (site[k] + 5);
+        for (int i = 0; i < 5; ++i) ((volatile unsigned char *)site[k])[i] = call[i];
+    }
+    for (int k = 1; k >= 0; --k) {
+        DWORD ignored = 0;
+        VirtualProtect((void *)site[k], 5, old[k], &ignored);
+        FlushInstructionCache(GetCurrentProcess(), (void *)site[k], 5);
+    }
+    return true;
+}
+
+// The rename noted by the handler, carried in `st` (bound to the family it was made in); written at once.
+static void CarryRename(Store &st) {
+    if (!gRename.on) return;
+    gRename.on = false;
+    if (!st.bound || st.slot != CurrentSlot()) return;
+    const unsigned char *v = Villager(gRename.slot);
+    if (!Active(v)) return;
+    Name now;
+    NameOf(v + LOOKS_VILLAGER_NAME, now);
+    if (!now.n || SameName(now, gRename.old)) return;
+    bool changed = false;
+    int i = FindEntry(st, gRename.slot, gRename.old);
+    if (i >= 0 && FindEntry(st, gRename.slot, now) < 0) { st.e[i].name = now; changed = true; }
+    Name founder;
+    if (SameName(st.founder, gRename.old) && Founder(founder) && SameName(founder, now)) {
+        st.founder = founder;
+        changed = true;
+    }
+    if (changed) {
+        st.dirty = true;
+        Flush(st);
+    }
+}
+
+// ================================================================ the tick
 static HHOOK gMessageHook;
 static DWORD gLastTick;
 

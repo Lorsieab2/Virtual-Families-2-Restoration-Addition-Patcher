@@ -6,7 +6,7 @@ proves them on the core variant and renders runtime/native/b200looks/b200looks_s
 every pin is found exactly once.
 
 Original Looks reads the family (the villager manager, the Family Tree, theGameState's slot and save path) and writes
-nothing to the game. Change Sex and Gender Presentation writes the villager's sex field (Change sex) and the current
+nothing to the game but the two rename calls below (and Reset to original's look). Change Sex and Gender Presentation writes the villager's sex field (Change sex) and the current
 generation's Family Tree entries of that person (peep sex), and splices the three draws that read the sex:
 
 * DrawVillager's look (the scene's villagers): `cmp [esi+ebx+236C8h], eax` (eax 0; esi+ebx+1CC70h is the villager),
@@ -20,10 +20,19 @@ Each splice replaces the 7- or 6-byte cmp with a jmp to the DLL's stub, which as
 while the person's gender presentation is on) and makes the same compare against it, then jumps back to the next
 instruction: every register as it was, the flags as the stock compare leaves them for the setcc that follows. Nothing
 else reads the drawn sex: conception, text, pronouns, actions, marriage candidates and statistics read the field.
+
+Both DLLs follow a rename on the Details screen (the files key each person by their stored name, and the whole file by
+the founder's): theVillagerScene's two calls of CFamilyTree::ChangeName (the name typed in the Details box, from
+HandleMessage and from UpdateSelection; the calls Family History and Skin Tones retarget too) are retargeted, at the
+first tick, to a handler that notes who is renamed and calls what the call called before (the stock ChangeName, or
+another companion's handler outside the executable, chained). The game copies the new name in after ChangeName
+returns; the next tick carries that person's entry, and the founder key when generation 1's first parent's stored name
+changed with it, to the new name.
 """
 from __future__ import annotations
 
-from b200_skin_sites import HEX_gs_get, HEX_impregnate
+from b200_skin_sites import (HEX_ft_change_name, HEX_gs_get, HEX_impregnate, HEX_vs_rename_message,
+                             HEX_vs_rename_selection)
 
 # The family (the same layout Family History and Skin Tones prove).
 FAMILY_RECORD_BASE = 0x6C0               # Record(g) = tree + g * size - base
@@ -93,7 +102,19 @@ PINS = [
     Pin("event_sex", 0x4BBFDA, HEX_event_sex,
         "The Random Event picture's villager: the sex compare (+12h, 6 bytes: cmp [ebx+6A58h], eax) before setne al.",
         splice=(0x12, 6)),
+    Pin("vs_rename_message", 0x4AAB72, HEX_vs_rename_message,
+        "theVillagerScene::HandleMessage: a name typed in the Details box goes to CFamilyTree::ChangeName (villager "
+        "edi, text) at +10h. Family History and Skin Tones retarget this call too."),
+    Pin("vs_rename_selection", 0x4AB2ED, HEX_vs_rename_selection,
+        "theVillagerScene::UpdateSelection: the same at +10h (villager esi)."),
+    Pin("ft_change_name", 0x457700, HEX_ft_change_name,
+        "CFamilyTree::ChangeName(CVillager &, char const *) head; thiscall, ret 8. Up to 28 Children hooks its entry.",
+        skip=COMPANION_HOOKED),
 ]
+
+# The retargeted calls: (pin, offset of the E8): each calls ft_change_name in the stock executable.
+RENAME_CALLS = (("vs_rename_message", 0x10), ("vs_rename_selection", 0x10))
+RENAME_FUNCTION = "ft_change_name"
 
 # Each splice's stock instruction, exactly (the stub repeats it against the drawn sex). The stub's own code is written
 # for these registers, so the generator proves the bytes.

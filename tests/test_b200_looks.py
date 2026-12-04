@@ -72,6 +72,19 @@ def test_the_stubs_repeat_the_registers_the_pins_hold():
     assert src.count("cmp gDrawn, 0") == 3 and src.count("movdqu [esp + 112], xmm7") == 1
 
 
+def test_both_dlls_follow_a_rename_through_change_name():
+    import b200_looks_sites as S
+    assert S.RENAME_CALLS == (("vs_rename_message", 0x10), ("vs_rename_selection", 0x10))
+    assert S.RENAME_FUNCTION == "ft_change_name"
+    common = (NATIVE / "b200looks" / "looks_common.h").read_text(encoding="utf-8")
+    assert "next[k] != gPin[LOOKS_RENAME_FUNCTION_PIN] && (!next[k] || InExe(next[k]))" in common
+    gender = (NATIVE / "b200gender" / "b200gender.cpp").read_text(encoding="utf-8")
+    orig = (NATIVE / "b200origlook" / "b200origlook.cpp").read_text(encoding="utf-8")
+    assert "!InstallSplices() || !InstallRenameHooks()" in gender and "!InstallRenameHooks()" in orig
+    for src in (gender, orig):
+        assert "if (gInstalled) CarryRename(gStore);" in src
+
+
 # ===================================================================== the patcher side
 def test_the_rows_and_their_records():
     import export_offline_patch_bundle as exporter
@@ -297,6 +310,23 @@ int main(int, char **argv) {
     *(int *)(Vill(5) + LOOKS_VILLAGER_BODY) = 44;
     Observe();
     CHECK(gStore.count == 4 && gStore.e[3].v[2] == 2);
+    // a rename on the Details screen (ChangeName, then the game copies the name in): the entry and the founder key
+    // follow, written at once; nothing new is made and no file is set aside
+    CHECK(Flush(gStore));
+    unsigned before = gStore.count;
+    BeforeRename(Vill(0));
+    SetName(PeepAt(0), "Ann Lee");
+    SetName(Vill(0) + LOOKS_VILLAGER_NAME, "Ann Lee");
+    Observe();
+    CHECK(gStore.count == before && gStore.founder.n == 7);
+    CHECK(strstr(FileText("Original Looks", ".dat"), "Founder: 416E6E204C6565\r\nP 0 416E6E204C6565 1 3 4\r\n"));
+    char renamedAside[MAX_PATH + 80];
+    DataPath(1, "Original Looks", ".other-1.dat", renamedAside, sizeof(renamedAside));
+    CHECK(!Exists(renamedAside));
+    // a rename noted but not made (the same name stays): nothing changes
+    BeforeRename(Vill(0));
+    Observe();
+    CHECK(gStore.count == before && gStore.founder.n == 7);
     // another family in the slot: the file is renamed aside, a new one started
     CHECK(Flush(gStore));
     SetPeep(0, "Cyd", 0, 1, 3, 4);
@@ -424,6 +454,19 @@ int main(int, char **argv) {
     CHECK(B200Gender_ChangeSex(0) == 0 && *(int *)(Vill(0) + LOOKS_VILLAGER_GENDER) == 0);
     CloseHandle(lock);
     CHECK(B200Gender_ChangeSex(7) == -1);
+    // a rename on the Details screen keeps the presentation and the founder key
+    CHECK(B200Gender_SetPresentation(1, 1) == 1);
+    BeforeRename(Vill(1));
+    SetName(Vill(1) + LOOKS_VILLAGER_NAME, "Bob Lee");
+    SetName(PeepAt(1), "Bob Lee");
+    Observe();
+    CHECK(B200Gender_Presentation(1) == 1 && DrawnSex(Vill(1)) == 1);
+    BeforeRename(Vill(0));
+    SetName(Vill(0) + LOOKS_VILLAGER_NAME, "Ann Lee");
+    SetName(PeepAt(0), "Ann Lee");
+    Observe();
+    CHECK(strstr(FileText("Gender Presentation", ".dat"), "Founder: 416E6E204C6565\r\n"));
+    CHECK(strstr(gText, "P 1 426F62204C6565 1 0\r\n"));
     printf("gender: ok\n");
     return 0;
 }
@@ -463,7 +506,7 @@ def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
         "Original Looks - Save 1.other-1.dat", "Original Looks - Save 1.other-2.dat"]
     assert (data / "Original Looks - Save 1.other-2.dat").read_bytes() == b"nonsense\r\n"
     assert (data / "Original Looks - Save 1.other-1.dat").read_bytes().startswith(
-        b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E\r\n")
+        b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E204C6565\r\n")     # renamed before Cyd's family
 
 
 def test_change_sex_and_gender_presentation(tmp_path):

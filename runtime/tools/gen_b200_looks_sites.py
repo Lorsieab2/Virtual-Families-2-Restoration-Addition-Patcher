@@ -12,7 +12,8 @@ core and on every --also variant:
 * each global is the imm32 of a `mov ecx, imm32` (B9) or `mov eax, [imm32]` (A1) at its offset, and equals the core's
   value on the core;
 * each splice is the exact stock compare (b200_looks_sites.SPLICE_BYTES) the stub repeats, a whole instruction at
-  least 5 bytes long, and the next instruction up to the setcc that reads its flags leaves the flags alone.
+  least 5 bytes long, and the next instruction up to the setcc that reads its flags leaves the flags alone;
+* each rename call (b200_looks_sites.RENAME_CALLS) is a whole 5-byte `call rel32` that calls ft_change_name.
 
 render_header(core) is a pure function of b200_looks_sites and the core executable.
 """
@@ -92,6 +93,17 @@ def validate(exe_bytes: bytes, core_exe: Exe | None = None) -> dict[str, int]:
         if core and value != S.CORE_VALUES[name]:
             raise SiteError(f"{name}: {value:#x}, the core's is {S.CORE_VALUES[name]:#x}")
         found[name] = value
+    pins = {p.name: p for p in S.PINS}
+    for pin_name, off in S.RENAME_CALLS:
+        pin = pins[pin_name]
+        if core and not any(i.address == pin.va + off and i.size == 5 and i.mnemonic == "call"
+                            for i in _md().disasm(pin.bytes, pin.va)):
+            raise SiteError(f"{pin_name}: +{off:#x} is not a whole 5-byte call")
+        at = found[pin_name] + off
+        raw = exe.read(at, 5)
+        target = (at + 5 + struct.unpack("<i", raw[1:])[0]) & 0xFFFFFFFF
+        if raw[0] != 0xE8 or target != found[S.RENAME_FUNCTION]:
+            raise SiteError(f"{pin_name}: +{off:#x} does not call {S.RENAME_FUNCTION}")
     return found
 
 
@@ -128,6 +140,11 @@ def render_header(core_bytes: bytes) -> str:
         index = [p.name for p in S.PINS].index(pin_name)
         out.append(f"#define LOOKS_GLOBAL_{name}_PIN {index}")
         out.append(f"#define LOOKS_GLOBAL_{name}_OFFSET 0x{off:X}")
+    out.append("")
+    for k, (pin_name, off) in enumerate(S.RENAME_CALLS):
+        out.append(f"#define LOOKS_RENAME_CALL{k}_PIN LOOKS_PIN_{pin_name.upper()}")
+        out.append(f"#define LOOKS_RENAME_CALL{k}_OFFSET 0x{off:X}")
+    out.append(f"#define LOOKS_RENAME_FUNCTION_PIN LOOKS_PIN_{S.RENAME_FUNCTION.upper()}")
     out.append("")
     out.append("enum LooksPinIndex {")
     for p in S.PINS:

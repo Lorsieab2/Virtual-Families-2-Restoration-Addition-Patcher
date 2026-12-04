@@ -4302,8 +4302,28 @@ Change Sex and Gender Presentation, Original Looks (next release; after B211)
   How: Change sex). Reset to original: B200OrigLook_Reset (head, body, the
   peeps, presentation off and the sex through B200Gender_ResetSex, Skin
   Tones' B200Skin_ToneReset when it has one; How: Reset to original).
+- Renames (Codex review of #592): both DLLs retarget theVillagerScene's two
+  CFamilyTree::ChangeName calls (pins vs_rename_message +10h and
+  vs_rename_selection +10h, the calls Family History and Skin Tones
+  retarget; ft_change_name pinned to check the target) at Startup, chained
+  to the stock function or another companion's handler outside the
+  executable. The person's entry and, when generation 1's first parent's
+  stored name changed, the Founder key follow the new name, written at once.
+  The Last Names window's rename (src/vf2_last_names.plan) carries both
+  files the same way through src/vf2_looks_files.carry_renames.
+- Holiday outfits (bodies 50-53) with Gender presentation on:
+  vf2gender_b200.dll exports B200Gender_DrawnSex(slot); vf2skin_b200.dll's
+  three villager draws ask it (GetProcAddress, skipped when not loaded) so
+  the outfit is matched in the sex's pictures the game draws. The skin
+  entry's sex is never changed.
+- Last Names after a sex change: vf2lastnames_b200.dll exports
+  VvfpFamilyMemberSexChanged(2, ...); the person's own-rule line (name, head,
+  body, old sex) takes the new sex, so their rule still applies to a baby
+  (one on the way too). The person is read through vf2gender_b200.dll's
+  B200Gender_Villager(slot).
 - Not live tested; DLLs built to prove they compile; targeted tests
-  tests/test_b200_looks.py.
+  tests/test_b200_looks.py, tests/test_b200_last_names.py,
+  tests/test_last_names.py.
 
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------

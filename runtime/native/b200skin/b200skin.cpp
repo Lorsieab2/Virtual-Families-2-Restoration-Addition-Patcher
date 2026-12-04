@@ -661,11 +661,32 @@ static unsigned Packed(unsigned tone, int gender, int body) {
 
 static unsigned Drawn(const Entry *e) { return e && e->tone >= 1 && e->tone <= SKIN_TONE_COUNT ? e->tone : 0; }
 
-static unsigned PackedPerson(const Entry *e) { return e ? Packed(Drawn(e), e->gender, e->body) : 0; }
+// Change Sex and Gender Presentation (vf2gender_b200.dll, when it is loaded): the sex the three villager draws show
+// -- the other one while the person's gender presentation is on -- so a Holiday outfit (bodies 50 to 53) is looked
+// for in the sex's pictures the game draws. Only the draw's note changes; the person (the entry's sex) never does.
+typedef int (__cdecl *DrawnSexFn)(int slot);
+static DrawnSexFn GenderDrawnSex;
+static DWORD GenderLooked;
 
+static int DrawnSexOf(int slot, int gender) {
+    if (!GenderDrawnSex) {
+        DWORD now = GetTickCount();
+        if (GenderLooked && now - GenderLooked < 1000) return gender;     // looked for at most once a second
+        GenderLooked = now | 1;
+        HMODULE gender_dll = GetModuleHandleW(L"vf2gender_b200.dll");
+        GenderDrawnSex = gender_dll ? (DrawnSexFn)GetProcAddress(gender_dll, "B200Gender_DrawnSex") : 0;
+        if (!GenderDrawnSex) return gender;
+    }
+    int drawn = GenderDrawnSex(slot);
+    return drawn == 0 || drawn == 1 ? drawn : gender;
+}
+
+// DrawVillager, DrawDetailVillager and the Random Event picture: the person in the slot, with the drawn sex.
 static unsigned __cdecl ToneForSlot(int slot) {
     if (Suspended) return 0;
-    return PackedPerson(Person(slot));
+    const Entry *e = Person(slot);
+    const unsigned tone = Drawn(e);
+    return tone ? Packed(tone, DrawnSexOf(slot, e->gender), e->body) : 0;
 }
 
 static unsigned __cdecl ToneForVillager(const unsigned char *v) { return ToneForSlot(SlotOf(v)); }

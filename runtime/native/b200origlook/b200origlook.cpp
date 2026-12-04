@@ -4,7 +4,8 @@
 // It keeps each family member's original look -- sex, head and body, the first time it saw them -- for the Story /
 // Cheat Upgrades page's "Reset to original". It writes nothing to the game except when Reset to original is chosen
 // (then the head and body numbers, and the current generation's own Family Tree entries of that person). The skin
-// tone is not part of the original (Skin Tones keeps its own birth tone).
+// tone is not part of the original (Skin Tones keeps its own birth tone). To follow a rename on the Details screen it
+// retargets theVillagerScene's two calls of CFamilyTree::ChangeName to a handler that calls on (looks_common.h).
 //
 // THE GAME'S OWN CHANGES ARE KEPT (the Virtual Villagers rule, owner 2026-10-28: "Keep game changes"): a look change
 // it sees that no patcher writer announced is the game's own (an outfit, the game's own clothing) and is folded into
@@ -30,6 +31,7 @@ static bool MakeOriginal(const Live &w, int *v) {
 
 // One look at the family: entries follow the people, newcomers get their original, the game's own changes are folded.
 static void Observe() {
+    if (gInstalled) CarryRename(gStore);
     if (!gInstalled || !Bind(gStore)) return;
     Live live[LOOKS_HOUSEHOLD_SLOTS];
     ReadLive(live);
@@ -72,7 +74,7 @@ static int EntryOf(int slot) {
 // ---------------------------------------------------------------- exports
 extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Startup() {
     if (gInstalled) return 1;
-    if (!LooksResolve()) return 0;
+    if (!LooksResolve() || !InstallRenameHooks()) return 0;
     gInstalled = true;
     StartTick();
     return 1;
