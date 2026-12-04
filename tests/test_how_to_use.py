@@ -94,7 +94,7 @@ class GuideContentTests(unittest.TestCase):
 
     def test_the_more_events_guide_says_how_they_come(self):
         text = guides.guide("more_events").text
-        for words in ("40 new Random Events", "only as natural Random Events and from Pick an Event", "30% to 50%",
+        for words in ("70 new Random Events", "only as natural Random Events and from Pick an Event", "30% to 50%",
                       "Needs Custom Events", "Off by default"):
             self.assertIn(words, text)
 

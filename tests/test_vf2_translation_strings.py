@@ -162,6 +162,7 @@ ALLOWED_FILE_TEXT = (
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
     r"^VF2CE$", r"^\{(name|family|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
+    r"^\{(DESTINATION|SOUVENIR)\}$", r"^ \{name\}$",            # More Events 2's mixers: the places filled in
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )

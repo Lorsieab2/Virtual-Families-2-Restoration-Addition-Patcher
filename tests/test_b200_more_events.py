@@ -1,8 +1,8 @@
-"""More Events for the B200 executable: the owner's 40 new Random Events (src/vf2_more_events.py), built into the Custom
+"""More Events for the B200 executable: the owner's new Random Events (src/vf2_more_events.py), built into the Custom
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (40 events, all valid, 20 of each kind, the draft's names turned into placeholders), the generated
+* always: the list (67 written events, all valid, 28 Email and 39 Popup, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -52,12 +52,14 @@ def func(text: str, head: str) -> str:
 
 
 # ===================================================================== the list
-def test_the_list_is_the_drafts_forty_and_all_build_in_virtual_families_2():
+def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 40
+    assert len(me.all_events()) == len(events) == 67
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 21)] + [f"P{i:02d}" for i in range(1, 21)]
-    assert [ev.more.kind for ev in events].count("email") == 20
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 29)] + [f"P{i:02d}" for i in range(1, 40)]
+    assert [ev.more.kind for ev in events].count("email") == 28
+    assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
+        ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
     assert (me.REPLACE_PERCENT_LOW, me.REPLACE_PERCENT_HIGH) == (30, 50)
     # the weather needs stay in Virtual Families 2 (Virtual Families 1 has no weather)
@@ -105,6 +107,14 @@ def test_the_dlls_table_is_up_to_date_and_every_text_is_in_the_patch_strings():
     for word in ("he", "she", "He", "She", "his", "her", "His", "Her", "him", "Him", "himself", "herself",
                  "Email Event", "Popup Event"):
         assert word in marked
+    # More Events 2's mixers: every pool line, the titles and the trip's own words
+    lines = [me.with_placeholders(line) for line in me.mixer_lines()]
+    assert len(lines) > 100
+    missing = [line for line in lines if line not in marked]
+    assert missing == [], missing[:5]
+    for words in ("The Family Trip", "Milestone", "Good News From School / Work", "Maybe Next Year",
+                  "Go on the Trip ($%d)", "(no effect)"):
+        assert words in marked, words
 
 
 # ===================================================================== the DLL's source
@@ -128,7 +138,7 @@ def test_the_dll_rolls_with_its_own_numbers_only():
     natural = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {')
     assert "ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1))" in natural
     assert "if ((int)CeRandom(100) >= share) return 0;" in natural
-    assert "gMoreEvents[i].kind != kind" in natural and "CeRandom((unsigned)n)" in natural
+    assert "MeKind(i) != kind" in natural and "CeRandom((unsigned)n)" in natural   # the mixers too
     assert "rand(" not in DLL.replace("CeRandom(", "").replace("rand()", "")   # the comments' "rand()" only
     assert "GetRandom" not in DLL
 
@@ -275,7 +285,7 @@ static void Put(const wchar_t *s) {
 }
 // the stand-in game: three at home (slot 3 a girl of 8, slot 5 a woman of 30, slot 9 a boy teen of 16)
 static int gSlots[3] = { 3, 5, 9 }, gAges[3] = { 8 * 20, 30 * 20, 16 * 20 }, gGender[3] = { 1, 1, 0 };
-static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0, gTray = 1;
+static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0, gTray = 1, gMoney = 100000;
 static int gEffects[32][3], gEffectCount, gDone, gChoice;
 static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
 static int __cdecl TestPeople(int *slots, int) { for (int i = 0; i < gCount; ++i) slots[i] = gSlots[i]; return gCount; }
@@ -290,6 +300,7 @@ static int __cdecl TestQuery(int what, int slot) {
     case ME_Q_GENDER: return Index(slot) >= 0 ? gGender[Index(slot)] : -1;
     case ME_Q_TV: return gTv; case ME_Q_NIGHT: return gNight; case ME_Q_WEATHER: return gWeather;
     case ME_Q_WEEDS: return gWeeds; case ME_Q_TRASH: return gTrash; case ME_Q_TRAY_FREE: return gTray;
+    case ME_Q_MONEY: return gMoney;
     }
     return 0;
 }
@@ -416,6 +427,9 @@ int wmain(int argc, wchar_t **argv) {
         if (!count || !asked) return 2;
         gPrintEscaped = true;
         gMoreNotes = true;                        // a content note too, where an event has one
+        for (int m = 0; m < MX_COUNT; ++m)                    // the mixers: many times each, both trip choices
+            for (int s = 0; s < 3; ++s)                       // the girl, the woman, the teen
+                for (int r = 0; r < 40; ++r) { gChoice = r & 1; MxPlay(m, gSlots[s]); gEffectCount = 0; }
         for (int k = 0; k < ME_COUNT; ++k)
             for (int slot = 5; slot <= 9; slot += 4)          // a woman, then a boy
                 for (int c = 0; c < (gMoreEvents[k].page->choiceCount ? gMoreEvents[k].page->choiceCount : 1); ++c)
@@ -424,6 +438,70 @@ int wmain(int argc, wchar_t **argv) {
                         for (int r = 0; r < 12; ++r) { gChoice = c; MePlay(k, slot); gEffectCount = 0; }
                     }
         for (int i = 0; i < count(); ++i) { printf("A|"); PutEscaped(asked(i)); printf("\n"); }
+        return 0;
+    }
+    if (!wcscmp(what, L"mixers")) {               // More Events 2's mixers: the trip's price, Who, filters, effects
+        // the trip: offered only at a place the family can pay for
+        int dearest[4] = { -1, -1, -1, -1 }, purses[4] = { 0, 99, 150, 100000 }, seen[4] = { 0, 0, 0, 0 };
+        for (int b = 0; b < 4; ++b) {
+            gMoney = purses[b];
+            unsigned mask = 0;
+            for (int r = 0; r < 2000; ++r) {
+                int p = MxPickPlace();
+                if (p < 0) continue;
+                mask |= 1u << p;
+                if (gMxTripPlaces[p].cost > dearest[b]) dearest[b] = gMxTripPlaces[p].cost;
+            }
+            for (int p = 0; p < MX_TRIP_PLACES; ++p) seen[b] += (mask >> p) & 1;
+            printf("purse %d can %d dearest %d places %d\n", purses[b], MxCanHappen(MX_TRIP) >= 0 ? 1 : 0, dearest[b], seen[b]);
+        }
+        // the trip played: go (0) and Maybe Next Year (1)
+        gMoney = 100000; gPrint = true;
+        gChoice = 0; printf("go %d\n", MxPlay(MX_TRIP, 5)); Effects();
+        gChoice = 1; printf("not now %d\n", MxPlay(MX_TRIP, 5)); Effects();
+        gPrint = false;
+        // Who fits: every milestone and piece of news drawn fits the person's age
+        int bad = 0, work[3] = { 0, 0, 0 }, school[3] = { 0, 0, 0 };
+        for (int s = 0; s < 3; ++s)
+            for (int r = 0; r < 500; ++r) {
+                int age = gAges[s];
+                const MxLine &ms = gMxMsLines[MxPick(gMxMsLines, MX_LEN(gMxMsLines), gSlots[s])];
+                if ((ms.ageLow >= 0 && age < ms.ageLow) || (ms.ageHigh >= 0 && age >= ms.ageHigh)) ++bad;
+                const MxLine &nw = gMxNewsLines[MxPick(gMxNewsLines, MX_LEN(gMxNewsLines), gSlots[s])];
+                if ((nw.ageLow >= 0 && age < nw.ageLow) || (nw.ageHigh >= 0 && age >= nw.ageHigh)) ++bad;
+                ++((nw.flags & MX_FLAG_WORK) ? work : school)[s];
+            }
+        printf("who bad %d work %d %d %d school %d %d %d\n", bad, work[0], work[1], work[2], school[0], school[1], school[2]);
+        // the Content Filters: with every filter ticked, no drawn line has one
+        gContentFilters = 0xFFFFFFFFu;
+        int filtered = 0, drawn = 0;
+        const MxLine *pools[3] = { gMxMsLines, gMxNewsLines, gMxTripNice };
+        int sizes[3] = { MX_LEN(gMxMsLines), MX_LEN(gMxNewsLines), MX_LEN(gMxTripNice) };
+        for (int k = 0; k < 3; ++k)
+            for (int r = 0; r < 300; ++r) {
+                int i = MxPick(pools[k], sizes[k], -1);
+                if (i < 0) continue;
+                ++drawn;
+                if (pools[k][i].filters) ++filtered;
+            }
+        int places = 0;
+        for (int p = 0; p < MX_TRIP_PLACES; ++p) places += MxPlaceOpen(p) ? 1 : 0;
+        gContentFilters = 0;
+        int all = 0;
+        for (int p = 0; p < MX_TRIP_PLACES; ++p) all += MxPlaceOpen(p) ? 1 : 0;
+        printf("filters drawn %d filtered %d places %d of %d\n", drawn, filtered, places, all);
+        // a milestone and the news, their effects
+        printf("milestone %d\n", MxPlay(MX_MILESTONE, 3)); Effects();
+        printf("news adult %d\n", MxPlay(MX_NEWS, 5)); Effects();
+        printf("news child %d\n", MxPlay(MX_NEWS, 3)); Effects();
+        // the closings: bittersweet about 1 time in 4
+        int sad = 0;
+        for (int r = 0; r < 8000; ++r) {
+            const MxLine &c = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter));
+            for (int i = 0; i < MX_LEN(gMxMsBitter); ++i) if (&c == &gMxMsBitter[i]) ++sad;
+        }
+        printf("bittersweet %d of 8000\n", sad);
+        printf("codes money %d happiness %d energy %d promote %d\n", CE_MONEY, CE_HAPPINESS, CE_ENERGY, CE_PROMOTE);
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -545,12 +623,58 @@ def test_natural_events_replace_about_forty_in_a_hundred_and_only_when_one_can(h
     assert lines[1] == "nobody 0" and lines[2] == "off 0"
 
 
+def test_the_mixers_trip_price_who_filters_and_effects(harness):
+    out = run(harness, "mixers")
+    lines = out.splitlines()
+    costs = sorted(p.cost for p in me.TRIP_PLACES)
+    purse = {int(l.split()[1]): l.split() for l in lines if l.startswith("purse ")}
+    assert purse[0][3] == "0" and purse[0][5] == "-1"                           # no money: no trip
+    assert purse[99][3] == "0" and purse[99][7] == "0"                          # the cheapest is $100
+    assert purse[150][3] == "1" and int(purse[150][5]) <= 150                   # only the places it can pay for
+    assert int(purse[150][7]) == sum(c <= 150 for c in costs)
+    assert purse[100000][7] == str(len(costs)) and int(purse[100000][5]) == costs[-1] == 500
+    codes = dict(zip(lines[-1].split()[1::2], (int(v) for v in lines[-1].split()[2::2])))
+    effects = {}
+    key = None
+    for line in lines:
+        if line.startswith(("go ", "not now ", "milestone ", "news ")):
+            key = line.rsplit(" ", 1)[0]
+            effects[key] = []
+        elif line.startswith("X|") and key:
+            effects[key].append(tuple(int(v) for v in line.split("|")[1:]))
+    go = effects["go"]
+    money = [e for e in go if e[0] == codes["money"]]
+    assert len(money) == 1 and -500 <= money[0][1] <= -100
+    assert sorted(e[2] for e in go if e[0] == codes["happiness"]) == [3, 5, 9]  # everyone
+    assert {e[1] for e in go if e[0] == codes["happiness"]} == {20}
+    assert {e[1] for e in go if e[0] == codes["energy"]} == {-10} and len([e for e in go if e[0] == codes["energy"]]) == 3
+    assert effects["not now"] == []
+    assert "|(no effect)" in out                                               # Maybe Next Year
+    assert "|Maybe Next Year" in out and re.search(r"\|Go on the Trip \(\$\d+\)", out)
+    who = next(l for l in lines if l.startswith("who ")).split()
+    assert who[2] == "0"                                                        # every line fits the person's age
+    work, school = who[4:7], who[8:11]                                          # the girl, the woman, the teen
+    assert work == ["0", "500", "0"] and school == ["500", "0", "500"]          # work news for the adult only
+    filt = next(l for l in lines if l.startswith("filters ")).split()
+    assert int(filt[2]) > 0 and filt[4] == "0"
+    milestone = effects["milestone"]
+    assert (codes["happiness"], 15, 3) in milestone
+    assert sorted(e[2] for e in milestone if e[1] == 5) == [3, 5, 9]
+    adult = effects["news adult"]
+    assert (codes["happiness"], 10, 5) in adult
+    assert any(e[0] == codes["money"] and 25 <= e[1] <= 75 for e in adult)
+    assert effects["news child"] == [(codes["happiness"], 15, 3)]
+    sad = int(next(l for l in lines if l.startswith("bittersweet ")).split()[1])
+    assert 0.22 < sad / 8000 < 0.28                                             # 1 time in 4
+    assert "CeRandom(MX_PROMOTE_ONE_IN) == 0" in DLL and me.PROMOTE_ONE_IN == 5
+
+
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 40 and first == "Email Event: The Garden Club Newsletter"
-    assert last == "Popup Event: Fix-It Afternoon" and past == "0"
-    assert lines[1] == "filtered 39"                         # Pollen Day's only outcome is a sickness (F08)
+    assert int(n) == 70 and first == "Email Event: The Garden Club Newsletter"
+    assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
+    assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
 

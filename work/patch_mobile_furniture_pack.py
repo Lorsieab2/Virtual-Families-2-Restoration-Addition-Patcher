@@ -653,7 +653,7 @@ CUSTOM_EVENTS_ICON_ITEM = 0x11A          # the Lucky Rock's own icon, as Pick an
 CUSTOM_EVENTS_DLL_NAME = "vf2customevents_b200.dll"
 CUSTOM_EVENTS_STARTUP = "B200CustomEvents_Startup"
 CUSTOM_EVENTS_PLAY = "B200CustomEvents_Play"
-# "More Events" (after B211; the owner's 40 new Random Events, src/vf2_more_events.py, the Virtual Villagers patcher's
+# "More Events" (after B211; the owner's new Random Events, src/vf2_more_events.py, the Virtual Villagers patcher's
 # More Island Events): Custom Events' DLL holds them; the patcher writes "More Events.ini" beside it while More Events
 # and Custom Events are both on (no byte of its own). theMainScene::UpdateScene's natural popup and opened e-mail
 # calls (FireEvent / FireEmailEvent) go through MORE_EVENTS_*_HELPER, which ask the DLL first (the 30-50% roll, its
@@ -19926,6 +19926,10 @@ static int __cdecl VF2CustomEventsQuery(int what, int slot) {
     case 6: return VF2MoreEventsJunk(0);
     case 7: return VF2MoreEventsJunk(1);
     case 8: return VF2MoreEventsTrayFree() ? 1 : 0;
+    case 9: {                                                  // the family's money in whole dollars (never below 0):
+        double balance = Money.balance;                        // More Events 2's trips are offered only where it pays
+        return balance <= 0.0 ? 0 : balance >= 2147483647.0 ? 2147483647 : (int)balance;
+    }
     }
     return 0;
 }

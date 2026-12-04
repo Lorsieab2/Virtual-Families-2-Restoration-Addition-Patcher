@@ -1,4 +1,4 @@
-"""Writes runtime/native/b200customevents/b200moreevents_data.inc from src/vf2_more_events.py (More Events' 40 events
+"""Writes runtime/native/b200customevents/b200moreevents_data.inc from src/vf2_more_events.py (More Events' events
 as Custom Events' own structures, every text marked TRN for the patch-strings list).
 
     python runtime/tools/gen_vf2_more_events.py           says whether the file is up to date (exit 1 when not)
