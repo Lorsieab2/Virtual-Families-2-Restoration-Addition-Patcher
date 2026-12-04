@@ -424,10 +424,11 @@ static void SetStoryValues(HWND dlg) {
     if (!Confirm(dlg, ask)) return;
     if (!StoryPresent(who)) return;              // gone while the question was open
     if (value[SF_AGE] >= 0) gHost->set(who, STORY_FIELD_AGE_UNITS, (int)(value[SF_AGE] * 20));
-    if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);
     if (value[SF_HAPPY] >= 0) gHost->set(who, STORY_FIELD_HAPPINESS, (int)value[SF_HAPPY]);
     if (value[SF_ENERGY] >= 0) gHost->set(who, STORY_FIELD_ENERGY, (int)value[SF_ENERGY]);
     if (value[SF_FED] >= 0) gHost->set(who, STORY_FIELD_HUNGER, 100 - (int)value[SF_FED]);
+    // Health last: the host never writes to someone at health 0, so a 0 written first would drop the other values.
+    if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);
     FillStoryList(dlg);
     ShowStoryValues(dlg);
 }

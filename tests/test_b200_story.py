@@ -149,13 +149,14 @@ def test_the_page_writes_only_the_cheats_own_fields():
     assert len(re.findall(r"[^=<>!]=[^=]", sets)) == 3 and ") = value;" in sets
     # Set Age to 18 writes the same field, in the same units
     assert "*(int *)((unsigned char *)villager + 0x6A54) = timeUnits;" in gen_text()
+    # health last: the host never writes to someone at health 0, so the other values go first (Codex, #584)
     writes = [line.strip() for line in DLL.splitlines() if line.strip().startswith("if (value[SF_")]
     assert writes == [
         "if (value[SF_AGE] >= 0) gHost->set(who, STORY_FIELD_AGE_UNITS, (int)(value[SF_AGE] * 20));",
-        "if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);",
         "if (value[SF_HAPPY] >= 0) gHost->set(who, STORY_FIELD_HAPPINESS, (int)value[SF_HAPPY]);",
         "if (value[SF_ENERGY] >= 0) gHost->set(who, STORY_FIELD_ENERGY, (int)value[SF_ENERGY]);",
         "if (value[SF_FED] >= 0) gHost->set(who, STORY_FIELD_HUNGER, 100 - (int)value[SF_FED]);",
+        "if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);",
     ]
     assert DLL.count("gHost->set(") == 5
     # no money, event or family call of its own: a Story button only closes the page with its row's number
