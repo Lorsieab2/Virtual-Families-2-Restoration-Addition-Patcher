@@ -126,6 +126,26 @@ def test_only_the_list_is_written_and_every_entry_is_put_back():
             assert line.strip() in ("if (i != index) VF2PickEventList[i] = 0;", "VF2PickEventList[i] = kept[i];"), line
 
 
+def test_the_game_builds_its_event_list_before_it_is_read():
+    """The game builds mEventList only on the first CIslandEvents::Get (live test 2026-12-03: a fresh session listed
+    none of the game's events). The purchase, the fire and the Custom Events loader (the Content Filters) call Get
+    first."""
+    purchase = function(block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
+    assert purchase.index("VF2PickEventIslandEvents();") < purchase.index("VF2PickEventList[i]")
+    fire = function(block(), "static bool VF2PickEventFire(void *scene, int index) {")
+    assert fire.index("VF2PickEventIslandEvents();") < fire.index("VF2PickEventList[index]")
+    loader = function(gen_text(), "static void VF2LoadCustomEventsDll() {")
+    assert loader.index("VF2PickEventIslandEvents();") < loader.index("startup(&gVF2CustomEventsHost)")
+
+
+def test_get_builds_the_list_only_on_its_first_call():
+    CoffObject = _objects()
+    obj = CoffObject(OBJ_DIR / "IslandEvents.obj")
+    get = _code(obj, "?Get@CIslandEvents@@SAPAV1@XZ", 0x50)
+    assert get[0x23] == 0xA1 and get[0x28:0x2C] == bytes.fromhex("85c0753a")    # if (!mInstance) ...
+    assert get[0x2C:0x2E] == bytes.fromhex("6a08") and get[0x46] == 0xE8 and get[0x4B] == 0xA3   # new; ctor; store
+
+
 def test_the_money_comes_back_when_nothing_happens():
     purchase = function(block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
     assert purchase.count("Money.Adjust((float)paid, false);") == 2
@@ -247,7 +267,12 @@ extern "C" bool __fastcall VF2PickEventFireEmailEventSymbolImpl(void *t, void *,
 }
 extern "C" void __cdecl VF2PickEventFireEventSymbol() {}
 extern "C" void __cdecl VF2PickEventFireEmailEventSymbol() {}
-extern "C" void *__cdecl VF2PickEventIslandEvents() { return (void *)0x5678; }
+// CIslandEvents::Get: the game builds mEventList on its first call only (a fresh session's list is empty until then)
+static void (*gBuildList)() = 0;
+extern "C" void *__cdecl VF2PickEventIslandEvents() {
+    if (gBuildList) { void (*build)() = gBuildList; gBuildList = 0; build(); }
+    return (void *)0x5678;
+}
 static int gLogged = -1;
 extern "C" void *__stdcall GetModuleHandleW_(const unsigned short *) { return (void *)1; }
 static void __cdecl Picked(int cost) { gLogged = cost; }
@@ -274,14 +299,17 @@ static void VF2ReviveAppendNumber(char *out, int cap, int value) {
 
 MAIN = r'''
 static Ev events[8];
-static void reset(int pickAt) {
+static void fill() {
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
+    for (int k = 0; k < 8; ++k) VF2PickEventList[1 + k * 3] = &events[k];
+}
+static void reset(int pickAt) {
     const int titles[8] = { 10, 11, 12, 10, 13, 14, 15, 16 };
     for (int k = 0; k < 8; ++k) {
         events[k].vt = gVt; events[k].title = titles[k]; events[k].email = (k == 4); events[k].can = true;
         events[k].fired = 0;
-        VF2PickEventList[1 + k * 3] = &events[k];
     }
+    fill();
     events[6].can = false;                       // an event that can't happen now
     gBoxes = 0; gPickAt = pickAt; gMessages = 0; gLogged = -1; Money.total = 0;
 }
@@ -332,6 +360,20 @@ int main() {
     VF2PurchasePickEvent();
     CHECK(gBoxes == 8 && Money.total == 0 && gMessages == 1 && strcmp(gLast, "No event was picked.") == 0);
     CHECK(same_list());
+    // a fresh session: the list is empty until the game's own Get builds it; every event is still offered
+    reset(99);
+    memset(VF2PickEventList, 0, sizeof VF2PickEventList);
+    gBuildList = fill;
+    Money.total = -2000;
+    VF2PurchasePickEvent();
+    CHECK(gBuildList == 0 && gBoxes == 8 && same_list());
+    CHECK(strstr(gLast, "No event was picked.") != 0 && Money.total == 0);
+    // ... and a pick in a fresh session fires that event
+    reset(2);
+    memset(VF2PickEventList, 0, sizeof VF2PickEventList);
+    gBuildList = fill;
+    VF2PurchasePickEvent();
+    CHECK(gBuildList == 0 && events[1].fired == 1 && same_list());
     // free: nothing to give back
     gVF2FreeGuaranteedCheats = 1;
     reset(99);
