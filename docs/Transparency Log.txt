@@ -4336,6 +4336,11 @@ Change Sex and Gender Presentation, Original Looks (next release; after B211)
   How: Change sex). Reset to original: B200OrigLook_Reset (head, body, the
   peeps, presentation off and the sex through B200Gender_ResetSex, Skin
   Tones' B200Skin_ToneReset when it has one; How: Reset to original).
+- Revive (Codex review of #592): its snapshots are keyed by the current
+  generation's first parent's name and look; vf2revive_b200.dll now exports
+  VvfpFamilyMemberSexChanged and B200Revive_HeirLookChanged(slot, old head,
+  old body) (called by Reset to original), so the snapshots keyed by the
+  heir's old look take the new one and the dead stay revivable.
 - Renames (Codex review of #592): both DLLs retarget theVillagerScene's two
   CFamilyTree::ChangeName calls (pins vs_rename_message +10h and
   vs_rename_selection +10h, the calls Family History and Skin Tones

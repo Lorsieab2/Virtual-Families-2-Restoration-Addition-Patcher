@@ -216,6 +216,20 @@ def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, t
     assert "cands 0" in out                                      # Fay is alive in this house
 
 
+def test_the_dead_stay_offered_after_the_heirs_sex_or_look_is_changed_by_a_patcher_dll(built, tmp_path):
+    g = Game(built, tmp_path)
+    out = g.run("family", "save", "1", "load", "1", "kill", "3", "0", "heirsex", "0", "cands", "heirlook", "5", "6",
+                "cands", "save", "1")
+    assert "heirsex 1" in out and "heirlook 1" in out
+    assert [line for line in out if line.startswith("cands ")] == ["cands 1", "cands 1"]
+    assert {c[1] for c in cands(out)} == {"Fay"}
+    fay = g.snapshots(1).entries[0]                             # written with the save under the new heir look
+    assert (fay.heir_sex, fay.heir_head, fay.heir_body) == (0, 5, 6)
+    # the same sex again moves nothing, and the dead are still offered after the load
+    out = g.run("load", "1", "heirsex", "0", "cands")
+    assert "heirsex 0" in out and "cands 1" in out
+
+
 @pytest.mark.parametrize("units", [160, -1])
 def test_an_unknown_age_at_death_is_offered_and_brought_back_at_20(built, tmp_path, units):
     """The owner's rule: an age at death that is not known (the Revive Records backfill marks it unknown) comes back

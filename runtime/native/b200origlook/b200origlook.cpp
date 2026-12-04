@@ -136,6 +136,10 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Reset(int slot) {
         *(int *)(peep + LOOKS_PEEP_HEAD) = head;
         *(int *)(peep + LOOKS_PEEP_BODY) = body;
     });
+    // Revive keys the family's snapshots by the first parent's look: int __cdecl B200Revive_HeirLookChanged(int slot,
+    // int oldHead, int oldBody) moves them to the new one (Revive off, or an older DLL: skipped quietly).
+    if (void *revive = Export(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
+        CallSafe(revive, slot, oldHead, oldBody, 0);
     // Skin Tones' reset to the birth tone, int __cdecl B200Skin_ToneReset(int slot) (free; it writes its own
     // "Appearance changed" record); not there (Skin Tones off, or an older DLL): skipped quietly.
     if (void *skin = Export(L"vf2skin_b200.dll", "B200Skin_ToneReset")) CallSafe(skin, slot, 0, 0, 0);
