@@ -1517,6 +1517,44 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         self.root.update()
         self.assertTrue(self.app.setting_vars["up_to_28_children"].get())
 
+    def test_every_settings_row_starts_with_the_red_important_line(self):
+        """The owner (2026-12-04, both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch
+        row with a Settings... button starts its description with a red bold IMPORTANT line saying what its
+        settings do. Skin Tones' row is left to the skin tone work."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.assertEqual(set(gui.SETTINGS_IMPORTANT_ENDINGS), set(gui.difficulty_sliders.SETTING_IDS) | {
+            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID})
+        self.assertEqual(gui.setting_important_line("prices_slider"),
+                         "**IMPORTANT: Before patching, please check Settings beside this patch's name to set how "
+                         "much everything in the store costs.** ")
+        self.assertEqual(gui.setting_important_line(gui.SKIN_TONES_SETTING_ID), "")
+        with_button = set()
+        for item in self.app.settings_inner.winfo_children():
+            checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
+            texts = [c for c in item.winfo_children() if isinstance(c, tk.Text)]
+            if not checks or not texts:
+                continue
+            setting_id = next(row["id"] for row in self.rows if row["label"] == checks[0])
+            description = texts[0].get("1.0", "end-1c")
+            has_button = any(isinstance(c, ttk.Button) and c.cget("text") == "Settings..."
+                             for c in item.winfo_children())
+            if has_button:
+                with_button.add(setting_id)
+            if has_button and setting_id != gui.SKIN_TONES_SETTING_ID:
+                line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
+                        f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
+                self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
+                self.assertEqual(texts[0].tag_names("1.0"), ("important",))
+                self.assertEqual(str(texts[0].tag_cget("important", "foreground")), "#c00000")
+                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1} chars"), ("normal",))
+            else:
+                self.assertFalse(description.startswith("IMPORTANT:"), description)
+        # (this table has no slider records, so its slider rows have no Settings... button here)
+        self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
+                                       gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID})
+
     def test_pages_stay_far_below_the_windows_coordinate_limit(self):
         self.root.deiconify()
         self.root.update_idletasks()
