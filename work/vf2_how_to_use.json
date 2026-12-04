@@ -180,6 +180,18 @@
         "It is on by default. Unticking it and rebuilding turns it off."
       ]
     },
+    "red_ball": {
+      "section": "Patching",
+      "title": "Add the Red Ball",
+      "setting": true,
+      "guide": [
+        "Brings back Virtual Families 1's red Ball. The game still has it (its picture, its $10 price and its bouncing), but the store never sold it.",
+        "Open the store's Flea Market page: the Ball is always the first row. Buy it once; each family has one, and it never wears out.",
+        "Drag the Ball out of the tray and let go to throw it; it bounces and rolls. Click it to pick it up again; it goes back to the tray.",
+        "Its store text replaces the game's unfinished placeholder and can be translated.",
+        "Needs Fix Vanilla Game Bugs. It is on by default. Unticking it and rebuilding turns it off."
+      ]
+    },
     "copy_paste_text_boxes": {
       "section": "Patching",
       "title": "Copy and Paste in Text Boxes",

@@ -860,6 +860,23 @@ release bundle, like almost everything else)
   The save gets only what the game itself saves for its own pick. With the setting off the DLL is not
   installed and the executable never loads it. **Not live tested yet**: proved by emulating the built
   executable and the real DLL (see `tests/test_b200_store_refresh.py`).
+- **Add the Red Ball** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after B211,
+  not yet in a release) - brings back Virtual Families 1's red **Ball**. Virtual Families 2 still has all of it:
+  the picture in the tray, its shadow, the item's $10 price and stock of one, and the code that throws it,
+  bounces it, picks it up and keeps it in the save; only its store never lists it, and its store text was left
+  as the placeholder "Long Descrption". With this setting the Ball is the first row of the store's **Flea
+  Market** page (with or without **All 36 Flea Market goods**), at the game's own $10 (the price sliders and
+  cheats count). Buy it once; it goes to the tray, and the row then shows the checkmark. Drag it out of the
+  tray and let go to throw it; click it to pick it up again. It never wears out. Its store text is new and
+  translatable. A companion DLL (`vf2ball_b200.dll`, `runtime\native\build_b200ball.bat`), started by
+  Fix Vanilla Game Bugs' `vf2outfits_b200.dll` when it is present, does the work: it holds no game address
+  (it finds the store's two Flea Market list functions by their bytes and replaces the call each makes first,
+  so the Ball comes before the page's own goods), and it fills the game's own empty override of the Ball's
+  text line. No executable, save or game data file changes, so the setting needs no executable rebuild. The
+  research (Virtual Families 1's and 2's addresses) is in `docs/RED_BALL.md`. **Not live tested yet**: the
+  DLL's two functions run against stand-ins in `runtime\native\b200ball\ball_harness.c`, and
+  `runtime/tools/gen_b200_ball_sites.py` proves the bytes in all 32 B211 executables
+  (`tests/test_b200_red_ball.py`).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
