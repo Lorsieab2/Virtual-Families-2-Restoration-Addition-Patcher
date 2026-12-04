@@ -4527,3 +4527,41 @@ After B210: Fix Vanilla Game Bugs, the frozen picture and the full screen mouse
   and GetCursorPos). Stock shows each bug, fixed does not; a one-byte-changed
   SDL2.dll, or one more SDL_GetMouseState caller, installs nothing. Not live
   tested.
+
+After B210: Fix Vanilla Game Bugs, full names on the Details screen
+-------------------------------------------------------------------
+- The bug (the VF1 live-test bug, and the Virtual Villagers patcher's
+  vv*_details_full_names): theVillagerScene's name box [scene+130h] is made by
+  the constructor for 21 spaces in the window's font (Segoe32Bold, 147
+  pixels), centred on widescreen + A5h, editable, limit 12h. Activate (+3Eh)
+  and UpdateSelection (+CFh) fill it with SetText(villager + 6A64h);
+  ldwTextControlImpl::SetText raises an editable box's limit to a longer
+  text's length; ldwTextControlImpl::Draw (+157h) deletes bytes from the end
+  of an editable box's own text while it is wider than the box; Done
+  (HandleMessage +6Dh) and UpdateSelection (+48h) copy GetText(local, 13h)
+  back with CFamilyTree::ChangeName and strncpy 19h unless it is empty.
+- vf2details_b200.dll (runtime/native/b200details) retargets the four calls.
+  Fills: SetText, then the box is made 228 pixels wide about its centre (the
+  plate of VD_BG_2.jpg is x 47..286). At the first fill, when Draw's first 7
+  bytes are still stock (the Unicode text DLL's long names, started later,
+  hook the same 7 bytes and keep the whole name themselves), they become a
+  jmp to the DLL (mode 2): for that one box a fitted copy is swapped into
+  +30h for the stock Draw and swapped back (start + "...", since 85h maps to
+  no glyph in Segoe32Bold; the end that fits while the box has the caret and
+  its text is not the given one); fills note the given text and clamp the
+  limit to 12h; the copies back give "" while the box text is the given one.
+  Otherwise (mode 1) only the box is wider.
+- No game address: 5 pins (runtime/b200_details_sites.py, proved by
+  runtime/tools/gen_b200_details_sites.py with layout cross-checks) found
+  once each, the call targets derived from the pinned calls and agreeing.
+  Resolved on all 32 B207 matrix executables.
+- Loading: no executable change. vf2outfits_b200.dll calls
+  B200Details_Startup by full path after the two SDL fixes. The exporter ships
+  it (--details-names-dll) with requires [core_executable,
+  fix_vanilla_game_bugs] and remove_when_disabled, only for builds with the
+  Outfit Pictures loader.
+- Tests: tests/test_b200_details_names.py runs the real DLL with the core
+  executable's own Activate, HandleMessage, UpdateSelection, SetText, GetText
+  and Draw under unicorn (widths from the game's own Segoe32Bold code). Stock
+  cuts "Bartholomew Christopher" and a 24-byte name; fixed never changes a
+  name it shows. Not live tested.
