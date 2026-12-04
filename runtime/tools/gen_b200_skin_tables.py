@@ -46,18 +46,18 @@ def table() -> str:
            f"static const unsigned SkinPercentiles[3] = {{ {', '.join(str(q) for q in art.PERCENTILES)} }};",
            f"static const unsigned SkinSolid = {art.SOLID};", "",
            "// lightness, chroma, cos(hue), sin(hue) of each tone's lit mid-skin; litKeep: LIT_KEEP, the lit rise kept;",
-           "// hue in degrees; tint: SHADOW_TINT,",
-           "// the chroma and hue (degrees) its shadows move toward (tintChroma < 0: none)",
-           "struct SkinTone { const char *name; double L, chroma, cosHue, sinHue, litKeep, hue; "
-           "double tintChroma, tintHue; };",
-           "static const SkinTone SkinTones[SKIN_TONE_COUNT + 1] = {",
-           f'    {{ "{art.tones.GAME_OWN_NAME}", 0, 0, 0, 0, 1, 0, -1, 0 }},']
+           "// hue in radians; tint: SHADOW_TINT, its shadows' chroma and hue turn (radians) toward which they blend",
+           "struct SkinTone { const char *name; double L, chroma, cosHue, sinHue, litKeep, hue; int tint;",
+           "                  double tintChroma, tintTurn; };",
+           "static const SkinTone SkinTones[SKIN_TONE_COUNT + 1] = {", f'    {{ "{art.tones.GAME_OWN_NAME}", 0, 0, 0, 0, 1, 0, 0, 0, 0 }},']
     for name, _hex, L, c, hue in art.TONE_TABLE:
         h = math.radians(hue)
-        tint = art.oklch(art.SHADOW_TINT[name]) if name in art.SHADOW_TINT else None
+        tint, tint_c, turn = 0, 0.0, 0.0
+        if name in art.SHADOW_TINT:
+            _tl, tint_c, tint_h = art.oklch(art.SHADOW_TINT[name])
+            tint, turn = 1, math.radians((tint_h - hue + 180) % 360 - 180)
         out.append(f'    {{ "{name}", {d(L)}, {d(c)}, {d(math.cos(h))}, {d(math.sin(h))}, '
-                   f'{d(art.LIT_KEEP.get(name, 1.0))}, {d(hue)}, '
-                   f'{d(tint[1]) if tint else d(-1)}, {d(tint[2]) if tint else d(0)} }},')
+                   f'{d(art.LIT_KEEP.get(name, 1.0))}, {d(h)}, {tint}, {d(tint_c)}, {d(turn)} }},')
     out.append("};")
     for name, m in (("SkinToLms", TO_LMS), ("SkinToLab", TO_LAB), ("SkinLabToLms", LAB_TO_LMS),
                     ("SkinLmsToLinear", LMS_TO_LINEAR)):

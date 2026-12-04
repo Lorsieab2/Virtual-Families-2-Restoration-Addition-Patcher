@@ -68,15 +68,6 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
 - **Defaults**: Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference
   with Random inheritance on at 100 ("my entire village to roughly be equal across all skin tones including default").
   Select All leaves both as they are.
-- **Porcelain** is #fbe3d7, shaded like every other tone, with pink shadows only (`SHADOW_TINT` #f2cfcf: the shadows'
-  hue and chroma move toward it with depth, and the chroma floor follows the tinted chroma): the Virtual Villagers
-  patcher's `shade()` at 57c45ccb4, the look the owner chose (2026-12-04), in `src/vf2_skin_art.py`, `skin_tables.h`
-  (`tintChroma`, `tintHue`) and `ShadeColours`. No mask changed.
-- **The newest masks everywhere** (the owner, 2026-12-04: "Use the newest masks for everything even picture studio"):
-  the DLL (`Skin Masks\` beside it), the Tools window's preview, Picture Studio and the Picture Maker all tone with the
-  shipped masks (`patcher_assets/skin_masks`, or the bundle's copy staged from it) and the current
-  `vf2_skin_masks.json`; no older painted layer or workbench file is read at run time
-  (`NewestMasksEverywhereTests` holds it).
 - **The row's red IMPORTANT line**: "IMPORTANT: Before patching, please check Settings beside this patch's name to
   configure how skin tones work in-game." (`SETTINGS_IMPORTANT_ENDINGS`).
 - **Free**: a skin tone change costs nothing ("Changing tone gender appearance is free"); the Skin Tones window and the
@@ -87,6 +78,19 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
 - **Old saves keep their tones**: the stored numbers did not change, so a file written before reads exactly as it
   did (`tests/test_vf2_skin_tones.py`, the migration test); only a birth tone of 15 is new (a file with one is set
   aside by an older DLL).
+
+**Porcelain (owner, 2026-12-04, as the Virtual Villagers patcher's #910, commit 57c45ccb4):** Porcelain's lit skin is
+#fbe3d7, shaded like every other tone, and its shadows take the pink of the earlier Porcelain #f2cfcf:
+`SHADOW_TINT = {"Porcelain": "#f2cfcf"}` in `src/vf2_skin_art.py` (and its `work/` copy) blends the chroma and hue
+toward the tint's by the pixel's shadow depth (0 on the lit half, 1 at the row's darkest); lightness is untouched. The
+DLL does the same (`runtime/native/b200skin/skin_tables.h` carries each tone's hue, a tint flag, the tint's chroma and
+the hue turn, from `runtime/tools/gen_b200_skin_tables.py`).
+
+**The newest masks everywhere (owner, 2026-12-04: "Use the newest masks for everything even picture studio"):** there
+is one mask set, `patcher_assets/skin_masks` (the exporter ships it as `payload\SkinTones\Skin Masks`), and every
+toned picture reads it: the DLL, the Skin Tones preview and the Picture Studio (both through `vf2_skin_art.Toner`).
+There are no painted per-tone layers in VF2; every tone is made from the mask. The masks are fixed from the owner's
+descriptions (`docs/skin-tones/fixing-masks-from-descriptions.md`).
 
 ## Reset to birth tone (for Change Appearance's "Reset to Original")
 
@@ -221,3 +225,5 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 5. Two Family Tree people with the same name and sex in neighbouring generations, not the same person, with the same
    head and body could share a tone (the heir rule, as Virtual Families 1).
 6. The patcher's own pictures (Family Tree Maker, Picture Studio, the store's previews) still show the game's own skin.
+   *Superseded:* the Picture Studio's people pictures are toned through `vf2_skin_art.Toner`, with the same masks as
+   the DLL (the owner, 2026-12-04: "Use the newest masks for everything even picture studio").

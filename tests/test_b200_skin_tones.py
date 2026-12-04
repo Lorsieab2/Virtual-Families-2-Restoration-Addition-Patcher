@@ -209,8 +209,8 @@ def test_ebony_is_a_teensy_bit_less_light():
     tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
     for name, *_ in A.TONE_TABLE:
         line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
-        fields = [x.strip() for x in line.split("{", 1)[1].rsplit("}", 1)[0].split(",")]
-        assert float(fields[5]) == float(A.LIT_KEEP.get(name, 1.0)), name           # litKeep
+        fields = [x.strip() for x in line.split(",")]
+        assert fields[5] == repr(float(A.LIT_KEEP.get(name, 1.0))), name   # name, L, chroma, cos, sin, litKeep
     assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
 

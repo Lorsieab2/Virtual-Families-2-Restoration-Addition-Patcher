@@ -1231,11 +1231,7 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
 }
 
 // tone_scales and shade (with the sheen): every colour of the row in tone t, the row's middle skin `mid`, its reach
-// `down` and `up`; a tone keeps litKeep of its lit rise (LIT_KEEP). The Virtual Villagers patcher's shade() at
-// 57c45ccb4 (the owner, 2026-12-04, Porcelain): a tone with a tint (SHADOW_TINT) moves its chroma and hue toward the
-// tint's, more the deeper the shadow; the chroma floor follows the tinted chroma.
-static double FlooredMod(double v, double m) { return v - m * floor(v / m); }
-
+// `down` and `up`; a tone keeps t.litKeep of its lit rise (LIT_KEEP).
 static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
     const double rawUp = up;
     down *= SkinShading;
@@ -1255,19 +1251,15 @@ static void ShadeColours(const SkinTone &t, double mid, double down, double up) 
                            SkinCeil);
         if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
         const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
-        double chroma = t.chroma;
-        if (t.tintChroma >= 0 && depth > 0) {                                      // SHADOW_TINT
-            SkinTone tinted = t;
-            chroma = t.chroma + (t.tintChroma - t.chroma) * depth;
-            const double hue = t.hue + (FlooredMod(t.tintHue - t.hue + 180, 360) - 180) * depth;
-            tinted.cosHue = cos(hue * (3.14159265358979323846 / 180.0));    // math.radians
-            tinted.sinHue = sin(hue * (3.14159265358979323846 / 180.0));
-            c.value = ToRgb(light, chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), tinted,
-                            SkinChromaFloor * chroma, t.L);
-            continue;
+        SkinTone u = t;                     // SHADOW_TINT: the shadows blend toward the tint's chroma and hue
+        if (t.tint && depth > 0) {
+            u.chroma = t.chroma + (t.tintChroma - t.chroma) * depth;
+            const double h = t.hue + t.tintTurn * depth;
+            u.cosHue = cos(h);
+            u.sinHue = sin(h);
         }
-        c.value = ToRgb(light, chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), t,
-                        SkinChromaFloor * chroma, t.L);
+        c.value = ToRgb(light, u.chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), u,
+                        SkinChromaFloor * u.chroma, t.L);
     }
 }
 
