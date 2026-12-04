@@ -136,10 +136,12 @@ def test_the_host_struct_and_the_numbers_agree():
 
 def test_the_page_writes_only_the_cheats_own_fields():
     """Set exact values writes the age as Set Age to 18 writes it and the bars through the game's own setters, kept
-    within 1..100 (health never 0: the game's own mark of a death), and nothing else."""
+    within 1..100, health 0..100 (0, the game's own mark of a death, through SetHealth with cause -1), and nothing
+    else."""
     sets = function(block(), "static void __cdecl VF2StorySet(int slot, int field, int value) {")
     assert "*reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;" in sets
-    assert "state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);" in sets
+    assert "if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));" in sets
+    assert "else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);" in sets
     assert "state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
     assert "state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
     assert "state->SetHunger(VF2CustomEventsClamp(value, 1, 100));" in sets
@@ -147,13 +149,14 @@ def test_the_page_writes_only_the_cheats_own_fields():
     assert len(re.findall(r"[^=<>!]=[^=]", sets)) == 3 and ") = value;" in sets
     # Set Age to 18 writes the same field, in the same units
     assert "*(int *)((unsigned char *)villager + 0x6A54) = timeUnits;" in gen_text()
+    # health last: the host never writes to someone at health 0, so the other values go first (Codex, #584)
     writes = [line.strip() for line in DLL.splitlines() if line.strip().startswith("if (value[SF_")]
     assert writes == [
         "if (value[SF_AGE] >= 0) gHost->set(who, STORY_FIELD_AGE_UNITS, (int)(value[SF_AGE] * 20));",
-        "if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);",
         "if (value[SF_HAPPY] >= 0) gHost->set(who, STORY_FIELD_HAPPINESS, (int)value[SF_HAPPY]);",
         "if (value[SF_ENERGY] >= 0) gHost->set(who, STORY_FIELD_ENERGY, (int)value[SF_ENERGY]);",
         "if (value[SF_FED] >= 0) gHost->set(who, STORY_FIELD_HUNGER, 100 - (int)value[SF_FED]);",
+        "if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);",
     ]
     assert DLL.count("gHost->set(") == 5
     # no money, event or family call of its own: a Story button only closes the page with its row's number
@@ -193,8 +196,7 @@ def test_virtual_families_1s_risk_words_and_question():
     assert "MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK" in text
     # VF1's own reasons, with Virtual Families 2's numbers where its game differs
     for words in ('TRW(L"Age is a number of years from 0 to 100,000,000.")',
-                  'TRW(L"Health is a number from 1 to 100. A health of 0 is how the game marks someone who has died, '
-                  'so only the game\'s own death may set it.")',
+                  'TRW(L"Health is a number from 0 to 100.")',
                   'TRW(L"Fed is a number from 0 (starving) to 99 (the game\'s fullest).")',
                   'TRW(L"Nothing to change: every box holds the value they already have.")',
                   'TRW(L"Pick a family member first.")', 'TRW(L"Set these values for %s?")',
@@ -203,6 +205,30 @@ def test_virtual_families_1s_risk_words_and_question():
     # the "do this at your own risk" check comes before anything is written, and every box is checked first
     setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
     assert setter.index("StoryRisk(dlg, why)") < setter.index("Confirm(dlg, ask)") < setter.index("gHost->set(")
+
+
+def test_health_zero_asks_yes_no_first_and_no_writes_nothing():
+    """The owner (2026-12-03, both Virtual Families patchers): health may be set to 0, after a Yes / No warning that
+    death or unpredictable behaviour may follow. No (the default) returns before anything is written, the other boxes
+    too; Yes hands 0 to the executable, which calls the game's own SetHealth(0, -1 Unknown) and nothing else."""
+    text = joined(DLL)
+    assert "{ 0, 100 },            // health" in DLL
+    assert 'TRW(L"Health (0-100):")' in text and "Health (1-100)" not in DLL
+    assert ('TRW(L"A health of 0 is how the game marks someone who has died. Setting it may make this family '
+            'member die, or the game may behave unpredictably. Set health to 0 anyway?")') in text
+    ask = function(DLL, "static bool StoryHealthZero(HWND owner, const wchar_t *warning) {")
+    assert "MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES" in ask
+    setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
+    ask_line = ("if (verdict == STORY_RISK && !(f == SF_HEALTH ? StoryHealthZero(dlg, why) : StoryRisk(dlg, why))) "
+                "return;")
+    assert ask_line in setter
+    # every question comes before the first write: No leaves every field as it was
+    assert setter.index(ask_line) < setter.index("Confirm(dlg, ask)") < setter.index("gHost->set(")
+    # the executable's setter: 0 goes to SetHealth with cause -1, nothing else; no death code of its own
+    sets = function(block(), "static void __cdecl VF2StorySet(int slot, int field, int value) {")
+    assert "if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));" in sets
+    for call in ("ReportDeath", "QueueLifeEvent", "VF2ReviveOnDeath"):
+        assert call not in sets and call not in DLL, call
 
 
 # ===================================================================== the exporter and the release scripts
@@ -249,6 +275,14 @@ def test_the_strings_are_in_the_template():
 
 # ===================================================================== the DLL's own source, built
 DLL_HARNESS = r'''
+#include <windows.h>
+#include <stdio.h>
+// every message box of the source answers here (none is shown): the answer No, the text kept
+static int gBoxes; static wchar_t gBoxText[8192];
+static int WINAPI FakeMessageBoxW(HWND, LPCWSTR text, LPCWSTR, UINT) {
+    ++gBoxes; wcsncpy(gBoxText, text, 8191); return IDNO;
+}
+#define MessageBoxW FakeMessageBoxW
 #include "@SOURCE@"
 static int gFail;
 #define CHECK(c, ...) do { if (!(c)) { ++gFail; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -264,7 +298,7 @@ static int Story() {
     StoryWho curve = { 30 * 20, true, false, true };
     struct Case { int field; long long value; const StoryWho *who; int want; const char *what; };
     const Case kCases[] = {
-        { SF_HEALTH, 0, &adult, STORY_REFUSE, "health 0 (the game's mark of a death)" },
+        { SF_HEALTH, 0, &adult, STORY_RISK, "health 0 (the game's mark of a death: asks Yes / No first)" },
         { SF_HEALTH, 1, &adult, STORY_OK, "health 1" }, { SF_HEALTH, 100, &adult, STORY_OK, "health 100" },
         { SF_HEALTH, 101, &adult, STORY_REFUSE, "health 101" }, { SF_HEALTH, -1, &adult, STORY_REFUSE, "health -1" },
         { SF_HAPPY, 0, &adult, STORY_REFUSE, "happiness 0 (SetHappiness keeps 1 or more)" },
@@ -300,6 +334,13 @@ static int Story() {
         CHECK(c.field == SF_COUNT || (got == STORY_OK) == (why == 0),
               "StoryCheck, %s: a reason only when refused or risky", c.what);
     }
+    // health 0 asks with the owner's warning as it is (2026-12-03); health 101 is refused with the 0-100 range
+    StoryCheck(SF_HEALTH, 0, adult, &why);
+    CHECK(why && !wcscmp(why, L"A health of 0 is how the game marks someone who has died. Setting it may make this "
+                              L"family member die, or the game may behave unpredictably. Set health to 0 anyway?"),
+          "health 0's warning is not the owner's words");
+    StoryCheck(SF_HEALTH, 101, adult, &why);
+    CHECK(why && !wcscmp(why, L"Health is a number from 0 to 100."), "health 101's reason is not the 0-100 range");
     // the record's reason, not the curve's, past 3,276
     StoryCheck(SF_AGE, 3277, curve, &why);
     CHECK(why && wcsstr(why, L"3,276"), "past 3,276: the Oldest Villager record's reason");
@@ -325,9 +366,105 @@ static int Story() {
     return gFail ? 1 : 0;
 }
 
+// Owned Upgrades against a stand-in host (version 2): the list, the ticks read, No changes nothing, Yes changes
+// exactly the rows whose box differs, through setOwned, and a row the game did not change is named.
+static int gOwnedState[0x200];
+static int gSetCalls, gSetItem[64], gSetOn[64], gAsks;
+static wchar_t gAsked[8192];
+static int __cdecl FakeOwned(int item) { return item >= 0 && item < 0x200 ? gOwnedState[item] : -1; }
+static int __cdecl FakeSetOwned(int item, int on) {
+    gSetItem[gSetCalls] = item; gSetOn[gSetCalls] = on; ++gSetCalls;
+    if (item != 0x116) gOwnedState[item] = on ? 1 : 0;         // the Gardener stands for a change the game refused
+    return gOwnedState[item];
+}
+static int __cdecl FakePeople(int *, int) { return 0; }
+static const char *__cdecl FakeName(int) { return ""; }
+static int __cdecl FakeValue(int, int) { return 0; }
+static void __cdecl FakeSet(int, int, int) {}
+static int __cdecl FakeRowPrice(int) { return -1; }
+static int __cdecl FakeMoney() { return 0; }
+static int __cdecl FakeSetting(int) { return 0; }
+static int gAskAnswer;
+static int FakeAsk(HWND, const wchar_t *text) { ++gAsks; wcsncpy(gAsked, text, 8191); return gAskAnswer; }
+static int Owned() {
+    VF2StoryHost v2 = { 2, FakePeople, FakeName, FakeValue, FakeSet, FakeRowPrice, FakeMoney, FakeSetting,
+                        FakeOwned, FakeSetOwned };
+    VF2StoryHost v1 = v2; v1.version = 1; v1.owned = 0; v1.setOwned = 0;
+    VF2StoryHost broken = v2; broken.setOwned = 0;
+    VF2StoryHost v3 = v2; v3.version = 3;
+    CHECK(B200Story_Startup(&v1) == 1 && !OwnedAvailable(), "a version 1 host: the button is greyed out");
+    CHECK(B200Story_Startup(&broken) == 0, "a version 2 host without setOwned is accepted");
+    CHECK(B200Story_Startup(&v3) == 0, "a version 3 host is accepted");
+    CHECK(B200Story_Startup(&v2) == 1 && OwnedAvailable(), "a version 2 host: the window is not available");
+    // the list: the ten Home Renovations, then the store's and the Special Upgrades' one-time upgrades
+    static const int kWant[] = { 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA,
+                                 0x158, 0x159, 0x115, 0x116, 0x117, 0x118, 0x119, 0x11A };
+    CHECK(kOwnedCount == 18, "%d rows, not 18", kOwnedCount);
+    for (int i = 0; i < kOwnedCount && i < 18; ++i) CHECK(kOwnedRows[i].item == kWant[i], "row %d is %#x", i, kOwnedRows[i].item);
+    CHECK(ID_OU_FIRST + kOwnedCount <= ID_OU_APPLY, "the tick boxes run into Apply's id");
+    for (int i = 0; i < 0x200; ++i) gOwnedState[i] = -1;
+    for (int item : kWant) gOwnedState[item] = 0;
+    gOwnedState[0xE4] = 1; gOwnedState[0x158] = 1; gOwnedState[0x118] = 1;
+    gOwnedState[0x159] = -1;                                    // a row this executable does not have
+    bool shown[18], want[18];
+    for (int i = 0; i < kOwnedCount; ++i) {
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), true);   // as WM_INITDIALOG
+                                                                // reads them, with Free and Guaranteed Cheats
+        want[i] = FakeOwned(kOwnedRows[i].item) == 1;           // the ticks as they open
+    }
+    CHECK(!shown[11] && shown[10] && want[3] && want[10] && want[15] && !want[0], "the ticks do not read the host");
+    // nothing changed: said so, nothing asked, nothing written
+    gBoxes = 0;
+    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 0 && gSetCalls == 0 && gBoxes == 1
+          && wcsstr(gBoxText, L"Nothing to change"), "an Apply with no change");
+    // Anti-spam off, Deck Expansion and the Brokerage Account on, the Gardener on; the hidden row's tick ignored
+    want[10] = false; want[0] = true; want[14] = true; want[13] = true; want[11] = true;
+    gAskAnswer = IDNO;
+    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 1 && gSetCalls == 0, "No changed something");
+    CHECK(gOwnedState[0x158] == 1 && gOwnedState[0xE1] == 0 && gOwnedState[0x117] == 0, "No wrote a record");
+    CHECK(wcsstr(gAsked, L"Change the upgrades your family owns?") == gAsked, "the question's first line");
+    CHECK(wcsstr(gAsked, L"\n\nTurn on (free):\n    Deck Expansion\n    On Call Gardening Service\n    Brokerage Account")
+          != 0, "the question does not list what is turned on");
+    CHECK(wcsstr(gAsked, L"\n\nTurn off:\n    Anti-spam Software\n\nNot fully undone") != 0, "Turn off");
+    CHECK(wcsstr(gAsked, L"Brokerage Account: each purchase adds 2%") != 0, "the Brokerage Account's note");
+    CHECK(!wcsstr(gAsked, L"Rockhound"), "a hidden row is listed");
+    CHECK(wcsstr(gAsked, L"\n\nYes changes them now. No changes nothing.") != 0, "the question's last line");
+    gAskAnswer = IDYES; gBoxes = 0;
+    int changed = OwnedApply(0, want, shown, FakeAsk);
+    CHECK(changed == 3, "Yes changed %d, not 3", changed);
+    CHECK(gSetCalls == 4 && gSetItem[0] == 0xE1 && gSetOn[0] == 1 && gSetItem[1] == 0x158 && gSetOn[1] == 0
+          && gSetItem[2] == 0x116 && gSetOn[2] == 1 && gSetItem[3] == 0x117 && gSetOn[3] == 1,
+          "Yes did not call setOwned for exactly the changed rows (%d calls)", gSetCalls);
+    CHECK(gOwnedState[0x159] == -1 && gOwnedState[0xE4] == 1 && gOwnedState[0x118] == 1, "an unchanged row was written");
+    CHECK(gBoxes == 1 && wcsstr(gBoxText, L"The game did not change these:\n    On Call Gardening Service"),
+          "the row the game did not change is not named");
+    // the Brokerage Account's note only when it changes
+    for (int i = 0; i < kOwnedCount; ++i) want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    want[5] = !want[5];
+    gAskAnswer = IDNO; OwnedApply(0, want, shown, FakeAsk);
+    CHECK(!wcsstr(gAsked, L"Not fully undone"), "a note without the Brokerage Account");
+    // the Anti-spam Software and the Rockhound Certificate need Free and Guaranteed Cheats (as their Ownership rows on
+    // the Special Upgrades page): without it they are hidden, so Apply never changes them
+    CHECK(!OwnedRowShown(0x158, 1, false) && !OwnedRowShown(0x159, 0, false) && OwnedRowShown(0x158, 0, true)
+          && !OwnedRowShown(0x159, -1, true) && OwnedRowShown(0xE1, 0, false) && OwnedRowShown(0x117, 1, false)
+          && !OwnedRowShown(0xE1, -1, false), "the rows' visibility");
+    gOwnedState[0x158] = 0;
+    for (int i = 0; i < kOwnedCount; ++i) {
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), false);
+        want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    }
+    want[10] = true; want[1] = !want[1];                        // Anti-spam (hidden) on, and one shown change
+    gAskAnswer = IDYES; gSetCalls = 0;
+    OwnedApply(0, want, shown, FakeAsk);
+    CHECK(gOwnedState[0x158] == 0 && gSetCalls == 1 && gSetItem[0] == 0xE2 && !wcsstr(gAsked, L"Anti-spam"),
+          "the Anti-spam Software was changed without Free and Guaranteed Cheats");
+    printf("owned: %d rows\n", kOwnedCount);
+    return gFail ? 1 : 0;
+}
+
 // The page's controls: inside the window, and no two (but the group boxes) on top of each other.
-static int Layout() {
-    const BYTE *p = (const BYTE *)StoryTemplate().Get();
+static int Layout(const DLGTEMPLATE *page) {
+    const BYTE *p = (const BYTE *)page;
     const DLGTEMPLATE *t = (const DLGTEMPLATE *)p;
     int count = t->cdit, w = t->cx, h = t->cy;
     const WORD *q = (const WORD *)(p + sizeof(DLGTEMPLATE));
@@ -364,7 +501,9 @@ int main(int argc, char **argv) {
     gModule = GetModuleHandleW(0);
     const char *mode = argc > 1 ? argv[1] : "";
     if (!strcmp(mode, "story")) return Story();
-    if (!strcmp(mode, "layout")) return Layout();
+    if (!strcmp(mode, "layout")) return Layout(StoryTemplate().Get());
+    if (!strcmp(mode, "owned_layout")) return Layout(OwnedUpgradesTemplate().Get());
+    if (!strcmp(mode, "owned")) return Owned();
     return 2;
 }
 '''
@@ -394,8 +533,8 @@ def dll_harness(tmp_path_factory):
 
 
 def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
-    """Health, happiness and energy 1-100 (health 0 is the game's mark of a death; the setters keep the other two at 1
-    or more), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
+    """Health 0-100 (0, the game's mark of a death, asks Yes / No first), happiness and energy 1-100 (the setters
+    keep them at 1 or more), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
     18, an age past 70 (the game's own old age), past 150 with the Mortality Curve or past the Oldest Villager
     record's 3,276 years ask "at your own risk" first."""
     r = subprocess.run([str(dll_harness), "story"], capture_output=True, text=True, timeout=60)
@@ -403,8 +542,38 @@ def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
 
 
 def test_the_page_fits_its_window(dll_harness):
-    r = subprocess.run([str(dll_harness), "layout"], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0 and "layout:" in r.stdout, r.stdout + r.stderr
+    for mode in ("layout", "owned_layout"):
+        r = subprocess.run([str(dll_harness), mode], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0 and "layout:" in r.stdout, mode + r.stdout + r.stderr
+
+
+def test_owned_upgrades_reads_the_ticks_and_no_changes_nothing(dll_harness):
+    """Owned Upgrades (the owner, 2026-12-03): a tick box for every one-time upgrade, read from the executable; No
+    changes nothing; Yes changes exactly the rows whose box differs, through the host's setOwned; a version 1 host
+    greys the button out."""
+    r = subprocess.run([str(dll_harness), "owned"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "owned: 18 rows" in r.stdout, r.stdout + r.stderr
+
+
+def test_owned_upgrades_is_a_button_on_the_page_and_uses_the_stores_own_calls():
+    owned = (DLL_SOURCE.parent / "owned_upgrades.inc").read_text(encoding="utf-8")
+    assert '#include "owned_upgrades.inc"' in DLL
+    assert 'ID_ST_OWNED, TRW(L"Owned Upgrades..."));' in DLL and "ShowOwnedUpgrades(dlg);" in DLL
+    assert "EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());" in DLL
+    assert "MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2" in owned
+    text = block()
+    set_owned = function(text, "static int __cdecl VF2StorySetOwned(int item, int on) {")
+    for call in ("VF2ApplyVisibleSpecialUpgrade(item);", "VF2StoryTakeUpgrade(item);", "VF2RemoveOwnedUpgrade(item);",
+                 "SaveCurrentGame();"):
+        assert call in set_owned, call
+    gen = GEN.read_text(encoding="utf-8")
+    state = gen.split('extern "C" int __cdecl VF2StoryOwnedState(int item) {{', 1)[1].split("\n}}\n", 1)[0]
+    assert "VF2StoreRowShowsActive(item)" in state and "VF2StockOwnershipActive(item)" in state
+    assert "InventoryManager.HaveUpgrade((EInventoryItem)item)" in state
+    take = gen.split('extern "C" void __cdecl VF2StoryTakeUpgrade(int item) {{', 1)[1].split("\n}}\n", 1)[0]
+    assert "VF2SetStockOwnership(item, true);" in take and "VF2ActivateNativeRenovation(item);" in take
+    assert "InventoryManager.TakeOne((EInventoryItem)item);" in take
+    assert "(item == 0x115 ? 0x25AF8 : 0x25AFC)) = 1;" in take
 
 
 # ===================================================================== the executable's C++, compiled and run
@@ -490,6 +659,20 @@ static void *__stdcall GetProcAddress_(void *, const char *name) {
     if (!strcmp(name, "B200Story_Show")) return (void *)Show;
     return 0;
 }
+// Owned Upgrades: the store's calls the host's setOwned makes (the later helper block's, stood in)
+static int gStock[0x200]; static float gRate = 0.01f; static int gApplied, gTaken, gRemoved;
+extern "C" int __cdecl VF2StoryOwnedState(int item) {
+    if (item == 0x117) return gRate > 0.1001f ? 1 : 0;
+    return item >= 0 && item < 0x200 ? gStock[item] : -1;
+}
+extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int item) {
+    ++gApplied;
+    if (item != 0x117) { gStock[item] = !gStock[item]; return; }
+    if (gRate > 0.1001f) { gRate = 0.01f; return; }
+    gRate += 0.02f; if (gRate > 0.11f) gRate = 0.11f;
+}
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item) { gTaken = item; gStock[item] = 1; }
+extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int item) { gRemoved = item; gStock[item] = 0; return true; }
 #define GetModuleFileNameW GetModuleFileNameW_
 #define LoadLibraryW LoadLibraryW_
 #define GetProcAddress GetProcAddress_
@@ -525,7 +708,11 @@ int main() {
     // writes: the age as Set Age to 18 writes it, the bars through the setters, kept within 1..100
     h.set(5, 0, 2000000000); CHECK(*Field(5, 0x6A54) == 2000000000);
     h.set(5, 0, -5); CHECK(*Field(5, 0x6A54) == 2000000000);               // never a negative age
-    h.set(0, 1, 0); CHECK(*Field(0, 0x6B00) == 1);                          // never the game's mark of a death
+    // health 0 (the owner, 2026-12-03; the DLL asked Yes / No): the game's own SetHealth(0, -1 Unknown), nothing more
+    h.set(0, 1, 0); CHECK(*Field(0, 0x6B00) == 0 && *Field(0, 0x6AF4 + 0x10) == -1);
+    CHECK(h.people(slots, 30) == 2 && slots[0] == 3);                       // the game's mark of a death: not at home
+    h.set(0, 1, 50); CHECK(*Field(0, 0x6B00) == 0);                         // the dead are never touched
+    *Field(0, 0x6B00) = 50; *Field(0, 0x6AF4 + 0x10) = -1;                  // back, for the cases below
     h.set(0, 1, 77); CHECK(*Field(0, 0x6B00) == 77 && *Field(0, 0x6AF4 + 0x10) == -1);
     h.set(0, 2, 0); CHECK(*Field(0, 0x6AF4 + 0x38) == 1);
     h.set(0, 2, 150); CHECK(*Field(0, 0x6AF4 + 0x38) == 100);
@@ -576,6 +763,21 @@ int main() {
     VF2PurchaseStory();
     CHECK(gBought == 0 && Money.balance == 100000);
     CHECK(theGameState::Get()->saves == 7);                                // every purchase saves
+    // Owned Upgrades (host version 2): each change the store's own way, then a save; no change, no call
+    int savesBefore = theGameState::Get()->saves;
+    for (int i = 0; i < 0x200; ++i) gStock[i] = -1;
+    for (int item : { 0xE4, 0x158, 0x115, 0x118 }) gStock[item] = 0;
+    CHECK(h.version == 2 && h.owned == VF2StoryOwned && h.setOwned == VF2StorySetOwned);
+    CHECK(h.owned(0x117) == 0 && h.setOwned(0x117, 1) == 1 && gApplied == 5 && gRate > 0.1001f);   // 1% to 11%
+    CHECK(h.setOwned(0x117, 1) == 1 && gApplied == 5);                     // already owned: nothing
+    CHECK(h.setOwned(0x117, 0) == 0 && gApplied == 6 && gRate < 0.0101f);  // removed to 1%
+    CHECK(h.setOwned(0x118, 1) == 1 && gApplied == 7 && gTaken == 0);      // a Special Upgrade by its own purchase
+    CHECK(h.setOwned(0xE4, 1) == 1 && gTaken == 0xE4 && gRemoved == 0);
+    CHECK(h.setOwned(0xE4, 0) == 0 && gRemoved == 0xE4);
+    CHECK(h.setOwned(0x158, 1) == 1 && gTaken == 0x158);
+    CHECK(h.setOwned(0x115, 0) == 0 && gRemoved == 0xE4);                  // already off: nothing
+    CHECK(h.setOwned(0x300, 1) == -1 && h.owned(0x300) == -1 && gTaken == 0x158);   // not in this executable
+    CHECK(theGameState::Get()->saves == savesBefore + 6);                            // one save a change (six)
     printf("== %d failure(s) ==\n", failures);
     return failures;
 }

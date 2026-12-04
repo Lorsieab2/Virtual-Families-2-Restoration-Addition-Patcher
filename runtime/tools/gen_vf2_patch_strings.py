@@ -42,6 +42,7 @@ DLL_WHERE = {
     "b200time": "Time Controls: the Settings menu button and its dialog",
     "b200customevents": "Custom Events: the list of your events and their popups",
     "b200story": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+    "b200ball": "Add the Red Ball: the Ball's text on its Flea Market row and in the store's buy box",
 }
 # TRW / TRA mark a text where it is shown; TRN marks a wide text kept in a table (More Events' events, shown with TRW).
 MARK = re.compile(r'\bTR([WAN])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')
@@ -127,6 +128,7 @@ SOURCES = (
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
     (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"^eString_Story", "Story / Cheat Upgrades"),
+    (r"^eString_SetAge18", "Cheat Upgrades"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",
      "Holiday Ornaments and furniture"),
 )

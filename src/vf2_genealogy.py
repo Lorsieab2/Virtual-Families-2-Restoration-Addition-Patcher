@@ -438,7 +438,7 @@ def _apply_villager(p: Person, v: reader.Villager, unborn: set[int]) -> None:
 
 def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool = True,
                  rename_answers: dict | None = None, identity_answers: dict | None = None,
-                 save_file: Path | None = None, remember: bool = False) -> Village:
+                 save_file: Path | None = None, remember: bool = False, write_memory: bool = True) -> Village:
     """The slot's family: every person the save's Family Tree and the Children sidecar name, filled in from the
     Family History log when there is one (vf2_family_history), and -- with `remember` -- from and into the Family
     Tree Maker's own tree file, which keeps every member it has seen in this save (vf2_tree_memory).  The save and
@@ -459,7 +459,7 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
     family = build_family(save, slot, data=data, sidecar=_sidecar(folder, slot), first_generation=first)
     family.sources.insert(0, str(path))
     if remember:
-        vf2_tree_memory.remember(folder, slot, save, family)
+        vf2_tree_memory.remember(folder, slot, save, family, write=write_memory)
     # names longer than their save field: the save holds short forms, the slot's Names file the whole names
     # (vf2_names); the log names people as the save does, so both are made whole before they are matched
     import vf2_names

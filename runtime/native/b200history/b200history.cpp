@@ -1245,6 +1245,22 @@ static bool Father(const Person &mother, Person &out) {
     return false;
 }
 
+// Skin Tones (vf2skin_b200.dll, when it is loaded): a household member's tone as the logs write it ("Copper",
+// "Default/Base Game"), or 0 when Skin Tones is not in the game or holds no tone for them.
+typedef int (__cdecl *SkinToneOfFn)(int slot);
+typedef const char *(__cdecl *SkinToneNameFn)(int tone);
+static const char *SkinToneName(int tone) {
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    SkinToneNameFn name = skin ? (SkinToneNameFn)GetProcAddress(skin, "B200Skin_ToneName") : 0;
+    return name ? name(tone) : 0;
+}
+static const char *SkinToneOfSlot(int slot) {
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    SkinToneOfFn of = skin ? (SkinToneOfFn)GetProcAddress(skin, "B200Skin_ToneOf") : 0;
+    const int kept = of ? of(slot) : -1;
+    return kept > 0 && (kept & 0xFF) ? SkinToneName(kept & 0xFF) : 0;
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -1269,6 +1285,8 @@ static void OnBirths(int mother) {
         if (!Begin(t)) return;
         t.S("  Child: ").Whole(c.name, 25).NL();
         t.S("    Sex: ").S(SexWord(c.sex)).NL().S("    Head: ").I(c.head).NL().S("    Body: ").I(c.body).NL();
+        // the baby's skin tone, rolled at the conception (Skin Tones; the Virtual Villagers patcher's "Skin tone")
+        if (const char *tone = SkinToneOfSlot(born[i])) t.S("    Skin tone: ").S(tone).NL();
         t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
         if (known) t.S("  Father: ").Whole(f.name, 25).NL().S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
         else Field(t, "  ", "Father", "(unknown)");
@@ -1948,6 +1966,83 @@ static void LoadStatistics() {
     Log(StatsAfterSave ? "Family Statistics: vf2stats_b200.dll loaded" : "Family Statistics: vf2stats_b200.dll not loaded");
 }
 
+// ---- Check logs automatically
+// The Virtual Villagers Fun Patcher's setting of that name, for a family (the Virtual Families 1 patcher's vf1logs.dll
+// StartCloseCheck, the same): when the game closes, the families played are checked and, only if Repair Saves & Logs
+// can put something right, the player is asked Repair or Not now. The check is the patcher's own (src/
+// vf2_close_check.py, with vf2_log_tools' very checks and repairs); all this DLL does is start it once, as the game
+// opens, while vf2checklogs.ini beside it says [CheckLogs] Automatic=1 and names the Python and the patcher folder it
+// was patched with (offline_vf2_patcher.write_check_logs). That program only waits for this game to end (its process
+// id), so nothing is read, shown or written while the game runs, and the game's own quit is never held up. Anything
+// missing (the setting off, Python or the patcher moved): nothing is started. No game address and no executable byte
+// is involved. B200History_CloseCheck: 0 not asked for, 1 started, 2 asked for but could not be started.
+extern "C" __declspec(dllexport) volatile unsigned B200History_CloseCheck = 0;
+
+static bool WideAdd(wchar_t *out, unsigned cap, unsigned &n, const wchar_t *s) {
+    for (unsigned i = 0; s[i]; ++i) {
+        if (n + 1 >= cap) return false;
+        out[n++] = s[i];
+    }
+    out[n] = 0;
+    return true;
+}
+
+static bool WideNumber(wchar_t *out, unsigned cap, unsigned &n, unsigned value) {
+    wchar_t digits[12];
+    unsigned k = 0;
+    do { digits[k++] = (wchar_t)(L'0' + value % 10); value /= 10; } while (value && k < 11);
+    wchar_t text[12];
+    for (unsigned i = 0; i < k; ++i) text[i] = digits[k - 1 - i];
+    text[k] = 0;
+    return WideAdd(out, cap, n, text);
+}
+
+static bool IsFile(const wchar_t *path) {
+    DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static void StartCloseCheck() {
+    wchar_t ini[MAX_PATH];
+    Beside(L"vf2checklogs.ini", ini);
+    if (GetPrivateProfileIntW(L"CheckLogs", L"Automatic", 0, ini) != 1) return;
+    B200History_CloseCheck = 2;
+    static wchar_t python[MAX_PATH], patcher[MAX_PATH], script[MAX_PATH], exe[MAX_PATH], line[4 * MAX_PATH + 64];
+    if (!GetPrivateProfileStringW(L"CheckLogs", L"Python", L"", python, MAX_PATH, ini) || !IsFile(python)) {
+        Log("Check logs automatically: the Python it was patched with is not there; nothing started");
+        return;
+    }
+    if (!GetPrivateProfileStringW(L"CheckLogs", L"Patcher", L"", patcher, MAX_PATH, ini)) return;
+    unsigned n = 0;
+    if (!WideAdd(script, MAX_PATH, n, patcher)) return;
+    if (n && script[n - 1] != L'\\' && !WideAdd(script, MAX_PATH, n, L"\\")) return;
+    if (!WideAdd(script, MAX_PATH, n, L"vf2_close_check.py") || !IsFile(script)) {
+        Log("Check logs automatically: the patcher it was patched with is not there; nothing started");
+        return;
+    }
+    DWORD got = GetModuleFileNameW(0, exe, MAX_PATH);
+    if (got == 0 || got >= MAX_PATH) return;
+    unsigned cap = sizeof(line) / sizeof(line[0]);
+    n = 0;
+    if (!WideAdd(line, cap, n, L"\"") || !WideAdd(line, cap, n, python) || !WideAdd(line, cap, n, L"\" \"")
+        || !WideAdd(line, cap, n, script) || !WideAdd(line, cap, n, L"\" --pid ")
+        || !WideNumber(line, cap, n, GetCurrentProcessId()) || !WideAdd(line, cap, n, L" --exe \"")
+        || !WideAdd(line, cap, n, exe) || !WideAdd(line, cap, n, L"\"")) return;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    Zero(&si, sizeof(si));
+    Zero(&pi, sizeof(pi));
+    si.cb = sizeof(si);
+    if (!CreateProcessW(python, line, 0, 0, FALSE, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, 0, patcher, &si, &pi)) {
+        Log("Check logs automatically: the check could not be started");
+        return;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    B200History_CloseCheck = 1;
+    Log("Check logs automatically: the check when the game closes is started");
+}
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     static bool started = false;
@@ -1972,6 +2067,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     if (Apply(plan)) {
         B200History_Status.installed = 1;
         Log("Family History installed");
+        StartCloseCheck();   // Check logs automatically: only with the log installed (what it checks is mostly its own)
     }
 }
 
@@ -1992,6 +2088,27 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
     t.Init(out, (unsigned)cap);
     t.Whole(stored, 25);
     return (int)t.n;
+}
+
+// ---- for Skin Tones (vf2skin_b200.dll): a family member's skin tone changed in the game (its B200Skin_ToneReset,
+// how 1, "Reset to birth tone"). An "Appearance changed" record, as the patcher's Skin Tones window writes it
+// (src/vf2_skin_tones.py history_record): Name, Age, Sex, Head, Body, Old skin tone, New skin tone, How, Generation.
+// The log is English by design, so the words live here and the Skin Tones DLL passes only the code.
+extern "C" __declspec(dllexport) void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, int how) {
+    int save = CurrentSlot();
+    unsigned char *v = slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS ? Villager(slot) : 0;
+    const char *was = SkinToneName(oldTone), *now = SkinToneName(newTone);
+    if (!save || gInLoad || !v || !was || !now) return;
+    Person p;
+    Capture(v, p);
+    Text t;
+    if (!Begin(t)) return;
+    Self(t, p, "Age");
+    Field(t, "  ", "Old skin tone", was);
+    Field(t, "  ", "New skin tone", now);
+    Field(t, "  ", "How", how == 1 ? "Reset to birth tone" : "Change Appearance");
+    Generation(t, Generations());
+    Write(save, "Appearance changed", Body);
 }
 
 // ---- for More Events (vf2customevents_b200.dll), right after one of its events has happened: its Random Event

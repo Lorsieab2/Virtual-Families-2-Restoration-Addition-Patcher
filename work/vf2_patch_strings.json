@@ -8742,9 +8742,36 @@
    "key": "eString_StoryDescription",
    "english": "Set one family member's exact age, health, happiness, energy and Fed, and open Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at your own risk.",
    "source": "Story / Cheat Upgrades"
+  },
+  {
+   "id": 4113,
+   "key": "eString_SetAge18Question",
+   "english": "Set {name}'s age to 18? This changes their age from {age} to 18.",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4114,
+   "key": "eString_SetAge18Yes",
+   "english": "Yes",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4115,
+   "key": "eString_SetAge18No",
+   "english": "No",
+   "source": "Cheat Upgrades"
   }
  ],
  "literals": [
+  {
+   "name": "ball.a_bouncy_red_ball_drag_it_out_of_the_tra",
+   "english": "A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again. It never wears out.",
+   "wide": false,
+   "where": "Add the Red Ball: the Ball's text on its Flea Market row and in the store's buy box",
+   "note": "drawn by the game, at most 160 letters (a button is only so wide)",
+   "max_length": 160,
+   "is_format": null
+  },
   {
    "name": "customevents.a_camping_trip",
    "english": "a camping trip",
@@ -12148,6 +12175,24 @@
    "is_format": true
   },
   {
+   "name": "story.2nd_bathroom",
+   "english": "2nd Bathroom",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.a_health_of_0_is_how_the_game_marks_some",
+   "english": "A health of 0 is how the game marks someone who has died. Setting it may make this family member die, or the game may behave unpredictably. Set health to 0 anyway?",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 489 letters",
+   "max_length": 489,
+   "is_format": null
+  },
+  {
    "name": "story.age_is_0_to_100_000_000_years_a_value_th",
    "english": "Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a child made older than 18, an age past the game's oldest) asks first: do this at your own risk.",
    "wide": true,
@@ -12172,6 +12217,69 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.anti_spam_software",
+   "english": "Anti-spam Software",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.apply",
+   "english": "Apply...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.bedroom_1",
+   "english": "Bedroom 1",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.bedroom_2",
+   "english": "Bedroom 2",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.brokerage_account",
+   "english": "Brokerage Account",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.brokerage_account_each_purchase_adds_2_t",
+   "english": "Brokerage Account: each purchase adds 2% to the bank's interest rate, at most 11%, and it counts as owned above 10%. Turning it on buys it as often as that takes; turning it off drops the rate to 1%, not back to what it was.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "story.change_the_upgrades_your_family_owns",
+   "english": "Change the upgrades your family owns?",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
    "is_format": null
   },
   {
@@ -12200,6 +12308,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "story.deck_expansion",
+   "english": "Deck Expansion",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "story.energy_1_100",
@@ -12238,6 +12355,15 @@
    "is_format": null
   },
   {
+   "name": "story.food_club",
+   "english": "Food Club",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.happiness_1_100",
    "english": "Happiness (1-100):",
    "wide": true,
@@ -12256,8 +12382,8 @@
    "is_format": null
   },
   {
-   "name": "story.health_1_100",
-   "english": "Health (1-100):",
+   "name": "story.health_0_100",
+   "english": "Health (0-100):",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
@@ -12265,12 +12391,75 @@
    "is_format": null
   },
   {
-   "name": "story.health_is_a_number_from_1_to_100_a_healt",
-   "english": "Health is a number from 1 to 100. A health of 0 is how the game marks someone who has died, so only the game's own death may set it.",
+   "name": "story.health_is_a_number_from_0_to_100",
+   "english": "Health is a number from 0 to 100.",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 396 letters",
-   "max_length": 396,
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "story.health_plan",
+   "english": "Health Plan",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.home_renovations",
+   "english": "Home Renovations",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.large_central_room",
+   "english": "Large Central Room",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.large_north_room",
+   "english": "Large North Room",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.lucky_rock",
+   "english": "Lucky Rock",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.not_fully_undone_by_turning_it_back",
+   "english": "Not fully undone by turning it back:",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
+   "is_format": null
+  },
+  {
+   "name": "story.nothing_to_change_every_box_already_show",
+   "english": "Nothing to change: every box already shows what your family owns.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 195 letters",
+   "max_length": 195,
    "is_format": null
   },
   {
@@ -12310,6 +12499,42 @@
    "is_format": null
   },
   {
+   "name": "story.on_call_gardening_service",
+   "english": "On Call Gardening Service",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.on_call_maid_service",
+   "english": "On Call Maid Service",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.owned_upgrades",
+   "english": "Owned Upgrades...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.owned_upgrades_2",
+   "english": "Owned Upgrades",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.pick_a_family_member_first",
    "english": "Pick a family member first.",
    "wide": true,
@@ -12344,6 +12569,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "story.rear_deck_expansion",
+   "english": "Rear Deck Expansion",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "story.recommended_to_make_a_backup_of_the_save",
@@ -12382,6 +12616,15 @@
    "is_format": true
   },
   {
+   "name": "story.rockhound_certificate",
+   "english": "Rockhound Certificate",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.s_age_s_health_s_happy_s_energy_s_fed_s",
    "english": "%s\tAge %s  Health %s  Happy %s  Energy %s  Fed %s",
    "wide": true,
@@ -12418,6 +12661,24 @@
    "is_format": true
   },
   {
+   "name": "story.small_central_room",
+   "english": "Small Central Room",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.store_and_special_upgrades",
+   "english": "Store and Special Upgrades",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.story_cheat_upgrades",
    "english": "Story / Cheat Upgrades",
    "wide": true,
@@ -12445,6 +12706,15 @@
    "is_format": null
   },
   {
+   "name": "story.the_game_did_not_change_these_s",
+   "english": "The game did not change these:%s",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 96 letters; the %s places are filled with the words shown",
+   "max_length": 96,
+   "is_format": true
+  },
+  {
    "name": "story.they_are_a_child_the_game_s_own_step_at",
    "english": "They are a child. The game's own step at 19 (leaving for college when there is no career) happens when a child turns 19, so a child made older than 18 may skip it and stay at home as a grown-up with no career. (Set Age to 18 on the Details screen makes them exactly 18.)",
    "wide": true,
@@ -12460,6 +12730,60 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 594 letters",
    "max_length": 594,
+   "is_format": null
+  },
+  {
+   "name": "story.ticked_means_your_family_owns_it_apply_a",
+   "english": "Ticked means your family owns it. Apply asks first, listing every change; turning one on here is free. Not listed: the career upgrades (the game cannot remove one) and the renovation styles.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 570 letters",
+   "max_length": 570,
+   "is_format": null
+  },
+  {
+   "name": "story.turn_off",
+   "english": "Turn off:",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.turn_on_free",
+   "english": "Turn on (free):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.west_auxiliary_room",
+   "english": "West Auxiliary Room",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.west_room_renovation",
+   "english": "West Room Renovation",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.yes_changes_them_now_no_changes_nothing",
+   "english": "Yes changes them now. No changes nothing.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 123 letters",
+   "max_length": 123,
    "is_format": null
   },
   {

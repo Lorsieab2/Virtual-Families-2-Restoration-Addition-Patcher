@@ -33,7 +33,7 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
 
    Four buttons pick a whole set at once (each has a ? beside it):
    - Select All Patches: every patch except the Experimental ones and the
-     ten Difficulty Sliders.
+     eleven Difficulty Sliders.
    - Default Patches: the recommended set. Every content patch and fix is
      on; the cheats are off (see below), and so are Up to 28 Children,
      Sharp Full Screen Picture (4K Filter) and the transparent
@@ -41,9 +41,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    - Owner's Defaults: every patch except Up to 28 Children, the cheats and
      both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
-     It also ticks the ten Difficulty Sliders at the owner's numbers
+     It also ticks the eleven Difficulty Sliders at the owner's numbers
      (Prices, Sickness Speed and Food Eaten 2x, Salary Payouts 0.5x,
-     Bank Interest Rate 1% a day, the other five 1x).
+     Bank Interest Rate 1% a day, Event Frequency 4x, the other five 1x).
      This setting modifies the game to be generally harder, more expanded
      and different from the vanilla games. AKA: the preferred way the
      patcher creator likes to play. Not recommended for new players!
@@ -51,10 +51,11 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      hope you have a good understanding of the game's mechanics. You will
      need them to survive. -Lorsieab2, the Creator of the Patcher
    - Deselect All Patches: clears every tick.
-   The ten Difficulty Sliders (0.1-10x Prices, Sickness Speed, Food Eaten,
-   Career Progress Speed, Salary Payouts, Food Gained per Food Source, Age
-   Timer Speed, Skill/Career Practice Success, Event and Collectible
-   Frequency, and the 1-11% Bank Interest Rate) are off by default. Tick
+   The eleven Difficulty Sliders (0.1-10x Prices, Sickness Speed, Food
+   Eaten, Career Progress Speed, Salary Payouts, Food Gained per Food
+   Source, Age Timer Speed, Skill/Career Practice Success, Event Frequency
+   (Random Events, e-mail and pop-up), Collectible Frequency, and the 1-11%
+   Bank Interest Rate) are off by default. Tick
    one, then press Settings... beside it: drag the slider or type a number
    (0.1 to 10; 2 is double, 0.5 or -2 is half, 1 is the normal game; the
    bank's rate is a whole percent, the game's own is 10%). Each multiplies
@@ -64,6 +65,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Patch Selection Settings... opens a window with a search box and every
    patch: tick the ones you want there, then press Tick These or Untick
    These. A patch that needs another one ticks it too.
+   Search patch names: (above the patch list) shows only the patches
+   whose names hold what you type, in any case; names only, never
+   descriptions. A heading with no match is hidden. Clear the box to see
+   every patch again. Searching never ticks or unticks anything.
 
    Cheats are off by default (tick them if you want them):
    - Cheat Upgrades: the Special Upgrades cheat rows (money, food, prices,
@@ -73,6 +78,12 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      member's exact age, health, happiness, energy and Fed, with buttons for
      Revive a Family Member, Pick an Event and Custom Events (each at its
      own price). A value the game never makes asks first: at your own risk.
+     Health may be 0 to 100; 0 is how the game marks someone who has died,
+     so it asks Yes / No first (they may die, or the game may behave
+     unpredictably).
+     Its Owned Upgrades... button ticks every one-time upgrade the family
+     owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
+     change the ticks and Apply: it asks first, and turning one on is free.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat
@@ -221,6 +232,17 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2winrestore_b200.dll, vf2fsmouse_b200.dll) and are not yet tested in a
    running game.
 
+   Full Names on the Details Screen (on by default; needs Fix Vanilla Game
+   Bugs): in the original game just opening a family member's Details screen
+   could cut their name for good: a name wider than the little name box lost its end, and a name
+   longer than 18 letters was cut to 18. Now the box is as wide as the name
+   plate, a name that still does not fit shows its start with "..." (while
+   you type, the end of what you typed), and a name you did not change is
+   never written back. A name you type is kept as before, up to 18 letters.
+   With a Unicode setting on, that setting already keeps the whole name, and
+   this patch only makes the box wider. It uses a small DLL in the same
+   folder (vf2details_b200.dll) and is not yet tested in a running game.
+
    Sharp Full Screen Picture (4K Filter) (off by default; Select All and
    Owner's Defaults tick it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
@@ -234,6 +256,19 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Windows enlarges the finished picture a little, so it is sharpest at 100%.
    It needs Fix Vanilla Game Bugs (which starts it, and whose mouse fix puts
    the mouse on the right spot). Not yet tested in a running game.
+
+   Scrollable Item Slots (like the Decorate tab) (on by default; Owner's
+   Defaults ticks it) turns the item slots on the left of the screen into a
+   list of up to 512 items, as many as the Decorate tab's storage. Seven
+   still show at a time, below the game's own two tools. Drag up or down
+   from an empty slot to scroll, as the Decorate tab's storage scrolls, or
+   turn the mouse wheel over the slots. The store says the slots are full
+   only when all 512 are used. The items out of sight are kept in a small
+   file beside each save (Virtual Families 2 Patcher Data\Item Slots); the
+   save itself is not changed, so the unpatched game still loads it and
+   shows the seven in view. Copy, Move and Delete Player Slot and Back Up
+   Saves carry that file. It needs Fix Vanilla Game Bugs (which starts it).
+   Not yet tested in a running game.
 
 7. Optional but recommended: click Dry Run (Validate Only).
    Dry Run validates that the patcher's working. It does not actually
@@ -262,6 +297,12 @@ family saves (your own saves are unchanged), so a restored backup opens paused
 and never catches up on the time since it was made. Restore Saves shows
 exactly what will change, asks first, and backs up your current saves before
 it restores anything.
+Details... (in Restore Saves, and under each backup Back Up Saves makes) opens
+the Backups window: every backup of a save folder, newest first, and for the
+one you choose, each family save in it: the name, the family members (at home,
+away from home, babies on the way), generation, money, food, game speed, the
+family's game clock, when it began, was last played and last saved, and the
+patcher logs kept for it. A value it cannot read says "unknown". It only reads.
 Copy Player Slot copies a family into an empty save slot of the same save
 folder under a new name, with everything the patcher keeps for it (the game's
 previous save, Up to 28 Children, outfit pictures, the Family History log and
@@ -278,6 +319,31 @@ started. Quit the game first; the new name can have up to 1,200 bytes (a
 long one is kept beside the save, as the game's name boxes do), and your saves
 are backed up first as
 "Backup <date> (before rename)".
+Check Saves & Logs checks whether the patcher's logs and data files for a
+family agree with its save (the save and its older copy, the slot menu's name,
+the Family History log, the Names and Last Names files, the Up to 28 Children,
+outfit pictures, Revive and Skin Tones files, Family Statistics and the game's
+own log). Each file is marked OK, WRONG, NOTE or UNCHECKED. It only reads, so
+the game may stay open.
+Repair Saves & Logs puts right only what can be put right safely, only what you
+tick: it ends cut-off Family History records, sets damaged data files aside
+(never deletes them), restores whole names the Names file lost when the log
+proves them, and resets values the game cannot hold to the nearest end of the
+game's own range. Quit the game first; your saves are backed up first as
+"Backup <date> (before repair)".
+Under "Add what older records lack", Give last names to everyone in the family
+tree (unticked until you tick it) gives everyone with no last name, alive or
+dead, the one the Last Names rules give: a founder or a married-in spouse one
+from the list, a child a parent's by the family's rule, an adopted child the
+family's. It goes into the save, the Names and Last Names files, the Family
+History log, the Family Tree and every data file. A name that already has a
+last name stays as it is.
+Check logs automatically (on by default) makes a game you patch while it is
+ticked check the families you played each time it closes. Only if Repair Saves
+& Logs could put something right, you are asked Repair or Not now; Not now
+changes nothing. It needs the Family History log patch, and Python and this
+patcher where they were when you patched. To turn it off, untick it and patch
+the game again.
 Game Text writes anything in the game's own four fonts and saves it as
 a PNG picture: type or paste any text, pick the font and colour, and add
 accents or any character from the picker. Letters the fonts lack are drawn in

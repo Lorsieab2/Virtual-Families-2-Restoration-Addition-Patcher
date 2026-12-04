@@ -90,9 +90,9 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the set the patcher's owner plays with: every patch except Up to 28 Children (Experimental).",
-        "It also ticks the ten Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; the rest 1x).",
-        "That includes every cheat, and both invisible-furniture patches: the transparent graphics replace the visible ones, so the invisible furniture really is invisible.",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental).",
+        "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
+        "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
       ],
@@ -116,6 +116,16 @@
         "Type part of a name to find it, tick the patches you want in the window, then press Tick These or Untick These.",
         "A patch that needs another one turns it on too, and unticking a patch unticks the patches that need it, just as in the main list.",
         "Nothing is built until you click Enable/Disable Patches."
+      ]
+    },
+    "patch_search": {
+      "section": "Patching",
+      "title": "Search patch names",
+      "guide": [
+        "Type part of a patch's name to show only the patches in the list whose names match.",
+        "Only names are searched, not descriptions. A heading with no matching patch is hidden.",
+        "Clear the box to show every patch again.",
+        "Searching never ticks or unticks anything."
       ]
     },
     "family_history": {
@@ -180,6 +190,18 @@
         "It is on by default. Unticking it and rebuilding turns it off."
       ]
     },
+    "red_ball": {
+      "section": "Patching",
+      "title": "Add the Red Ball",
+      "setting": true,
+      "guide": [
+        "Brings back Virtual Families 1's red Ball. The game still has it (its picture, its $10 price and its bouncing), but the store never sold it.",
+        "Open the store's Flea Market page: the Ball is always the first row. Buy it once; each family has one, and it never wears out.",
+        "Drag the Ball out of the tray and let go to throw it; it bounces and rolls. Click it to pick it up again; it goes back to the tray.",
+        "Its store text replaces the game's unfinished placeholder and can be translated.",
+        "Needs Fix Vanilla Game Bugs. It is on by default. Unticking it and rebuilding turns it off."
+      ]
+    },
     "copy_paste_text_boxes": {
       "section": "Patching",
       "title": "Copy and Paste in Text Boxes",
@@ -210,12 +232,12 @@
       "title": "Skin Tones",
       "setting": true,
       "guide": [
-        "Gives everyone in the family a skin tone, drawn in the game: S1 Porcelain to S10 Ebony, or Game's own. Only the skin's colour changes: the game's own shading stays, with a soft sheen on the lit side.",
+        "Gives everyone in the family one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin), then S1 Porcelain to S10 Ebony. The game's own shading stays, with a soft sheen.",
         "All bare skin is toned: in the house, portraits, event pop-ups, the Family Tree and the menu. A held baby shows its own tone. Hair, eyes, lips and clothes never change.",
         "Founders, newcomers and your family the first time get a random tone, or mostly your Preferred skin tone (in Settings... beside the patch).",
-        "A baby's tone comes from its parents when it is conceived; about 1 baby in 20 is quite different from both, as in real life.",
-        "Change anyone's tone with Tools > Skin Tones... while the game is closed.",
-        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file itself is never changed.",
+        "A baby's tone comes from its parents; about 1 baby in 20 is quite different from both, as in real life. Random inheritance (same window) gives more babies any tone.",
+        "Change anyone's tone, free, with Tools > Skin Tones... while the game is closed.",
+        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file is never changed.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -224,10 +246,10 @@
       "title": "Preferred skin tone",
       "setting": true,
       "guide": [
-        "In Skin Tones' Settings... window. No preference: everyone the game makes at random gets a random tone.",
-        "Pick one of the ten tones: 4 in 5 of the people the game makes at random (founders, newcomers, Adoption and proposal candidates, your family the first time) get it; the rest, one of the other nine.",
-        "Babies always take their tone from their parents, whatever you pick here.",
-        "It is saved at once and used the next time you apply the patches; the preset buttons leave it as it is.",
+        "In Skin Tones' Settings... window. No preference: everyone the game makes at random gets any of the eleven tones.",
+        "Pick Default/Base Game or one of the ten: 4 in 5 of the people the game makes at random (founders, newcomers, spouses, your family the first time) get it; the rest, one of the other ten.",
+        "Random inheritance, with its Chance of random skin tone slider (1 to 100): that share of babies get any of the eleven; the rest take their tone from their parents.",
+        "Saved at once; used the next time you apply the patches. Default Patches: No preference, Random inheritance off. Owner's Defaults: No preference, Random inheritance on at 100.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -251,6 +273,18 @@
         "Black bars (the default) keep the picture's shape, with bars at the sides; a click on a bar does nothing.",
         "Stretch fills the whole screen; everything looks a little wider.",
         "It is saved at once and used the next time you apply the patches; Default Patches and Owner's Defaults put it back to black bars."
+      ]
+    },
+    "scrollable_item_slots": {
+      "section": "Patching",
+      "title": "Scrollable Item Slots (like the Decorate tab)",
+      "setting": true,
+      "guide": [
+        "The item slots on the left of the screen hold up to 512 items, as many as the Decorate tab's storage. Seven still show at a time, below the game's own two tools.",
+        "To scroll, drag up or down from an empty slot, the way the Decorate tab's storage scrolls, or turn the mouse wheel over the slots.",
+        "The store only says the slots are full when all 512 are used. A new item goes in the first free slot and the list scrolls to show it.",
+        "Items out of sight are kept in a file beside each save (Patcher Data\\Item Slots). The save is not changed: the unpatched game loads it and shows the seven in view.",
+        "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
       ]
     },
     "pick_an_event": {
@@ -427,12 +461,23 @@
     },
     "event_frequency_slider": {
       "section": "Patching",
-      "title": "0.1-10x Event and Collectible Frequency",
+      "title": "0.1-10x Event Frequency",
       "setting": true,
       "guide": [
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
-        "Random Events (e-mail and pop-up) and collectibles come this many times as often. At 2x an event check comes every 30 minutes instead of every hour.",
-        "Which events and collectibles come, and their chances, stay the game's own.",
+        "Random Events (e-mail and pop-up) come this many times as often. At 2x an event check comes every 30 minutes instead of every hour.",
+        "Which events come, and their chances, stay the game's own. Collectibles have their own slider, Collectible Frequency.",
+        "Owner's Defaults ticks it at 4x. Apply the patches again after changing the number."
+      ]
+    },
+    "collectible_frequency_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Collectible Frequency",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Collectibles come this many times as often, on top of the Lucky Rock.",
+        "Which collectibles come, and their chances, stay the game's own. Random Events have their own slider, Event Frequency.",
         "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
     },
@@ -440,7 +485,7 @@
       "section": "Patching",
       "title": "Difficulty: Easy, Normal, Hard",
       "guide": [
-        "Sets all ten Difficulty Sliders at once. Easy: cheaper prices, less sickness, less food eaten, more pay and more food. Hard: the other way round.",
+        "Sets all eleven Difficulty Sliders at once. Easy: cheaper prices, less sickness, less food eaten, more pay and more food. Hard: the other way round.",
         "Normal is the normal game: every slider back to 1 (the bank to the game's own 10%) and every slider row unticked.",
         "A slider row is ticked when the level moves its number, and unticked when it leaves it at 1. Open a row's Settings... to see or change its number.",
         "Owner's Defaults is separate: these buttons never change it, and it never changes them.",
@@ -508,6 +553,19 @@
         "Adopt now saves at once, so a new family is kept. Full screen: no frozen picture after alt-tab; clicks hit the pointer.",
         "Outfits bought before this fix work as before. These fixes are not yet tested in a running game.",
         "Untick it and click Enable/Disable Patches for the original game's behaviour."
+      ]
+    },
+    "full_names_on_details_screen": {
+      "section": "Patching",
+      "title": "Full Names on the Details Screen",
+      "setting": true,
+      "guide": [
+        "Keeps every family member's whole name on the Details screen; on by default.",
+        "In the original game just opening the Details screen could cut a name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18.",
+        "Now the box is as wide as the name plate. A name that still does not fit shows its start with \"...\"; while you type, you see the end of what you typed.",
+        "A name you did not change is never written back. A name you type is kept as before, up to 18 letters.",
+        "With a Unicode setting on, that setting already keeps the whole name; this one then only makes the box wider.",
+        "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
       ]
     },
     "behavior_patches": {
@@ -655,6 +713,7 @@
         "Family rows too: Force Marriage Email, Enable Same-Sex Marriage, Divorce Spouse, Allow Reroll of Marriage Candidates and the next babies' sex and number.",
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
+        "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",
         "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
       ]
     },
@@ -727,7 +786,8 @@
         "Quit the game first. Pick a backup (newest first), choose the whole folder or one slot, and click Restore...",
         "You are shown exactly which files will be replaced, added or removed, and nothing changes until you say yes.",
         "Your saves as they are now are backed up first as \"Backup <date> (before restore)\", so a restore can always be undone.",
-        "Delete Backup... removes a backup you no longer need."
+        "Delete Backup... removes a backup you no longer need.",
+        "Details... (here, and under each backup Back Up Saves makes) shows what each family save in a backup holds: its members, money, food, game speed, logs, last played and saved. It only reads."
       ]
     },
     "copy_player_slot": {
@@ -751,6 +811,43 @@
         "Quit the game first, from its own menu. Click Rename Family..., pick the family, type the new name (any letters, digits, spaces and symbols, in any language), then Rename.",
         "Up to 19 Latin letters; other letters and emoji take more room (the box counts). \"NEW PLAYER\" cannot be used: the game shows that for an empty slot.",
         "Your saves are backed up first, as \"Backup <date> (before rename)\", so Restore Saves can undo it."
+      ]
+    },
+    "check_logs": {
+      "section": "Tools",
+      "title": "Check Saves & Logs",
+      "guide": [
+        "Checks whether the patcher's logs and data files for a family agree with its save.",
+        "That includes the save and its older copy, the slot menu's name, the Family History log and the Names and Last Names files.",
+        "It also checks the Up to 28 Children, outfit pictures, Revive and Skin Tones files, Family Statistics and the game's own log.",
+        "Pick the save folder and the family, then click Check.",
+        "Each file is marked OK, WRONG, NOTE or UNCHECKED; a WRONG line says whether Repair Saves & Logs can put it right.",
+        "It only reads, so the game may stay open."
+      ]
+    },
+    "repair_logs": {
+      "section": "Tools",
+      "title": "Repair Saves & Logs",
+      "guide": [
+        "Quit the game first, then pick the save folder and the family; the logs are checked.",
+        "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
+        "End cut-off records: a Family History record the game stopped writing gets its line ended, so the next one starts on its own line.",
+        "Set damaged data files aside: a Children, outfit pictures, Revive or Skin Tones file the game cannot read is moved beside itself, never deleted.",
+        "Restore whole names from the logs: a long name the Names file lost comes back when the log proves it.",
+        "Reset values the game cannot hold: health, energy, happiness, hunger or \"Wants kids?\" outside the game's own range go to the nearest end of it.",
+        "Give last names to everyone in the family tree (off until ticked): anyone with no last name, alive or dead, gets one by the Last Names rules, everywhere.",
+        "Only what can be put right safely is offered; Check Saves & Logs lists everything else."
+      ]
+    },
+    "check_logs_automatically": {
+      "section": "Tools",
+      "title": "Check logs automatically",
+      "guide": [
+        "On by default. A game you patch while it is ticked checks the families you played each time it closes.",
+        "Only if something is wrong that Repair Saves & Logs can put right, you are asked Repair or Not now.",
+        "Repair fixes it (your saves are backed up first); Not now changes nothing and asks again next time.",
+        "It needs the Family History log patch, and Python and this patcher where they were when you patched.",
+        "To turn it off, untick this box and patch the game again; nothing is checked while the game runs."
       ]
     },
     "last_names_tool": {
@@ -793,7 +890,7 @@
       "section": "Tools",
       "title": "Skin Tones window",
       "guide": [
-        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain to S10 Ebony, or Game's own (the game's own skin).",
+        "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony. Free, as every skin tone change is.",
         "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
         "Reset to birth tone gives someone back the tone they were born with or first given.",
         "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",

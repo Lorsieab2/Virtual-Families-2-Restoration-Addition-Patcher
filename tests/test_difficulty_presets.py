@@ -1,6 +1,6 @@
 """The Difficulty presets (Easy / Normal / Hard) and Learning Skills Never Fails (the owner, 2026-12-03).
 
-* the presets: a table of all ten Difficulty Sliders' numbers per level (the owner approved the numbers
+* the presets: a table of all eleven Difficulty Sliders' numbers per level (the owner approved the numbers
   on 2026-12-03), Normal the normal game; the GUI's "Difficulty:" line above the first slider row sets them, saves
   them, and ticks exactly the sliders a level moves; Owner's Defaults stays its own;
 * Learning Skills Never Fails: the Virtual Villagers patcher's row, off in Select All, Default Patches and Owner's
@@ -34,10 +34,10 @@ def test_the_approved_table():
     by_key = {name: {ds.SLIDER_BY_SETTING[s].key: v for s, v in ds.PRESETS[name].items()} for name in ds.PRESET_NAMES}
     assert by_key["Easy"] == {"prices": 0.5, "sickness": 0.5, "food_eaten": 0.5, "career_progress": 2, "salary": 2,
                               "interest_rate": 11, "food_gain": 2, "age_speed": 1, "skill_success": 2,
-                              "event_frequency": 1}
+                              "event_frequency": 1, "collectible_frequency": 1}
     assert by_key["Hard"] == {"prices": 2, "sickness": 2, "food_eaten": 2, "career_progress": 0.5, "salary": 0.5,
                               "interest_rate": 5, "food_gain": 0.5, "age_speed": 1, "skill_success": 0.5,
-                              "event_frequency": 1}
+                              "event_frequency": 1, "collectible_frequency": 1}
     # Normal is the normal game: every slider at its own default (1x, the bank's 10%)
     assert ds.PRESETS["Normal"] == {s.setting_id: s.default_number for s in ds.SLIDERS}
     assert ds.preset_ticks("Normal") == set()
@@ -45,8 +45,10 @@ def test_the_approved_table():
         assert set(ds.PRESETS[name]) == set(ds.SETTING_IDS)
         for slider in ds.SLIDERS:                       # every number is one the slider takes
             assert slider.word(ds.PRESETS[name][slider.setting_id]) is not None, (name, slider.key)
-    assert ds.preset_ticks("Easy") == ds.preset_ticks("Hard") == set(ds.SETTING_IDS) - {"age_speed_slider",
-                                                                                          "event_frequency_slider"}
+    assert ds.preset_ticks("Easy") == ds.preset_ticks("Hard") == set(ds.SETTING_IDS) - {
+        "age_speed_slider", "event_frequency_slider", "collectible_frequency_slider"}
+    for name in ds.PRESET_NAMES:          # the owner, 2026-12-03: both new sliders at 1x, unticked, in every level
+        assert ds.PRESETS[name]["event_frequency_slider"] == ds.PRESETS[name]["collectible_frequency_slider"] == 1
     # Owner's Defaults is separate: no preset is it
     od = {s.setting_id: s.number(s.owners_default) for s in ds.SLIDERS}
     assert all(ds.PRESETS[name] != od for name in ds.PRESET_NAMES)
@@ -115,9 +117,16 @@ def test_each_preset_sets_and_ticks_the_sliders(app):
         assert saved["interest_rate_percent"] == ds.PRESETS[name]["bank_interest_rate"]
         assert app.setting_vars["revive"].get()                         # only the sliders change
         assert not app.setting_vars[NEVER].get()
-    # Owner's Defaults is still its own numbers
+    # Owner's Defaults is still its own numbers: Event Frequency ticked at 4x, Collectible Frequency at 1x
     app.select_owners_default_settings()
     assert app.slider_values == {s.key: s.number(s.owners_default) for s in ds.SLIDERS}
+    assert (app.slider_values["event_frequency"], app.slider_values["collectible_frequency"]) == (4, 1)
+    assert app.setting_vars["event_frequency_slider"].get() and app.setting_vars["collectible_frequency_slider"].get()
+    for name in ds.PRESET_NAMES:                                         # every level: both back to 1x, unticked
+        app.select_owners_default_settings()
+        app.select_difficulty_preset(name)
+        for key in ("event_frequency", "collectible_frequency"):
+            assert app.slider_values[key] == 1 and not app.setting_vars[key + "_slider"].get(), (name, key)
     window = app._show_how_to_use("difficulty_presets")
     assert "Difficulty" in window.title()
     window.destroy()

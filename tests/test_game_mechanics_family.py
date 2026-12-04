@@ -216,6 +216,74 @@ def test_pregnancy_and_the_unborn_child(tmp_path):
     assert facts[-1].text.startswith("Babies on the way: 1,")
 
 
+def food_lines(facts) -> list[str]:
+    start = next(i for i, f in enumerate(facts) if f.text.startswith("Food estimates"))
+    out = [facts[start].text]
+    for f in facts[start + 1:]:
+        if not f.sub:
+            break
+        out.append(f.text)
+    return out
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_food_needed_counts_everyone_at_home_and_every_baby_on_the_way(tmp_path, name):
+    """The owner, 2026-12-04: the food needed is worked out as if the whole family ate, babies on the way included.
+    Checked from the save's own bytes and the eating rules (hunger +5 every 4 units, 3 food a meal over 50 hunger,
+    more than 50 food for no missed meal; an age unit is 60 s x the speed value: Normal 10, Slow 20, Fast 5, 5x 2,
+    10x 1)."""
+    data = fixture(name)
+    facts = fam.facts(put(tmp_path / "save", data))
+    lines = food_lines(facts)
+    assert facts[1].text == lines[0] and all(f.label == fam.C for f in facts[1:1 + len(lines)])
+    home = [k for k in range(sr.VILLAGER_SLOTS) if data[record_at(k)] and not data[record_at(k) + 1]
+            and i32(data, record_at(k) + 0xB4) > 0]
+    unborn = [s for s in struct.unpack_from("<3i", data, sr.gs_to_file(sr.GS_PENDING_BABIES))
+              if 0 <= s < sr.VILLAGER_SLOTS]
+    food = i32(data, sr.gs_to_file(sr.GS_FOOD_STORE))
+    eaters = len(home) + len(unborn)
+    text = "\n".join(lines)
+    assert f"Family for food: {eaters:,}, everyone at home ({len(home):,})" in text
+    assert (f" and the babies on the way ({len(unborn)})" in text) == bool(unborn)
+    assert "counted as if all of them eat" in text
+    owed = 0
+    for k in home:
+        h = i32(data, record_at(k) + 0xE8)
+        while h > 50:
+            h, owed = h - 3, owed + 3
+    assert ("Hunger now:" in text) == bool(owed)
+    for hours in (8, 24):
+        for speed, value in (("Normal speed", 10), ("Slow", 20), ("Fast", 5), ("5x", 2), ("10x", 1)):
+            need = eaters * 1.25 * 3600 / (60 * value) * hours + owed + 51
+            shown = f"{need:,.1f}".removesuffix(".0")
+            if value == 10:
+                assert (f"Food needed over {hours} hours of real time at Normal speed, so that no meal is missed: "
+                        f"about {shown}; the house holds {food:,} ("
+                        + ("enough" if food >= need else "short by")) in text
+            else:
+                assert f"{shown} at {speed}" in text
+
+
+def test_food_needed_when_short_and_with_a_baby_on_the_way(tmp_path):
+    data = bytearray(fixture("pending_birth_slot1"))
+    struct.pack_into("<i", data, sr.gs_to_file(sr.GS_FOOD_STORE), 100)
+    for k in range(sr.VILLAGER_SLOTS):
+        if data[record_at(k)]:
+            struct.pack_into("<i", data, record_at(k) + 0xE8, 50)                 # nobody hungry now
+    facts = fam.facts(put(tmp_path / "save", bytes(data)))
+    lines = food_lines(facts)
+    home = int(re.search(r": (\d+) at home", facts[0].text).group(1))
+    eaters = home + 1
+    assert lines[1].startswith(f"Family for food: {eaters}, everyone at home ({home}) and the babies on the way (1), "
+                               "counted as if all of them eat.")
+    assert lines[1].endswith("; a baby on the way eats once it is born.")
+    assert not any(line.startswith("Hunger now") for line in lines)
+    need = f"{eaters * 7.5 * 8 + 51:,.1f}".removesuffix(".0")
+    assert lines[3].startswith("Food needed over 8 hours of real time at Normal speed, so that no meal is missed: "
+                               f"about {need}; the house holds 100 (short by ")
+    assert "Waste, not counted above:" in lines[-2] and lines[-1].startswith("Also not counted:")
+
+
 def test_spouse_parents_and_children(tmp_path):
     facts = fam.facts(put(tmp_path / "save", fixture("one_generation_slot3")))
     elsa = "\n".join(lines_of(facts, "Elsa"))

@@ -8,10 +8,15 @@
 //     row's number and the executable buys that row exactly as the store does: the row's own price (free with Free and
 //     Guaranteed Cheats; the price cheats and the Prices slider apply), then the row's own purchase, which gives the
 //     money back when nothing happens. A button whose row is not listed (its setting off) is greyed out here too.
+//   * Owned Upgrades... (owned_upgrades.inc): a tick box for every one-time upgrade the family can own.
 //   * Set exact values: what is new. One family member's age (in years), health, happiness, energy and Fed, each any
 //     value the game's own fields hold (StoryCheck). A blank box keeps the value. A value that would break the
 //     family's records is refused with the reason; a risky one asks first, with the owner's VV words, Cancel the
-//     default.
+//     default. Health 0 (the owner, 2026-12-03) asks Yes / No first, No the default: it is how the game marks
+//     someone who has died, so the game may let them die or behave unpredictably. Yes hands 0 to the executable,
+//     which writes it through the game's own CVillagerState::SetHealth (cause -1, "Unknown", the cause the game's own
+//     health damage passes) and nothing more: the game does whatever it does with a health of 0 (its own old-age
+//     death is SetHealth(0, OldAge)).
 //
 // The executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
 // in every executable with Cheat Upgrades built (the Cheat Upgrades setting picks that executable) and hands it a
@@ -39,7 +44,7 @@ static HINSTANCE gModule;
 // ---------------------------------------------------------------- the executable's side (VF2StoryHost)
 // Must match the executable's generated struct (work/patch_mobile_furniture_pack.py, VF2StoryHost).
 struct VF2StoryHost {
-    int version;                                        // 1
+    int version;                                        // 1, or 2 with owned / setOwned
     int (__cdecl *people)(int *slots, int cap);         // the family members at home (living), their slots
     const char *(__cdecl *name)(int slot);              // a member's name as the save holds it
     int (__cdecl *value)(int slot, int field);          // STORY_FIELD_* below
@@ -47,6 +52,9 @@ struct VF2StoryHost {
     int (__cdecl *rowPrice)(int row);                   // a Story row's price now (STORY_ROW_*), -1 when not listed
     int (__cdecl *money)();                             // the family's money, whole dollars
     int (__cdecl *setting)(int which);                  // STORY_SETTING_*: 1 when on
+    // version 2 (Owned Upgrades, owned_upgrades.inc): a one-time upgrade by its store item id
+    int (__cdecl *owned)(int item);                     // 1 owned, 0 not, -1 not in this executable
+    int (__cdecl *setOwned)(int item, int on);          // the store's own way, free; owned afterwards
 };
 static const VF2StoryHost *gHost;
 
@@ -183,6 +191,7 @@ static bool Confirm(HWND owner, const wchar_t *text) {
 
 enum { ID_ST_REVIVE = 800, ID_ST_PICK, ID_ST_CUSTOM, ID_ST_LIST, ID_ST_AGE, ID_ST_HEALTH, ID_ST_HAPPY, ID_ST_ENERGY,
        ID_ST_FED, ID_ST_SET, ID_ST_NOTE };
+#include "owned_upgrades.inc"   // the Owned Upgrades... window (its button is ID_ST_OWNED)
 
 // The Story buttons and the Special Upgrades row each one buys (STORY_ROW_*).
 static const struct { int id; int row; } kStoryLinks[] = {
@@ -205,7 +214,7 @@ static const int kOldestRecordYears = 0xFFFF / 20;
 static const long long kMaxAgeYears = 100000000;
 static const struct { long long low, high; } kStoryRange[SF_COUNT] = {
     { 0, kMaxAgeYears },   // age, years
-    { 1, 100 },            // health: 0 is how the game marks someone who has died (SetHealth stores the cause at 0)
+    { 0, 100 },            // health: 0 is how the game marks someone who has died (SetHealth stores the cause): asks
     { 1, 100 },            // happiness: SetHappiness keeps it from 1 to 100
     { 1, 100 },            // energy: SetEnergy keeps it from 1 to 100
     { 0, 99 },             // Fed: hunger 1-100 (SetHunger's minimum is 1)
@@ -229,14 +238,18 @@ static int StoryCheck(int field, long long value, const StoryWho &who, const wch
         switch (field) {
         case SF_AGE: *why = TRW(L"Age is a number of years from 0 to 100,000,000."); break;
         case SF_HEALTH:
-            *why = TRW(L"Health is a number from 1 to 100. A health of 0 is how the game marks someone who has died, "
-                       L"so only the game's own death may set it.");
+            *why = TRW(L"Health is a number from 0 to 100.");
             break;
         case SF_HAPPY: *why = TRW(L"Happiness is a number from 1 to 100 (the game keeps it at 1 or more)."); break;
         case SF_ENERGY: *why = TRW(L"Energy is a number from 1 to 100 (the game keeps it at 1 or more)."); break;
         default: *why = TRW(L"Fed is a number from 0 (starving) to 99 (the game's fullest)."); break;
         }
         return STORY_REFUSE;
+    }
+    if (field == SF_HEALTH && value == 0) {
+        *why = TRW(L"A health of 0 is how the game marks someone who has died. Setting it may make this family "
+                   L"member die, or the game may behave unpredictably. Set health to 0 anyway?");
+        return STORY_RISK;
     }
     if (field != SF_AGE) return STORY_OK;
     long long units = value * 20;
@@ -296,6 +309,13 @@ static bool StoryRisk(HWND owner, const wchar_t *risk) {
     FormatW(text, 2048, L"%s\n\n%s", args, 2);
     return MessageBoxW(owner, text, TRW(L"Story / Cheat Upgrades: do at your own risk"),
                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
+}
+
+// Health 0's own question (the owner, 2026-12-03): StoryCheck's words as they are, Yes / No with No the default.
+// True when the player chose Yes.
+static bool StoryHealthZero(HWND owner, const wchar_t *warning) {
+    return MessageBoxW(owner, warning, TRW(L"Story / Cheat Upgrades: do at your own risk"),
+                       MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
 }
 
 // ---------------------------------------------------------------- the page
@@ -399,7 +419,7 @@ static void SetStoryValues(HWND dlg) {
         // not a whole number: refused with the box's range (-1 is outside every range)
         int verdict = StoryCheck(f, value[f] == -2 ? -1 : value[f], w, &why);
         if (verdict == STORY_REFUSE) { Message(dlg, why); return; }
-        if (verdict == STORY_RISK && !StoryRisk(dlg, why)) return;
+        if (verdict == STORY_RISK && !(f == SF_HEALTH ? StoryHealthZero(dlg, why) : StoryRisk(dlg, why))) return;
         any = true;
     }
     if (!any) { Message(dlg, TRW(L"Nothing to change: every box holds the value they already have.")); return; }
@@ -409,10 +429,11 @@ static void SetStoryValues(HWND dlg) {
     if (!Confirm(dlg, ask)) return;
     if (!StoryPresent(who)) return;              // gone while the question was open
     if (value[SF_AGE] >= 0) gHost->set(who, STORY_FIELD_AGE_UNITS, (int)(value[SF_AGE] * 20));
-    if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);
     if (value[SF_HAPPY] >= 0) gHost->set(who, STORY_FIELD_HAPPINESS, (int)value[SF_HAPPY]);
     if (value[SF_ENERGY] >= 0) gHost->set(who, STORY_FIELD_ENERGY, (int)value[SF_ENERGY]);
     if (value[SF_FED] >= 0) gHost->set(who, STORY_FIELD_HUNGER, 100 - (int)value[SF_FED]);
+    // Health last: the host never writes to someone at health 0, so a 0 written first would drop the other values.
+    if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);
     FillStoryList(dlg);
     ShowStoryValues(dlg);
 }
@@ -445,6 +466,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         }
         int stop = 90;
         SendMessageW(GetDlgItem(dlg, ID_ST_LIST), LB_SETTABSTOPS, 1, (LPARAM)&stop);
+        EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());
         FillStoryList(dlg);
         ShowStoryValues(dlg);
         return TRUE;
@@ -469,6 +491,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             return TRUE;
         }
         if (id == ID_ST_SET) SetStoryValues(dlg);
+        else if (id == ID_ST_OWNED) ShowOwnedUpgrades(dlg);
         else if (id == IDOK || id == IDCANCEL) EndDialog(dlg, 0);
         return TRUE;
     }
@@ -492,7 +515,7 @@ static Template &StoryTemplate() {
     t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 272, 78, ID_ST_LIST, L"");
     t.Item(STATIC, SS_LEFT, 14, 192, 72, 12, -1, TRW(L"Age (years):"));
     t.Item(EDIT, number, 88, 190, 54, 14, ID_ST_AGE, L"");
-    t.Item(STATIC, SS_LEFT, 150, 192, 76, 12, -1, TRW(L"Health (1-100):"));
+    t.Item(STATIC, SS_LEFT, 150, 192, 76, 12, -1, TRW(L"Health (0-100):"));
     t.Item(EDIT, number, 228, 190, 54, 14, ID_ST_HEALTH, L"");
     t.Item(STATIC, SS_LEFT, 14, 210, 72, 12, -1, TRW(L"Happiness (1-100):"));
     t.Item(EDIT, number, 88, 208, 54, 14, ID_ST_HAPPY, L"");
@@ -504,6 +527,7 @@ static Template &StoryTemplate() {
     t.Item(STATIC, SS_LEFT, 14, 246, 272, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
+    t.Item(BUTTON, push, 6, 288, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 288, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
@@ -511,9 +535,10 @@ static Template &StoryTemplate() {
 // ---------------------------------------------------------------- the executable's calls
 // theGame::Init's wrapper, once (an executable with Cheat Upgrades built): the host.
 extern "C" __declspec(dllexport) int __cdecl B200Story_Startup(const VF2StoryHost *host) {
-    if (!host || host->version != 1 || !host->people || !host->name || !host->value || !host->set || !host->rowPrice
+    if (!host || host->version < 1 || host->version > 2 || !host->people || !host->name || !host->value || !host->set || !host->rowPrice
         || !host->money || !host->setting)
         return 0;
+    if (host->version >= 2 && (!host->owned || !host->setOwned)) return 0;
     gHost = host;
     return 1;
 }

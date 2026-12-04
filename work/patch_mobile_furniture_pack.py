@@ -7254,6 +7254,10 @@ PATCH_TEXT_ROWS = (
     ("eString_StoryDescription", "Set one family member's exact age, health, happiness, energy and Fed, and open "
      "Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at "
      "your own risk."),
+    # Set Age to 18 (VF2ConfirmSelectedVillagerAge18): the question it always asks, and its two buttons
+    ("eString_SetAge18Question", "Set {name}'s age to 18? This changes their age from {age} to 18."),
+    ("eString_SetAge18Yes", "Yes"),
+    ("eString_SetAge18No", "No"),
 )
 
 
@@ -14842,6 +14846,52 @@ extern "C" int __fastcall VF2StoreDrawNumAvailable(
     return self->GetNumAvailable((EInventoryItem)itemId);
 }}
 
+// Owned Upgrades (Story / Cheat Upgrades' VF2StorySetOwned, in vf2_special_upgrade_effects.cpp's story block): whether
+// a one-time upgrade is owned -- 1, 0, or -1 for a row this executable does not have -- read exactly as the store's
+// checkmark reads it.
+extern "C" int __cdecl VF2StoryOwnedState(int item) {{
+    switch (item) {{
+    case 0x117: case 0x118: case 0x119: case 0x11A:
+        return VF2StoreRowShowsActive(item) ? 1 : 0;
+    case 0x115: case 0x116:
+        return InventoryManager.HaveUpgrade((EInventoryItem)item) ? 1 : 0;
+    default:
+        break;
+    }}
+    if (item == kVF2AntiSpamCheatItem || item == kVF2RockhoundCheatItem) {{
+        if (!kVF2EnableB150CheatUpgrades) return -1;
+        return VF2StockOwnershipActive(item) ? 1 : 0;
+    }}
+    if (item >= 0xE1 && item <= 0xEA) {{
+        return InventoryManager.HaveUpgrade((EInventoryItem)item) ? 1 : 0;
+    }}
+    return -1;
+}}
+
+// Owned Upgrades: gives a one-time upgrade the store sells, free. The Anti-spam Software and the Rockhound Certificate
+// as their ownership rows set them. The Maid and the Gardener as HandleUpgrade hires them (TakeOne, then the visit
+// timer): a timer already due makes the game's own update (theMainScene::UpdateScene) send them at its next frame in
+// the day and set the next visit an hour of game time later. A Home Renovation as theGameState::Load opens an owned
+// one: TakeOne, then its own ContentMap.ActivateCondemnedArea record (no builders come).
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item) {{
+    if (VF2IsStockOwnershipCheat(item)) {{
+        if (kVF2EnableB150CheatUpgrades) VF2SetStockOwnership(item, true);
+        return;
+    }}
+    if (item == 0x115 || item == 0x116) {{
+        if (InventoryManager.HaveUpgrade((EInventoryItem)item)) return;
+        InventoryManager.TakeOne((EInventoryItem)item);
+        unsigned char *gameState = (unsigned char *)theGameState::Get();
+        if (gameState) *(unsigned int *)(gameState + (item == 0x115 ? 0x25AF8 : 0x25AFC)) = 1;
+        return;
+    }}
+    if (item >= 0xE1 && item <= 0xEA) {{
+        if (InventoryManager.HaveUpgrade((EInventoryItem)item)) return;
+        InventoryManager.TakeOne((EInventoryItem)item);
+        VF2ActivateNativeRenovation(item);
+    }}
+}}
+
 extern "C" bool __cdecl VF2PurchaseOutfitStoreItem(int itemId) {{
     // A hairstyle row buys exactly like an outfit row: record the selection,
     // put the item in the tool tray, save. It rides the same outfit tool, so
@@ -17273,6 +17323,7 @@ static void VF2PickEventLabel(int index, char *out, int cap) {
 // the one call and put back right after (whatever the call returns). True when it happened.
 static bool VF2PickEventFire(void *scene, int index) {
     void *kept[0x100];
+    VF2PickEventIslandEvents();                                      // the list exists (see VF2PurchasePickEvent)
     if (index < 1 || index >= kVF2PickEventListEnd || kVF2PickEventListEnd > 0x100 || !VF2PickEventList[index])
         return false;
     for (int i = 1; i < kVF2PickEventListEnd; ++i) {
@@ -17312,6 +17363,10 @@ static bool VF2MoreEventsPlay(int n);
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
+    // The game builds mEventList only on the first CIslandEvents::Get (it runs the constructor then), which nothing
+    // calls before the first Random Event is drawn: until then every entry is empty and only More Events' were
+    // offered. Get builds it now if it is not built yet (the game's own path, once).
+    VF2PickEventIslandEvents();
     int total = 0;
     for (int i = 1; i < kVF2PickEventListEnd; ++i)
         if (VF2PickEventList[i]) ++total;
@@ -17603,6 +17658,41 @@ static bool VF2SetSelectedVillagerAge(int timeUnits) {
     if (!villager) return false;
     *(int *)((unsigned char *)villager + 0x6A54) = timeUnits;
     return true;
+}
+
+// The owner (2026-12-03): Set Age to 18 always asks first, for any age, naming the person and the change ("Set
+// Bengor's age to 18? This changes their age from 41 to 18."). The question and both buttons are string-table records,
+// so a translation reaches them; {name} is the bio's name (+0x6A64, 25 bytes), {age} the whole years now. The box is
+// the game's own two-button box with "Yes" first (green, answers 0), as Revive's and the Adoption choice. Anything
+// but Yes, or no one selected, changes nothing.
+static bool VF2ConfirmSelectedVillagerAge18() {
+    CVillager *villager = VF2SelectedVillager();
+    void *scene = VF2ReviveStoreScene();
+    if (!villager || !scene) return false;
+    const unsigned char *bytes = (const unsigned char *)villager;
+    char name[32];
+    strncpy(name, (const char *)bytes + 0x6A64, 25);
+    name[25] = '\0';
+    char age[16];
+    age[0] = '\0';
+    VF2ReviveAppendNumber(age, sizeof(age), *(const int *)(bytes + 0x6A54) / 20);
+    const char *question = theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_QUESTION_STRING_ID__);
+    char text[384];
+    text[0] = '\0';
+    for (const char *c = question; c && *c;) {
+        if (strncmp(c, "{name}", 6) == 0) { VF2ReviveAppend(text, sizeof(text), name); c += 6; continue; }
+        if (strncmp(c, "{age}", 5) == 0) { VF2ReviveAppend(text, sizeof(text), age); c += 5; continue; }
+        char one[2] = { *c++, '\0' };
+        VF2ReviveAppend(text, sizeof(text), one);
+    }
+    char yesButton[64];
+    char noButton[64];
+    strncpy(yesButton, theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_YES_STRING_ID__), 63);
+    yesButton[63] = '\0';
+    strncpy(noButton, theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_NO_STRING_ID__), 63);
+    noButton[63] = '\0';
+    theMessageBoxDlg choice(text, 0, true, noButton, yesButton);
+    return choice.DoModal((ldwScene *)scene, false) == 0;
 }
 
 // CLikeList::Add returns false when every slot is taken, which is exactly the
@@ -20029,6 +20119,10 @@ static void VF2LoadCustomEventsDll() {
     path[out] = 0;
     void *module = LoadLibraryW(path);
     if (!module) return;
+    // The game builds mEventList only on the first CIslandEvents::Get, not before theGame::Init: build it now, so
+    // the DLL's startup finds every stock entry and the Content Filters hold from the first Random Event (before, the
+    // list was empty here and the filters were never applied).
+    VF2PickEventIslandEvents();
     gVF2CustomEventsHost.eventList = VF2PickEventList;
     int (__cdecl *startup)(const VF2CustomEventsHost *) =
         (int (__cdecl *)(const VF2CustomEventsHost *))GetProcAddress(module, "B200CustomEvents_Startup");
@@ -20114,6 +20208,8 @@ struct VF2StoryHost {
     int (__cdecl *rowPrice)(int row);
     int (__cdecl *money)();
     int (__cdecl *setting)(int which);
+    int (__cdecl *owned)(int item);
+    int (__cdecl *setOwned)(int item, int on);
 };
 
 // One value of a member at home (the DLL's STORY_FIELD_*): 0 age units (CVillager +0x6A54, 20 a year: Set Age to 18's
@@ -20137,8 +20233,9 @@ static int __cdecl VF2StoryValue(int slot, int field) {
 }
 
 // Sets one value of a member at home (the DLL checked it first: StoryCheck). The age is written as Set Age to 18
-// writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them (health never
-// 0: that is the game's own mark of a death, stored only with a cause by SetHealth).
+// writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them. Health may
+// also be 0 (the owner, 2026-12-03; the DLL asked Yes / No first): the game's own mark of a death, handed to SetHealth
+// with cause -1 ("Unknown", the cause the game's own health damage passes) and nothing more.
 static void __cdecl VF2StorySet(int slot, int field, int value) {
     CVillager *villager = VF2CustomEventsMember(slot);
     if (!villager) return;
@@ -20147,7 +20244,10 @@ static void __cdecl VF2StorySet(int slot, int field, int value) {
     case 0:
         if (value >= 0 && value <= 2000000000) *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;
         return;
-    case 1: state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone); return;
+    case 1:
+        if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));
+        else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);
+        return;
     case 2: state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
     case 3: state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
     case 4: state->SetHunger(VF2CustomEventsClamp(value, 1, 100)); return;
@@ -20187,9 +20287,43 @@ static int __cdecl VF2StorySetting(int which) {
     return 0;
 }
 
+// Owned Upgrades (host version 2; the owner, 2026-12-03: "i want an option to enable and disable anti-spam in the game
+// and any other upgrades"): the DLL's tick boxes, one per one-time upgrade, each by its store row's item id. Every
+// change is the game's own or the store's own: the four Special Upgrades rows the patcher adds (0x117 Brokerage
+// Account, 0x118 Food Club, 0x119 Health Plan, 0x11A Lucky Rock) through their own purchase, VF2ApplyVisibleSpecialUpgrade
+// (a toggle; the Brokerage Account is bought until it is owned, +2% a purchase up to 11%, and removed to 1%); the Maid
+// (0x115), the Gardener (0x116), the ten Home Renovations (0xE1..0xEA) and the Anti-spam Software and Rockhound
+// Certificate (their ownership rows 0x158 / 0x159) removed through VF2RemoveOwnedUpgrade, the store's own buy-again
+// removal, and given through VF2StoryTakeUpgrade (the later helper block: TakeOne and the game's own load-time state).
+// Turning one on here is free. A row this executable does not have answers -1 and is never changed.
+extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId);
+extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId);
+extern "C" int __cdecl VF2StoryOwnedState(int item);
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item);
+
+static int __cdecl VF2StoryOwned(int item) {
+    return VF2StoryOwnedState(item);
+}
+
+// Turns `item` on (owned) or off; answers whether it is owned afterwards (-1: not in this executable).
+static int __cdecl VF2StorySetOwned(int item, int on) {
+    int owned = VF2StoryOwnedState(item);
+    if (owned < 0 || (owned == 1) == (on != 0)) return owned;
+    if (item >= 0x117 && item <= 0x11A) {
+        for (int i = 0; i < 6 && (VF2StoryOwnedState(item) == 1) != (on != 0); ++i)
+            VF2ApplyVisibleSpecialUpgrade(item);
+    } else if (on) {
+        VF2StoryTakeUpgrade(item);
+    } else {
+        VF2RemoveOwnedUpgrade(item);
+    }
+    theGameState::Get()->SaveCurrentGame();
+    return VF2StoryOwnedState(item);
+}
+
 static VF2StoryHost gVF2StoryHost = {
-    1, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
-    VF2StorySetting,
+    2, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
+    VF2StorySetting, VF2StoryOwned, VF2StorySetOwned,
 };
 
 static void VF2LoadStoryDll() {
@@ -20529,7 +20663,8 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     case 0x157:  // Max out Health Bar
         VF2ApplyResidentStat(eVF2ResidentMaxHealth);
         break;
-    case 0x15A:  // Set Age to 18 -- acts on the selected villager only
+    case 0x15A:  // Set Age to 18 -- acts on the selected villager only, once the player says Yes (the row is free)
+        if (!VF2ConfirmSelectedVillagerAge18()) return;
         if (!VF2SetSelectedVillagerAge(360)) return;
         break;
     case 0x15B:  // Add Running Like -- acts on the selected villager only
@@ -20890,6 +21025,9 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_EVENT_NONE_STRING_ID__", "eString_PickEventNone"),
         ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "eString_PickEventCannot"),
         ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),
+        ("__VF2_SET_AGE_18_QUESTION_STRING_ID__", "eString_SetAge18Question"),
+        ("__VF2_SET_AGE_18_YES_STRING_ID__", "eString_SetAge18Yes"),
+        ("__VF2_SET_AGE_18_NO_STRING_ID__", "eString_SetAge18No"),
     ):
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, str(patch_text_string_id(key)))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -25282,7 +25420,8 @@ def patch_story_manifest(manifest):
                                "money call, then the row's own purchase; greyed out while the row is not listed"},
         "fields": {
             "age": "CVillager +0x6A54 in age units (20 a year), as Set Age to 18 writes it",
-            "health": "CVillagerState::SetHealth, 1-100 (0 is the game's mark of a death: refused)",
+            "health": "CVillagerState::SetHealth, 0-100 (0 is the game's mark of a death: asks Yes / No first, "
+                      "then SetHealth(0, -1 Unknown))",
             "happiness": "CVillagerState::SetHappiness, 1-100",
             "energy": "CVillagerState::SetEnergy, 1-100",
             "fed": "CVillagerState::SetHunger(100 - Fed), Fed 0-99",
@@ -45241,8 +45380,11 @@ DIFFICULTY_SLIDER_ALL_CALLS = (
 
 
 def patch_difficulty_sliders(manifest):
-    """The ten 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py): every executable carries their hooks,
-    dormant, and a .vf2sldr section of ten words (tenths, 10 = 1x) that the patcher writes for each ticked row.
+    """The eleven 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py): every executable carries their hooks,
+    dormant, and a .vf2sldr section of eleven words (tenths, 10 = 1x) that the patcher writes for each ticked row.
+    Word 9 is Event Frequency (the three Random Event checks in UpdateScene), word 10 Collectible Frequency
+    (CCollectableItem::Update's spawn roll): the owner split them on 2026-12-03, so an executable built before that
+    has only ten words and must be rebuilt.
 
     Only CALL TARGETS change (relocations retargeted to the hooks): no instruction byte of any game function is
     written, so every companion DLL's pins, which take call displacements as wildcards, still match.  Each hooked
