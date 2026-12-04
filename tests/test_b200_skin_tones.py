@@ -161,8 +161,8 @@ def test_the_art_modules_and_the_dll_tables_agree():
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
     assert A.LIT_KEEP == {"Ebony": 0.85}
-    # the owner's final Porcelain (VV #910, a72415433): shaded like Ebony, with pink shadows
-    assert A.SHADING_LIKE == {"Porcelain": "Ebony"} and A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
+    # the owner's final Porcelain (VV 57c45ccb4): shaded like every other tone, with pink shadows only
+    assert not hasattr(A, "SHADING_LIKE") and A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
     shipped = (M.OUT / "masks.json").read_bytes()
     for folder in ("src", "work"):
         assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
@@ -198,8 +198,6 @@ def test_ebony_is_a_teensy_bit_less_light():
         name, L = row[0], row[2]
         now = [_lightness(A, row, o) for o in offsets]
         assert now[:2] == before[name][:2], (name, "shadows and the middle stay as they were")
-        if name == "Porcelain":
-            continue                         # shaded like Ebony (SHADING_LIKE), so Ebony's LIT_KEEP reaches it too
         if name != "Ebony":
             assert now == before[name], (name, "every other tone is unchanged")
             continue
@@ -213,9 +211,7 @@ def test_ebony_is_a_teensy_bit_less_light():
         line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
         fields = [x.strip() for x in line.split("{", 1)[1].rsplit("}", 1)[0].split(",")]
         assert float(fields[5]) == float(A.LIT_KEEP.get(name, 1.0)), name           # litKeep
-        like = A.SHADING_LIKE.get(name)
-        assert int(fields[7]) == (next(i for i, r in enumerate(A.TONE_TABLE, 1) if r[0] == like) if like else 0), name
-    assert "if (light > shape.L) light = shape.L + shape.litKeep * (light - shape.L);" in (SRC / "b200skin.cpp").read_text(
+    assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
 
 
@@ -554,7 +550,7 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP
+    assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT
     a, values = sheet_row(name, row, cell_h)
     skin = (values >= 128) & (a[..., 3] > 0)
     h, w = skin.shape
@@ -572,7 +568,8 @@ def test_shade_is_the_virtual_villagers_patchers_own():
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.LIT_KEEP == V.LIT_KEEP
+    assert A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT
+    assert not hasattr(V, "SHADING_LIKE")                 # VV 57c45ccb4, the owner's chosen Porcelain
     for mine, theirs in zip(A.TONE_TABLE, T.TONE_TABLE):
         for k in range(101):
             offset = -0.25 + k * 0.005

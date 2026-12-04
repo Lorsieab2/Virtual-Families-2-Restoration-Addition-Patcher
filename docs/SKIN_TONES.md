@@ -68,10 +68,10 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
 - **Defaults**: Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference
   with Random inheritance on at 100 ("my entire village to roughly be equal across all skin tones including default").
   Select All leaves both as they are.
-- **Porcelain** is #fbe3d7, shaded like Ebony (`SHADING_LIKE`: each pixel's lightness moves from Porcelain's own as far
-  as Ebony's moves from Ebony's, Ebony's 85% lit rise included) with pink shadows (`SHADOW_TINT` #f2cfcf: the shadows'
-  hue and chroma move toward it with depth): the Virtual Villagers patcher's `shade()` at a72415433, in
-  `src/vf2_skin_art.py`, `skin_tables.h` (`like`, `tintChroma`, `tintHue`) and `ShadeColours`. No mask changed.
+- **Porcelain** is #fbe3d7, shaded like every other tone, with pink shadows only (`SHADOW_TINT` #f2cfcf: the shadows'
+  hue and chroma move toward it with depth, and the chroma floor follows the tinted chroma): the Virtual Villagers
+  patcher's `shade()` at 57c45ccb4, the look the owner chose (2026-12-04), in `src/vf2_skin_art.py`, `skin_tables.h`
+  (`tintChroma`, `tintHue`) and `ShadeColours`. No mask changed.
 - **The row's red IMPORTANT line**: "IMPORTANT: Before patching, please check Settings beside this patch's name to
   configure how skin tones work in-game." (`SETTINGS_IMPORTANT_ENDINGS`).
 - **Free**: a skin tone change costs nothing ("Changing tone gender appearance is free"); the Skin Tones window and the

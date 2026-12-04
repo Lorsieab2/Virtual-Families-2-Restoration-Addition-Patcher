@@ -46,19 +46,17 @@ def table() -> str:
            f"static const unsigned SkinPercentiles[3] = {{ {', '.join(str(q) for q in art.PERCENTILES)} }};",
            f"static const unsigned SkinSolid = {art.SOLID};", "",
            "// lightness, chroma, cos(hue), sin(hue) of each tone's lit mid-skin; litKeep: LIT_KEEP, the lit rise kept;",
-           "// hue in degrees; like: SHADING_LIKE, the tone whose light and shade it follows (0 none); tint: SHADOW_TINT,",
+           "// hue in degrees; tint: SHADOW_TINT,",
            "// the chroma and hue (degrees) its shadows move toward (tintChroma < 0: none)",
-           "struct SkinTone { const char *name; double L, chroma, cosHue, sinHue, litKeep, hue; int like; "
+           "struct SkinTone { const char *name; double L, chroma, cosHue, sinHue, litKeep, hue; "
            "double tintChroma, tintHue; };",
            "static const SkinTone SkinTones[SKIN_TONE_COUNT + 1] = {",
-           f'    {{ "{art.tones.GAME_OWN_NAME}", 0, 0, 0, 0, 1, 0, 0, -1, 0 }},']
-    names = [t[0] for t in art.TONE_TABLE]
+           f'    {{ "{art.tones.GAME_OWN_NAME}", 0, 0, 0, 0, 1, 0, -1, 0 }},']
     for name, _hex, L, c, hue in art.TONE_TABLE:
         h = math.radians(hue)
-        like = names.index(art.SHADING_LIKE[name]) + 1 if name in art.SHADING_LIKE else 0
         tint = art.oklch(art.SHADOW_TINT[name]) if name in art.SHADOW_TINT else None
         out.append(f'    {{ "{name}", {d(L)}, {d(c)}, {d(math.cos(h))}, {d(math.sin(h))}, '
-                   f'{d(art.LIT_KEEP.get(name, 1.0))}, {d(hue)}, {like}, '
+                   f'{d(art.LIT_KEEP.get(name, 1.0))}, {d(hue)}, '
                    f'{d(tint[1]) if tint else d(-1)}, {d(tint[2]) if tint else d(0)} }},')
     out.append("};")
     for name, m in (("SkinToLms", TO_LMS), ("SkinToLab", TO_LAB), ("SkinLabToLms", LAB_TO_LMS),

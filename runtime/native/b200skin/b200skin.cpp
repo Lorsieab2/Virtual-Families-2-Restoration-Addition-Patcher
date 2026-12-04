@@ -1232,20 +1232,18 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
 
 // tone_scales and shade (with the sheen): every colour of the row in tone t, the row's middle skin `mid`, its reach
 // `down` and `up`; a tone keeps litKeep of its lit rise (LIT_KEEP). The Virtual Villagers patcher's shade() at
-// a72415433 (the owner, 2026-12-04, Porcelain): a tone with `like` (SHADING_LIKE) takes the lightness that tone gives
-// (its own L, its own litKeep), moved by the difference of the two tones' L; a tone with a tint (SHADOW_TINT) moves its
-// chroma and hue toward the tint's, more the deeper the shadow.
+// 57c45ccb4 (the owner, 2026-12-04, Porcelain): a tone with a tint (SHADOW_TINT) moves its chroma and hue toward the
+// tint's, more the deeper the shadow; the chroma floor follows the tinted chroma.
 static double FlooredMod(double v, double m) { return v - m * floor(v / m); }
 
 static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
-    const SkinTone &shape = t.like ? SkinTones[t.like] : t;      // whose light and shade (_lightness)
     const double rawUp = up;
     down *= SkinShading;
     up *= SkinShading;
-    const double sDown0 = Max(Min(1.0, (shape.L - SkinFloor) / Max(down, 1e-6)), 0.0);
-    const double sUp0 = Max(Min(1.0, (SkinCeil - shape.L) / Max(up, 1e-6)), 0.0);
-    const double moreUp = Min(1 + SkinGive * (1 - sDown0), (SkinCeil - shape.L) / Max(up, 1e-6));
-    const double moreDown = Min(1 + SkinGive * (1 - sUp0), (shape.L - SkinFloor) / Max(down, 1e-6));
+    const double sDown0 = Max(Min(1.0, (t.L - SkinFloor) / Max(down, 1e-6)), 0.0);
+    const double sUp0 = Max(Min(1.0, (SkinCeil - t.L) / Max(up, 1e-6)), 0.0);
+    const double moreUp = Min(1 + SkinGive * (1 - sDown0), (SkinCeil - t.L) / Max(up, 1e-6));
+    const double moreDown = Min(1 + SkinGive * (1 - sUp0), (t.L - SkinFloor) / Max(down, 1e-6));
     const double sDown = sUp0 < 1 ? moreDown : sDown0, sUp = sDown0 < 1 ? moreUp : sUp0;
     for (unsigned k = 0; k < ColourCount; ++k) {
         Colour &c = Colours[ColourOrder[k]];
@@ -1253,10 +1251,9 @@ static void ShadeColours(const SkinTone &t, double mid, double down, double up) 
         const double litBase = Min(Max(raw / Max(rawUp, 1e-6), 0.0), 1.0);
         const double lit = litBase > 0 ? pow(litBase, SkinSheenPower) : 0.0;
         const double offset = raw * SkinShading;
-        double light = Min(Max(shape.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax, SkinFloor),
+        double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax, SkinFloor),
                            SkinCeil);
-        if (light > shape.L) light = shape.L + shape.litKeep * (light - shape.L);    // LIT_KEEP: Ebony keeps 85%
-        if (t.like) light = Min(Max(t.L + light - shape.L, SkinFloor), SkinCeil);   // SHADING_LIKE
+        if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
         const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
         double chroma = t.chroma;
         if (t.tintChroma >= 0 && depth > 0) {                                      // SHADOW_TINT

@@ -16,10 +16,9 @@ holds the DLL's pixels to this file's on the real sheets and masks:
     lifted by up to SHEEN_MAX in lightness (SHEEN_POWER sets how it rises), its chroma growing by up to SHEEN_CHROMA,
     on every tone. LIT_KEEP (the owner, 2026-12-01): a tone named there keeps only that share of how far its lit
     skin rises above the tone's own lightness (Ebony 85%); its shadows, chroma and hue are unchanged.
-  * PORCELAIN (the owner, 2026-12-04; the Virtual Villagers patcher's shade() at a72415433): SHADING_LIKE -- its light
-    and shade follow Ebony's (each pixel's lightness moves from Porcelain's own as far as Ebony's moves from Ebony's,
-    Ebony's LIT_KEEP included); SHADOW_TINT -- its shadows take the hue and chroma of #f2cfcf (the earlier Porcelain's
-    pink), more the deeper the shadow.
+  * PORCELAIN (the owner, 2026-12-04; the Virtual Villagers patcher's shade() at 57c45ccb4): #fbe3d7, shaded like
+    every other tone; SHADOW_TINT -- its shadows take the hue and chroma of #f2cfcf (the earlier Porcelain's pink),
+    more the deeper the shadow (the chroma floor follows the tinted chroma).
   * Outside sRGB the hue always stays; chroma gives way first, never below CHROMA_FLOOR of the tone's own, and then
     lightness moves toward the tone's.
   * SOFT MASKS (the Virtual Villagers patcher's rule of 2026-11-30): a mask pixel's value 0..255 is how much of the
@@ -62,11 +61,6 @@ LIT_KEEP = {"Ebony": 0.85}
 # Porcelain: "mske porcelain more like this but the shading can stay pink" -- its lit skin #fbe3d7, its shading the
 # pink of the earlier Porcelain #f2cfcf).
 SHADOW_TINT = {"Porcelain": "#f2cfcf"}
-# A tone whose light and shade follow another tone's (the owner, 2026-12-04: "I think there should be more shading
-# in porcelain", then "For porcelain use ebony shading but with light pink or tan color"): each pixel's lightness
-# moves from the tone's own as far as that other tone's moves from its own; the color stays the tone's own (and
-# SHADOW_TINT's in the shadows).
-SHADING_LIKE = {"Porcelain": "Ebony"}
 PERCENTILES = (2, 50, 98)
 SOLID = 128                 # a pixel with this share or more counts in its row's percentiles
 
@@ -190,10 +184,7 @@ def shade(offset, tone, down, up):
     skin reaching `down` below and `up` above it."""
     _name, _hex, L, c, hue = tone
     lit = min(max(offset / max(up, 1e-6), 0.0), 1.0) ** SHEEN_POWER
-    like = next((t for t in TONE_TABLE if t[0] == SHADING_LIKE.get(_name)), None)
-    out_L = _lightness(offset, like[0] if like else _name, like[2] if like else L, down, up, lit)
-    if like is not None:
-        out_L = min(max(L + out_L - like[2], L_FLOOR), L_CEIL)
+    out_L = _lightness(offset, _name, L, down, up, lit)
     offset, down, up = offset * SHADING, down * SHADING, up * SHADING
     depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
     if _name in SHADOW_TINT and depth > 0:

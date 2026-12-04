@@ -908,7 +908,7 @@ release bundle, like almost everything else)
   tones look exactly like the Virtual Villagers patcher's final ones (2026-11-29/30): its colours, its recolour of
   each row of a sheet (the art's own shading kept, never ashy) and its sheen on the lit half of the skin, number for
   number (the DLL is tested against that patcher's own Python, worst difference 0); Porcelain is #fbe3d7, shaded
-  like Ebony with pink #f2cfcf shadows. The row starts with a red **IMPORTANT** line pointing at its **Settings...**
+  like every other tone, with pink #f2cfcf shadows only. The row starts with a red **IMPORTANT** line pointing at its **Settings...**
   window, which has the **Preferred skin tone**: No preference, or one of the eleven that about 4 in 5 randomly made
   family members get (founders, arrivals, spouses, candidates, the family the first time); and **Random
   inheritance**, a tick with its **Chance of random skin tone** slider (1-100): that share of babies get any of the
