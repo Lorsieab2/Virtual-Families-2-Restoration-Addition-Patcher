@@ -14846,6 +14846,52 @@ extern "C" int __fastcall VF2StoreDrawNumAvailable(
     return self->GetNumAvailable((EInventoryItem)itemId);
 }}
 
+// Owned Upgrades (Story / Cheat Upgrades' VF2StorySetOwned, in vf2_special_upgrade_effects.cpp's story block): whether
+// a one-time upgrade is owned -- 1, 0, or -1 for a row this executable does not have -- read exactly as the store's
+// checkmark reads it.
+extern "C" int __cdecl VF2StoryOwnedState(int item) {{
+    switch (item) {{
+    case 0x117: case 0x118: case 0x119: case 0x11A:
+        return VF2StoreRowShowsActive(item) ? 1 : 0;
+    case 0x115: case 0x116:
+        return InventoryManager.HaveUpgrade((EInventoryItem)item) ? 1 : 0;
+    default:
+        break;
+    }}
+    if (item == kVF2AntiSpamCheatItem || item == kVF2RockhoundCheatItem) {{
+        if (!kVF2EnableB150CheatUpgrades) return -1;
+        return VF2StockOwnershipActive(item) ? 1 : 0;
+    }}
+    if (item >= 0xE1 && item <= 0xEA) {{
+        return InventoryManager.HaveUpgrade((EInventoryItem)item) ? 1 : 0;
+    }}
+    return -1;
+}}
+
+// Owned Upgrades: gives a one-time upgrade the store sells, free. The Anti-spam Software and the Rockhound Certificate
+// as their ownership rows set them. The Maid and the Gardener as HandleUpgrade hires them (TakeOne, then the visit
+// timer): a timer already due makes the game's own update (theMainScene::UpdateScene) send them at its next frame in
+// the day and set the next visit an hour of game time later. A Home Renovation as theGameState::Load opens an owned
+// one: TakeOne, then its own ContentMap.ActivateCondemnedArea record (no builders come).
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item) {{
+    if (VF2IsStockOwnershipCheat(item)) {{
+        if (kVF2EnableB150CheatUpgrades) VF2SetStockOwnership(item, true);
+        return;
+    }}
+    if (item == 0x115 || item == 0x116) {{
+        if (InventoryManager.HaveUpgrade((EInventoryItem)item)) return;
+        InventoryManager.TakeOne((EInventoryItem)item);
+        unsigned char *gameState = (unsigned char *)theGameState::Get();
+        if (gameState) *(unsigned int *)(gameState + (item == 0x115 ? 0x25AF8 : 0x25AFC)) = 1;
+        return;
+    }}
+    if (item >= 0xE1 && item <= 0xEA) {{
+        if (InventoryManager.HaveUpgrade((EInventoryItem)item)) return;
+        InventoryManager.TakeOne((EInventoryItem)item);
+        VF2ActivateNativeRenovation(item);
+    }}
+}}
+
 extern "C" bool __cdecl VF2PurchaseOutfitStoreItem(int itemId) {{
     // A hairstyle row buys exactly like an outfit row: record the selection,
     // put the item in the tool tray, save. It rides the same outfit tool, so
@@ -20158,6 +20204,8 @@ struct VF2StoryHost {
     int (__cdecl *rowPrice)(int row);
     int (__cdecl *money)();
     int (__cdecl *setting)(int which);
+    int (__cdecl *owned)(int item);
+    int (__cdecl *setOwned)(int item, int on);
 };
 
 // One value of a member at home (the DLL's STORY_FIELD_*): 0 age units (CVillager +0x6A54, 20 a year: Set Age to 18's
@@ -20235,9 +20283,43 @@ static int __cdecl VF2StorySetting(int which) {
     return 0;
 }
 
+// Owned Upgrades (host version 2; the owner, 2026-12-03: "i want an option to enable and disable anti-spam in the game
+// and any other upgrades"): the DLL's tick boxes, one per one-time upgrade, each by its store row's item id. Every
+// change is the game's own or the store's own: the four Special Upgrades rows the patcher adds (0x117 Brokerage
+// Account, 0x118 Food Club, 0x119 Health Plan, 0x11A Lucky Rock) through their own purchase, VF2ApplyVisibleSpecialUpgrade
+// (a toggle; the Brokerage Account is bought until it is owned, +2% a purchase up to 11%, and removed to 1%); the Maid
+// (0x115), the Gardener (0x116), the ten Home Renovations (0xE1..0xEA) and the Anti-spam Software and Rockhound
+// Certificate (their ownership rows 0x158 / 0x159) removed through VF2RemoveOwnedUpgrade, the store's own buy-again
+// removal, and given through VF2StoryTakeUpgrade (the later helper block: TakeOne and the game's own load-time state).
+// Turning one on here is free. A row this executable does not have answers -1 and is never changed.
+extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId);
+extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId);
+extern "C" int __cdecl VF2StoryOwnedState(int item);
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item);
+
+static int __cdecl VF2StoryOwned(int item) {
+    return VF2StoryOwnedState(item);
+}
+
+// Turns `item` on (owned) or off; answers whether it is owned afterwards (-1: not in this executable).
+static int __cdecl VF2StorySetOwned(int item, int on) {
+    int owned = VF2StoryOwnedState(item);
+    if (owned < 0 || (owned == 1) == (on != 0)) return owned;
+    if (item >= 0x117 && item <= 0x11A) {
+        for (int i = 0; i < 6 && (VF2StoryOwnedState(item) == 1) != (on != 0); ++i)
+            VF2ApplyVisibleSpecialUpgrade(item);
+    } else if (on) {
+        VF2StoryTakeUpgrade(item);
+    } else {
+        VF2RemoveOwnedUpgrade(item);
+    }
+    theGameState::Get()->SaveCurrentGame();
+    return VF2StoryOwnedState(item);
+}
+
 static VF2StoryHost gVF2StoryHost = {
-    1, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
-    VF2StorySetting,
+    2, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
+    VF2StorySetting, VF2StoryOwned, VF2StorySetOwned,
 };
 
 static void VF2LoadStoryDll() {
