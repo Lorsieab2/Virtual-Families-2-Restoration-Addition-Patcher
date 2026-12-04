@@ -300,6 +300,31 @@ started. Quit the game first; the new name can have up to 1,200 bytes (a
 long one is kept beside the save, as the game's name boxes do), and your saves
 are backed up first as
 "Backup <date> (before rename)".
+Check Saves & Logs checks whether the patcher's logs and data files for a
+family agree with its save (the save and its older copy, the slot menu's name,
+the Family History log, the Names and Last Names files, the Up to 28 Children,
+outfit pictures, Revive and Skin Tones files, Family Statistics and the game's
+own log). Each file is marked OK, WRONG, NOTE or UNCHECKED. It only reads, so
+the game may stay open.
+Repair Saves & Logs puts right only what can be put right safely, only what you
+tick: it ends cut-off Family History records, sets damaged data files aside
+(never deletes them), restores whole names the Names file lost when the log
+proves them, and resets values the game cannot hold to the nearest end of the
+game's own range. Quit the game first; your saves are backed up first as
+"Backup <date> (before repair)".
+Under "Add what older records lack", Give last names to everyone in the family
+tree (unticked until you tick it) gives everyone with no last name, alive or
+dead, the one the Last Names rules give: a founder or a married-in spouse one
+from the list, a child a parent's by the family's rule, an adopted child the
+family's. It goes into the save, the Names and Last Names files, the Family
+History log, the Family Tree and every data file. A name that already has a
+last name stays as it is.
+Check logs automatically (on by default) makes a game you patch while it is
+ticked check the families you played each time it closes. Only if Repair Saves
+& Logs could put something right, you are asked Repair or Not now; Not now
+changes nothing. It needs the Family History log patch, and Python and this
+patcher where they were when you patched. To turn it off, untick it and patch
+the game again.
 Game Text writes anything in the game's own four fonts and saves it as
 a PNG picture: type or paste any text, pick the font and colour, and add
 accents or any character from the picker. Letters the fonts lack are drawn in

@@ -118,7 +118,8 @@ class ToolsTabTests(unittest.TestCase):
                                  "Game Speed...", "Add Earlier Deaths to Revive...",
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
-                                 "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...", "How to Use..."])
+                                 "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
+                                 "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
