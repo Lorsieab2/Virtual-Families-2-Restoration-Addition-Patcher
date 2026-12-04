@@ -227,6 +227,36 @@ CUSTOM_EVENTS_INTRO = (
     "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) "
     "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
     "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.")
+# The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
+# a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
+# (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' row is left to the
+# skin tone work.
+SETTINGS_IMPORTANT_PREFIX = "IMPORTANT:"
+PATCH_ROW_BUTTON_STYLE = "PatchRow.TButton"
+SETTINGS_IMPORTANT_COLOR = "#c00000"
+SETTINGS_IMPORTANT_TEXT = "IMPORTANT: Before patching, please check Settings beside this patch's name to {ending}."
+SETTINGS_IMPORTANT_ENDINGS = {
+    "prices_slider": "set how much everything in the store costs",
+    "sickness_slider": "set how often family members fall ill",
+    "food_eaten_slider": "set how much food each meal takes",
+    "career_progress_slider": "set how fast careers progress",
+    "salary_slider": "set how much every salary pays",
+    "bank_interest_rate": "set the bank's interest rate",
+    "food_gain_slider": "set how much food each food source gives",
+    "age_speed_slider": "set how fast family members age",
+    "skill_success_slider": "set how often skill and career practice succeeds",
+    "event_frequency_slider": "choose how often Random Events come",
+    "collectible_frequency_slider": "choose how often collectibles come",
+    CONTENT_FILTERS_SETTING_ID: "choose which kinds of content to keep out",
+    CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
+    SHARP_PICTURE_SETTING_ID: "choose black bars or a stretched picture on wide screens",
+}
+
+
+def setting_important_line(setting_id: str) -> str:
+    """The bold IMPORTANT line at the start of a Settings... row's description ("" for any other row)."""
+    ending = SETTINGS_IMPORTANT_ENDINGS.get(setting_id)
+    return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
 
 
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
@@ -911,6 +941,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         style.configure("Section.TLabelframe.Label", font=("", 10, "bold"))
         style.configure("Muted.TLabel", foreground="#555555")
         style.configure("Status.TLabel", foreground="#333333")
+        # A patch row's "?" and Settings... buttons: no padding above or below the words, so the rows stay short
+        # (the settings page's height guard, with the Settings... rows' IMPORTANT lines).
+        style.configure(PATCH_ROW_BUTTON_STYLE, padding=(2, 0))
         # Underlined, because a blue label with no underline reads as static
         # text. The link was reported as missing when it had been on screen
         # the whole time; it simply did not look clickable.
@@ -1270,7 +1303,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                     informational = setting.id in self.informational_settings
                     var = tk.BooleanVar(value=informational or (setting.default and not setting.blocked))
                     self.setting_vars[setting.id] = var
-                    item = ttk.Frame(self.settings_inner, padding=(0, 4))
+                    item = ttk.Frame(self.settings_inner, padding=(0, 2))
                     item.grid(row=row, column=0, sticky="ew")
                     item.columnconfigure(0, weight=1)
                     checkbutton = ttk.Checkbutton(item, text=setting.label, variable=var)
@@ -1314,6 +1347,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                         state = "default on" if setting.default else "default off"
                         details = f"{setting.id} - {state} - {setting.description}" if setting.description else f"{setting.id} - {state}"
                         details += requires_note(self.setting_prerequisites.get(setting.id, frozenset()), settings)
+                    buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
+                    for button in buttons:
+                        button.configure(style=PATCH_ROW_BUTTON_STYLE)
+                    if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
+                        details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
                     row += 1
             for setting_id, var in self.setting_vars.items():
@@ -1354,8 +1392,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         bold_font.configure(weight="bold")
         widget.tag_configure("normal", font=normal_font, foreground="#555555")
         widget.tag_configure("bold", font=bold_font, foreground="#555555")
+        widget.tag_configure("important", font=bold_font, foreground=SETTINGS_IMPORTANT_COLOR)
         for segment, bold in markup_segments(text):
-            widget.insert("end", segment, "bold" if bold else "normal")
+            tag = ("important" if segment.startswith(SETTINGS_IMPORTANT_PREFIX) else "bold") if bold else "normal"
+            widget.insert("end", segment, tag)
         widget._vf2_description_text = text  # type: ignore[attr-defined]
         widget._vf2_normal_font = normal_font  # type: ignore[attr-defined]
         widget.configure(state="disabled", cursor="arrow")
