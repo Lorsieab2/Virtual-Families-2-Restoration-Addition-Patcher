@@ -782,6 +782,16 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "red_ball",
+        "label": "Add the Red Ball",
+        "description": "Adds Virtual Families 1's red Ball to the store, at the top of the Flea Market. Virtual Families 2 still has all of it (the item, its picture, its shadow, and its throwing and bouncing), but no store page lists it, so the original game never sells it; Virtual Families 1 never sells it either (its Flea Market's first place is the Ball until the store's first opening fills the six places with other goods). It costs the game's own $10 (the Prices slider and the price cheats apply). There is one per family: once bought, the row shows the store's checkmark and the Ball stays yours (a new family can buy one again). Drag it out of the tray and let go to throw it: it flies off the way the mouse moved and bounces off the walls and the ground; click it to pick it up again. It is never used up. Family members do not play with it, in Virtual Families 1 either. The game's own store text for it is a placeholder (\"Long Descrption\" three times), so the row shows a new line instead: \"A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again. It never wears out.\" **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Works with All 36 Flea Market goods ticked or unticked: the Ball is an extra first row either way. A Ball bought stays in the save and keeps working without this patch, because it is the game's own item. Not yet tested in a running game. Installs a small companion DLL, vf2ball_b200.dll, and its one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the Flea Market is the game's own again.",
+        # The owner, 2026-12-04: "Can you readd the red ball item from vf1 into vf2?". DLL only (owner, 2026-12-04:
+        # "use dlls and outside files unless necessary!!!"): vf2outfits_b200.dll starts vf2ball_b200.dll, so no
+        # executable byte changes; its records require fix_vanilla_game_bugs too (setting_dependencies).
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "all_outfits_hairstyles",
         "label": "All outfits and hairstyles always for sale",
         "description": (
@@ -3091,6 +3101,60 @@ def sharp_picture_asset_patches(
                 "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
                 "removes only this exact file.",
     }]
+
+
+RED_BALL_DLL_NAME = "vf2ball_b200.dll"
+RED_BALL_INI_NAME = "vf2ball.ini"
+RED_BALL_INI_TEXT = "[Patches]\r\nRedBall=1\r\n"
+
+
+def red_ball_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Add the Red Ball: vf2ball_b200.dll and its one-line switch beside the game only while its own setting and Fix
+    Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
+    while the .vf2bugs byte is 1, starts it when the file is there (runtime/b200_ball_sites.py). A build without the
+    Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --red-ball-dll with the built "
+            f"{RED_BALL_DLL_NAME} (runtime\\native\\build_b200ball.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != RED_BALL_DLL_NAME:
+        raise ValueError(f"--red-ball-dll must be an existing {RED_BALL_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=RED_BALL_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Ball_Startup" not in data or b"B200Ball_TestSetGame" in data:
+        raise ValueError(f"{RED_BALL_DLL_NAME} must be the shipped build (exports B200Ball_Startup, no test entry "
+                         "points).")
+    payload_dir = bundle_dir / "payload" / "RedBall"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / RED_BALL_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / RED_BALL_INI_NAME
+    staged_ini.write_bytes(RED_BALL_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Add the Red Ball: lists the game's own Ball as the Flea Market's first row; started by "
+                     "vf2outfits_b200.dll."),
+        (staged_ini, "Add the Red Ball switch (RedBall=1) read by vf2ball_b200.dll."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "fix_vanilla_game_bugs", "red_ball"],
+            "note": note + " Disabling Add the Red Ball or Fix Vanilla Game Bugs removes only this exact file.",
+        })
+    return records
 
 
 def same_sex_marriage_post_asset_patches(
@@ -6790,6 +6854,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.sharp_picture_dll).resolve() if getattr(args, "sharp_picture_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(red_ball_asset_patches(
+            bundle_dir,
+            Path(args.red_ball_dll).resolve() if getattr(args, "red_ball_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
@@ -7433,6 +7502,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--red-ball-dll", help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")

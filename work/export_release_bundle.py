@@ -95,6 +95,10 @@ def main() -> int:
     parser.add_argument("--family-statistics-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
                         help="Built vf2stats_b200.dll shipped behind the family_statistics setting")
+    # Add the Red Ball: vf2outfits_b200.dll starts it (build_b200ball.bat); no executable byte of its own.
+    parser.add_argument("--red-ball-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2ball_b200.dll"),
+                        help="Built vf2ball_b200.dll shipped behind the red_ball setting")
     # Skin Tones: the .vf2skin loader loads it (build_b200skin.bat).
     parser.add_argument("--skin-tones-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2skin_b200.dll"),
@@ -250,6 +254,7 @@ def main() -> int:
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
+                        ("--red-ball-dll", args.red_ball_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),

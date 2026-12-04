@@ -84,7 +84,7 @@ def test_the_patch_data_is_well_formed():
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
     # words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game."))
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
@@ -182,6 +182,8 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "family_stats_harness.cpp",
                  # test stand-ins of Fix Vanilla Game Bugs' two SDL fixes (never shipped): their checks' own lines
                  "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
+                 # Add the Red Ball's harness (never shipped): its checks' own lines and the English it compares
+                 "ball_harness.c",
                  # Sharp Full Screen Picture's filter reference (the Virtual Villagers patcher's, byte for byte): its
                  # filter names are only the harness's labels
                  "vv4k_filters.c",
