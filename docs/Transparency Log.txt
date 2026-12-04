@@ -4241,6 +4241,20 @@ Story / Cheat Upgrades (next release; after B211)
   StoryNumber with VF2's own numbers (health, happiness, energy 1-100 by the
   setters; old age 70, 150 with the curve, the Oldest Villager record's
   3,276 years); every shown text marked TRW.
+- Health 0 (the owner, 2026-12-03, both Virtual Families patchers): "I'd
+  like to be able to set health to 0 (with a disclaimer saying death or
+  unpredictable behavior may occur)". Health is now 0-100 ("Health
+  (0-100):"); 0 asks Yes / No first (MB_YESNO | MB_ICONWARNING, No the
+  default): "A health of 0 is how the game marks someone who has died.
+  Setting it may make this family member die, or the game may behave
+  unpredictably. Set health to 0 anyway?" No writes nothing, not even the
+  other boxes. Yes: the executable's VF2StorySet calls SetHealth(0, -1)
+  (cause -1 "Unknown", the cause the game's own health damage passes); no
+  death code of its own. Expected from the code (not live tested): the same
+  state the game's own old-age death makes with SetHealth(0, OldAge), so
+  Revive's death capture on SetHealth's cause path, the death behaviour
+  (life event 4) at the next StartNewBehavior and the removal with
+  ReportDeath follow as for any death. Needs the executables rebuilt.
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
 
@@ -4394,10 +4408,15 @@ Difficulty Sliders (owner 2026-11-29; after B210)
   coordinator's decision of 2026-11-29, matching Virtual Families 1);
   food_gain_slider / food_gain_multiplier / 1; age_speed_slider /
   age_speed_multiplier / 1; skill_success_slider / skill_success_multiplier /
-  1; event_frequency_slider / event_frequency_multiplier / 1.
+  1; event_frequency_slider / event_frequency_multiplier / 4 (label "0.1-10x
+  Event Frequency"); collectible_frequency_slider /
+  collectible_frequency_multiplier / 1 (label "0.1-10x Collectible
+  Frequency"). The owner split the old "Event and Collectible Frequency"
+  slider in two on 2026-12-03; a settings file with only
+  event_frequency_multiplier gives that number to both.
 - Mechanism: patch-time bytes. Every executable carries the hooks
   (vf2_special_upgrade_effects.cpp, src/vf2_difficulty_sliders.py) and the
-  .vf2sldr section, ten little-endian words of tenths, all 10. Each slider's
+  .vf2sldr section, eleven little-endian words of tenths, all 10. Each slider's
   manifest record is an exact-SHA post-asset record whose bytes are the 1x
   word; the patcher writes the chosen number instead (1..100 tenths, anything
   else refused) and a reconfigure accepts any such word. A row left unticked
@@ -4436,10 +4455,10 @@ Difficulty Sliders (owner 2026-11-29; after B210)
   added to the age accumulator; the hook returns the stamp plus the scaled
   time since it, and the game's own caps (31,000 / 86,400 s) and pause rule
   follow unchanged. Skill/Career Practice Success:
-  CVillagerSkills::ChanceOfCareerSuccess's GetRandom(160). Event and
-  Collectible Frequency: CCollectableItem::Update's spawn GetRandom(6,600 or
-  3,300) and the three CGameTime::Seconds calls in theMainScene::UpdateScene
-  that set the next Random Event check to now + 3,600.
+  CVillagerSkills::ChanceOfCareerSuccess's GetRandom(160). Event Frequency
+  (word 9): the three CGameTime::Seconds calls in theMainScene::UpdateScene
+  that set the next Random Event check to now + 3,600. Collectible Frequency
+  (word 10): CCollectableItem::Update's spawn GetRandom(6,600 or 3,300).
 - Randomness: a roll hook calls the game's GetRandom once with the game's own
   limit and passes the result on, scaled as (10 r + u) / tenths with u from
   the hooks' own xorshift32 (exactly tenths/10 the chance over every r and u,

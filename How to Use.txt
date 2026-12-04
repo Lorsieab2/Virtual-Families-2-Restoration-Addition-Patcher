@@ -33,7 +33,7 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
 
    Four buttons pick a whole set at once (each has a ? beside it):
    - Select All Patches: every patch except the Experimental ones and the
-     ten Difficulty Sliders.
+     eleven Difficulty Sliders.
    - Default Patches: the recommended set. Every content patch and fix is
      on; the cheats are off (see below), and so are Up to 28 Children,
      Sharp Full Screen Picture (4K Filter) and the transparent
@@ -41,9 +41,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    - Owner's Defaults: every patch except Up to 28 Children, the cheats and
      both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
-     It also ticks the ten Difficulty Sliders at the owner's numbers
+     It also ticks the eleven Difficulty Sliders at the owner's numbers
      (Prices, Sickness Speed and Food Eaten 2x, Salary Payouts 0.5x,
-     Bank Interest Rate 1% a day, the other five 1x).
+     Bank Interest Rate 1% a day, Event Frequency 4x, the other five 1x).
      This setting modifies the game to be generally harder, more expanded
      and different from the vanilla games. AKA: the preferred way the
      patcher creator likes to play. Not recommended for new players!
@@ -51,10 +51,11 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      hope you have a good understanding of the game's mechanics. You will
      need them to survive. -Lorsieab2, the Creator of the Patcher
    - Deselect All Patches: clears every tick.
-   The ten Difficulty Sliders (0.1-10x Prices, Sickness Speed, Food Eaten,
-   Career Progress Speed, Salary Payouts, Food Gained per Food Source, Age
-   Timer Speed, Skill/Career Practice Success, Event and Collectible
-   Frequency, and the 1-11% Bank Interest Rate) are off by default. Tick
+   The eleven Difficulty Sliders (0.1-10x Prices, Sickness Speed, Food
+   Eaten, Career Progress Speed, Salary Payouts, Food Gained per Food
+   Source, Age Timer Speed, Skill/Career Practice Success, Event Frequency
+   (Random Events, e-mail and pop-up), Collectible Frequency, and the 1-11%
+   Bank Interest Rate) are off by default. Tick
    one, then press Settings... beside it: drag the slider or type a number
    (0.1 to 10; 2 is double, 0.5 or -2 is half, 1 is the normal game; the
    bank's rate is a whole percent, the game's own is 10%). Each multiplies
@@ -73,6 +74,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      member's exact age, health, happiness, energy and Fed, with buttons for
      Revive a Family Member, Pick an Event and Custom Events (each at its
      own price). A value the game never makes asks first: at your own risk.
+     Health may be 0 to 100; 0 is how the game marks someone who has died,
+     so it asks Yes / No first (they may die, or the game may behave
+     unpredictably).
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat

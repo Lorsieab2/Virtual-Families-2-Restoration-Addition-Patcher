@@ -747,9 +747,11 @@ release bundle, like almost everything else)
   game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
   that can show a noted subject with "Content note: ...". Tests: `tests/test_b200_custom_events.py`; **not live
   tested**.
-- **Difficulty Sliders** (`.vf2sldr`, ten Optional patches, **off by default**, all ticked by Owner's Defaults and
-  never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**) - ten
-  sliders, as in the Virtual Villagers patcher: nine 0.1x-10x multipliers and a 1-11% bank interest rate. Each row has a **Settings...** button beside its "?": a
+- **Difficulty Sliders** (`.vf2sldr`, eleven Optional patches, **off by default**, all ticked by Owner's Defaults and
+  never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**; the
+  owner split Event and Collectible Frequency in two on 2026-12-03, which adds an eleventh word, so **executables
+  built before that split must be rebuilt** before Collectible Frequency does anything) - eleven
+  sliders, as in the Virtual Villagers patcher: ten 0.1x-10x multipliers and a 1-11% bank interest rate. Each row has a **Settings...** button beside its "?": a
   window with a track (logarithmic, its ends read -10 and 10, 1 in the middle) and a number box (2 is double, 0.5 or
   -2 is half), saved in `patcher_local_settings.json` under `"difficulty_sliders"` as `<key>_multiplier`
   (`interest_rate_percent` for the bank). 1x is the normal game; **Default Patches**
@@ -767,9 +769,14 @@ release bundle, like almost everything else)
   | 0.1-10x Food Gained per Food Source (`food_gain_slider`) | 1x | every food gain: groceries, Food Club deliveries and top-ups, events, the food cheats' + 100 and + 10,000 (`VF2FoodAdjustAndAward`, which every `CFoodStore::Adjust` already passes through; their Max sets food to 2,147,483,647 whatever the slider) |
   | 0.1-10x Age Timer Speed (`age_speed_slider`) | 1x | the family's age clock (`AllVillagersTimeflowUpkeep`'s seconds since each villager's stamp), so ageing, needs, pay and pregnancy; the game's own catch-up caps and pause rule still apply after it |
   | 0.1-10x Skill/Career Practice Success (`skill_success_slider`) | 1x | each job's success chance (`ChanceOfCareerSuccess`'s rand(160) < 10 x (level + 9)), never above every time |
-  | 0.1-10x Event and Collectible Frequency (`event_frequency_slider`) | 1x | Random Events (the next check, now + 3,600 game s, three places in `UpdateScene`) and collectibles (`CCollectableItem::Update`'s rand(6,600 or 3,300) < 3) |
+  | 0.1-10x Event Frequency (`event_frequency_slider`, word 9) | 4x | Random Events, e-mail and pop-up (the next check, now + 3,600 game s, three places in `UpdateScene`) |
+  | 0.1-10x Collectible Frequency (`collectible_frequency_slider`, word 10) | 1x | collectibles (`CCollectableItem::Update`'s rand(6,600 or 3,300) < 3) |
 
-  How: every patched executable carries the hooks, dormant, and a `.vf2sldr` section of ten 32-bit words (the
+  Event Frequency keeps the old single slider's row, word and keys. A `patcher_local_settings.json` written before
+  the split (only `event_frequency_multiplier`) gives that number to Collectible Frequency too, so nothing changes
+  for that player; the next save writes both.
+
+  How: every patched executable carries the hooks, dormant, and a `.vf2sldr` section of eleven 32-bit words (the
   multiplier in tenths, 10 = 1x; the bank's word is a whole percent, 10 = the game's 10%). A ticked row's word is written by the patcher with the chosen number (a value
   record per slider in the manifest; an unticked row stays 10). Only call targets change in the game's objects
   (relocations retargeted to the hooks), never an instruction byte, so every companion DLL's pins still match. The
@@ -785,8 +792,8 @@ release bundle, like almost everything else)
   `tests/test_difficulty_sliders.py`.
 - **Difficulty presets: Easy / Normal / Hard** (owner 2026-12-03; patcher window only, nothing new in the game) - a
   "Difficulty:" line with Easy, Normal and Hard buttons and a "?" just above the first Difficulty Slider row. Each
-  sets all ten sliders' numbers at once (saved as the Settings... windows save them) and ticks exactly the sliders
-  whose number is not the normal 1x (the bank's 10%); Normal puts every number back and unticks all ten. Owner's
+  sets all eleven sliders' numbers at once (saved as the Settings... windows save them) and ticks exactly the sliders
+  whose number is not the normal 1x (the bank's 10%); Normal puts every number back and unticks all eleven. Owner's
   Defaults is separate and unchanged. The numbers are the owner's approved ones (2026-12-03)
   (`PRESETS` in `src/vf2_difficulty_sliders.py`):
 
@@ -801,7 +808,8 @@ release bundle, like almost everything else)
   | Food Gained per Food Source | 2x | 1x | 0.5x |
   | Age Timer Speed | 1x | 1x | 1x |
   | Skill/Career Practice Success | 2x | 1x | 0.5x |
-  | Event and Collectible Frequency | 1x | 1x | 1x |
+  | Event Frequency | 1x | 1x | 1x |
+  | Collectible Frequency | 1x | 1x | 1x |
 
   Tests: `tests/test_difficulty_presets.py`.
 - **Learning Skills Never Fails** (`learning_skills_never_fails`, an Optional patch, **off by default** and off in
@@ -1130,7 +1138,7 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | Part | Effect |
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
-| Set exact values | One family member at home: age 0 to 100,000,000 years, health 1-100 (0 is how the game marks a death, so it is refused), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 
 **Stock Flea Market ownership toggles**
