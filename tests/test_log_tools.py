@@ -425,6 +425,16 @@ def test_set_aside_never_deletes(folder):
     assert any("2 damaged file(s) set aside earlier are kept" in line for line in lt.check(folder, 1).text.splitlines())
 
 
+def test_a_damaged_item_slots_file_is_set_aside_never_deleted(folder):
+    (folder / SAVE1).write_bytes(fixture())
+    path = sidecar(folder, "Item Slots")
+    path.write_bytes(b"VF2SLOTS not an item slots file")
+    assert "set_aside" in [r_.id for r_ in lt.check(folder, 1).repairs]
+    lt.repair(folder, 1, {"set_aside"}, processes=Processes(), now=NOW)
+    assert not path.exists()
+    assert (path.parent / "Virtual Families 21.ldw.unreadable-1.dat").read_bytes() == b"VF2SLOTS not an item slots file"
+
+
 def test_restore_whole_names_only_adds_lines(folder):
     short = names.short_form(LONG, names.MEMBER_ROOM, {})
     (folder / SAVE1).write_bytes(with_name(fixture(), 7, short))
