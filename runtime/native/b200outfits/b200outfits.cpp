@@ -194,9 +194,25 @@ static bool Inside(const ImageRange *code, unsigned count, unsigned va, unsigned
     return false;
 }
 
+// Scrollable Item Slots (vf2slots_b200.dll) starts before this DLL's own hooks and retargets some tray calls,
+// CToolTray::AddItem's GetAvailableSlot call among them. A call whose target lies outside the code is followed to the
+// game's own function only when that DLL says it changed that very call (B200Slots_StockTarget: the stock target it
+// replaced, 0 for any other call), so this DLL proves the game exactly as without it.
+static unsigned SlotsStockTarget(unsigned at) {
+    HMODULE slots = GetModuleHandleW(L"vf2slots_b200.dll");
+    if (!slots) return 0;
+    typedef unsigned (__cdecl *StockTargetFn)(unsigned site);
+    StockTargetFn stock = (StockTargetFn)GetProcAddress(slots, "B200Slots_StockTarget");
+    return stock ? stock(at) : 0;
+}
+
 static bool CallTarget(const ImageRange *code, unsigned count, unsigned at, unsigned *target) {
     if (!Inside(code, count, at, 5) || *(const unsigned char *)at != 0xE8) return false;
     *target = at + 5 + *(const unsigned *)(at + 1);
+    if (!Inside(code, count, *target, 1)) {
+        unsigned stock = SlotsStockTarget(at);
+        if (stock) *target = stock;
+    }
     return true;
 }
 
@@ -356,9 +372,17 @@ static int PictureOf(int place, int item) {
 // ================================================================ hooks
 // The store's buy: AddItem(item, uses) fills the first free place (GetAvailableSlot), and the picture just
 // bought is in +468h / +46Ch (TakeOne ran right before it, in the same run of HandlePurchaseItem).
+// The place is asked of the function AddItem itself calls now (Resolve proved the call at AddItem +6): the game's
+// GetAvailableSlot, or Scrollable Item Slots' handler, which first scrolls the list to a free place when the seven
+// in view are full, so AddItem then fills the very place asked here.
+static int AvailableNow(void *tray) {
+    unsigned at = SITE(TT_ADD_ITEM) + 6;
+    return ((AvailableFn)(at + 5 + *(const unsigned *)(at + 1)))(tray);
+}
+
 static bool __fastcall BuyAddItem(void *tray, void *, int item, int uses) {
     Sweep();
-    int place = ((AvailableFn)SITE(TT_AVAILABLE))(tray);
+    int place = AvailableNow(tray);
     bool ok = NextAddItem(tray, item, uses);
     if (ok && place >= 0 && place < (int)OUTF_TRAY_PLACES && TrayItem((unsigned)place) == item) {
         Place &p = Places[place];

@@ -1111,6 +1111,20 @@ static bool Apply(Plan &plan) {
     return true;
 }
 
+// The installed writes (0 until every one is written).
+static const Plan *Applied;
+
+// For vf2outfits_b200.dll, which proves the game after this DLL changed its calls: the game's own target of a call
+// this DLL retargeted (from the bytes it replaced), 0 for any other address.
+extern "C" __declspec(dllexport) unsigned __cdecl B200Slots_StockTarget(unsigned site) {
+    if (!Applied) return 0;
+    for (unsigned i = 0; i < Applied->count; ++i) {
+        const HookWrite &w = Applied->writes[i];
+        if (!w.data && w.va == site && w.original[0] == 0xE8) return site + 5 + *(const unsigned *)(w.original + 1);
+    }
+    return 0;
+}
+
 // Called once by vf2outfits_b200.dll, on the game's thread, before the game loop starts. The file being here is
 // the setting: the patcher puts it beside vf2outfits_b200.dll only while Scrollable Item Slots is on.
 extern "C" __declspec(dllexport) int __cdecl B200Slots_Startup() {
@@ -1129,6 +1143,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Slots_Startup() {
     if (BuildPlan(plan) < 0) { Log("the executable could not be proved: installing nothing"); return 0; }
     B200Slots_Status.resolved = 1;
     if (!Apply(plan)) return 0;
+    Applied = &plan;
     B200Slots_Status.installed = 1;
     Log("Scrollable Item Slots installed (%u writes)", plan.count);
 #ifndef B200SLOTS_TEST
