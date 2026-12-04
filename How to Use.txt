@@ -65,6 +65,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Patch Selection Settings... opens a window with a search box and every
    patch: tick the ones you want there, then press Tick These or Untick
    These. A patch that needs another one ticks it too.
+   Search patch names: (above the patch list) shows only the patches
+   whose names hold what you type, in any case; names only, never
+   descriptions. A heading with no match is hidden. Clear the box to see
+   every patch again. Searching never ticks or unticks anything.
 
    Cheats are off by default (tick them if you want them):
    - Cheat Upgrades: the Special Upgrades cheat rows (money, food, prices,
