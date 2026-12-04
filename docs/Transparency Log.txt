@@ -806,8 +806,9 @@ Skin Tones (companion DLL, after B209; not live tested)
   a dormant .vf2skin byte and a loader line (right after the Family History
   DLL's; it does not need it) in every executable from B210; the exporter's
   records require only skin_tones.
-- Every family member has a skin tone (S1 Porcelain .. S10 Ebony, or Game's
-  own), kept per save in "<save folder>\Virtual Families 2 Patcher Data\Skin
+- Every family member has one of eleven skin tones (Default/Base Game, the
+  game's own skin, first on the scale; then S1 Porcelain .. S10 Ebony), kept
+  per save in "<save folder>\Virtual Families 2 Patcher Data\Skin
   Tones\<save file>.dat" (the Children file's layout, magic VF2SKIN), never in
   the save. All bare skin is recoloured at draw time, one kept row of a sheet
   at a time (96 MB at most), from 1-bit shape-only masks (Skin Masks folder);
@@ -825,9 +826,21 @@ Skin Tones (companion DLL, after B209; not live tested)
   only shares of 128 or more set a row's shading).
 - Preferred skin tone (the row's Settings... window, saved in the patcher's
   settings file; --skin-tone-preference on the command line): written as
-  vf2skin_preferred.txt ("0".."10") beside the DLL; 80 in 100 randomly made
-  people get it, the rest one of the other nine (the DLL's own random
-  numbers); babies always inherit. Removed with the DLL.
+  vf2skin_preferred.txt ("0".."10" or "15") beside the DLL; 80 in 100
+  randomly made people get it, the rest one of the other ten (the DLL's own
+  random numbers). Random inheritance (the same window's tick and Chance of
+  random skin tone slider; --skin-tone-random-inheritance): written as
+  vf2skin_random_inheritance.txt ("0" off, "1".."100"); that share of babies
+  get any of the eleven, the rest the head rule on ranks (owner, 2026-12-04;
+  Owner's Defaults: on at 100, No preference). Both removed with the DLL.
+- 2026-12-04 (the Virtual Villagers patcher's #910): Porcelain #fbe3d7,
+  shaded like every other tone, with pink #f2cfcf shadows only (SHADOW_TINT;
+  the Virtual Villagers patcher's shade() at 57c45ccb4, the owner's choice);
+  the row's red IMPORTANT line; B200Skin_ToneReset(slot) and
+  B200Skin_ToneName(tone) exports; the Family History DLL's Birth record
+  notes a newborn's skin tone and B200History_ToneChanged writes an
+  "Appearance changed" record for a reset. Stored numbers unchanged (0 none,
+  1..10, 15), so older tone files read as before; a birth tone may now be 15.
 - runtime/tools/vf2_skin_masks_from_workbench.py rebuilds the masks from the
   owner's painting in the Skin Tones workbench (read only); on the workbench
   as of 2026-11-30 it gives the shipped masks byte for byte.
@@ -840,6 +853,27 @@ Skin Tones (companion DLL, after B209; not live tested)
   closed, backs the save folder up first and appends "Appearance changed"
   records to the Family History log. Design and evidence: docs/SKIN_TONES.md.
 - Static and emulated evidence only. No live test.
+
+Backups window, Details... (Tools tab, after B210)
+--------------------------------------------------
+
+- src/vf2_backup_details.py, src/vf2_backup_details_window.py and
+  tests/test_backup_details.py. Opened from Restore Saves (Details..., the
+  backup chosen there) and from Back Up Saves' results (Details..., under each
+  backup made), as the Virtual Villagers Fun Patcher's Backups window is.
+- For each family save in the backup: the player name (whole, from the
+  backup's Names file), the slot menu's name, family members (active records:
+  health above 0 at home or away from home, health 0 with the body still in
+  the house, the pending-baby slots), the Family Tree's generations, money,
+  food, the speed as Game Speed reads it, CGameTime's game seconds at the
+  save, the GameStats start stamp and the clock's save stamp (header start
+  time + stamp, real time), the file's modified time, and the files in
+  Virtual Families 2 Patcher\Save N\Logs. Every value is read with
+  vf2_save_reader, vf2_game_speed, vf2_rename_family and vf2_names; a value
+  that cannot be read is "unknown", never guessed.
+- Read-only: nothing is written; a test proves the backup's bytes and
+  modified times are unchanged after Details read it.
+- Static evidence only. No live test.
 
 Copy Player Slot (Tools tab, after B204)
 ----------------------------------------

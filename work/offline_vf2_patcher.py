@@ -1222,23 +1222,38 @@ def slider_choices_report(args: argparse.Namespace, enabled_settings: set[str]) 
 
 
 # Skin Tones' "Preferred skin tone" (the row's Settings... window; the owner, 2026-11-28, the same as the Virtual
-# Villagers patcher): 0 no preference, else a tone 1..10 that 4 in 5 randomly made family members get. Written beside
-# the Skin Tones DLL as vf2_skin_tones.CHOICE_FILE ("0".."10"), read by the DLL when the game starts (missing or
-# unreadable: no preference). --skin-tone-preference sets it; when it is not given the file is left as it is.
+# Villagers patcher): 0 no preference, else a tone 1..10 or 15 (Default/Base Game) that 4 in 5 randomly made family
+# members get. Written beside the Skin Tones DLL as vf2_skin_tones.CHOICE_FILE ("0".."10", "15"), read by the DLL when
+# the game starts (missing or unreadable: no preference). --skin-tone-preference sets it; when it is not given the file
+# is left as it is. Its Random Inheritance (the owner, 2026-12-04: the same window's tick and "Chance of random skin
+# tone" slider) is written the same way as vf2_skin_tones.RANDOM_FILE ("0" off, "1".."100");
+# --skin-tone-random-inheritance sets it.
 SKIN_TONES_SETTING = "skin_tones"
 SKIN_TONES_DLL = "vf2skin_b200.dll"
 SKIN_TONES_FOLDER = "Virtual Families 2 Patcher Files"
 
 
 def skin_tone_preference_for(args: argparse.Namespace) -> int | None:
-    """The Preferred skin tone this run writes (0..10), or None to leave the file as it is."""
+    """The Preferred skin tone this run writes (0..10 or 15), or None to leave the file as it is."""
     value = getattr(args, "skin_tone_preference", None)
     if value is None:
         return None
     import vf2_skin_tones
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= vf2_skin_tones.TONE_COUNT:
-        raise PatchError(f"Skin Tones: the preferred skin tone must be 0 (no preference) or a tone from 1 to "
-                         f"{vf2_skin_tones.TONE_COUNT}, not {value!r}. Nothing was written.")
+    if isinstance(value, bool) or not isinstance(value, int) or value not in vf2_skin_tones.PREFERENCE_VALUES:
+        raise PatchError(f"Skin Tones: the preferred skin tone must be 0 (no preference), a tone from 1 to "
+                         f"{vf2_skin_tones.TONE_COUNT} or {vf2_skin_tones.GAME_OWN} (Default/Base Game), not "
+                         f"{value!r}. Nothing was written.")
+    return value
+
+
+def skin_tone_random_for(args: argparse.Namespace) -> int | None:
+    """Random Inheritance's chance this run writes (0 off, 1..100), or None to leave the file as it is."""
+    value = getattr(args, "skin_tone_random_inheritance", None)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
+        raise PatchError(f"Skin Tones: the chance of a random skin tone must be 0 (off) to 100, not {value!r}. "
+                         "Nothing was written.")
     return value
 
 
@@ -1258,16 +1273,32 @@ def read_skin_tone_preference(output_dir: Path | None) -> int | None:
         text = (output_dir / SKIN_TONES_FOLDER / vf2_skin_tones.CHOICE_FILE).read_text(encoding="ascii").strip()
     except (OSError, UnicodeDecodeError):
         return None
-    return int(text) if text.isdigit() and 0 <= int(text) <= vf2_skin_tones.TONE_COUNT else None
+    return int(text) if text.isdigit() and int(text) in vf2_skin_tones.PREFERENCE_VALUES else None
+
+
+def skin_tone_random_path() -> str:
+    """Random Inheritance's file, relative to the game folder (backed up with every apply)."""
+    import vf2_skin_tones
+    return f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.RANDOM_FILE}"
+
+
+def read_skin_tone_random(output_dir: Path | None) -> int | None:
+    """Random Inheritance's chance the folder has now (0..100), or None when it has none or it cannot be read."""
+    if output_dir is None:
+        return None
+    import vf2_skin_tones
+    try:
+        text = (output_dir / SKIN_TONES_FOLDER / vf2_skin_tones.RANDOM_FILE).read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(text) if text.isdigit() and 0 <= int(text) <= 100 else None
 
 
 def _skin_tone_preference_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
-    """The Preferred skin tone file, for the run's backup, when the run may change it: Skin Tones is ticked (it may be
-    written) or the file is there (it may be rewritten or removed)."""
-    rel = skin_tone_preference_path()
-    if SKIN_TONES_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file():
-        return (rel,)
-    return ()
+    """The Preferred skin tone and Random Inheritance files, for the run's backup, when the run may change them: Skin
+    Tones is ticked (they may be written) or the file is there (it may be rewritten or removed)."""
+    return tuple(rel for rel in (skin_tone_preference_path(), skin_tone_random_path())
+                 if SKIN_TONES_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file())
 
 
 def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
@@ -1298,6 +1329,36 @@ def write_skin_tone_preference(args: argparse.Namespace, output_dir: Path, enabl
         raise PatchError(f"Could not write the Preferred skin tone ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="skin_tone_preference", status="success",
                       output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.CHOICE_FILE}", preferred=preferred)
+
+
+def write_skin_tone_random(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                           process_log: list[dict[str, Any]], kept: int | None = None) -> None:
+    """With Skin Tones installed, Random Inheritance's chance beside its DLL; without it, that file taken out. `kept`:
+    the folder's own chance from before the run (read_skin_tone_random), used when the run names none."""
+    import vf2_skin_tones
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / vf2_skin_tones.RANDOM_FILE
+    chance = skin_tone_random_for(args)
+    if chance is None:
+        chance = kept
+    installed = SKIN_TONES_SETTING in enabled_settings and (folder / SKIN_TONES_DLL).is_file()
+    try:
+        if not installed:
+            if target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="skin_tone_random_inheritance", status="removed",
+                                  output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.RANDOM_FILE}")
+            return
+        if chance is None:
+            return
+        data = vf2_skin_tones.random_text(chance).encode("ascii")
+        if target.is_file() and target.read_bytes() == data:
+            return
+        atomic_write(target, data)
+    except OSError as exc:
+        raise PatchError(f"Could not write Skin Tones' Random Inheritance ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="skin_tone_random_inheritance", status="success",
+                      output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.RANDOM_FILE}", chance=chance)
 
 
 # Sharp Full Screen Picture (4K Filter)'s one setting (the row's Settings... window; the owner, 2026-11-27, the same as
@@ -4577,6 +4638,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output),
         )
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
+        kept_skin_tone_random = read_skin_tone_random(output_dir)
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
@@ -4717,6 +4779,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
+            write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters)
         else:
@@ -5113,11 +5176,20 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument(
         "--skin-tone-preference",
         type=int,
-        choices=range(0, 11),
-        metavar="0-10",
-        help="Skin Tones' Preferred skin tone: 0 no preference, else a tone 1 (Porcelain) to 10 (Ebony) that 4 in 5 "
-             "randomly made family members get; used only while skin_tones is enabled. When omitted, the folder's "
-             "own choice is kept.",
+        choices=[*range(0, 11), 15],
+        metavar="0-10|15",
+        help="Skin Tones' Preferred skin tone: 0 no preference, else a tone 1 (Porcelain) to 10 (Ebony) or 15 "
+             "(Default/Base Game) that 4 in 5 randomly made family members get; used only while skin_tones is "
+             "enabled. When omitted, the folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--skin-tone-random-inheritance",
+        type=int,
+        choices=range(0, 101),
+        metavar="0-100",
+        help="Skin Tones' Random Inheritance: 0 off (babies take their tone from their parents), else the chance in "
+             "percent that a baby gets any of the eleven tones instead; used only while skin_tones is enabled. When "
+             "omitted, the folder's own choice is kept.",
     )
     apply_cmd.add_argument(
         "--sharp-picture-fit",
