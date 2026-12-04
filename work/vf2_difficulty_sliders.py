@@ -1,4 +1,5 @@
-"""The ten 0.1x-10x Difficulty Sliders (the owner, 2026-11-29; the Virtual Villagers patcher's sliders, for VF2).
+"""The eleven 0.1x-10x Difficulty Sliders (the owner, 2026-11-29; the Virtual Villagers patcher's sliders, for VF2;
+2026-12-03: Event and Collectible Frequency split in two, Event Frequency and Collectible Frequency).
 
 Each slider is its own Optional patch row: off for players, ticked by Owner's Defaults (never by Select All), and
 its number (0.1x to 10x in tenths, 1x the normal game) is chosen in the row's own Settings... window: a track and a
@@ -131,13 +132,22 @@ SLIDERS = (
            "all follow it"),
     Slider(8, "skill_success", "skill_success_slider", "0.1-10x Skill/Career Practice Success", 10,
            "each piece of work succeeds this many times as often (never more than every time)"),
-    Slider(9, "event_frequency", "event_frequency_slider", "0.1-10x Event and Collectible Frequency", 10,
-           "Random Events (e-mail and pop-up) and collectibles come this many times as often"),
+    # Event Frequency and Collectible Frequency (the owner, 2026-12-03: the one "Event and Collectible Frequency"
+    # slider split in two, as the Virtual Villagers patcher's More Frequent Island Events and Collectible and Mushroom
+    # Frequency; Owner's Defaults ticks both, Random Events at 4x and collectibles at 1x). Event Frequency keeps the
+    # old slider's word, row and keys, so a saved number still reaches it; Collectible Frequency is a new word, 10,
+    # and takes the old number too when a settings file has none of its own (collectible_migrated).
+    Slider(9, "event_frequency", "event_frequency_slider", "0.1-10x Event Frequency", 40,
+           "Random Events (e-mail and pop-up) come this many times as often"),
+    Slider(10, "collectible_frequency", "collectible_frequency_slider", "0.1-10x Collectible Frequency", 10,
+           "collectibles come this many times as often"),
 )
 SLIDER_COUNT = len(SLIDERS)
 SLIDER_BY_SETTING = {slider.setting_id: slider for slider in SLIDERS}
 SLIDER_BY_KEY = {slider.key: slider for slider in SLIDERS}
 SETTING_IDS = tuple(slider.setting_id for slider in SLIDERS)
+EVENT_FREQUENCY = SLIDER_BY_SETTING["event_frequency_slider"]
+COLLECTIBLE_FREQUENCY = SLIDER_BY_SETTING["collectible_frequency_slider"]
 
 # Learning Skills Never Fails (the owner, 2026-12-03: the Virtual Villagers patcher's row of that name, in both Virtual
 # Families patchers): every work session's practice roll succeeds. It is the very roll the Skill/Career Practice
@@ -150,27 +160,27 @@ NEVER_FAILS_SLIDER_SETTING = "skill_success_slider"
 NEVER_FAILS_TENTHS = MAXIMUM_TENTHS
 
 # The Difficulty presets (the owner, 2026-12-03: Easy / Normal / Hard, as the Virtual Villagers games' Options dialog
-# names them; the owner approved these numbers on 2026-12-03). Each sets all ten sliders at once:
+# names them; the owner approved these numbers on 2026-12-03). Each sets all eleven sliders at once:
 # a slider at its normal number (1x, or the game's own 10%) is unticked, any other is ticked. Normal is the normal
 # game. Owner's Defaults is separate and unchanged.
 PRESET_NAMES = ("Easy", "Normal", "Hard")
 PRESETS: dict[str, dict[str, int | float]] = {
     "Easy": {"prices_slider": 0.5, "sickness_slider": 0.5, "food_eaten_slider": 0.5, "career_progress_slider": 2,
              "salary_slider": 2, "bank_interest_rate": 11, "food_gain_slider": 2, "age_speed_slider": 1,
-             "skill_success_slider": 2, "event_frequency_slider": 1},
+             "skill_success_slider": 2, "event_frequency_slider": 1, "collectible_frequency_slider": 1},
     "Normal": {"prices_slider": 1, "sickness_slider": 1, "food_eaten_slider": 1, "career_progress_slider": 1,
                "salary_slider": 1, "bank_interest_rate": 10, "food_gain_slider": 1, "age_speed_slider": 1,
-               "skill_success_slider": 1, "event_frequency_slider": 1},
+               "skill_success_slider": 1, "event_frequency_slider": 1, "collectible_frequency_slider": 1},
     "Hard": {"prices_slider": 2, "sickness_slider": 2, "food_eaten_slider": 2, "career_progress_slider": 0.5,
              "salary_slider": 0.5, "bank_interest_rate": 5, "food_gain_slider": 0.5, "age_speed_slider": 1,
-             "skill_success_slider": 0.5, "event_frequency_slider": 1},
+             "skill_success_slider": 0.5, "event_frequency_slider": 1, "collectible_frequency_slider": 1},
 }
-PRESETS_INTRO = ("Difficulty: Easy, Normal or Hard sets all ten Difficulty Sliders at once; Normal is the normal "
+PRESETS_INTRO = ("Difficulty: Easy, Normal or Hard sets all eleven Difficulty Sliders at once; Normal is the normal "
                  "game. Owner's Defaults is separate.")
 
 
 def preset_numbers(name: str) -> dict[str, int | float]:
-    """The ten numbers a preset gives, by setting id (KeyError for an unknown preset)."""
+    """The eleven numbers a preset gives, by setting id (KeyError for an unknown preset)."""
     return dict(PRESETS[name])
 
 
@@ -261,10 +271,22 @@ def parse_typed(text: str) -> int | float | None:
 SETTINGS_GROUP = "difficulty_sliders"     # the GUI settings file keeps the numbers under this key (as VF1)
 
 
+def collectible_migrated(group: dict) -> dict:
+    """A settings file's "difficulty_sliders" group with Collectible Frequency's number carried over from Event
+    Frequency's when only the old single slider's number is there (a file written before the owner split "Event and
+    Collectible Frequency" in two, 2026-12-03): nothing changes for that player."""
+    event_key, collectible_key = EVENT_FREQUENCY.settings_key, COLLECTIBLE_FREQUENCY.settings_key
+    if collectible_key in group or event_key not in group:
+        return group
+    return {**group, collectible_key: group[event_key]}
+
+
 def saved_value(settings, slider: Slider) -> int | float:
     """The slider's number a settings file holds ({"difficulty_sliders": {"prices_multiplier": 2, ...}}), kept within
-    its range, or its normal-game number (1x; 10%) when missing or not a number."""
+    its range, or its normal-game number (1x; 10%) when missing or not a number. A file from before the split keeps
+    its event_frequency_multiplier for Collectible Frequency too (collectible_migrated)."""
     group = settings.get(SETTINGS_GROUP) if isinstance(settings, dict) else None
+    group = collectible_migrated(group) if isinstance(group, dict) else None
     value = group.get(slider.settings_key) if isinstance(group, dict) else None
     clamped = slider.clamp(value)
     return slider.default_number if clamped is None else clamped
@@ -425,7 +447,7 @@ VF2_SLIDER_HOOKS_CPP = r"""
 // A word of 10 gives back exactly what the game computed and draws no number of its own.
 #pragma section(".vf2sldr", read, write)
 extern "C" __declspec(allocate(".vf2sldr"))
-volatile unsigned int gVF2SliderTenths[10] = {10, 10, 10, 10, 10, 10, 10, 10, 10, 10};
+volatile unsigned int gVF2SliderTenths[__VF2_SLIDER_COUNT__] = {__VF2_SLIDER_DEFAULTS__};
 
 __VF2_SLIDER_MATH__
 
@@ -577,15 +599,16 @@ extern "C" int __cdecl VF2SliderCareerSuccessRoll(int limit) {
     return t == VF2S_ONE ? roll : vf2s_roll_low(roll, t, VF2SliderNext() % 10u);
 }
 
-// 9 Event and Collectible Frequency: CCollectableItem::Update's spawn roll (rand(6,600 or 3,300) < 3) ...
+// 10 Collectible Frequency (the owner, 2026-12-03: its own slider, no longer word 9's): CCollectableItem::Update's
+// spawn roll (rand(6,600 or 3,300) < 3).
 extern "C" int __cdecl VF2SliderCollectibleRoll(int limit) {
     int roll = ldwGameState::GetRandom(limit);
-    unsigned int t = VF2SliderTenths(9);
+    unsigned int t = VF2SliderTenths(10);
     return t == VF2S_ONE ? roll : vf2s_roll_low(roll, t, VF2SliderNext() % 10u);
 }
 
-// ... and theMainScene::UpdateScene's next Random Event check (now + 3,600 game seconds, three places): the clock it
-// reads there is moved so that now + 3,600 becomes now + 3,600 / N.
+// 9 Event Frequency: theMainScene::UpdateScene's next Random Event check (now + 3,600 game seconds, three places):
+// the clock it reads there is moved so that now + 3,600 becomes now + 3,600 / N.
 extern "C" unsigned int __fastcall VF2SliderEventTimerSeconds(void *gameTime, void *) {
     unsigned int now = VF2SliderNativeSeconds(gameTime, 0);
     unsigned int t = VF2SliderTenths(9);
@@ -610,5 +633,7 @@ HOOK_SYMBOLS = {
 
 
 def hooks_cpp() -> str:
-    """The hooks' C++ with the shared arithmetic in place."""
-    return VF2_SLIDER_HOOKS_CPP.replace("__VF2_SLIDER_MATH__", VF2_SLIDER_MATH_C.strip())
+    """The hooks' C++ with the shared arithmetic in place and one .vf2sldr word per slider, each 10 (1x)."""
+    return (VF2_SLIDER_HOOKS_CPP.replace("__VF2_SLIDER_MATH__", VF2_SLIDER_MATH_C.strip())
+            .replace("__VF2_SLIDER_COUNT__", str(SLIDER_COUNT))
+            .replace("__VF2_SLIDER_DEFAULTS__", ", ".join([str(ONE_TENTHS)] * SLIDER_COUNT)))

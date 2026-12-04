@@ -1,4 +1,4 @@
-"""The ten 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py).
+"""The eleven 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py).
 
 Layers (nothing here starts the game; there is no live test):
 
@@ -40,34 +40,37 @@ OBJ_DIR = Path(os.environ.get("VF2_DESKTOP_OBJ_DIR") or (ROOT / "work" / "deskto
 
 
 # ===================================================================== the table
-def test_ten_sliders_with_the_owners_numbers():
+def test_eleven_sliders_with_the_owners_numbers():
     assert [s.key for s in ds.SLIDERS] == [
         "prices", "sickness", "food_eaten", "career_progress", "salary", "interest_rate", "food_gain", "age_speed",
-        "skill_success", "event_frequency"]
-    assert [s.index for s in ds.SLIDERS] == list(range(10))
+        "skill_success", "event_frequency", "collectible_frequency"]
+    assert [s.index for s in ds.SLIDERS] == list(range(11))
     # the owner, 2026-11-29: Prices 2x, Sickness 2x, Food eaten 2x, Career 1x, Salary 0.5x, Interest 1% (a whole
-    # percent, the coordinator's decision to match VF1), Food gained 1x, Age 1x, Skill 1x, Events and collectibles 1x
+    # percent, the coordinator's decision to match VF1), Food gained 1x, Age 1x, Skill 1x; 2026-12-03: Event and
+    # Collectible Frequency split in two, Events 4x and Collectibles 1x (the Virtual Villagers patcher's More Frequent
+    # Island Events and Collectible and Mushroom Frequency in its Owner's Defaults)
     assert {s.key: s.owners_default for s in ds.SLIDERS} == {
         "prices": 20, "sickness": 20, "food_eaten": 20, "career_progress": 10, "salary": 5, "interest_rate": 1,
-        "food_gain": 10, "age_speed": 10, "skill_success": 10, "event_frequency": 10}
+        "food_gain": 10, "age_speed": 10, "skill_success": 10, "event_frequency": 40, "collectible_frequency": 10}
     # the keys and labels of the Virtual Families 1 patcher (its PR #106)
     assert [s.settings_key for s in ds.SLIDERS] == [
         "prices_multiplier", "sickness_multiplier", "food_eaten_multiplier", "career_progress_multiplier",
         "salary_multiplier", "interest_rate_percent", "food_gain_multiplier", "age_speed_multiplier",
-        "skill_success_multiplier", "event_frequency_multiplier"]
+        "skill_success_multiplier", "event_frequency_multiplier", "collectible_frequency_multiplier"]
     assert [s.label for s in ds.SLIDERS] == [
         "0.1-10x Prices", "0.1-10x Sickness Speed", "0.1-10x Food Eaten", "0.1-10x Career Progress Speed",
         "0.1-10x Salary Payouts", "1-11% Bank Interest Rate", "0.1-10x Food Gained per Food Source",
-        "0.1-10x Age Timer Speed", "0.1-10x Skill/Career Practice Success", "0.1-10x Event and Collectible Frequency"]
+        "0.1-10x Age Timer Speed", "0.1-10x Skill/Career Practice Success", "0.1-10x Event Frequency",
+        "0.1-10x Collectible Frequency"]
     assert [s.cli_option for s in ds.SLIDERS][5] == "--interest-rate-percent"
     assert all(s.setting_id == s.key + "_slider" for s in ds.SLIDERS if not s.percent)
     assert ds.SLIDER_BY_KEY["interest_rate"].setting_id == "bank_interest_rate"
-    assert len({s.label for s in ds.SLIDERS}) == 10
+    assert len({s.label for s in ds.SLIDERS}) == 11
     assert ds.SECTION == ".vf2sldr" and len(ds.SECTION) <= 8
 
 
-def test_the_section_default_is_ten_words_of_1x():
-    assert ds.section_bytes() == b"\x0a\x00\x00\x00" * 10
+def test_the_section_default_is_eleven_words_of_1x():
+    assert ds.section_bytes() == b"\x0a\x00\x00\x00" * 11
     assert ds.section_bytes({0: 20, 4: 5})[:4] == b"\x14\x00\x00\x00"
     assert ds.section_bytes({0: 20, 4: 5})[16:20] == b"\x05\x00\x00\x00"
     with pytest.raises(ValueError):
@@ -215,7 +218,8 @@ def test_every_hook_symbol_is_defined_by_the_hooks():
         name = symbol.lstrip("_@").split("@")[0]
         assert f" {name}(" in text, symbol
     assert '#pragma section(".vf2sldr", read, write)' in text
-    assert "gVF2SliderTenths[10] = {10, 10, 10, 10, 10, 10, 10, 10, 10, 10}" in text
+    assert "gVF2SliderTenths[11] = {10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}" in text
+    assert "__VF2_SLIDER" not in text
 
 
 # ===================================================================== the generator's sites
@@ -406,7 +410,7 @@ def test_the_gui_keeps_the_numbers_and_passes_them(tmp_path):
     assert args.slider_values["prices_slider"] == 2 and args.slider_values["salary_slider"] == 1
     assert args.slider_values["bank_interest_rate"] == 10
     assert patcher.slider_tenths_for(args, "prices_slider") == 20
-    # the ten sliders, and Learning Skills Never Fails (tests/test_difficulty_presets.py)
+    # the eleven sliders, and Learning Skills Never Fails (tests/test_difficulty_presets.py)
     assert gui.SELECT_ALL_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS) | {ds.NEVER_FAILS_SETTING_ID}
 
 
@@ -478,6 +482,79 @@ def test_owners_defaults_guide_is_the_owners_text():
         assert guides.control_title(slider.setting_id) == slider.label
 
 
+# ===================================================================== Event and Collectible Frequency, split in two
+def test_event_and_collectible_frequency_are_two_sliders_named_as_the_owner_asked():
+    """The owner, 2026-12-03 (both Virtual Families patchers): "0.1-10x Event Frequency" (Random Events, e-mail and
+    pop-up; word 9, the old row) and "0.1-10x Collectible Frequency" (collectibles; a new word 10)."""
+    event, collectible = ds.EVENT_FREQUENCY, ds.COLLECTIBLE_FREQUENCY
+    assert (event.setting_id, event.index, event.label) == ("event_frequency_slider", 9, "0.1-10x Event Frequency")
+    assert (collectible.setting_id, collectible.index, collectible.label) == (
+        "collectible_frequency_slider", 10, "0.1-10x Collectible Frequency")
+    assert "Random Events" in event.meaning and "collectible" not in event.meaning
+    assert "collectibles" in collectible.meaning and "Random Events" not in collectible.meaning
+    assert (event.number(event.owners_default), collectible.number(collectible.owners_default)) == (4, 1)
+    assert ds.SLIDER_COUNT == 11 and not any("Event and Collectible" in s.label for s in ds.SLIDERS)
+
+
+def test_each_timer_reads_its_own_word():
+    """The event check reads word 9 and the collectible roll word 10, and neither reads the other's."""
+    text = hooks()
+    roll = text.split("extern \"C\" int __cdecl VF2SliderCollectibleRoll(int limit) {", 1)[1].split("\n}", 1)[0]
+    timer = text.split("extern \"C\" unsigned int __fastcall VF2SliderEventTimerSeconds(void *gameTime, void *) {",
+                       1)[1].split("\n}", 1)[0]
+    assert "VF2SliderTenths(10)" in roll and "VF2SliderTenths(9)" not in roll
+    assert "VF2SliderTenths(9)" in timer and "VF2SliderTenths(10)" not in timer
+    assert ds.HOOK_SYMBOLS["collectibles"] == "_VF2SliderCollectibleRoll"
+    assert ds.HOOK_SYMBOLS["events"] == "@VF2SliderEventTimerSeconds@8"
+
+
+def test_a_settings_file_from_before_the_split_keeps_its_number_for_both(tmp_path):
+    """A patcher_local_settings.json written before the split has only event_frequency_multiplier: both sliders take
+    it, so nothing changes for that player; saving writes both keys. A file with both keeps each its own."""
+    import offline_vf2_patcher_gui as gui
+    path = tmp_path / "patcher_local_settings.json"
+    path.write_text(json.dumps({"difficulty_sliders": {"prices_multiplier": 2, "event_frequency_multiplier": 3.5}}),
+                    encoding="utf-8")
+    loaded = gui.load_saved_sliders(path)
+    assert loaded["event_frequency"] == 3.5 and loaded["collectible_frequency"] == 3.5 and loaded["prices"] == 2
+    gui.save_saved_sliders(loaded, path)
+    group = json.loads(path.read_text(encoding="utf-8"))["difficulty_sliders"]
+    assert group["event_frequency_multiplier"] == group["collectible_frequency_multiplier"] == 3.5
+    path.write_text(json.dumps({"difficulty_sliders": {"event_frequency_multiplier": 3.5,
+                                                       "collectible_frequency_multiplier": 0.5}}), encoding="utf-8")
+    loaded = gui.load_saved_sliders(path)
+    assert loaded["event_frequency"] == 3.5 and loaded["collectible_frequency"] == 0.5
+    path.write_text(json.dumps({"difficulty_sliders": {"prices_multiplier": 2}}), encoding="utf-8")
+    assert gui.load_saved_sliders(path)["collectible_frequency"] == 1
+    path.write_text(json.dumps({"difficulty_sliders": {"event_frequency_multiplier": 50}}), encoding="utf-8")
+    assert gui.load_saved_sliders(path)["collectible_frequency"] == 10       # kept in range
+    # and the numbers reach both rows' words
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", settings=_settings(),
+                                     selected_settings={"event_frequency_slider", "collectible_frequency_slider"},
+                                     slider_values=gui.load_saved_sliders(path))
+    assert patcher.slider_tenths_for(args, "event_frequency_slider") == 100
+    assert patcher.slider_tenths_for(args, "collectible_frequency_slider") == 100
+
+
+def test_the_command_line_takes_each_frequency_on_its_own():
+    args = patcher.build_parser().parse_args(["apply", "--manifest", "m.json", "--event-frequency-multiplier", "4",
+                                              "--collectible-frequency-multiplier", "0.5"])
+    assert patcher.slider_tenths_for(args, "event_frequency_slider") == 40
+    assert patcher.slider_tenths_for(args, "collectible_frequency_slider") == 5
+
+
+def test_an_executable_with_ten_words_has_no_collectible_record():
+    """An executable built before the split has a ten-word .vf2sldr: the bundle exporter refuses it (the matrix must
+    be rebuilt), so no Collectible Frequency record could ever write past its section."""
+    import export_offline_patch_bundle as exporter
+    contract = {"DifficultySliders": {"runtime_words": {"source_section": ds.SECTION, "count": 10,
+                                                          "word_bytes": ds.SLOT_BYTES},
+                                      "sliders": [{"offline_patcher_setting": s.setting_id, "index": s.index}
+                                                  for s in ds.SLIDERS[:10]]}}
+    with pytest.raises(ValueError):
+        exporter.difficulty_slider_post_asset_patches([], output_exe_name="x.exe", build_manifest_data=contract)
+
+
 # ===================================================================== the hooks, compiled
 HARNESS = r"""
 #include <stdio.h>
@@ -502,6 +579,7 @@ public:
     ECareerType const CareerType() { return (ECareerType)career; }
 };
 class CTech { public: int levels[3]; int Level(ETech t) const { return levels[t]; } };
+static unsigned int xorshift32(unsigned int x) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; }
 CTech Tech = {{3, 4, 5}};
 static int g_food_adjust = 0;
 static float g_money_adjust = 0;
@@ -518,7 +596,7 @@ int main(void) {
     int t, r, i;
     CFoodStore store; CMoney money; ldwGameState clock;
     for (t = 1; t <= 100; ++t) {
-        gVF2SliderTenths[1] = t; gVF2SliderTenths[8] = t; gVF2SliderTenths[9] = t;
+        gVF2SliderTenths[1] = t; gVF2SliderTenths[8] = t; gVF2SliderTenths[9] = t; gVF2SliderTenths[10] = t;
         for (r = 0; r < 50; ++r) {
             g_next_roll = r * 37;
             int before = g_rand_calls;
@@ -526,7 +604,7 @@ int main(void) {
             if (g_rand_calls - before != 3) { printf("EXTRA_RAND %d %d\n", t, g_rand_calls - before); return 1; }
         }
     }
-    for (i = 0; i < 10; ++i) gVF2SliderTenths[i] = 10;
+    for (i = 0; i < 11; ++i) gVF2SliderTenths[i] = 10;
     g_rand_calls = 0;
     for (r = 0; r < 1000; ++r) {
         g_next_roll = r;
@@ -568,7 +646,27 @@ int main(void) {
     gVF2SliderTenths[2] = 20; VF2SliderFoodEatenAdjust(&store, 0, -3); if (g_food_adjust != -6) { printf("FOOD\n"); return 1; }
     gVF2SliderTenths[6] = 20; if (VF2SliderScaleFoodGain(150) != 300 || VF2SliderScaleFoodGain(-5) != -5) { printf("GAIN\n"); return 1; }
     gVF2SliderTenths[7] = 20; clock.now = 5000; if (VF2SliderAgeNowC(&clock, 4000) != 6000) { printf("AGE\n"); return 1; }
+    /* Event Frequency (word 9) and Collectible Frequency (word 10), each its own timer only (the owner, 2026-12-03) */
     gVF2SliderTenths[9] = 20; if (VF2SliderEventTimerSeconds(0, 0) != 100000u - 1800u) { printf("EVENT\n"); return 1; }
+    for (r = 0; r < 6600; ++r) {                       /* events at 2x leave the collectible roll the game's own */
+        g_next_roll = r; if (VF2SliderCollectibleRoll(6600) != r) { printf("COLLECT_FOLLOWS_EVENTS %d\n", r); return 1; }
+    }
+    gVF2SliderTenths[9] = 10; gVF2SliderTenths[10] = 30;
+    if (VF2SliderEventTimerSeconds(0, 0) != 100000u) { printf("EVENT_FOLLOWS_COLLECT\n"); return 1; }
+    {
+        int below = 0;                                /* rand(6600) < 3 passes 3 x 3 times as often over every roll */
+        for (r = 0; r < 6600; ++r) for (i = 0; i < 10; ++i) {
+            g_next_roll = r; gVF2SliderSeed = 0;
+            if (vf2s_roll_low(r, 30, (unsigned)i) < 3) ++below;
+        }
+        if (below != 3 * 30) { printf("COLLECT_ODDS %d\n", below); return 1; }
+        g_next_roll = 5; gVF2SliderSeed = 12345u;    /* the hook reshapes with word 10: (5 x 10 + u) / 30 */
+        if (VF2SliderCollectibleRoll(6600) != (int)((5u * 10u + (xorshift32(12345u) % 10u)) / 30u)) {
+            printf("COLLECT_WORD10\n"); return 1;
+        }
+    }
+    gVF2SliderTenths[10] = 10; gVF2SliderTenths[9] = 40;
+    if (VF2SliderEventTimerSeconds(0, 0) != 100000u - 2700u) { printf("EVENT_4X\n"); return 1; }
     /* the arithmetic, for the Python mirror */
     for (t = 1; t <= 100; t += 3)
         for (r = 0; r < 400; r += 7)

@@ -90,9 +90,9 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the set the patcher's owner plays with: every patch except Up to 28 Children (Experimental).",
-        "It also ticks the ten Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; the rest 1x).",
-        "That includes every cheat, and both invisible-furniture patches: the transparent graphics replace the visible ones, so the invisible furniture really is invisible.",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental).",
+        "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
+        "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
       ],
@@ -426,12 +426,23 @@
     },
     "event_frequency_slider": {
       "section": "Patching",
-      "title": "0.1-10x Event and Collectible Frequency",
+      "title": "0.1-10x Event Frequency",
       "setting": true,
       "guide": [
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
-        "Random Events (e-mail and pop-up) and collectibles come this many times as often. At 2x an event check comes every 30 minutes instead of every hour.",
-        "Which events and collectibles come, and their chances, stay the game's own.",
+        "Random Events (e-mail and pop-up) come this many times as often. At 2x an event check comes every 30 minutes instead of every hour.",
+        "Which events come, and their chances, stay the game's own. Collectibles have their own slider, Collectible Frequency.",
+        "Owner's Defaults ticks it at 4x. Apply the patches again after changing the number."
+      ]
+    },
+    "collectible_frequency_slider": {
+      "section": "Patching",
+      "title": "0.1-10x Collectible Frequency",
+      "setting": true,
+      "guide": [
+        "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
+        "Collectibles come this many times as often, on top of the Lucky Rock.",
+        "Which collectibles come, and their chances, stay the game's own. Random Events have their own slider, Event Frequency.",
         "Owner's Defaults ticks it at 1x. Apply the patches again after changing the number."
       ]
     },
@@ -439,7 +450,7 @@
       "section": "Patching",
       "title": "Difficulty: Easy, Normal, Hard",
       "guide": [
-        "Sets all ten Difficulty Sliders at once. Easy: cheaper prices, less sickness, less food eaten, more pay and more food. Hard: the other way round.",
+        "Sets all eleven Difficulty Sliders at once. Easy: cheaper prices, less sickness, less food eaten, more pay and more food. Hard: the other way round.",
         "Normal is the normal game: every slider back to 1 (the bank to the game's own 10%) and every slider row unticked.",
         "A slider row is ticked when the level moves its number, and unticked when it leaves it at 1. Open a row's Settings... to see or change its number.",
         "Owner's Defaults is separate: these buttons never change it, and it never changes them.",

@@ -45242,8 +45242,11 @@ DIFFICULTY_SLIDER_ALL_CALLS = (
 
 
 def patch_difficulty_sliders(manifest):
-    """The ten 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py): every executable carries their hooks,
-    dormant, and a .vf2sldr section of ten words (tenths, 10 = 1x) that the patcher writes for each ticked row.
+    """The eleven 0.1x-10x Difficulty Sliders (src/vf2_difficulty_sliders.py): every executable carries their hooks,
+    dormant, and a .vf2sldr section of eleven words (tenths, 10 = 1x) that the patcher writes for each ticked row.
+    Word 9 is Event Frequency (the three Random Event checks in UpdateScene), word 10 Collectible Frequency
+    (CCollectableItem::Update's spawn roll): the owner split them on 2026-12-03, so an executable built before that
+    has only ten words and must be rebuilt.
 
     Only CALL TARGETS change (relocations retargeted to the hooks): no instruction byte of any game function is
     written, so every companion DLL's pins, which take call displacements as wildcards, still match.  Each hooked
