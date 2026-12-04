@@ -9,6 +9,7 @@
 //     age <slot> <units>     kill <slot> <cause>     load <n>     save <n>     cands     done <i> <slot> <role>
 //     status                 vtable                  hostbad
 //     heirsex <sex>          heirlook <head> <body>  (Ann's look changed by a patcher DLL, then Revive told)
+//     slotsex <slot> <sex>   slotlook <slot> <head> <body>  (the same for whoever is in the slot)
 //     (first) skin / history: load the Skin Tones / Family History stand-in      forgot
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -234,6 +235,19 @@ int main(int argc, char **argv) {
             typedef int (__cdecl *LookFn)(int, int, int);
             LookFn told = (LookFn)GetProcAddress(m, "B200Revive_HeirLookChanged");
             printf("heirlook %d\n", told ? told(0, oldHead, oldBody) : -1);
+        } else if (!strcmp(c, "slotsex") && a + 2 < argc) {        // Change sex of whoever is in the slot
+            int s = atoi(argv[++a]), to = atoi(argv[++a]), from = *(int *)(Records[s] + 0x0C);
+            *(int *)(Records[s] + 0x0C) = to;
+            typedef int (__cdecl *SexFn)(int, int, int, int);
+            SexFn told = (SexFn)GetProcAddress(m, "VvfpFamilyMemberSexChanged");
+            printf("slotsex %d\n", told ? told(2, s, from, to) : -1);
+        } else if (!strcmp(c, "slotlook") && a + 3 < argc) {       // Reset to original of whoever is in the slot
+            int s = atoi(argv[++a]), head = atoi(argv[++a]), body = atoi(argv[++a]);
+            int oldHead = *(int *)(Records[s] + 0x34), oldBody = *(int *)(Records[s] + 0x38);
+            *(int *)(Records[s] + 0x34) = head; *(int *)(Records[s] + 0x38) = body;
+            typedef int (__cdecl *LookFn)(int, int, int);
+            LookFn told = (LookFn)GetProcAddress(m, "B200Revive_HeirLookChanged");
+            printf("slotlook %d\n", told ? told(s, oldHead, oldBody) : -1);
         } else if (!strcmp(c, "status")) {
             printf("status installed %u entries %u captures %u load %u save %u revived %u\n", status->installed,
                    status->entries, status->captures, status->lastLoad, status->lastSave, status->revived);

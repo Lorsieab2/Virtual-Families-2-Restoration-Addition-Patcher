@@ -509,6 +509,23 @@ def test_a_remarried_partners_late_spouse_lives_outside_the_tree_and_is_listed_t
     assert rv.refusal(r_parse(g), kept[0]) is not None                    # alive: never offered again
 
 
+def test_a_revived_family_member_stays_listed_after_their_sex_or_look_is_changed_by_a_patcher_dll(built, tmp_path):
+    g = Game(built, tmp_path)
+    out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "gone", "1", "remarry", "cands")
+    bob = next(c for c in cands(out) if c[1] == "Bob")
+    out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "gone", "1", "remarry",
+                "done", bob[0], "5", "Family member", "slotsex", "5", "1", "members", "slotlook", "5", "7", "8",
+                "members", "save", "1", "load", "1", "members")
+    assert "slotsex 1" in out and "slotlook 1" in out
+    members = [line for line in out if line.startswith("member ")]
+    assert members == ["member Bob slot 5 sex 1 head 2 body 2"] + ["member Bob slot 5 sex 1 head 7 body 8"] * 2
+    kept = [s for s in g.snapshots(1).entries if s.name_text == "Bob"]
+    assert len(kept) == 1 and kept[0].source == rv.MEMBER
+    # the same sex again moves nothing; someone else's change leaves Bob's snapshot alone
+    out = g.run("load", "1", "slotsex", "5", "1", "slotsex", "2", "1", "members")
+    assert "slotsex 0" in out and "member Bob slot 5 sex 1 head 7 body 8" in out
+
+
 def r_parse(g):
     """The harness's save is not a game save: a FamilySave-like view of who is alive, for vf2_revive.refusal."""
     import vf2_save_reader as r

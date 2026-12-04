@@ -512,23 +512,52 @@ static int HeirLookChanged(int slot, int oldSex, int oldHead, int oldBody) {
     return changed;
 }
 
+// The same change for a revived family member who lives outside the Family Tree's records (SRC_MEMBER, in `slot`):
+// their snapshot is matched to the living villager by name and look (B200Revive_Members), so a snapshot holding the
+// old look (sex, head, body) takes the new one from the save record, or the member would drop off the Family Tree.
+static int MemberLookChanged(int slot, int oldSex, int oldHead, int oldBody) {
+    if (!B200Revive_Status.installed || !Host->generations || slot < 0 || slot >= 30) return 0;
+    int gen = Host->generations();
+    if (gen <= 0 || !Host->saveRecord(slot, RecordBuffer) || !RecordBuffer[0] || RecordBuffer[1]) return 0;
+    const int sex = I32(RecordBuffer, R_SEX), head = I32(RecordBuffer, R_HEAD), body = I32(RecordBuffer, R_BODY);
+    if (sex == oldSex && head == oldHead && body == oldBody) return 0;
+    int changed = 0;
+    for (unsigned i = 0; i < EntryCount; ++i) {
+        unsigned char *e = Entries[i];
+        if (U32(e, E_SOURCE) != SRC_MEMBER || I32(e, E_GENERATION) != gen || e[S_SLOT] != slot ||
+            !SameName(RecordBuffer + R_NAME, e + E_NAME) || I32(e, E_SEX) != oldSex || I32(e, E_HEAD) != oldHead ||
+            I32(e, E_BODY) != oldBody)
+            continue;
+        Put32(e, E_SEX, (unsigned)sex);
+        Put32(e, E_HEAD, (unsigned)head);
+        Put32(e, E_BODY, (unsigned)body);
+        ++changed;
+    }
+    return changed;
+}
+
 // Change Sex and Gender Presentation changed the sex of the person in `slot` (game 2 = Virtual Families 2); head and
-// body stay, so the heir's old look is the old sex with the head and body now.
+// body stay, so the old look is the old sex with the head and body now.
 extern "C" __declspec(dllexport) int __cdecl VvfpFamilyMemberSexChanged(int game, int slot, int oldSex, int newSex) {
-    if (game != 2 || oldSex == newSex || !B200Revive_Status.installed || !Host->currentFamily) return 0;
-    const unsigned char *rec = Host->currentFamily();
-    if (!rec) return 0;
-    const unsigned char *heir = rec + T_P1;
-    return HeirLookChanged(slot, oldSex, I32(heir, P_HEAD), I32(heir, P_BODY));
+    if (game != 2 || oldSex == newSex || !B200Revive_Status.installed) return 0;
+    int changed = 0;
+    if (Host->saveRecord && slot >= 0 && slot < 30 && Host->saveRecord(slot, RecordBuffer))
+        changed += MemberLookChanged(slot, oldSex, I32(RecordBuffer, R_HEAD), I32(RecordBuffer, R_BODY));
+    const unsigned char *rec = Host->currentFamily ? Host->currentFamily() : 0;
+    if (rec) changed += HeirLookChanged(slot, oldSex, I32(rec + T_P1, P_HEAD), I32(rec + T_P1, P_BODY));
+    return changed;
 }
 
 // Reset to original (vf2origlook_b200.dll) set the head and body of the person in `slot` back; the sex change, if
 // any, came first through VvfpFamilyMemberSexChanged, so the old look is the sex now with the old head and body.
 extern "C" __declspec(dllexport) int __cdecl B200Revive_HeirLookChanged(int slot, int oldHead, int oldBody) {
-    if (!B200Revive_Status.installed || !Host->currentFamily) return 0;
-    const unsigned char *rec = Host->currentFamily();
-    if (!rec) return 0;
-    return HeirLookChanged(slot, I32(rec + T_P1, P_SEX), oldHead, oldBody);
+    if (!B200Revive_Status.installed) return 0;
+    int changed = 0;
+    if (Host->saveRecord && slot >= 0 && slot < 30 && Host->saveRecord(slot, RecordBuffer))
+        changed += MemberLookChanged(slot, I32(RecordBuffer, R_SEX), oldHead, oldBody);
+    const unsigned char *rec = Host->currentFamily ? Host->currentFamily() : 0;
+    if (rec) changed += HeirLookChanged(slot, I32(rec + T_P1, P_SEX), oldHead, oldBody);
+    return changed;
 }
 
 // ---- the "Revived" record in the slot's Family History log, when the slot has one (Virtual Families 1's Revived
