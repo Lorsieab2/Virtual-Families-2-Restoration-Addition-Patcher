@@ -37,6 +37,8 @@ GUI_TOOL_FILES = (
     "vf2_move_slot.py",      # Move Player Slot (the Copy Player Slot window's Move choice)
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
+    "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
+    "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
     "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
     "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders: the patcher and the GUI read its table
@@ -695,7 +697,7 @@ SETTINGS = [
     {
         "id": "skin_tones",
         "label": "Skin Tones",
-        "description": "Gives every family member a skin tone, drawn in the game: one of ten, S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark or S10 Ebony, or Game's own (the game's own skin). The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals, candidates and everybody already in a family get a random tone the first time the family is played with this patch. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the ten chosen, 4 in 5 of them get that tone and the rest one of the other nine. A baby's tone always comes from its parents, whatever the preference: their average tone (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed (each change is noted in the Family History log when that log is on). The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin); Select All and Owner's Defaults tick it. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
+        "description": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone. The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin); Select All and Owner's Defaults tick it. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 100, so every tone turns up about equally often. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
         # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-28, the same as the
         # Virtual Villagers patcher). Offered again from the release after B210 (owner, 2026-11-30: a "(PREVIEW)"
         # release). Setting vf2_skin_tones.HELD_FOR_NEXT_RELEASE to True would leave the row out (skin_tones_held()).
@@ -765,6 +767,16 @@ SETTINGS = [
         "label": "All 36 Flea Market goods",
         "description": "The store's Flea Market lists all 36 of its goods at all times (as every earlier patched build did). Unticked, the Flea Market is the original game's: 5 of the 36 goods, picked at random and picked again 6 hours of real time later, one of each to a pick. While it is ticked all 36 goods are always in stock, even one bought while it was unticked and the 3 the game stocks only one of (the Towelette, the Anti-spam Software and the Rockhound Certificate): buying one of those again adds another to the tray, or leaves the certificate owned, and an owned one keeps its checkmark. The saved stock counts are not changed. Off by default (owner 2026-11-01).",
         "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "red_ball",
+        "label": "Add the Red Ball",
+        "description": "Adds Virtual Families 1's red Ball to the store, at the top of the Flea Market. Virtual Families 2 still has all of it (the item, its picture, its shadow, and its throwing and bouncing), but no store page lists it, so the original game never sells it; Virtual Families 1 never sells it either (its Flea Market's first place is the Ball until the store's first opening fills the six places with other goods). It costs the game's own $10 (the Prices slider and the price cheats apply). There is one per family: once bought, the row shows the store's checkmark and the Ball stays yours (a new family can buy one again). Drag it out of the tray and let go to throw it: it flies off the way the mouse moved and bounces off the walls and the ground; click it to pick it up again. It is never used up. Family members do not play with it, in Virtual Families 1 either. The game's own store text for it is a placeholder (\"Long Descrption\" three times), so the row shows a new line instead: \"A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again. It never wears out.\" **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Works with All 36 Flea Market goods ticked or unticked: the Ball is an extra first row either way. A Ball bought stays in the save and keeps working without this patch, because it is the game's own item. Not yet tested in a running game. Installs a small companion DLL, vf2ball_b200.dll, and its one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the Flea Market is the game's own again.",
+        # The owner, 2026-12-04: "Can you readd the red ball item from vf1 into vf2?". DLL only (owner, 2026-12-04:
+        # "use dlls and outside files unless necessary!!!"): vf2outfits_b200.dll starts vf2ball_b200.dll, so no
+        # executable byte changes; its records require fix_vanilla_game_bugs too (setting_dependencies).
+        "default": True,
         "category": "optional",
     },
     {
@@ -3015,6 +3027,60 @@ def sharp_picture_asset_patches(
                 "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
                 "removes only this exact file.",
     }]
+
+
+RED_BALL_DLL_NAME = "vf2ball_b200.dll"
+RED_BALL_INI_NAME = "vf2ball.ini"
+RED_BALL_INI_TEXT = "[Patches]\r\nRedBall=1\r\n"
+
+
+def red_ball_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Add the Red Ball: vf2ball_b200.dll and its one-line switch beside the game only while its own setting and Fix
+    Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
+    while the .vf2bugs byte is 1, starts it when the file is there (runtime/b200_ball_sites.py). A build without the
+    Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --red-ball-dll with the built "
+            f"{RED_BALL_DLL_NAME} (runtime\\native\\build_b200ball.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != RED_BALL_DLL_NAME:
+        raise ValueError(f"--red-ball-dll must be an existing {RED_BALL_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=RED_BALL_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Ball_Startup" not in data or b"B200Ball_TestSetGame" in data:
+        raise ValueError(f"{RED_BALL_DLL_NAME} must be the shipped build (exports B200Ball_Startup, no test entry "
+                         "points).")
+    payload_dir = bundle_dir / "payload" / "RedBall"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / RED_BALL_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / RED_BALL_INI_NAME
+    staged_ini.write_bytes(RED_BALL_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Add the Red Ball: lists the game's own Ball as the Flea Market's first row; started by "
+                     "vf2outfits_b200.dll."),
+        (staged_ini, "Add the Red Ball switch (RedBall=1) read by vf2ball_b200.dll."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "fix_vanilla_game_bugs", "red_ball"],
+            "note": note + " Disabling Add the Red Ball or Fix Vanilla Game Bugs removes only this exact file.",
+        })
+    return records
 
 
 DETAILS_NAMES_DLL_NAME = "vf2details_b200.dll"
@@ -6764,6 +6830,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.details_names_dll).resolve() if getattr(args, "details_names_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(red_ball_asset_patches(
+            bundle_dir,
+            Path(args.red_ball_dll).resolve() if getattr(args, "red_ball_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
@@ -7399,6 +7470,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--red-ball-dll", help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")

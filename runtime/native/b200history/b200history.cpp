@@ -1245,6 +1245,22 @@ static bool Father(const Person &mother, Person &out) {
     return false;
 }
 
+// Skin Tones (vf2skin_b200.dll, when it is loaded): a household member's tone as the logs write it ("Copper",
+// "Default/Base Game"), or 0 when Skin Tones is not in the game or holds no tone for them.
+typedef int (__cdecl *SkinToneOfFn)(int slot);
+typedef const char *(__cdecl *SkinToneNameFn)(int tone);
+static const char *SkinToneName(int tone) {
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    SkinToneNameFn name = skin ? (SkinToneNameFn)GetProcAddress(skin, "B200Skin_ToneName") : 0;
+    return name ? name(tone) : 0;
+}
+static const char *SkinToneOfSlot(int slot) {
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    SkinToneOfFn of = skin ? (SkinToneOfFn)GetProcAddress(skin, "B200Skin_ToneOf") : 0;
+    const int kept = of ? of(slot) : -1;
+    return kept > 0 && (kept & 0xFF) ? SkinToneName(kept & 0xFF) : 0;
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -1269,6 +1285,8 @@ static void OnBirths(int mother) {
         if (!Begin(t)) return;
         t.S("  Child: ").Whole(c.name, 25).NL();
         t.S("    Sex: ").S(SexWord(c.sex)).NL().S("    Head: ").I(c.head).NL().S("    Body: ").I(c.body).NL();
+        // the baby's skin tone, rolled at the conception (Skin Tones; the Virtual Villagers patcher's "Skin tone")
+        if (const char *tone = SkinToneOfSlot(born[i])) t.S("    Skin tone: ").S(tone).NL();
         t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
         if (known) t.S("  Father: ").Whole(f.name, 25).NL().S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
         else Field(t, "  ", "Father", "(unknown)");
@@ -1992,6 +2010,27 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
     t.Init(out, (unsigned)cap);
     t.Whole(stored, 25);
     return (int)t.n;
+}
+
+// ---- for Skin Tones (vf2skin_b200.dll): a family member's skin tone changed in the game (its B200Skin_ToneReset,
+// how 1, "Reset to birth tone"). An "Appearance changed" record, as the patcher's Skin Tones window writes it
+// (src/vf2_skin_tones.py history_record): Name, Age, Sex, Head, Body, Old skin tone, New skin tone, How, Generation.
+// The log is English by design, so the words live here and the Skin Tones DLL passes only the code.
+extern "C" __declspec(dllexport) void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, int how) {
+    int save = CurrentSlot();
+    unsigned char *v = slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS ? Villager(slot) : 0;
+    const char *was = SkinToneName(oldTone), *now = SkinToneName(newTone);
+    if (!save || gInLoad || !v || !was || !now) return;
+    Person p;
+    Capture(v, p);
+    Text t;
+    if (!Begin(t)) return;
+    Self(t, p, "Age");
+    Field(t, "  ", "Old skin tone", was);
+    Field(t, "  ", "New skin tone", now);
+    Field(t, "  ", "How", how == 1 ? "Reset to birth tone" : "Change Appearance");
+    Generation(t, Generations());
+    Write(save, "Appearance changed", Body);
 }
 
 // ---- for More Events (vf2customevents_b200.dll), right after one of its events has happened: its Random Event

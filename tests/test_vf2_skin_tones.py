@@ -194,6 +194,8 @@ class FileFormatTests(unittest.TestCase):
             "tone 14": poke(good, e + 34, bytes([14])),
             "tone 16": poke(good, e + 34, bytes([16])),
             "birth 11": poke(good, e + 35, bytes([11])),
+            "birth 14": poke(good, e + 35, bytes([14])),
+            "birth 16": poke(good, e + 35, bytes([16])),
             "gen 31": poke(good, e + 44, struct.pack("<i", 31)),
             "gen -1": poke(good, e + 48, struct.pack("<i", -1)),
             "place 8": poke(good, e + 52, struct.pack("<i", 8)),
@@ -203,26 +205,120 @@ class FileFormatTests(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIsNone(sk.read_file(data))
         for ok in (poke(good, e + 34, bytes([0])), poke(good, e + 34, bytes([15])), poke(good, e + 35, bytes([10])),
+                   poke(good, e + 35, bytes([15])),            # a Default/Base Game birth tone (2026-12-04)
                    poke(good, e, struct.pack("<i", -1)), poke(good, e + 44, struct.pack("<i", 30))):
             self.assertIsNotNone(sk.read_file(ok))
 
+    def test_an_old_file_keeps_every_tone_and_birth_tone(self):
+        """The migration (the owner, 2026-12-04: eleven tones, Default/Base Game first): the stored numbers did not
+        change, so a file the DLL wrote before -- tones 0, 1..10 and 15, birth tones 0..10 -- reads back to exactly the
+        same tones and writes back byte for byte; every old tone is a tone of the new scale, in its place."""
+        save = fixture(ONE_GEN)
+        old = [person(k, k % 2, f"P{k}", tone, birth, k + 1)
+               for k, (tone, birth) in enumerate([(t, t) for t in range(1, 11)] + [(15, 4), (0, 0), (15, 0)])]
+        data = build(save, old)
+        tones = sk.read_file(data)
+        self.assertIsNotNone(tones)
+        self.assertEqual([(e.tone, e.birth) for e in tones.entries], [(p["tone"], p["birth"]) for p in old])
+        self.assertEqual(sk.make_file(tones), data)
+        self.assertEqual([sk.tone_name(e.tone) for e in tones.entries[:10]], list(sk.TONE_NAMES))
+        self.assertEqual(sk.tone_name(tones.entries[10].tone), "Default/Base Game")
+        self.assertEqual([sk.rank(t) for t in range(1, 11)], list(range(2, 12)))
+        self.assertEqual(sk.rank(15), 1)
+
     def test_the_presets_and_their_stored_values(self):
-        self.assertEqual(sk.PRESETS, ("Game's own", "S1 Porcelain", "S2 Fair", "S3 Light golden", "S4 Light olive",
+        self.assertEqual(sk.PRESETS, ("Default/Base Game", "S1 Porcelain", "S2 Fair", "S3 Light golden", "S4 Light olive",
                                       "S5 Copper", "S6 Warm brown", "S7 Medium brown", "S8 Deep brown", "S9 Dark",
                                       "S10 Ebony"))
-        self.assertEqual(sk.choice_value("Game's own", 0), 15)
+        self.assertEqual(sk.choice_value("Default/Base Game", 0), 15)
         for k in range(1, 11):
             self.assertEqual(sk.choice_value(sk.PRESETS[k], 0), k)
         self.assertEqual(sk.choice_value(sk.RESET_LABEL, 6), 6)
+        self.assertEqual(sk.choice_value(sk.RESET_LABEL, 15), 15)
         self.assertIsNone(sk.choice_value(sk.RESET_LABEL, 0))
         self.assertIsNone(sk.choice_value(sk.NOT_SET_LABEL, 4))
-        self.assertEqual([sk.tone_name(t) for t in (0, 1, 10, 15)], ["Game's own", "Porcelain", "Ebony", "Game's own"])
-        self.assertEqual([sk.tone_label(t) for t in (0, 3, 15)], ["(not set yet)", "S3 Light golden", "Game's own"])
+        self.assertEqual([sk.tone_name(t) for t in (0, 1, 10, 15)],
+                         ["Default/Base Game", "Porcelain", "Ebony", "Default/Base Game"])
+        self.assertEqual([sk.tone_label(t) for t in (0, 3, 15)], ["(not set yet)", "S3 Light golden", "Default/Base Game"])
         with_birth = sk.Member(0, 1, "Elsa", 41, 26, 35, 0, tone=3, birth=3)
         no_birth = sk.Member(1, 0, "Paulolo", 41, 24, 1, 1, tone=0, birth=0)
         self.assertEqual(sk.choices(with_birth), list(sk.PRESETS) + ["Reset to birth tone"])
         self.assertEqual(sk.choices(no_birth), list(sk.PRESETS))
-        self.assertNotIn("Default", " ".join(sk.PRESETS + (sk.RESET_LABEL, sk.NOT_SET_LABEL, sk.NO_TONE_YET)))
+        base_birth = sk.Member(2, 0, "Merlino", 41, 24, 1, 2, tone=4, birth=15)
+        self.assertEqual(sk.choices(base_birth), list(sk.PRESETS) + ["Reset to birth tone"])
+        self.assertNotIn("Game's own", " ".join(sk.PRESETS + (sk.RESET_LABEL, sk.NOT_SET_LABEL, sk.NO_TONE_YET)))
+
+
+class ToneRuleTests(unittest.TestCase):
+    """The Virtual Villagers patcher's rules (its #910, src/vv_skin_tones.py), the DLL's Rank / ToneAt / RandomTone /
+    Inherit / Newborn."""
+
+    def test_the_scale_has_default_first(self):
+        self.assertEqual(sk.scale(), [15] + list(range(1, 11)))
+        self.assertEqual(sk.SCALE, 11)
+        self.assertEqual([sk.tone_at(k) for k in (0, 1, 2, 11, 12)], [15, 15, 1, 10, 10])
+        self.assertEqual([sk.rank(t) for t in (0, 11, 14, 16, True)], [0, 0, 0, 0, 0])
+        self.assertEqual(sk.TONE_COLOURS[0], "#fbe3d7")
+
+    def test_inheritance_is_the_head_rule_on_ranks(self):
+        # 95 in 100: the parents' average rank, give or take one
+        self.assertEqual(sk.inherit(2, 6, 50, 1, 0), 4)            # ranks 3 and 7: rank 5 = tone 4
+        self.assertEqual(sk.inherit(2, 6, 50, 0, 0), 3)
+        self.assertEqual(sk.inherit(2, 6, 50, 2, 0), 5)
+        self.assertEqual(sk.inherit(15, 15, 50, 1, 0), 15)         # Default/Base Game is inherited
+        self.assertEqual(sk.inherit(15, 15, 50, 0, 0), 15)         # held to rank 1
+        self.assertEqual(sk.inherit(15, 15, 50, 2, 0), 1)
+        self.assertEqual(sk.inherit(10, 10, 50, 2, 0), 10)         # held to rank 11
+        self.assertEqual(sk.inherit(0, 9, 50, 1, 0), 9)            # a parent not known counts as the other
+        # 5 in 100: any of the eleven; neither parent known: any
+        self.assertEqual([sk.inherit(2, 6, 4, 1, rn) for rn in range(11)], sk.scale())
+        self.assertEqual([sk.inherit(0, 0, 99, 1, rn) for rn in range(11)], sk.scale())
+
+    def test_random_inheritance(self):
+        self.assertEqual([sk.newborn(10, 10, 100, 99, 50, 1, rn) for rn in range(11)], sk.scale())
+        self.assertEqual(sk.newborn(10, 10, 0, 0, 50, 1, 0), 10)    # off: the head rule
+        self.assertEqual(sk.newborn(10, 10, 20, 19, 50, 1, 0), 15)  # rolled under the chance: rank 1
+        self.assertEqual(sk.newborn(10, 10, 20, 20, 50, 1, 0), 10)
+        self.assertEqual([sk.random_text(k) for k in (0, 100)], ["0\n", "100\n"])
+        for bad in (-1, 101, True, "5"):
+            with self.assertRaises(ValueError):
+                sk.random_text(bad)
+        self.assertEqual((sk.RANDOM_DEFAULT, sk.RANDOM_OWNERS_DEFAULT, sk.RANDOM_FILE),
+                         (0, 100, "vf2skin_random_inheritance.txt"))
+
+    def test_random_people_and_the_preferred_tone(self):
+        self.assertEqual([sk.random_tone(0, 0, rn) for rn in range(11)], sk.scale())
+        self.assertEqual(sk.random_tone(15, 79, 3), 15)
+        self.assertEqual(sorted(sk.random_tone(15, 80, 3, k) for k in range(10)), list(range(1, 11)))
+        self.assertEqual(sorted(sk.random_tone(4, 80, 3, k) for k in range(10)), [1, 2, 3, 5, 6, 7, 8, 9, 10, 15])
+        self.assertEqual(sk.choice_text(15), "15\n")
+        with self.assertRaises(ValueError):
+            sk.choice_text(11)
+
+    def test_the_rules_are_the_virtual_villagers_patchers(self):
+        """With VVFP_SKIN_SRC (the Virtual Villagers patcher's src at its #910): every roll gives the same tone."""
+        src = os.environ.get("VVFP_SKIN_SRC")
+        if not src:
+            self.skipTest("VVFP_SKIN_SRC is not set")
+        sys.path.insert(0, src)
+        try:
+            import vv_skin_tones as vv
+        finally:
+            sys.path.remove(src)
+        tones = sk.scale() + [0]
+        for f in tones:
+            for m in tones:
+                for r100 in (0, 4, 5, 50):
+                    for r3 in range(3):
+                        for rn in range(11):
+                            self.assertEqual(sk.inherit(f, m, r100, r3, rn), vv.inherit(3, f, m, r100, r3, rn))
+        for want in [0] + sk.scale():
+            for r100 in (0, 79, 80, 99):
+                for rn in range(11):
+                    self.assertEqual(sk.random_tone(want, r100, rn), vv.random_tone(3, want, r100, rn))
+        for pct in (0, 1, 50, 100):
+            for rr in (0, 49, 99):
+                self.assertEqual(sk.newborn(4, 9, pct, rr, 50, 1, 6), vv.newborn(3, 4, 9, pct, rr, 50, 1, 6))
 
 
 class ChosenFileTests(Base):
@@ -276,7 +372,7 @@ class MembersTests(Base):
         shown = {m.name: (m.editable, m.shown_tone) for m in family.members}
         self.assertEqual(shown["Elsa"], (True, "S3 Light golden"))
         self.assertEqual(shown["Paulolo"], (True, "(not set yet)"))
-        self.assertEqual(shown["Merlino"], (True, "Game's own"))
+        self.assertEqual(shown["Merlino"], (True, "Default/Base Game"))
         self.assertEqual(shown["Pierur"], (True, "S8 Deep brown"))
         for name in ("Stephor", "Zigo", "Lola", "Snap"):
             self.assertEqual(shown[name], (False, "(no tone yet: play this family once)"))
@@ -457,15 +553,15 @@ class LogTests(Base):
         self.assertTrue(text.startswith("Family: Lorsieab2 (Save 1)\r\n[x] Birth 1\r\n[2026-11-27 09:30:05] "
                                         "Appearance changed 3\r\n  Name: Elsa\r\n"))
         self.assertIn("Appearance changed 4\r\n  Name: Paulolo\r\n", text)
-        self.assertIn("  Old skin tone: Game's own\r\n  New skin tone: Ebony\r\n", text)     # 0 -> 10
+        self.assertIn("  Old skin tone: Default/Base Game\r\n  New skin tone: Ebony\r\n", text)     # 0 -> 10
         self.assertIn("Appearance changed 5\r\n  Name: Merlino\r\n", text)
-        self.assertIn("  Old skin tone: Game's own\r\n  New skin tone: Porcelain\r\n", text)  # 15 -> 1
-        self.assertIn("  Old skin tone: Light golden\r\n  New skin tone: Game's own\r\n", text)
+        self.assertIn("  Old skin tone: Default/Base Game\r\n  New skin tone: Porcelain\r\n", text)  # 15 -> 1
+        self.assertIn("  Old skin tone: Light golden\r\n  New skin tone: Default/Base Game\r\n", text)
         self.assertEqual(text.count("Appearance changed"), 3)
         history = fh.read(self.folder, 1)
         self.assertEqual([(n, s, o, w, g) for n, s, o, w, g in history.appearances], [
-            ("X", "", "", "", 0), ("Elsa", "Female", "Light golden", "Game's own", 1),
-            ("Paulolo", "Male", "Game's own", "Ebony", 1), ("Merlino", "Male", "Game's own", "Porcelain", 1)])
+            ("X", "", "", "", 0), ("Elsa", "Female", "Light golden", "Default/Base Game", 1),
+            ("Paulolo", "Male", "Default/Base Game", "Ebony", 1), ("Merlino", "Male", "Default/Base Game", "Porcelain", 1)])
 
     def test_a_log_that_cannot_be_written_leaves_the_change_done(self):
         self.put(f"{LOGS}/Family History 1.txt", b"Family: Lorsieab2 (Save 1)\r\n")
@@ -550,6 +646,36 @@ class CopyMoveDeleteTests(tc.Base):
             path = self.folder / DATA / "Skin Tones" / f"Virtual Families 2{number}.ldw.dat"
             self.assertFalse(path.exists())
             self.assertIn(path, fake.kept)
+
+
+class NewestMasksEverywhereTests(unittest.TestCase):
+    """The owner, 2026-12-04: "Use the newest masks for everything even picture studio". Every path that applies a
+    tone (the DLL, the Tools window's preview, Picture Studio, the Picture Maker) reads the shipped masks
+    (patcher_assets/skin_masks, or the bundle's copy of them) and the current src/vf2_skin_masks.json; no older
+    painted layer or workbench file is read at run time."""
+
+    def test_every_tone_path_reads_the_shipped_masks(self):
+        import vf2_skin_art as art
+        self.assertEqual(art.MASK_FOLDERS, (ROOT / "src" / "payload" / "SkinTones" / "Skin Masks",
+                                            ROOT / "patcher_assets" / "skin_masks"))
+        self.assertEqual(art.MASKS_INFO, ROOT / "src" / "vf2_skin_masks.json")
+        # the bundle stages its mask copy from the same folder, where vf2_skin_art looks first in a bundle
+        bundle = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
+        self.assertIn('SKIN_TONES_MASKS = ROOT / "patcher_assets" / "skin_masks"', bundle)
+        self.assertIn('payload_dir = bundle_dir / "payload" / "SkinTones"', bundle)
+        # the DLL loads only "Skin Masks\\<file>" beside itself; skin_masks.h holds names, sizes and hashes, no pixels
+        dll = (ROOT / "runtime" / "native" / "b200skin" / "b200skin.cpp").read_text(encoding="utf-8")
+        self.assertEqual(dll.count('L"Skin Masks\\\\"'), 1)
+        # Picture Studio, the Picture Maker and the Tools window tone only through vf2_skin_art
+        for folder in ("src", "work"):
+            for path in sorted((ROOT / folder).glob("*.py")):
+                if path.name.startswith("test_"):
+                    continue
+                text = path.read_text(encoding="utf-8")
+                for old in ("Skin mask.png", "Game art (locked)", "Skin Tones Workbench", "skin_masks_from_workbench"):
+                    self.assertNotIn(old, text, f"{folder}/{path.name} reads an older painted layer ({old})")
+                if path.name not in ("vf2_skin_art.py", "export_offline_patch_bundle.py"):
+                    self.assertNotIn("skin_masks", text.replace("vf2_skin_masks.json", ""), f"{folder}/{path.name}")
 
 
 if __name__ == "__main__":

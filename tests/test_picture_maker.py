@@ -851,7 +851,7 @@ def test_what_is_not_checked_is_said():
 
 
 # ====================================================================== direction, ghost, pictures, skin tone
-TONE_LABELS = ["Game's own", "Porcelain", "Fair", "Light golden", "Light olive", "Copper", "Warm brown", "Medium brown",
+TONE_LABELS = ["Default/Base Game", "Porcelain", "Fair", "Light golden", "Light olive", "Copper", "Warm brown", "Medium brown",
                "Deep brown", "Dark", "Ebony"]
 
 
@@ -866,7 +866,7 @@ def test_the_virtual_families_1_choices_are_offered_on_both_people_tabs():
     assert [c.patcher for c in fields["skin"].options] == [False] + [True] * 10
     assert [c.key for c in fields["baby_skin"].options] == [pm.SAME_TONE] + list(range(11))
     assert [c.key for c in pm.tone_choices(saved=True)] == [pm.SAVED_TONE] + list(range(11))
-    assert [c.label for c in pm.baby_tone_choices(saved=True)][:2] == ["As the game draws them", "Game's own"]
+    assert [c.label for c in pm.baby_tone_choices(saved=True)][:2] == ["As the game draws them", "Default/Base Game"]
     assert [k for k, _label in pp.LOOKS] == ["game", "stock"]
 
 
@@ -1068,7 +1068,7 @@ def test_the_skin_tones_file_gives_a_saved_family_member_their_tone(tmp_path):
     data = gen_save(folder, 1)
     save = reader.parse_family_save(data)
     entries = []
-    for slot, tone in ((0, 6), (9, skin.GAME_OWN), (1, 9)):            # Wizzy, Oslo (Game's own), her baby
+    for slot, tone in ((0, 6), (9, skin.GAME_OWN), (1, 9)):            # Wizzy, Oslo (Default/Base Game), her baby
         record = save.villagers[slot]
         entries.append(skin.Entry(slot, record.gender, skin._stored_name(data, slot).ljust(26, b"\0"), tone,
                                   tone if tone <= skin.TONE_COUNT else 0,
