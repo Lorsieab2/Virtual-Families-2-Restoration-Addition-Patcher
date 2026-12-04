@@ -115,6 +115,13 @@ def test_the_dlls_table_is_up_to_date_and_every_text_is_in_the_patch_strings():
     for words in ("The Family Trip", "Milestone", "Good News From School / Work", "Maybe Next Year",
                   "Go on the Trip ($%d)", "(no effect)"):
         assert words in marked, words
+    # the mixers' printf templates are listed as formats, so a translation's plain '%' is escaped (Codex on #582)
+    fmt = {r["english"]: r["is_format"] for r in ps.marked_texts()}
+    for form in ("Go on the Trip ($%d)", "The family is thinking about a getaway: %ls.",
+                 "Subject: %ls\n\n{name} %ls.\n\n%ls"):
+        assert fmt[form] is True, form
+    # Science Fair Ribbon's ants: the creepy-crawlies filter keeps it out (Codex on #582)
+    assert next(ev for ev in me.events_for("VF2") if ev.title == "Science Fair Ribbon").content == ["F26"]
 
 
 # ===================================================================== the DLL's source

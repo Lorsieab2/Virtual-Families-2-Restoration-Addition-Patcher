@@ -9317,9 +9317,9 @@
    "english": "Go on the Trip ($%d)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 80 letters",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
-   "is_format": null
+   "is_format": true
   },
   {
    "name": "customevents.go_out_to_dinner",
@@ -10793,9 +10793,9 @@
    "english": "Subject: %ls\n\n{name} %ls.\n\n%ls",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 90 letters",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
    "max_length": 90,
-   "is_format": null
+   "is_format": true
   },
   {
    "name": "customevents.subject_oops_our_mistake_dear_shopper_ou",
@@ -11054,9 +11054,9 @@
    "english": "The family is thinking about a getaway: %ls.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 132 letters",
+   "note": "a dialog's text, at most 132 letters; the %s places are filled with the words shown",
    "max_length": 132,
-   "is_format": null
+   "is_format": true
   },
   {
    "name": "customevents.the_family_lay_out_in_the_yard_and_looke",
