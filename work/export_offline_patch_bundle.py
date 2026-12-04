@@ -37,6 +37,8 @@ GUI_TOOL_FILES = (
     "vf2_move_slot.py",      # Move Player Slot (the Copy Player Slot window's Move choice)
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
+    "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
+    "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
     "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
     "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders: the patcher and the GUI read its table

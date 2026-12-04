@@ -1382,6 +1382,108 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
                       output_file_path=sharp_picture_fit_path(), fit=fit)
 
 
+# Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
+# Patcher's setting of that name, and the Virtual Families 1 patcher's): written into the game when it is patched, as
+# vf2checklogs.ini beside the Family History log's DLL, [CheckLogs] Automatic=1 or 0, with the Python that runs this
+# patcher and the patcher's own folder. vf2history_b200.dll (StartCloseCheck) reads it when the game starts and, with
+# Automatic=1, starts <Patcher>\vf2_close_check.py, which waits for the game to close, then checks the families played.
+# On by default. --check-logs-automatically on/off sets it; when it is not given the folder's own choice is kept (on
+# when it has none). Without the Family History log installed the file is taken out (nothing would read it).
+CHECK_LOGS_INI = "vf2checklogs.ini"
+CHECK_LOGS_DLL = "vf2history_b200.dll"
+CHECK_LOGS_HISTORY_SETTING = "family_history"
+CHECK_LOGS_CHOICES = ("on", "off")
+CHECK_LOGS_SCRIPT = "vf2_close_check.py"
+
+
+def check_logs_path() -> str:
+    """vf2checklogs.ini, relative to the game folder (backed up with every apply that may change it)."""
+    return f"{SKIN_TONES_FOLDER}/{CHECK_LOGS_INI}"
+
+
+def read_check_logs(output_dir: Path | None) -> str | None:
+    """"on" / "off" as the folder's vf2checklogs.ini says, or None when it has none or it cannot be read. Read before
+    the output folder is refreshed, which removes it, so an apply without --check-logs-automatically keeps it."""
+    if output_dir is None:
+        return None
+    try:
+        text = (output_dir / SKIN_TONES_FOLDER / CHECK_LOGS_INI).read_text(encoding="latin-1")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key.strip().casefold() == "automatic":
+            return "off" if value.strip() == "0" else "on"
+    return None
+
+
+def close_check_python() -> str:
+    """The Python that runs the close-time check: this patcher's own, as pythonw.exe (no console window) when there."""
+    exe = Path(sys.executable)
+    windowless = exe.with_name("pythonw.exe")
+    return str(windowless if windowless.is_file() else exe)
+
+
+def check_logs_text(choice: str, python: str | None = None, patcher: str | None = None) -> str:
+    """vf2checklogs.ini's text. With it on, the Python and the patcher's folder are named; a path the file cannot hold
+    (not Latin-1, the ANSI file the DLL reads) is left out, and the game then starts no check."""
+    lines = ["[CheckLogs]",
+             "; Written by the Virtual Families 2 patcher: Check logs automatically (Automatic=1 on, 0 off), and the "
+             "Python and patcher folder that check the families played when the game closes.",
+             f"Automatic={'1' if choice == 'on' else '0'}"]
+    if choice == "on":
+        for key, path in (("Python", python or close_check_python()),
+                          ("Patcher", patcher or str(Path(__file__).resolve().parent))):
+            try:
+                path.encode("latin-1")
+            except UnicodeEncodeError:
+                continue
+            lines.append(f"{key}={path}")
+    return "\r\n".join(lines) + "\r\n"
+
+
+def check_logs_choice(args: argparse.Namespace, kept: str | None) -> str:
+    value = getattr(args, "check_logs_automatically", None)
+    if value is None:
+        return kept or "on"
+    if value not in CHECK_LOGS_CHOICES:
+        raise PatchError(f"Check logs automatically must be \"on\" or \"off\", not {value!r}. Nothing was written.")
+    return value
+
+
+def _check_logs_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
+    """vf2checklogs.ini, for the run's backup, when the run may change it: the Family History log is ticked (it may be
+    written) or the file is there (it may be rewritten or removed)."""
+    rel = check_logs_path()
+    if CHECK_LOGS_HISTORY_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file():
+        return (rel,)
+    return ()
+
+
+def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                     process_log: list[dict[str, Any]], kept: str | None = None) -> None:
+    """With the Family History log installed, vf2checklogs.ini beside its DLL; without it, that file taken out."""
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / CHECK_LOGS_INI
+    choice = check_logs_choice(args, kept)
+    installed = CHECK_LOGS_HISTORY_SETTING in enabled_settings and (folder / CHECK_LOGS_DLL).is_file()
+    try:
+        if not installed:
+            if target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="check_logs_automatically", status="removed",
+                                  output_file_path=check_logs_path())
+            return
+        data = check_logs_text(choice).encode("latin-1")
+        if target.is_file() and target.read_bytes() == data:
+            return
+        atomic_write(target, data)
+    except OSError as exc:
+        raise PatchError(f"Could not write Check logs automatically ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="check_logs_automatically", status="success",
+                      output_file_path=check_logs_path(), automatic=choice)
+
+
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
 # installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
 # DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
@@ -4579,6 +4681,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
+        kept_check_logs = read_check_logs(output_dir)
+        check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         if not args.dry_run:
@@ -4630,6 +4734,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 extra_output_paths=(*_my_pictures_backup_paths(output_dir, held_pictures),
                                     *_skin_tone_preference_backup_paths(output_dir, enabled_settings),
                                     *_sharp_picture_backup_paths(output_dir, enabled_settings),
+                                    *_check_logs_backup_paths(output_dir, enabled_settings),
                                     *_custom_events_backup_paths(output_dir, enabled_settings)),
             )
             if not reconfigure_output:
@@ -4718,6 +4823,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
+            write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
@@ -5125,6 +5231,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sharp Full Screen Picture (4K Filter): the picture's shape kept with black bars at the sides (bars, the "
              "default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
              "omitted, the folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--check-logs-automatically",
+        choices=CHECK_LOGS_CHOICES,
+        help="Check logs automatically (on by default; written beside the Family History log's DLL): when the game "
+             "closes, check the families played and, only if Repair Saves & Logs can put something right, ask Repair "
+             "or Not now. When omitted, the folder's own choice is kept.",
     )
     apply_cmd.add_argument(
         "--content-filters",

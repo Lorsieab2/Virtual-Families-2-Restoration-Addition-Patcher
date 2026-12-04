@@ -151,6 +151,28 @@ actions, as before. **Tools** holds:
   not match is left as it is. A family with a Family History log gets one `Family Renamed` record in its newest
   file (old name, new name). Evidence with exe addresses: `docs/vf2-save-format.md` section 11. Code:
   `src/vf2_rename_family.py`; tests: `tests/test_rename_family.py`.
+- **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
+  through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
+  for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
+  slot + 20, the slot menu's name, the Family History log, the Names and Last Names files, the Up to 28 Children,
+  outfit pictures, Revive and Skin Tones files, Family Statistics and `ldwLog.txt`). Repair offers only what is safe,
+  as a checklist: end cut-off Family History records, set damaged data files aside (moved beside themselves, as their
+  DLLs do), restore whole names the Names file lost when the log proves exactly one, and reset values outside the
+  range the game's own setter keeps (health, energy, happiness, hunger, "Wants kids?"; happiness, hunger and "Wants
+  kids?" only at the low end, because the docs do not establish the high end and a real save holds Wants kids 100).
+  It refuses while the game runs, backs up first as `Backup <date> (before repair)`, and puts every file back if one
+  fails. Not copied from Virtual Villagers: heathens, masks, skills, totems, graves, Esteemed Elders and its questions
+  to the player; not from Virtual Families 1: the N+40 copy and `Slot <N>.ini` (Virtual Families 2 has neither).
+- **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
+  When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that
+  runs the patcher and the patcher's folder; removed when the Family History log is off). When the game starts, the
+  Family History DLL starts `src/vf2_close_check.py` with the game's process id and does nothing else; no executable
+  byte changes. After the game closes (quit or crash), every family whose save was written while it ran is checked
+  with Check Saves & Logs' own checks, and only if Repair could put something right one window asks Repair or Not
+  now (Repair backs up first; Not now changes nothing). If Python or the patcher folder has moved, nothing starts.
+  Unlike Virtual Villagers, the check runs after the game has closed, not in a hook in the game's quit, so it never
+  holds up the quit and needs no executable change. Not yet tested in a running game. Tests:
+  `tests/test_close_check.py`, `tests/test_b200_family_history.py -k test_startup`.
 - **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
   patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and

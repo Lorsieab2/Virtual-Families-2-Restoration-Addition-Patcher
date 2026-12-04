@@ -268,6 +268,20 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
+- Check logs automatically (Tools tab; on by default; needs the Family History
+  log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
+  (the setting, the Python that runs the patcher and the patcher's folder;
+  removed when the Family History log is off). When the game starts, the
+  Family History DLL starts vf2_close_check.py from the patcher's folder,
+  which waits for the game to close and then checks the families whose save
+  was written while it ran, with Check Saves & Logs' own checks. Only if
+  Repair Saves & Logs could put something right, it asks Repair or Not now;
+  Repair backs up the save folder first (before repair). Nothing is read or
+  written while the game runs; no executable byte changes. If Python or the
+  patcher folder has moved, nothing is started. Not yet tested in a running
+  game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
+  game runs and backs up first.
+
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
   (the father's by default, or by the rules kept with Tools > Last Names...),
