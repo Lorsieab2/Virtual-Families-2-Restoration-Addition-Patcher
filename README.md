@@ -905,6 +905,23 @@ release bundle, like almost everything else)
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
+- **Scrollable Item Slots (like the Decorate tab)** (an Optional patch, **on by default** and in Owner's Defaults;
+  new after B211; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll starts it). The owner, 2026-12-04: "Add a
+  scrollable items list (the item slots on the left) that acts like the vf2 decorate tab!!! For both vf1 and 2",
+  "should have the same amount of slots as the decorate tab. Items are remembered in a dll" and "use dlls and outside
+  files unless necessary!!!". The tool tray keeps its nine places (the game's two tools, then seven for items); the
+  seven become a window on a list of 512 items, the Decorate tab's storage size (`CFurnitureManager::AddToStorage`
+  refuses at 200h). Drag up or down from an empty slot to scroll (the Decorate tab's storage scrolls the same way;
+  the stock game has no arrows or wheel there, and its only up/down arrow art, the Align Villagers screen's 141x34
+  arrows, does not fit the 73-pixel tray), or turn the mouse wheel over the tray. The store's "tray is full" check
+  and its "already in the tray" check see the whole list. The game's save keeps only the nine places in view, exactly
+  as stock, so it loads in the unpatched game; the items out of sight are kept in `Virtual Families 2 Patcher
+  Data\Item Slots\Virtual Families<N>.ldw.dat` beside the save (checksummed, tied to that save; ignored when the
+  places in view no longer match), which Copy, Move, Rename and Delete Player Slot and Back Up Saves carry. Outfits
+  keep their pictures while they scroll (Outfit Pictures lends its per-place pictures). Its own DLL,
+  `vf2slots_b200.dll` (`runtime\native\build_b200slots.bat`; every game address is proved by
+  `runtime\tools\gen_b200_slots_sites.py`, on all 33 B200 matrix variants and both B210 executables). No executable
+  byte changes. Not yet seen in a running game.
 - **Family History log** (`.vf2hist`, an Optional patch, **on by default**, and Enable All and
   `--enable-all` tick it; it was Experimental and off until the 26 October 2026 update of B204;
   new in B204, whose executables carry its loader) - one Family History log per family, in the

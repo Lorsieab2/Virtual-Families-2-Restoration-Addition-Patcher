@@ -135,6 +135,11 @@ def main() -> int:
     parser.add_argument("--sharp-picture-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),
                         help="Built vf2sharp_b200.dll shipped behind the sharp_picture setting")
+    # Scrollable Item Slots (like the Decorate tab): vf2outfits_b200.dll starts it when it is there
+    # (build_b200slots.bat); no executable byte of its own.
+    parser.add_argument("--scrollable-slots-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2slots_b200.dll"),
+                        help="Built vf2slots_b200.dll shipped behind the scrollable_item_slots setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -239,6 +244,7 @@ def main() -> int:
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
+                        ("--scrollable-slots-dll", args.scrollable_slots_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

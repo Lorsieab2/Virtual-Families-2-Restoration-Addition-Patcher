@@ -753,6 +753,17 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "scrollable_item_slots",
+        "label": "Scrollable Item Slots (like the Decorate tab)",
+        "description": "The item slots on the left of the screen become a scrollable list that holds as many items as the Decorate tab's storage: 512 items you buy, below the game's own two tools at the top. Seven slots still show at a time. Drag up or down from an empty slot to scroll, as the Decorate tab's storage scrolls when dragged, or turn the mouse wheel over the slots. The store no longer says the tray is full while the list has room; a new item goes in the first free place and the list scrolls to show it. The items that are scrolled out of sight are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Item Slots folder in the save folder); the save file itself is not changed, so the save still loads in the unpatched game, which just shows the seven items in view. Copy, Move and Delete Player Slot and Back Up Saves carry that file. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2slots_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it; the items scrolled out of sight then wait in that file and come back when it is ticked again, as long as the seven slots in view were not changed meanwhile.",
+        # The owner, 2026-12-04: "Add a scrollable items list (the item slots on the left) that acts like the vf2
+        # decorate tab!!! For both vf1 and 2", "should have the same amount of slots as the decorate tab. Items are
+        # remembered in a dll" and "use dlls and outside files unless necessary!!!". On by default, like the other
+        # store and tray rows (Store Scroll Bar, R Refreshes the Store); Owner's Defaults ticks it.
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "expanded_flea_market",
         "label": "All 36 Flea Market goods",
         "description": "The store's Flea Market lists all 36 of its goods at all times (as every earlier patched build did). Unticked, the Flea Market is the original game's: 5 of the 36 goods, picked at random and picked again 6 hours of real time later, one of each to a pick. While it is ticked all 36 goods are always in stock, even one bought while it was unticked and the 3 the game stocks only one of (the Towelette, the Anti-spam Software and the Rockhound Certificate): buying one of those again adds another to the tray, or leaves the certificate owned, and an owned one keeps its checkmark. The saved stock counts are not changed. Off by default (owner 2026-11-01).",
@@ -3006,6 +3017,53 @@ def sharp_picture_asset_patches(
         "note": "Sharp Full Screen Picture (4K Filter): the game's picture drawn sharp at the window's own size; "
                 "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
                 "removes only this exact file.",
+    }]
+
+
+SCROLLABLE_SLOTS_DLL_NAME = "vf2slots_b200.dll"
+
+
+def scrollable_slots_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Scrollable Item Slots (like the Decorate tab): vf2slots_b200.dll beside the game only while its own setting and
+    Fix Vanilla Game Bugs are on. The owner, 2026-12-04: "should have the same amount of slots as the decorate tab.
+    Items are remembered in a dll" and "use dlls and outside files unless necessary!!!": no executable byte of its own;
+    vf2outfits_b200.dll, which the executable's loader starts while the .vf2bugs byte is 1, starts it when the file is
+    there, and the items out of sight live in a file beside the save. A build without the Outfit Pictures loader (no
+    OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --scrollable-slots-dll with the built "
+            f"{SCROLLABLE_SLOTS_DLL_NAME} (runtime\\native\\build_b200slots.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SCROLLABLE_SLOTS_DLL_NAME:
+        raise ValueError(f"--scrollable-slots-dll must be an existing {SCROLLABLE_SLOTS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=SCROLLABLE_SLOTS_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Slots_Startup" not in data or b"B200Slots_TestPlan" in data:
+        raise ValueError(f"{SCROLLABLE_SLOTS_DLL_NAME} must be the shipped build (exports B200Slots_Startup, no test "
+                         "entry points).")
+    payload_dir = bundle_dir / "payload" / "ScrollableSlots"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / SCROLLABLE_SLOTS_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "scrollable_item_slots"],
+        "note": "Scrollable Item Slots (like the Decorate tab): the tool tray's item slots become a 512-place list "
+                "that scrolls; started by vf2outfits_b200.dll. Disabling Scrollable Item Slots or Fix Vanilla Game "
+                "Bugs removes only this exact file.",
     }]
 
 
@@ -6706,6 +6764,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.sharp_picture_dll).resolve() if getattr(args, "sharp_picture_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(scrollable_slots_asset_patches(
+            bundle_dir,
+            Path(args.scrollable_slots_dll).resolve() if getattr(args, "scrollable_slots_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
@@ -7342,6 +7405,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")

@@ -1,7 +1,8 @@
 // vf2outfits_b200.dll -- "Outfit Pictures", the companion DLL for the B200 Virtual Families 2 executable.
 // One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
-// and Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll when the patcher put it beside this one.
+// Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll and Scrollable Item Slots' vf2slots_b200.dll when the
+// patcher put them beside this one.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -992,6 +993,25 @@ static void StartFixCompanion(const wchar_t *name, const char *startup) {
 }
 #endif
 
+// ---------------------------------------------------------------- Scrollable Item Slots
+// vf2slots_b200.dll (started above) scrolls the tray's seven player places over a longer list. Before it moves an
+// outfit out of sight it asks for that place's own picture, and when an item comes into a place it gives the
+// place its picture (-1: none, the stock one), so every outfit keeps its own picture while it is out of sight.
+// With Outfit Pictures not installed the answer is -1 and nothing is kept, as without that DLL.
+extern "C" __declspec(dllexport) int __cdecl B200Outfits_PlacePicture(int place) {
+    if (!B200Outfits_Status.installed || place < 0 || place >= (int)OUTF_TRAY_PLACES) return -1;
+    Sweep();
+    return PictureOf(place, TrayItem((unsigned)place));
+}
+
+extern "C" __declspec(dllexport) void __cdecl B200Outfits_SetPlacePicture(int place, int item, int picture) {
+    if (!B200Outfits_Status.installed || place < 0 || place >= (int)OUTF_TRAY_PLACES) return;
+    bool kept = IsOutfit(item) && IsPicture(picture) && TrayItem((unsigned)place) == item;
+    Places[place].item = kept ? item : 0;
+    Places[place].picture = kept ? picture : -1;
+    CountKnown();
+}
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     static bool started = false;
@@ -1010,6 +1030,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");
     StartFixCompanion(L"vf2winrestore_b200.dll", "B200WindowRestore_Startup");
     StartFixCompanion(L"vf2fsmouse_b200.dll", "B200FullscreenMouse_Startup");
+    // Scrollable Item Slots (like the Decorate tab): beside this DLL only while its own setting is on (and this
+    // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
+    // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.
+    StartFixCompanion(L"vf2slots_b200.dll", "B200Slots_Startup");
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

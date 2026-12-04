@@ -796,6 +796,57 @@ Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live teste
 - Evidence: offline harness (runtime/native/b200sharp/sharp_picture_harness.c)
   with the game's own frame code and SDL2.dll; no live test.
 
+Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not live tested)
+-----------------------------------------------------------------------------------------
+
+- The owner, 2026-12-04: "Add a scrollable items list (the item slots on the
+  left) that acts like the vf2 decorate tab!!! For both vf1 and 2"; "should
+  have the same amount of slots as the decorate tab. Items are remembered in a
+  dll"; "use dlls and outside files unless necessary!!!".
+- Setting scrollable_item_slots, Optional, on by default (like Store Scroll Bar
+  and R Refreshes the Store); Owner's Defaults ticks it. No executable byte of
+  its own: vf2outfits_b200.dll (Fix Vanilla Game Bugs) starts vf2slots_b200.dll
+  (runtime/native/b200slots) after the SDL fixes when the file is there; the
+  exporter's record requires core_executable, fix_vanilla_game_bugs and
+  scrollable_item_slots. No exe-matrix change, no save change.
+- The slots: the global CToolTray (9 places of {item, uses}; places 0 and 1
+  the fixed tools, GetAvailableSlot searches from place 2, so 7 for items;
+  SaveState copies the 72 bytes, LoadState keeps items 0..E0h).
+- The Decorate tab: CFurnitureManager storage, AddToStorage refuses at
+  [esi+1004h] >= 200h (512); DrawStorage clips the 106-pixel cubes, and a drag
+  that starts off an item scrolls (+9079h, +9080h, fling velocity +9084h). The
+  stock game has no arrows and no mouse wheel there. Its only up/down arrows
+  (arrowup.png/arrowdown.png, 141x34, Align Villagers) do not fit the 73-pixel
+  tray (mainToolTray_ws.png 73x664), so the list has no arrows either.
+- 22 pins (runtime/b200_slots_sites.py), proved by
+  runtime/tools/gen_b200_slots_sites.py on the core B200 executable and
+  resolved on all 33 B200 matrix variants and both B210 modded executables;
+  the generator also checks AddToStorage's 200h. The header
+  (runtime/native/b200slots/b200slots_sites.h) carries no address.
+- Hooks (call rel32 retargets, each checked before it is written, all or
+  nothing): AddItem's and PickupTool's GetAvailableSlot call (the window
+  scrolls to the first free list place when its seven are full), the store's
+  IsSlotAvailable and ItemInTray calls (the whole list; Male and Female Outfit
+  ranges as ItemInTray counts them), Draw, MouseDown/Move/Up (a drag from an
+  empty place >= 2 scrolls one place per 73 pixels), the two Reset callers of a
+  new family and a new game, and theGameState's Load and Save vtable entries.
+  The wheel comes from SDL_AddEventWatch, only while the tray was drawn in the
+  last 500 ms and the pointer is on it. Nothing in hand or in use: the places
+  never move under a held item.
+- Outfit pictures: vf2outfits_b200.dll exports B200Outfits_PlacePicture and
+  B200Outfits_SetPlacePicture, so an outfit keeps its picture while it scrolls
+  out of sight and back.
+- The sidecar: Virtual Families 2 Patcher Data\Item Slots\<save file>.dat,
+  "VF2SLOTS", version 1, "VF2B200", size, the save's FNV-1a 64 and size, the 9
+  places it describes, the window's place, the records (list place, item, uses,
+  picture), FNV-1a 64 checksum. Written only when items are out of sight; read
+  when the hash matches (or the N+20 backup's), else when the 9 places in view
+  still match; a damaged file is set aside, never deleted. vf2_copy_slot and
+  vf2_save_backup carry and re-key it like the other sidecars.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_scrollable_slots.py, tests/test_sidecar_rekey.py); no live
+  test.
+
 Skin Tones (companion DLL, after B209; not live tested)
 ------------------------------------------------------
 
