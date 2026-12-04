@@ -87,7 +87,7 @@ def test_names_agree_everywhere():
         assert needle in cpp, needle
     outfits = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text()
     assert 'StartFixCompanion(L"vf2slots_b200.dll", "B200Slots_Startup");' in outfits
-    assert outfits.index('L"vf2fsmouse_b200.dll"') < outfits.index('L"vf2slots_b200.dll"')
+    assert outfits.index('StartFixCompanion(L"vf2fsmouse_b200.dll"') < outfits.index('StartFixCompanion(L"vf2slots_b200.dll"')
     for export in ("int __cdecl B200Outfits_PlacePicture(int place)",
                    "void __cdecl B200Outfits_SetPlacePicture(int place, int item, int picture)"):
         assert export in outfits, export
@@ -103,6 +103,24 @@ def test_names_agree_everywhere():
     for sub in ("src", "work"):       # work/ is the mirror the release is built from
         for name in ("vf2_copy_slot.py", "vf2_save_backup.py", "vf2_how_to_use.json", "vf2_game_mechanics.py"):
             assert (ROOT / sub / name).read_bytes() == (ROOT / "src" / name).read_bytes(), (sub, name)
+
+
+def test_outfit_pictures_proves_the_game_through_the_slots_dlls_changes():
+    """Codex P1 (PR #594): the slots DLL starts first and retargets AddItem's GetAvailableSlot call (+6), the call
+    Outfit Pictures follows to find GetAvailableSlot. Outfit Pictures follows a call that leaves the code to the stock
+    target only when the slots DLL says it changed that very call, and asks AddItem's current target for the place."""
+    import b200_outfits_sites as O
+    assert ("tt_available", ("call", "tt_add_item", 6)) in [(p.name, p.how) for p in O.PINS]
+    assert S.CALL_HOOKS["CALL_ADD_AVAILABLE"][:2] == ("tt_add_item", 0x06)
+    cpp = (SRC / "b200slots.cpp").read_text()
+    assert "B200Slots_StockTarget(unsigned site)" in cpp and "Applied = &plan;" in cpp
+    outfits = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text()
+    assert 'GetProcAddress(slots, "B200Slots_StockTarget")' in outfits
+    assert "unsigned stock = SlotsStockTarget(at);" in outfits
+    assert "int place = AvailableNow(tray);" in outfits and "SITE(TT_AVAILABLE))(tray)" not in outfits
+    # the slots DLL's own pins hold bytes Outfit Pictures rewrites, so it must keep starting before those hooks
+    start = outfits.index('StartFixCompanion(L"vf2slots_b200.dll"')
+    assert start < outfits.index("bool on = SettingOn();", start)
 
 
 def test_exporter_setting_and_records(tmp_path):
