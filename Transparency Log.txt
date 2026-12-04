@@ -444,6 +444,14 @@ Changelog
   never cut inside a character). Rename Family and Copy Player Slot accept
   any character within the 19-byte name field.
 
+- Backups window, Details... (Tools tab, after B210): opened from Restore
+  Saves and from Back Up Saves' results. It lists the backups of a save
+  folder and shows what each family save in one holds (name, family members,
+  generation, money, food, game speed, game clock, the save's own times and
+  the patcher logs kept for it). It only reads: no save, backup, log or
+  setting is written. Code: vf2_backup_details.py,
+  vf2_backup_details_window.py. No live test.
+
 - Copy Player Slot (Tools tab, after B204): copies one family into an empty
   save slot of the same save folder under a new name, with everything kept for
   it: the save, the game's previous save (slot + 20), the Up to 28 Children and
