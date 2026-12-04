@@ -183,9 +183,12 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    short note.
 
    More Events (off by default; Select All and Owner's Defaults tick it;
-   needs Custom Events): adds 40 new Random Events, 20 Email Events and 20
-   Popup Events (a garden club newsletter, movie night, a snow day...). They
-   come only two ways. Each time a natural Random Event is due, a chance from
+   needs Custom Events): adds 70 new Random Events, 29 Email Events and 41
+   Popup Events (a garden club newsletter, movie night, a snow day...).
+   Three of them, The Family Trip, Milestone and Good News From School /
+   Work, are put together from the owner's lines each time; a family trip
+   costs $100 to $500 by the place (not changed by the Prices slider) and is
+   offered only when the family can pay for it. They come only two ways. Each time a natural Random Event is due, a chance from
    30% to 50% (drawn each time) brings one of these of the same kind instead,
    picked evenly among those that can happen now; when none can, the game's
    own event comes as always. And Pick an Event lists them after the game's
