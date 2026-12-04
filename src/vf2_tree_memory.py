@@ -183,10 +183,11 @@ def _leaving(save: reader.FamilySave, member: dict) -> tuple[str, str]:
                     "divorced).")
 
 
-def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Village) -> list[str]:
+def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Village, write: bool = True) -> list[str]:
     """Compare the family the save shows with the tree file's memory, write the memory back, and add to `village`
     every remembered member the save no longer holds (and the parents the tree saw for each child).  Returns notes
-    (also added to village.notes).  The save is only read."""
+    (also added to village.notes).  The save is only read; with `write` False nothing at all is written (Check Saves
+    & Logs: a memory of another family is then only left out)."""
     path = tree_file(folder, slot)
     notes: list[str] = []
     try:
@@ -199,6 +200,9 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
     now = clock(save)
     fid = family_id(save)
     if memory.get("list") and not same_family(memory.get("family") or {}, fid) and \
+            _dropped_to(memory["list"], save) is None and not write:
+        data, memory = {}, {}
+    elif memory.get("list") and not same_family(memory.get("family") or {}, fid) and \
             _dropped_to(memory["list"], save) is None:
         # Another family in this slot (a new family, or Start Over): a fresh memory; the old file is kept.
         stamp = datetime.now().strftime("%Y-%m-%d %H-%M-%S")
@@ -273,6 +277,9 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
 
     _add_remembered(village, members, mid_of, now)
     data.update(format=FORMAT, game=gen.GAME, slot=slot, family=village.tribe, members=memory)
+    if not write:
+        village.notes.extend(notes)
+        return notes
     try:
         write_tree_file(path, data)
     except OSError as exc:

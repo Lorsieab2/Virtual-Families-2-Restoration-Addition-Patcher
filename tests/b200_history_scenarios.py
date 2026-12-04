@@ -1884,9 +1884,11 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
     def module_name(emu):
         emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
         return len(DLL_PATH), 12
-    # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded
+    # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded; so is Check
+    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check)
     e.imports.update({"GetModuleFileNameW": module_name,
-                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) == "FamilyStatistics" else 1, 16)})
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics",
+                                                                                          "Automatic") else 1, 16)})
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
@@ -1917,7 +1919,8 @@ def scenario_statistics_on_without_its_dll_installs_the_log_alone(w: HistoryWorl
     def load_library(emu):
         asked.append(emu.wstr(emu.arg(0)))
         return 0, 4
-    e.imports.update({"GetModuleFileNameW": module_name, "GetPrivateProfileIntW": lambda emu: (1, 16),
+    e.imports.update({"GetModuleFileNameW": module_name,
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) == "Automatic" else 1, 16),
                       "LoadLibraryW": load_library})
     save_before = w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT)
     e.call(e.dll_export("B200History_Startup"))
@@ -1926,8 +1929,86 @@ def scenario_statistics_on_without_its_dll_installs_the_log_alone(w: HistoryWorl
     assert w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT) == save_before, "the Save slot is left alone"
 
 
+# ====================================================================== Check logs automatically
+CLOSE_PYTHON = "C:\\Python\\pythonw.exe"
+CLOSE_PATCHER = "C:\\Patcher\\Virtual Families 2 Fun Patcher"
+
+
+def _close_check(w: HistoryWorld, automatic: int, files: tuple[str, ...], history: int = 1):
+    """B200History_Startup with vf2checklogs.ini saying Automatic=`automatic`: what it starts, its handles let go,
+    and B200History_CloseCheck."""
+    e = w.e
+    started, closed, asked = [], [], []
+
+    def module_name(emu):
+        emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
+        return len(DLL_PATH), 12
+
+    def profile(emu):
+        key = emu.wstr(emu.arg(1))
+        asked.append((emu.wstr(emu.arg(0)), key, emu.wstr(emu.arg(3))))
+        if key == "Automatic":
+            return automatic, 16
+        return (0 if key == "FamilyStatistics" else history), 16
+
+    def text(emu):
+        value = {"Python": CLOSE_PYTHON, "Patcher": CLOSE_PATCHER}.get(emu.wstr(emu.arg(1)), "")
+        emu.write(emu.arg(3), (value + "\0").encode("utf-16-le"))
+        return len(value), 24
+
+    def create(emu):
+        started.append((emu.wstr(emu.arg(0)), emu.wstr(emu.arg(1)), emu.arg(5), emu.wstr(emu.arg(7))))
+        e.w32(emu.arg(9), 0x111)
+        e.w32(emu.arg(9) + 4, 0x222)
+        return 1, 40
+
+    close = e.imports.get("CloseHandle")
+
+    def close_handle(emu):
+        if emu.arg(0) in (0x111, 0x222):
+            closed.append(emu.arg(0))
+            return 1, 4
+        return close(emu) if close else (1, 4)
+    e.imports.update({"GetModuleFileNameW": module_name, "GetPrivateProfileIntW": profile,
+                      "GetPrivateProfileStringW": text, "CreateProcessW": create, "CloseHandle": close_handle,
+                      "GetFileAttributesW": lambda emu: (0x20 if emu.wstr(emu.arg(0)) in files else 0xFFFFFFFF, 4),
+                      "GetCurrentProcessId": lambda emu: (4321, 0)})
+    e.call(e.dll_export("B200History_Startup"))
+    return started, closed, asked, e.r32(e.dll_export("B200History_CloseCheck"))
+
+
+def scenario_check_logs_automatically_starts_the_close_check(w: HistoryWorld):
+    """vf2checklogs.ini says Automatic=1 and names a Python and a patcher folder that are there: the close-time check
+    (vf2_close_check.py) is started once with the game's process id and executable, both handles let go."""
+    started, closed, asked, state = _close_check(w, 1, (CLOSE_PYTHON, CLOSE_PATCHER + "\\vf2_close_check.py"))
+    assert w.status()["installed"] == 1 and state == 1
+    assert ("CheckLogs", "Automatic", "C:\\Game\\Virtual Families 2 Patcher Files\\vf2checklogs.ini") in asked
+    assert started == [(CLOSE_PYTHON, f'"{CLOSE_PYTHON}" "{CLOSE_PATCHER}\\vf2_close_check.py" --pid 4321 --exe '
+                                      f'"{DLL_PATH}"', 0x08000000 | 0x00000200, CLOSE_PATCHER)]
+    assert sorted(closed) == [0x111, 0x222]
+
+
+def scenario_check_logs_off_or_moved_starts_nothing(w: HistoryWorld):
+    started, _closed, _asked, state = _close_check(w, 0, (CLOSE_PYTHON, CLOSE_PATCHER + "\\vf2_close_check.py"))
+    assert w.status()["installed"] == 1 and not started and state == 0
+
+
+def scenario_check_logs_with_the_patcher_moved_starts_nothing(w: HistoryWorld):
+    started, _closed, _asked, state = _close_check(w, 1, (CLOSE_PYTHON,))
+    assert w.status()["installed"] == 1 and not started and state == 2
+
+
+def scenario_check_logs_needs_the_family_history_log(w: HistoryWorld):
+    started, _closed, asked, state = _close_check(w, 1, (CLOSE_PYTHON, CLOSE_PATCHER + "\\vf2_close_check.py"),
+                                                  history=0)
+    assert w.status()["installed"] == 0 and not started and state == 0
+    assert not [a for a in asked if a[0] == "CheckLogs"]
+
+
 OFF = [scenario_setting_off_writes_nothing, scenario_setting_on_installs_everything,
-       scenario_statistics_on_without_its_dll_installs_the_log_alone]
+       scenario_statistics_on_without_its_dll_installs_the_log_alone,
+       scenario_check_logs_automatically_starts_the_close_check, scenario_check_logs_off_or_moved_starts_nothing,
+       scenario_check_logs_with_the_patcher_moved_starts_nothing, scenario_check_logs_needs_the_family_history_log]
 
 
 # ====================================================================== the executable's own loader

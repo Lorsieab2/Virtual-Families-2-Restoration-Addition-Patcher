@@ -500,6 +500,7 @@ def test_tools_tab_has_the_family_tree_maker(tk_root, tmp_path, monkeypatch):
             self.root = root
             self.status_var = tk.StringVar(master=root)
             self.notebook = ttk.Notebook(root)      # the Tools tab refreshes its saves line on a tab change
+            self.check_logs_var = tk.BooleanVar(master=root, value=True)   # the window's (Check logs automatically)
             self._init_tools()
 
     top = tk.Toplevel(tk_root)

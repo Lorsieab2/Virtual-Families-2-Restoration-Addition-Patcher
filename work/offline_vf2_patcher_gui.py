@@ -246,6 +246,25 @@ def save_saved_sharp_picture_fit(fit: str, settings_path: Path | None = None) ->
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Check logs automatically (the Tools tab, under Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
+# Patcher's setting of that name, and the Virtual Families 1 patcher's): on by default, kept in the settings file and
+# passed to the patcher, which writes it beside the Family History log's DLL (vf2checklogs.ini).
+CHECK_LOGS_KEY = "check_logs_automatically"
+
+
+def load_saved_check_logs(settings_path: Path | None = None) -> bool:
+    """Whether the settings file keeps Check logs automatically on (on unless it says False)."""
+    return _read_settings_file(settings_path or local_settings_path()).get(CHECK_LOGS_KEY) is not False
+
+
+def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
+    """Keep Check logs automatically in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[CHECK_LOGS_KEY] = bool(on)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # Content Filters (the row's Settings... window): the ticked filters, kept in the settings file and passed to the
 # patcher, which writes them beside the Custom Events DLL. Custom Events' Settings window shows the player's events.
 CONTENT_FILTERS_KEY = "content_filters"
@@ -443,6 +462,7 @@ def build_apply_namespace(
     skin_tone_random_inheritance: int | None = None,
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
+    check_logs_automatically: bool | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -483,6 +503,10 @@ def build_apply_namespace(
         # Sharp Full Screen Picture (4K Filter)'s fit, bars or stretch (None keeps the folder's own); written beside
         # its DLL only while the row is ticked.
         sharp_picture_fit=sharp_picture_fit,
+        # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
+        # Family History log's DLL while that row is ticked.
+        check_logs_automatically=(None if check_logs_automatically is None
+                                  else "on" if check_logs_automatically else "off"),
     )
 
 
@@ -1020,6 +1044,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Sharp Full Screen Picture (4K Filter)'s fit (bars or stretch), kept in the local settings file.
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
         self.sharp_picture_window: tk.Toplevel | None = None
+        # Check logs automatically (the Tools tab's box), kept in the local settings file.
+        self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
 
         self._init_tools()
         self._load_saved_paths()
@@ -2456,6 +2482,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 skin_tone_random_inheritance=self.skin_tone_random_percent if self.skin_tone_random_on else 0,
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
+                check_logs_automatically=self.check_logs_var.get(),
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

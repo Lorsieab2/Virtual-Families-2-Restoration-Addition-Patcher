@@ -37,6 +37,9 @@ GUI_TOOL_FILES = (
     "vf2_move_slot.py",      # Move Player Slot (the Copy Player Slot window's Move choice)
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
+    "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
+    "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
@@ -580,6 +583,14 @@ SETTINGS = [
         "id": "fix_vanilla_game_bugs",
         "label": "Fix Vanilla Game Bugs",
         "description": "Fixes bugs in the original game. Start Over on the title screen asks before restarting instead of just continuing the current game. Choosing Pause Game: Yes in Settings while already paused no longer leaves the game stuck paused after one Space press. The invisible Change Player click spot above the title buttons is removed. The title screen now always shows the current player's name, keeps the Manage Games button, and labels the first button Play or Continue correctly. The game no longer closes by itself about 20 seconds after it starts: at every start it asks LDW's server to log in, and the server now answers with about 3 KB of text, more than the game's 2 KB reply space; that answer is now read safely and ignored, as if the server had not answered. A long error text in a server answer can no longer crash the game either, and neither can a raindrop drawn as a single point when rain starts (rare). The pets' animation file is closed once at startup instead of twice. Every Male Outfit and Female Outfit in the tool tray keeps the picture it was bought with: in the original game every outfit of a sex in the tray shows, and puts on, the last one bought. The pictures are kept beside each save in Virtual Families 2 Patcher Data\\Outfits; the save file itself is not changed, and outfits bought before this fix show what they showed before. A new family is saved right after the Adopt button, and so is a Next Generation: the original game's last save was from before the adoption until its next autosave, every 10 minutes, so a game closed any other way than Quit (the window's X, a crash) came back with nobody in the family. A maximized or full screen game window that comes back from the taskbar or an alt-tab no longer shows a frozen picture while the game plays on behind it (the game's own SDL2.dll, version 2.0.3, never told its drawing that such a window was back; un-maximizing the window was the only way out). The mouse now works in full screen and in a window bigger than the game's own 1024x768 picture (maximized or dragged larger): the original game read the pointer in the window's pixels instead of its picture's, so its pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things; a window of the game's own size is unchanged. These two are not yet tested in a running game. Installs small companion DLLs (vf2outfits_b200.dll, vf2winrestore_b200.dll and vf2fsmouse_b200.dll) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them. **Needs no other patch.**",
+        "default": True,
+        "category": "main",
+    },
+    {
+        "id": "full_names_on_details_screen",
+        "label": "Full Names on the Details Screen",
+        "description": "In the original game just opening a family member's Details screen could cut their name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18. Now the box is as wide as the name plate, a name that still does not fit shows its start with \"...\" (while you type, the end of what you typed), and a name you did not change is never written back. A name you type is kept as before, up to 18 letters. With a Unicode setting on, that setting already keeps the whole name, and this patch only makes the box wider. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2details_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        # On by default, like Virtual Families 1's FullNamesOnDetailsScreen (owner, 2026-12-04: the two match).
         "default": True,
         "category": "main",
     },
@@ -3084,6 +3095,51 @@ def red_ball_asset_patches(
             "note": note + " Disabling Add the Red Ball or Fix Vanilla Game Bugs removes only this exact file.",
         })
     return records
+
+
+DETAILS_NAMES_DLL_NAME = "vf2details_b200.dll"
+
+
+def details_names_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Full Names on the Details Screen: vf2details_b200.dll beside the game only while its own setting and Fix
+    Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts while the
+    .vf2bugs byte is 1, loads and starts it. A build without the Outfit Pictures loader (no OutfitPictures contract)
+    gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --details-names-dll with the built "
+            f"{DETAILS_NAMES_DLL_NAME} (runtime\\native\\build_b200details.bat) or the fix would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != DETAILS_NAMES_DLL_NAME:
+        raise ValueError(f"--details-names-dll must be an existing {DETAILS_NAMES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=DETAILS_NAMES_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Details_Startup" not in data or b"B200Details_TestPlan" in data:
+        raise ValueError(f"{DETAILS_NAMES_DLL_NAME} must be the shipped build (exports B200Details_Startup, no test "
+                         "entry points).")
+    payload_dir = bundle_dir / "payload" / "DetailsNames"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / DETAILS_NAMES_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "full_names_on_details_screen"],
+        "note": "Full Names on the Details Screen: the Details screen's name box no longer cuts a name just by "
+                "showing it; started by vf2outfits_b200.dll. Disabling Full Names on the Details Screen or Fix "
+                "Vanilla Game Bugs removes only this exact file.",
+    }]
 
 
 SCROLLABLE_SLOTS_DLL_NAME = "vf2slots_b200.dll"
@@ -6297,7 +6353,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "- Allow Older Pregnancies is an exact-SHA post-asset toggle of the dormant .vf2preg byte; age-50+ failed attempts skip the stock cooldown deadline write. The same byte permits the native Next Generation flow when the oldest active living non-departed villager reaches age 60 while still requiring a surviving child. Native StartNextGeneration and its 30-record MakeRoomInTree rollover remain unchanged. The setting does not add another executable overlay dimension.",
         "- Same-sex marriage support is linked behind the default-zero .vf2same byte. When enabled, only the post-spawn marriage candidate gender field is flipped; the proposal scene keeps native Accept, Reject, close, proposal-state, parent-storage, and selector behavior. Same-sex spouse drops use the native private-romantic-time sequence, TryToMakeBaby returns before pregnancy, and refusal/argument routes are not used for the established same-sex spouse pair.",
         "- Older Villager Mortality Curve is an exact-SHA post-asset toggle of the dormant .vf2mort byte; flag-off resumes the stock old-age block and it does not add another executable overlay dimension.",
-        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
+        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture), and, with Full Names on the Details Screen also on, vf2details_b200.dll (the Details screen's name box no longer cuts a name just by showing it). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
         "- F5 enables and toggles the native debugger overlay; Up/Down change pages, F6 selects Waypoint Editor, F7 selects Light Source Editor, and F4 exits an editor. B153 recognizes VF2's internal key codes as well as Win32/SDL fallbacks.",
     ]
     )
@@ -6833,6 +6889,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         asset_patches.extend(scrollable_slots_asset_patches(
             bundle_dir,
             Path(args.scrollable_slots_dll).resolve() if getattr(args, "scrollable_slots_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(details_names_asset_patches(
+            bundle_dir,
+            Path(args.details_names_dll).resolve() if getattr(args, "details_names_dll", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(red_ball_asset_patches(
@@ -7477,6 +7538,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--red-ball-dll", help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
