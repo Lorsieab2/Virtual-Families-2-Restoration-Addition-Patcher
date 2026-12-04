@@ -144,7 +144,7 @@ class SkinTonesWindowTests(unittest.TestCase):
             rows = self.rows(dialog)
             self.assertEqual(rows["Elsa"].get(), "S3 Light golden")
             self.assertEqual(rows["Paulolo"].get(), "(not set yet)")
-            self.assertEqual(rows["Merlino"].get(), "Game's own")
+            self.assertEqual(rows["Merlino"].get(), "Default/Base Game")
             self.assertEqual(list(rows["Elsa"].cget("values")), list(sk.PRESETS) + ["Reset to birth tone"])
             self.assertEqual(list(rows["Paulolo"].cget("values")), list(sk.PRESETS))     # no birth tone
             self.assertIsNone(rows["Zigo"])                                              # no entry: not editable
@@ -177,13 +177,13 @@ class SkinTonesWindowTests(unittest.TestCase):
         dialog = self.app.skin_tones()
         dialog._vf2_pick(0, "S9 Dark")
         dialog._vf2_pick(2, "Reset to birth tone")
-        dialog._vf2_pick(1, "Game's own")
+        dialog._vf2_pick(1, "Default/Base Game")
         with mock.patch.object(gui.messagebox, "askyesno", return_value=True) as ask:
             dialog._vf2_start()
         asked = ask.call_args.args[1]
         self.assertIn("Elsa: S3 Light golden -> S9 Dark", asked)
-        self.assertIn("Merlino: Game's own -> S7 Medium brown", asked)
-        self.assertIn("Paulolo: (not set yet) -> Game's own", asked)
+        self.assertIn("Merlino: Default/Base Game -> S7 Medium brown", asked)
+        self.assertIn("Paulolo: (not set yet) -> Default/Base Game", asked)
         tones = sk.read_file(self.tones.read_bytes())
         self.assertEqual([e.tone for e in tones.entries], [9, 15, 7, 9, 8])
         self.assertTrue(sb.list_backups(self.folder)[0].before_skin_tones)

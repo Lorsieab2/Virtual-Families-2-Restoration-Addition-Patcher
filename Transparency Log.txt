@@ -284,24 +284,28 @@ Changelog
 
 - Skin Tones (an Optional patch, off by default; Select All and Owner's
   Defaults tick it; held out of B210, offered again in the next release):
-  every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
-  own (the game's own skin), drawn on all bare skin in the house, the
+  every family member has one of eleven skin tones, Default/Base Game (the
+  game's own skin) first, then S1 Porcelain to S10 Ebony, drawn on all bare
+  skin in the house, the
   portraits, event pop-ups, the Family Tree and the menu's family; the babies a
   mother holds are drawn in the babies' tone. The tones look exactly like the
   Virtual Villagers patcher's final ones (its colours, its recolour of each row
   and its sheen, number for number). Founders, arrivals and everybody already
-  in a family get a random tone the first time; with the Preferred skin tone
-  (the row's Settings... window) about 4 in 5 of them get that tone. A baby
-  gets its parents' average (one shade either way) 95% of the time, any tone
-  5%, whatever the preference. Change
+  in a family get a random tone of the eleven the first time; with the
+  Preferred skin tone (the row's Settings... window) about 4 in 5 of them get
+  that tone. A baby gets its parents' average place on the scale (one shade
+  either way) 95% of the time, any tone 5%, whatever the preference; with the
+  same window's Random inheritance on, its chance (1 to 100) of babies get any
+  tone instead. Change
   a tone with Tools > Skin Tones... while the game is closed; each change adds
   an Appearance changed record to the Family History log. The tones are kept
   in a small file beside each save (Virtual Families 2 Patcher Data\Skin Tones
   in the save folder); the save file itself is not changed. Not yet tested in a
   running game.
   Installs vf2skin_b200.dll, vf2skin.ini, the Skin Masks pictures (shapes
-  only, no game art) and the Preferred skin tone (vf2skin_preferred.txt, a
-  number 0 to 10) in the Virtual Families 2 Patcher Files folder only while
+  only, no game art), the Preferred skin tone (vf2skin_preferred.txt, 0 to
+  10 or 15) and Random inheritance (vf2skin_random_inheritance.txt, 0 to 100)
+  in the Virtual Families 2 Patcher Files folder only while
   Skin Tones is on; the executable's own .vf2skin loader loads it. The "?"
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
@@ -461,6 +465,14 @@ Changelog
   Windows-1252 characters are written one byte each, anything else as UTF-8,
   never cut inside a character). Rename Family and Copy Player Slot accept
   any character within the 19-byte name field.
+
+- Backups window, Details... (Tools tab, after B210): opened from Restore
+  Saves and from Back Up Saves' results. It lists the backups of a save
+  folder and shows what each family save in one holds (name, family members,
+  generation, money, food, game speed, game clock, the save's own times and
+  the patcher logs kept for it). It only reads: no save, backup, log or
+  setting is written. Code: vf2_backup_details.py,
+  vf2_backup_details_window.py. No live test.
 
 - Copy Player Slot (Tools tab, after B204): copies one family into an empty
   save slot of the same save folder under a new name, with everything kept for

@@ -25,25 +25,28 @@ import vf2_skin_tones as tones  # noqa: E402
 # ===================================================================== the rule
 def test_the_preferred_tone_rule_is_the_virtual_villagers_patchers():
     assert tones.PREFERRED_PERCENT == 80 and tones.CHOICE_FILE == "vf2skin_preferred.txt"
-    for rn in range(10):
-        assert tones.random_tone(0, 0, rn) == rn + 1                       # no preference: any tone
-    for preferred in range(1, 11):
+    eleven = set(range(1, 11)) | {15}
+    assert {tones.random_tone(0, 0, rn) for rn in range(11)} == eleven       # no preference: any of the eleven
+    for preferred in sorted(eleven):
         assert all(tones.random_tone(preferred, r, 0) == preferred for r in range(80))
-        others = {tones.random_tone(preferred, 80 + r, 0, rn9) for r in range(20) for rn9 in range(9)}
-        assert others == set(range(1, 11)) - {preferred}                   # one of the other nine, never it
-    assert sum(tones.random_tone(3, r, 0, r % 9) == 3 for r in range(100)) == 80
+        others = {tones.random_tone(preferred, 80 + r, 0, rn10) for r in range(20) for rn10 in range(10)}
+        assert others == eleven - {preferred}                               # one of the other ten, never it
+    assert sum(tones.random_tone(3, r, 0, r % 10) == 3 for r in range(100)) == 80
 
 
 def test_the_choice_text_and_labels():
-    assert tones.choice_text(0) == "0\n" and tones.choice_text(10) == "10\n"
-    for bad in (-1, 11, True, "3", 2.0):
+    assert tones.choice_text(0) == "0\n" and tones.choice_text(10) == "10\n" and tones.choice_text(15) == "15\n"
+    for bad in (-1, 11, 14, True, "3", 2.0):
         with pytest.raises(ValueError):
             tones.choice_text(bad)
-    assert tones.PREFERENCE_CHOICES[0] == "No preference" and tones.PREFERENCE_CHOICES[10] == "S10 Ebony"
-    assert len(tones.PREFERENCE_CHOICES) == 11
-    for k, label in enumerate(tones.PREFERENCE_CHOICES):
-        assert tones.preference_label(k) == label and tones.preference_from(label) == k
+    # No preference, then the eleven in scale order: Default/Base Game first (the owner, 2026-12-04)
+    assert tones.PREFERENCE_CHOICES[:3] == ("No preference", "Default/Base Game", "S1 Porcelain")
+    assert tones.PREFERENCE_CHOICES[-1] == "S10 Ebony" and len(tones.PREFERENCE_CHOICES) == 12
+    assert tones.PREFERENCE_VALUES == (0, 15) + tuple(range(1, 11))
+    for value, label in zip(tones.PREFERENCE_VALUES, tones.PREFERENCE_CHOICES):
+        assert tones.preference_label(value) == label and tones.preference_from(label) == value
     assert tones.preference_from("7") == 7 and tones.preference_from(11) == 0 and tones.preference_from(None) == 0
+    assert tones.preference_from(15) == 15 and tones.preference_from("15") == 15
     assert tones.preference_from(True) == 0 and tones.preference_label(99) == "No preference"
 
 
@@ -78,16 +81,47 @@ def test_without_the_dll_nothing_is_written_and_a_bad_value_is_refused(tmp_path)
     patcher.write_skin_tone_preference(Namespace(skin_tone_preference=4), out, {"skin_tones"}, [])
     assert not target.exists()
     out2, _ = _output(tmp_path / "b")
-    for bad in (11, -1, True, "3"):
+    for bad in (11, 14, -1, True, "3"):
         with pytest.raises(patcher.PatchError):
             patcher.write_skin_tone_preference(Namespace(skin_tone_preference=bad), out2, {"skin_tones"}, [])
+    patcher.write_skin_tone_preference(Namespace(skin_tone_preference=15), out2, {"skin_tones"}, [])
+    assert (out2 / patcher.SKIN_TONES_FOLDER / tones.CHOICE_FILE).read_bytes() == b"15\n"
+
+
+def test_the_patcher_writes_random_inheritance_beside_the_dll(tmp_path):
+    """The owner, 2026-12-04: Random Inheritance's chance, "0" off, "1".."100", beside the DLL while Skin Tones is on;
+    kept when the run names none; taken out with the DLL; a bad chance refused."""
+    out, _ = _output(tmp_path)
+    target = out / patcher.SKIN_TONES_FOLDER / tones.RANDOM_FILE
+    log: list = []
+    patcher.write_skin_tone_random(Namespace(skin_tone_random_inheritance=100), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"100\n"
+    assert log[-1]["kind"] == "skin_tone_random_inheritance" and log[-1]["chance"] == 100
+    patcher.write_skin_tone_random(Namespace(skin_tone_random_inheritance=0), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"0\n"
+    target.write_bytes(b"35\n")
+    patcher.write_skin_tone_random(Namespace(), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"35\n"
+    assert patcher.read_skin_tone_random(out) == 35
+    patcher.write_skin_tone_random(Namespace(skin_tone_random_inheritance=20), out, {"revive"}, log)
+    assert not target.exists() and log[-1]["status"] == "removed"
+    for bad in (101, -1, True, "3"):
+        with pytest.raises(patcher.PatchError):
+            patcher.write_skin_tone_random(Namespace(skin_tone_random_inheritance=bad), out, {"skin_tones"}, [])
+    paths = patcher._skin_tone_preference_backup_paths(out, {"skin_tones"})
+    assert paths == (patcher.skin_tone_preference_path(), patcher.skin_tone_random_path())
 
 
 def test_the_command_line_takes_the_preference():
     parser = patcher.build_parser()
     base = ["apply", "--game-dir", "C:/Game", "--manifest", "m.json"]
     assert parser.parse_args(base + ["--skin-tone-preference", "3"]).skin_tone_preference == 3
+    assert parser.parse_args(base + ["--skin-tone-preference", "15"]).skin_tone_preference == 15
     assert parser.parse_args(base).skin_tone_preference is None
+    assert parser.parse_args(base + ["--skin-tone-random-inheritance", "100"]).skin_tone_random_inheritance == 100
+    assert parser.parse_args(base).skin_tone_random_inheritance is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--skin-tone-random-inheritance", "101"])
     with pytest.raises(SystemExit):
         parser.parse_args(base + ["--skin-tone-preference", "11"])
 
@@ -175,7 +209,7 @@ def test_the_folders_own_choice_is_read():
         assert patcher.read_skin_tone_preference(out) is None and patcher.read_skin_tone_preference(None) is None
         folder = out / patcher.SKIN_TONES_FOLDER
         folder.mkdir()
-        for text, want in (("7\n", 7), ("0", 0), ("11\n", None), ("x", None)):
+        for text, want in (("7\n", 7), ("0", 0), ("15\n", 15), ("11\n", None), ("x", None)):
             (folder / tones.CHOICE_FILE).write_text(text, encoding="ascii")
             assert patcher.read_skin_tone_preference(out) == want, text
 
@@ -194,6 +228,16 @@ def test_the_gui_keeps_the_preference_and_passes_it(tmp_path):
     assert gui.load_saved_skin_tone_preference(path) == 0
     args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", skin_tone_preference=6)
     assert args.skin_tone_preference == 6
+    # Random Inheritance: off at the slider's first place (20) when missing; kept under its two keys
+    assert gui.load_saved_skin_tone_random(path) == (False, tones.RANDOM_SLIDER_DEFAULT)
+    gui.save_saved_skin_tone_random(True, 100, path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["skin_tone_random_inheritance"] is True and saved["skin_tone_random_percent"] == 100
+    assert gui.load_saved_skin_tone_random(path) == (True, 100)
+    path.write_text(json.dumps({"skin_tone_random_inheritance": 1, "skin_tone_random_percent": 0}), encoding="utf-8")
+    assert gui.load_saved_skin_tone_random(path) == (False, tones.RANDOM_SLIDER_DEFAULT)
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", skin_tone_random_inheritance=100)
+    assert args.skin_tone_random_inheritance == 100
 
 
 def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
@@ -242,8 +286,31 @@ def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
         root.update()
         assert app.skin_tone_preference == 3
         assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["skin_tone_preference"] == 3
-        app.select_default_settings()                            # the presets leave it as it is
-        assert app.skin_tone_preference == 3
+        # Random inheritance (on at 100 from Owner's Defaults above): unticking turns the slider off, ticking on;
+        # the slider sets the chance
+        assert app.skin_tone_random_on and str(window._vf2_chance.cget("state")) == "normal"
+        window._vf2_random.invoke()
+        root.update()
+        assert not app.skin_tone_random_on and str(window._vf2_chance.cget("state")) == "disabled"
+        window._vf2_random.invoke()
+        root.update()
+        assert app.skin_tone_random_on and str(window._vf2_chance.cget("state")) == "normal"
+        window._vf2_chance.set(55)
+        root.update()
+        assert app.skin_tone_random_percent == 55
+        saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
+        assert saved["skin_tone_random_inheritance"] is True and saved["skin_tone_random_percent"] == 55
+        # Owner's Defaults: No preference, Random inheritance on at 100 (the owner, 2026-12-04)
+        app.select_owners_default_settings()
+        root.update()
+        assert (app.skin_tone_preference, app.skin_tone_random_on, app.skin_tone_random_percent) == (0, True, 100)
+        assert window._vf2_box.get() == "No preference" and window._vf2_chance.get() == 100
+        # Default Patches: No preference, Random inheritance off
+        app.set_skin_tone_preference(3)
+        app.select_default_settings()
+        assert (app.skin_tone_preference, app.skin_tone_random_on) == (0, False)
+        app.select_all_settings()                                # Select All leaves them as they are
+        assert (app.skin_tone_preference, app.skin_tone_random_on) == (0, False)
         assert app.open_skin_tone_settings() is window           # a second click brings it forward
         window._vf2_close()
         # the "?" guides show the ten tones (here: no game folder chosen, so the line says so)
