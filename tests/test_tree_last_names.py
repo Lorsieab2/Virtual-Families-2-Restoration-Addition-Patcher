@@ -178,6 +178,28 @@ def test_a_tree_record_marked_absent_is_renamed_too(folder):
     assert T._text(renamed, at, L.FIELD) == found.renamed[key] and renamed[at + 0x1A] == 0
 
 
+def test_the_previous_saves_own_files_are_left_with_it(folder):
+    """The previous save (slot + 20) is left as it is, so the data files that describe it are too: the game matches
+    their entries by name, and a renamed entry would no longer find its person in that save."""
+    import vf2_copy_slot as copy_slot
+    jess = person(folder, "Jessiana")
+    current = (folder / r.save_file_name(1)).read_bytes()
+    previous = current[:-1] + bytes([current[-1] ^ 1])               # another version of the save
+    (folder / r.save_file_name(21)).write_bytes(previous)
+    kid = gen.ExtraChild(9, 1, "dead", jess.head, jess.body, 80, "Jessiana")
+    old = copy_slot.sidecar_path(folder, "Children", 21)
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes(gen.make_children_sidecar(previous, 1, 0, 0, [kid]))
+    own = copy_slot.sidecar_path(folder, "Children", 1)
+    own.write_bytes(gen.make_children_sidecar(current, 1, 0, 0, [kid]))
+    before = old.read_bytes()
+    found = T.suggest(folder, 1)
+    lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
+    assert old.read_bytes() == before and (folder / r.save_file_name(21)).read_bytes() == previous
+    side = gen.read_children_sidecar(own.read_bytes())
+    assert side.children[0].name == found.renamed[key(jess)], "the slot's own file follows its save"
+
+
 def remembered_spouse(folder):
     """The Family Tree Maker's real memory of the family (written by opening the tree), plus Eve: an earlier wife of
     the founding generation whom the save no longer holds, so only the tree file remembers her."""

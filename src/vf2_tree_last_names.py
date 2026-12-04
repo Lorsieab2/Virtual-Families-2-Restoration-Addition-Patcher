@@ -370,6 +370,10 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
             path = copy_slot.sidecar_path(folder, kind, number)
             if path in rekeyed:
                 _kind, before, after = rekeyed[path]
+            elif number != slot:
+                # the previous save's own file: that save is left as it is, so its file is too (the game matches
+                # its entries by name)
+                continue
             else:
                 try:
                     before = after = path.read_bytes()
