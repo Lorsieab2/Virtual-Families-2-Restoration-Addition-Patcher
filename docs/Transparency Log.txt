@@ -4397,6 +4397,13 @@ Change Sex and Gender Presentation, Original Looks (next release; after B211)
   VvfpFamilyMemberSexChanged and B200Revive_HeirLookChanged(slot, old head,
   old body) (called by Reset to original), so the snapshots keyed by the
   heir's old look take the new one and the dead stay revivable.
+- Each Original Looks / Gender Presentation entry also keeps the look the
+  person had when last seen (" L <sex> <head> <body>"): a revived person
+  (back as they were) takes their old entry again; a baby named after
+  someone dead gets their own. Repair's Give last names to everyone renames
+  the dead's entries too (by that look). Reset to original tells
+  vf2lastnames_b200.dll (B200LastNames_LookChanged), so a person's own
+  last-name rule follows their new head and body.
 - Renames (Codex review of #592): both DLLs retarget theVillagerScene's two
   CFamilyTree::ChangeName calls (pins vs_rename_message +10h and
   vs_rename_selection +10h, the calls Family History and Skin Tones

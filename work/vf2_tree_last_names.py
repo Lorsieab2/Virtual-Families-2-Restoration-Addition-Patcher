@@ -354,10 +354,12 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
     updated = renamed_save(data, stored, whole)
     if updated != data:
         out.changes.append(rename.FileChange(save_file, data, updated))
-        # Original Looks / Gender presentation files (vf2_looks_files) follow the renames: entries and founder key
-        import vf2_looks_files
-        for path, before, after in vf2_looks_files.carry_renames(folder, slot, data, updated):
-            out.changes.append(rename.FileChange(path, before, after))
+    # Original Looks / Gender presentation files (vf2_looks_files) follow the renames: entries, founder key, and the
+    # renamed dead's slot -1 entries (by their kept look)
+    import vf2_looks_files
+    departed = {key: vf2_looks_files.stored_bytes(short) for key, short in stored.items()}
+    for path, before, after in vf2_looks_files.carry_renames(folder, slot, data, updated, departed, whole):
+        out.changes.append(rename.FileChange(path, before, after))
     rekeyed = {path: (kind, before, after) for path, kind, before, after
                in copy_slot.sidecar_rekeys(folder, slot, [(data, updated)])}
     for kind in copy_slot.SIDECAR_FOLDERS:

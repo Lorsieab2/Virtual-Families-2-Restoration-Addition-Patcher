@@ -8,7 +8,7 @@ generation 1's first parent (the founder):
     VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1
     Game: VF2
     Founder: <hex of the stored name bytes>
-    P <slot -1..29> <hex of the stored name bytes> <value> ...
+    P <slot -1..29> <hex of the stored name bytes> <value> ... [L <sex> <head> <body>]
 
 A rename that changes a save's stored names without changing these files would detach every renamed person's
 entries (a presentation turned off, an original look taken again from their current look) and, for the founder, set
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import vf2_game_text as game_text
 import vf2_save_reader as reader
 
 KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"))
@@ -64,13 +65,49 @@ def renamed(before: bytes, after: bytes) -> tuple[dict[tuple[int, bytes], bytes]
     return people, founder
 
 
+_SEXES = {0: "Male", 1: "Female"}
+
+
+def _look(parts: list[bytes]) -> tuple[int, int, int] | None:
+    """The " L <sex> <head> <body>" a line ends with (the person's look when last seen in the slot), or None."""
+    if len(parts) >= 4 and parts[-4] == b"L":
+        try:
+            return int(parts[-3]), int(parts[-2]), int(parts[-1])
+        except ValueError:
+            return None
+    return None
+
+
+def _departed_new(name: bytes, look, departed: dict[tuple, bytes], whole, alone: bool) -> bytes | None:
+    """The new stored name of the departed (slot -1) entry ``name`` / ``look``: the one rename of that whole name and
+    look (with no look kept: the one new name every rename of that whole name agrees on, and only when ``alone``, the
+    file's one slot -1 entry of that name). None: not renamed, or not told apart."""
+    try:
+        who = whole(game_text.decode(name))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if look is not None:
+        sex, head, body = look
+        return departed.get((who, head, body, _SEXES.get(sex)))
+    news = {new for (n, _h, _b, _s), new in departed.items() if n == who}
+    return news.pop() if alone and len(news) == 1 else None
+
+
 def rename_file(text: bytes, magic: str, people: dict[tuple[int, bytes], bytes],
-                founder: tuple[bytes, bytes] | None) -> bytes:
+                founder: tuple[bytes, bytes] | None, departed: dict[tuple, bytes] | None = None,
+                whole=lambda name: name) -> bytes:
     """One file with the renamed people's entries and the founder key carried; the same bytes when nothing changes or
-    the file is not one of these."""
+    the file is not one of these. ``departed`` ((whole name, head, body, "Male"/"Female") -> new stored name, the dead
+    renamed in the family tree) renames the slot -1 entries: by their kept look, or, with none kept, the file's one
+    slot -1 entry of that name; ``whole`` gives a stored name's whole name."""
     lines = text.split(b"\r\n")
     if not lines or lines[0] != magic.encode("utf-8"):
         return text
+    gone: dict[bytes, int] = {}
+    for line in lines:
+        parts = line.split(b" ")
+        if line.startswith(b"P -1 ") and len(parts) > 2:
+            gone[parts[2]] = gone.get(parts[2], 0) + 1
     out = []
     for line in lines:
         if founder and line == b"Founder: " + founder[0].hex().upper().encode("utf-8"):
@@ -83,6 +120,8 @@ def rename_file(text: bytes, magic: str, people: dict[tuple[int, bytes], bytes],
                 out.append(line)
                 continue
             new = people.get((slot, name))
+            if new is None and slot == -1 and departed:
+                new = _departed_new(name, _look(parts), departed, whole, gone.get(parts[2]) == 1)
             if new is not None:
                 parts[2] = new.hex().upper().encode("utf-8")
                 line = b" ".join(parts)
@@ -90,11 +129,19 @@ def rename_file(text: bytes, magic: str, people: dict[tuple[int, bytes], bytes],
     return b"\r\n".join(out)
 
 
-def carry_renames(folder: Path, slot: int, before: bytes, after: bytes) -> list[tuple[Path, bytes, bytes]]:
+def stored_bytes(name: str) -> bytes:
+    """A stored name as the files key it (the save's bytes, up to the first 0)."""
+    return game_text.field_bytes(name, _NAME_BYTES).split(b"\0", 1)[0]
+
+
+def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | None,
+                  departed: dict[tuple, bytes] | None = None, whole=lambda name: name) -> list[tuple[Path, bytes, bytes]]:
     """(path, original, updated) for each of the slot's two files that a rename from ``before`` to ``after`` (the
-    slot's own save) changes. Nothing is written."""
-    people, founder = renamed(before, after)
-    if not people and not founder:
+    slot's own save; None when it did not change) changes, and, with ``departed`` (Repair's "give last names to
+    everyone": (whole name, head, body, "Male"/"Female") -> new stored name), the renamed dead's slot -1 entries (see
+    rename_file). Nothing is written."""
+    people, founder = renamed(before, after) if before is not None and after is not None else ({}, None)
+    if not people and not founder and not departed:
         return []
     changes = []
     for kind, magic in KINDS:
@@ -103,7 +150,7 @@ def carry_renames(folder: Path, slot: int, before: bytes, after: bytes) -> list[
             data = p.read_bytes()
         except OSError:
             continue
-        updated = rename_file(data, magic, people, founder)
+        updated = rename_file(data, magic, people, founder, departed, whole)
         if updated != data:
             changes.append((p, data, updated))
     return changes

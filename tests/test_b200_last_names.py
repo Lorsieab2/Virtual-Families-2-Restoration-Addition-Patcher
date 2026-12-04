@@ -377,6 +377,34 @@ def test_an_own_rule_follows_a_sex_change(world):
     assert "B200Gender_Villager(int slot)" in gender
 
 
+def test_an_own_rule_follows_a_reset_to_original(world):
+    """Reset to original tells the DLL (B200LastNames_LookChanged): the person's own-rule line (name, the old head and
+    body, their sex) takes the new head and body; nobody else's line, and nothing else, changes."""
+    w, e = world, world.e
+    rec = L.Record("father", {("Élodie Lee", 3, 4, "Female"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
+                              ("Élodie Lee", 3, 4, "Male"): "father", ("Bob", 7, 8, "Male"): "random"},
+                   set(), {"Lee"}, [])
+    data = L.render_record(rec)
+    src_buf = w.cbuf(data)
+    room = len(data) + 64
+    out = w.cbuf(b"\0" * room)
+
+    def change(name, sex, old_head, old_body, head, body):
+        return e.call(w.x("B200LastNames_TestLookChanged"),
+                      [src_buf, out, room, w.cbuf(_stored(name)), sex, old_head, old_body, head, body])
+
+    assert change("Élodie Lee", 1, 3, 4, 12, 40) == 1
+    after = L.parse_record(w.text(out, room).decode("utf-8"))
+    assert after.own == {("Élodie Lee", 12, 40, "Female"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
+                         ("Élodie Lee", 3, 4, "Male"): "father", ("Bob", 7, 8, "Male"): "random"}
+    assert after.rule == rec.rule and after.used == rec.used
+    assert change("Élodie Lee", 1, 9, 9, 12, 40) == 0                # no line of that look: nothing
+    src = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    assert "B200LastNames_LookChanged(const unsigned char *villager, int oldHead," in src
+    orig = (ROOT / "runtime" / "native" / "b200origlook" / "b200origlook.cpp").read_text(encoding="utf-8")
+    assert '"B200LastNames_LookChanged"' in orig
+
+
 @pytest.mark.parametrize("delta", DELTAS)
 def test_the_plan_is_the_eight_calls(built, delta):
     w = World(built["test"], delta)

@@ -242,10 +242,11 @@ def test_the_looks_files_follow_the_renames_when_that_module_is_there(folder, mo
     looks.write_bytes(b"old")
     seen = []
 
-    def carry_renames(where, slot, before, after):
+    def carry_renames(where, slot, before, after, *departed):
         seen.append((where, slot, before, after))
         return [(looks, b"old", b"new")]
-    monkeypatch.setitem(sys.modules, "vf2_looks_files", types.SimpleNamespace(carry_renames=carry_renames))
+    monkeypatch.setitem(sys.modules, "vf2_looks_files",
+                        types.SimpleNamespace(carry_renames=carry_renames, stored_bytes=lambda s: s.encode("utf-8")))
     before = (folder / r.save_file_name(1)).read_bytes()
     lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
     assert looks.read_bytes() == b"new"
@@ -262,15 +263,29 @@ def test_the_real_looks_files_follow_the_renames(folder):
     for kind, magic in lf.KINDS:
         p = lf.path(folder, 1, kind)
         p.parent.mkdir(parents=True, exist_ok=True)
+    jess = person(folder, "Jessiana")                                       # the dead founder: a slot -1 entry
+    gone = b"Jessiana".hex().upper()
+    for kind, magic in lf.KINDS:
+        p = lf.path(folder, 1, kind)
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(f"{magic}\r\nGame: VF2\r\nFounder: {founder_before.hex().upper()}\r\nFounder look: 1 0 0\r\n"
-                      f"P {slot} {people_before[slot].hex().upper()} 0 1 1\r\n".encode("ascii"))
+                      f"P {slot} {people_before[slot].hex().upper()} 0 1 1\r\n"
+                      f"P -1 {gone} 1 0 0 L 1 {jess.head} {jess.body}\r\n"
+                      f"P -1 {gone} 1 0 0 L 1 {jess.head + 1} {jess.body}\r\n".encode("ascii"))
+    new_jess = T.suggest(folder, 1).renamed[key(jess)]
     lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
     people_after, founder_after = lf._names(save.read_bytes())
     assert founder_after != founder_before and people_after[slot] != people_before[slot]
+    book = names.Book(folder)
     for kind, magic in lf.KINDS:
         text = lf.path(folder, 1, kind).read_bytes().decode("ascii")
         assert f"Founder: {founder_after.hex().upper()}\r\nFounder look: 1 0 0\r\n" in text
         assert f"P {slot} {people_after[slot].hex().upper()} 0 1 1\r\n" in text
+        departed = [line.split(" ") for line in text.split("\r\n") if line.startswith("P -1 ")]
+        assert len(departed) == 2
+        renamed_one = bytes.fromhex(departed[0][2]).decode("utf-8")
+        assert book.full(1, renamed_one) == new_jess, "her kept look: renamed"
+        assert departed[1][2] == gone, "another look: not her, left"
 
 
 def test_refused_while_the_game_runs_and_nothing_changes(folder):
