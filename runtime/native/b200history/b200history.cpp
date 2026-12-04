@@ -2013,9 +2013,10 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
 }
 
 // ---- for Skin Tones (vf2skin_b200.dll): a family member's skin tone changed in the game (its B200Skin_ToneReset,
-// "Reset to birth tone"). An "Appearance changed" record, as the patcher's Skin Tones window writes it
+// how 1, "Reset to birth tone"). An "Appearance changed" record, as the patcher's Skin Tones window writes it
 // (src/vf2_skin_tones.py history_record): Name, Age, Sex, Head, Body, Old skin tone, New skin tone, How, Generation.
-extern "C" __declspec(dllexport) void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, const char *how) {
+// The log is English by design, so the words live here and the Skin Tones DLL passes only the code.
+extern "C" __declspec(dllexport) void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, int how) {
     int save = CurrentSlot();
     unsigned char *v = slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS ? Villager(slot) : 0;
     const char *was = SkinToneName(oldTone), *now = SkinToneName(newTone);
@@ -2027,7 +2028,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_ToneChanged(int slot, 
     Self(t, p, "Age");
     Field(t, "  ", "Old skin tone", was);
     Field(t, "  ", "New skin tone", now);
-    Field(t, "  ", "How", how && how[0] ? how : "Change Appearance");
+    Field(t, "  ", "How", how == 1 ? "Reset to birth tone" : "Change Appearance");
     Generation(t, Generations());
     Write(save, "Appearance changed", Body);
 }

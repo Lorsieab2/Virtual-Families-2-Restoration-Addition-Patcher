@@ -91,7 +91,7 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
 `GetModuleHandleW(L"vf2skin_b200.dll")` + `GetProcAddress`, the Virtual Villagers patcher's `VvfpSkinToneReset`. Every
 entry of that person gets their birth tone (1..10 or 15) back; 0 when Skin Tones is not installed (or the save's file
 is shut), the slot holds nobody, or no birth tone is kept. When the shown tone changes it calls the Family History
-DLL's `B200History_ToneChanged(slot, old, new, "Reset to birth tone")`, which writes an "Appearance changed" record.
+DLL's `void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, int how)` (how 1 = "Reset to birth tone"; the log's English words live in the Family History DLL), which writes an "Appearance changed" record.
 Free.
 
 ## What the player sees

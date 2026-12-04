@@ -2058,7 +2058,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneGive(int slot, int ton
 // tone change costs nothing (the owner, 2026-12-04: "Changing tone gender appearance is free"). Returns 1 when the
 // birth tone is kept now (already or reset); 0 when Skin Tones is not installed (or this save's file is shut), the
 // slot holds nobody, or no birth tone is kept.
-typedef void (__cdecl *HistoryToneFn)(int slot, int oldTone, int newTone, const char *how);
+// how: 1 = Reset to birth tone (the Family History DLL holds the log's English words)
+typedef void (__cdecl *HistoryToneFn)(int slot, int oldTone, int newTone, int how);
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneReset(int slot) {
     if (!B200Skin_Status.installed || Suspended) return 0;
     Entry *e = Person(slot);
@@ -2071,7 +2072,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneReset(int slot) {
     if (shownBefore != birth) {
         HMODULE logs = GetModuleHandleW(L"vf2history_b200.dll");
         HistoryToneFn note = logs ? (HistoryToneFn)GetProcAddress(logs, "B200History_ToneChanged") : 0;
-        if (note) note(slot, shownBefore, birth, "Reset to birth tone");
+        if (note) note(slot, shownBefore, birth, 1);
     }
     return 1;
 }
