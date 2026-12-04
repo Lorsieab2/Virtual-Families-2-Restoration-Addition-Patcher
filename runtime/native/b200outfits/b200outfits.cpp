@@ -1,7 +1,8 @@
 // vf2outfits_b200.dll -- "Outfit Pictures", the companion DLL for the B200 Virtual Families 2 executable.
 // One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
-// Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll and Scrollable Item Slots' vf2slots_b200.dll when the
+// Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable Item
+// Slots' vf2slots_b200.dll when the
 // patcher put them beside this one.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
@@ -1030,6 +1031,9 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");
     StartFixCompanion(L"vf2winrestore_b200.dll", "B200WindowRestore_Startup");
     StartFixCompanion(L"vf2fsmouse_b200.dll", "B200FullscreenMouse_Startup");
+    // Add the Red Ball: beside this DLL only while its own setting is on (and this one's, Fix Vanilla Game Bugs). It
+    // needs no SDL and no other companion; it installs only while its own vf2ball.ini says RedBall=1.
+    StartFixCompanion(L"vf2ball_b200.dll", "B200Ball_Startup");
     // Scrollable Item Slots (like the Decorate tab): beside this DLL only while its own setting is on (and this
     // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
     // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.
