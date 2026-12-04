@@ -51,6 +51,19 @@ Tools tab leave out the Skin Tones... link, its "?" and its How to Use topic. B2
 nothing. The patcher still reads, copies, moves and backs up a Skin Tones file a save already has. All the code, the
 DLL source and its tests stay; set the switch to False to offer Skin Tones again.
 
+**Porcelain (owner, 2026-12-04, as the Virtual Villagers patcher's #910, commit 57c45ccb4):** Porcelain's lit skin is
+#fbe3d7, shaded like every other tone, and its shadows take the pink of the earlier Porcelain #f2cfcf:
+`SHADOW_TINT = {"Porcelain": "#f2cfcf"}` in `src/vf2_skin_art.py` (and its `work/` copy) blends the chroma and hue
+toward the tint's by the pixel's shadow depth (0 on the lit half, 1 at the row's darkest); lightness is untouched. The
+DLL does the same (`runtime/native/b200skin/skin_tables.h` carries each tone's hue, a tint flag, the tint's chroma and
+the hue turn, from `runtime/tools/gen_b200_skin_tables.py`).
+
+**The newest masks everywhere (owner, 2026-12-04: "Use the newest masks for everything even picture studio"):** there
+is one mask set, `patcher_assets/skin_masks` (the exporter ships it as `payload\SkinTones\Skin Masks`), and every
+toned picture reads it: the DLL, the Skin Tones preview and the Picture Studio (both through `vf2_skin_art.Toner`).
+There are no painted per-tone layers in VF2; every tone is made from the mask. The masks are fixed from the owner's
+descriptions (`docs/skin-tones/fixing-masks-from-descriptions.md`).
+
 ## What the player sees
 
 - Every family member drawn in their tone: in the house (walking, every action, sitting, the Holiday outfits 50 to 53
@@ -173,3 +186,5 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 5. Two Family Tree people with the same name and sex in neighbouring generations, not the same person, with the same
    head and body could share a tone (the heir rule, as Virtual Families 1).
 6. The patcher's own pictures (Family Tree Maker, Picture Studio, the store's previews) still show the game's own skin.
+   *Superseded:* the Picture Studio's people pictures are toned through `vf2_skin_art.Toner`, with the same masks as
+   the DLL (the owner, 2026-12-04: "Use the newest masks for everything even picture studio").

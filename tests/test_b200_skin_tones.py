@@ -148,12 +148,13 @@ def test_the_art_modules_and_the_dll_tables_agree():
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
     import vf2_skin_tones as V
-    assert V.TONE_COLOURS == ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
+    assert V.TONE_COLOURS == ("#fbe3d7", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
                               "#4a2d1c", "#2b1b12")
     assert (A.SHADING, A.L_FLOOR, A.L_CEIL, A.GIVE, A.CHROMA_FLOOR, A.SHADOW_CHROMA) == (0.65, 0.14, 0.985, 0.3, 0.78,
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
     assert A.LIT_KEEP == {"Ebony": 0.85}
+    assert A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
     shipped = (M.OUT / "masks.json").read_bytes()
     for folder in ("src", "work"):
         assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
@@ -200,7 +201,8 @@ def test_ebony_is_a_teensy_bit_less_light():
     tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
     for name, *_ in A.TONE_TABLE:
         line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
-        assert line.endswith(f", {float(A.LIT_KEEP.get(name, 1.0))!r} }},"), name
+        fields = [x.strip() for x in line.split(",")]
+        assert fields[5] == repr(float(A.LIT_KEEP.get(name, 1.0))), name   # name, L, chroma, cos, sin, litKeep
     assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
 

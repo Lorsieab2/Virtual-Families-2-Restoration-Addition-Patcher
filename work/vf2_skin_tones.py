@@ -81,7 +81,7 @@ TONE_NAMES = ("Porcelain", "Fair", "Light golden", "Light olive", "Copper", "War
 # Each tone's lit mid-skin, light to dark: the Virtual Villagers patcher's final colours (its src/vv_skin_tones.py
 # TONE_COLOURS, the owner, 2026-11-29). src/vf2_skin_art.py and the DLL's tables (runtime/tools/gen_b200_skin_tables.py)
 # are made from these.
-TONE_COLOURS = ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a", "#4a2d1c",
+TONE_COLOURS = ("#fbe3d7", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a", "#4a2d1c",
                 "#2b1b12")
 
 # THE PREFERRED SKIN TONE (the owner, 2026-11-28, the same as the Virtual Villagers patcher): the Skin Tones row's
