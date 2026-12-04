@@ -79,7 +79,8 @@ def _fits_long(name: str) -> bool:
 def suggest(folder: Path, slot: int) -> Suggestion:
     """Who in the family tree has no last name, and the one each would get. Nothing is written."""
     folder = Path(folder)
-    village = gen.load_village(folder, slot=slot)
+    # with the relatives only the Family Tree Maker remembers (an earlier spouse the save no longer holds), read only
+    village = gen.load_village(folder, slot=slot, remember=True, write_memory=False)
     record = ln.read_record(folder, slot)
     whole = record.whole
     people = {p.id: p for p in village.people.values() if not p.upcoming}
@@ -218,7 +219,9 @@ def renamed_save(data: bytes, stored: dict[tuple, str], whole) -> bytes:
     for s in range(reader.VILLAGER_SLOTS):
         _bio_renames(buf, data, vbase + s * reader.VILLAGER_RECORD_SIZE + 0x08, stored, by_looks, whole)
     for at in ln._peep_offsets():
-        if not data[at + 0x1A]:
+        # a record the game marked absent (a spouse who died childless) keeps the name and looks, and the family is
+        # read with it (vf2_genealogy's dead_spouse), so it is renamed too; only an empty record is skipped
+        if not data[at]:
             continue
         key = (whole(_text(data, at, ln.FIELD)), _i32(data, at + 0x20), _i32(data, at + 0x24),
                {0: "Male", 1: "Female"}.get(_i32(data, at + 0x1C)))
@@ -295,9 +298,10 @@ def renamed_skin(data: bytes, stored: dict[tuple, str], whole) -> bytes:
     return bytes(buf)
 
 
-def renamed_tree_members(text: str, renamed: dict[tuple, str]) -> str:
+def renamed_tree_members(text: str, renamed: dict[tuple, str], family: tuple[dict, dict] | None = None) -> str:
     """The tree file's memory (vf2_tree_memory: "members"."list") with each renamed member's name changed (name, sex,
-    head and body all match)."""
+    head and body all match). ``family`` (the save's vf2_tree_memory.family_id before and after the renames): a memory
+    of that family is kept as the renamed family's, so the next opening does not start a fresh tree."""
     try:
         data = json.loads(text)
     except ValueError:
@@ -312,6 +316,9 @@ def renamed_tree_members(text: str, renamed: dict[tuple, str]) -> str:
             if new is not None:
                 m["name"] = new
                 changed = True
+    if family is not None and family[0] and members.get("family") == family[0] and family[1] != family[0]:
+        members["family"] = family[1]
+        changed = True
     return json.dumps(data, indent=1) if changed else text
 
 
@@ -347,6 +354,15 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
     updated = renamed_save(data, stored, whole)
     if updated != data:
         out.changes.append(rename.FileChange(save_file, data, updated))
+        # Original Looks / Gender presentation files (vf2_looks_files, PR #592) follow the renames; until that module
+        # is on main there are no such files to carry
+        try:
+            import vf2_looks_files
+        except ImportError:
+            vf2_looks_files = None
+        if vf2_looks_files is not None:
+            for path, before, after in vf2_looks_files.carry_renames(folder, slot, data, updated):
+                out.changes.append(rename.FileChange(path, before, after))
     rekeyed = {path: (kind, before, after) for path, kind, before, after
                in copy_slot.sidecar_rekeys(folder, slot, [(data, updated)])}
     for kind in copy_slot.SIDECAR_FOLDERS:
@@ -386,14 +402,22 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
             out.changes.append(rename.FileChange(path, raw, family_history.log_bytes(new_text)))
     # the Family Tree Maker: its edits' keys and portrait words, and the tree file's memory of every member
     import vf2_family_tree as tree
+    import vf2_tree_memory
     tree_renames = {key[:3]: new for key, new in renamed.items()}
+    family = None
+    if updated != data:
+        try:
+            family = (vf2_tree_memory.family_id(reader.parse_family_save(data)),
+                      vf2_tree_memory.family_id(reader.parse_family_save(updated)))
+        except (reader.SaveFormatError, ValueError, IndexError, struct.error):
+            family = None
     for path in ln._tree_files(folder, slot):
         raw = path.read_bytes()
         try:
             text = raw.decode("utf-8")
         except UnicodeError:
             continue
-        new_text = renamed_tree_members(tree.renamed_keys(text, tree_renames), renamed)
+        new_text = renamed_tree_members(tree.renamed_keys(text, tree_renames), renamed, family)
         if new_text != text:
             out.changes.append(rename.FileChange(path, raw, new_text.encode("utf-8")))
     # the Last Names record: own rules follow the person; the new last names join the used ones

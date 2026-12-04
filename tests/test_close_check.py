@@ -290,6 +290,29 @@ def test_check_and_repair_from_the_tools_tab(app, folder, monkeypatch):
     dialog.destroy()
 
 
+def test_a_damaged_save_with_no_settings_file_can_still_be_checked(app, folder, monkeypatch):
+    """Check Saves & Logs offers any family with a save file: one cut short, in a folder whose settings file is gone,
+    is chosen and reported, not hidden (Rename Family's checks are not this tool's)."""
+    import vf2_rename_family as rename
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(sb, "documents_folder", lambda: folder.parents[1])
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    monkeypatch.setattr(tools.messagebox, "showerror", lambda *a, **k: pytest.fail(f"error: {a}"))
+    rename.settings_path(folder).unlink()
+    save = folder / SAVE1
+    save.write_bytes(save.read_bytes()[:100])
+    assert all(info.problem for info in rename.read_slots(folder))
+    dialog = app.check_saves_and_logs()
+    assert dialog is not None and dialog._vf2_folder_box.get() == folder.name
+    assert str(dialog._vf2_go_button.cget("state")) == "normal"
+    info = dialog_info(dialog)
+    assert info.slot == 1
+    report = app._check_logs(dialog, folder, info)
+    assert "WRONG" in report._vf2_text.get("1.0", "end")
+    report._vf2_close()
+    dialog.destroy()
+
+
 def dialog_info(dialog):
     import vf2_rename_family as rename
     folder_name = dialog._vf2_folder_box.get()

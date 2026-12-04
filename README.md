@@ -186,7 +186,7 @@ actions, as before. **Tools** holds:
   stays. The new names go into the save (records, Family Tree, parents' names; the previous save at slot + 20 is left
   as the Last Names window leaves it), the Up to 28 Children (every state), Revive and Skin Tones files, the Family
   History log, the Family Tree Maker's tree and edits files, the Names file (a long name's whole name; the save keeps
-  its short form) and the Last Names file. Anyone whose looks are not known, whose family the save does not record,
+  its short form), the Last Names file and, once Original Looks (`vf2_looks_files`, PR #592) is in, its files (`carry_renames`). Anyone whose looks are not known, whose family the save does not record,
   or whose name would not fit is left as they are and listed. The close-time check never asks about it.
 - **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
   When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that

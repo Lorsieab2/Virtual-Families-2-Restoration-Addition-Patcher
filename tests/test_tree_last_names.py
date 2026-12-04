@@ -158,6 +158,78 @@ def test_a_long_name_goes_in_the_names_file_as_the_save_keeps_its_short_form(fol
     assert short.encode("ascii") in data
 
 
+def test_a_tree_record_marked_absent_is_renamed_too(folder):
+    """A spouse who died childless: the game clears the Family Tree record's present byte but keeps the name and
+    looks, and the family is read with them, so the record is renamed too (else the addition is offered again)."""
+    data = (folder / r.save_file_name(1)).read_bytes()
+    found = T.suggest(folder, 1)
+    book = names.Book(folder)
+    sexes = {0: "Male", 1: "Female"}
+    hits = [(at, k) for at in L._peep_offsets() if data[at] and data[at + 0x1A]
+            for k in [(book.full(1, T._text(data, at, L.FIELD)), T._i32(data, at + 0x20), T._i32(data, at + 0x24),
+                       sexes.get(T._i32(data, at + 0x1C)))]
+            if k in found.renamed]
+    assert hits
+    at, key = hits[0]
+    absent = bytearray(data)
+    absent[at + 0x1A] = 0
+    stored = {key: found.renamed[key]}
+    renamed = T.renamed_save(bytes(absent), stored, lambda n: book.full(1, n))
+    assert T._text(renamed, at, L.FIELD) == found.renamed[key] and renamed[at + 0x1A] == 0
+
+
+def remembered_spouse(folder):
+    """The Family Tree Maker's real memory of the family (written by opening the tree), plus Eve: an earlier wife of
+    the founding generation whom the save no longer holds, so only the tree file remembers her."""
+    path = tm.tree_file(folder, 1)
+    gen.load_village(folder, slot=1, remember=True)
+    data = json.loads(path.read_text("utf-8"))
+    members = data["members"]
+    wife = next(m for m in members["list"] if m.get("seat", "").endswith(".p2") and m.get("sex") == "Female")
+    eve = dict(wife, mid=members["next"], name="Eve", head=1, body=1, state="died", displaced=True,
+               seat=wife["seat"].split(".")[0] + ".p2#1", left="Died with no children.", left_seen=wife["last_seen"])
+    eve.pop("parents", None)
+    members["next"] += 1
+    members["list"].append(eve)
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return path
+
+
+def test_a_relative_only_the_tree_remembers_gets_a_last_name_and_the_tree_stays_this_familys(folder):
+    path = remembered_spouse(folder)
+    before = path.read_bytes()
+    found = T.suggest(folder, 1)
+    new = {k[0]: v for k, v in found.renamed.items()}
+    assert L.last_of(new["Eve"]) in L.POOL, "a remembered spouse: married in, a last name from the list"
+    assert path.read_bytes() == before, "Check only reads the tree file"
+    assert next(f for f in lt.check(folder, 1).repairs if f.id == "tree_last_names")
+    assert path.read_bytes() == before
+    lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
+    village = gen.load_village(folder, slot=1, remember=True)
+    assert not list(path.parent.glob("*earlier family*")), "the renamed save is still this tree's family"
+    now = {p.name for p in village.people.values()}
+    assert new["Eve"] in now and "Eve" not in now and "Jessiana" not in now
+    assert not [f for f in lt.check(folder, 1).repairs if f.id == "tree_last_names"], "not offered again"
+
+
+def test_the_looks_files_follow_the_renames_when_that_module_is_there(folder, monkeypatch):
+    """vf2_looks_files.carry_renames (Original Looks, PR #592) gets the save before and after; its changes are written
+    with the save."""
+    import types
+    looks = folder / "looks.dat"
+    looks.write_bytes(b"old")
+    seen = []
+
+    def carry_renames(where, slot, before, after):
+        seen.append((where, slot, before, after))
+        return [(looks, b"old", b"new")]
+    monkeypatch.setitem(sys.modules, "vf2_looks_files", types.SimpleNamespace(carry_renames=carry_renames))
+    before = (folder / r.save_file_name(1)).read_bytes()
+    lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
+    assert looks.read_bytes() == b"new"
+    assert seen[-1][:3] == (folder, 1, before) and seen[-1][3] == (folder / r.save_file_name(1)).read_bytes()
+
+
 def test_refused_while_the_game_runs_and_nothing_changes(folder):
     before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
     with pytest.raises(lt.GameRunning):
