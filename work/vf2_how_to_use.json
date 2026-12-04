@@ -69,7 +69,7 @@
       "section": "Patching",
       "title": "Select All Patches",
       "guide": [
-        "Ticks every patch except the Experimental ones (shown in red), which you tick yourself.",
+        "Ticks every patch except the Experimental ones (shown in red), the Difficulty Sliders and Learning Skills Never Fails, which you tick yourself.",
         "That includes the cheats: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale.",
         "Of the two text patches it keeps Render Unicode with In-Game Fonts; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
@@ -82,6 +82,7 @@
         "Ticks the recommended set, the same as a first start: every content patch and fix is on.",
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
         "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (4K Filter).",
+        "Also off: Skin Tones, Use Unicode Font, Learning Skills Never Fails, Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
         "No AI Icons stays waiting: it changes Cheat Upgrades icons, so it comes back on when you tick Cheat Upgrades."
       ]
     },
@@ -90,9 +91,9 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental).",
-        "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
-        "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters and Learning Skills Never Fails.",
+        "It also ticks the eleven Difficulty Sliders (Prices, Sickness, Food Eaten 2x; Salary 0.5x; Bank Interest 1%; Event Frequency 4x; the rest 1x).",
+        "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
       ],
