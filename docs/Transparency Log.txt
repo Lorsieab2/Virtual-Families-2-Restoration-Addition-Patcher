@@ -4255,6 +4255,26 @@ Story / Cheat Upgrades (next release; after B211)
   Revive's death capture on SetHealth's cause path, the death behaviour
   (life event 4) at the next StartNewBehavior and the removal with
   ReportDeath follow as for any death. Needs the executables rebuilt.
+- Owned Upgrades... (the owner, 2026-12-03, both Virtual Families
+  patchers): "i want an option to enable and disable anti-spam in the game
+  and any other upgrades". A new window of the DLL (owned_upgrades.inc),
+  opened by a button on the page: a tick box for every one-time upgrade
+  the family can own (the 10 Home Renovations 0xE1..0xEA, the Anti-spam
+  Software 0x158, the Rockhound Certificate 0x159, the On Call Maid and
+  Gardening Services 0x115 / 0x116, the Brokerage Account, Food Club,
+  Health Plan and Lucky Rock 0x117..0x11A). Apply asks Yes / No first (No
+  the default), listing every change. The executable makes each change
+  (host version 2: owned / setOwned; VF2StorySetOwned): the four Special
+  Upgrades through VF2ApplyVisibleSpecialUpgrade (the Brokerage Account
+  bought until it is owned, up to 11%, and removed to 1%), the rest
+  removed through VF2RemoveOwnedUpgrade (the store's buy-again removal)
+  and given through VF2StoryTakeUpgrade (TakeOne, then the Maid's or
+  Gardener's visit timer due, gs+0x25AF8 / +0x25AFC, or the renovation's
+  own load-time VF2ActivateNativeRenovation: no builders come), then
+  SaveCurrentGame. Turning one on is free. Left out: the career upgrades
+  (no removal route), the renovation styles and Bathroom 2 remodels (a
+  look chosen), services and consumables. A version 1 executable greys
+  the button out.
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
 

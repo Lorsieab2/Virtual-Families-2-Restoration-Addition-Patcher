@@ -687,7 +687,10 @@ Changelog
   100: 0, the game's own mark of a death, asks Yes / No first and is then
   handed to the game's own SetHealth with cause -1, Unknown), and its
   Story buttons buy Revive a Family Member, Pick an Event and Custom Events
-  as the store does. The DLL holds no game address; nothing is written to
+  as the store does; its Owned Upgrades... window turns any one-time
+  upgrade (renovations, Anti-spam Software, Maid, Brokerage Account...) on
+  or off, free, asking first, through the store's own calls. The DLL
+  holds no game address; nothing is written to
   code or a vtable; the save format is unchanged. Unticking Cheat Upgrades
   removes the DLL. Tested with its own tests; never tested in a running
   game; needs the executables rebuilt.
