@@ -48,15 +48,20 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1010
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1013
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1448
+    assert len(data["table"]) == 1451
     by_id = {r["id"]: r for r in data["table"]}
     # Story / Cheat Upgrades (after B211): its Special Upgrades row's two lines, the newest records
     assert [(by_id[i]["key"], by_id[i]["source"]) for i in (0x100F, 0x1010)] == [
         ("eString_StoryTitle", "Story / Cheat Upgrades"), ("eString_StoryDescription", "Story / Cheat Upgrades")]
+    # Set Age to 18's question and its two buttons (the owner, 2026-12-03), chained after them
+    assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in (0x1011, 0x1012, 0x1013)] == [
+        ("eString_SetAge18Question", "Set {name}'s age to 18? This changes their age from {age} to 18.",
+         "Cheat Upgrades"),
+        ("eString_SetAge18Yes", "Yes", "Cheat Upgrades"), ("eString_SetAge18No", "No", "Cheat Upgrades")]
     assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in range(0xFF3, 0xFFB)] == [
         ("eString_VF2PrivateRomanticTime", "Having private adult romantic time", "Behavior Patches"),
         ("eEventThePowerFailureResultB2Patched", "The food was not ok.", "Island Events"),

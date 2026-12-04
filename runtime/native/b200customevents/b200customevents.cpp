@@ -26,7 +26,8 @@
 // ticked filter (StockEventFilters, src/vf2_custom_events.py STOCK_EVENT_FILTERS bit for bit) are taken out of
 // CIslandEvents::mEventList once, at startup: the game's scan skips an empty entry (the same rule Pick an Event
 // uses), so the natural draw, Roll the Dice and Pick an Event never show them. The list is a global the game builds
-// before theGame::Init and never saves; the filtered objects are kept here and never freed.
+// only on the first CIslandEvents::Get (not at startup) and never saves; the executable's loader calls Get before
+// this DLL's startup, so it is built here. The filtered objects are kept here and never freed.
 //
 // CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens only when the
 // player picks it, so it is never part of the game's random draw and the game's own events keep exactly their odds.
@@ -191,7 +192,8 @@ static unsigned ReadContentFilters() {
 }
 
 // The filtered stock events' entries emptied, once. Nothing happens unless every stock entry is there (the list is
-// the game's global, built before theGame::Init: a missing entry means another layout, which is left as it is).
+// the game's global, built by the executable's loader through CIslandEvents::Get just before this DLL's startup: a
+// missing entry means another layout, which is left as it is).
 static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
     if (!list || !filters || end < kStockEventEnd) return 0;
     for (int i = 1; i < kStockEventEnd; ++i)

@@ -55,8 +55,8 @@ def test_every_store_item_has_its_own_entry():
     assert len([f for f in _lines(gm.FOOD) if f.sub]) == len(gm.GROCERY_ITEMS) + len(gm.MEDICINE_ITEMS) == 18
     assert len([f for f in _lines(gm.CAREER_UPGRADES) if f.sub]) == len(gm.CAREER_UPGRADE_ITEMS) == 31
     assert len([f for f in _lines(gm.SERVICES) if f.sub]) == 6
-    # 6 stock rows, the Lotto Ticket, the patcher's 4 and the 45 Cheat Upgrades rows
-    assert len([f for f in _lines(gm.UPGRADES) if f.sub]) == 5 + 1 + 4 + 45
+    # 6 stock rows, the Lotto Ticket, the patcher's 4, the 45 Cheat Upgrades rows and Owned Upgrades
+    assert len([f for f in _lines(gm.UPGRADES) if f.sub]) == 5 + 1 + 4 + 45 + 1
     assert len([f for f in _lines(gm.RENOVATION) if f.sub]) == 10 + 15 + 5
     # the 6 stock outfits and the Outfit store: 54 bodies and 50 hairstyles for each sex
     assert len([f for f in _lines(gm.CLOTHING) if f.sub]) == 6 + 2 * 54 + 2 * 50

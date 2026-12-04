@@ -161,6 +161,7 @@ def test_the_art_modules_and_the_dll_tables_agree():
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
     assert A.LIT_KEEP == {"Ebony": 0.85}
+    assert A.LIT_CAP == {"Ebony": 0.12}                    # the owner, 2026-12-04: "B: medium cap"
     # the owner's final Porcelain (VV 57c45ccb4): shaded like every other tone, with pink shadows only
     assert not hasattr(A, "SHADING_LIKE") and A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
     shipped = (M.OUT / "masks.json").read_bytes()
@@ -188,15 +189,20 @@ def test_ebony_is_a_teensy_bit_less_light():
     import vf2_skin_art as A
     assert A.LIT_KEEP == {"Ebony": 0.85} and A.TONE_TABLE[9][0] == "Ebony"
     offsets = (-0.1, 0.0, 0.05, 0.1, 0.18)
-    old = dict(A.LIT_KEEP)
+    old, cap = dict(A.LIT_KEEP), dict(A.LIT_CAP)
     try:
+        A.LIT_CAP.clear()                    # LIT_KEEP alone (the cap is test_ebony_lit_skin_is_softly_capped)
         A.LIT_KEEP.clear()
         before = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
-    finally:
         A.LIT_KEEP.update(old)
+        after = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
+    finally:
+        A.LIT_KEEP.clear()
+        A.LIT_KEEP.update(old)
+        A.LIT_CAP.update(cap)
     for row in A.TONE_TABLE:
         name, L = row[0], row[2]
-        now = [_lightness(A, row, o) for o in offsets]
+        now = after[name]
         assert now[:2] == before[name][:2], (name, "shadows and the middle stay as they were")
         if name != "Ebony":
             assert now == before[name], (name, "every other tone is unchanged")
@@ -213,6 +219,52 @@ def test_ebony_is_a_teensy_bit_less_light():
         assert fields[5] == repr(float(A.LIT_KEEP.get(name, 1.0))), name   # name, L, chroma, cos, sin, litKeep
     assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
+
+
+def test_ebony_lit_skin_is_softly_capped():
+    """The Virtual Villagers patcher (the owner, 2026-12-04: "Some of the ebony shading on certain sprites lightens the
+    skin too much", then chose "B: medium cap"): LIT_CAP {"Ebony": 0.12}, right after LIT_KEEP, makes Ebony's rise r
+    above its own lightness 0.12 * tanh(r / 0.12). Its lightest skin is darker and never more than 0.12 above Ebony;
+    its shadows and middle are unchanged and its lit side keeps its order; every other tone is unchanged. The DLL's
+    table carries the same cap per tone (litCap, 0 for none) and ShadeColours applies it the same way."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import math
+    import vf2_skin_art as A
+    assert A.LIT_CAP == {"Ebony": 0.12}
+    offsets = (-0.25, -0.1, 0.0, 0.02, 0.05, 0.1, 0.18, 0.3)
+    old = dict(A.LIT_CAP)
+    try:
+        A.LIT_CAP.clear()
+        before = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
+    finally:
+        A.LIT_CAP.update(old)
+    for row in A.TONE_TABLE:
+        name, L = row[0], row[2]
+        now = [_lightness(A, row, o) for o in offsets]
+        if name != "Ebony":
+            assert name not in A.LIT_CAP and now == before[name], (name, "every other tone is unchanged")
+            continue
+        assert now[:3] == before[name][:3], "Ebony's shadows and middle stay as they were"
+        for (l_now, _rgb), (l_was, _was) in zip(now[3:], before[name][3:]):
+            assert l_was > L
+            assert l_now == pytest.approx(L + 0.12 * math.tanh((l_was - L) / 0.12), abs=1e-12)
+            assert L < l_now < l_was and l_now - L < 0.12
+        lit = [l for l, _rgb in now[3:]]
+        assert lit == sorted(lit), "the order of light and dark is kept"
+        lightest_now, lightest_was = now[-1][1], before[name][-1][1]
+        assert sum(lightest_now) < sum(lightest_was), "Ebony's lightest skin is darker than it was"
+        assert A.lightness(*lightest_was) - L > 0.12 + 0.01, "it was more than the cap above Ebony"
+        assert A.lightness(*lightest_now) - L <= 0.12 + 0.01, "it is now never more than the cap above Ebony"
+    tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
+    for name, *_ in A.TONE_TABLE:
+        line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
+        fields = [x.strip() for x in line.split(",")]
+        assert fields[6] == repr(float(A.LIT_CAP.get(name, 0.0))), name    # litCap, right after litKeep
+    cpp = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+    keep = "if (light > t.L) light = t.L + t.litKeep * (light - t.L);"
+    cap = "if (light > t.L && t.litCap > 0)"
+    assert keep in cpp and cap in cpp and cpp.index(keep) < cpp.index(cap)
+    assert "light = t.L + t.litCap * tanh((light - t.L) / t.litCap);" in cpp
 
 
 def test_the_generator_manifest_contract():
@@ -551,6 +603,7 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
     assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT
+    assert A.LIT_CAP == V.LIT_CAP
     a, values = sheet_row(name, row, cell_h)
     skin = (values >= 128) & (a[..., 3] > 0)
     h, w = skin.shape
@@ -564,11 +617,12 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
 
 
 def test_shade_is_the_virtual_villagers_patchers_own():
-    """vf2_skin_art.shade() is the Virtual Villagers patcher's own shade() (LIT_KEEP too), every tone, on a grid."""
+    """vf2_skin_art.shade() is the Virtual Villagers patcher's own shade() (LIT_KEEP and LIT_CAP too), every tone, on
+    a grid."""
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT
+    assert A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT and A.LIT_CAP == V.LIT_CAP
     assert not hasattr(V, "SHADING_LIKE")                 # VV 57c45ccb4, the owner's chosen Porcelain
     for mine, theirs in zip(A.TONE_TABLE, T.TONE_TABLE):
         for k in range(101):
@@ -588,6 +642,35 @@ def test_every_tone_is_the_art_modules_on_a_house_row(built):
         check_recolour(w, body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91, tone)
         head = next(b for b in swapped(blits, w) if w.made[b["surface"]] == (672, 56))
         check_recolour(w, head, "male_heads00.png", w.e.r32(w.villager(0) + S.VILLAGER_HEAD), 56, tone)
+
+
+def test_the_dll_caps_ebonys_lit_skin_as_python_does(built):
+    """LIT_CAP (the owner, 2026-12-04, "B: medium cap") in the DLL: Ebony's body and head rows are vf2_skin_art's
+    capped recolour exactly, and well off the uncapped one -- the DLL really caps (skin_tables.h litCap,
+    ShadeColours)."""
+    np = pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    w = family(world(built))
+    assert w.tone_give(0, 10, 10) == 1                      # S10 Ebony
+    blits = w.house(0, body_grid=0x245, cell=3)
+    body = next(b for b in swapped(blits, w) if w.made[b["surface"]][0] == 2912)
+    head = next(b for b in swapped(blits, w) if w.made[b["surface"]] == (672, 56))
+    rows = ((body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91),
+            (head, "male_heads00.png", w.e.r32(w.villager(0) + S.VILLAGER_HEAD), 56))
+    for blit, name, row, cell_h in rows:
+        check_recolour(w, blit, name, row, cell_h, 10)      # the capped recolour, worst difference 0
+    old, worst = dict(A.LIT_CAP), 0
+    try:
+        A.LIT_CAP.clear()
+        for blit, name, row, cell_h in rows:
+            a, mask = sheet_row(name, row, cell_h)
+            skin = (mask > 0) & (a[..., 3] > 0)
+            made, uncapped = made_rgba(w, blit["surface"]), art_row(a, mask, 10)
+            worst = max(worst, int(np.abs(made[skin][:, :3].astype(int) - uncapped[skin][:, :3].astype(int)).max()))
+    finally:
+        A.LIT_CAP.update(old)
+    assert worst > 1, "the DLL's Ebony is the uncapped recolour"
 
 
 def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):

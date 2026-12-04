@@ -91,6 +91,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      marriage and parents never change; babies follow the game's own rule
      (one female and one male). The files are in the save slot's own
      Virtual Families 2 Patcher\Save N\Data folder.
+     Its Owned Upgrades... button ticks every one-time upgrade the family
+     owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
+     change the ticks and Apply: it asks first, and turning one on is free.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat

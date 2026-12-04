@@ -166,7 +166,10 @@ WIDE_BOX = (51, 279)                  # DETAILS_BOX_WIDTH (228) centred where it
 
 
 class Widths:
-    """The game's own Segoe32Bold widths (its font code over the desktop objects), else 12 pixels a byte."""
+    """The game's own Segoe32Bold widths (its font code over the desktop objects), else 16 pixels a byte.
+
+    The stand-in must let 18 bytes (the typing limit) run wider than the 228-pixel box, as the real font's capitals
+    do; at 12 pixels a byte 18 bytes are only 216 and the box never has to show a typed name's end."""
 
     def __init__(self):
         self.rig = None
@@ -177,7 +180,7 @@ class Widths:
 
     def __call__(self, raw: bytes) -> int:
         if raw not in self.cache:
-            self.cache[raw] = self.rig.width("Segoe32Bold", raw) if self.rig else 12 * len(raw)
+            self.cache[raw] = self.rig.width("Segoe32Bold", raw) if self.rig else 16 * len(raw)
         return self.cache[raw]
 
 
