@@ -8742,6 +8742,24 @@
    "key": "eString_StoryDescription",
    "english": "Set one family member's exact age, health, happiness, energy and Fed, and open Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at your own risk.",
    "source": "Story / Cheat Upgrades"
+  },
+  {
+   "id": 4113,
+   "key": "eString_SetAge18Question",
+   "english": "Set {name}'s age to 18? This changes their age from {age} to 18.",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4114,
+   "key": "eString_SetAge18Yes",
+   "english": "Yes",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4115,
+   "key": "eString_SetAge18No",
+   "english": "No",
+   "source": "Cheat Upgrades"
   }
  ],
  "literals": [

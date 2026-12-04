@@ -7254,6 +7254,10 @@ PATCH_TEXT_ROWS = (
     ("eString_StoryDescription", "Set one family member's exact age, health, happiness, energy and Fed, and open "
      "Revive a Family Member, Pick an Event and Custom Events. A value the game itself never makes asks first: at "
      "your own risk."),
+    # Set Age to 18 (VF2ConfirmSelectedVillagerAge18): the question it always asks, and its two buttons
+    ("eString_SetAge18Question", "Set {name}'s age to 18? This changes their age from {age} to 18."),
+    ("eString_SetAge18Yes", "Yes"),
+    ("eString_SetAge18No", "No"),
 )
 
 
@@ -17319,6 +17323,7 @@ static void VF2PickEventLabel(int index, char *out, int cap) {
 // the one call and put back right after (whatever the call returns). True when it happened.
 static bool VF2PickEventFire(void *scene, int index) {
     void *kept[0x100];
+    VF2PickEventIslandEvents();                                      // the list exists (see VF2PurchasePickEvent)
     if (index < 1 || index >= kVF2PickEventListEnd || kVF2PickEventListEnd > 0x100 || !VF2PickEventList[index])
         return false;
     for (int i = 1; i < kVF2PickEventListEnd; ++i) {
@@ -17358,6 +17363,10 @@ static bool VF2MoreEventsPlay(int n);
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
+    // The game builds mEventList only on the first CIslandEvents::Get (it runs the constructor then), which nothing
+    // calls before the first Random Event is drawn: until then every entry is empty and only More Events' were
+    // offered. Get builds it now if it is not built yet (the game's own path, once).
+    VF2PickEventIslandEvents();
     int total = 0;
     for (int i = 1; i < kVF2PickEventListEnd; ++i)
         if (VF2PickEventList[i]) ++total;
@@ -17649,6 +17658,41 @@ static bool VF2SetSelectedVillagerAge(int timeUnits) {
     if (!villager) return false;
     *(int *)((unsigned char *)villager + 0x6A54) = timeUnits;
     return true;
+}
+
+// The owner (2026-12-03): Set Age to 18 always asks first, for any age, naming the person and the change ("Set
+// Bengor's age to 18? This changes their age from 41 to 18."). The question and both buttons are string-table records,
+// so a translation reaches them; {name} is the bio's name (+0x6A64, 25 bytes), {age} the whole years now. The box is
+// the game's own two-button box with "Yes" first (green, answers 0), as Revive's and the Adoption choice. Anything
+// but Yes, or no one selected, changes nothing.
+static bool VF2ConfirmSelectedVillagerAge18() {
+    CVillager *villager = VF2SelectedVillager();
+    void *scene = VF2ReviveStoreScene();
+    if (!villager || !scene) return false;
+    const unsigned char *bytes = (const unsigned char *)villager;
+    char name[32];
+    strncpy(name, (const char *)bytes + 0x6A64, 25);
+    name[25] = '\0';
+    char age[16];
+    age[0] = '\0';
+    VF2ReviveAppendNumber(age, sizeof(age), *(const int *)(bytes + 0x6A54) / 20);
+    const char *question = theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_QUESTION_STRING_ID__);
+    char text[384];
+    text[0] = '\0';
+    for (const char *c = question; c && *c;) {
+        if (strncmp(c, "{name}", 6) == 0) { VF2ReviveAppend(text, sizeof(text), name); c += 6; continue; }
+        if (strncmp(c, "{age}", 5) == 0) { VF2ReviveAppend(text, sizeof(text), age); c += 5; continue; }
+        char one[2] = { *c++, '\0' };
+        VF2ReviveAppend(text, sizeof(text), one);
+    }
+    char yesButton[64];
+    char noButton[64];
+    strncpy(yesButton, theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_YES_STRING_ID__), 63);
+    yesButton[63] = '\0';
+    strncpy(noButton, theStringManager::Get()->GetString((StringId)__VF2_SET_AGE_18_NO_STRING_ID__), 63);
+    noButton[63] = '\0';
+    theMessageBoxDlg choice(text, 0, true, noButton, yesButton);
+    return choice.DoModal((ldwScene *)scene, false) == 0;
 }
 
 // CLikeList::Add returns false when every slot is taken, which is exactly the
@@ -20071,6 +20115,10 @@ static void VF2LoadCustomEventsDll() {
     path[out] = 0;
     void *module = LoadLibraryW(path);
     if (!module) return;
+    // The game builds mEventList only on the first CIslandEvents::Get, not before theGame::Init: build it now, so
+    // the DLL's startup finds every stock entry and the Content Filters hold from the first Random Event (before, the
+    // list was empty here and the filters were never applied).
+    VF2PickEventIslandEvents();
     gVF2CustomEventsHost.eventList = VF2PickEventList;
     int (__cdecl *startup)(const VF2CustomEventsHost *) =
         (int (__cdecl *)(const VF2CustomEventsHost *))GetProcAddress(module, "B200CustomEvents_Startup");
@@ -20611,7 +20659,8 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     case 0x157:  // Max out Health Bar
         VF2ApplyResidentStat(eVF2ResidentMaxHealth);
         break;
-    case 0x15A:  // Set Age to 18 -- acts on the selected villager only
+    case 0x15A:  // Set Age to 18 -- acts on the selected villager only, once the player says Yes (the row is free)
+        if (!VF2ConfirmSelectedVillagerAge18()) return;
         if (!VF2SetSelectedVillagerAge(360)) return;
         break;
     case 0x15B:  // Add Running Like -- acts on the selected villager only
@@ -20972,6 +21021,9 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_EVENT_NONE_STRING_ID__", "eString_PickEventNone"),
         ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "eString_PickEventCannot"),
         ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),
+        ("__VF2_SET_AGE_18_QUESTION_STRING_ID__", "eString_SetAge18Question"),
+        ("__VF2_SET_AGE_18_YES_STRING_ID__", "eString_SetAge18Yes"),
+        ("__VF2_SET_AGE_18_NO_STRING_ID__", "eString_SetAge18No"),
     ):
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, str(patch_text_string_id(key)))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
