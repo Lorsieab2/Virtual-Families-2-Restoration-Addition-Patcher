@@ -18,7 +18,10 @@ GUIDES_PATH = Path(__file__).resolve().parent / "vf2_how_to_use.json"
 # Guides stay short: brief and simple to understand.
 MAX_LINES = 8
 MAX_LINE_CHARS = 200
-MAX_GUIDE_CHARS = 1000
+# The owner's rule: never drop text for length; popups scroll. The "?" window is a scrollable_frame
+# (vf2_tools_gui._show_how_to_use), so a longer guide scrolls instead of being cut. Raised from 1,000 so the
+# Owner's Defaults guide can name every setting it leaves off without losing any of its words.
+MAX_GUIDE_CHARS = 1500
 
 
 @dataclass(frozen=True)
