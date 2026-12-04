@@ -737,7 +737,8 @@
         "Quit the game first. Pick a backup (newest first), choose the whole folder or one slot, and click Restore...",
         "You are shown exactly which files will be replaced, added or removed, and nothing changes until you say yes.",
         "Your saves as they are now are backed up first as \"Backup <date> (before restore)\", so a restore can always be undone.",
-        "Delete Backup... removes a backup you no longer need."
+        "Delete Backup... removes a backup you no longer need.",
+        "Details... (here, and under each backup Back Up Saves makes) shows what each family save in a backup holds: its members, money, food, game speed, logs, last played and saved. It only reads."
       ]
     },
     "copy_player_slot": {

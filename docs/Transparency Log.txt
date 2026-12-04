@@ -841,6 +841,27 @@ Skin Tones (companion DLL, after B209; not live tested)
   records to the Family History log. Design and evidence: docs/SKIN_TONES.md.
 - Static and emulated evidence only. No live test.
 
+Backups window, Details... (Tools tab, after B210)
+--------------------------------------------------
+
+- src/vf2_backup_details.py, src/vf2_backup_details_window.py and
+  tests/test_backup_details.py. Opened from Restore Saves (Details..., the
+  backup chosen there) and from Back Up Saves' results (Details..., under each
+  backup made), as the Virtual Villagers Fun Patcher's Backups window is.
+- For each family save in the backup: the player name (whole, from the
+  backup's Names file), the slot menu's name, family members (active records:
+  health above 0 at home or away from home, health 0 with the body still in
+  the house, the pending-baby slots), the Family Tree's generations, money,
+  food, the speed as Game Speed reads it, CGameTime's game seconds at the
+  save, the GameStats start stamp and the clock's save stamp (header start
+  time + stamp, real time), the file's modified time, and the files in
+  Virtual Families 2 Patcher\Save N\Logs. Every value is read with
+  vf2_save_reader, vf2_game_speed, vf2_rename_family and vf2_names; a value
+  that cannot be read is "unknown", never guessed.
+- Read-only: nothing is written; a test proves the backup's bytes and
+  modified times are unchanged after Details read it.
+- Static evidence only. No live test.
+
 Copy Player Slot (Tools tab, after B204)
 ----------------------------------------
 
