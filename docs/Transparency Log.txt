@@ -4527,3 +4527,42 @@ After B210: Fix Vanilla Game Bugs, the frozen picture and the full screen mouse
   and GetCursorPos). Stock shows each bug, fixed does not; a one-byte-changed
   SDL2.dll, or one more SDL_GetMouseState caller, installs nothing. Not live
   tested.
+
+Add the Red Ball (owner request 2026-12-04; after B211; not live tested)
+------------------------------------------------------------------------
+- The owner asked (2026-12-04): "Can you readd the red ball item from vf1
+  into vf2?" New setting red_ball, "Add the Red Ball", an Optional patch, on
+  by default (Owner's Defaults ticks it), requires core_executable and
+  fix_vanilla_game_bugs.
+- What Virtual Families 1 has: item 3, the Ball, $10, never used up; a CBall
+  object that is drawn with ball_shadow.png, thrown with the mouse's speed,
+  bounces with gravity against the walk map, is picked up again to the tray,
+  and keeps its place in the save. VF1's store never sells it: it is only the
+  static first Flea Market special, replaced the first time the store opens.
+  Its long text is the placeholder "Long Descrption". Addresses in
+  docs/RED_BALL.md.
+- What Virtual Families 2 has: all of it. The same pictures (pixel for pixel),
+  item row 3 {stock 1, never used up, $10, lines 39Ah / 39Bh}, and the whole
+  CBall code wired into the main scene, the tool tray and the save. No store
+  page lists item 3.
+- The change (vf2ball_b200.dll only; no executable, save or game data change):
+  vf2outfits_b200.dll starts it (StartFixCompanion) when the file is present.
+  It finds GetCategoryItemCount's and GetCategoryItem's patcher heads by their
+  bytes (the masks come from the relocations; no address), and replaces the
+  rel32 of the first call each makes (to the executable's
+  VF2GetExpandedFleaMarketCount / Item), both or neither. On category 0Fh the
+  count is the page's own count + 1, row 0 is item 3 and row n is the page's
+  own row n - 1; every other page goes to the executable's helper unchanged.
+  It also sets the override of string line 39Bh (found by its key
+  eString_BallLongDesc) to the Ball's new text, through vf2tr_b200.dll's
+  translation when present (160 characters of room). Price, stock, purchase,
+  tray, throwing and saving are the game's own.
+- The exporter ships vf2ball_b200.dll (payload/RedBall, --red-ball-dll) and
+  vf2ball.ini ([Patches] RedBall=1), only with the Outfit Pictures loader,
+  remove_when_disabled.
+- Tests: tests/test_b200_red_ball.py (names, source, exporter records; with
+  the matrix: gen_b200_ball_sites.py proves every pin and cross-check on the
+  core executable and resolves both sites and the record once in each of the
+  32 B211 executables; with Visual Studio: ball_harness.exe runs the real
+  test DLL against stand-ins, both Flea Market modes, other pages unchanged,
+  the text set and set again after a change). Not live tested.
