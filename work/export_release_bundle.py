@@ -134,6 +134,11 @@ def main() -> int:
     parser.add_argument("--fullscreen-mouse-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2fsmouse_b200.dll"),
                         help="Built vf2fsmouse_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    # Full Names on the Details Screen: vf2outfits_b200.dll starts it too when it is there
+    # (build_b200details.bat); no executable byte of its own.
+    parser.add_argument("--details-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2details_b200.dll"),
+                        help="Built vf2details_b200.dll shipped behind the full_names_on_details_screen setting")
     # Sharp Full Screen Picture (4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
     # no executable byte of its own.
     parser.add_argument("--sharp-picture-dll",
@@ -242,6 +247,7 @@ def main() -> int:
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
+                        ("--details-names-dll", args.details_names_dll),
                         ("--red-ball-dll", args.red_ball_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),

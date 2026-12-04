@@ -542,6 +542,19 @@
         "Untick it and click Enable/Disable Patches for the original game's behaviour."
       ]
     },
+    "full_names_on_details_screen": {
+      "section": "Patching",
+      "title": "Full Names on the Details Screen",
+      "setting": true,
+      "guide": [
+        "Keeps every family member's whole name on the Details screen; on by default.",
+        "In the original game just opening the Details screen could cut a name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18.",
+        "Now the box is as wide as the name plate. A name that still does not fit shows its start with \"...\"; while you type, you see the end of what you typed.",
+        "A name you did not change is never written back. A name you type is kept as before, up to 18 letters.",
+        "With a Unicode setting on, that setting already keeps the whole name; this one then only makes the box wider.",
+        "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
+      ]
+    },
     "behavior_patches": {
       "section": "Patching",
       "title": "Behavior Patches",

@@ -226,6 +226,17 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2winrestore_b200.dll, vf2fsmouse_b200.dll) and are not yet tested in a
    running game.
 
+   Full Names on the Details Screen (on by default; needs Fix Vanilla Game
+   Bugs): in the original game just opening a family member's Details screen
+   could cut their name for good: a name wider than the little name box lost its end, and a name
+   longer than 18 letters was cut to 18. Now the box is as wide as the name
+   plate, a name that still does not fit shows its start with "..." (while
+   you type, the end of what you typed), and a name you did not change is
+   never written back. A name you type is kept as before, up to 18 letters.
+   With a Unicode setting on, that setting already keeps the whole name, and
+   this patch only makes the box wider. It uses a small DLL in the same
+   folder (vf2details_b200.dll) and is not yet tested in a running game.
+
    Sharp Full Screen Picture (4K Filter) (off by default; Select All and
    Owner's Defaults tick it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
