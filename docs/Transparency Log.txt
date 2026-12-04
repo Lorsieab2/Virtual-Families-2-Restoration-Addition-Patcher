@@ -4345,6 +4345,11 @@ Change Sex and Gender Presentation, Original Looks (next release; after B211)
   stored name changed, the Founder key follow the new name, written at once.
   The Last Names window's rename (src/vf2_last_names.plan) carries both
   files the same way through src/vf2_looks_files.carry_renames.
+- Each file names its family by the founder's stored name AND the look
+  (sex, head, body) their Family Tree entry records ("Founder look:"): after
+  the slot was seen with no family, a founder of the same name with another
+  look is another family and the old file is set aside; a patcher writer's
+  change to the founder's own entry is followed.
 - Holiday outfits (bodies 50-53) with Gender presentation on:
   vf2gender_b200.dll exports B200Gender_DrawnSex(slot); vf2skin_b200.dll's
   three villager draws ask it (GetProcAddress, skipped when not loaded) so

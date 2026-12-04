@@ -9,7 +9,13 @@
 //   VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1
 //   Game: VF2
 //   Founder: <hex of generation 1 parent 1's stored name bytes>
+//   Founder look: <sex> <head> <body>  (that Family Tree entry's, as recorded)
 //   P <slot -1..29> <hex name> <value> <value> [<value>]
+// The family is the founder's stored name AND the look their Family Tree entry records: a new family whose founder has
+// the same name is still another family. The game writes that entry's look only when the person joins; a patcher
+// writer (Change sex, Reset to original, Change Appearance) may change it while generation 1 is the current one, which
+// the tick follows (the key takes the new look), unless the slot was seen with no family since (Evict Family, Start
+// Over): then a founder of the same name with another look is a new family.
 // A missing file is empty. A file that does not read, or whose Founder is another family's, is renamed aside to
 // "<name>.other-<k>.dat" (never deleted, never overwritten) and a new one is started. No family yet: nothing is
 // written. At 400 entries no new one is added; nothing valid is ever dropped.
@@ -314,6 +320,8 @@ struct Store {
     unsigned count;
     int slot;              // the save slot it is bound to, 0 none
     Name founder;
+    int founderLook[3];    // the founder's Family Tree entry: sex, head, body
+    bool sawNoFamily;      // the bound slot was seen with no family since the key was last confirmed
     bool bound, dirty, failed;
     DWORD lastWrite;
 };
@@ -360,8 +368,8 @@ static const char *Line(const char *s, const char *want) {
     return s + 2;
 }
 
-// The file's text into the store; false when it does not read as this kind's file for `founder`.
-static bool ParseStore(Store &st, const char *text, const Name &founder) {
+// The file's text into the store; false when it does not read as this kind's file for `founder` with `look`.
+static bool ParseStore(Store &st, const char *text, const Name &founder, const int *look) {
     const char *s = Line(text, st.magic);
     if (!s) return false;
     s = Line(s, "Game: VF2");
@@ -372,6 +380,17 @@ static bool ParseStore(Store &st, const char *text, const Name &founder) {
     Name f;
     s = ParseHex(s + 9, f);
     if (!s || s[0] != '\r' || s[1] != '\n' || !SameName(f, founder)) return false;
+    s += 2;
+    static const char kLook[] = "Founder look: ";
+    for (unsigned i = 0; i + 1 < sizeof(kLook); ++i) if (s[i] != kLook[i]) return false;
+    s += sizeof(kLook) - 1;
+    for (int k = 0; k < 3; ++k) {
+        int v = 0;
+        if (k && *s++ != ' ') return false;
+        s = ParseInt(s, &v);
+        if (!s || v != look[k]) return false;
+    }
+    if (s[0] != '\r' || s[1] != '\n') return false;
     s += 2;
     st.count = 0;
     while (*s) {
@@ -399,7 +418,8 @@ static char gFileText[kMaxEntries * 96 + 512];
 static unsigned RenderStore(const Store &st) {
     Text t;
     t.Init(gFileText, sizeof(gFileText));
-    t.S(st.magic).S("\r\nGame: VF2\r\nFounder: ").Hex(st.founder.b, st.founder.n).S("\r\n");
+    t.S(st.magic).S("\r\nGame: VF2\r\nFounder: ").Hex(st.founder.b, st.founder.n).S("\r\nFounder look: ")
+     .I(st.founderLook[0]).C(' ').I(st.founderLook[1]).C(' ').I(st.founderLook[2]).S("\r\n");
     for (unsigned i = 0; i < st.count; ++i) {
         const Entry &e = st.e[i];
         t.S("P ").I(e.slot).C(' ').Hex(e.name.b, e.name.n);
@@ -432,6 +452,16 @@ static bool Founder(Name &out) {
     return out.n != 0;
 }
 
+// The look the founder's Family Tree entry records (call after Founder() found one).
+static void FounderLook(int *look) {
+    const unsigned char *peep = Peep(Record(1), 0);
+    look[0] = I32(peep, LOOKS_PEEP_GENDER);
+    look[1] = I32(peep, LOOKS_PEEP_HEAD);
+    look[2] = I32(peep, LOOKS_PEEP_BODY);
+}
+
+static bool SameLook(const int *a, const int *b) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
+
 static char gReadText[kMaxEntries * 96 + 4096];
 
 // Bound to the save slot and family now playing; true when bound. A change of slot or family writes what the old one
@@ -439,20 +469,38 @@ static char gReadText[kMaxEntries * 96 + 4096];
 static bool Bind(Store &st) {
     int slot = CurrentSlot();
     Name founder;
-    if (!slot || !Founder(founder)) return st.bound && st.slot == slot;   // no family yet: keep what is bound
-    if (st.bound && st.slot == slot && SameName(st.founder, founder)) return true;
+    if (!slot || !Founder(founder)) {                    // no family (yet): keep what is bound
+        if (st.bound && st.slot == slot) st.sawNoFamily = true;
+        return st.bound && st.slot == slot;
+    }
+    int look[3];
+    FounderLook(look);
+    if (st.bound && st.slot == slot && SameName(st.founder, founder)) {
+        if (SameLook(st.founderLook, look)) {
+            st.sawNoFamily = false;
+            return true;
+        }
+        if (!st.sawNoFamily) {                           // the founder's own entry changed (a patcher writer)
+            for (int k = 0; k < 3; ++k) st.founderLook[k] = look[k];
+            st.dirty = true;
+            return true;
+        }
+        // else a new family whose founder has the same name: the old family's file is set aside below
+    }
     if (st.bound && st.dirty) Flush(st);
     st.bound = false;
     st.count = 0;
     st.dirty = st.failed = false;
     st.slot = slot;
     st.founder = founder;
+    for (int k = 0; k < 3; ++k) st.founderLook[k] = look[k];
+    st.sawNoFamily = false;
     char path[MAX_PATH + 80];
     if (!DataPath(slot, st.kind, ".dat", path, sizeof(path))) return false;
     unsigned got = 0;
     if (Exists(path)) {
         bool read = ReadAll(path, gReadText, sizeof(gReadText), &got);
-        if (!read || !ParseStore(st, gReadText, founder)) {
+        if (!read || !ParseStore(st, gReadText, founder, look)) {
             st.count = 0;
             if (!RenameAside(path)) return false;    // never overwritten: the store stays unbound
         }

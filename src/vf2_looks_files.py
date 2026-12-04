@@ -69,22 +69,22 @@ def rename_file(text: bytes, magic: str, people: dict[tuple[int, bytes], bytes],
     """One file with the renamed people's entries and the founder key carried; the same bytes when nothing changes or
     the file is not one of these."""
     lines = text.split(b"\r\n")
-    if not lines or lines[0] != magic.encode("ascii"):
+    if not lines or lines[0] != magic.encode("utf-8"):
         return text
     out = []
     for line in lines:
-        if founder and line == b"Founder: " + founder[0].hex().upper().encode("ascii"):
-            line = b"Founder: " + founder[1].hex().upper().encode("ascii")
+        if founder and line == b"Founder: " + founder[0].hex().upper().encode("utf-8"):
+            line = b"Founder: " + founder[1].hex().upper().encode("utf-8")
         elif line.startswith(b"P "):
             parts = line.split(b" ")
             try:
-                slot, name = int(parts[1]), bytes.fromhex(parts[2].decode("ascii"))
+                slot, name = int(parts[1]), bytes.fromhex(parts[2].decode("utf-8"))
             except (IndexError, ValueError):
                 out.append(line)
                 continue
             new = people.get((slot, name))
             if new is not None:
-                parts[2] = new.hex().upper().encode("ascii")
+                parts[2] = new.hex().upper().encode("utf-8")
                 line = b" ".join(parts)
         out.append(line)
     return b"\r\n".join(out)

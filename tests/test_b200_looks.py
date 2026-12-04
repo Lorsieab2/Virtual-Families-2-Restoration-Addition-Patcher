@@ -269,7 +269,7 @@ int main(int, char **argv) {
     CHECK(gStore.count == 2);
     CHECK(Flush(gStore));
     CHECK(!strcmp(FileText("Original Looks", ".dat"),
-                  "VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E\r\nP 0 416E6E 1 3 4\r\nP 1 426F62 0 7 8\r\n"));
+                  "VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E\r\nFounder look: 1 3 4\r\nP 0 416E6E 1 3 4\r\nP 1 426F62 0 7 8\r\n"));
     // the game's own change (an outfit) is folded into the original
     *(int *)(Vill(1) + LOOKS_VILLAGER_BODY) = 9;
     Observe();
@@ -319,7 +319,7 @@ int main(int, char **argv) {
     SetName(Vill(0) + LOOKS_VILLAGER_NAME, "Ann Lee");
     Observe();
     CHECK(gStore.count == before && gStore.founder.n == 7);
-    CHECK(strstr(FileText("Original Looks", ".dat"), "Founder: 416E6E204C6565\r\nP 0 416E6E204C6565 1 3 4\r\n"));
+    CHECK(strstr(FileText("Original Looks", ".dat"), "Founder: 416E6E204C6565\r\nFounder look: 1 3 4\r\nP 0 416E6E204C6565 1 3 4\r\n"));
     char renamedAside[MAX_PATH + 80];
     DataPath(1, "Original Looks", ".other-1.dat", renamedAside, sizeof(renamedAside));
     CHECK(!Exists(renamedAside));
@@ -327,6 +327,13 @@ int main(int, char **argv) {
     BeforeRename(Vill(0));
     Observe();
     CHECK(gStore.count == before && gStore.founder.n == 7);
+    // a patcher writer changes the founder's own Family Tree entry: the key follows, nothing is set aside
+    *(int *)(PeepAt(0) + LOOKS_PEEP_HEAD) = 6;
+    Observe();
+    CHECK(gStore.bound && gStore.founderLook[1] == 6 && gStore.count == before && !Exists(renamedAside));
+    *(int *)(PeepAt(0) + LOOKS_PEEP_HEAD) = 3;
+    Observe();
+    CHECK(gStore.founderLook[1] == 3);
     // another family in the slot: the file is renamed aside, a new one started
     CHECK(Flush(gStore));
     SetPeep(0, "Cyd", 0, 1, 3, 4);
@@ -345,6 +352,23 @@ int main(int, char **argv) {
     Observe();
     DataPath(1, "Original Looks", ".other-2.dat", aside, sizeof(aside));
     CHECK(Exists(aside));
+    // the slot with no family (Start Over), then a founder of the same name with another look: another family
+    CHECK(Flush(gStore));
+    *(int *)(gTreeBase + LOOKS_TREE_GENERATIONS_FIELD) = 0;
+    Observe();
+    *(int *)(gTreeBase + LOOKS_TREE_GENERATIONS_FIELD) = 1;
+    SetPeep(0, "Cyd", 0, 0, 9, 9);
+    Observe();
+    DataPath(1, "Original Looks", ".other-3.dat", aside, sizeof(aside));
+    CHECK(Exists(aside) && gStore.founderLook[0] == 0 && gStore.founderLook[1] == 9);
+    // ... and the same family back after a moment with no family (the same look): kept
+    CHECK(Flush(gStore));
+    *(int *)(gTreeBase + LOOKS_TREE_GENERATIONS_FIELD) = 0;
+    Observe();
+    *(int *)(gTreeBase + LOOKS_TREE_GENERATIONS_FIELD) = 1;
+    Observe();
+    DataPath(1, "Original Looks", ".other-4.dat", aside, sizeof(aside));
+    CHECK(!Exists(aside));
     // nobody known: refused as "none kept"
     Person(9, "Dee", 0, 1, 1);
     CHECK(B200OrigLook_Reset(8) == -2);
@@ -437,7 +461,7 @@ int main(int, char **argv) {
     CHECK(*(int *)(Vill(1) + LOOKS_VILLAGER_HEAD) == 7 && *(int *)(Vill(1) + LOOKS_VILLAGER_BODY) == 8);
     CHECK(!strcmp(FileText("Sex Changes", ".txt"), "M\tF\tBob\r\n"));
     CHECK(!strcmp(FileText("Gender Presentation", ".dat"),
-                  "VFP GENDER PRESENTATION 1\r\nGame: VF2\r\nFounder: 416E6E\r\nP 0 416E6E 1 -1\r\nP 1 426F62 0 0\r\n"));
+                  "VFP GENDER PRESENTATION 1\r\nGame: VF2\r\nFounder: 416E6E\r\nFounder look: 1 3 4\r\nP 0 416E6E 1 -1\r\nP 1 426F62 0 0\r\n"));
     // pressing again changes it back; the birth sex stays the first one
     CHECK(B200Gender_ChangeSex(1) == 1 && *(int *)(Vill(1) + LOOKS_VILLAGER_GENDER) == 0);
     CHECK(!strcmp(FileText("Sex Changes", ".txt"), "M\tF\tBob\r\nF\tM\tBob\r\n"));
@@ -503,10 +527,13 @@ def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Original Looks"
     # the other family's file and the unreadable one, set aside (the new family's is written at its next 2 s)
     assert sorted(p.name for p in data.iterdir()) == [
-        "Original Looks - Save 1.other-1.dat", "Original Looks - Save 1.other-2.dat"]
+        "Original Looks - Save 1.dat", "Original Looks - Save 1.other-1.dat", "Original Looks - Save 1.other-2.dat",
+        "Original Looks - Save 1.other-3.dat"]
+    assert (data / "Original Looks - Save 1.dat").read_bytes().startswith(
+        b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 437964\r\nFounder look: 0 9 9\r\n")    # the new Cyd's
     assert (data / "Original Looks - Save 1.other-2.dat").read_bytes() == b"nonsense\r\n"
     assert (data / "Original Looks - Save 1.other-1.dat").read_bytes().startswith(
-        b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E204C6565\r\n")     # renamed before Cyd's family
+        b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E204C6565\r\nFounder look: 1 3 4\r\n")     # renamed before Cyd's family
 
 
 def test_change_sex_and_gender_presentation(tmp_path):
