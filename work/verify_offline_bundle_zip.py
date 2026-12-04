@@ -101,7 +101,7 @@ REQUIRED_RUNNERS = {
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
-    "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders (the patcher and the GUI)
+    "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders (the patcher and the GUI)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
     "vf2_game_mechanics_family.py",

@@ -1506,7 +1506,7 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         ticked = {k for k, v in self.app.setting_vars.items() if v.get()}
         self.assertNotIn("up_to_28_children", ticked)
         self.assertIn("family_history", ticked)
-        # the ten Difficulty Sliders stay off too (Owner's Defaults ticks them)
+        # the eleven Difficulty Sliders stay off too (Owner's Defaults ticks them)
         everything_else = {row["id"] for row in self.rows if row["category"] != "experimental"} - set(
             gui.SELECT_ALL_OFF_SETTING_IDS)
         self.assertEqual(ticked, everything_else)
@@ -1593,8 +1593,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         return {setting_id for setting_id, var in self.app.setting_vars.items() if var.get()}
 
     CHEATS = {"cheat_upgrades", "free_guaranteed_cheats", "expanded_flea_market", "all_outfits_hairstyles"}
-    # The ten Difficulty Sliders: off for players and in Select All, ticked by Owner's Defaults.
-    SLIDERS = {"prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider", "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider", "event_frequency_slider"}
+    # The eleven Difficulty Sliders: off for players and in Select All, ticked by Owner's Defaults.
+    SLIDERS = {"prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider", "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider", "event_frequency_slider", "collectible_frequency_slider"}
 
     def test_the_four_buttons_have_the_vv_names_and_a_guide_each(self):
         self.assertEqual([text for text, _method, _key in gui.PRESET_BUTTONS],

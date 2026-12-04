@@ -39,7 +39,7 @@ GUI_TOOL_FILES = (
     "vf2_game_speed.py",
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
     "vf2_last_names.py",     # Last Names: the rules, the pool and the window's renames (the Last Names DLL's record)
-    "vf2_difficulty_sliders.py",   # the ten Difficulty Sliders: the patcher and the GUI read its table
+    "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders: the patcher and the GUI read its table
     "vf2_skin_tones.py",     # Skin Tones: the window's file reader/writer (the Skin Tones DLL's tones file)
     "vf2_skin_art.py",       # Skin Tones: the recolour (the DLL's, in Python) and the ten-tone "?" preview
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
@@ -448,7 +448,7 @@ OUTPUT_ONLY_REMOVABLE_ASSET_SETTINGS = (
 )
 
 def difficulty_slider_settings() -> list[dict[str, Any]]:
-    """The ten slider rows: Optional, off for players, ticked by Owner's Defaults (never by Select All)."""
+    """The eleven slider rows: Optional, off for players, ticked by Owner's Defaults (never by Select All)."""
     rows = []
     for slider in difficulty_sliders.SLIDERS:
         meaning = slider.meaning[0].upper() + slider.meaning[1:]
@@ -821,7 +821,7 @@ SETTINGS = [
     {
         "id": "more_events",
         "label": "More Events",
-        "description": "Adds 40 new Random Events made for Virtual Families 2 (20 Email Events and 20 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event and Collectible Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+        "description": "Adds 40 new Random Events made for Virtual Families 2 (20 Email Events and 20 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -970,7 +970,7 @@ SETTINGS = [
         "category": "optional",
     },
 ]
-# The ten Difficulty Sliders (src/vf2_difficulty_sliders.py), last among the Optional rows.
+# The eleven Difficulty Sliders (src/vf2_difficulty_sliders.py), last among the Optional rows.
 SETTINGS.extend(difficulty_slider_settings())
 
 SETTING_READINESS = {
@@ -3321,7 +3321,7 @@ def difficulty_slider_post_asset_patches(
     output_exe_name: str,
     build_manifest_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """The ten Difficulty Sliders: one value record per slider (its word in .vf2sldr), written by the patcher with
+    """The eleven Difficulty Sliders: one value record per slider (its word in .vf2sldr), written by the patcher with
     the number chosen in the row's Settings... window."""
     contract = build_manifest_data.get("DifficultySliders")
     if not isinstance(contract, dict):

@@ -9,7 +9,7 @@ compiles every enabled one into "Virtual Families 2 Patcher Files\\Custom Events
 Special Upgrades row "Custom Events" (vf2customevents_b200.dll, loaded by the executable) lists them and plays the
 one picked at once, in popups whose text scrolls (it is never cut).  As in the Virtual Villagers Fun Patcher's
 Custom Island Events, a custom event happens only when the player picks it: it is never part of the game's own
-random draw, so the 96 stock Random Events keep exactly their own odds (only the Event and Collectible Frequency
+random draw, so the 96 stock Random Events keep exactly their own odds (only the Event Frequency
 slider changes how often those come).
 
 Every effect is one the game's own Random Events (or the patcher's proven cheats) already make, through the same

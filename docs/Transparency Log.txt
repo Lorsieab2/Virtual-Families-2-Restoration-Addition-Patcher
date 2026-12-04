@@ -4394,10 +4394,15 @@ Difficulty Sliders (owner 2026-11-29; after B210)
   coordinator's decision of 2026-11-29, matching Virtual Families 1);
   food_gain_slider / food_gain_multiplier / 1; age_speed_slider /
   age_speed_multiplier / 1; skill_success_slider / skill_success_multiplier /
-  1; event_frequency_slider / event_frequency_multiplier / 1.
+  1; event_frequency_slider / event_frequency_multiplier / 4 (label "0.1-10x
+  Event Frequency"); collectible_frequency_slider /
+  collectible_frequency_multiplier / 1 (label "0.1-10x Collectible
+  Frequency"). The owner split the old "Event and Collectible Frequency"
+  slider in two on 2026-12-03; a settings file with only
+  event_frequency_multiplier gives that number to both.
 - Mechanism: patch-time bytes. Every executable carries the hooks
   (vf2_special_upgrade_effects.cpp, src/vf2_difficulty_sliders.py) and the
-  .vf2sldr section, ten little-endian words of tenths, all 10. Each slider's
+  .vf2sldr section, eleven little-endian words of tenths, all 10. Each slider's
   manifest record is an exact-SHA post-asset record whose bytes are the 1x
   word; the patcher writes the chosen number instead (1..100 tenths, anything
   else refused) and a reconfigure accepts any such word. A row left unticked
@@ -4436,10 +4441,10 @@ Difficulty Sliders (owner 2026-11-29; after B210)
   added to the age accumulator; the hook returns the stamp plus the scaled
   time since it, and the game's own caps (31,000 / 86,400 s) and pause rule
   follow unchanged. Skill/Career Practice Success:
-  CVillagerSkills::ChanceOfCareerSuccess's GetRandom(160). Event and
-  Collectible Frequency: CCollectableItem::Update's spawn GetRandom(6,600 or
-  3,300) and the three CGameTime::Seconds calls in theMainScene::UpdateScene
-  that set the next Random Event check to now + 3,600.
+  CVillagerSkills::ChanceOfCareerSuccess's GetRandom(160). Event Frequency
+  (word 9): the three CGameTime::Seconds calls in theMainScene::UpdateScene
+  that set the next Random Event check to now + 3,600. Collectible Frequency
+  (word 10): CCollectableItem::Update's spawn GetRandom(6,600 or 3,300).
 - Randomness: a roll hook calls the game's GetRandom once with the game's own
   limit and passes the result on, scaled as (10 r + u) / tenths with u from
   the hooks' own xorshift32 (exactly tenths/10 the chance over every r and u,

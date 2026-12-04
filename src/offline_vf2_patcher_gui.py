@@ -1523,7 +1523,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 var.set(False)
 
     def select_difficulty_preset(self, name: str) -> None:
-        """Easy, Normal or Hard: all ten Difficulty Sliders set to the preset's numbers (saved at once, as the
+        """Easy, Normal or Hard: all eleven Difficulty Sliders set to the preset's numbers (saved at once, as the
         Settings... windows save them); a slider at its normal number is unticked, any other ticked. Normal is the
         normal game, with every slider unticked. Owner's Defaults is separate and is not changed."""
         numbers = difficulty_sliders.preset_numbers(name)

@@ -106,7 +106,8 @@ PETS = "Pets"
 CLOTHING = "Clothing and Hairstyles"
 ACTIONS = "Actions"
 INDEX = "Chance and timer index"
-# The ten Difficulty Sliders in plain words (src/vf2_difficulty_sliders.py; the owner, 2026-11-29).
+# The eleven Difficulty Sliders in plain words (src/vf2_difficulty_sliders.py; the owner, 2026-11-29, and 2026-12-03
+# for Event and Collectible Frequency's split).
 SLIDERS = "Difficulty Sliders"
 # Every person of the family chosen at the top of the window, one by one (src/vf2_game_mechanics_family.py; the
 # owner approved the port of the Virtual Villagers patcher's per-villager group, 2026-11-26). facts() holds only its
@@ -1292,12 +1293,15 @@ def _slider_lines() -> list[Fact]:
         ("0.1-10x Skill/Career Practice Success", f"each piece of work succeeds {n} times as often, never more than "
          "every time (at 2, a Beginner's 56% becomes about 100%). Work that fails still gives no pay and no "
          "progress. Owner's Defaults: 1."),
-        ("0.1-10x Event and Collectible Frequency", f"Random Events (e-mail and pop-up) and collectibles come {n} "
-         "times as often: at 2, an event check comes every 30 minutes of game time instead of every hour of game "
-         "time. Which events and collectibles come, and their chances, stay the game's own. Owner's Defaults: 1."),
+        ("0.1-10x Event Frequency", f"Random Events (e-mail and pop-up) come {n} times as often: at 2, an event "
+         "check comes every 30 minutes of game time instead of every hour of game time. Which events come, and "
+         "their chances, stay the game's own. Owner's Defaults: 4."),
+        ("0.1-10x Collectible Frequency", f"collectibles come {n} times as often (the chance each moment that one "
+         "appears, on top of the Lucky Rock). Which collectibles come, and their chances, stay the game's own. "
+         "Owner's Defaults: 1."),
     )
-    out = [_f(SLIDERS, "The ten Difficulty Sliders are Optional rows of their own, off by default (Owner's Defaults "
-                       "ticks all ten at the numbers below), each set in its Settings... window: a number from 0.1 "
+    out = [_f(SLIDERS, "The eleven Difficulty Sliders are Optional rows of their own, off by default (Owner's "
+                       "Defaults ticks all eleven at the numbers below), each set in its Settings... window: a number from 0.1 "
                        "to 10 (the slider reads -10 to 10, so -2 is half), and the bank's rate from 1% to 11%. 1 is "
                        "the normal game: a slider at 1 changes nothing. They work on top of the game's own rules, "
                        "the Special Upgrades and the cheats, never instead of them, and the game's own dice are "

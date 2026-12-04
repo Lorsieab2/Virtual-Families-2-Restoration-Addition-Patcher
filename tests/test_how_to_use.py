@@ -13,10 +13,10 @@ import vf2_how_to_use as guides
 TECHNICAL = re.compile(r"\b(sha-?256|hash|offset|opcode|dll|hex|bytes?|sidecar|pid|mutex|api)\b", re.I)
 
 
-# The ten Difficulty Sliders' own guides (src/vf2_difficulty_sliders.py), after Revive's.
+# The eleven Difficulty Sliders' own guides (src/vf2_difficulty_sliders.py), after Revive's.
 SLIDER_GUIDES = ["prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
                  "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
-                 "event_frequency_slider"]
+                 "event_frequency_slider", "collectible_frequency_slider"]
 
 
 # The rows the Virtual Families 1 patcher has a "?" guide for, with their Virtual Families 2 counterparts (the owner:

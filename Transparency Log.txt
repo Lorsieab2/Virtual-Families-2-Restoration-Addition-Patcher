@@ -667,6 +667,17 @@ Changelog
   1x and the bank's 10%, all ten unticked). Owner's Defaults is unchanged.
   Nothing is written until Enable/Disable Patches.
 
+- Event and Collectible Frequency split in two (owner 2026-12-03, both
+  Virtual Families patchers, as the Virtual Villagers patcher's More
+  Frequent Island Events and Collectible and Mushroom Frequency): 0.1-10x
+  Event Frequency (Random Events, e-mail and pop-up; the old row, word 9 of
+  .vf2sldr) and 0.1-10x Collectible Frequency (collectibles; a new row and a
+  new word 10, so .vf2sldr now holds eleven words). Owner's Defaults ticks
+  both, Event Frequency at 4x and Collectible Frequency at 1x; Easy, Normal
+  and Hard leave both at 1x, unticked. A patcher_local_settings.json from
+  before the split (only event_frequency_multiplier) gives its number to
+  both. Needs the executables rebuilt; never tested in a running game.
+
 - After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
   default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
   Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
