@@ -672,7 +672,9 @@ Changelog
   Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
   built loads it and lists the free Special Upgrades row Story / Cheat
   Upgrades. Its page sets one family member's age, health, happiness, energy
-  and Fed through the fields and setters the cheats already use, and its
+  and Fed through the fields and setters the cheats already use (health 0 to
+  100: 0, the game's own mark of a death, asks Yes / No first and is then
+  handed to the game's own SetHealth with cause -1, Unknown), and its
   Story buttons buy Revive a Family Member, Pick an Event and Custom Events
   as the store does. The DLL holds no game address; nothing is written to
   code or a vtable; the save format is unchanged. Unticking Cheat Upgrades

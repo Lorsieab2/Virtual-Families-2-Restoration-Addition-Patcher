@@ -4241,6 +4241,20 @@ Story / Cheat Upgrades (next release; after B211)
   StoryNumber with VF2's own numbers (health, happiness, energy 1-100 by the
   setters; old age 70, 150 with the curve, the Oldest Villager record's
   3,276 years); every shown text marked TRW.
+- Health 0 (the owner, 2026-12-03, both Virtual Families patchers): "I'd
+  like to be able to set health to 0 (with a disclaimer saying death or
+  unpredictable behavior may occur)". Health is now 0-100 ("Health
+  (0-100):"); 0 asks Yes / No first (MB_YESNO | MB_ICONWARNING, No the
+  default): "A health of 0 is how the game marks someone who has died.
+  Setting it may make this family member die, or the game may behave
+  unpredictably. Set health to 0 anyway?" No writes nothing, not even the
+  other boxes. Yes: the executable's VF2StorySet calls SetHealth(0, -1)
+  (cause -1 "Unknown", the cause the game's own health damage passes); no
+  death code of its own. Expected from the code (not live tested): the same
+  state the game's own old-age death makes with SetHealth(0, OldAge), so
+  Revive's death capture on SetHealth's cause path, the death behaviour
+  (life event 4) at the next StartNewBehavior and the removal with
+  ReportDeath follow as for any death. Needs the executables rebuilt.
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
 
