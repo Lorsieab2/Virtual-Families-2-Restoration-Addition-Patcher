@@ -118,6 +118,19 @@ actions, as before. **Tools** holds:
   shows exactly which files will be replaced, added and removed, restores only after the player says yes, and
   first backs up the current saves as `Backup <date> (before restore)`, so a restore can be undone. It rolls
   back if a file fails. **Delete Backup...** removes one backup.
+- **Details...** (in Restore Saves, for the backup chosen there, and under each backup Back Up Saves made): the
+  Backups window, as the Virtual Villagers Fun Patcher's and the Virtual Families 1 patcher's. Pick the save
+  folder; its backups are listed newest first, each with its date and time, the name in each slot, its file count
+  and size. Choose one to see its folder, size, the save slots it holds and whether the game's own log is in it,
+  and for each family save: the player name the slot is shown under (the whole name, from the backup's Names
+  file), the slot menu's name when it differs, the family members (living, at home and away from home; anyone who
+  died whose body is still in the house; babies on the way), the generation, money, food, the game speed (or
+  Paused), the family's game clock, when the family began, **last played** (the save's own time, when the game
+  wrote it), **last saved** (the save file's own time) and the patcher logs kept for that save. The values are
+  read by the same code as Game Mechanics, Game Speed and Restore Saves. A value that cannot be read says
+  "unknown", never a guess, and a save that cannot be read says why while the rest of the backup is still shown.
+  The window only reads: no save, backup or setting is changed. Code: `src/vf2_backup_details.py`,
+  `src/vf2_backup_details_window.py`.
 - **Copy Player Slot...** copies one family into an empty save slot of the same save folder under a new name
   (`src/vf2_copy_slot.py`; tests: `tests/test_copy_slot.py`). It copies every file kept for the slot: the save,
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
@@ -527,6 +540,12 @@ Fonts, so Use Unicode Font stays off) and **Deselect All Patches**. **Patch Sele
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
 apply the chosen patches, ticking what each needs (or unticking what needs it) as a click does.
 
+**Search patch names:** (above the patch list, as the Virtual Villagers Fun Patcher's search on each game's tab, with
+its **?**): typing shows only the patches whose names hold the text, in any case. Only names are searched, never
+descriptions; a heading with no matching patch is hidden with its note, and the list goes back to the top. Clearing
+the box shows every patch again. Searching never ticks or unticks anything. Patch Selection Settings' search matches
+the same way.
+
 **Cheats are off by default** (owner, 2026-11-01: "anything that sets prices to 0 is DEFAULT OFF";
 "Anything that makes villagers succeed in skills 100%, no failing, is DEFAULT off"; "Keep off by default: All
 items show in flea market/outfits/hairstyles"): **Cheat Upgrades**, **Free and Guaranteed Cheats**, **All 36
@@ -894,6 +913,23 @@ release bundle, like almost everything else)
   The save gets only what the game itself saves for its own pick. With the setting off the DLL is not
   installed and the executable never loads it. **Not live tested yet**: proved by emulating the built
   executable and the real DLL (see `tests/test_b200_store_refresh.py`).
+- **Add the Red Ball** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after B211,
+  not yet in a release) - brings back Virtual Families 1's red **Ball**. Virtual Families 2 still has all of it:
+  the picture in the tray, its shadow, the item's $10 price and stock of one, and the code that throws it,
+  bounces it, picks it up and keeps it in the save; only its store never lists it, and its store text was left
+  as the placeholder "Long Descrption". With this setting the Ball is the first row of the store's **Flea
+  Market** page (with or without **All 36 Flea Market goods**), at the game's own $10 (the price sliders and
+  cheats count). Buy it once; it goes to the tray, and the row then shows the checkmark. Drag it out of the
+  tray and let go to throw it; click it to pick it up again. It never wears out. Its store text is new and
+  translatable. A companion DLL (`vf2ball_b200.dll`, `runtime\native\build_b200ball.bat`), started by
+  Fix Vanilla Game Bugs' `vf2outfits_b200.dll` when it is present, does the work: it holds no game address
+  (it finds the store's two Flea Market list functions by their bytes and replaces the call each makes first,
+  so the Ball comes before the page's own goods), and it fills the game's own empty override of the Ball's
+  text line. No executable, save or game data file changes, so the setting needs no executable rebuild. The
+  research (Virtual Families 1's and 2's addresses) is in `docs/RED_BALL.md`. **Not live tested yet**: the
+  DLL's two functions run against stand-ins in `runtime\native\b200ball\ball_harness.c`, and
+  `runtime/tools/gen_b200_ball_sites.py` proves the bytes in all 32 B211 executables
+  (`tests/test_b200_red_ball.py`).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
@@ -918,16 +954,21 @@ release bundle, like almost everything else)
   `docs/b200-up-to-28-children.md` for the evidence and what is not covered.
 - **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players, ticked by Select All and Owner's
   Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
-  again): every family member has a skin tone, S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper,
-  S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark or S10 Ebony, or Game's own, drawn on all bare skin in the
+  again): every family member has one of eleven skin tones, Default/Base Game (the game's own skin) first, then S1
+  Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9
+  Dark and S10 Ebony (the Virtual Villagers patcher's eleven, 2026-12-04), drawn on all bare skin in the
   house, the portraits, event pop-ups, the Family Tree and the menu's family, and on the babies a mother holds. The
   tones look exactly like the Virtual Villagers patcher's final ones (2026-11-29/30): its colours, its recolour of
   each row of a sheet (the art's own shading kept, never ashy) and its sheen on the lit half of the skin, number for
-  number (the DLL is tested against that patcher's own Python, worst difference 0). The row's **Settings...** window
-  has the **Preferred skin tone**: No preference, or one of the ten that about 4 in 5 randomly made family members
-  get (founders, arrivals, candidates, the family the first time); babies always inherit from their parents. Its "?"
-  shows the ten tones on a woman and a man, made at run time from your own game's pictures. Change tones with
-  Tools > Skin Tones... while the game is closed. The tones live beside each save (Virtual Families 2 Patcher
+  number (the DLL is tested against that patcher's own Python, worst difference 0); Porcelain is #fbe3d7, shaded
+  like every other tone, with pink #f2cfcf shadows only. The row starts with a red **IMPORTANT** line pointing at its **Settings...**
+  window, which has the **Preferred skin tone**: No preference, or one of the eleven that about 4 in 5 randomly made
+  family members get (founders, arrivals, spouses, candidates, the family the first time); and **Random
+  inheritance**, a tick with its **Chance of random skin tone** slider (1-100): that share of babies get any of the
+  eleven, the rest inherit from their parents by the head rule on the scale. Default Patches: No preference, Random
+  inheritance off; Owner's Defaults: No preference, Random inheritance on at 100. Its "?" shows the ten tones on a
+  woman and a man, made at run time from your own game's pictures. Change tones with Tools > Skin Tones... while the
+  game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
 - **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players, ticked by Select All

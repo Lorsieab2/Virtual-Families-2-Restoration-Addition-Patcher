@@ -3714,6 +3714,8 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_log_tools.py",
             "vf2_close_check.py",
             "vf2_tree_last_names.py",
+            "vf2_backup_details.py",
+            "vf2_backup_details_window.py",
             "vf2_revive.py",
             "vf2_last_names.py",
             "vf2_skin_tones.py",

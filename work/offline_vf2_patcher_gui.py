@@ -77,13 +77,20 @@ PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
 # Learning Skills Never Fails is off in Select All Patches too, as in the Virtual Villagers patcher: tick it yourself.
 SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {difficulty_sliders.NEVER_FAILS_SETTING_ID}
-SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the ten tones chosen, about 4 in 5 of the people the game "
-                            "makes at random (founders, arrivals, Adoption and proposal candidates, your family the "
-                            "first time) get it, and the rest one of the other nine. Babies always take their tone "
-                            "from their parents.")
-SKIN_TONE_SETTINGS_NOTE = ("No preference is the normal choice; the preset buttons leave it as it is. Apply the "
-                           "patches again after changing it. The \"?\" shows the ten tones on a woman and a man, "
-                           "made from your own game's pictures.")
+SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
+                            "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
+                            "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
+                            "time) get it, and the rest one of the other ten. With No preference each of the eleven "
+                            "is as likely. Babies take their tone from their parents unless Random inheritance is on.")
+SKIN_TONE_SETTINGS_NOTE = ("Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No "
+                           "preference with Random inheritance on at 100, so every tone, Default/Base Game included, "
+                           "turns up about equally often. Apply the patches again after changing them. The \"?\" "
+                           "shows the ten tones on a woman and a man, made from your own game's pictures.")
+# Random Inheritance (the owner, 2026-12-04, the Virtual Villagers patcher's words): a tick and its slider.
+SKIN_TONE_RANDOM_LABEL = "Random inheritance"
+SKIN_TONE_RANDOM_CHANCE_LABEL = "Chance of random skin tone:"
+SKIN_TONE_RANDOM_NOTE = ("While it is ticked, this share of babies get any of the eleven tones, Default/Base Game "
+                         "included, instead of a tone from their parents; twins and triplets still share one.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -96,10 +103,11 @@ def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[s
 
 
 def patch_name_matches(label: str, term: str) -> bool:
-    """The Patch Selection Settings search: every word of the term appears in the name, any case."""
-    words = (term or "").casefold().split()
-    name = (label or "").casefold()
-    return all(word in name for word in words)
+    """The patch searches (the main window's and Patch Selection Settings'), as the Virtual Villagers Fun Patcher's
+    per-game search: the patch's NAME holds the typed text, any case (its owner: "name only" -- never the
+    description). An empty box matches every patch."""
+    term = (term or "").strip().casefold()
+    return not term or term in (label or "").casefold()
 
 
 def clean_path_text(value: str | None) -> str:
@@ -169,10 +177,34 @@ def save_saved_sliders(values: dict[str, int | float], settings_path: Path | Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# Skin Tones' Preferred skin tone (the row's Settings... window): 0 no preference, 1..10 a tone; kept in the settings
-# file and passed to the patcher, which writes it beside the Skin Tones DLL.
+# Skin Tones' Preferred skin tone (the row's Settings... window): 0 no preference, 1..10 or 15 (Default/Base Game) a
+# tone; kept in the settings file and passed to the patcher, which writes it beside the Skin Tones DLL. Random
+# Inheritance (the same window): on or off and its chance 1..100, kept under two more keys; the patcher is given the
+# chance, 0 when off.
 SKIN_TONE_PREFERENCE_KEY = "skin_tone_preference"
+SKIN_TONE_RANDOM_KEY = "skin_tone_random_inheritance"
+SKIN_TONE_RANDOM_PERCENT_KEY = "skin_tone_random_percent"
 SKIN_TONES_SETTING_ID = "skin_tones"
+
+
+def load_saved_skin_tone_random(settings_path: Path | None = None) -> tuple[bool, int]:
+    """Random Inheritance as the settings file keeps it: (on, chance 1..100); off at the slider's first place when
+    missing."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    on = data.get(SKIN_TONE_RANDOM_KEY, False) is True
+    chance = data.get(SKIN_TONE_RANDOM_PERCENT_KEY, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
+    if isinstance(chance, bool) or not isinstance(chance, int) or not 1 <= chance <= 100:
+        chance = vf2_skin_tones.RANDOM_SLIDER_DEFAULT
+    return on, chance
+
+
+def save_saved_skin_tone_random(on: bool, chance: int, settings_path: Path | None = None) -> None:
+    """Keep Random Inheritance in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SKIN_TONE_RANDOM_KEY] = bool(on)
+    data[SKIN_TONE_RANDOM_PERCENT_KEY] = min(max(int(chance), 1), 100)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_saved_skin_tone_preference(settings_path: Path | None = None) -> int:
@@ -249,8 +281,9 @@ CUSTOM_EVENTS_INTRO = (
     "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.")
 # The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
 # a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
-# (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' row is left to the
-# skin tone work.
+# (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' line is the owner's
+# own words (2026-12-04): "IMPORTANT: Before patching, please check Settings beside this patch's name to configure how
+# skin tones work in-game."
 SETTINGS_IMPORTANT_PREFIX = "IMPORTANT:"
 PATCH_ROW_BUTTON_STYLE = "PatchRow.TButton"
 SETTINGS_IMPORTANT_COLOR = "#c00000"
@@ -270,6 +303,7 @@ SETTINGS_IMPORTANT_ENDINGS = {
     CONTENT_FILTERS_SETTING_ID: "choose which kinds of content to keep out",
     CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
     SHARP_PICTURE_SETTING_ID: "choose black bars or a stretched picture on wide screens",
+    SKIN_TONES_SETTING_ID: "configure how skin tones work in-game",
 }
 
 
@@ -425,6 +459,7 @@ def build_apply_namespace(
     selected_settings: set[str] | None = None,
     slider_values: dict[str, int | float] | None = None,
     skin_tone_preference: int | None = None,
+    skin_tone_random_inheritance: int | None = None,
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
     check_logs_automatically: bool | None = None,
@@ -458,6 +493,8 @@ def build_apply_namespace(
         },
         # Skin Tones' Preferred skin tone (0 none, 1..10); written beside its DLL only while Skin Tones is ticked.
         skin_tone_preference=skin_tone_preference,
+        # Skin Tones' Random Inheritance chance (0 off, 1..100); written beside its DLL only while Skin Tones is ticked.
+        skin_tone_random_inheritance=skin_tone_random_inheritance,
         # The Content Filters ticked in their Settings window (None keeps the folder's own); used only while Content
         # Filters is ticked. Custom Events' folder is the patcher's own.
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
@@ -996,8 +1033,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The Difficulty Sliders' numbers (by key), kept in the local settings file, and their open windows.
         self.slider_values: dict[str, int | float] = load_saved_sliders()
         self.slider_windows: dict[str, tk.Toplevel] = {}
-        # Skin Tones' Preferred skin tone (0 none, 1..10), kept in the local settings file, and its open window.
+        # Skin Tones' Preferred skin tone (0 none, 1..10, 15) and Random Inheritance (on, chance), kept in the local
+        # settings file, and its open window.
         self.skin_tone_preference: int = load_saved_skin_tone_preference()
+        self.skin_tone_random_on, self.skin_tone_random_percent = load_saved_skin_tone_random()
         self.content_filters: set[str] = load_saved_content_filters()
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
@@ -1182,6 +1221,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._button(more, "Enable All Main Patches", lambda: self.select_category_settings("main")).pack(side="left", padx=(8, 0))
         self._button(more, "Enable all Optional Content", lambda: self.select_category_settings("optional")).pack(side="left", padx=(6, 0))
         self._help_button(more, "patch_selection").pack(side="left", padx=(2, 0))
+        self._build_patch_search_row(controls).grid(row=2, column=0, columnspan=5, sticky="w", pady=(6, 0))
 
         outer = ttk.Frame(frame)
         outer.grid(row=1, column=0, sticky="nsew")
@@ -1209,6 +1249,44 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.settings_canvas.bind("<End>", lambda _event: self._key_scroll_settings(0, "bottom"))
         self._render_settings_placeholder("Load a manifest to see toggleable patch settings.")
         return frame
+
+    # -- the patch search (main window) ----------------------------------------
+
+    def _build_patch_search_row(self, parent: tk.Widget) -> ttk.Frame:
+        """The Virtual Villagers Fun Patcher's per-game search box, above the patch list: typing shows only the
+        patches whose NAME holds the text (any case); clearing the box shows every patch again. The box never ticks
+        or unticks anything, and never takes the focus itself: click it (or Tab to it) to type."""
+        self.patch_search_var = tk.StringVar()
+        row = ttk.Frame(parent)
+        ttk.Label(row, text="Search patch names:").pack(side="left")
+        self.patch_search_entry = ttk.Entry(row, textvariable=self.patch_search_var, width=40)
+        self.patch_search_entry.pack(side="left", padx=(6, 0))
+        self._help_button(row, "patch_search").pack(side="left", padx=(2, 0))
+        self.patch_search_var.trace_add("write", self._filter_patch_settings)
+        return row
+
+    def _patch_search_keep(self, term: str):
+        """The rows the search box keeps: a patch row whose NAME matches, and a heading or note (the Experimental
+        warning, the Difficulty presets' line) only while a matching patch row of its category comes after it. None
+        (every row) for an empty box."""
+        if not (term or "").strip():
+            return None
+        kept: set[int] = set()
+        later: set[str | None] = set()            # categories with a matching patch row further down the page
+        for row in reversed(self.settings_rows.rows):
+            if row.setting_id is not None:
+                setting = self.settings.get(row.setting_id)
+                if setting is not None and patch_name_matches(setting.label, term):
+                    kept.add(id(row))
+                    later.add(row.category)
+            elif row.kind == "placeholder" or row.category in later:
+                kept.add(id(row))
+        return lambda row: id(row) in kept
+
+    def _filter_patch_settings(self, *_args) -> None:
+        """The search box changed: the page's rows are hidden or shown, never rebuilt, so the ticks (the patches' own
+        variables) are untouched. The list goes back to the top, as the Virtual Villagers patcher's does."""
+        self.settings_rows.set_filter(self._patch_search_keep(self.patch_search_var.get()))
 
     def _build_log_section(self, parent: tk.Widget) -> ttk.LabelFrame:
         frame = ttk.LabelFrame(parent, text="Run Log", style="Section.TLabelframe", padding=10)
@@ -1481,6 +1559,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             for setting_id, var in self.setting_vars.items():
                 var.trace_add("write", lambda *_args, setting_id=setting_id: self._on_setting_toggled(setting_id))
             self._normalize_setting_selection()
+        self._filter_patch_settings()              # a reload keeps the search box's text and shows only its matches
         # Every setting widget now exists, so the render the popup was
         # covering is genuinely finished. This is the earliest point at which
         # closing it does not leave the window looking frozen: each setting
@@ -1701,6 +1780,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
+        self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
+        self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
 
     def select_all_settings(self) -> None:
         # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
@@ -1751,6 +1833,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
+        # default"): No preference, Random inheritance on at 100.
+        self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
+        self.set_skin_tone_random(True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT)
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -1981,8 +2067,25 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     # -- Skin Tones' Settings window ---------------------------------------------
 
+    def set_skin_tone_random(self, on: bool, chance: int | None = None) -> tuple[bool, int]:
+        """Turn Random Inheritance on or off and set its chance (1..100; None keeps it), save them, and show them in an
+        open window."""
+        chance = self.skin_tone_random_percent if chance is None else min(max(int(chance), 1), 100)
+        on = bool(on)
+        if (on, chance) != (self.skin_tone_random_on, self.skin_tone_random_percent):
+            self.skin_tone_random_on, self.skin_tone_random_percent = on, chance
+            try:
+                save_saved_skin_tone_random(on, chance)
+            except OSError as exc:
+                self._append_log(f"Could not save Skin Tones' Random inheritance: {exc}\n")
+        window = self.skin_tone_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return on, chance
+
     def set_skin_tone_preference(self, value) -> int:
-        """Choose the Preferred skin tone (a label or 0..10), save it, and show it in an open window."""
+        """Choose the Preferred skin tone (a label, 0..10 or 15), save it, and show it in an open window."""
         chosen = vf2_skin_tones.preference_from(value)
         if chosen != self.skin_tone_preference:
             self.skin_tone_preference = chosen
@@ -1997,9 +2100,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         return chosen
 
     def open_skin_tone_settings(self) -> tk.Toplevel:
-        """Skin Tones' Settings window: the Preferred skin tone (No preference or S1..S10) and its "?" guide, which
-        shows the ten tones on a woman and a man. The choice is saved at once and used the next time the patches are
-        applied."""
+        """Skin Tones' Settings window: the Preferred skin tone (No preference, Default/Base Game or S1..S10) and its "?"
+        guide, which shows the ten tones on a woman and a man; and Random inheritance, a tick and its "Chance of random
+        skin tone" slider (1..100, usable only while ticked). Each choice is saved at once and used the next time the
+        patches are applied."""
         existing = self.skin_tone_window
         if existing is not None and existing.winfo_exists():
             existing.deiconify()
@@ -2020,11 +2124,32 @@ class VF2PatcherGUI(ToolsTabMixin):
         box.pack(side="left", padx=(8, 0))
         box.bind("<<ComboboxSelected>>", lambda _event: self.set_skin_tone_preference(choice.get()))
         self._help_button(line, "skin_tone_preference").pack(side="left", padx=(4, 0))
+        random_on = tk.BooleanVar(value=self.skin_tone_random_on)
+        random_tick = ttk.Checkbutton(frame, text=SKIN_TONE_RANDOM_LABEL, variable=random_on,
+                                      command=lambda: self.set_skin_tone_random(random_on.get()))
+        random_tick.pack(anchor="w", pady=(10, 0))
+        chance_line = ttk.Frame(frame)
+        chance_line.pack(fill="x", anchor="w", padx=(22, 0), pady=(2, 0))
+        ttk.Label(chance_line, text=SKIN_TONE_RANDOM_CHANCE_LABEL).pack(side="left")
+        chance = tk.IntVar(value=self.skin_tone_random_percent)
+        chance_words = tk.StringVar(value=f"{self.skin_tone_random_percent}%")
+        slider = tk.Scale(chance_line, variable=chance, orient="horizontal", from_=1, to=100, resolution=1,
+                          length=240, showvalue=False,
+                          command=lambda value: self.set_skin_tone_random(random_on.get(), int(float(value))))
+        slider.pack(side="left", padx=(8, 4))
+        ttk.Label(chance_line, textvariable=chance_words, width=5).pack(side="left")
+        ttk.Label(frame, text=SKIN_TONE_RANDOM_NOTE, wraplength=500, justify="left",
+                  foreground="#555555").pack(anchor="w", padx=(22, 0), pady=(2, 0))
         ttk.Label(frame, text=SKIN_TONE_SETTINGS_NOTE, wraplength=520, justify="left",
                   foreground="#555555").pack(anchor="w", pady=(8, 0))
 
         def show() -> None:
             choice.set(vf2_skin_tones.preference_label(self.skin_tone_preference))
+            random_on.set(self.skin_tone_random_on)
+            if chance.get() != self.skin_tone_random_percent:
+                chance.set(self.skin_tone_random_percent)
+            chance_words.set(f"{self.skin_tone_random_percent}%")
+            slider.configure(state="normal" if self.skin_tone_random_on else "disabled")
 
         def close() -> None:
             self.skin_tone_window = None
@@ -2037,6 +2162,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = show
         dialog._vf2_box = box
+        dialog._vf2_random = random_tick
+        dialog._vf2_chance = slider
+        show()
         dialog._vf2_close = close
         self._center_dialog(dialog)
         with contextlib.suppress(tk.TclError):
@@ -2351,6 +2479,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 selected_settings=selected,
                 slider_values=self.slider_values,
                 skin_tone_preference=self.skin_tone_preference,
+                skin_tone_random_inheritance=self.skin_tone_random_percent if self.skin_tone_random_on else 0,
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
                 check_logs_automatically=self.check_logs_var.get(),

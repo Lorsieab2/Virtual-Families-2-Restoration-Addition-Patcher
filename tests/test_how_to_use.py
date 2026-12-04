@@ -67,7 +67,7 @@ class GuideContentTests(unittest.TestCase):
 
     def test_the_family_history_setting_is_covered(self):
         self.assertIn("family_history", guides.keys())
-        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store",
+        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "expanded_flea_market", "r_refreshes_store", "red_ball",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "pick_an_event", "custom_events", "content_filters",
                                                 "content_notes", "more_events", "every_event_can_happen", *SLIDER_GUIDES, "learning_skills_never_fails", "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs", *PARITY_GUIDES])
@@ -100,11 +100,11 @@ class GuideContentTests(unittest.TestCase):
 
     def test_the_skin_tones_guides_are_covered(self):
         text = guides.guide("skin_tones").text
-        for needle in ("S1 Porcelain to S10 Ebony", "Game's own", "soft sheen", "Preferred skin tone",
+        for needle in ("S1 Porcelain to S10 Ebony", "Default/Base Game", "soft sheen", "Preferred skin tone",
                        "Settings...", "1 baby in 20", "Off by default", "Owner's Defaults", "woman and a man"):
             self.assertIn(needle, text)
         text = guides.guide("skin_tone_preference").text
-        for needle in ("No preference", "4 in 5", "other nine", "Babies always", "woman and a man"):
+        for needle in ("No preference", "4 in 5", "other ten", "Random inheritance", "woman and a man"):
             self.assertIn(needle, text)
         self.assertEqual(guides.section("skin_tones_window"), "Tools")
         self.assertNotIn("skin_tones_window", guides.setting_keys())
@@ -139,6 +139,12 @@ class GuideContentTests(unittest.TestCase):
                        "R always redraws", "you won't see a change in the Flea Market list", "outside the store", "box is open",
                        "On Sale", "on by default"):
             self.assertIn(needle, r)
+
+    def test_the_red_ball_is_covered(self):
+        ball = guides.guide("red_ball").text
+        for needle in ("Virtual Families 1", "Flea Market", "first row", "$10", "each family has one", "never wears out",
+                       "throw it", "pick it up again", "placeholder", "Needs Fix Vanilla Game Bugs", "on by default"):
+            self.assertIn(needle, ball)
 
     def test_the_preset_buttons_and_the_selection_window_are_covered(self):
         for key in ("select_all", "default_patches", "owners_defaults", "deselect_all", "patch_selection_settings"):

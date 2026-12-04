@@ -591,10 +591,22 @@ class ToolsTabMixin:
             self._link(
                 frame, "Open Backup Folder", lambda path=result.backup_folder: self._open_folder(path)
             ).pack(anchor="w", padx=(14, 0), pady=(2, 0))
+            # Details...: what each family save in this backup holds (vf2_backup_details_window; read-only).
+            self._link(
+                frame, "Details...",
+                lambda f=folder, path=result.backup_folder: self._backup_details(dialog, f, path),
+            ).pack(anchor="w", padx=(14, 0), pady=(2, 0))
         ttk.Button(frame, text="Close", command=dialog.destroy).pack(pady=(16, 0))
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
         self._hold(dialog)
         return dialog
+
+    def _backup_details(self, parent: tk.Toplevel, folder: Path, backup: Path) -> tk.Toplevel | None:
+        """The Backups window (Details...) at ``backup`` in ``folder``: what each family save in it holds."""
+        import vf2_backup_details_window
+        documents = vf2_save_backup.documents_folder()
+        folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
+        return vf2_backup_details_window.show_backup_details(parent, folders, folder, backup)
 
     def _open_folder(self, path: Path) -> None:
         """Open a folder (a file's own folder) in Explorer, or say it is not there."""
@@ -741,6 +753,15 @@ class ToolsTabMixin:
         buttons.pack(fill="x", pady=(14, 0))
         ttk.Button(buttons, text="Restore...", command=restore).pack(side="left")
         ttk.Button(buttons, text="Delete Backup...", command=delete).pack(side="left", padx=(8, 0))
+        # Details...: what each family save in the chosen backup holds (vf2_backup_details_window; read-only).
+        def show_details() -> None:
+            item = current()
+            if item is not None:
+                import vf2_backup_details_window
+                vf2_backup_details_window.show_backup_details(dialog, folders, item[0], item[1].path)
+
+        ttk.Button(buttons, text="Details...", command=show_details).pack(side="left", padx=(8, 0))
+        dialog._vf2_details = show_details
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         refresh()
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
@@ -1917,10 +1938,11 @@ class ToolsTabMixin:
         ttk.Label(
             frame,
             text=(
-                "Choose each family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain "
-                "to S10 Ebony, or Game's own (the game's own skin). The game must be closed: it writes the tones "
-                "itself when it saves. The save folder is backed up first, into <save folder>\\Backups\\Backup <date "
-                "and time> (before skin tones), and the family's Family History log notes each change."
+                "Choose each family member's skin tone, the one the Skin Tones patch draws in the game: "
+                "Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony; always free. The game must be "
+                "closed: it writes the tones itself when it saves. The save folder is backed up first, into "
+                "<save folder>\\Backups\\Backup <date and time> (before skin tones), and the family's Family "
+                "History log notes each change."
             ),
             wraplength=560, justify="left",
         ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))

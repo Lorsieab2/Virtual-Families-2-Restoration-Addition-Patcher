@@ -65,6 +65,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Patch Selection Settings... opens a window with a search box and every
    patch: tick the ones you want there, then press Tick These or Untick
    These. A patch that needs another one ticks it too.
+   Search patch names: (above the patch list) shows only the patches
+   whose names hold what you type, in any case; names only, never
+   descriptions. A heading with no match is hidden. Clear the box to see
+   every patch again. Searching never ticks or unticks anything.
 
    Cheats are off by default (tick them if you want them):
    - Cheat Upgrades: the Special Upgrades cheat rows (money, food, prices,
@@ -263,6 +267,12 @@ family saves (your own saves are unchanged), so a restored backup opens paused
 and never catches up on the time since it was made. Restore Saves shows
 exactly what will change, asks first, and backs up your current saves before
 it restores anything.
+Details... (in Restore Saves, and under each backup Back Up Saves makes) opens
+the Backups window: every backup of a save folder, newest first, and for the
+one you choose, each family save in it: the name, the family members (at home,
+away from home, babies on the way), generation, money, food, game speed, the
+family's game clock, when it began, was last played and last saved, and the
+patcher logs kept for it. A value it cannot read says "unknown". It only reads.
 Copy Player Slot copies a family into an empty save slot of the same save
 folder under a new name, with everything the patcher keeps for it (the game's
 previous save, Up to 28 Children, outfit pictures, the Family History log and
