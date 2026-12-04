@@ -3,21 +3,22 @@
 // proves every site, runtime/tools/gen_b200_skin_masks.py makes the masks. It is the Virtual Families 1 patcher's
 // vf1skin.dll (the same method, file and rules) on Virtual Families 2.
 //
-// WHAT IT DOES (the owner's decisions, 2026-11-26). Every family member has a skin tone: one of ten, light to dark
-// (Porcelain ... Ebony), or Game's own (the game's own skin). All bare skin is drawn in it -- the house (walking,
+// WHAT IT DOES (the owner's decisions, 2026-11-26 and 2026-12-04). Every family member has a skin tone: one of
+// eleven, Default/Base Game (the game's own skin, first on the scale), then Porcelain ... Ebony light to dark. All bare skin is drawn in it -- the house (walking,
 // actions, sitting, the Holiday outfits too), the portraits (Details, Adoption, the marriage proposal: the big heads
 // and big bodies), the event pop-up's and the main screen's portrait, the Family Tree (and Revive's revived family
 // members under the current spouse), the menu's family -- and the babies a mother holds are drawn in the babies' own
 // tone.
 //
 // WHO GETS WHICH TONE. Founders, arrivals, candidates and everybody already in a family when the setting is first on
-// get a random tone, from this DLL's own generator (never the game's rand(), so the game's own events never shift);
-// with the patcher's Preferred skin tone (vf2skin_preferred.txt beside this DLL, 1..10, the owner, 2026-11-28) 4 in 5
-// of them get that tone and the rest one of the other nine.
+// get a random tone of the eleven, from this DLL's own generator (never the game's rand(), so the game's own events
+// never shift); with the patcher's Preferred skin tone (vf2skin_preferred.txt beside this DLL, 1..10 or 15, the owner,
+// 2026-11-28) 4 in 5 of them get that tone and the rest one of the other ten.
 // A baby's tone is rolled ONCE, at the conception (CVillager::Impregnate makes the babies' records at once, hidden in
-// the reserved slots): 95% the parents' average tone + rand(3) - 1, held to 1..10; 5% any tone (the Virtual Villagers
-// patcher's rule). A parent with no tone, or Game's own, counts as the other parent; twins and triplets copy the
-// first baby. Nothing depends on sex. A copy the game makes of someone (Next Generation's adult heir) has their tone.
+// the reserved slots), on RANKS (Default/Base Game 1, Porcelain 2 ... Ebony 11): 95% the parents' average rank +
+// rand(3) - 1, held to 1..11; 5% any of the eleven (the Virtual Villagers patcher's rule). With Random Inheritance
+// (vf2skin_random_inheritance.txt, the chance 1..100, the owner, 2026-12-04) that share of babies get any of the
+// eleven instead. A parent with no tone counts as the other parent; twins and triplets copy the first baby. Nothing depends on sex. A copy the game makes of someone (Next Generation's adult heir) has their tone.
 //
 // THE FILE. The tones are never in the save. They live beside each save FILE, in the Up to 28 Children file's layout
 // (b200kids.cpp), written right after theGameState::Save (temp file, then replace), rotated with the save (N ->
@@ -25,7 +26,7 @@
 //
 //   <save folder>\Virtual Families 2 Patcher Data\Skin Tones\<save file>.dat
 //
-// One entry per person, the Virtual Villagers patcher's two bytes (value: 0 none, 1..10 the tone, 15 Game's own
+// One entry per person, the Virtual Villagers patcher's two bytes (value: 0 none, 1..10 the tone, 15 Default/Base Game
 // chosen; birth: the tone they were born with or first given), keyed by the villager slot + sex + name (a rename
 // follows the game's CFamilyTree::ChangeName), with up to two Family Tree places (generation, place). The patcher's
 // Skin Tones window (src/vf2_skin_tones.py) edits the same file while the game is closed. A file that does not
@@ -83,10 +84,11 @@ struct SkinStatus {
     unsigned lastSave;   // 0 none, 1 written, 2 nothing to write, 3 write failed, 4 shut or not movable: nothing
     unsigned babies;     // babies given a tone this session
     unsigned writeMask;  // bit w: write w of the plan is live
-    unsigned preferred;  // the Preferred skin tone setting: 0 none, 1..10
+    unsigned preferred;  // the Preferred skin tone setting: 0 none, 1..10 or 15
+    unsigned randomPercent;  // Random Inheritance's chance: 0 off, 1..100 (status version 3)
 };
-extern "C" __declspec(dllexport) volatile SkinStatus B200Skin_Status = { SKIN_STATUS_MAGIC, 2u, 0, 0, 0, 0, 0, 0, 0,
-                                                                          0, 0, 0, 0, 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) volatile SkinStatus B200Skin_Status = { SKIN_STATUS_MAGIC, 3u, 0, 0, 0, 0, 0, 0, 0,
+                                                                          0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static HMODULE ThisModule;
 static wchar_t Folder[MAX_PATH];      // this DLL's folder, with the closing backslash
@@ -405,31 +407,52 @@ static unsigned Random(unsigned n) {        // xorshift32, 0..n-1
     return (unsigned)(((unsigned long long)x * n) >> 32);
 }
 
-// The patcher's "Preferred skin tone" (vf2skin_preferred.txt beside this DLL, "0".."10", the owner, 2026-11-28; the
-// Virtual Villagers patcher's rule, src/vf2_skin_tones.py random_tone): 0 no preference, else 1..10. With one, 80 in 100
-// randomly made family members get it and the other 20 one of the OTHER nine (never the preferred one), so exactly 4 in
-// 5 have it. Babies always inherit (Inherit, below), whatever the preference.
+// THE SCALE (the owner, 2026-12-04: "Game default's skin tone is considered a tone ... it can be inherited by villagers
+// too.", "i think default should be skin tone 1, then porcelain etc."; the Virtual Villagers patcher's
+// skin_tone_rules.h): Default/Base Game (15) is rank 1, then tone n is rank n + 1. src/vf2_skin_tones.py has the same
+// rules (rank, tone_at, random_tone, inherit, newborn).
+enum { SKIN_SCALE = SKIN_TONE_COUNT + 1 };
+static bool IsTone(int tone) { return (tone >= 1 && tone <= SKIN_TONE_COUNT) || tone == TONE_DEFAULT; }
+static int Rank(int tone) { return tone == TONE_DEFAULT ? 1 : tone >= 1 && tone <= SKIN_TONE_COUNT ? tone + 1 : 0; }
+static int ToneAt(int rank) {
+    rank = rank < 1 ? 1 : rank > SKIN_SCALE ? SKIN_SCALE : rank;
+    return rank == 1 ? TONE_DEFAULT : rank - 1;
+}
+
+// The patcher's "Preferred skin tone" (vf2skin_preferred.txt beside this DLL, "0".."10" or "15", the owner, 2026-11-28;
+// the Virtual Villagers patcher's rule, src/vf2_skin_tones.py random_tone): 0 no preference (each of the eleven as
+// likely), else a tone. With one, 80 in 100 randomly made family members get it and the other 20 one of the OTHER ten
+// (never the preferred one), so exactly 4 in 5 have it. Babies inherit (Newborn, below), whatever the preference.
 static int PreferredTone;
 enum { PREFERRED_IN = 80, PREFERRED_OF = 100 };
 
 static int RandomTone() {
-    if (PreferredTone < 1 || PreferredTone > SKIN_TONE_COUNT) return (int)Random(SKIN_TONE_COUNT) + 1;
+    const int want = Rank(PreferredTone);
+    if (!want) return ToneAt((int)Random(SKIN_SCALE) + 1);
     if (Random(PREFERRED_OF) < PREFERRED_IN) return PreferredTone;
-    const int tone = (int)Random(SKIN_TONE_COUNT - 1) + 1;
-    return tone >= PreferredTone ? tone + 1 : tone;
+    const int other = (int)Random(SKIN_SCALE - 1) + 1;            // one of the other ten
+    return ToneAt(other >= want ? other + 1 : other);
 }
 
-// The Virtual Villagers patcher's rule (skin_tone_rules.h vvfp_skin_tone_inherit), as Virtual Families 1's:
-// `father`, `mother` 1..10, anything else for not known.
+// The Virtual Villagers patcher's rule (skin_tone_rules.h vvfp_skin_tone_inherit), on ranks: `father`, `mother` tones
+// (1..10 or 15), anything else for not known.
 static int Inherit(int father, int mother) {
-    if (father < 1 || father > SKIN_TONE_COUNT) father = 0;
-    if (mother < 1 || mother > SKIN_TONE_COUNT) mother = 0;
-    unsigned r100 = Random(100), r3 = Random(3), rn = Random(SKIN_TONE_COUNT);
-    if (r100 < 5 || (!father && !mother)) return (int)rn + 1;
+    father = Rank(father);
+    mother = Rank(mother);
+    unsigned r100 = Random(100), r3 = Random(3), rn = Random(SKIN_SCALE);
+    if (r100 < 5 || (!father && !mother)) return ToneAt((int)rn + 1);
     if (!father) father = mother;
     if (!mother) mother = father;
-    int tone = (father + mother) / 2 + (int)r3 - 1;
-    return tone < 1 ? 1 : tone > SKIN_TONE_COUNT ? SKIN_TONE_COUNT : tone;
+    return ToneAt((father + mother) / 2 + (int)r3 - 1);
+}
+
+// RANDOM INHERITANCE (the owner, 2026-12-04; vf2skin_random_inheritance.txt beside this DLL, "0".."100"; missing or
+// 0: off): that share of babies get any of the eleven, each as likely; the rest the head rule (Inherit).
+static unsigned RandomPercent;
+
+static int Newborn(int father, int mother) {
+    if (RandomPercent && Random(100) < RandomPercent) return ToneAt((int)Random(SKIN_SCALE) + 1);
+    return Inherit(father, mother);
 }
 
 // ================================================================ the people
@@ -438,7 +461,7 @@ struct Entry {
     int slot;              // the villager slot while they are in the house, else -1
     int gender;            // 0 male, 1 female
     char name[26];         // the stored name (25 bytes) and a NUL
-    unsigned char tone;    // 0 none, 1..10, 15 Game's own chosen
+    unsigned char tone;    // 0 none, 1..10, 15 Default/Base Game
     unsigned char birth;   // the tone they were born with or first given (0 none)
     int head, body;        // as last seen
     int gen[2], place[2];  // their Family Tree places (generation 0: none)
@@ -545,7 +568,8 @@ static Entry *Bind(int slot, int tone, int birth, unsigned person) {
     return e;
 }
 
-static int NumericTone(const Entry *e) { return e && e->tone >= 1 && e->tone <= SKIN_TONE_COUNT ? e->tone : 0; }
+// A parent's tone for the inheritance: 1..10 or 15 (Default/Base Game is a tone on the scale), 0 none yet.
+static int KnownTone(const Entry *e) { return e && IsTone(e->tone) ? e->tone : 0; }
 
 // A villager who has no entry yet: a copy the game made of someone keeps their tone; anyone else is given a random
 // tone. Babies are given theirs at the conception (BabiesMade).
@@ -1207,7 +1231,8 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
 }
 
 // tone_scales and shade (with the sheen): every colour of the row in tone t, the row's middle skin `mid`, its reach
-// `down` and `up`; a tone keeps t.litKeep of its lit rise (LIT_KEEP).
+// `down` and `up`; a tone keeps t.litKeep of its lit rise (LIT_KEEP), softly capped at t.litCap (LIT_CAP:
+// t.litCap * tanh(rise / t.litCap), 0: no cap).
 static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
     const double rawUp = up;
     down *= SkinShading;
@@ -1225,10 +1250,19 @@ static void ShadeColours(const SkinTone &t, double mid, double down, double up) 
         const double offset = raw * SkinShading;
         double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax, SkinFloor),
                            SkinCeil);
-        if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85% of its lit rise
+        if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
+        if (light > t.L && t.litCap > 0)    // LIT_CAP: Ebony's lit rise softly capped (the owner, 2026-12-04)
+            light = t.L + t.litCap * tanh((light - t.L) / t.litCap);
         const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
-        c.value = ToRgb(light, t.chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), t,
-                        SkinChromaFloor * t.chroma, t.L);
+        SkinTone u = t;                     // SHADOW_TINT: the shadows blend toward the tint's chroma and hue
+        if (t.tint && depth > 0) {
+            u.chroma = t.chroma + (t.tintChroma - t.chroma) * depth;
+            const double h = t.hue + t.tintTurn * depth;
+            u.cosHue = cos(h);
+            u.sinHue = sin(h);
+        }
+        c.value = ToRgb(light, u.chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), u,
+                        SkinChromaFloor * u.chroma, t.L);
     }
 }
 
@@ -1608,14 +1642,14 @@ static void BabiesMade(const unsigned char *mother, int father) {
     const unsigned char *gs = GameState();
     if (!gs || Suspended) return;
     int motherSlot = SlotOf(mother);
-    int m = NumericTone(motherSlot >= 0 ? Person(motherSlot) : 0);
+    int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
     int first = 0;
     for (int k = 0; k < 3; ++k) {
         int slot = I32(gs, SKIN_GAME_STATE_RESERVED_BABY + 4u * (unsigned)k);
         const unsigned char *v = Villager(slot);
         // a baby of this conception: a record made and hidden until the birth
         if (!v || slot == motherSlot || !v[SKIN_VILLAGER_NAME] || v[SKIN_VILLAGER_ACTIVE]) continue;
-        if (!first) first = Inherit(father, m);      // the first baby's roll; twins and triplets copy it
+        if (!first) first = Newborn(father, m);      // the first baby's roll; twins and triplets copy it
         Bind(slot, first, first, 0);
         ++B200Skin_Status.babies;
     }
@@ -1623,7 +1657,7 @@ static void BabiesMade(const unsigned char *mother, int father) {
 
 typedef bool (__thiscall *ImpregnateFn)(void *villager, int one, const char *father, int head, int body, int flag);
 static bool Conceive(int k, void *mother, int one, const char *father, int head, int body, int flag) {
-    int f = Suspended ? 0 : NumericTone(FatherOf((const unsigned char *)mother, head, body));
+    int f = Suspended ? 0 : KnownTone(FatherOf((const unsigned char *)mother, head, body));
     bool ok = ((ImpregnateFn)CallNext[k])(mother, one, father, head, body, flag);
     if (ok) BabiesMade((const unsigned char *)mother, f);
     return ok;
@@ -1759,7 +1793,7 @@ static void EnsureFolders(const char *tones) {
 static bool EntryValid(const Entry &e) {
     if (e.slot < -1 || e.slot >= (int)SKIN_HOUSEHOLD_SLOTS || (e.gender != 0 && e.gender != 1) || e.name[25] != 0) return false;
     if (!((e.tone >= 1 && e.tone <= SKIN_TONE_COUNT) || e.tone == TONE_DEFAULT || e.tone == TONE_NONE)) return false;
-    if (e.birth > SKIN_TONE_COUNT) return false;
+    if (e.birth != TONE_NONE && !IsTone(e.birth)) return false;      // 15 since 2026-12-04; older files hold 0..10
     for (int k = 0; k < 2; ++k)
         if (e.gen[k] < 0 || e.gen[k] > (int)SKIN_TREE_GENERATIONS || e.place[k] < 0 || e.place[k] >= PLACES) return false;
     return true;
@@ -1988,8 +2022,8 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
 }
 
 // ================================================================ for Revive (vf2revive_b200.dll)
-// At a death: the two bytes Revive keeps in its snapshot, packed: the tone (0 none yet, 1..10, 15 Game's own) in bits
-// 0..7 and the birth tone (0..10) in bits 8..15. -1 when Skin Tones is not installed (or this save's file is shut) or
+// At a death: the two bytes Revive keeps in its snapshot, packed: the tone (0 none yet, 1..10, 15 Default/Base Game) in
+// bits 0..7 and the birth tone (0 none, 1..10, 15) in bits 8..15. -1 when Skin Tones is not installed (or this save's file is shut) or
 // the slot holds nobody.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
     if (!B200Skin_Status.installed || Suspended) return -1;
@@ -2003,9 +2037,41 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
 // the revived villager is then a newcomer (a random tone).
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneGive(int slot, int tone, int birth) {
     if (!B200Skin_Status.installed || Suspended || !Exists(slot)) return 0;
-    if (!((tone >= 1 && tone <= SKIN_TONE_COUNT) || tone == TONE_DEFAULT)) return 0;
-    if (birth < 0 || birth > SKIN_TONE_COUNT) return 0;
-    return Bind(slot, tone, birth ? birth : (tone <= SKIN_TONE_COUNT ? tone : 0), 0) != 0;
+    if (!IsTone(tone)) return 0;
+    if (birth != TONE_NONE && !IsTone(birth)) return 0;
+    return Bind(slot, tone, birth ? birth : tone, 0) != 0;
+}
+
+// ================================================================ Reset to birth tone (Change Appearance's "Reset to
+// Original", which asks for this by GetProcAddress, as the Virtual Villagers patcher's VvfpSkinToneReset)
+// The family member in household slot `slot` gets their birth tone back (the tone they were born with or first given:
+// 1..10 or 15) on every entry of that person, and an "Appearance changed" record ("Old skin tone" / "New skin tone",
+// "How: Reset to birth tone") goes to the Family History log when its DLL is loaded and the tone shown changes. A skin
+// tone change costs nothing (the owner, 2026-12-04: "Changing tone gender appearance is free"). Returns 1 when the
+// birth tone is kept now (already or reset); 0 when Skin Tones is not installed (or this save's file is shut), the
+// slot holds nobody, or no birth tone is kept.
+// how: 1 = Reset to birth tone (the Family History DLL holds the log's English words)
+typedef void (__cdecl *HistoryToneFn)(int slot, int oldTone, int newTone, int how);
+extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneReset(int slot) {
+    if (!B200Skin_Status.installed || Suspended) return 0;
+    Entry *e = Person(slot);
+    if (!e || !IsTone(e->birth)) return 0;
+    const unsigned char before = e->tone, birth = e->birth;
+    const unsigned person = e->person;
+    for (unsigned k = 0; k < EntryCount; ++k)
+        if (&Entries[k] == e || (person && Entries[k].person == person)) Entries[k].tone = birth;
+    const int shownBefore = IsTone(before) ? before : TONE_DEFAULT;
+    if (shownBefore != birth) {
+        HMODULE logs = GetModuleHandleW(L"vf2history_b200.dll");
+        HistoryToneFn note = logs ? (HistoryToneFn)GetProcAddress(logs, "B200History_ToneChanged") : 0;
+        if (note) note(slot, shownBefore, birth, 1);
+    }
+    return 1;
+}
+
+// A tone's name as the patcher and the logs write it: "Copper", or "Default/Base Game" (15, or 0 for none yet).
+extern "C" __declspec(dllexport) const char *__cdecl B200Skin_ToneName(int tone) {
+    return tone >= 1 && tone <= SKIN_TONE_COUNT ? SkinTones[tone].name : SkinTones[0].name;
 }
 
 // ================================================================ plan and install
@@ -2136,19 +2202,33 @@ static bool SettingOn() {
     return GetPrivateProfileIntW(L"Patches", L"SkinTones", 0, path) == 1;
 }
 
-// vf2skin_preferred.txt beside this DLL: "0" (no preference) or "1".."10"; missing or anything else: none.
-static int PreferredSetting() {
+// A small number file beside this DLL ("<digits>" and an optional line end): the number, or -1 when it is missing or
+// anything else.
+static int NumberFile(const wchar_t *name) {
     wchar_t path[MAX_PATH];
-    Append(path, MAX_PATH, Folder, L"vf2skin_preferred.txt");
+    Append(path, MAX_PATH, Folder, name);
     unsigned size = 0;
     unsigned char *text = ReadWhole(path, &size, 64);
-    if (!text) return 0;
-    int tone = 0;
+    if (!text) return -1;
+    int value = 0;
     unsigned k = 0, digits = 0;
-    while (k < size && text[k] >= '0' && text[k] <= '9' && digits < 3) { tone = tone * 10 + (text[k] - '0'); ++k; ++digits; }
+    while (k < size && text[k] >= '0' && text[k] <= '9' && digits < 3) { value = value * 10 + (text[k] - '0'); ++k; ++digits; }
     while (k < size && (text[k] == '\r' || text[k] == '\n' || text[k] == ' ')) ++k;
     VirtualFree(text, 0, MEM_RELEASE);
-    return digits && k == size && tone >= 1 && tone <= SKIN_TONE_COUNT ? tone : 0;
+    return digits && k == size ? value : -1;
+}
+
+// vf2skin_preferred.txt beside this DLL: "0" (no preference), "1".."10" or "15" (Default/Base Game); missing or
+// anything else: none.
+static int PreferredSetting() {
+    const int tone = NumberFile(L"vf2skin_preferred.txt");
+    return IsTone(tone) ? tone : 0;
+}
+
+// vf2skin_random_inheritance.txt beside this DLL: Random Inheritance's chance, "0".."100"; missing or anything else: off.
+static unsigned RandomSetting() {
+    const int percent = NumberFile(L"vf2skin_random_inheritance.txt");
+    return percent >= 1 && percent <= 100 ? (unsigned)percent : 0u;
 }
 
 static bool Folders() {
@@ -2180,6 +2260,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_Startup() {
     if (!on) return 0;
     PreferredTone = PreferredSetting();
     B200Skin_Status.preferred = (unsigned)PreferredTone;
+    RandomPercent = RandomSetting();
+    B200Skin_Status.randomPercent = RandomPercent;
     HMODULE sdl = GetModuleHandleW(L"SDL2.dll");
     if (sdl) {
         CreateSurface = (CreateSurfaceFn)GetProcAddress(sdl, "SDL_CreateRGBSurface");

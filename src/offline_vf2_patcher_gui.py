@@ -16,6 +16,7 @@ import traceback
 import tkinter.font as tkfont
 import webbrowser
 from argparse import Namespace
+from dataclasses import dataclass
 from pathlib import Path
 import sys
 import tkinter as tk
@@ -76,13 +77,20 @@ PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
 # Learning Skills Never Fails is off in Select All Patches too, as in the Virtual Villagers patcher: tick it yourself.
 SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {difficulty_sliders.NEVER_FAILS_SETTING_ID}
-SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the ten tones chosen, about 4 in 5 of the people the game "
-                            "makes at random (founders, arrivals, Adoption and proposal candidates, your family the "
-                            "first time) get it, and the rest one of the other nine. Babies always take their tone "
-                            "from their parents.")
-SKIN_TONE_SETTINGS_NOTE = ("No preference is the normal choice; the preset buttons leave it as it is. Apply the "
-                           "patches again after changing it. The \"?\" shows the ten tones on a woman and a man, "
-                           "made from your own game's pictures.")
+SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
+                            "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
+                            "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
+                            "time) get it, and the rest one of the other ten. With No preference each of the eleven "
+                            "is as likely. Babies take their tone from their parents unless Random inheritance is on.")
+SKIN_TONE_SETTINGS_NOTE = ("Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No "
+                           "preference with Random inheritance on at 100, so every tone, Default/Base Game included, "
+                           "turns up about equally often. Apply the patches again after changing them. The \"?\" "
+                           "shows the ten tones on a woman and a man, made from your own game's pictures.")
+# Random Inheritance (the owner, 2026-12-04, the Virtual Villagers patcher's words): a tick and its slider.
+SKIN_TONE_RANDOM_LABEL = "Random inheritance"
+SKIN_TONE_RANDOM_CHANCE_LABEL = "Chance of random skin tone:"
+SKIN_TONE_RANDOM_NOTE = ("While it is ticked, this share of babies get any of the eleven tones, Default/Base Game "
+                         "included, instead of a tone from their parents; twins and triplets still share one.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -95,10 +103,11 @@ def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[s
 
 
 def patch_name_matches(label: str, term: str) -> bool:
-    """The Patch Selection Settings search: every word of the term appears in the name, any case."""
-    words = (term or "").casefold().split()
-    name = (label or "").casefold()
-    return all(word in name for word in words)
+    """The patch searches (the main window's and Patch Selection Settings'), as the Virtual Villagers Fun Patcher's
+    per-game search: the patch's NAME holds the typed text, any case (its owner: "name only" -- never the
+    description). An empty box matches every patch."""
+    term = (term or "").strip().casefold()
+    return not term or term in (label or "").casefold()
 
 
 def clean_path_text(value: str | None) -> str:
@@ -168,10 +177,34 @@ def save_saved_sliders(values: dict[str, int | float], settings_path: Path | Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# Skin Tones' Preferred skin tone (the row's Settings... window): 0 no preference, 1..10 a tone; kept in the settings
-# file and passed to the patcher, which writes it beside the Skin Tones DLL.
+# Skin Tones' Preferred skin tone (the row's Settings... window): 0 no preference, 1..10 or 15 (Default/Base Game) a
+# tone; kept in the settings file and passed to the patcher, which writes it beside the Skin Tones DLL. Random
+# Inheritance (the same window): on or off and its chance 1..100, kept under two more keys; the patcher is given the
+# chance, 0 when off.
 SKIN_TONE_PREFERENCE_KEY = "skin_tone_preference"
+SKIN_TONE_RANDOM_KEY = "skin_tone_random_inheritance"
+SKIN_TONE_RANDOM_PERCENT_KEY = "skin_tone_random_percent"
 SKIN_TONES_SETTING_ID = "skin_tones"
+
+
+def load_saved_skin_tone_random(settings_path: Path | None = None) -> tuple[bool, int]:
+    """Random Inheritance as the settings file keeps it: (on, chance 1..100); off at the slider's first place when
+    missing."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    on = data.get(SKIN_TONE_RANDOM_KEY, False) is True
+    chance = data.get(SKIN_TONE_RANDOM_PERCENT_KEY, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
+    if isinstance(chance, bool) or not isinstance(chance, int) or not 1 <= chance <= 100:
+        chance = vf2_skin_tones.RANDOM_SLIDER_DEFAULT
+    return on, chance
+
+
+def save_saved_skin_tone_random(on: bool, chance: int, settings_path: Path | None = None) -> None:
+    """Keep Random Inheritance in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SKIN_TONE_RANDOM_KEY] = bool(on)
+    data[SKIN_TONE_RANDOM_PERCENT_KEY] = min(max(int(chance), 1), 100)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_saved_skin_tone_preference(settings_path: Path | None = None) -> int:
@@ -213,6 +246,25 @@ def save_saved_sharp_picture_fit(fit: str, settings_path: Path | None = None) ->
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Check logs automatically (the Tools tab, under Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
+# Patcher's setting of that name, and the Virtual Families 1 patcher's): on by default, kept in the settings file and
+# passed to the patcher, which writes it beside the Family History log's DLL (vf2checklogs.ini).
+CHECK_LOGS_KEY = "check_logs_automatically"
+
+
+def load_saved_check_logs(settings_path: Path | None = None) -> bool:
+    """Whether the settings file keeps Check logs automatically on (on unless it says False)."""
+    return _read_settings_file(settings_path or local_settings_path()).get(CHECK_LOGS_KEY) is not False
+
+
+def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
+    """Keep Check logs automatically in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[CHECK_LOGS_KEY] = bool(on)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # Content Filters (the row's Settings... window): the ticked filters, kept in the settings file and passed to the
 # patcher, which writes them beside the Custom Events DLL. Custom Events' Settings window shows the player's events.
 CONTENT_FILTERS_KEY = "content_filters"
@@ -227,6 +279,38 @@ CUSTOM_EVENTS_INTRO = (
     "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) "
     "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
     "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.")
+# The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
+# a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
+# (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' line is the owner's
+# own words (2026-12-04): "IMPORTANT: Before patching, please check Settings beside this patch's name to configure how
+# skin tones work in-game."
+SETTINGS_IMPORTANT_PREFIX = "IMPORTANT:"
+PATCH_ROW_BUTTON_STYLE = "PatchRow.TButton"
+SETTINGS_IMPORTANT_COLOR = "#c00000"
+SETTINGS_IMPORTANT_TEXT = "IMPORTANT: Before patching, please check Settings beside this patch's name to {ending}."
+SETTINGS_IMPORTANT_ENDINGS = {
+    "prices_slider": "set how much everything in the store costs",
+    "sickness_slider": "set how often family members fall ill",
+    "food_eaten_slider": "set how much food each meal takes",
+    "career_progress_slider": "set how fast careers progress",
+    "salary_slider": "set how much every salary pays",
+    "bank_interest_rate": "set the bank's interest rate",
+    "food_gain_slider": "set how much food each food source gives",
+    "age_speed_slider": "set how fast family members age",
+    "skill_success_slider": "set how often skill and career practice succeeds",
+    "event_frequency_slider": "choose how often Random Events come",
+    "collectible_frequency_slider": "choose how often collectibles come",
+    CONTENT_FILTERS_SETTING_ID: "choose which kinds of content to keep out",
+    CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
+    SHARP_PICTURE_SETTING_ID: "choose black bars or a stretched picture on wide screens",
+    SKIN_TONES_SETTING_ID: "configure how skin tones work in-game",
+}
+
+
+def setting_important_line(setting_id: str) -> str:
+    """The bold IMPORTANT line at the start of a Settings... row's description ("" for any other row)."""
+    ending = SETTINGS_IMPORTANT_ENDINGS.get(setting_id)
+    return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
 
 
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
@@ -375,8 +459,10 @@ def build_apply_namespace(
     selected_settings: set[str] | None = None,
     slider_values: dict[str, int | float] | None = None,
     skin_tone_preference: int | None = None,
+    skin_tone_random_inheritance: int | None = None,
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
+    check_logs_automatically: bool | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -407,6 +493,8 @@ def build_apply_namespace(
         },
         # Skin Tones' Preferred skin tone (0 none, 1..10); written beside its DLL only while Skin Tones is ticked.
         skin_tone_preference=skin_tone_preference,
+        # Skin Tones' Random Inheritance chance (0 off, 1..100); written beside its DLL only while Skin Tones is ticked.
+        skin_tone_random_inheritance=skin_tone_random_inheritance,
         # The Content Filters ticked in their Settings window (None keeps the folder's own); used only while Content
         # Filters is ticked. Custom Events' folder is the patcher's own.
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
@@ -415,6 +503,10 @@ def build_apply_namespace(
         # Sharp Full Screen Picture (4K Filter)'s fit, bars or stretch (None keeps the folder's own); written beside
         # its DLL only while the row is ticked.
         sharp_picture_fit=sharp_picture_fit,
+        # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
+        # Family History log's DLL while that row is ticked.
+        check_logs_automatically=(None if check_logs_automatically is None
+                                  else "on" if check_logs_automatically else "off"),
     )
 
 
@@ -488,6 +580,98 @@ WAIT_POLL_SECONDS = 0.03
 
 # How long to keep retrying the modal grab before giving up loudly.
 GRAB_TIMEOUT_SECONDS = 2.0
+
+
+SETTINGS_ROW_MAX_HEIGHT = 4000  # px: the tallest one row may be, far below Windows' 32,767 px window limit
+
+
+@dataclass
+class SettingsRow:
+    """One row of the Patch Settings page: a category heading, a warning, the difficulty presets line or a patch
+    (``setting_id`` set). ``category`` is the category key, so a search box can filter rows by setting or category."""
+    widget: tk.Widget
+    item: int
+    kind: str
+    setting_id: str | None = None
+    category: str | None = None
+    pady: tuple[int, int] = (0, 0)
+    stretch: bool = True
+    visible: bool = True
+
+
+class SettingsRowStack:
+    """The Patch Settings page with no height limit: every row is its own small window on the canvas, stacked top to
+    bottom by its own height, instead of one frame holding every row. A Tk frame (a Windows window) taller than
+    32,767 px paints blank, so one frame for every row put a ceiling on how many patches the page could hold; the
+    canvas's own coordinates have no such ceiling, and Tk maps only the rows in view (each row is a few hundred px at
+    most), so any number of rows fits. ``set_filter`` hides rows that do not match without rebuilding them."""
+
+    def __init__(self, canvas: tk.Canvas) -> None:
+        self.canvas = canvas
+        self.rows: list[SettingsRow] = []
+        self.width = 1
+        self._pending: str | None = None
+        self.content_height = 0
+
+    def add(self, widget: tk.Widget, *, kind: str = "row", setting_id: str | None = None,
+            category: str | None = None, pady: tuple[int, int] = (0, 0), stretch: bool = True) -> SettingsRow:
+        item = self.canvas.create_window(0, 0, window=widget, anchor="nw")
+        if stretch:
+            self.canvas.itemconfigure(item, width=self.width)
+        row = SettingsRow(widget, item, kind, setting_id, category, pady, stretch)
+        self.rows.append(row)
+        widget.bind("<Configure>", lambda _event: self.schedule_layout(), add="+")
+        self.schedule_layout()
+        return row
+
+    def clear(self) -> None:
+        for row in self.rows:
+            self.canvas.delete(row.item)
+            with contextlib.suppress(tk.TclError):
+                row.widget.destroy()
+        self.rows = []
+        self.layout()
+        self.canvas.yview_moveto(0)
+
+    def set_width(self, width: int) -> None:
+        self.width = max(1, int(width))
+        for row in self.rows:
+            if row.stretch:
+                self.canvas.itemconfigure(row.item, width=self.width)
+        self.schedule_layout()
+
+    def set_filter(self, keep=None) -> None:
+        """Show only the rows ``keep(row)`` accepts (None shows every row)."""
+        for row in self.rows:
+            row.visible = True if keep is None else bool(keep(row))
+        self.layout()
+        self.canvas.yview_moveto(0)
+
+    def schedule_layout(self) -> None:
+        if self._pending is None:
+            with contextlib.suppress(tk.TclError):
+                self._pending = self.canvas.after_idle(self.layout)
+
+    def layout(self) -> None:
+        self._pending = None
+        try:
+            if not self.canvas.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        y = 0
+        for row in self.rows:
+            if not row.visible:
+                self.canvas.itemconfigure(row.item, state="hidden")
+                continue
+            y += row.pady[0]
+            self.canvas.itemconfigure(row.item, state="normal")
+            self.canvas.coords(row.item, 0, y)
+            with contextlib.suppress(tk.TclError):
+                y += row.widget.winfo_reqheight()
+            y += row.pady[1]
+        self.content_height = y
+        self.canvas.configure(scrollregion=(0, 0, self.width, max(1, y)))
 
 
 class WaitWindow(tk.Toplevel):
@@ -849,8 +1033,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The Difficulty Sliders' numbers (by key), kept in the local settings file, and their open windows.
         self.slider_values: dict[str, int | float] = load_saved_sliders()
         self.slider_windows: dict[str, tk.Toplevel] = {}
-        # Skin Tones' Preferred skin tone (0 none, 1..10), kept in the local settings file, and its open window.
+        # Skin Tones' Preferred skin tone (0 none, 1..10, 15) and Random Inheritance (on, chance), kept in the local
+        # settings file, and its open window.
         self.skin_tone_preference: int = load_saved_skin_tone_preference()
+        self.skin_tone_random_on, self.skin_tone_random_percent = load_saved_skin_tone_random()
         self.content_filters: set[str] = load_saved_content_filters()
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
@@ -858,6 +1044,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Sharp Full Screen Picture (4K Filter)'s fit (bars or stretch), kept in the local settings file.
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
         self.sharp_picture_window: tk.Toplevel | None = None
+        # Check logs automatically (the Tools tab's box), kept in the local settings file.
+        self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
 
         self._init_tools()
         self._load_saved_paths()
@@ -911,6 +1099,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         style.configure("Section.TLabelframe.Label", font=("", 10, "bold"))
         style.configure("Muted.TLabel", foreground="#555555")
         style.configure("Status.TLabel", foreground="#333333")
+        # A patch row's "?" and Settings... buttons: no padding above or below the words, so the rows stay short
+        # (the settings page's height guard, with the Settings... rows' IMPORTANT lines).
+        style.configure(PATCH_ROW_BUTTON_STYLE, padding=(2, 0))
         # Underlined, because a blue label with no underline reads as static
         # text. The link was reported as missing when it had been on screen
         # the whole time; it simply did not look clickable.
@@ -1030,6 +1221,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._button(more, "Enable All Main Patches", lambda: self.select_category_settings("main")).pack(side="left", padx=(8, 0))
         self._button(more, "Enable all Optional Content", lambda: self.select_category_settings("optional")).pack(side="left", padx=(6, 0))
         self._help_button(more, "patch_selection").pack(side="left", padx=(2, 0))
+        self._build_patch_search_row(controls).grid(row=2, column=0, columnspan=5, sticky="w", pady=(6, 0))
 
         outer = ttk.Frame(frame)
         outer.grid(row=1, column=0, sticky="nsew")
@@ -1042,16 +1234,59 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.settings_canvas.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
 
-        self.settings_inner = ttk.Frame(self.settings_canvas)
-        self.settings_inner.columnconfigure(0, weight=1)
-        self.settings_window = self.settings_canvas.create_window((0, 0), window=self.settings_inner, anchor="nw")
-        self.settings_inner.bind(
-            "<Configure>",
-            lambda event: self.settings_canvas.configure(scrollregion=self.settings_canvas.bbox("all")),
-        )
+        # No single frame holds the rows (a frame taller than 32,767 px paints blank): each row is its own small
+        # window on the canvas, so the page holds any number of patches. The rows are the canvas's own children.
+        self.settings_inner = self.settings_canvas
+        self.settings_rows = SettingsRowStack(self.settings_canvas)
         self.settings_canvas.bind("<Configure>", self._on_settings_canvas_configure)
+        self.settings_canvas.configure(takefocus=1, yscrollincrement=20)
+        self.settings_canvas.bind("<MouseWheel>", self._scroll_settings_canvas)
+        self.settings_canvas.bind("<Button-1>", lambda _event: self.settings_canvas.focus_set(), add="+")
+        for key, amount, what in (("<Up>", -1, "units"), ("<Down>", 1, "units"), ("<Prior>", -1, "pages"),
+                                  ("<Next>", 1, "pages")):
+            self.settings_canvas.bind(key, lambda _event, n=amount, w=what: self._key_scroll_settings(n, w))
+        self.settings_canvas.bind("<Home>", lambda _event: self._key_scroll_settings(0, "top"))
+        self.settings_canvas.bind("<End>", lambda _event: self._key_scroll_settings(0, "bottom"))
         self._render_settings_placeholder("Load a manifest to see toggleable patch settings.")
         return frame
+
+    # -- the patch search (main window) ----------------------------------------
+
+    def _build_patch_search_row(self, parent: tk.Widget) -> ttk.Frame:
+        """The Virtual Villagers Fun Patcher's per-game search box, above the patch list: typing shows only the
+        patches whose NAME holds the text (any case); clearing the box shows every patch again. The box never ticks
+        or unticks anything, and never takes the focus itself: click it (or Tab to it) to type."""
+        self.patch_search_var = tk.StringVar()
+        row = ttk.Frame(parent)
+        ttk.Label(row, text="Search patch names:").pack(side="left")
+        self.patch_search_entry = ttk.Entry(row, textvariable=self.patch_search_var, width=40)
+        self.patch_search_entry.pack(side="left", padx=(6, 0))
+        self._help_button(row, "patch_search").pack(side="left", padx=(2, 0))
+        self.patch_search_var.trace_add("write", self._filter_patch_settings)
+        return row
+
+    def _patch_search_keep(self, term: str):
+        """The rows the search box keeps: a patch row whose NAME matches, and a heading or note (the Experimental
+        warning, the Difficulty presets' line) only while a matching patch row of its category comes after it. None
+        (every row) for an empty box."""
+        if not (term or "").strip():
+            return None
+        kept: set[int] = set()
+        later: set[str | None] = set()            # categories with a matching patch row further down the page
+        for row in reversed(self.settings_rows.rows):
+            if row.setting_id is not None:
+                setting = self.settings.get(row.setting_id)
+                if setting is not None and patch_name_matches(setting.label, term):
+                    kept.add(id(row))
+                    later.add(row.category)
+            elif row.kind == "placeholder" or row.category in later:
+                kept.add(id(row))
+        return lambda row: id(row) in kept
+
+    def _filter_patch_settings(self, *_args) -> None:
+        """The search box changed: the page's rows are hidden or shown, never rebuilt, so the ticks (the patches' own
+        variables) are untouched. The list goes back to the top, as the Virtual Villagers patcher's does."""
+        self.settings_rows.set_filter(self._patch_search_keep(self.patch_search_var.get()))
 
     def _build_log_section(self, parent: tk.Widget) -> ttk.LabelFrame:
         frame = ttk.LabelFrame(parent, text="Run Log", style="Section.TLabelframe", padding=10)
@@ -1245,8 +1480,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.setting_prerequisites, self.informational_settings = setting_closure_maps(
             manifest if isinstance(manifest, dict) else {}, settings
         )
-        for child in self.settings_inner.winfo_children():
-            child.destroy()
+        self._clear_settings_rows()
 
         if not settings:
             self._render_settings_placeholder("This manifest does not declare toggleable settings.")
@@ -1254,24 +1488,24 @@ class VF2PatcherGUI(ToolsTabMixin):
             row = 0
             presets_shown = False
             for _key, label, color, category_settings in categorized_settings(settings):
-                self._category_header(self.settings_inner, label, color).grid(row=row, column=0, sticky="ew", pady=(8 if row else 0, 4))
+                self._add_settings_row(self._category_header(self.settings_inner, label, color), kind="heading",
+                                       category=_key, pady=(8 if row else 0, 4))
                 row += 1
                 if _key == patcher.EXPERIMENTAL_CATEGORY:
-                    self._markup_label(self.settings_inner, f"**{EXPERIMENTAL_WARNING}**").grid(
-                        row=row, column=0, sticky="ew", pady=(0, 4))
+                    self._add_settings_row(self._markup_label(self.settings_inner, f"**{EXPERIMENTAL_WARNING}**"),
+                                           kind="warning", category=_key, pady=(0, 4))
                     row += 1
                 for setting in category_settings:
                     if setting.slider_key is not None and not presets_shown:
                         # The Difficulty presets, just above the first Difficulty Slider row.
                         presets_shown = True
-                        self._difficulty_presets_line(self.settings_inner).grid(row=row, column=0, sticky="w",
-                                                                                pady=(4, 2))
+                        self._add_settings_row(self._difficulty_presets_line(self.settings_inner), kind="presets",
+                                               category=_key, pady=(4, 2), stretch=False)
                         row += 1
                     informational = setting.id in self.informational_settings
                     var = tk.BooleanVar(value=informational or (setting.default and not setting.blocked))
                     self.setting_vars[setting.id] = var
-                    item = ttk.Frame(self.settings_inner, padding=(0, 4))
-                    item.grid(row=row, column=0, sticky="ew")
+                    item = ttk.Frame(self.settings_inner, padding=(0, 2))
                     item.columnconfigure(0, weight=1)
                     checkbutton = ttk.Checkbutton(item, text=setting.label, variable=var)
                     if setting.blocked or informational:
@@ -1314,11 +1548,18 @@ class VF2PatcherGUI(ToolsTabMixin):
                         state = "default on" if setting.default else "default off"
                         details = f"{setting.id} - {state} - {setting.description}" if setting.description else f"{setting.id} - {state}"
                         details += requires_note(self.setting_prerequisites.get(setting.id, frozenset()), settings)
+                    buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
+                    for button in buttons:
+                        button.configure(style=PATCH_ROW_BUTTON_STYLE)
+                    if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
+                        details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
+                    self._add_settings_row(item, kind="setting", setting_id=setting.id, category=_key)
                     row += 1
             for setting_id, var in self.setting_vars.items():
                 var.trace_add("write", lambda *_args, setting_id=setting_id: self._on_setting_toggled(setting_id))
             self._normalize_setting_selection()
+        self._filter_patch_settings()              # a reload keeps the search box's text and shows only its matches
         # Every setting widget now exists, so the render the popup was
         # covering is genuinely finished. This is the earliest point at which
         # closing it does not leave the window looking frozen: each setting
@@ -1333,8 +1574,30 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._auto_populate_output_dir()
         return True
 
+    def _add_settings_row(self, widget: tk.Widget, *, kind: str = "row", setting_id: str | None = None,
+                          category: str | None = None, pady: tuple[int, int] = (0, 0),
+                          stretch: bool = True) -> SettingsRow:
+        """Put one row on the Patch Settings page; the mouse wheel over any part of it scrolls the page."""
+        pending = [widget]
+        while pending:
+            child = pending.pop()
+            if child.bind("<MouseWheel>") == "":
+                child.bind("<MouseWheel>", self._scroll_settings_canvas)
+            pending.extend(child.winfo_children())
+        return self.settings_rows.add(widget, kind=kind, setting_id=setting_id, category=category, pady=pady,
+                                      stretch=stretch)
+
+    def _key_scroll_settings(self, amount: int, what: str) -> str:
+        if what == "top":
+            self.settings_canvas.yview_moveto(0)
+        elif what == "bottom":
+            self.settings_canvas.yview_moveto(1)
+        else:
+            self.settings_canvas.yview_scroll(amount, what)
+        return "break"
+
     def _on_settings_canvas_configure(self, event: tk.Event) -> None:
-        self.settings_canvas.itemconfigure(self.settings_window, width=event.width)
+        self.settings_rows.set_width(event.width)
         self.root.after_idle(self._resize_all_markup_labels)
 
     def _markup_label(self, parent: tk.Widget, text: str) -> tk.Text:
@@ -1354,8 +1617,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         bold_font.configure(weight="bold")
         widget.tag_configure("normal", font=normal_font, foreground="#555555")
         widget.tag_configure("bold", font=bold_font, foreground="#555555")
+        widget.tag_configure("important", font=bold_font, foreground=SETTINGS_IMPORTANT_COLOR)
         for segment, bold in markup_segments(text):
-            widget.insert("end", segment, "bold" if bold else "normal")
+            tag = ("important" if segment.startswith(SETTINGS_IMPORTANT_PREFIX) else "bold") if bold else "normal"
+            widget.insert("end", segment, tag)
         widget._vf2_description_text = text  # type: ignore[attr-defined]
         widget._vf2_normal_font = normal_font  # type: ignore[attr-defined]
         widget.configure(state="disabled", cursor="arrow")
@@ -1387,9 +1652,12 @@ class VF2PatcherGUI(ToolsTabMixin):
         text = getattr(widget, "_vf2_description_text", "")
         normal_font = getattr(widget, "_vf2_normal_font", tkfont.nametofont("TkDefaultFont"))
         width = widget.winfo_width() - 4
-        laid_out = width >= 80
+        # A row out of view is unmapped, so its width is stale: estimate it from the page width until it shows.
+        laid_out = width >= 80 and bool(widget.winfo_viewable())
         if not laid_out:
-            width = max(80, self.settings_canvas.winfo_width() - 60)
+            # (before the page is first shown it has no width yet: the description's own requested width)
+            page = self.settings_canvas.winfo_width()
+            width = max(80, page - 60 if page > 100 else widget.winfo_reqwidth())
         display_lines = estimate_wrapped_lines(text, width, normal_font.measure)
         if laid_out:
             # Asking Tk to count wrapped lines in a text that is not laid out yet (a 1-pixel-wide, hidden or
@@ -1404,7 +1672,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         height = max(1, display_lines)
         if int(widget.cget("height")) != height:
             widget.configure(height=height)
-            self.settings_canvas.configure(scrollregion=self.settings_canvas.bbox("all"))
+            self.settings_rows.schedule_layout()
 
     def _resize_all_markup_labels(self) -> None:
         for widget in list(self.description_widgets):
@@ -1495,9 +1763,14 @@ class VF2PatcherGUI(ToolsTabMixin):
             pass
 
     def _render_settings_placeholder(self, text: str) -> None:
+        self._clear_settings_rows()
+        self._add_settings_row(ttk.Label(self.settings_inner, text=text, style="Muted.TLabel", padding=(0, 8)),
+                               kind="placeholder", stretch=False)
+
+    def _clear_settings_rows(self) -> None:
+        self.settings_rows.clear()
         for child in self.settings_inner.winfo_children():
             child.destroy()
-        ttk.Label(self.settings_inner, text=text, style="Muted.TLabel", padding=(0, 8)).grid(row=0, column=0, sticky="w")
 
     def select_default_settings(self) -> None:
         with self._bulk_setting_change():
@@ -1507,6 +1780,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
+        self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
+        self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
 
     def select_all_settings(self) -> None:
         # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
@@ -1557,6 +1833,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
+        # default"): No preference, Random inheritance on at 100.
+        self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
+        self.set_skin_tone_random(True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT)
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -1787,8 +2067,25 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     # -- Skin Tones' Settings window ---------------------------------------------
 
+    def set_skin_tone_random(self, on: bool, chance: int | None = None) -> tuple[bool, int]:
+        """Turn Random Inheritance on or off and set its chance (1..100; None keeps it), save them, and show them in an
+        open window."""
+        chance = self.skin_tone_random_percent if chance is None else min(max(int(chance), 1), 100)
+        on = bool(on)
+        if (on, chance) != (self.skin_tone_random_on, self.skin_tone_random_percent):
+            self.skin_tone_random_on, self.skin_tone_random_percent = on, chance
+            try:
+                save_saved_skin_tone_random(on, chance)
+            except OSError as exc:
+                self._append_log(f"Could not save Skin Tones' Random inheritance: {exc}\n")
+        window = self.skin_tone_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return on, chance
+
     def set_skin_tone_preference(self, value) -> int:
-        """Choose the Preferred skin tone (a label or 0..10), save it, and show it in an open window."""
+        """Choose the Preferred skin tone (a label, 0..10 or 15), save it, and show it in an open window."""
         chosen = vf2_skin_tones.preference_from(value)
         if chosen != self.skin_tone_preference:
             self.skin_tone_preference = chosen
@@ -1803,9 +2100,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         return chosen
 
     def open_skin_tone_settings(self) -> tk.Toplevel:
-        """Skin Tones' Settings window: the Preferred skin tone (No preference or S1..S10) and its "?" guide, which
-        shows the ten tones on a woman and a man. The choice is saved at once and used the next time the patches are
-        applied."""
+        """Skin Tones' Settings window: the Preferred skin tone (No preference, Default/Base Game or S1..S10) and its "?"
+        guide, which shows the ten tones on a woman and a man; and Random inheritance, a tick and its "Chance of random
+        skin tone" slider (1..100, usable only while ticked). Each choice is saved at once and used the next time the
+        patches are applied."""
         existing = self.skin_tone_window
         if existing is not None and existing.winfo_exists():
             existing.deiconify()
@@ -1826,11 +2124,32 @@ class VF2PatcherGUI(ToolsTabMixin):
         box.pack(side="left", padx=(8, 0))
         box.bind("<<ComboboxSelected>>", lambda _event: self.set_skin_tone_preference(choice.get()))
         self._help_button(line, "skin_tone_preference").pack(side="left", padx=(4, 0))
+        random_on = tk.BooleanVar(value=self.skin_tone_random_on)
+        random_tick = ttk.Checkbutton(frame, text=SKIN_TONE_RANDOM_LABEL, variable=random_on,
+                                      command=lambda: self.set_skin_tone_random(random_on.get()))
+        random_tick.pack(anchor="w", pady=(10, 0))
+        chance_line = ttk.Frame(frame)
+        chance_line.pack(fill="x", anchor="w", padx=(22, 0), pady=(2, 0))
+        ttk.Label(chance_line, text=SKIN_TONE_RANDOM_CHANCE_LABEL).pack(side="left")
+        chance = tk.IntVar(value=self.skin_tone_random_percent)
+        chance_words = tk.StringVar(value=f"{self.skin_tone_random_percent}%")
+        slider = tk.Scale(chance_line, variable=chance, orient="horizontal", from_=1, to=100, resolution=1,
+                          length=240, showvalue=False,
+                          command=lambda value: self.set_skin_tone_random(random_on.get(), int(float(value))))
+        slider.pack(side="left", padx=(8, 4))
+        ttk.Label(chance_line, textvariable=chance_words, width=5).pack(side="left")
+        ttk.Label(frame, text=SKIN_TONE_RANDOM_NOTE, wraplength=500, justify="left",
+                  foreground="#555555").pack(anchor="w", padx=(22, 0), pady=(2, 0))
         ttk.Label(frame, text=SKIN_TONE_SETTINGS_NOTE, wraplength=520, justify="left",
                   foreground="#555555").pack(anchor="w", pady=(8, 0))
 
         def show() -> None:
             choice.set(vf2_skin_tones.preference_label(self.skin_tone_preference))
+            random_on.set(self.skin_tone_random_on)
+            if chance.get() != self.skin_tone_random_percent:
+                chance.set(self.skin_tone_random_percent)
+            chance_words.set(f"{self.skin_tone_random_percent}%")
+            slider.configure(state="normal" if self.skin_tone_random_on else "disabled")
 
         def close() -> None:
             self.skin_tone_window = None
@@ -1843,6 +2162,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = show
         dialog._vf2_box = box
+        dialog._vf2_random = random_tick
+        dialog._vf2_chance = slider
+        show()
         dialog._vf2_close = close
         self._center_dialog(dialog)
         with contextlib.suppress(tk.TclError):
@@ -2157,8 +2479,10 @@ class VF2PatcherGUI(ToolsTabMixin):
                 selected_settings=selected,
                 slider_values=self.slider_values,
                 skin_tone_preference=self.skin_tone_preference,
+                skin_tone_random_inheritance=self.skin_tone_random_percent if self.skin_tone_random_on else 0,
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
+                check_logs_automatically=self.check_logs_var.get(),
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

@@ -268,6 +268,25 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
+- Check logs automatically (Tools tab; on by default; needs the Family History
+  log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
+  (the setting, the Python that runs the patcher and the patcher's folder;
+  removed when the Family History log is off). When the game starts, the
+  Family History DLL starts vf2_close_check.py from the patcher's folder,
+  which waits for the game to close and then checks the families whose save
+  was written while it ran, with Check Saves & Logs' own checks. Only if
+  Repair Saves & Logs could put something right, it asks Repair or Not now;
+  Repair backs up the save folder first (before repair). Nothing is read or
+  written while the game runs; no executable byte changes. If Python or the
+  patcher folder has moved, nothing is started. Not yet tested in a running
+  game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
+  game runs and backs up first.
+- Repair Saves & Logs' Give last names to everyone in the family tree (only
+  when ticked; game closed; backup first) writes the new names into the save,
+  the Names and Last Names files, the Family History log, the Up to 28
+  Children, Revive and Skin Tones files and the Family Tree Maker's files of
+  that family. No log record is dropped.
+
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
   (the father's by default, or by the rules kept with Tools > Last Names...),
@@ -284,24 +303,28 @@ Changelog
 
 - Skin Tones (an Optional patch, off by default; Select All and Owner's
   Defaults tick it; held out of B210, offered again in the next release):
-  every family member has a skin tone, S1 Porcelain to S10 Ebony, or Game's
-  own (the game's own skin), drawn on all bare skin in the house, the
+  every family member has one of eleven skin tones, Default/Base Game (the
+  game's own skin) first, then S1 Porcelain to S10 Ebony, drawn on all bare
+  skin in the house, the
   portraits, event pop-ups, the Family Tree and the menu's family; the babies a
   mother holds are drawn in the babies' tone. The tones look exactly like the
   Virtual Villagers patcher's final ones (its colours, its recolour of each row
   and its sheen, number for number). Founders, arrivals and everybody already
-  in a family get a random tone the first time; with the Preferred skin tone
-  (the row's Settings... window) about 4 in 5 of them get that tone. A baby
-  gets its parents' average (one shade either way) 95% of the time, any tone
-  5%, whatever the preference. Change
+  in a family get a random tone of the eleven the first time; with the
+  Preferred skin tone (the row's Settings... window) about 4 in 5 of them get
+  that tone. A baby gets its parents' average place on the scale (one shade
+  either way) 95% of the time, any tone 5%, whatever the preference; with the
+  same window's Random inheritance on, its chance (1 to 100) of babies get any
+  tone instead. Change
   a tone with Tools > Skin Tones... while the game is closed; each change adds
   an Appearance changed record to the Family History log. The tones are kept
   in a small file beside each save (Virtual Families 2 Patcher Data\Skin Tones
   in the save folder); the save file itself is not changed. Not yet tested in a
   running game.
   Installs vf2skin_b200.dll, vf2skin.ini, the Skin Masks pictures (shapes
-  only, no game art) and the Preferred skin tone (vf2skin_preferred.txt, a
-  number 0 to 10) in the Virtual Families 2 Patcher Files folder only while
+  only, no game art), the Preferred skin tone (vf2skin_preferred.txt, 0 to
+  10 or 15) and Random inheritance (vf2skin_random_inheritance.txt, 0 to 100)
+  in the Virtual Families 2 Patcher Files folder only while
   Skin Tones is on; the executable's own .vf2skin loader loads it. The "?"
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
@@ -328,6 +351,28 @@ Changelog
   event filter for the bar clicks. vf2fsmouse_b200.dll asks it where the
   picture is. Game files, art and saves are untouched.
 
+- Scrollable Item Slots (like the Decorate tab) (an Optional patch, on by
+  default and in Owner's Defaults; needs Fix Vanilla Game Bugs). The owner,
+  2026-12-04: "Add a scrollable items list (the item slots on the left) that
+  acts like the vf2 decorate tab!!! For both vf1 and 2", "should have the same
+  amount of slots as the decorate tab. Items are remembered in a dll" and "use
+  dlls and outside files unless necessary!!!". The seven item slots below the
+  game's two tools become a window on a list of 512 items, the Decorate tab's
+  storage size. Drag up or down from an empty slot or turn the mouse wheel over
+  the slots to scroll. The store's "tray is full" and "already in the tray"
+  checks see the whole list. Not yet tested in a running game.
+  Installs vf2slots_b200.dll in the Virtual Families 2 Patcher Files folder
+  only while both settings are on; vf2outfits_b200.dll starts it. It changes
+  ten call instructions in the game's code in memory while the game runs (the
+  tool tray's free-place search at its three callers, the store's "already in
+  the tray" check, the tray's draw and its three mouse handlers, and the two
+  new-family resets) and the game's Load and Save entries in its own table,
+  each only after proving the bytes are the game's own; nothing is written to
+  the executable on disk. The save file is exactly as the game writes it; the
+  items out of sight are kept in Virtual Families 2 Patcher Data\Item
+  Slots\Virtual Families<N>.ldw.dat beside the save, which Copy, Move, Rename
+  and Delete Player Slot and Back Up Saves carry.
+
 - Fix Vanilla Game Bugs, outfit pictures (27 October 2026 update of B204): in
   the original game every Male Outfit and every Female Outfit in the tool tray
   shows, and puts on, the picture of the last one bought. Now each outfit in
@@ -338,7 +383,11 @@ Changelog
   what they showed before. Not yet tested in a running game.
   Installs vf2outfits_b200.dll in the Virtual Families 2 Patcher Files folder
   only while Fix Vanilla Game Bugs is on; it needs executables built with its
-  loader.
+  loader. It also starts the companion DLLs of the settings that need Fix
+  Vanilla Game Bugs, each only when its file is installed:
+  vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
+  vf2slots_b200.dll (Scrollable Item Slots).
 
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every
@@ -439,6 +488,14 @@ Changelog
   Windows-1252 characters are written one byte each, anything else as UTF-8,
   never cut inside a character). Rename Family and Copy Player Slot accept
   any character within the 19-byte name field.
+
+- Backups window, Details... (Tools tab, after B210): opened from Restore
+  Saves and from Back Up Saves' results. It lists the backups of a save
+  folder and shows what each family save in one holds (name, family members,
+  generation, money, food, game speed, game clock, the save's own times and
+  the patcher logs kept for it). It only reads: no save, backup, log or
+  setting is written. Code: vf2_backup_details.py,
+  vf2_backup_details_window.py. No live test.
 
 - Copy Player Slot (Tools tab, after B204): copies one family into an empty
   save slot of the same save folder under a new name, with everything kept for
@@ -755,6 +812,27 @@ Changelog
   written to disk or to a save. Tested with a real window and the game's own
   SDL2.dll (and, for the mouse, the game's own event pump) on a private
   desktop; never tested in a running game. No executable change.
+
+- After B210 (Full Names on the Details Screen, its own setting, on by
+  default, needing Fix Vanilla Game Bugs; Virtual Families 1's patcher and
+  the Virtual Villagers patcher fix the same bug):
+  just opening a family member's Details screen no longer cuts their name.
+  The game's name box was 147 pixels wide, its drawing cut the box's own text
+  until it fit, and the screen wrote the box (18 bytes) back into the member
+  when it closed or another member was picked. Installs vf2details_b200.dll
+  in the Virtual Families 2 Patcher Files folder only while this setting and
+  Fix Vanilla Game Bugs are on; vf2outfits_b200.dll starts it. It redirects the screen's two
+  fills and two copies back of that one box: the box is made as wide as the
+  name plate (228 pixels), and with no Unicode setting installed it also
+  replaces the first 7 bytes of the text box's drawing (for that one box: a
+  fitted copy is drawn, the box's own text is never cut), puts the box's
+  typing limit back to 18 bytes, and gives the game "" while the box holds
+  the name it was given, so nothing is written back. With a Unicode setting
+  on, only the box is made wider. It holds no game address and installs
+  nothing unless every pinned run of the game is found exactly once. Nothing
+  is written to disk or to a save. Tested with the game's own screen and text
+  box code under emulation; never tested in a running game. No executable
+  change.
 
 Have fun! -Lorsieab2 :)
 

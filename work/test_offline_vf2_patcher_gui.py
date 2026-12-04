@@ -1517,16 +1517,121 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         self.root.update()
         self.assertTrue(self.app.setting_vars["up_to_28_children"].get())
 
-    def test_pages_stay_far_below_the_windows_coordinate_limit(self):
+    def test_every_settings_row_starts_with_the_red_important_line(self):
+        """The owner (2026-12-04, both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch
+        row with a Settings... button starts its description with a red bold IMPORTANT line saying what its
+        settings do. Skin Tones' row is left to the skin tone work."""
+        import tkinter as tk
+        from tkinter import ttk
+
+        self.assertEqual(set(gui.SETTINGS_IMPORTANT_ENDINGS), set(gui.difficulty_sliders.SETTING_IDS) | {
+            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID,
+            gui.SKIN_TONES_SETTING_ID})
+        self.assertEqual(gui.setting_important_line("prices_slider"),
+                         "**IMPORTANT: Before patching, please check Settings beside this patch's name to set how "
+                         "much everything in the store costs.** ")
+        self.assertEqual(gui.setting_important_line(gui.SKIN_TONES_SETTING_ID),
+                         "**IMPORTANT: Before patching, please check Settings beside this patch's name to configure "
+                         "how skin tones work in-game.** ")
+        with_button = set()
+        for item in self.app.settings_inner.winfo_children():
+            checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
+            texts = [c for c in item.winfo_children() if isinstance(c, tk.Text)]
+            if not checks or not texts:
+                continue
+            setting_id = next(row["id"] for row in self.rows if row["label"] == checks[0])
+            description = texts[0].get("1.0", "end-1c")
+            has_button = any(isinstance(c, ttk.Button) and c.cget("text") == "Settings..."
+                             for c in item.winfo_children())
+            if has_button:
+                with_button.add(setting_id)
+            if has_button:
+                line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
+                        f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
+                self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
+                self.assertEqual(texts[0].tag_names("1.0"), ("important",))
+                self.assertEqual(str(texts[0].tag_cget("important", "foreground")), "#c00000")
+                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1} chars"), ("normal",))
+            else:
+                self.assertFalse(description.startswith("IMPORTANT:"), description)
+        # (this table has no slider records, so its slider rows have no Settings... button here)
+        self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
+                                       gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID})
+
+    def _show_offscreen(self, size="1000x1400"):
+        # Mapped far off every screen and see-through: the test never takes the player's screen.
+        self.root.geometry(f"{size}+-20000+-20000")
+        self.root.attributes("-alpha", 0.0)
         self.root.deiconify()
-        self.root.update_idletasks()
+        self.root.update()
+
+    def test_the_settings_page_has_no_height_limit(self):
+        # The page used to be one frame holding every row (7,868 px of an 8,000 px guard, 2026-12-04); each row is
+        # now its own small window on the canvas, so no window on the page is ever taller than one row.
+        self._show_offscreen()
         self.app._resize_all_markup_labels()
-        self.root.update_idletasks()
-        settings_page = self.app.settings_inner.winfo_reqheight()
+        self.root.update()
+        stack = self.app.settings_rows
+        stack.layout()
+        self.assertTrue(all(row.widget.master is self.app.settings_canvas for row in stack.rows))
+        tallest = max(row.widget.winfo_reqheight() for row in stack.rows)
         main_page = self.root.winfo_reqheight()
-        print(f"settings page {settings_page} px, main page {main_page} px")
-        self.assertLess(settings_page * 2, 16000, settings_page)
+        print(f"settings page {stack.content_height} px in {len(stack.rows)} rows, tallest row {tallest} px, "
+              f"main page {main_page} px")
+        self.assertLess(tallest * 2, gui.SETTINGS_ROW_MAX_HEIGHT, tallest)
         self.assertLess(main_page * 2, 24000, main_page)
+        # The row model: one row per patch, each with its category, in the page's order, ready for a search box.
+        self.assertEqual([row.setting_id for row in stack.rows if row.kind == "setting"], list(self.app.setting_vars))
+        self.assertTrue(all(row.category for row in stack.rows))
+
+    def test_five_hundred_patch_rows_scroll_wrap_and_filter(self):
+        # A stress test: 500 extra rows make a page far past 32,767 px, yet every window stays one row tall, Tk maps
+        # only the rows in view, the last row can be scrolled to, rows wrap narrower, and a filter hides rows.
+        import tkinter as tk
+        long_text = "IMPORTANT: a long description that wraps over several lines. " * 6
+        for number in range(500):
+            item = tk.Frame(self.app.settings_inner)
+            tk.Checkbutton(item, text=f"Fake patch {number}").grid(row=0, column=0, sticky="w")
+            self.app._markup_label(item, f"**{long_text}** fake_{number} - default off").grid(
+                row=1, column=0, sticky="ew")
+            item.columnconfigure(0, weight=1)
+            self.app._add_settings_row(item, kind="setting", setting_id=f"fake_{number}", category="fake")
+        self._show_offscreen()
+        self.app._resize_all_markup_labels()
+        self.root.update()
+        stack = self.app.settings_rows
+        stack.layout()
+        self.assertGreater(stack.content_height, 40000)
+        tallest = max(row.widget.winfo_reqheight() for row in stack.rows)
+        self.assertLess(tallest * 2, gui.SETTINGS_ROW_MAX_HEIGHT, tallest)
+        mapped = [row for row in stack.rows if row.widget.winfo_ismapped()]
+        self.assertTrue(0 < len(mapped) < 60, len(mapped))
+        self.app._key_scroll_settings(0, "bottom")
+        self.root.update()
+        self.assertTrue(stack.rows[-1].widget.winfo_ismapped())
+        self.assertFalse(stack.rows[0].widget.winfo_ismapped())
+        self.assertGreater(float(self.app.settings_canvas.coords(stack.rows[-1].item)[1]), 32767)
+        self.app._key_scroll_settings(0, "top")
+        self.root.update()
+        self.assertTrue(stack.rows[0].widget.winfo_ismapped())
+        before = self.app.settings_canvas.yview()[0]
+        stack.rows[-1].widget.event_generate("<MouseWheel>", delta=-120)
+        self.root.update()
+        self.assertGreater(self.app.settings_canvas.yview()[0], before)
+        wide = stack.content_height
+        self.root.geometry("560x1400+-20000+-20000")
+        self.root.update()
+        self.app._resize_all_markup_labels()
+        self.root.update()
+        stack.layout()
+        self.assertGreater(stack.content_height, wide)
+        stack.set_filter(lambda row: row.setting_id in {"fake_7", "fake_400"})
+        self.root.update()
+        self.assertEqual([row.setting_id for row in stack.rows if row.visible], ["fake_7", "fake_400"])
+        self.assertLess(stack.content_height, 1000)
+        self.assertFalse(stack.rows[0].widget.winfo_ismapped())  # a hidden row is unmapped
+        stack.set_filter(None)
+        self.assertTrue(all(row.visible for row in stack.rows))
 
 
 
@@ -1735,8 +1840,108 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.assertFalse({"use_unicode_font", "render_unicode_in_game_fonts"} & self.ticked())
         self.app._patch_selection_dialog.destroy()
 
-    def test_patch_name_search_matches_every_word(self):
-        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "guaranteed free"))
+    # -- the main window's patch search (as the Virtual Villagers patcher's search on each game's tab) --------
+
+    def search_state(self):
+        """(names of the patch rows shown, texts of the headings shown) on the main window's patch page."""
+        rows = [self.app.settings[row.setting_id].label for row in self.app.settings_rows.rows
+                if row.visible and row.setting_id]
+        headings = [row.widget.cget("text") for row in self.app.settings_rows.rows
+                    if row.visible and row.kind == "heading"]
+        return rows, headings
+
+    def search(self, term):
+        self.addCleanup(self.app.patch_search_var.set, "")
+        self.app.patch_search_var.set(term)
+        self.root.update_idletasks()
+        return self.search_state()
+
+    def test_the_main_patch_search_filters_by_name_and_hides_empty_headings(self):
+        every = [row["label"] for row in self.rows]
+        rows, headings = self.search("")
+        self.assertEqual(sorted(rows), sorted(every))
+        self.assertEqual(headings, ["Main Patches", "Optional Patches", "Experimental"])
+        label = self.app.patch_search_entry.master.winfo_children()[0]
+        self.assertEqual(label.cget("text"), "Search patch names:")
+        self.assertIn("patch_search", self.app.help_keys)
+        self.assertEqual(self.search("fLeA"), (["All 36 Flea Market goods"], ["Optional Patches"]))   # any case
+        # the Experimental heading comes with its warning
+        warning = [row for row in self.app.settings_rows.rows if row.kind == "warning"]
+        self.assertEqual(self.search("28 children"), (["Up to 28 Children"], ["Experimental"]))
+        self.assertTrue(warning and all(row.visible for row in warning))
+        self.assertEqual(sorted(self.search("CHEAT")[0]), ["Cheat Upgrades", "Free and Guaranteed Cheats"])
+        self.assertFalse(any(row.visible for row in warning))                     # hidden with its heading
+        # The Difficulty presets' line, between the Optional rows, shows only with a row after it (the sliders).
+        presets = [row for row in self.app.settings_rows.rows if row.kind == "presets"]
+        self.assertEqual(len(presets), 1)
+        self.assertEqual(self.search("sickness"), (["0.1-10x Sickness Speed"], ["Optional Patches"]))
+        self.assertTrue(presets[0].visible)
+        self.search("flea")
+        self.assertFalse(presets[0].visible)
+        # Only names: a word from a description that no patch name holds shows nothing.
+        names = " ".join(every).casefold()
+        term = next(word for row in self.rows for word in
+                    (w.strip(".,()*\"'") for w in (row.get("description") or "").split())
+                    if len(word) >= 6 and word.isalpha() and word.casefold() not in names)
+        self.assertEqual(self.search(term), ([], []))
+        self.assertFalse(any(row.visible for row in self.app.settings_rows.rows))
+
+    def test_clearing_the_main_patch_search_restores_every_row_and_the_scroll_length(self):
+        stack = self.app.settings_rows
+        every = self.search("")
+        stack.layout()
+        full = stack.content_height
+        self.search("flea")
+        narrowed = stack.content_height
+        self.assertTrue(0 < narrowed < full / 4, (narrowed, full))
+        region = self.app.settings_canvas.cget("scrollregion").split()
+        self.assertEqual(int(float(region[3])), narrowed)                          # the scroll length follows the list
+        self.assertEqual(self.app.settings_canvas.yview()[0], 0.0)                 # back at the top
+        self.assertEqual(self.search(""), every)
+        self.assertEqual(stack.content_height, full)
+        self.assertTrue(all(row.visible for row in stack.rows))
+
+    def test_a_reload_keeps_the_main_patch_search(self):
+        self.search("flea")
+        self.assertTrue(self.app.load_manifest_settings())
+        self.root.update_idletasks()
+        self.assertEqual(self.search_state(), (["All 36 Flea Market goods"], ["Optional Patches"]))
+
+    def test_the_main_patch_search_never_ticks_or_unticks(self):
+        self.app.select_default_settings()
+        self.app.setting_vars["cheat_upgrades"].set(True)
+        self.root.update()
+        before = {setting_id: var.get() for setting_id, var in self.app.setting_vars.items()}
+        widgets = [row.widget for row in self.app.settings_rows.rows]
+        for term in ("cheat", "flea", "zzz no such patch", "", "0.1-10x", ""):
+            self.search(term)
+            self.assertEqual({setting_id: var.get() for setting_id, var in self.app.setting_vars.items()}, before,
+                             term)
+        self.assertEqual([row.widget for row in self.app.settings_rows.rows], widgets)   # hidden, never rebuilt
+
+    def test_the_main_patch_search_never_moves_the_focus(self):
+        """As the Virtual Villagers patcher: the box never takes the focus itself, it is in the Tab order, and
+        filtering moves the focus nowhere, so it stays in the box while typing. (A withdrawn test window has no
+        real keyboard focus, so the focus calls themselves are watched.)"""
+        import inspect
+        import tkinter as tk
+        for method in (gui.VF2PatcherGUI._build_patch_search_row, gui.VF2PatcherGUI._patch_search_keep,
+                       gui.VF2PatcherGUI._filter_patch_settings, gui.SettingsRowStack.set_filter):
+            self.assertNotIn("focus", inspect.getsource(method).split('"""')[-1], method.__name__)
+        self.assertNotIn(str(self.app.patch_search_entry.cget("takefocus")), ("0", ""))
+        moved = []
+        with mock.patch.object(tk.Misc, "focus_set", lambda w, *a: moved.append(str(w))), \
+                mock.patch.object(tk.Misc, "focus_force", lambda w, *a: moved.append(str(w))):
+            for term in ("f", "fl", "fle", "flea", "zzz", ""):
+                self.search(term)
+                self.root.update()
+        self.assertEqual(moved, [])
+
+    def test_patch_name_search_matches_the_typed_text(self):
+        """As the Virtual Villagers patcher's patch_name_matches: the name holds the typed text, any case."""
+        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "GUARANTEED"))
+        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "  and guar "))
+        self.assertFalse(gui.patch_name_matches("Free and Guaranteed Cheats", "guaranteed free"))
         self.assertFalse(gui.patch_name_matches("Free and Guaranteed Cheats", "free outfits"))
         self.assertTrue(gui.patch_name_matches("Anything", "   "))
 

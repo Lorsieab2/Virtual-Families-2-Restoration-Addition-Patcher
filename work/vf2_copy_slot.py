@@ -100,9 +100,10 @@ BACKUP_LABEL = save_backup.BEFORE_COPY
 MAX_LENGTH = rename.MAX_LENGTH
 PATCHER_FOLDER = "Virtual Families 2 Patcher"           # vf2_genealogy.PATCHER_FOLDER (b200history.cpp kSaves)
 DATA_FOLDER = save_backup.DATA_FOLDER                    # "Virtual Families 2 Patcher Data"
-SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones")  # b200kids / b200outfits / b200skin SidecarPath; vf2_revive
+# b200kids / b200outfits / b200skin / b200slots SidecarPath; vf2_revive
+SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones", "Item Slots")
 SIDECAR_WHAT = {"Children": "Up to 28 Children", "Outfits": "outfit pictures", "Revive": "Revive snapshots",
-                "Skin Tones": "skin tones"}
+                "Skin Tones": "skin tones", "Item Slots": "item slots out of sight"}
 EXPORTS_FOLDER = "Family Tree"                          # Save <N>\Family Tree: made again each time; not copied
 TREE_FORMAT = "Virtual Families 2 Patcher family tree"   # vf2_tree_memory.FORMAT
 FLAG_FIRST = reader.HEADER_SIZE + 0x79                   # the settings file's in-use flag of slot 1 (gs+0x25B99)
@@ -121,6 +122,15 @@ KIDS_ENTRY = 64
 KIDS_MAX_ENTRIES = 22                                    # KIDS_MAX_EXTRA_CHILDREN: children 7 to 28
 KIDS_HOUSEHOLD = 30
 OUTFITS_SIZE = 188
+# Scrollable Item Slots (runtime/native/b200slots/b200slots.cpp, "the sidecar"; the owner, 2026-12-04: "should have
+# the same amount of slots as the decorate tab. Items are remembered in a dll"): the same header, then the 9 tray
+# places it describes (72 bytes) at +36, the window's list place at +108, the count of records at +112, the records
+# (16 bytes: list place, item, uses, picture) from +116, and the checksum at the end.
+SLOTS_MAGIC = b"VF2SLOTS"
+SLOTS_HEADER = 116
+SLOTS_RECORD = 16
+SLOTS_LIST_PLACES = 512                                  # the Decorate tab's storage (CFurnitureManager: 200h)
+SLOTS_WINDOW = 7                                         # the tray's places 2 to 8
 FNV_BASIS = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 _MASK = (1 << 64) - 1
@@ -178,6 +188,8 @@ def read_sidecar(kind: str, data: bytes) -> Sidecar | None:
         import vf2_skin_tones       # imported here: vf2_skin_tones imports vf2_rename_family, which this imports
         tones = vf2_skin_tones.read_file(data)
         return None if tones is None else Sidecar(tones.save_hash, tones.save_size)
+    if kind == "Item Slots":
+        return _read_slots_sidecar(data)
     magic = KIDS_MAGIC if kind == "Children" else OUTFITS_MAGIC
     if len(data) < 44 or data[:8] != magic or data[12:20] != SIDECAR_TAG:
         return None
@@ -198,6 +210,30 @@ def read_sidecar(kind: str, data: bytes) -> Sidecar | None:
         return None
     if struct.unpack_from("<Q", data, len(data) - 8)[0] != fnv1a64(data[:-8]):
         return None
+    save_hash, save_size = struct.unpack_from("<QI", data, 24)
+    return Sidecar(save_hash, save_size)
+
+
+def _read_slots_sidecar(data: bytes) -> Sidecar | None:
+    """An Item Slots file's save, or None when b200slots.cpp's ReadSidecar would find the file itself damaged: its
+    header, size, checksum, window and record places (each out of the window, once). Whether each item is one the game
+    keeps is the DLL's own check when it loads the file."""
+    if len(data) < SLOTS_HEADER + 8 or data[:8] != SLOTS_MAGIC or data[12:20] != SIDECAR_TAG:
+        return None
+    version, size = struct.unpack_from("<I", data, 8)[0], struct.unpack_from("<I", data, 20)[0]
+    offset, count = struct.unpack_from("<iI", data, 108)
+    max_offset = SLOTS_LIST_PLACES - SLOTS_WINDOW
+    if (version != SIDECAR_VERSION or size != len(data) or count > max_offset
+            or len(data) != SLOTS_HEADER + count * SLOTS_RECORD + 8 or not 0 <= offset <= max_offset):
+        return None
+    if struct.unpack_from("<Q", data, len(data) - 8)[0] != fnv1a64(data[:-8]):
+        return None
+    seen = set()
+    for k in range(count):
+        place = struct.unpack_from("<i", data, SLOTS_HEADER + k * SLOTS_RECORD)[0]
+        if not 0 <= place < SLOTS_LIST_PLACES or offset <= place < offset + SLOTS_WINDOW or place in seen:
+            return None
+        seen.add(place)
     save_hash, save_size = struct.unpack_from("<QI", data, 24)
     return Sidecar(save_hash, save_size)
 

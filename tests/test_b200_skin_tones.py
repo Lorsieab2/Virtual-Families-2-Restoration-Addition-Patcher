@@ -88,7 +88,10 @@ def test_names_agree_everywhere():
                    "B200Skin_ToneOf", "B200Skin_ToneGive", 'L"vf2revive_b200.dll"', '"B200Revive_Members"'):
         assert needle in cpp, needle
     history = (RUNTIME / "native" / "b200history" / "b200history.cpp").read_text()
-    assert "vf2skin" not in history, "Skin Tones has its own loader: the Family History DLL never loads it"
+    # Skin Tones has its own loader: the Family History DLL never loads it, it only asks it for a tone's name and
+    # a member's tone when it is already loaded (the Birth record's "Skin tone:" line, 2026-12-04)
+    assert 'LoadLibraryW(L"vf2skin' not in history and 'LoadLibraryA("vf2skin' not in history
+    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 2 and "B200History_ToneChanged" in history
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('SKIN_TONES_FLAG_SECTION = ".vf2skin"', 'SKIN_TONES_DLL_NAME = "vf2skin_b200.dll"',
                    'SKIN_TONES_INI_NAME = "vf2skin.ini"', 'GetProcAddress(module, "B200Skin_Startup")',
@@ -111,7 +114,11 @@ def test_names_agree_everywhere():
     assert E.SKIN_TONES_INI_TEXT == "[Patches]\r\nSkinTones=1\r\n" and E.SKIN_TONES_MASK_FOLDER == S.MASK_FOLDER
     setting = next(s for s in E.SETTINGS if s["id"] == "skin_tones")
     assert setting["default"] is False and setting["category"] == "optional"  # off for players, on in Owner's Defaults (owner, 2026-11-28)
-    assert "Default" not in setting["description"].replace("Owner's Defaults", "") and "Game's own" in setting["description"]
+    text = setting["description"]
+    assert "Default/Base Game (the game's own skin) first" in text and "Game's own" not in text
+    assert "Default Patches sets No preference with Random inheritance off" in text
+    assert "Owner's Defaults sets No preference with Random inheritance on at 100" in text
+    assert "always free" in text and "Chance of random skin tone" in text
     assert "skin_tones" not in E.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert E.RUNTIME_FLAG_SECTION_BY_SETTING["skin_tones"] == ".vf2skin"
     assert "Family History log (its" not in setting["description"] and "**Requires" not in setting["description"]
@@ -148,12 +155,15 @@ def test_the_art_modules_and_the_dll_tables_agree():
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
     import vf2_skin_tones as V
-    assert V.TONE_COLOURS == ("#f2cfcf", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
+    assert V.TONE_COLOURS == ("#fbe3d7", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a",
                               "#4a2d1c", "#2b1b12")
     assert (A.SHADING, A.L_FLOOR, A.L_CEIL, A.GIVE, A.CHROMA_FLOOR, A.SHADOW_CHROMA) == (0.65, 0.14, 0.985, 0.3, 0.78,
                                                                                          0.22)
     assert (A.SHEEN_MAX, A.SHEEN_POWER, A.SHEEN_CHROMA, A.PERCENTILES, A.SOLID) == (0.15, 0.9, 0.15, (2, 50, 98), 128)
     assert A.LIT_KEEP == {"Ebony": 0.85}
+    assert A.LIT_CAP == {"Ebony": 0.12}                    # the owner, 2026-12-04: "B: medium cap"
+    # the owner's final Porcelain (VV 57c45ccb4): shaded like every other tone, with pink shadows only
+    assert not hasattr(A, "SHADING_LIKE") and A.SHADOW_TINT == {"Porcelain": "#f2cfcf"}
     shipped = (M.OUT / "masks.json").read_bytes()
     for folder in ("src", "work"):
         assert (ROOT / folder / "vf2_skin_masks.json").read_bytes() == shipped, folder
@@ -179,15 +189,20 @@ def test_ebony_is_a_teensy_bit_less_light():
     import vf2_skin_art as A
     assert A.LIT_KEEP == {"Ebony": 0.85} and A.TONE_TABLE[9][0] == "Ebony"
     offsets = (-0.1, 0.0, 0.05, 0.1, 0.18)
-    old = dict(A.LIT_KEEP)
+    old, cap = dict(A.LIT_KEEP), dict(A.LIT_CAP)
     try:
+        A.LIT_CAP.clear()                    # LIT_KEEP alone (the cap is test_ebony_lit_skin_is_softly_capped)
         A.LIT_KEEP.clear()
         before = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
-    finally:
         A.LIT_KEEP.update(old)
+        after = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
+    finally:
+        A.LIT_KEEP.clear()
+        A.LIT_KEEP.update(old)
+        A.LIT_CAP.update(cap)
     for row in A.TONE_TABLE:
         name, L = row[0], row[2]
-        now = [_lightness(A, row, o) for o in offsets]
+        now = after[name]
         assert now[:2] == before[name][:2], (name, "shadows and the middle stay as they were")
         if name != "Ebony":
             assert now == before[name], (name, "every other tone is unchanged")
@@ -200,9 +215,56 @@ def test_ebony_is_a_teensy_bit_less_light():
     tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
     for name, *_ in A.TONE_TABLE:
         line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
-        assert line.endswith(f", {float(A.LIT_KEEP.get(name, 1.0))!r} }},"), name
+        fields = [x.strip() for x in line.split(",")]
+        assert fields[5] == repr(float(A.LIT_KEEP.get(name, 1.0))), name   # name, L, chroma, cos, sin, litKeep
     assert "if (light > t.L) light = t.L + t.litKeep * (light - t.L);" in (SRC / "b200skin.cpp").read_text(
         encoding="utf-8")
+
+
+def test_ebony_lit_skin_is_softly_capped():
+    """The Virtual Villagers patcher (the owner, 2026-12-04: "Some of the ebony shading on certain sprites lightens the
+    skin too much", then chose "B: medium cap"): LIT_CAP {"Ebony": 0.12}, right after LIT_KEEP, makes Ebony's rise r
+    above its own lightness 0.12 * tanh(r / 0.12). Its lightest skin is darker and never more than 0.12 above Ebony;
+    its shadows and middle are unchanged and its lit side keeps its order; every other tone is unchanged. The DLL's
+    table carries the same cap per tone (litCap, 0 for none) and ShadeColours applies it the same way."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import math
+    import vf2_skin_art as A
+    assert A.LIT_CAP == {"Ebony": 0.12}
+    offsets = (-0.25, -0.1, 0.0, 0.02, 0.05, 0.1, 0.18, 0.3)
+    old = dict(A.LIT_CAP)
+    try:
+        A.LIT_CAP.clear()
+        before = {row[0]: [_lightness(A, row, o) for o in offsets] for row in A.TONE_TABLE}
+    finally:
+        A.LIT_CAP.update(old)
+    for row in A.TONE_TABLE:
+        name, L = row[0], row[2]
+        now = [_lightness(A, row, o) for o in offsets]
+        if name != "Ebony":
+            assert name not in A.LIT_CAP and now == before[name], (name, "every other tone is unchanged")
+            continue
+        assert now[:3] == before[name][:3], "Ebony's shadows and middle stay as they were"
+        for (l_now, _rgb), (l_was, _was) in zip(now[3:], before[name][3:]):
+            assert l_was > L
+            assert l_now == pytest.approx(L + 0.12 * math.tanh((l_was - L) / 0.12), abs=1e-12)
+            assert L < l_now < l_was and l_now - L < 0.12
+        lit = [l for l, _rgb in now[3:]]
+        assert lit == sorted(lit), "the order of light and dark is kept"
+        lightest_now, lightest_was = now[-1][1], before[name][-1][1]
+        assert sum(lightest_now) < sum(lightest_was), "Ebony's lightest skin is darker than it was"
+        assert A.lightness(*lightest_was) - L > 0.12 + 0.01, "it was more than the cap above Ebony"
+        assert A.lightness(*lightest_now) - L <= 0.12 + 0.01, "it is now never more than the cap above Ebony"
+    tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
+    for name, *_ in A.TONE_TABLE:
+        line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
+        fields = [x.strip() for x in line.split(",")]
+        assert fields[6] == repr(float(A.LIT_CAP.get(name, 0.0))), name    # litCap, right after litKeep
+    cpp = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+    keep = "if (light > t.L) light = t.L + t.litKeep * (light - t.L);"
+    cap = "if (light > t.L && t.litCap > 0)"
+    assert keep in cpp and cap in cpp and cpp.index(keep) < cpp.index(cap)
+    assert "light = t.L + t.litCap * tanh((light - t.L) / t.litCap);" in cpp
 
 
 def test_the_generator_manifest_contract():
@@ -540,7 +602,8 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP
+    assert A.TONE_TABLE == T.TONE_TABLE and A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT
+    assert A.LIT_CAP == V.LIT_CAP
     a, values = sheet_row(name, row, cell_h)
     skin = (values >= 128) & (a[..., 3] > 0)
     h, w = skin.shape
@@ -554,11 +617,13 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
 
 
 def test_shade_is_the_virtual_villagers_patchers_own():
-    """vf2_skin_art.shade() is the Virtual Villagers patcher's own shade() (LIT_KEEP too), every tone, on a grid."""
+    """vf2_skin_art.shade() is the Virtual Villagers patcher's own shade() (LIT_KEEP and LIT_CAP too), every tone, on
+    a grid."""
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
-    assert A.LIT_KEEP == V.LIT_KEEP
+    assert A.LIT_KEEP == V.LIT_KEEP and A.SHADOW_TINT == V.SHADOW_TINT and A.LIT_CAP == V.LIT_CAP
+    assert not hasattr(V, "SHADING_LIKE")                 # VV 57c45ccb4, the owner's chosen Porcelain
     for mine, theirs in zip(A.TONE_TABLE, T.TONE_TABLE):
         for k in range(101):
             offset = -0.25 + k * 0.005
@@ -577,6 +642,35 @@ def test_every_tone_is_the_art_modules_on_a_house_row(built):
         check_recolour(w, body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91, tone)
         head = next(b for b in swapped(blits, w) if w.made[b["surface"]] == (672, 56))
         check_recolour(w, head, "male_heads00.png", w.e.r32(w.villager(0) + S.VILLAGER_HEAD), 56, tone)
+
+
+def test_the_dll_caps_ebonys_lit_skin_as_python_does(built):
+    """LIT_CAP (the owner, 2026-12-04, "B: medium cap") in the DLL: Ebony's body and head rows are vf2_skin_art's
+    capped recolour exactly, and well off the uncapped one -- the DLL really caps (skin_tables.h litCap,
+    ShadeColours)."""
+    np = pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    w = family(world(built))
+    assert w.tone_give(0, 10, 10) == 1                      # S10 Ebony
+    blits = w.house(0, body_grid=0x245, cell=3)
+    body = next(b for b in swapped(blits, w) if w.made[b["surface"]][0] == 2912)
+    head = next(b for b in swapped(blits, w) if w.made[b["surface"]] == (672, 56))
+    rows = ((body, "male_bodies00.png", w.e.r32(w.villager(0) + S.VILLAGER_BODY), 91),
+            (head, "male_heads00.png", w.e.r32(w.villager(0) + S.VILLAGER_HEAD), 56))
+    for blit, name, row, cell_h in rows:
+        check_recolour(w, blit, name, row, cell_h, 10)      # the capped recolour, worst difference 0
+    old, worst = dict(A.LIT_CAP), 0
+    try:
+        A.LIT_CAP.clear()
+        for blit, name, row, cell_h in rows:
+            a, mask = sheet_row(name, row, cell_h)
+            skin = (mask > 0) & (a[..., 3] > 0)
+            made, uncapped = made_rgba(w, blit["surface"]), art_row(a, mask, 10)
+            worst = max(worst, int(np.abs(made[skin][:, :3].astype(int) - uncapped[skin][:, :3].astype(int)).max()))
+    finally:
+        A.LIT_CAP.update(old)
+    assert worst > 1, "the DLL's Ebony is the uncapped recolour"
 
 
 def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
@@ -624,16 +718,27 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
     assert any(tuple(want[i, :3]) != tuple(flat[i, :3]) for i in part)
 
 
-@pytest.mark.parametrize("text,preferred", [(b"3\n", 3), (b"10\r\n", 10), (b"0\n", 0), (b"11\n", 0), (b"x", 0),
-                                            (None, 0)])
+@pytest.mark.parametrize("text,preferred", [(b"3\n", 3), (b"10\r\n", 10), (b"15\n", 15), (b"0\n", 0), (b"11\n", 0),
+                                            (b"14\n", 0), (b"x", 0), (None, 0)])
 def test_the_preferred_skin_tone_file_is_read_at_start(built, text, preferred):
     w = world(built, preferred=text)
-    assert w.status()["preferred"] == preferred
+    assert w.status()["preferred"] == preferred and w.status()["version"] == 3
+
+
+@pytest.mark.parametrize("text,percent", [(b"100\n", 100), (b"20\r\n", 20), (b"1\n", 1), (b"0\n", 0), (b"101\n", 0),
+                                          (b"x", 0), (None, 0)])
+def test_the_random_inheritance_file_is_read_at_start(built, text, percent):
+    w = world(built, random=text)
+    assert w.status()["randomPercent"] == percent
+
+
+def is_tone(t):
+    return 1 <= t <= 10 or t == 15
 
 
 def test_a_preferred_tone_goes_to_about_4_in_5_of_random_people(built):
     """Everybody of a family played the first time gets a random tone; with a Preferred skin tone about 4 in 5 get it
-    (VV's rule) and the others one of the other nine; with none, any tone."""
+    (VV's rule) and the others one of the other ten; with none, any of the eleven, Default/Base Game (15) included."""
     import b200_skin_world as Wd
 
     def first_load(preferred):
@@ -646,11 +751,16 @@ def test_a_preferred_tone_goes_to_about_4_in_5_of_random_people(built):
         return [w.tone_of(slot) & 0xFF for slot in range(30)]
 
     got = first_load(b"4\n")
-    assert all(1 <= t <= 10 for t in got)
+    assert all(is_tone(t) for t in got)
     assert 18 <= got.count(4) <= 29, got
     assert any(t != 4 for t in got)
-    plain = first_load(None)
-    assert all(1 <= t <= 10 for t in plain) and plain.count(4) < 18 and len(set(plain)) >= 4, plain
+    base = first_load(b"15\n")                             # Default/Base Game may be preferred too
+    assert all(is_tone(t) for t in base) and 18 <= base.count(15) <= 29, base
+    plain = []
+    for _ in range(4):
+        plain += first_load(None)
+    assert all(is_tone(t) for t in plain) and plain.count(4) < 30 and len(set(plain)) >= 8, plain
+    assert 15 in plain, "a random person may get Default/Base Game"
 
 
 def test_game_own_and_no_tone_draw_exactly_the_games_own(built):
@@ -820,7 +930,7 @@ def test_first_load_gives_everybody_a_random_tone_kept_across_save_and_load(buil
     import b200_skin_world as W
     w = family(world(built))
     tones = [w.tone_of(s) & 0xFF for s in (0, 1)]
-    assert all(1 <= t <= 10 for t in tones)
+    assert all(is_tone(t) for t in tones)
     assert w.save() == 1 and w.status()["lastSave"] == 1
     data = w.fs.read(w.tones_path(1))
     assert data[:8] == b"VF2SKIN\0" and data[12:20] == b"VF2B200\0"
@@ -850,17 +960,53 @@ def test_babies_inherit_by_the_rule_and_twins_copy(built):
             assert w.tone_of(11) & 0xFF == t               # twins copy the first baby
         seen.append(t)
     assert w.status()["babies"] == 60 + 20
-    near = sum(1 for t in seen if t in (3, 4, 5))          # (2 + 6) / 2 = 4, give or take one
-    assert near >= 48 and all(1 <= t <= 10 for t in seen)
+    # on ranks (Default/Base Game 1, tone n rank n + 1): (3 + 7) / 2 = rank 5, give or take one: tones 3, 4, 5
+    near = sum(1 for t in seen if t in (3, 4, 5))
+    assert near >= 48 and all(is_tone(t) for t in seen)
 
 
-def test_a_parent_with_game_own_counts_as_the_other(built):
+def test_a_default_base_game_parent_is_rank_one_on_the_scale(built):
+    """The owner, 2026-12-04: Default/Base Game is a tone, first on the scale; it is inherited like the others."""
     w = family(world(built), tones={0: 15, 1: 9})
     seen = []
     for _ in range(30):
         w.conceive(1, 0, [10])
         seen.append(w.tone_of(10) & 0xFF)
-    assert sum(1 for t in seen if t in (8, 9, 10)) >= 24
+    assert sum(1 for t in seen if t in (3, 4, 5)) >= 24, seen        # (1 + 10) / 2 = rank 5: tones 3, 4, 5
+    w = family(world(built), tones={0: 15, 1: 15})
+    seen = []
+    for _ in range(30):
+        w.conceive(1, 0, [10])
+        seen.append(w.tone_of(10) & 0xFF)
+    assert sum(1 for t in seen if t in (15, 1)) >= 24 and 15 in seen, seen    # rank 1, or rank 2 (+1)
+
+
+def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
+    """Owner's Defaults (2026-12-04): Random Inheritance on at 100 -- every baby any of the eleven, whatever its
+    parents' tones; twins still copy the first."""
+    w = family(world(built, random=b"100\n"), tones={0: 10, 1: 10})
+    seen = []
+    for k in range(66):
+        w.conceive(1, 0, [10, 11] if k % 3 == 0 else [10])
+        t = w.tone_of(10) & 0xFF
+        if k % 3 == 0:
+            assert w.tone_of(11) & 0xFF == t
+        seen.append(t)
+    assert all(is_tone(t) for t in seen) and len(set(seen)) >= 8 and 15 in seen, seen
+    assert seen.count(10) < 30                              # by the head rule nearly all would be 9 or 10
+
+
+def test_reset_to_birth_tone_and_the_tone_names(built):
+    """B200Skin_ToneReset (Change Appearance's Reset to Original asks for it by name): the birth tone back on every
+    entry of that person; 0 with no birth tone kept or nobody there. B200Skin_ToneName: the names the logs write."""
+    w = family(world(built), tones={0: 4})
+    assert w.tone_of(0) == 4 | (4 << 8)
+    assert w.tone_give(0, 9, 15) == 1                       # a birth tone of Default/Base Game is kept
+    assert w.tone_of(0) == 9 | (15 << 8)
+    assert w.tone_reset(0) == 1 and w.tone_of(0) == 15 | (15 << 8)
+    assert w.tone_reset(0) == 1                             # already the birth tone: kept, nothing changed
+    assert w.tone_reset(25) == 0                            # nobody there
+    assert [w.tone_name(t) for t in (0, 1, 10, 15)] == ["Default/Base Game", "Porcelain", "Ebony", "Default/Base Game"]
 
 
 def test_a_rename_follows_the_person(built):
@@ -874,7 +1020,7 @@ def test_a_rename_follows_the_person(built):
 def test_a_newcomer_gets_a_random_tone_and_a_copy_keeps_theirs(built):
     w = family(world(built), tones={1: 7})
     w.set_villager(6, "Tom", 0, head=20, body=21)          # an arrival
-    assert 1 <= w.tone_of(6) & 0xFF <= 10
+    assert is_tone(w.tone_of(6) & 0xFF)
     w.set_villager(7, "Eve", 1, head=7, body=8)            # Next Generation's adult copy of Eve
     assert w.tone_of(7) & 0xFF == 7
 

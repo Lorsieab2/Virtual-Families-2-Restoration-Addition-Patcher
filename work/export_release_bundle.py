@@ -95,6 +95,10 @@ def main() -> int:
     parser.add_argument("--family-statistics-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
                         help="Built vf2stats_b200.dll shipped behind the family_statistics setting")
+    # Add the Red Ball: vf2outfits_b200.dll starts it (build_b200ball.bat); no executable byte of its own.
+    parser.add_argument("--red-ball-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2ball_b200.dll"),
+                        help="Built vf2ball_b200.dll shipped behind the red_ball setting")
     # Skin Tones: the .vf2skin loader loads it (build_b200skin.bat).
     parser.add_argument("--skin-tones-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2skin_b200.dll"),
@@ -130,11 +134,21 @@ def main() -> int:
     parser.add_argument("--fullscreen-mouse-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2fsmouse_b200.dll"),
                         help="Built vf2fsmouse_b200.dll shipped behind the fix_vanilla_game_bugs setting")
+    # Full Names on the Details Screen: vf2outfits_b200.dll starts it too when it is there
+    # (build_b200details.bat); no executable byte of its own.
+    parser.add_argument("--details-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2details_b200.dll"),
+                        help="Built vf2details_b200.dll shipped behind the full_names_on_details_screen setting")
     # Sharp Full Screen Picture (4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
     # no executable byte of its own.
     parser.add_argument("--sharp-picture-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),
                         help="Built vf2sharp_b200.dll shipped behind the sharp_picture setting")
+    # Scrollable Item Slots (like the Decorate tab): vf2outfits_b200.dll starts it when it is there
+    # (build_b200slots.bat); no executable byte of its own.
+    parser.add_argument("--scrollable-slots-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2slots_b200.dll"),
+                        help="Built vf2slots_b200.dll shipped behind the scrollable_item_slots setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -238,7 +252,10 @@ def main() -> int:
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
+                        ("--details-names-dll", args.details_names_dll),
+                        ("--red-ball-dll", args.red_ball_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
+                        ("--scrollable-slots-dll", args.scrollable_slots_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

@@ -408,7 +408,8 @@ static int Owned() {
     gOwnedState[0x159] = -1;                                    // a row this executable does not have
     bool shown[18], want[18];
     for (int i = 0; i < kOwnedCount; ++i) {
-        shown[i] = FakeOwned(kOwnedRows[i].item) >= 0;          // as the window's WM_INITDIALOG reads them
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), true);   // as WM_INITDIALOG
+                                                                // reads them, with Free and Guaranteed Cheats
         want[i] = FakeOwned(kOwnedRows[i].item) == 1;           // the ticks as they open
     }
     CHECK(!shown[11] && shown[10] && want[3] && want[10] && want[15] && !want[0], "the ticks do not read the host");
@@ -442,6 +443,21 @@ static int Owned() {
     want[5] = !want[5];
     gAskAnswer = IDNO; OwnedApply(0, want, shown, FakeAsk);
     CHECK(!wcsstr(gAsked, L"Not fully undone"), "a note without the Brokerage Account");
+    // the Anti-spam Software and the Rockhound Certificate need Free and Guaranteed Cheats (as their Ownership rows on
+    // the Special Upgrades page): without it they are hidden, so Apply never changes them
+    CHECK(!OwnedRowShown(0x158, 1, false) && !OwnedRowShown(0x159, 0, false) && OwnedRowShown(0x158, 0, true)
+          && !OwnedRowShown(0x159, -1, true) && OwnedRowShown(0xE1, 0, false) && OwnedRowShown(0x117, 1, false)
+          && !OwnedRowShown(0xE1, -1, false), "the rows' visibility");
+    gOwnedState[0x158] = 0;
+    for (int i = 0; i < kOwnedCount; ++i) {
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), false);
+        want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    }
+    want[10] = true; want[1] = !want[1];                        // Anti-spam (hidden) on, and one shown change
+    gAskAnswer = IDYES; gSetCalls = 0;
+    OwnedApply(0, want, shown, FakeAsk);
+    CHECK(gOwnedState[0x158] == 0 && gSetCalls == 1 && gSetItem[0] == 0xE2 && !wcsstr(gAsked, L"Anti-spam"),
+          "the Anti-spam Software was changed without Free and Guaranteed Cheats");
     printf("owned: %d rows\n", kOwnedCount);
     return gFail ? 1 : 0;
 }

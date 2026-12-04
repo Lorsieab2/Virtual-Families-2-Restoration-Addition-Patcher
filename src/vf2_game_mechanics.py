@@ -913,6 +913,12 @@ def facts() -> list[Fact]:
     add(_f(PREGNANCY, "Twins and triplets: twins 5.25%, triplets 1.75%, one baby 93%; each parent's fertility over 85 "
                       "adds its excess, in points, to both rolls. Twins need 2 free child places, triplets 3.", C,
            "spec 6: Impregnate 0x4BB920"))
+    add(_f(PREGNANCY, "Patcher option \"Skin Tones\": a baby's skin tone is chosen once, when it is conceived. The "
+                      "eleven tones stand on one scale, Default/Base Game (the game's own skin) first, then Porcelain "
+                      "to Ebony. 95% of babies get their parents' average place on it, or one lighter or darker at "
+                      "random; 5% any of the eleven; twins and triplets share one. With its Random inheritance on, "
+                      "that chance (1 to 100%) of babies get any of the eleven instead (Owner's Defaults: 100%).", C,
+           "runtime/native/b200skin/b200skin.cpp: BabiesMade -> Newborn, Inherit, Rank, ToneAt"))
     add(_f(PREGNANCY, "A family has room for 6 children per generation.", C, "spec 10: AddOffspring"))
     add(_f(PREGNANCY, "A pregnancy lasts 21 age units: 3 hours 30 minutes of game time (3 hours 30 minutes of real time at "
                       "Normal speed).", C, "spec 6: 0x4C47D8"))
@@ -1812,7 +1818,9 @@ OPTION_FLEA = "All 36 Flea Market goods"
 OPTION_REFRESH = "R Refreshes the Store"
 OPTION_FREE_CHEATS = "Free and Guaranteed Cheats"
 OPTION_ALL_OUTFITS = "All outfits and hairstyles always for sale"
-STORE_OPTION_NAMES = (OPTION_CHEATS, OPTION_RENOVATIONS, OPTION_BATHROOM2, OPTION_FLEA, OPTION_REFRESH)
+OPTION_RED_BALL = "Add the Red Ball"
+STORE_OPTION_NAMES = (OPTION_CHEATS, OPTION_RENOVATIONS, OPTION_BATHROOM2, OPTION_FLEA, OPTION_REFRESH,
+                      OPTION_RED_BALL)
 
 # The game's Likes text (string 0x7AF), comma-separated, the n-th name for like n (CLikeList::GetListAsString).
 LIKE_NAMES = {2: "resting", 25: "fish", 28: "swimming", 39: "cooking", 45: "quiet", 57: "strolling", 65: "shaving",
@@ -2488,6 +2496,16 @@ def _store_lines() -> list[Fact]:
                   "every purchase.", C, "HandlePurchaseItem 0x48BF20: AddItem 0x4AB330 / HandleUpgrade 0x48C2E0 / "
                                         "AddToStorageAndAward 0x4B6A30; TakeOne owned flag for rows whose field +4 is 1; "
                                         "SaveCurrentGame"))
+    add(_f(STORE, "The tray: the game's two tools at the top, then 7 places for items. Unpatched game: with those 7 "
+                  "full the store says the tray is full and nothing more can go in. Patcher option \"Scrollable "
+                  "Item Slots (like the Decorate tab)\", on by default (needs Fix Vanilla Game Bugs): the 7 places "
+                  "show part of a list of 512 items, as many as the Decorate tab's storage holds; a new item goes in "
+                  "the first free place of the list and the list scrolls to show it, and the store says the tray is "
+                  "full only when all 512 are used. Drag from an empty place or turn the mouse wheel over the tray "
+                  "to scroll. The items out of sight are kept beside the save, not in it.", C,
+           "CToolTray 0x704000: 9 places, GetAvailableSlot 0x4AB4C0 from place 2; store IsSlotAvailable 0x48B9AA, "
+           "string 0x6C3; CFurnitureManager::AddToStorage cmp [esi+1004h],200h; vf2slots_b200.dll "
+           "(runtime/native/b200slots)"))
     add(_f(STORE, "\"From generation N\": the store keeps the item locked until the family tree counts N generations. "
                   "Lock 0 is from the start.", C, "CInventoryManager::IsLocked / CFurnitureManager::IsLocked: lock > "
                                                   "CFamilyTree::NumGenerations"))
@@ -2548,6 +2566,18 @@ def _store_lines() -> list[Fact]:
            "directly (the old time is put back if the real clock is 0), then the store's own "
            "SetStoreCategory(0Fh); the .vf2flea byte only decides the listing (36, or the pick's 5); emulated "
            "with .vf2flea 0 and 1, including 2 purchases of each of the 36 after R (tests/test_b200_store_refresh.py)"))
+    add(_f(STORE, f"Patcher option \"{OPTION_RED_BALL}\" (on by default; needs Fix Vanilla Game Bugs): the Flea "
+                  "Market's first row is the Ball, Virtual Families 1's red ball, which the game still has but its "
+                  "store never lists. Its price is the game's own $10 (the price sliders and cheats change it as any "
+                  "price) and the game stocks one per family: buying it puts it in the tray and the row then shows "
+                  "the checkmark. The other goods follow it, with or without \"All 36 Flea Market goods\". Its text "
+                  "in the store replaces the game's unfinished placeholder (\"Long Descrption\" three times).", C,
+           "vf2ball_b200.dll (started by vf2outfits_b200.dll): GetCategoryItemCount / GetCategoryItem's first call "
+           "(the executable's VF2GetExpandedFleaMarketCount / Item) retargeted; category 0Fh: count + 1, row 0 = "
+           "item 3, row n = the game's own row n - 1; item table row 3 = {3, stock 1, uses -1, $10, lines 39Ah / "
+           "39Bh}; HandlePurchaseItem: items below E1h TakeOne + ToolTray.AddItem; line 39Bh's string override "
+           "set (runtime/b200_ball_sites.py, docs/RED_BALL.md; the DLL's functions run against stand-ins in "
+           "ball_harness.c; not yet seen in a running game)"))
     add(_f(STORE, "On Sale: 3 furniture items, changed every game day (24 hours of game time, 24 real hours at Normal speed; the clock "
                   "stops while paused), at half price. Buying one takes it off the list.", C,
            "spec 16: MaybeUpdateSaleItems 0x46C000; CalcPrice category 3; HandlePurchaseItem TakeOne"))
@@ -2587,6 +2617,14 @@ def _store_lines() -> list[Fact]:
                  "6 to 12 minutes of game time; Normal 15 to 40; then the weather carries on as in Weather.", C,
            "DispatchRotatingSundry cases 0x3B / 0x3C / 0x41 / 0x42: PlanToChangeWeather(3 / 0 / 4 / 5) -> "
            "CWeather::SetCurrent 0x4CCF20 (0 Normal, 1 Sunny, 2 Raining, 3 Stormy, 4 Foggy, 5 Snowing)"))
+    add(_f(FLEA, "The Ball (with the patcher option \"Add the Red Ball\"; $10): dragged out of the tray and let go, "
+                 "it is thrown the way the mouse was moving, falls, bounces lower each time and rolls to a stop on "
+                 "the floor and furniture; click it to pick it up, and it goes back to the tray. It is never used up, "
+                 "and where it lies is kept in the save.", C,
+           "CBall: Draw (ball_shadow.png), Update (mouse history of 10, gravity, damped bounces, the walk "
+           "map), Drop from CToolTray::HandleMouseUp for item 3 outside the tray, GetBallNearPoint / PickedUp + "
+           "ToolTray::PickupTool from theMainScene::HandleMouseDown, LoadState from theGameState::Load (VF1 "
+           "addresses: draw 0x41F4E0, update 0x41FA00, drop 0x41FC80; docs/RED_BALL.md)"))
     for name, price, effect, label in FLEA_ITEMS:
         hp = f" ({_money(price * 25 // 100)} with the Health Plan)" if name in HEALTH_PLAN_FLEA else ""
         add(_f(FLEA, f"{name}: {_money(price)}{hp}: {effect}.", label,
@@ -2638,7 +2676,8 @@ def _store_lines() -> list[Fact]:
     add(_f(UPGRADES, "With Cheat Upgrades, the Story / Cheat Upgrades row's page, Owned Upgrades...: a tick box for every "
                      "one-time upgrade the family can own (the 10 Home Renovations, the Anti-spam Software, the "
                      "Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, "
-                     "Health Plan and Lucky Rock); ticked means owned. Apply asks first (Yes / No, No the default), "
+                     "Health Plan and Lucky Rock; the Anti-spam Software and the Rockhound Certificate only with Free and "
+                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default), "
                      "listing every change, then makes each one the store's own way: a Special Upgrade through its own "
                      "purchase (the Brokerage Account bought until it is owned, up to 11%, and removed to 1%), the rest "
                      "taken away as buying again takes them away, and given as the game opens an owned one when the "

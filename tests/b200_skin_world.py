@@ -276,7 +276,8 @@ class Files:
 class SkinWorld:
     """One emulated process: the B209 core executable + the test DLL, the DLL installed (unless install=False)."""
 
-    def __init__(self, exe, dll, images, built, delta=0, setting=1, install=True, native_scan=False, preferred=None):
+    def __init__(self, exe, dll, images, built, delta=0, setting=1, install=True, native_scan=False, preferred=None,
+                 random=None):
         self.exe_path = Path(exe)
         self.e = Emu(exe, dll, delta)
         self.delta = delta
@@ -287,6 +288,8 @@ class SkinWorld:
         self.fs.mkdirs(SAVE_DIR)
         if preferred is not None:            # the patcher's Preferred skin tone file beside the DLL (bytes, as written)
             self.fs.write(FOLDER + "vf2skin_preferred.txt", preferred)
+        if random is not None:               # the patcher's Random Inheritance file beside the DLL (bytes, as written)
+            self.fs.write(FOLDER + "vf2skin_random_inheritance.txt", random)
         self.setting = setting
         self.protects: list = []
         self.surfaces: dict[int, str] = {}
@@ -342,7 +345,7 @@ class SkinWorld:
 
     def status(self) -> dict:
         names = ("magic", "version", "requested", "resolved", "installed", "entries", "sheets", "refused", "rows",
-                 "bytes", "swapped", "made", "lastLoad", "lastSave", "babies", "writeMask", "preferred")
+                 "bytes", "swapped", "made", "lastLoad", "lastSave", "babies", "writeMask", "preferred", "randomPercent")
         raw = self.e.read(self.e.dll_export("B200Skin_Status"), 4 * len(names))
         return dict(zip(names, struct.unpack(f"<{len(names)}I", raw)))
 
@@ -851,3 +854,10 @@ class SkinWorld:
 
     def tone_give(self, slot, tone, birth) -> int:
         return self.e.call(self.e.dll_export("B200Skin_ToneGive"), (slot, tone, birth))
+
+    def tone_reset(self, slot) -> int:
+        return self.e.call(self.e.dll_export("B200Skin_ToneReset"), (slot,))
+
+    def tone_name(self, tone) -> str:
+        at = self.e.call(self.e.dll_export("B200Skin_ToneName"), (tone,))
+        return bytes(self.e.read(at, 40)).split(b"\0")[0].decode("ascii")

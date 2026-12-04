@@ -14,6 +14,8 @@
 //     (VF2RemoveOwnedUpgrade) and given as the game gives them (VF2StoryTakeUpgrade: TakeOne and the game's own
 //     load-time state, so no builders come); then the game saves. It answers whether the item is owned afterwards.
 // An executable older than host version 2 has no such calls: the page's button is greyed out.
+// The Anti-spam Software and the Rockhound Certificate are shown only while Free and Guaranteed Cheats is on (the
+// host's setting STORY_SETTING_FREE_CHEATS), as the Special Upgrades page lists their Ownership rows only then.
 // Left out: the career upgrades (0xEB..0x109; the game has no way to remove one), the mobile renovation styles and the
 // second bathroom's remodels (a look chosen, not something owned), and the services and consumables.
 
@@ -45,6 +47,15 @@ static const int kOwnedBrokerageItem = 0x117;
 
 // The executable has the Owned Upgrades calls (host version 2). A version 1 host's struct ends before them.
 static bool OwnedAvailable() { return gHost && gHost->version >= 2; }
+
+// Whether the row for `item` is in the window: the executable has it (state >= 0), and the two ownership cheats
+// (Anti-spam Software, Rockhound Certificate) only with Free and Guaranteed Cheats. A row not shown is never asked
+// about or changed.
+static bool OwnedRowShown(int item, int state, bool freeCheats) {
+    if (state < 0) return false;
+    if (item == 0x158 || item == 0x159) return freeCheats;
+    return true;
+}
 
 // ---------------------------------------------------------------- the question (pure: the tests run it)
 static void OwnedAppend(wchar_t *out, int cap, const wchar_t *text) {
@@ -132,14 +143,16 @@ static void OwnedShowTicks(HWND dlg) {
 
 static INT_PTR CALLBACK OwnedProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
     switch (msg) {
-    case WM_INITDIALOG:
+    case WM_INITDIALOG: {
+        bool freeCheats = gHost->setting(STORY_SETTING_FREE_CHEATS) == 1;
         for (int i = 0; i < kOwnedCount; ++i) {
-            gOwnedShown[i] = gHost->owned(kOwnedRows[i].item) >= 0;
+            gOwnedShown[i] = OwnedRowShown(kOwnedRows[i].item, gHost->owned(kOwnedRows[i].item), freeCheats);
             SetDlgItemTextW(dlg, ID_OU_FIRST + i, TRW(kOwnedRows[i].name));
             ShowWindow(GetDlgItem(dlg, ID_OU_FIRST + i), gOwnedShown[i] ? SW_SHOW : SW_HIDE);
         }
         OwnedShowTicks(dlg);
         return TRUE;
+    }
     case WM_COMMAND:
         if (HIWORD(wp) != BN_CLICKED) return TRUE;
         if (LOWORD(wp) == ID_OU_APPLY) {

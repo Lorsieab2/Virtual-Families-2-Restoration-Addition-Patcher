@@ -8746,6 +8746,15 @@
  ],
  "literals": [
   {
+   "name": "ball.a_bouncy_red_ball_drag_it_out_of_the_tra",
+   "english": "A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again. It never wears out.",
+   "wide": false,
+   "where": "Add the Red Ball: the Ball's text on its Flea Market row and in the store's buy box",
+   "note": "drawn by the game, at most 160 letters (a button is only so wide)",
+   "max_length": 160,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_forgotten_sandwich_behind_the_fridge",
    "english": "a forgotten sandwich behind the fridge",
    "wide": true,

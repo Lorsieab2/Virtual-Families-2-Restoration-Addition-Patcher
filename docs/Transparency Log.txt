@@ -796,6 +796,57 @@ Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live teste
 - Evidence: offline harness (runtime/native/b200sharp/sharp_picture_harness.c)
   with the game's own frame code and SDL2.dll; no live test.
 
+Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not live tested)
+-----------------------------------------------------------------------------------------
+
+- The owner, 2026-12-04: "Add a scrollable items list (the item slots on the
+  left) that acts like the vf2 decorate tab!!! For both vf1 and 2"; "should
+  have the same amount of slots as the decorate tab. Items are remembered in a
+  dll"; "use dlls and outside files unless necessary!!!".
+- Setting scrollable_item_slots, Optional, on by default (like Store Scroll Bar
+  and R Refreshes the Store); Owner's Defaults ticks it. No executable byte of
+  its own: vf2outfits_b200.dll (Fix Vanilla Game Bugs) starts vf2slots_b200.dll
+  (runtime/native/b200slots) after the SDL fixes when the file is there; the
+  exporter's record requires core_executable, fix_vanilla_game_bugs and
+  scrollable_item_slots. No exe-matrix change, no save change.
+- The slots: the global CToolTray (9 places of {item, uses}; places 0 and 1
+  the fixed tools, GetAvailableSlot searches from place 2, so 7 for items;
+  SaveState copies the 72 bytes, LoadState keeps items 0..E0h).
+- The Decorate tab: CFurnitureManager storage, AddToStorage refuses at
+  [esi+1004h] >= 200h (512); DrawStorage clips the 106-pixel cubes, and a drag
+  that starts off an item scrolls (+9079h, +9080h, fling velocity +9084h). The
+  stock game has no arrows and no mouse wheel there. Its only up/down arrows
+  (arrowup.png/arrowdown.png, 141x34, Align Villagers) do not fit the 73-pixel
+  tray (mainToolTray_ws.png 73x664), so the list has no arrows either.
+- 22 pins (runtime/b200_slots_sites.py), proved by
+  runtime/tools/gen_b200_slots_sites.py on the core B200 executable and
+  resolved on all 33 B200 matrix variants and both B210 modded executables;
+  the generator also checks AddToStorage's 200h. The header
+  (runtime/native/b200slots/b200slots_sites.h) carries no address.
+- Hooks (call rel32 retargets, each checked before it is written, all or
+  nothing): AddItem's and PickupTool's GetAvailableSlot call (the window
+  scrolls to the first free list place when its seven are full), the store's
+  IsSlotAvailable and ItemInTray calls (the whole list; Male and Female Outfit
+  ranges as ItemInTray counts them), Draw, MouseDown/Move/Up (a drag from an
+  empty place >= 2 scrolls one place per 73 pixels), the two Reset callers of a
+  new family and a new game, and theGameState's Load and Save vtable entries.
+  The wheel comes from SDL_AddEventWatch, only while the tray was drawn in the
+  last 500 ms and the pointer is on it. Nothing in hand or in use: the places
+  never move under a held item.
+- Outfit pictures: vf2outfits_b200.dll exports B200Outfits_PlacePicture and
+  B200Outfits_SetPlacePicture, so an outfit keeps its picture while it scrolls
+  out of sight and back.
+- The sidecar: Virtual Families 2 Patcher Data\Item Slots\<save file>.dat,
+  "VF2SLOTS", version 1, "VF2B200", size, the save's FNV-1a 64 and size, the 9
+  places it describes, the window's place, the records (list place, item, uses,
+  picture), FNV-1a 64 checksum. Written only when items are out of sight; read
+  when the hash matches (or the N+20 backup's), else when the 9 places in view
+  still match; a damaged file is set aside, never deleted. vf2_copy_slot and
+  vf2_save_backup carry and re-key it like the other sidecars.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_scrollable_slots.py, tests/test_sidecar_rekey.py); no live
+  test.
+
 Skin Tones (companion DLL, after B209; not live tested)
 ------------------------------------------------------
 
@@ -806,8 +857,9 @@ Skin Tones (companion DLL, after B209; not live tested)
   a dormant .vf2skin byte and a loader line (right after the Family History
   DLL's; it does not need it) in every executable from B210; the exporter's
   records require only skin_tones.
-- Every family member has a skin tone (S1 Porcelain .. S10 Ebony, or Game's
-  own), kept per save in "<save folder>\Virtual Families 2 Patcher Data\Skin
+- Every family member has one of eleven skin tones (Default/Base Game, the
+  game's own skin, first on the scale; then S1 Porcelain .. S10 Ebony), kept
+  per save in "<save folder>\Virtual Families 2 Patcher Data\Skin
   Tones\<save file>.dat" (the Children file's layout, magic VF2SKIN), never in
   the save. All bare skin is recoloured at draw time, one kept row of a sheet
   at a time (96 MB at most), from 1-bit shape-only masks (Skin Masks folder);
@@ -825,9 +877,21 @@ Skin Tones (companion DLL, after B209; not live tested)
   only shares of 128 or more set a row's shading).
 - Preferred skin tone (the row's Settings... window, saved in the patcher's
   settings file; --skin-tone-preference on the command line): written as
-  vf2skin_preferred.txt ("0".."10") beside the DLL; 80 in 100 randomly made
-  people get it, the rest one of the other nine (the DLL's own random
-  numbers); babies always inherit. Removed with the DLL.
+  vf2skin_preferred.txt ("0".."10" or "15") beside the DLL; 80 in 100
+  randomly made people get it, the rest one of the other ten (the DLL's own
+  random numbers). Random inheritance (the same window's tick and Chance of
+  random skin tone slider; --skin-tone-random-inheritance): written as
+  vf2skin_random_inheritance.txt ("0" off, "1".."100"); that share of babies
+  get any of the eleven, the rest the head rule on ranks (owner, 2026-12-04;
+  Owner's Defaults: on at 100, No preference). Both removed with the DLL.
+- 2026-12-04 (the Virtual Villagers patcher's #910): Porcelain #fbe3d7,
+  shaded like every other tone, with pink #f2cfcf shadows only (SHADOW_TINT;
+  the Virtual Villagers patcher's shade() at 57c45ccb4, the owner's choice);
+  the row's red IMPORTANT line; B200Skin_ToneReset(slot) and
+  B200Skin_ToneName(tone) exports; the Family History DLL's Birth record
+  notes a newborn's skin tone and B200History_ToneChanged writes an
+  "Appearance changed" record for a reset. Stored numbers unchanged (0 none,
+  1..10, 15), so older tone files read as before; a birth tone may now be 15.
 - runtime/tools/vf2_skin_masks_from_workbench.py rebuilds the masks from the
   owner's painting in the Skin Tones workbench (read only); on the workbench
   as of 2026-11-30 it gives the shipped masks byte for byte.
@@ -840,6 +904,27 @@ Skin Tones (companion DLL, after B209; not live tested)
   closed, backs the save folder up first and appends "Appearance changed"
   records to the Family History log. Design and evidence: docs/SKIN_TONES.md.
 - Static and emulated evidence only. No live test.
+
+Backups window, Details... (Tools tab, after B210)
+--------------------------------------------------
+
+- src/vf2_backup_details.py, src/vf2_backup_details_window.py and
+  tests/test_backup_details.py. Opened from Restore Saves (Details..., the
+  backup chosen there) and from Back Up Saves' results (Details..., under each
+  backup made), as the Virtual Villagers Fun Patcher's Backups window is.
+- For each family save in the backup: the player name (whole, from the
+  backup's Names file), the slot menu's name, family members (active records:
+  health above 0 at home or away from home, health 0 with the body still in
+  the house, the pending-baby slots), the Family Tree's generations, money,
+  food, the speed as Game Speed reads it, CGameTime's game seconds at the
+  save, the GameStats start stamp and the clock's save stamp (header start
+  time + stamp, real time), the file's modified time, and the files in
+  Virtual Families 2 Patcher\Save N\Logs. Every value is read with
+  vf2_save_reader, vf2_game_speed, vf2_rename_family and vf2_names; a value
+  that cannot be read is "unknown", never guessed.
+- Read-only: nothing is written; a test proves the backup's bytes and
+  modified times are unchanged after Details read it.
+- Static evidence only. No live test.
 
 Copy Player Slot (Tools tab, after B204)
 ----------------------------------------
@@ -955,6 +1040,11 @@ Outfit pictures: each tray outfit keeps its own (Fix Vanilla Game Bugs, B204 upd
   .vf2bugs byte: one line in the Time Controls wrapper, after every other
   companion DLL. It needs a matrix rebuild; the B204 executables published
   before this update have no loader and get no DLL records.
+- Companions: before its own hooks, vf2outfits_b200.dll starts
+  (StartFixCompanion), each only when its file is installed,
+  vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
+  vf2slots_b200.dll (Scrollable Item Slots), in that order.
 - Evidence: static (capstone + pefile) and emulated (the real DLL with the real
   game code under unicorn, at the link address and relocated). No live test.
 
@@ -4547,3 +4637,83 @@ After B210: Fix Vanilla Game Bugs, the frozen picture and the full screen mouse
   and GetCursorPos). Stock shows each bug, fixed does not; a one-byte-changed
   SDL2.dll, or one more SDL_GetMouseState caller, installs nothing. Not live
   tested.
+
+After B210: Full Names on the Details Screen
+--------------------------------------------
+- Its own setting, full_names_on_details_screen (on by default), like Virtual
+  Families 1's FullNamesOnDetailsScreen (owner, 2026-12-04: the two match). It
+  needs Fix Vanilla Game Bugs, whose companion DLL starts it.
+- The bug (the VF1 live-test bug, and the Virtual Villagers patcher's
+  vv*_details_full_names): theVillagerScene's name box [scene+130h] is made by
+  the constructor for 21 spaces in the window's font (Segoe32Bold, 147
+  pixels), centred on widescreen + A5h, editable, limit 12h. Activate (+3Eh)
+  and UpdateSelection (+CFh) fill it with SetText(villager + 6A64h);
+  ldwTextControlImpl::SetText raises an editable box's limit to a longer
+  text's length; ldwTextControlImpl::Draw (+157h) deletes bytes from the end
+  of an editable box's own text while it is wider than the box; Done
+  (HandleMessage +6Dh) and UpdateSelection (+48h) copy GetText(local, 13h)
+  back with CFamilyTree::ChangeName and strncpy 19h unless it is empty.
+- vf2details_b200.dll (runtime/native/b200details) retargets the four calls.
+  Fills: SetText, then the box is made 228 pixels wide about its centre (the
+  plate of VD_BG_2.jpg is x 47..286). At the first fill, when Draw's first 7
+  bytes are still stock (the Unicode text DLL's long names, started later,
+  hook the same 7 bytes and keep the whole name themselves), they become a
+  jmp to the DLL (mode 2): for that one box a fitted copy is swapped into
+  +30h for the stock Draw and swapped back (start + "...", since 85h maps to
+  no glyph in Segoe32Bold; the end that fits while the box has the caret and
+  its text is not the given one); fills note the given text and clamp the
+  limit to 12h; the copies back give "" while the box text is the given one.
+  Otherwise (mode 1) only the box is wider.
+- No game address: 5 pins (runtime/b200_details_sites.py, proved by
+  runtime/tools/gen_b200_details_sites.py with layout cross-checks) found
+  once each, the call targets derived from the pinned calls and agreeing.
+  Resolved on all 32 B207 matrix executables.
+- Loading: no executable change. vf2outfits_b200.dll calls
+  B200Details_Startup by full path after the two SDL fixes. The exporter ships
+  it (--details-names-dll) with requires [core_executable,
+  fix_vanilla_game_bugs, full_names_on_details_screen] and
+  remove_when_disabled, only for builds with the
+  Outfit Pictures loader.
+- Tests: tests/test_b200_details_names.py runs the real DLL with the core
+  executable's own Activate, HandleMessage, UpdateSelection, SetText, GetText
+  and Draw under unicorn (widths from the game's own Segoe32Bold code). Stock
+  cuts "Bartholomew Christopher" and a 24-byte name; fixed never changes a
+  name it shows. Not live tested.
+Add the Red Ball (owner request 2026-12-04; after B211; not live tested)
+------------------------------------------------------------------------
+- The owner asked (2026-12-04): "Can you readd the red ball item from vf1
+  into vf2?" New setting red_ball, "Add the Red Ball", an Optional patch, on
+  by default (Owner's Defaults ticks it), requires core_executable and
+  fix_vanilla_game_bugs.
+- What Virtual Families 1 has: item 3, the Ball, $10, never used up; a CBall
+  object that is drawn with ball_shadow.png, thrown with the mouse's speed,
+  bounces with gravity against the walk map, is picked up again to the tray,
+  and keeps its place in the save. VF1's store never sells it: it is only the
+  static first Flea Market special, replaced the first time the store opens.
+  Its long text is the placeholder "Long Descrption". Addresses in
+  docs/RED_BALL.md.
+- What Virtual Families 2 has: all of it. The same pictures (pixel for pixel),
+  item row 3 {stock 1, never used up, $10, lines 39Ah / 39Bh}, and the whole
+  CBall code wired into the main scene, the tool tray and the save. No store
+  page lists item 3.
+- The change (vf2ball_b200.dll only; no executable, save or game data change):
+  vf2outfits_b200.dll starts it (StartFixCompanion) when the file is present.
+  It finds GetCategoryItemCount's and GetCategoryItem's patcher heads by their
+  bytes (the masks come from the relocations; no address), and replaces the
+  rel32 of the first call each makes (to the executable's
+  VF2GetExpandedFleaMarketCount / Item), both or neither. On category 0Fh the
+  count is the page's own count + 1, row 0 is item 3 and row n is the page's
+  own row n - 1; every other page goes to the executable's helper unchanged.
+  It also sets the override of string line 39Bh (found by its key
+  eString_BallLongDesc) to the Ball's new text, through vf2tr_b200.dll's
+  translation when present (160 characters of room). Price, stock, purchase,
+  tray, throwing and saving are the game's own.
+- The exporter ships vf2ball_b200.dll (payload/RedBall, --red-ball-dll) and
+  vf2ball.ini ([Patches] RedBall=1), only with the Outfit Pictures loader,
+  remove_when_disabled.
+- Tests: tests/test_b200_red_ball.py (names, source, exporter records; with
+  the matrix: gen_b200_ball_sites.py proves every pin and cross-check on the
+  core executable and resolves both sites and the record once in each of the
+  32 B211 executables; with Visual Studio: ball_harness.exe runs the real
+  test DLL against stand-ins, both Flea Market modes, other pages unchanged,
+  the text set and set again after a change). Not live tested.
