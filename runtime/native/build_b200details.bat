@@ -1,6 +1,6 @@
 @echo off
-rem Build runtime\build\vf2details_b200.dll (32-bit, static CRT, no runtime DLL dependency): Fix Vanilla Game
-rem Bugs' Full Names on the Details Screen. It holds no game address. vf2outfits_b200.dll loads it.
+rem Build runtime\build\vf2details_b200.dll (32-bit, static CRT, no runtime DLL dependency): Full Names on the
+rem Details Screen (needs Fix Vanilla Game Bugs). It holds no game address. vf2outfits_b200.dll loads it.
 rem Regenerate runtime\native\b200details\b200details_sites.h with tools\gen_b200_details_sites.py first if
 rem runtime\b200_details_sites.py changed.
 rem

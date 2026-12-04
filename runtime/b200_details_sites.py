@@ -21,7 +21,8 @@ pixels, became its first 11 or so letters) and every name longer than 18 bytes. 
 Fonts or Use Unicode Font on, the Unicode text DLL's long-names group already keeps the whole name and draws a
 fitted copy (runtime/native/b200unicode/b200names.inc); it hooks the box Draw's first 7 bytes.
 
-The DLL (started by vf2outfits_b200.dll, part of Fix Vanilla Game Bugs) retargets the two fills and the two
+The DLL (the setting full_names_on_details_screen; started by vf2outfits_b200.dll, so it needs Fix Vanilla Game
+Bugs) retargets the two fills and the two
 copies back:
 * every fill: the box gets the name as before, then is made as wide as the name plate allows (DETAILS_BOX_WIDTH,
   centred where it was). At the first fill (the Unicode DLL, loaded later, has made its choice by then), when the

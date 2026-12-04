@@ -1,4 +1,5 @@
-"""Full Names on the Details Screen (Fix Vanilla Game Bugs; companion DLL vf2details_b200.dll).
+"""Full Names on the Details Screen (its own setting, needing Fix Vanilla Game Bugs; companion DLL
+vf2details_b200.dll).
 
 The stock bug and the fix are described in runtime/b200_details_sites.py. Layers (nothing here starts the game; there
 is no live test):
@@ -90,11 +91,16 @@ def test_the_exporter_ships_the_dll_with_fix_vanilla_game_bugs(tmp_path):
         X.details_names_asset_patches(tmp_path, fake, {"OutfitPictures": {}})
     source = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
     body = source[source.index("def details_names_asset_patches("):source.index("def same_sex_marriage_post_asset")]
-    assert '"requires": ["core_executable", "fix_vanilla_game_bugs"]' in body and '"remove_when_disabled": True' in body
+    assert '"requires": ["core_executable", "fix_vanilla_game_bugs", "full_names_on_details_screen"]' in body
+    assert '"remove_when_disabled": True' in body
     assert 'b"B200Details_TestPlan" in data' in body                            # the test build is refused
     assert "asset_patches.extend(details_names_asset_patches(" in source
-    row = source[source.index('"id": "fix_vanilla_game_bugs"'):]
-    assert "Details screen" in row[:row.index('"id":', 10)] and S.DLL_NAME in row[:row.index('"id":', 10)]
+    assert S.DLL_NAME not in next(s for s in X.SETTINGS if s["id"] == "fix_vanilla_game_bugs")["description"]
+    row = next(s for s in X.SETTINGS if s["id"] == "full_names_on_details_screen")
+    assert row["label"] == "Full Names on the Details Screen" and row["default"] is True and row["category"] == "main"
+    assert S.DLL_NAME in row["description"] and "**Needs Fix Vanilla Game Bugs**" in row["description"]
+    from vf2_how_to_use import guide
+    assert "Needs Fix Vanilla Game Bugs" in guide("full_names_on_details_screen").text
 
 
 # ===================================================================== with the core exe

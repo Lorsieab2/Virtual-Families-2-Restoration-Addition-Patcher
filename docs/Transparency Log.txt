@@ -4528,8 +4528,11 @@ After B210: Fix Vanilla Game Bugs, the frozen picture and the full screen mouse
   SDL2.dll, or one more SDL_GetMouseState caller, installs nothing. Not live
   tested.
 
-After B210: Fix Vanilla Game Bugs, full names on the Details screen
--------------------------------------------------------------------
+After B210: Full Names on the Details Screen
+--------------------------------------------
+- Its own setting, full_names_on_details_screen (on by default), like Virtual
+  Families 1's FullNamesOnDetailsScreen (owner, 2026-12-04: the two match). It
+  needs Fix Vanilla Game Bugs, whose companion DLL starts it.
 - The bug (the VF1 live-test bug, and the Virtual Villagers patcher's
   vv*_details_full_names): theVillagerScene's name box [scene+130h] is made by
   the constructor for 21 spaces in the window's font (Segoe32Bold, 147
@@ -4558,7 +4561,8 @@ After B210: Fix Vanilla Game Bugs, full names on the Details screen
 - Loading: no executable change. vf2outfits_b200.dll calls
   B200Details_Startup by full path after the two SDL fixes. The exporter ships
   it (--details-names-dll) with requires [core_executable,
-  fix_vanilla_game_bugs] and remove_when_disabled, only for builds with the
+  fix_vanilla_game_bugs, full_names_on_details_screen] and
+  remove_when_disabled, only for builds with the
   Outfit Pictures loader.
 - Tests: tests/test_b200_details_names.py runs the real DLL with the core
   executable's own Activate, HandleMessage, UpdateSelection, SetText, GetText

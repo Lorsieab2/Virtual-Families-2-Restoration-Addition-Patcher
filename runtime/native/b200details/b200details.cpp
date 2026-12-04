@@ -1,8 +1,9 @@
 // vf2details_b200.dll -- "Full Names on the Details Screen", the companion DLL for the B200 Virtual Families 2
 // executable (the Virtual Villagers Fun Patcher's "Full Names on the Details Screen", vv*_details_full_names, and the
-// Virtual Families Patcher's FullNamesOnDetailsScreen). One fix, one DLL: nothing else is installed here. Part of
-// the Fix Vanilla Game Bugs setting: vf2outfits_b200.dll, which the executable's loader starts while that setting is
-// on, starts this DLL (StartFixCompanion); the patcher ships it only with the setting on.
+// Virtual Families Patcher's FullNamesOnDetailsScreen). One fix, one DLL: nothing else is installed here. The
+// setting full_names_on_details_screen (its own row, on by default; it needs Fix Vanilla Game Bugs):
+// vf2outfits_b200.dll, which the executable's loader starts while Fix Vanilla Game Bugs is on, starts this DLL
+// (StartFixCompanion) when it is there; the patcher ships it only with both settings on.
 //
 // The stock bug (runtime/b200_details_sites.py has every step; tests/test_b200_details_names.py runs the game's own
 // code): the Details screen's name box is 147 pixels wide (21 spaces of the window's font), its Draw deletes bytes
