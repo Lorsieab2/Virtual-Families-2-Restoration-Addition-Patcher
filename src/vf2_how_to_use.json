@@ -157,6 +157,30 @@
         "It is on by default. It is not yet tested in a running game, so back up your saves first."
       ]
     },
+    "change_sex_and_gender": {
+      "section": "Patching",
+      "title": "Change Sex and Gender Presentation",
+      "setting": true,
+      "guide": [
+        "Adds Change sex... and Gender presentation: use the other sex's look to the Story / Cheat Upgrades page, for the family member picked there.",
+        "Change sex asks Yes / No first, then changes the sex the game keeps; press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
+        "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
+        "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
+        "Needs Cheat Upgrades. Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game, so back up your saves first."
+      ]
+    },
+    "original_looks": {
+      "section": "Patching",
+      "title": "Original Looks",
+      "setting": true,
+      "guide": [
+        "Keeps each family member's original look (sex, head and body) from the first time the patcher sees them.",
+        "Reset to original on the Story / Cheat Upgrades page puts them back to it, turns gender presentation off and changes the sex back if needed. It asks Yes / No first.",
+        "A look the game itself gives them (an outfit) counts as their own and is kept.",
+        "The originals are kept in a small file beside your saves; the save file itself is not changed.",
+        "Needs Cheat Upgrades. On by default. Not yet tested in a running game."
+      ]
+    },
     "expanded_flea_market": {
       "section": "Patching",
       "title": "All 36 Flea Market goods",

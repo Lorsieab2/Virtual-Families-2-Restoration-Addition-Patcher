@@ -939,6 +939,16 @@ def facts() -> list[Fact]:
                       "spouses start themselves sets 20 minutes of real time.",
            C, "theMainScene::TryToMakeBaby 0x4A23C0: ChanceOfPregnancy, Impregnate, wait = now + product x 0x708; "
               "ProcessCurrentPlan+0xA45 writes now + 0x4B0"))
+    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, on the Story / Cheat Upgrades "
+                      "page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
+                      "a couple gets a baby only when one of them is female and the other male. A pregnant family "
+                      "member who changes sex stays pregnant, and the baby is born as before: the birth reads the "
+                      "mother's own pregnancy fields, never her sex. Gender presentation changes only how someone is "
+                      "drawn.", C,
+           "B209 core: the couple test 0x4C3020 compares the two sexes (+0x6A58) and the pregnancy flags (+0x6B18); "
+           "Impregnate 0x4BC230, the physiology step 0x4C4870 and the delivery 0x4C3CD0 read no +0x6A58; the draws "
+           "that read it: DrawVillager 0x4C5DFD, DrawDetailVillager 0x4BBDA5, the Random Event picture 0x4BBFEC "
+           "(runtime/b200_looks_sites.py)"))
 
     # ------------------------------------------------------------------ Careers (spec 7)
     add(_f(CAREERS_GROUP, "A career is picked at random from 132 (38 in the kitchen, 57 in the office, 37 in the "

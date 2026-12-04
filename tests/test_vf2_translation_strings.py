@@ -184,7 +184,11 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
                  # Sharp Full Screen Picture's filter reference (the Virtual Villagers patcher's, byte for byte): its
                  # filter names are only the harness's labels
-                 "vv4k_filters.c"}
+                 "vv4k_filters.c",
+                 # Change Sex and Gender Presentation and Original Looks show no text (the Story / Cheat Upgrades page
+                 # asks, with its marked words): their literals are their files' kinds and headers, the companions'
+                 # export names and the Family History log's English "How" words
+                 "b200gender.cpp", "b200origlook.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

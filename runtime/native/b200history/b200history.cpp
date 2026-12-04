@@ -1983,6 +1983,31 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Revived(int slot) {
     if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;
 }
 
+// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll): a
+// family member's look or sex was changed by Change sex or Reset to original ("Appearance changed", the Virtual
+// Villagers patcher's record: the old and new head, body and sex, and how). Called after the change.
+extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int slot, int oldHead, int oldBody,
+                                                                           int newHead, int newBody, int oldSex,
+                                                                           int newSex, const char *how) {
+    int save = CurrentSlot();
+    const unsigned char *v = Villager(slot);
+    if (!save || !v || gInLoad || !how) return;
+    Person p;
+    Capture(v, p);
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Name: ").Whole(p.name, HIST_VILLAGER_NAME_LEN).NL();
+    t.S("  Old head: ").I(oldHead).NL();
+    t.S("  Old body: ").I(oldBody).NL();
+    t.S("  New head: ").I(newHead).NL();
+    t.S("  New body: ").I(newBody).NL();
+    t.S("  Old sex: ").S(SexWord(oldSex)).NL();
+    t.S("  New sex: ").S(SexWord(newSex)).NL();
+    Field(t, "  ", "How", how);
+    Generation(t, Generations());
+    Write(save, "Appearance changed", Body);
+}
+
 // The name the log writes for a stored name (at most 25 bytes, a save's name field): the whole name the slot's Names
 // file holds for a short form, else the name itself, in UTF-8, as every record of this DLL writes it. Returns its
 // length in bytes.

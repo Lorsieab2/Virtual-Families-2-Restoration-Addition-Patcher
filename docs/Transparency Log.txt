@@ -4258,6 +4258,53 @@ Story / Cheat Upgrades (next release; after B211)
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
 
+Change Sex and Gender Presentation, Original Looks (next release; after B211)
+----------------------------------------------------------------------------
+
+- Request: the Virtual Villagers patcher's Change sex, Gender presentation,
+  Original Looks and Reset to original for both Virtual Families patchers,
+  the same rows, words, files and records in each (owner: "use dlls and
+  outside files unless necessary").
+- Rows: change_sex_and_gender ("Change Sex and Gender Presentation",
+  Optional, off; Select All and Owner's Defaults tick it) and original_looks
+  ("Original Looks", Optional, on). Each record requires core_executable,
+  cheat_upgrades and its own setting: vf2gender_b200.dll + vf2gender.ini
+  ([Patches] ChangeSexAndGender=1), vf2origlook_b200.dll + vf2origlook.ini
+  ([Patches] OriginalLooks=1), in the Virtual Families 2 Patcher Files
+  folder. No executable byte and no matrix rebuild: vf2story_b200.dll's
+  B200Story_Startup loads each from its own folder while its ini says so.
+  So both work only in executables with Cheat Upgrades built (the page is
+  there too).
+- Sites (runtime/b200_looks_sites.py, proved by
+  runtime/tools/gen_b200_looks_sites.py on the B209 core and all 32 B211
+  matrix executables; header runtime/native/b200looks/b200looks_sites.h):
+  theGameState::Get (instance +24h), CVillager::Impregnate (Family Tree +0Ch,
+  villager manager +20h; its first 5 bytes are Family History's), and the
+  three sex compares a draw reads: DrawVillager cmp [esi+ebx+236C8h], eax
+  (core 0x4C5DFD), DrawDetailVillager cmp [edi+6A58h], ebx (0x4BBDA5), the
+  Random Event picture cmp [ebx+6A58h], eax (0x4BBFEC). Each splice is a jmp
+  to a stub that keeps every register and xmm0-xmm7, compares the drawn
+  sex with 0 and returns to the next instruction (only setne reads the
+  flags). Installed all or none, after the stock bytes are checked.
+- Files (per save slot, in the slot root Copy / Move / Delete Player Slot and
+  Back Up Saves carry): Virtual Families 2 Patcher\Save N\Data\Original
+  Looks\Original Looks - Save N.dat, ...\Gender Presentation\Gender
+  Presentation - Save N.dat, ...\Sex Changes\Sex Changes - Save N.txt.
+  ASCII, CRLF, temp-then-replace, at most every 2 s; another family's or an
+  unreadable file is renamed .other-N.dat; 400 entries at most. People are
+  keyed by slot and stored name and followed every 250 ms from a
+  WH_GETMESSAGE hook on the game's thread (no game routine hooked for it).
+- Change sex: the sex field, the current generation's own peeps (valid,
+  slot, name), the birth sex (first change), a Sex Changes line, the
+  companions told (VvfpFamilyMemberSexChanged(2, slot, old, new): new in
+  vf2kids_b200.dll; Skin Tones through B200Skin_ToneOf / ToneGive), and
+  Family History's new B200History_AppearanceChanged ("Appearance changed",
+  How: Change sex). Reset to original: B200OrigLook_Reset (head, body, the
+  peeps, presentation off and the sex through B200Gender_ResetSex, Skin
+  Tones' VvfpSkinToneResetToBirth when it has one; How: Reset to original).
+- Not live tested; DLLs built to prove they compile; targeted tests
+  tests/test_b200_looks.py.
+
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------
 
