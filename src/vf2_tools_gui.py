@@ -1620,10 +1620,11 @@ class ToolsTabMixin:
         ttk.Label(
             frame,
             text=(
-                "Choose each family member's skin tone, the one the Skin Tones patch draws in the game: S1 Porcelain "
-                "to S10 Ebony, or Game's own (the game's own skin). The game must be closed: it writes the tones "
-                "itself when it saves. The save folder is backed up first, into <save folder>\\Backups\\Backup <date "
-                "and time> (before skin tones), and the family's Family History log notes each change."
+                "Choose each family member's skin tone, the one the Skin Tones patch draws in the game: "
+                "Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony; always free. The game must be "
+                "closed: it writes the tones itself when it saves. The save folder is backed up first, into "
+                "<save folder>\\Backups\\Backup <date and time> (before skin tones), and the family's Family "
+                "History log notes each change."
             ),
             wraplength=560, justify="left",
         ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))

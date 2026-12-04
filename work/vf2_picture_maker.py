@@ -17,7 +17,7 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
 * Both people tabs: in the house, any item a family member can carry (every cell of carrying.png and
   collectables_small.png, the ones the game never shows too, each labelled), in any body position (which sets the
   frame and direction, as CVillager::StartWaiting does), facing any direction (CVillager+1BB90), alive or as the
-  ghost the game draws when one dies. On every view, any skin tone of the patcher's Skin Tones (Game's own and the
+  ghost the game draws when one dies. On every view, any skin tone of the patcher's Skin Tones (Default/Base Game and the
   ten, offered whether or not the patch is in the game; From my save starts at the tone its file keeps), and the
   held babies' own tone, drawn as vf2skin_b200.dll draws them (vf2_skin_art.Toner). "Pictures": as the game
   folder has them, or the stock game's (where My pictures put the player's own over a game picture, the original
@@ -83,7 +83,7 @@ class SavedItem:
     person: pp.Person | None = None
     tray: pp.TrayOutfit | None = None
     detail: str = ""
-    tone: int = 0                       # the skin tone the Skin Tones file keeps for them (0: none, Game's own)
+    tone: int = 0                       # the skin tone the Skin Tones file keeps for them (0: none, Default/Base Game)
     baby_tone: int = 0                  # the tone it keeps for the babies she is expecting (0: the game's own art)
 
 
@@ -147,7 +147,7 @@ def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, int]:
     """({villager slot: tone 1-10}, the expecting mother's babies' tone) the patcher's Skin Tones file keeps for this
     save ("Virtual Families 2 Patcher Data\\Skin Tones\\<save>.dat", vf2_skin_tones), each found as
     vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies by the first slot the
-    game reserved for them (BabyTone). Game's own, no tone yet, or no file: not in it (0). Read only."""
+    game reserved for them (BabyTone). Default/Base Game, no tone yet, or no file: not in it (0). Read only."""
     try:
         _path, _raw, file, _problem = skin.choose_file(Path(folder), slot, data, save)
     except (OSError, ValueError, skin.SkinToneError):
@@ -388,7 +388,7 @@ def direction_choices() -> tuple:
 
 
 def tone_choices(saved: bool = False) -> tuple:
-    """Game's own and the ten tones of the patcher's Skin Tones, offered whether or not the patch is on; From my
+    """Default/Base Game and the ten tones of the patcher's Skin Tones, offered whether or not the patch is on; From my
     save first the tone the Skin Tones file keeps."""
     out = (Choice(0, skin.GAME_OWN_LABEL),) + tuple(Choice(n, skin.tone_name(n), patcher=True)
                                                     for n in range(1, skin.TONE_COUNT + 1))

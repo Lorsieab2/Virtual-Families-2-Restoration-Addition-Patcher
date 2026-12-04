@@ -10,8 +10,8 @@ The file (little-endian; the DLL reads and writes exactly this)
     of the save file it describes; +32 u32 that save's size; +36 i32 generations; +40 i32 parent 1's slot; +44 i32
     parent 1's gender (both from the current Family Tree record, -1 when there is none); +48 u32 entry count (<= 400).
     entries, 64 bytes each: +0 i32 slot (-1 when not in the house, else 0..29); +4 i32 gender (0 male, 1 female);
-    +8 char name[26] (the save's stored 25-byte name and a NUL); +34 u8 tone (0 none yet, 1..10, 15 Game's own
-    chosen); +35 u8 birth tone (0..10); +36 i32 head; +40 i32 body; +44 i32 gen[2]; +52 i32 place[2] (Family Tree
+    +8 char name[26] (the save's stored 25-byte name and a NUL); +34 u8 tone (0 none yet, 1..10, 15 Default/Base
+    Game); +35 u8 birth tone (0 none, 1..10, 15); +36 i32 head; +40 i32 body; +44 i32 gen[2]; +52 i32 place[2] (Family Tree
     places: generation 0..30, 0 none; place 0..7); +60 u32 person (copies of one person share it).
     then the FNV-1a 64 of every byte before it.
 
@@ -79,63 +79,154 @@ _MASK = (1 << 64) - 1
 TONE_NAMES = ("Porcelain", "Fair", "Light golden", "Light olive", "Copper", "Warm brown", "Medium brown",
               "Deep brown", "Dark", "Ebony")
 # Each tone's lit mid-skin, light to dark: the Virtual Villagers patcher's final colours (its src/vv_skin_tones.py
-# TONE_COLOURS, the owner, 2026-11-29). src/vf2_skin_art.py and the DLL's tables (runtime/tools/gen_b200_skin_tables.py)
-# are made from these.
+# TONE_COLOURS). Porcelain is #fbe3d7 (the owner, 2026-12-04: lighter, "but the shading can stay pink": its shadows take
+# the earlier Porcelain's #f2cfcf, src/vf2_skin_art.py SHADOW_TINT). src/vf2_skin_art.py and the DLL's tables
+# (runtime/tools/gen_b200_skin_tables.py) are made from these.
 TONE_COLOURS = ("#fbe3d7", "#e1bd9c", "#d4aa7f", "#c19b6b", "#bf7e4e", "#a46d43", "#885834", "#69442a", "#4a2d1c",
                 "#2b1b12")
+# The game's own skin, tone 15, is a tone like the others (the owner, 2026-12-04: "Game default's skin tone is
+# considered a tone ... it can be inherited by villagers too."), named "Default/Base Game" wherever a player sees it
+# ("Default/Base Game is my suggestion"). The stored numbers do not change: 0 none yet, 1..10, 15.
+GAME_OWN_NAME = "Default/Base Game"
+
+# THE SCALE (the owner, 2026-12-04: "i think default should be skin tone 1, then porcelain etc."; the Virtual
+# Villagers patcher's vv_skin_tones.py scale()): Default/Base Game is FIRST, then Porcelain, Fair and the rest light to
+# dark. A RANK is a place on it, 1..SCALE; inheritance and the random rolls work on ranks. The DLL has the same rules
+# (runtime/native/b200skin/b200skin.cpp Rank, ToneAt, RandomTone, Inherit, Newborn).
+SCALE = TONE_COUNT + 1
+BASE_RANK = 1
+
+
+def is_tone(tone) -> bool:
+    """1..TONE_COUNT or GAME_OWN (15)."""
+    return not isinstance(tone, bool) and isinstance(tone, int) and (1 <= tone <= TONE_COUNT or tone == GAME_OWN)
+
+
+def rank(tone: int) -> int:
+    """`tone`'s place on the scale (Default/Base Game 1, Porcelain 2 ... Ebony 11), or 0 when it is not a tone."""
+    if tone == GAME_OWN:
+        return BASE_RANK
+    if not is_tone(tone):
+        return 0
+    return tone if tone < BASE_RANK else tone + 1
+
+
+def tone_at(place: int) -> int:
+    """The tone at rank `place` (held to 1..SCALE)."""
+    place = min(max(place, 1), SCALE)
+    return GAME_OWN if place == BASE_RANK else place if place < BASE_RANK else place - 1
+
+
+def scale() -> list[int]:
+    """The eleven tones, light to dark: [15, 1, 2, ..., 10]."""
+    return [tone_at(k) for k in range(1, SCALE + 1)]
+
+
+def inherit(father: int, mother: int, r100: int, r3: int, rn: int) -> int:
+    """A baby's tone by the games' head rule on ranks (the Virtual Villagers patcher's inherit; the DLL's Inherit):
+    `father`, `mother` tones (anything else: not known, counted as the other parent); r100, r3, rn the rolls rand(100),
+    rand(3) and rand(SCALE). 95 in 100 the parents' average rank give or take one, 5 in 100 any of the eleven."""
+    father, mother = rank(father), rank(mother)
+    if r100 % 100 < 5 or (father == 0 and mother == 0):
+        return tone_at(rn % SCALE + 1)
+    father, mother = father or mother, mother or father
+    return tone_at((father + mother) // 2 + r3 % 3 - 1)
+
+
+# RANDOM INHERITANCE (the owner, 2026-12-04: "random inheritance = instead of following the head rules inheritance,
+# villagers get randomly assigned a random skin tone when born, including games own", with "a slider attached to it:
+# chance of random skin tone"; Owner's Defaults on at 100, "for every single game even vv and vf"). The patcher writes
+# the chance beside the DLL as RANDOM_FILE ("0".."100"; 0 or missing: off). A baby rolled at the conception gets any of
+# the eleven with that chance, else the head rule; twins and triplets still copy the first.
+RANDOM_FILE = "vf2skin_random_inheritance.txt"
+RANDOM_DEFAULT = 0              # players' default: off
+RANDOM_OWNERS_DEFAULT = 100     # Owner's Defaults: on, at 100
+RANDOM_SLIDER_DEFAULT = 20      # the slider's place when the tick is first turned on (the Virtual Villagers patcher's)
+
+
+def newborn(father: int, mother: int, random_percent: int, rr: int, r100: int, r3: int, rn: int) -> int:
+    """A baby's tone with Random Inheritance's chance (the DLL's Newborn): rr is one more roll, rand(100)."""
+    if rr % 100 < random_percent:
+        return tone_at(rn % SCALE + 1)
+    return inherit(father, mother, r100, r3, rn)
+
+
+def random_text(percent: int) -> str:
+    """RANDOM_FILE's text: the chance, "0" when off."""
+    if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
+        raise ValueError(f"the chance of a random skin tone is 0 to 100, not {percent!r}")
+    return f"{percent}\n"
+
+
+def random_percent_from(value) -> int:
+    """A chance 0..100 from a number or its text; 0 (off) for anything else."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value if 0 <= value <= 100 else 0
+    text = str(value or "").strip()
+    return int(text) if text.isdigit() and 0 <= int(text) <= 100 else 0
+
 
 # THE PREFERRED SKIN TONE (the owner, 2026-11-28, the same as the Virtual Villagers patcher): the Skin Tones row's
-# Settings... window holds "No preference" or one of the ten tones. The patcher writes it beside the DLL as CHOICE_FILE
-# ("0" none, else "1".."10"); with a tone chosen, PREFERRED_PERCENT of the people given a random tone (founders,
-# arrivals, Adoption and proposal candidates, everybody already in a family the first time) get it and the rest one of
-# the other nine. Babies always inherit from their parents.
+# Settings... window holds "No preference", Default/Base Game or one of the ten tones. The patcher writes it beside the
+# DLL as CHOICE_FILE ("0" none, else "1".."10" or "15"); with a tone chosen, PREFERRED_PERCENT of the people given a
+# random tone (founders, arrivals, spouses, Adoption and proposal candidates, everybody already in a family the first
+# time) get it and the rest one of the other ten. With none, each of the eleven is as likely. Babies inherit.
 CHOICE_FILE = "vf2skin_preferred.txt"
 PREFERRED_PERCENT = 80          # 4 in 5
 NO_PREFERENCE = 0
 NO_PREFERENCE_LABEL = "No preference"
-PREFERENCE_CHOICES = (NO_PREFERENCE_LABEL,) + tuple(f"S{k} {name}" for k, name in enumerate(TONE_NAMES, start=1))
-GAME_OWN_LABEL = "Game's own"
+GAME_OWN_LABEL = GAME_OWN_NAME
+# The Preferred skin tone box: No preference, then the eleven tones in scale order (Default/Base Game first).
+PREFERENCE_VALUES = (NO_PREFERENCE,) + tuple(scale())
+PREFERENCE_CHOICES = (NO_PREFERENCE_LABEL, GAME_OWN_LABEL) + tuple(
+    f"S{k} {name}" for k, name in enumerate(TONE_NAMES, start=1))
 RESET_LABEL = "Reset to birth tone"
 NOT_SET_LABEL = "(not set yet)"
 NO_TONE_YET = "(no tone yet: play this family once)"
+# The Skin Tones window's box: the eleven tones in scale order, Default/Base Game first.
 PRESETS = (GAME_OWN_LABEL,) + tuple(f"S{k} {name}" for k, name in enumerate(TONE_NAMES, start=1))
 
 
-def random_tone(preferred: int, r100: int, rn: int, rn9: int | None = None) -> int:
-    """A randomly made person's tone (the Virtual Villagers patcher's rule; the DLL's RandomTone). `preferred`: 0 none,
-    else 1..TONE_COUNT. r100: a roll 0..99; rn: a roll 0..TONE_COUNT-1; rn9 (default rn): a roll 0..TONE_COUNT-2."""
-    if not 1 <= preferred <= TONE_COUNT:
-        return rn % TONE_COUNT + 1
+def random_tone(preferred: int, r100: int, rn: int, rn_other: int | None = None) -> int:
+    """A randomly made person's tone (the Virtual Villagers patcher's random_tone on ranks; the DLL's RandomTone).
+    `preferred`: 0 none, else a tone (1..TONE_COUNT or 15). r100: a roll 0..99; rn: a roll 0..SCALE-1 (no preference:
+    any of the eleven); rn_other (default rn): a roll 0..SCALE-2 (one of the other ten)."""
+    want = rank(preferred)
+    if want == 0:
+        return tone_at(rn % SCALE + 1)
     if r100 % 100 < PREFERRED_PERCENT:
         return preferred
-    other = (rn if rn9 is None else rn9) % (TONE_COUNT - 1) + 1          # one of the other nine
-    return other + 1 if other >= preferred else other
+    other = (rn if rn_other is None else rn_other) % (SCALE - 1) + 1          # one of the other ten
+    return tone_at(other + 1 if other >= want else other)
 
 
 def choice_text(preferred: int) -> str:
-    """CHOICE_FILE's text: "0\n" for no preference, else the tone's number."""
-    if isinstance(preferred, bool) or not isinstance(preferred, int) or not 0 <= preferred <= TONE_COUNT:
-        raise ValueError(f"a preferred skin tone is 0 (none) or 1 to {TONE_COUNT}, not {preferred!r}")
+    """CHOICE_FILE's text: "0\n" for no preference, else the tone's number (1..10 or 15)."""
+    if preferred != NO_PREFERENCE and not is_tone(preferred):
+        raise ValueError(f"a preferred skin tone is 0 (none), 1 to {TONE_COUNT} or {GAME_OWN}, not {preferred!r}")
     return f"{preferred}\n"
 
 
 def preference_label(preferred: int) -> str:
-    """The Settings window's words for a preference: "No preference" or "S3 Light golden"."""
-    if isinstance(preferred, int) and not isinstance(preferred, bool) and 0 <= preferred <= TONE_COUNT:
-        return PREFERENCE_CHOICES[preferred]
+    """The Settings window's words for a preference: "No preference", "Default/Base Game" or "S3 Light golden"."""
+    if preferred in PREFERENCE_VALUES and not isinstance(preferred, bool):
+        return PREFERENCE_CHOICES[PREFERENCE_VALUES.index(preferred)]
     return NO_PREFERENCE_LABEL
 
 
 def preference_from(value) -> int:
-    """A preference from a label ("S3 Light golden", "No preference") or a number (0..10); 0 for anything else."""
+    """A preference from a label ("S3 Light golden", "Default/Base Game", "No preference") or a number (0..10, 15);
+    0 for anything else."""
     if isinstance(value, bool):
         return NO_PREFERENCE
     if isinstance(value, int):
-        return value if 0 <= value <= TONE_COUNT else NO_PREFERENCE
+        return value if value in PREFERENCE_VALUES else NO_PREFERENCE
     text = str(value or "").strip()
     if text in PREFERENCE_CHOICES:
-        return PREFERENCE_CHOICES.index(text)
-    if text.isdigit() and 0 <= int(text) <= TONE_COUNT:
+        return PREFERENCE_VALUES[PREFERENCE_CHOICES.index(text)]
+    if text.isdigit() and int(text) in PREFERENCE_VALUES:
         return int(text)
     return NO_PREFERENCE
 
@@ -200,7 +291,9 @@ def _upto_nul(raw: bytes) -> bytes:
 def _entry_valid(e: Entry) -> bool:
     if not -1 <= e.slot < HOUSEHOLD or e.gender not in (0, 1) or e.name[25] != 0:
         return False
-    if not (1 <= e.tone <= TONE_COUNT or e.tone in (NONE, GAME_OWN)) or e.birth > TONE_COUNT:
+    # The birth tone may be Default/Base Game (15) since 2026-12-04; a file from before holds only 0..10, which reads
+    # exactly as it did (tests/test_vf2_skin_tones.py, the old-file migration test).
+    if not (1 <= e.tone <= TONE_COUNT or e.tone in (NONE, GAME_OWN)) or not (e.birth == NONE or is_tone(e.birth)):
         return False
     return all(0 <= g <= TREE_GENERATIONS and 0 <= p < PLACES for g, p in zip(e.gen, e.place))
 
@@ -261,7 +354,7 @@ def choice_value(label: str, birth: int) -> int | None:
     if label == GAME_OWN_LABEL:
         return GAME_OWN
     if label == RESET_LABEL:
-        return birth if 1 <= birth <= TONE_COUNT else None
+        return birth if is_tone(birth) else None
     if label in PRESETS:
         return PRESETS.index(label)
     return None
@@ -270,7 +363,7 @@ def choice_value(label: str, birth: int) -> int | None:
 def choices(member: "Member") -> list[str]:
     """The box's values for one family member: the presets, and Reset to birth tone when they have one."""
     out = list(PRESETS)
-    if 1 <= member.birth <= TONE_COUNT:
+    if is_tone(member.birth):
         out.append(RESET_LABEL)
     return out
 
@@ -521,7 +614,7 @@ def set_tones(
     processes: save_backup.ProcessController | None = None,
     now: datetime | None = None,
 ) -> ToneResult:
-    """Set the tones ``wanted`` (villager slot -> stored tone: 1..10, 15 Game's own) for the family in ``slot``.
+    """Set the tones ``wanted`` (villager slot -> stored tone: 1..10, 15 Default/Base Game) for the family in ``slot``.
 
     Refused (SkinToneError, nothing changed) while the game runs, when the family has no tones file or a damaged one,
     or when nothing would change. Otherwise the folder is backed up first, the file is replaced atomically and read

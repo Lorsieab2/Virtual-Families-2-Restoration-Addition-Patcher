@@ -100,11 +100,11 @@ class GuideContentTests(unittest.TestCase):
 
     def test_the_skin_tones_guides_are_covered(self):
         text = guides.guide("skin_tones").text
-        for needle in ("S1 Porcelain to S10 Ebony", "Game's own", "soft sheen", "Preferred skin tone",
+        for needle in ("S1 Porcelain to S10 Ebony", "Default/Base Game", "soft sheen", "Preferred skin tone",
                        "Settings...", "1 baby in 20", "Off by default", "Owner's Defaults", "woman and a man"):
             self.assertIn(needle, text)
         text = guides.guide("skin_tone_preference").text
-        for needle in ("No preference", "4 in 5", "other nine", "Babies always", "woman and a man"):
+        for needle in ("No preference", "4 in 5", "other ten", "Random inheritance", "woman and a man"):
             self.assertIn(needle, text)
         self.assertEqual(guides.section("skin_tones_window"), "Tools")
         self.assertNotIn("skin_tones_window", guides.setting_keys())

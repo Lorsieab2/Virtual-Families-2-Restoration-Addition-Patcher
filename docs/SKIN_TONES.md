@@ -1,7 +1,7 @@
 # Skin Tones (vf2skin_b200.dll): design, pins and evidence (emulated; no live test yet)
 
 The owner's decisions (2026-11-26, the same as the Virtual Families 1 patcher's): ten tones, S1 Porcelain to S10 Ebony,
-plus Game's own (the game's own skin; never called "Default" where a player sees it). All bare skin is toned (face,
+plus Game's own (the game's own skin; *superseded 2026-12-04: now "Default/Base Game", tone 1 of eleven, below*). All bare skin is toned (face,
 neck, arms, hands, legs, feet, bald scalps), and of the baby art only the held baby. One file per save, never a save
 field. Random tones for founders, arrivals, candidates and everybody already in a family when the setting is first on;
 babies inherit by the Virtual Villagers rule. The picker is the patcher's Tools > Skin Tones... window; each change is an
@@ -51,6 +51,34 @@ Tools tab leave out the Skin Tones... link, its "?" and its How to Use topic. B2
 nothing. The patcher still reads, copies, moves and backs up a Skin Tones file a save already has. All the code, the
 DLL source and its tests stay; set the switch to False to offer Skin Tones again.
 
+**The eleven tones (owner, 2026-12-04; the Virtual Villagers patcher's #910, its `docs/skin-tones/tone-rules-2026-12-04.md`):**
+
+- **Default/Base Game is a tone.** The game's own skin (stored 15, as before) is named "Default/Base Game" wherever a
+  player sees it ("Default/Base Game is my suggestion") and is FIRST on the scale ("i think default should be skin tone
+  1, then porcelain etc."): rank 1 Default/Base Game, rank 2 Porcelain ... rank 11 Ebony
+  (`vf2_skin_tones.rank` / `tone_at` / `scale`, the DLL's `Rank` / `ToneAt`). Every list shows them in that order.
+- **Inheritance** is the head rule on ranks: 95 in 100 the parents' average rank + rand(3) - 1, held to 1..11; 5 in 100
+  any of the eleven; a parent with no tone counts as the other; twins and triplets copy the first (`inherit`, `Inherit`).
+- **Random people** (founders, spouses, adoption, visitors, candidates, the family the first time): any of the eleven,
+  or the Preferred skin tone 4 in 5 and one of the other ten otherwise (`random_tone`, `RandomTone`). The Preferred skin
+  tone may be Default/Base Game (`vf2skin_preferred.txt` "15").
+- **Random inheritance**: a tick and a "Chance of random skin tone" slider (1-100) in the Settings window, written as
+  `vf2skin_random_inheritance.txt` ("0" off, "1".."100", `--skin-tone-random-inheritance`); that share of babies get any
+  of the eleven, rolled once at the conception (`newborn`, `Newborn`). Status version 3 adds `randomPercent`.
+- **Defaults**: Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference
+  with Random inheritance on at 100 ("my entire village to roughly be equal across all skin tones including default").
+  Select All leaves both as they are.
+- **The row's red IMPORTANT line**: "IMPORTANT: Before patching, please check Settings beside this patch's name to
+  configure how skin tones work in-game." (`SETTINGS_IMPORTANT_ENDINGS`).
+- **Free**: a skin tone change costs nothing ("Changing tone gender appearance is free"); the Skin Tones window and the
+  reset export charge nothing.
+- **Recorded**: the Family History DLL's Birth record has a "Skin tone" line under the child (the tone rolled at the
+  conception, when the Skin Tones DLL is loaded); every change is an "Appearance changed" record ("Old skin tone" /
+  "New skin tone"); Picture Studio offers Default/Base Game and the ten.
+- **Old saves keep their tones**: the stored numbers did not change, so a file written before reads exactly as it
+  did (`tests/test_vf2_skin_tones.py`, the migration test); only a birth tone of 15 is new (a file with one is set
+  aside by an older DLL).
+
 **Porcelain (owner, 2026-12-04, as the Virtual Villagers patcher's #910, commit 57c45ccb4):** Porcelain's lit skin is
 #fbe3d7, shaded like every other tone, and its shadows take the pink of the earlier Porcelain #f2cfcf:
 `SHADOW_TINT = {"Porcelain": "#f2cfcf"}` in `src/vf2_skin_art.py` (and its `work/` copy) blends the chroma and hue
@@ -64,6 +92,17 @@ toned picture reads it: the DLL, the Skin Tones preview and the Picture Studio (
 There are no painted per-tone layers in VF2; every tone is made from the mask. The masks are fixed from the owner's
 descriptions (`docs/skin-tones/fixing-masks-from-descriptions.md`).
 
+## Reset to birth tone (for Change Appearance's "Reset to Original")
+
+    int  __cdecl B200Skin_ToneReset(int slot);       // household slot 0..29: 1 when the birth tone is kept now
+    const char *__cdecl B200Skin_ToneName(int tone); // "Copper", "Default/Base Game" (15, or 0)
+
+`GetModuleHandleW(L"vf2skin_b200.dll")` + `GetProcAddress`, the Virtual Villagers patcher's `VvfpSkinToneReset`. Every
+entry of that person gets their birth tone (1..10 or 15) back; 0 when Skin Tones is not installed (or the save's file
+is shut), the slot holds nobody, or no birth tone is kept. When the shown tone changes it calls the Family History
+DLL's `void __cdecl B200History_ToneChanged(int slot, int oldTone, int newTone, int how)` (how 1 = "Reset to birth tone"; the log's English words live in the Family History DLL), which writes an "Appearance changed" record.
+Free.
+
 ## What the player sees
 
 - Every family member drawn in their tone: in the house (walking, every action, sitting, the Holiday outfits 50 to 53
@@ -72,8 +111,8 @@ descriptions (`docs/skin-tones/fixing-masks-from-descriptions.md`).
   those who left too, and Revive's revived family members shown under the current spouse) and the menu's family. The
   babies a mother holds (carrying.png cell 3, once per baby) are drawn in the babies' tone. Hair, eyes, lips and
   clothes stay the game's own.
-- Tools > Skin Tones... (the game closed): one row per family member at home with Game's own, S1 Porcelain ... S10
-  Ebony, and Reset to birth tone. The save folder is backed up first ("(before skin tones)"); each change appends an
+- Tools > Skin Tones... (the game closed): one row per family member at home with Default/Base Game, S1 Porcelain
+  ... S10 Ebony, and Reset to birth tone. The save folder is backed up first ("(before skin tones)"); each change appends an
   "Appearance changed" record ("Old skin tone" / "New skin tone", "How: Skin Tones window") to the slot's Family History.
 
 ## Who gets which tone
@@ -82,7 +121,7 @@ descriptions (`docs/skin-tones/fixing-masks-from-descriptions.md`).
 |---|---|---|
 | A family with no tones file (the patch is new, or the file was lost) | everybody in the house and every Family Tree entry of every generation: a random tone, also their birth tone | `AfterLoad` -> `Reconcile(true)` |
 | Founders, adopted children, spouses, visitors, Adoption and proposal candidates (household villager records) | random | `Newcomer` |
-| A baby | rolled once at the conception (Impregnate makes the babies' records hidden in theGameState +25AB0h): 95% `(father + mother) / 2 + rand(3) - 1` held to 1..10, 5% any tone; a parent with no tone or Game's own counts as the other; twins and triplets copy the first baby | `BabiesMade`, from the two conception calls |
+| A baby | rolled once at the conception (Impregnate makes the babies' records hidden in theGameState +25AB0h): with Random inheritance, its chance of any of the eleven; else, on ranks, 95% `(father + mother) / 2 + rand(3) - 1` held to 1..11, 5% any of the eleven; a parent with no tone counts as the other; twins and triplets copy the first baby | `BabiesMade` -> `Newborn`, from the two conception calls |
 | A copy the game makes of someone (Next Generation's adult heir) | theirs | `Newcomer` |
 
 Vanilla VF2 writes a head-inheritance rule and then throws it away (CVillager::Init); the owner chose the Virtual
@@ -141,7 +180,7 @@ only when the game's file is the very file it was made from (size and FNV-1a 64 
 
 `<save folder>\Virtual Families 2 Patcher Data\Skin Tones\<save file>.dat`: "VF2SKIN\0", version 1, "VF2B200\0", the
 size, the save's FNV-1a 64 and size, generations, parent 1's slot and sex, up to 400 entries of 64 bytes (slot, sex,
-stored name, tone 0/1..10/15, birth tone, head, body, two tree places, person number), FNV-1a 64. Written after
+stored name, tone 0/1..10/15, birth tone 0/1..10/15, head, body, two tree places, person number), FNV-1a 64. Written after
 theGameState::Save (temp file, then replace), rotated with the save (N -> N+20); after a load the save's own file, else
 the backup's, else another file of the same family; an unreadable file is renamed `.unreadable-<k>.dat`; a file another
 program holds is left alone and nothing is toned or written for that save. Copy / Move / Delete Player Slot, Rename
