@@ -73,6 +73,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      member's exact age, health, happiness, energy and Fed, with buttons for
      Revive a Family Member, Pick an Event and Custom Events (each at its
      own price). A value the game never makes asks first: at your own risk.
+     Health may be 0 to 100; 0 is how the game marks someone who has died,
+     so it asks Yes / No first (they may die, or the game may behave
+     unpredictably).
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat

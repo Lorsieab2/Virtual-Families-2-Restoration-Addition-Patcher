@@ -20133,8 +20133,9 @@ static int __cdecl VF2StoryValue(int slot, int field) {
 }
 
 // Sets one value of a member at home (the DLL checked it first: StoryCheck). The age is written as Set Age to 18
-// writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them (health never
-// 0: that is the game's own mark of a death, stored only with a cause by SetHealth).
+// writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them. Health may
+// also be 0 (the owner, 2026-12-03; the DLL asked Yes / No first): the game's own mark of a death, handed to SetHealth
+// with cause -1 ("Unknown", the cause the game's own health damage passes) and nothing more.
 static void __cdecl VF2StorySet(int slot, int field, int value) {
     CVillager *villager = VF2CustomEventsMember(slot);
     if (!villager) return;
@@ -20143,7 +20144,10 @@ static void __cdecl VF2StorySet(int slot, int field, int value) {
     case 0:
         if (value >= 0 && value <= 2000000000) *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;
         return;
-    case 1: state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone); return;
+    case 1:
+        if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));
+        else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);
+        return;
     case 2: state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
     case 3: state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
     case 4: state->SetHunger(VF2CustomEventsClamp(value, 1, 100)); return;
@@ -25278,7 +25282,8 @@ def patch_story_manifest(manifest):
                                "money call, then the row's own purchase; greyed out while the row is not listed"},
         "fields": {
             "age": "CVillager +0x6A54 in age units (20 a year), as Set Age to 18 writes it",
-            "health": "CVillagerState::SetHealth, 1-100 (0 is the game's mark of a death: refused)",
+            "health": "CVillagerState::SetHealth, 0-100 (0 is the game's mark of a death: asks Yes / No first, "
+                      "then SetHealth(0, -1 Unknown))",
             "happiness": "CVillagerState::SetHappiness, 1-100",
             "energy": "CVillagerState::SetEnergy, 1-100",
             "fed": "CVillagerState::SetHunger(100 - Fed), Fed 0-99",

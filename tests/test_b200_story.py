@@ -136,10 +136,12 @@ def test_the_host_struct_and_the_numbers_agree():
 
 def test_the_page_writes_only_the_cheats_own_fields():
     """Set exact values writes the age as Set Age to 18 writes it and the bars through the game's own setters, kept
-    within 1..100 (health never 0: the game's own mark of a death), and nothing else."""
+    within 1..100, health 0..100 (0, the game's own mark of a death, through SetHealth with cause -1), and nothing
+    else."""
     sets = function(block(), "static void __cdecl VF2StorySet(int slot, int field, int value) {")
     assert "*reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;" in sets
-    assert "state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);" in sets
+    assert "if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));" in sets
+    assert "else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);" in sets
     assert "state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
     assert "state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
     assert "state->SetHunger(VF2CustomEventsClamp(value, 1, 100));" in sets
@@ -193,8 +195,7 @@ def test_virtual_families_1s_risk_words_and_question():
     assert "MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK" in text
     # VF1's own reasons, with Virtual Families 2's numbers where its game differs
     for words in ('TRW(L"Age is a number of years from 0 to 100,000,000.")',
-                  'TRW(L"Health is a number from 1 to 100. A health of 0 is how the game marks someone who has died, '
-                  'so only the game\'s own death may set it.")',
+                  'TRW(L"Health is a number from 0 to 100.")',
                   'TRW(L"Fed is a number from 0 (starving) to 99 (the game\'s fullest).")',
                   'TRW(L"Nothing to change: every box holds the value they already have.")',
                   'TRW(L"Pick a family member first.")', 'TRW(L"Set these values for %s?")',
@@ -203,6 +204,30 @@ def test_virtual_families_1s_risk_words_and_question():
     # the "do this at your own risk" check comes before anything is written, and every box is checked first
     setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
     assert setter.index("StoryRisk(dlg, why)") < setter.index("Confirm(dlg, ask)") < setter.index("gHost->set(")
+
+
+def test_health_zero_asks_yes_no_first_and_no_writes_nothing():
+    """The owner (2026-12-03, both Virtual Families patchers): health may be set to 0, after a Yes / No warning that
+    death or unpredictable behaviour may follow. No (the default) returns before anything is written, the other boxes
+    too; Yes hands 0 to the executable, which calls the game's own SetHealth(0, -1 Unknown) and nothing else."""
+    text = joined(DLL)
+    assert "{ 0, 100 },            // health" in DLL
+    assert 'TRW(L"Health (0-100):")' in text and "Health (1-100)" not in DLL
+    assert ('TRW(L"A health of 0 is how the game marks someone who has died. Setting it may make this family '
+            'member die, or the game may behave unpredictably. Set health to 0 anyway?")') in text
+    ask = function(DLL, "static bool StoryHealthZero(HWND owner, const wchar_t *warning) {")
+    assert "MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES" in ask
+    setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
+    ask_line = ("if (verdict == STORY_RISK && !(f == SF_HEALTH ? StoryHealthZero(dlg, why) : StoryRisk(dlg, why))) "
+                "return;")
+    assert ask_line in setter
+    # every question comes before the first write: No leaves every field as it was
+    assert setter.index(ask_line) < setter.index("Confirm(dlg, ask)") < setter.index("gHost->set(")
+    # the executable's setter: 0 goes to SetHealth with cause -1, nothing else; no death code of its own
+    sets = function(block(), "static void __cdecl VF2StorySet(int slot, int field, int value) {")
+    assert "if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));" in sets
+    for call in ("ReportDeath", "QueueLifeEvent", "VF2ReviveOnDeath"):
+        assert call not in sets and call not in DLL, call
 
 
 # ===================================================================== the exporter and the release scripts
@@ -264,7 +289,7 @@ static int Story() {
     StoryWho curve = { 30 * 20, true, false, true };
     struct Case { int field; long long value; const StoryWho *who; int want; const char *what; };
     const Case kCases[] = {
-        { SF_HEALTH, 0, &adult, STORY_REFUSE, "health 0 (the game's mark of a death)" },
+        { SF_HEALTH, 0, &adult, STORY_RISK, "health 0 (the game's mark of a death: asks Yes / No first)" },
         { SF_HEALTH, 1, &adult, STORY_OK, "health 1" }, { SF_HEALTH, 100, &adult, STORY_OK, "health 100" },
         { SF_HEALTH, 101, &adult, STORY_REFUSE, "health 101" }, { SF_HEALTH, -1, &adult, STORY_REFUSE, "health -1" },
         { SF_HAPPY, 0, &adult, STORY_REFUSE, "happiness 0 (SetHappiness keeps 1 or more)" },
@@ -300,6 +325,13 @@ static int Story() {
         CHECK(c.field == SF_COUNT || (got == STORY_OK) == (why == 0),
               "StoryCheck, %s: a reason only when refused or risky", c.what);
     }
+    // health 0 asks with the owner's warning as it is (2026-12-03); health 101 is refused with the 0-100 range
+    StoryCheck(SF_HEALTH, 0, adult, &why);
+    CHECK(why && !wcscmp(why, L"A health of 0 is how the game marks someone who has died. Setting it may make this "
+                              L"family member die, or the game may behave unpredictably. Set health to 0 anyway?"),
+          "health 0's warning is not the owner's words");
+    StoryCheck(SF_HEALTH, 101, adult, &why);
+    CHECK(why && !wcscmp(why, L"Health is a number from 0 to 100."), "health 101's reason is not the 0-100 range");
     // the record's reason, not the curve's, past 3,276
     StoryCheck(SF_AGE, 3277, curve, &why);
     CHECK(why && wcsstr(why, L"3,276"), "past 3,276: the Oldest Villager record's reason");
@@ -394,8 +426,8 @@ def dll_harness(tmp_path_factory):
 
 
 def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
-    """Health, happiness and energy 1-100 (health 0 is the game's mark of a death; the setters keep the other two at 1
-    or more), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
+    """Health 0-100 (0, the game's mark of a death, asks Yes / No first), happiness and energy 1-100 (the setters
+    keep them at 1 or more), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
     18, an age past 70 (the game's own old age), past 150 with the Mortality Curve or past the Oldest Villager
     record's 3,276 years ask "at your own risk" first."""
     r = subprocess.run([str(dll_harness), "story"], capture_output=True, text=True, timeout=60)
@@ -525,7 +557,11 @@ int main() {
     // writes: the age as Set Age to 18 writes it, the bars through the setters, kept within 1..100
     h.set(5, 0, 2000000000); CHECK(*Field(5, 0x6A54) == 2000000000);
     h.set(5, 0, -5); CHECK(*Field(5, 0x6A54) == 2000000000);               // never a negative age
-    h.set(0, 1, 0); CHECK(*Field(0, 0x6B00) == 1);                          // never the game's mark of a death
+    // health 0 (the owner, 2026-12-03; the DLL asked Yes / No): the game's own SetHealth(0, -1 Unknown), nothing more
+    h.set(0, 1, 0); CHECK(*Field(0, 0x6B00) == 0 && *Field(0, 0x6AF4 + 0x10) == -1);
+    CHECK(h.people(slots, 30) == 2 && slots[0] == 3);                       // the game's mark of a death: not at home
+    h.set(0, 1, 50); CHECK(*Field(0, 0x6B00) == 0);                         // the dead are never touched
+    *Field(0, 0x6B00) = 50; *Field(0, 0x6AF4 + 0x10) = -1;                  // back, for the cases below
     h.set(0, 1, 77); CHECK(*Field(0, 0x6B00) == 77 && *Field(0, 0x6AF4 + 0x10) == -1);
     h.set(0, 2, 0); CHECK(*Field(0, 0x6AF4 + 0x38) == 1);
     h.set(0, 2, 150); CHECK(*Field(0, 0x6AF4 + 0x38) == 100);
