@@ -291,6 +291,13 @@ tick: it ends cut-off Family History records, sets damaged data files aside
 proves them, and resets values the game cannot hold to the nearest end of the
 game's own range. Quit the game first; your saves are backed up first as
 "Backup <date> (before repair)".
+Under "Add what older records lack", Give last names to everyone in the family
+tree (unticked until you tick it) gives everyone with no last name, alive or
+dead, the one the Last Names rules give: a founder or a married-in spouse one
+from the list, a child a parent's by the family's rule, an adopted child the
+family's. It goes into the save, the Names and Last Names files, the Family
+History log, the Family Tree and every data file. A name that already has a
+last name stays as it is.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now

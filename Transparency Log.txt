@@ -281,6 +281,11 @@ Changelog
   patcher folder has moved, nothing is started. Not yet tested in a running
   game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
   game runs and backs up first.
+- Repair Saves & Logs' Give last names to everyone in the family tree (only
+  when ticked; game closed; backup first) writes the new names into the save,
+  the Names and Last Names files, the Family History log, the Up to 28
+  Children, Revive and Skin Tones files and the Family Tree Maker's files of
+  that family. No log record is dropped.
 
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name

@@ -29,6 +29,15 @@ import vf2_save_reader as r  # noqa: E402
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
 NOW = datetime(2026, 12, 4, 12, 0, 0)
 LONG = "Alexandrina Montgomery"
+
+
+@pytest.fixture(autouse=True)
+def _repairs_only(monkeypatch):
+    """These tests are about the repairs; the additions of what older records lack (Give last names to everyone in the
+    family tree) are tested in tests/test_tree_last_names.py."""
+    monkeypatch.setattr(lt, "KINDS", tuple(k for k in lt.KINDS if not k.addition))
+
+
 SAVE1 = r.save_file_name(1)
 
 

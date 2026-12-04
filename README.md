@@ -163,6 +163,18 @@ actions, as before. **Tools** holds:
   It refuses while the game runs, backs up first as `Backup <date> (before repair)`, and puts every file back if one
   fails. Not copied from Virtual Villagers: heathens, masks, skills, totems, graves, Esteemed Elders and its questions
   to the player; not from Virtual Families 1: the N+40 copy and `Slot <N>.ini` (Virtual Families 2 has neither).
+  Its kinds are a registry (`vf2_log_tools.KINDS`: id, label, check, default tick, addition), so a new kind of check
+  drops in. Under "Add what older records lack" (the Virtual Villagers patcher's retroactive additions; the owner,
+  2026-12-04) is **Give last names to everyone in the family tree**, unticked by default
+  (`src/vf2_tree_last_names.py`; tests: `tests/test_tree_last_names.py`). Everyone the family tree knows, alive or
+  dead, whose name has one word gets the last name the Last Names rules give: a founder or a married-in spouse one
+  drawn from the list (seeded by the family and the person, so Check and Repair offer the same names); a child a
+  parent's by the family's rule (from the father by default); an adopted child the family's. A name with a last name
+  stays. The new names go into the save (records, Family Tree, parents' names; the previous save at slot + 20 is left
+  as the Last Names window leaves it), the Up to 28 Children (every state), Revive and Skin Tones files, the Family
+  History log, the Family Tree Maker's tree and edits files, the Names file (a long name's whole name; the save keeps
+  its short form) and the Last Names file. Anyone whose looks are not known, whose family the save does not record,
+  or whose name would not fit is left as they are and listed. The close-time check never asks about it.
 - **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
   When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that
   runs the patcher and the patcher's folder; removed when the Family History log is off). When the game starts, the
