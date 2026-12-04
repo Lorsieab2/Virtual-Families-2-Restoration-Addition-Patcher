@@ -135,12 +135,12 @@ def inherit(father: int, mother: int, r100: int, r3: int, rn: int) -> int:
 
 # RANDOM INHERITANCE (the owner, 2026-12-04: "random inheritance = instead of following the head rules inheritance,
 # villagers get randomly assigned a random skin tone when born, including games own", with "a slider attached to it:
-# chance of random skin tone"; Owner's Defaults on at 100, "for every single game even vv and vf"). The patcher writes
+# chance of random skin tone"; Owner's Defaults on at 50, "maybe for owners defaults there should be a 50:50 random:head inheritance chance."; first at 100, "for every single game even vv and vf"). The patcher writes
 # the chance beside the DLL as RANDOM_FILE ("0".."100"; 0 or missing: off). A baby rolled at the conception gets any of
 # the eleven with that chance, else the head rule; twins and triplets still copy the first.
 RANDOM_FILE = "vf2skin_random_inheritance.txt"
 RANDOM_DEFAULT = 0              # players' default: off
-RANDOM_OWNERS_DEFAULT = 100     # Owner's Defaults: on, at 100
+RANDOM_OWNERS_DEFAULT = 50      # Owner's Defaults: on, at 50 (half random, half from the parents)
 RANDOM_SLIDER_DEFAULT = 20      # the slider's place when the tick is first turned on (the Virtual Villagers patcher's)
 
 

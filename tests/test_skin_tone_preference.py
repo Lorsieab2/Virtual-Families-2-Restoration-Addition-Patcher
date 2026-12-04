@@ -300,11 +300,12 @@ def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
         assert app.skin_tone_random_percent == 55
         saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
         assert saved["skin_tone_random_inheritance"] is True and saved["skin_tone_random_percent"] == 55
-        # Owner's Defaults: No preference, Random inheritance on at 100 (the owner, 2026-12-04)
+        # Owner's Defaults: No preference, Random inheritance on at 50 (the owner, 2026-12-04: "maybe for owners
+        # defaults there should be a 50:50 random:head inheritance chance.")
         app.select_owners_default_settings()
         root.update()
-        assert (app.skin_tone_preference, app.skin_tone_random_on, app.skin_tone_random_percent) == (0, True, 100)
-        assert window._vf2_box.get() == "No preference" and window._vf2_chance.get() == 100
+        assert (app.skin_tone_preference, app.skin_tone_random_on, app.skin_tone_random_percent) == (0, True, 50)
+        assert window._vf2_box.get() == "No preference" and window._vf2_chance.get() == 50
         # Default Patches: No preference, Random inheritance off
         app.set_skin_tone_preference(3)
         app.select_default_settings()

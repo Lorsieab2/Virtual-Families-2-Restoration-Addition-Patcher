@@ -967,7 +967,7 @@ release bundle, like almost everything else)
   family members get (founders, arrivals, spouses, candidates, the family the first time); and **Random
   inheritance**, a tick with its **Chance of random skin tone** slider (1-100): that share of babies get any of the
   eleven, the rest inherit from their parents by the head rule on the scale. Default Patches: No preference, Random
-  inheritance off; Owner's Defaults: No preference, Random inheritance on at 100. Its "?" shows the ten tones on a
+  inheritance off; Owner's Defaults: No preference, Random inheritance on at 50. Its "?" shows the ten tones on a
   woman and a man, made at run time from your own game's pictures. Change tones with Tools > Skin Tones... while the
   game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual

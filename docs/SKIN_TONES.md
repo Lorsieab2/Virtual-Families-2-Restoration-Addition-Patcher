@@ -66,7 +66,7 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
   `vf2skin_random_inheritance.txt` ("0" off, "1".."100", `--skin-tone-random-inheritance`); that share of babies get any
   of the eleven, rolled once at the conception (`newborn`, `Newborn`). Status version 3 adds `randomPercent`.
 - **Defaults**: Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference
-  with Random inheritance on at 100 ("my entire village to roughly be equal across all skin tones including default").
+  with Random inheritance on at 50 (the owner, 2026-12-04, first at 100: "my entire village to roughly be equal across all skin tones including default"; then: "maybe for owners defaults there should be a 50:50 random:head inheritance chance.").
   Select All leaves both as they are.
 - **The row's red IMPORTANT line**: "IMPORTANT: Before patching, please check Settings beside this patch's name to
   configure how skin tones work in-game." (`SETTINGS_IMPORTANT_ENDINGS`).

@@ -883,7 +883,7 @@ Skin Tones (companion DLL, after B209; not live tested)
   random skin tone slider; --skin-tone-random-inheritance): written as
   vf2skin_random_inheritance.txt ("0" off, "1".."100"); that share of babies
   get any of the eleven, the rest the head rule on ranks (owner, 2026-12-04;
-  Owner's Defaults: on at 100, No preference). Both removed with the DLL.
+  Owner's Defaults: on at 50, No preference). Both removed with the DLL.
 - 2026-12-04 (the Virtual Villagers patcher's #910): Porcelain #fbe3d7,
   shaded like every other tone, with pink #f2cfcf shadows only (SHADOW_TINT;
   the Virtual Villagers patcher's shade() at 57c45ccb4, the owner's choice);
