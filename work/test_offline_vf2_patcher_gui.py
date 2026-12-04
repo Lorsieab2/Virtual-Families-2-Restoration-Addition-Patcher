@@ -1837,8 +1837,108 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.assertFalse({"use_unicode_font", "render_unicode_in_game_fonts"} & self.ticked())
         self.app._patch_selection_dialog.destroy()
 
-    def test_patch_name_search_matches_every_word(self):
-        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "guaranteed free"))
+    # -- the main window's patch search (as the Virtual Villagers patcher's search on each game's tab) --------
+
+    def search_state(self):
+        """(names of the patch rows shown, texts of the headings shown) on the main window's patch page."""
+        rows = [self.app.settings[row.setting_id].label for row in self.app.settings_rows.rows
+                if row.visible and row.setting_id]
+        headings = [row.widget.cget("text") for row in self.app.settings_rows.rows
+                    if row.visible and row.kind == "heading"]
+        return rows, headings
+
+    def search(self, term):
+        self.addCleanup(self.app.patch_search_var.set, "")
+        self.app.patch_search_var.set(term)
+        self.root.update_idletasks()
+        return self.search_state()
+
+    def test_the_main_patch_search_filters_by_name_and_hides_empty_headings(self):
+        every = [row["label"] for row in self.rows]
+        rows, headings = self.search("")
+        self.assertEqual(sorted(rows), sorted(every))
+        self.assertEqual(headings, ["Main Patches", "Optional Patches", "Experimental"])
+        label = self.app.patch_search_entry.master.winfo_children()[0]
+        self.assertEqual(label.cget("text"), "Search patch names:")
+        self.assertIn("patch_search", self.app.help_keys)
+        self.assertEqual(self.search("fLeA"), (["All 36 Flea Market goods"], ["Optional Patches"]))   # any case
+        # the Experimental heading comes with its warning
+        warning = [row for row in self.app.settings_rows.rows if row.kind == "warning"]
+        self.assertEqual(self.search("28 children"), (["Up to 28 Children"], ["Experimental"]))
+        self.assertTrue(warning and all(row.visible for row in warning))
+        self.assertEqual(sorted(self.search("CHEAT")[0]), ["Cheat Upgrades", "Free and Guaranteed Cheats"])
+        self.assertFalse(any(row.visible for row in warning))                     # hidden with its heading
+        # The Difficulty presets' line, between the Optional rows, shows only with a row after it (the sliders).
+        presets = [row for row in self.app.settings_rows.rows if row.kind == "presets"]
+        self.assertEqual(len(presets), 1)
+        self.assertEqual(self.search("sickness"), (["0.1-10x Sickness Speed"], ["Optional Patches"]))
+        self.assertTrue(presets[0].visible)
+        self.search("flea")
+        self.assertFalse(presets[0].visible)
+        # Only names: a word from a description that no patch name holds shows nothing.
+        names = " ".join(every).casefold()
+        term = next(word for row in self.rows for word in
+                    (w.strip(".,()*\"'") for w in (row.get("description") or "").split())
+                    if len(word) >= 6 and word.isalpha() and word.casefold() not in names)
+        self.assertEqual(self.search(term), ([], []))
+        self.assertFalse(any(row.visible for row in self.app.settings_rows.rows))
+
+    def test_clearing_the_main_patch_search_restores_every_row_and_the_scroll_length(self):
+        stack = self.app.settings_rows
+        every = self.search("")
+        stack.layout()
+        full = stack.content_height
+        self.search("flea")
+        narrowed = stack.content_height
+        self.assertTrue(0 < narrowed < full / 4, (narrowed, full))
+        region = self.app.settings_canvas.cget("scrollregion").split()
+        self.assertEqual(int(float(region[3])), narrowed)                          # the scroll length follows the list
+        self.assertEqual(self.app.settings_canvas.yview()[0], 0.0)                 # back at the top
+        self.assertEqual(self.search(""), every)
+        self.assertEqual(stack.content_height, full)
+        self.assertTrue(all(row.visible for row in stack.rows))
+
+    def test_a_reload_keeps_the_main_patch_search(self):
+        self.search("flea")
+        self.assertTrue(self.app.load_manifest_settings())
+        self.root.update_idletasks()
+        self.assertEqual(self.search_state(), (["All 36 Flea Market goods"], ["Optional Patches"]))
+
+    def test_the_main_patch_search_never_ticks_or_unticks(self):
+        self.app.select_default_settings()
+        self.app.setting_vars["cheat_upgrades"].set(True)
+        self.root.update()
+        before = {setting_id: var.get() for setting_id, var in self.app.setting_vars.items()}
+        widgets = [row.widget for row in self.app.settings_rows.rows]
+        for term in ("cheat", "flea", "zzz no such patch", "", "0.1-10x", ""):
+            self.search(term)
+            self.assertEqual({setting_id: var.get() for setting_id, var in self.app.setting_vars.items()}, before,
+                             term)
+        self.assertEqual([row.widget for row in self.app.settings_rows.rows], widgets)   # hidden, never rebuilt
+
+    def test_the_main_patch_search_never_moves_the_focus(self):
+        """As the Virtual Villagers patcher: the box never takes the focus itself, it is in the Tab order, and
+        filtering moves the focus nowhere, so it stays in the box while typing. (A withdrawn test window has no
+        real keyboard focus, so the focus calls themselves are watched.)"""
+        import inspect
+        import tkinter as tk
+        for method in (gui.VF2PatcherGUI._build_patch_search_row, gui.VF2PatcherGUI._patch_search_keep,
+                       gui.VF2PatcherGUI._filter_patch_settings, gui.SettingsRowStack.set_filter):
+            self.assertNotIn("focus", inspect.getsource(method).split('"""')[-1], method.__name__)
+        self.assertNotIn(str(self.app.patch_search_entry.cget("takefocus")), ("0", ""))
+        moved = []
+        with mock.patch.object(tk.Misc, "focus_set", lambda w, *a: moved.append(str(w))), \
+                mock.patch.object(tk.Misc, "focus_force", lambda w, *a: moved.append(str(w))):
+            for term in ("f", "fl", "fle", "flea", "zzz", ""):
+                self.search(term)
+                self.root.update()
+        self.assertEqual(moved, [])
+
+    def test_patch_name_search_matches_the_typed_text(self):
+        """As the Virtual Villagers patcher's patch_name_matches: the name holds the typed text, any case."""
+        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "GUARANTEED"))
+        self.assertTrue(gui.patch_name_matches("Free and Guaranteed Cheats", "  and guar "))
+        self.assertFalse(gui.patch_name_matches("Free and Guaranteed Cheats", "guaranteed free"))
         self.assertFalse(gui.patch_name_matches("Free and Guaranteed Cheats", "free outfits"))
         self.assertTrue(gui.patch_name_matches("Anything", "   "))
 
