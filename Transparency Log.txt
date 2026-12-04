@@ -291,6 +291,24 @@ Changelog
   aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll and
   vf2origlook.ini only while it and Cheat Upgrades are on; the Story / Cheat
   Upgrades DLL loads it. Not yet tested in a running game.
+- Check logs automatically (Tools tab; on by default; needs the Family History
+  log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
+  (the setting, the Python that runs the patcher and the patcher's folder;
+  removed when the Family History log is off). When the game starts, the
+  Family History DLL starts vf2_close_check.py from the patcher's folder,
+  which waits for the game to close and then checks the families whose save
+  was written while it ran, with Check Saves & Logs' own checks. Only if
+  Repair Saves & Logs could put something right, it asks Repair or Not now;
+  Repair backs up the save folder first (before repair). Nothing is read or
+  written while the game runs; no executable byte changes. If Python or the
+  patcher folder has moved, nothing is started. Not yet tested in a running
+  game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
+  game runs and backs up first.
+- Repair Saves & Logs' Give last names to everyone in the family tree (only
+  when ticked; game closed; backup first) writes the new names into the save,
+  the Names and Last Names files, the Family History log, the Up to 28
+  Children, Revive and Skin Tones files and the Family Tree Maker's files of
+  that family. No log record is dropped.
 
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
@@ -788,6 +806,27 @@ Changelog
   written to disk or to a save. Tested with a real window and the game's own
   SDL2.dll (and, for the mouse, the game's own event pump) on a private
   desktop; never tested in a running game. No executable change.
+
+- After B210 (Full Names on the Details Screen, its own setting, on by
+  default, needing Fix Vanilla Game Bugs; Virtual Families 1's patcher and
+  the Virtual Villagers patcher fix the same bug):
+  just opening a family member's Details screen no longer cuts their name.
+  The game's name box was 147 pixels wide, its drawing cut the box's own text
+  until it fit, and the screen wrote the box (18 bytes) back into the member
+  when it closed or another member was picked. Installs vf2details_b200.dll
+  in the Virtual Families 2 Patcher Files folder only while this setting and
+  Fix Vanilla Game Bugs are on; vf2outfits_b200.dll starts it. It redirects the screen's two
+  fills and two copies back of that one box: the box is made as wide as the
+  name plate (228 pixels), and with no Unicode setting installed it also
+  replaces the first 7 bytes of the text box's drawing (for that one box: a
+  fitted copy is drawn, the box's own text is never cut), puts the box's
+  typing limit back to 18 bytes, and gives the game "" while the box holds
+  the name it was given, so nothing is written back. With a Unicode setting
+  on, only the box is made wider. It holds no game address and installs
+  nothing unless every pinned run of the game is found exactly once. Nothing
+  is written to disk or to a save. Tested with the game's own screen and text
+  box code under emulation; never tested in a running game. No executable
+  change.
 
 Have fun! -Lorsieab2 :)
 

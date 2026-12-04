@@ -566,6 +566,19 @@
         "Untick it and click Enable/Disable Patches for the original game's behaviour."
       ]
     },
+    "full_names_on_details_screen": {
+      "section": "Patching",
+      "title": "Full Names on the Details Screen",
+      "setting": true,
+      "guide": [
+        "Keeps every family member's whole name on the Details screen; on by default.",
+        "In the original game just opening the Details screen could cut a name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18.",
+        "Now the box is as wide as the name plate. A name that still does not fit shows its start with \"...\"; while you type, you see the end of what you typed.",
+        "A name you did not change is never written back. A name you type is kept as before, up to 18 letters.",
+        "With a Unicode setting on, that setting already keeps the whole name; this one then only makes the box wider.",
+        "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
+      ]
+    },
     "behavior_patches": {
       "section": "Patching",
       "title": "Behavior Patches",
@@ -808,6 +821,43 @@
         "Quit the game first, from its own menu. Click Rename Family..., pick the family, type the new name (any letters, digits, spaces and symbols, in any language), then Rename.",
         "Up to 19 Latin letters; other letters and emoji take more room (the box counts). \"NEW PLAYER\" cannot be used: the game shows that for an empty slot.",
         "Your saves are backed up first, as \"Backup <date> (before rename)\", so Restore Saves can undo it."
+      ]
+    },
+    "check_logs": {
+      "section": "Tools",
+      "title": "Check Saves & Logs",
+      "guide": [
+        "Checks whether the patcher's logs and data files for a family agree with its save.",
+        "That includes the save and its older copy, the slot menu's name, the Family History log and the Names and Last Names files.",
+        "It also checks the Up to 28 Children, outfit pictures, Revive and Skin Tones files, Family Statistics and the game's own log.",
+        "Pick the save folder and the family, then click Check.",
+        "Each file is marked OK, WRONG, NOTE or UNCHECKED; a WRONG line says whether Repair Saves & Logs can put it right.",
+        "It only reads, so the game may stay open."
+      ]
+    },
+    "repair_logs": {
+      "section": "Tools",
+      "title": "Repair Saves & Logs",
+      "guide": [
+        "Quit the game first, then pick the save folder and the family; the logs are checked.",
+        "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
+        "End cut-off records: a Family History record the game stopped writing gets its line ended, so the next one starts on its own line.",
+        "Set damaged data files aside: a Children, outfit pictures, Revive or Skin Tones file the game cannot read is moved beside itself, never deleted.",
+        "Restore whole names from the logs: a long name the Names file lost comes back when the log proves it.",
+        "Reset values the game cannot hold: health, energy, happiness, hunger or \"Wants kids?\" outside the game's own range go to the nearest end of it.",
+        "Give last names to everyone in the family tree (off until ticked): anyone with no last name, alive or dead, gets one by the Last Names rules, everywhere.",
+        "Only what can be put right safely is offered; Check Saves & Logs lists everything else."
+      ]
+    },
+    "check_logs_automatically": {
+      "section": "Tools",
+      "title": "Check logs automatically",
+      "guide": [
+        "On by default. A game you patch while it is ticked checks the families you played each time it closes.",
+        "Only if something is wrong that Repair Saves & Logs can put right, you are asked Repair or Not now.",
+        "Repair fixes it (your saves are backed up first); Not now changes nothing and asks again next time.",
+        "It needs the Family History log patch, and Python and this patcher where they were when you patched.",
+        "To turn it off, untick this box and patch the game again; nothing is checked while the game runs."
       ]
     },
     "last_names_tool": {

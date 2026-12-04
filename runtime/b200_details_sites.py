@@ -1,0 +1,150 @@
+"""Full Names on the Details Screen: every site in the B200 Virtual Families 2 executable (core variant) that
+vf2details_b200.dll uses.
+
+The stock bug (each step traced in the core executable; tests/test_b200_details_names.py runs the game's own code):
+the Details screen (theVillagerScene, the family member screen behind the mirror) shows the member's name in an
+editable text box, [scene+130h], made by the constructor for 21 spaces in the window's font (Segoe32Bold: 147
+pixels), centred (justify 1) on x = widescreen + A5h, on the green name plate of VD_BG_2.jpg (x 47..286, y 298..336
+at 1024x768). Its limit is 12h (SetCanEdit(1, 12h)), but ldwTextControlImpl::SetText raises an editable box's limit
+to the length of any longer text it is given.
+
+* Activate (+3Eh) and UpdateSelection (+CFh, the member just picked) fill the box with the member's name
+  (ldwTextControl::SetText(villager + 6A64h), the name being char[25], up to 24 bytes).
+* ldwTextControlImpl::Draw deletes bytes from the end of an editable box's OWN text until it fits ("while the text
+  is wider than the box, text[--length] = 0"; for a centred box: wider than right - left).
+* Done (HandleMessage +6Dh) and UpdateSelection (+48h, the member shown before the pick) copy the box back:
+  GetText(local, 13h) (18 bytes), then, unless it is empty (cmp byte [ebp-18h], 0; je), CFamilyTree::ChangeName and
+  strncpy(villager + 6A64h, local, 19h).
+
+So merely opening the screen cut, for good, every name wider than 147 pixels ("Bartholomew Christopher", 275
+pixels, became its first 11 or so letters) and every name longer than 18 bytes. With Render Unicode with In-Game
+Fonts or Use Unicode Font on, the Unicode text DLL's long-names group already keeps the whole name and draws a
+fitted copy (runtime/native/b200unicode/b200names.inc); it hooks the box Draw's first 7 bytes.
+
+The DLL (the setting full_names_on_details_screen; started by vf2outfits_b200.dll, so it needs Fix Vanilla Game
+Bugs) retargets the two fills and the two
+copies back:
+* every fill: the box gets the name as before, then is made as wide as the name plate allows (DETAILS_BOX_WIDTH,
+  centred where it was). At the first fill (the Unicode DLL, loaded later, has made its choice by then), when the
+  box Draw's first 7 bytes are still the stock ones, the DLL hooks them; otherwise (the Unicode long names are
+  installed) the wider box is all it does.
+* with that hook: Draw draws a copy that fits (the start with "...", or the end while it is typed into), never
+  cutting the box's own text; each fill notes the text the box was given and puts its limit back to 18 bytes (what
+  the copy back keeps); each copy back gives "" while the box holds exactly that text, so the game keeps the stored
+  name. A name the player changes is stored as before.
+
+Like every B200 companion it holds NO game address: each pin is the exact bytes of the B200 link output (core
+variant) with wildcards where a relocated field, a call/jmp rel32 displacement or another companion's entry hook
+sits; the DLL finds every pin in the live image exactly once and derives each address from where it was found.
+runtime/tools/gen_b200_details_sites.py proves every pin and derivation with capstone + pefile and renders the C
+header the DLL is built from.
+"""
+from __future__ import annotations
+
+import b200_history_sites as H
+
+IMAGE_BASE = H.IMAGE_BASE
+PATCHER_FOLDER = H.PATCHER_FOLDER
+DLL_NAME = "vf2details_b200.dll"
+STARTUP_EXPORT = "B200Details_Startup"
+STATUS_EXPORT = "B200Details_Status"
+STATUS_MAGIC = 0x4E443242               # 'B2DN'
+
+# Layout constants (each an operand of the pinned code; the prover's cross-checks).
+SCENE_NAME_BOX = 0x130                  # theVillagerScene: the name box (an ldwTextControl *)
+VILLAGER_NAME = H.VILLAGER_NAME         # CVillager: the name, char[25]
+NAME_KEEP = 0x13                        # GetText(local, 13h): 18 bytes and the nul
+TEXT_LEFT = 0x08                        # ldwTextControlImpl: bounds left .. right
+TEXT_RIGHT = 0x10
+TEXT_VISIBLE = 0x2C                     # Draw draws nothing while 0
+TEXT_EDITABLE = 0x24
+TEXT_FOCUS = 0x25                       # has the caret (StartEdit)
+TEXT_LIMIT = 0x28                       # the most bytes typing may make
+TEXT_PASSWORD = 0x2F
+TEXT_TEXT = 0x30                        # char *: the box's own text
+TEXT_FONT = 0x3C                        # ldwFont *, 0: the window's font
+TEXT_JUSTIFY = 0x40                     # 1: centred
+TEXT_INSET = 0x44
+TEXT_SCALE = 0x58                       # float
+CONTROL_IMPL = 0x10                     # ldwTextControl -> its ldwTextControlImpl (b200_titlebox_sites)
+
+# The name plate (VD_BG_2.jpg, the Details background: its lighter inner panel is x 47..286 at the 1024x768
+# picture, the box centred on x = 165): the box is made this wide, centred where the game put it.
+DETAILS_BOX_WIDTH = 228
+TYPED_BYTES = 0x12                      # what the copy back keeps, so typing stops there
+DRAW_STEAL = 7                          # push ebp; mov ebp,esp; sub esp,38h; push esi (the Unicode DLL's steal too)
+
+SEARCH = H.SEARCH
+Pin = H.Pin
+
+PINS = [
+    Pin("vs_activate", 0x4AA780, (
+        "558BEC807D0800578BF9744456E84E0500008BCFE817060000E882EEFEFFB9906F70008B80C45C020050E861B701008BF0"
+        "8D8E646A0000518B8F30010000E83D5BFDFF8B8648BB010089878C0000005E5F5DC20400"
+    ), SEARCH, "Whole theVillagerScene::Activate(bool): when it is shown, the member theGameState+25CC4h names is "
+               "fetched and its name (+6A64h) goes into the name box [this+130h]: ldwTextControl::SetText (+3Eh)."),
+    Pin("vs_done_keep", 0x4AAA4E, (
+        "57FFB68C000000B9906F7000E8B1B401008B8E300100008BF86A138D45E850E81E53FDFF807DE8007424"
+    ), SEARCH, "theVillagerScene::HandleMessage +4Eh (Done): the member shown ([this+8Ch]) is fetched, the name box "
+               "[this+130h] copied into a local, GetText(local, 13h) (+1Fh); an empty local skips the copy."),
+    Pin("vs_update_selection", 0x4AB1A0, (
+        "558BEC83EC18A100C6590033C58945FC56578BF9B9906F70006A00FFB78C000000E8DAC3010084C0745BFFB78C000000B9"
+        "906F7000E836AD01008B8F300100008BF06A138D45E850E8A34BFDFF807DE80074248D45E8B9083066005056E8FEC4FAFF"
+        "6A198D45E8508D86646A000050E82CC6020083C40C8BCFE8C2FAFFFF8BCFE88BFBFFFFB9906F7000E821B90100E8ECE3FE"
+        "FF8D90C45C02008B45088B4487088902E8D8E3FEFFB9906F70008B80C45C020050E8B7AC01008BF08D8E646A0000C68685"
+        "BB010001518B8F30010000E88C50FDFF8B8648BB01008B4DFC89878C00000033CD5F5EE8143902008BE55DC20400"
+    ), SEARCH, "Whole theVillagerScene::UpdateSelection(int): the member shown before gets the box back "
+               "(GetText(local, 13h) +48h, then ChangeName and strncpy 19h unless empty), the list is redone, and "
+               "the member picked is shown: ldwTextControl::SetText(villager + 6A64h) (+CFh)."),
+    Pin("box_draw", 0x47FAC0, (
+        "558BEC83EC38568BF1807E2C000F84E901000053E887C9FFFF8B4E188BD8895DF00F57C00F1145C885C974098D45C850E87B"
+        "F2FFFF807E5300742E0F1046088B4DC8FF7650660F7EC00F1145D8014DE003C18BCB8945D88B45CC0145DC0145E48D45D850"
+        "E827C5FFFF578BCBE86FC9FFFF8B7E3C8945EC897DF485FF751A85C00F847401000085FF750E8BF8C745EC00000000897DF4"
+        "EB08578BCBE8B0CCFFFF807E2F0074058B5E34EB0F8B5E308D4B018A034384C075F92BD96A008BCFE8CD4EFFFFF30F104658"
+        "660F6EC80F5BC9F30F59C1F30F2CC08945E88B464803460C8B7DE88945FC85DB741DF30F104658518B4DF4F30F110424FF76"
+        "30E89051FFFF8BD08945F8EB0533D28955F88B464083E800742983E801740F83E80175258B7E102B7E442BFAEB1B8B4E088B"
+        "46102BC12BC2992BC28BF8D1FF03F9EB068B7E44037E0885DB741E807E240074188B45F803C73B46107E0E8B46304B85C074"
+        "87C6041800EB818B4DFC034DCC037DC885DB8B5DF0894DFC74146A00FF764C5157FF76308BCBE857B5FFFF8B4DFC807E2500"
+        "7459807E2600742F037DF88D463880380074116A00FF764C5157508BCBE82EB5FFFFEB13FF76548B45E803C1505751578BCB"
+        "E809A5FFFFE83449FFFF3B4620761A68FA000000E83549FFFF83C404894620807E26000F94C08846268B45EC85C07408508B"
+        "CBE856CBFFFF5F5B5E8BE55DC3"
+    ), SEARCH, "Whole ldwTextControlImpl::Draw() thiscall, plain ret, from its eighth byte (the Unicode text DLL "
+               "may have replaced the first 7): the font [esi+3Ch] or ldwGameWindow::Get (+14h) -> GetFont (+6Ch); "
+               "GetWidth(text, scale [esi+58h]) (+FBh); the x by the justification [esi+40h]; while editable "
+               "[esi+24h] and wider than the box, the cut (+157h: text[--length] = 0); DrawString.",
+        skip=DRAW_STEAL),
+    Pin("impl_set_text", 0x480310, (
+        "558BEC56578BF98B473085C074126A0150E86AE5040083C408C74730000000008B750885F674478BCE8D51010F1F40008A01"
+        "4184C075F92BCA384724740E8B47283BC87D048BC8EB03894F288D410150E87BEA040083C4048947300F1F4400008A0E8D76"
+        "0188088D400184C975F2C6472F005F5E5DC20400"
+    ), SEARCH, "Whole ldwTextControlImpl::SetText(text), from its sixth byte (the Unicode text DLL hooks the first "
+               "5): the old text freed, a copy made; while editable [edi+24h], a text longer than the limit "
+               "[edi+28h] becomes the limit. Not called by the DLL: it proves the limit field.",
+        skip=5),
+]
+
+# The calls the DLL retargets: name -> (pin, offset of the E8 byte, the function the stock call goes to).
+CALL_HOOKS = {
+    "CALL_FILL_OPEN": ("vs_activate", 0x3E, "SET_TEXT"),
+    "CALL_FILL_PICK": ("vs_update_selection", 0xCF, "SET_TEXT"),
+    "CALL_KEEP_DONE": ("vs_done_keep", 0x1F, "GET_TEXT"),
+    "CALL_KEEP_PICK": ("vs_update_selection", 0x48, "GET_TEXT"),
+}
+CALL_KINDS = {"CALL_FILL_OPEN": "fill", "CALL_FILL_PICK": "fill", "CALL_KEEP_DONE": "keep", "CALL_KEEP_PICK": "keep"}
+# Functions found where the pinned code calls them: name -> ((pin, offset of the E8 byte), ...); every call agrees.
+CALL_TARGETS = {
+    "SET_TEXT": (("vs_activate", 0x3E), ("vs_update_selection", 0xCF)),
+    "GET_TEXT": (("vs_done_keep", 0x1F), ("vs_update_selection", 0x48)),
+    "WINDOW_GET": (("box_draw", 0x14),),
+    "WINDOW_FONT": (("box_draw", 0x6C),),
+    "FONT_GET_WIDTH": (("box_draw", 0xFB),),
+}
+FUNCTIONS = {"BOX_DRAW": "box_draw"}
+# Their addresses in the core variant (the prover checks the derivations give these).
+CORE_VALUES = {
+    "SET_TEXT": 0x480300, "GET_TEXT": 0x47FD90, "WINDOW_GET": 0x47C460, "WINDOW_FONT": 0x47C4A0,
+    "FONT_GET_WIDTH": 0x474D50, "BOX_DRAW": 0x47FAC0,
+}
+
+ADDRESS_CONSTANTS = tuple(FUNCTIONS) + tuple(CALL_TARGETS) + tuple(CALL_HOOKS)
+CORE_ONLY_CONSTANTS = ("IMAGE_BASE",)

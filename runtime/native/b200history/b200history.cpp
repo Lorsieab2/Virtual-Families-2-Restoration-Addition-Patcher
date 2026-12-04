@@ -1966,6 +1966,83 @@ static void LoadStatistics() {
     Log(StatsAfterSave ? "Family Statistics: vf2stats_b200.dll loaded" : "Family Statistics: vf2stats_b200.dll not loaded");
 }
 
+// ---- Check logs automatically
+// The Virtual Villagers Fun Patcher's setting of that name, for a family (the Virtual Families 1 patcher's vf1logs.dll
+// StartCloseCheck, the same): when the game closes, the families played are checked and, only if Repair Saves & Logs
+// can put something right, the player is asked Repair or Not now. The check is the patcher's own (src/
+// vf2_close_check.py, with vf2_log_tools' very checks and repairs); all this DLL does is start it once, as the game
+// opens, while vf2checklogs.ini beside it says [CheckLogs] Automatic=1 and names the Python and the patcher folder it
+// was patched with (offline_vf2_patcher.write_check_logs). That program only waits for this game to end (its process
+// id), so nothing is read, shown or written while the game runs, and the game's own quit is never held up. Anything
+// missing (the setting off, Python or the patcher moved): nothing is started. No game address and no executable byte
+// is involved. B200History_CloseCheck: 0 not asked for, 1 started, 2 asked for but could not be started.
+extern "C" __declspec(dllexport) volatile unsigned B200History_CloseCheck = 0;
+
+static bool WideAdd(wchar_t *out, unsigned cap, unsigned &n, const wchar_t *s) {
+    for (unsigned i = 0; s[i]; ++i) {
+        if (n + 1 >= cap) return false;
+        out[n++] = s[i];
+    }
+    out[n] = 0;
+    return true;
+}
+
+static bool WideNumber(wchar_t *out, unsigned cap, unsigned &n, unsigned value) {
+    wchar_t digits[12];
+    unsigned k = 0;
+    do { digits[k++] = (wchar_t)(L'0' + value % 10); value /= 10; } while (value && k < 11);
+    wchar_t text[12];
+    for (unsigned i = 0; i < k; ++i) text[i] = digits[k - 1 - i];
+    text[k] = 0;
+    return WideAdd(out, cap, n, text);
+}
+
+static bool IsFile(const wchar_t *path) {
+    DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static void StartCloseCheck() {
+    wchar_t ini[MAX_PATH];
+    Beside(L"vf2checklogs.ini", ini);
+    if (GetPrivateProfileIntW(L"CheckLogs", L"Automatic", 0, ini) != 1) return;
+    B200History_CloseCheck = 2;
+    static wchar_t python[MAX_PATH], patcher[MAX_PATH], script[MAX_PATH], exe[MAX_PATH], line[4 * MAX_PATH + 64];
+    if (!GetPrivateProfileStringW(L"CheckLogs", L"Python", L"", python, MAX_PATH, ini) || !IsFile(python)) {
+        Log("Check logs automatically: the Python it was patched with is not there; nothing started");
+        return;
+    }
+    if (!GetPrivateProfileStringW(L"CheckLogs", L"Patcher", L"", patcher, MAX_PATH, ini)) return;
+    unsigned n = 0;
+    if (!WideAdd(script, MAX_PATH, n, patcher)) return;
+    if (n && script[n - 1] != L'\\' && !WideAdd(script, MAX_PATH, n, L"\\")) return;
+    if (!WideAdd(script, MAX_PATH, n, L"vf2_close_check.py") || !IsFile(script)) {
+        Log("Check logs automatically: the patcher it was patched with is not there; nothing started");
+        return;
+    }
+    DWORD got = GetModuleFileNameW(0, exe, MAX_PATH);
+    if (got == 0 || got >= MAX_PATH) return;
+    unsigned cap = sizeof(line) / sizeof(line[0]);
+    n = 0;
+    if (!WideAdd(line, cap, n, L"\"") || !WideAdd(line, cap, n, python) || !WideAdd(line, cap, n, L"\" \"")
+        || !WideAdd(line, cap, n, script) || !WideAdd(line, cap, n, L"\" --pid ")
+        || !WideNumber(line, cap, n, GetCurrentProcessId()) || !WideAdd(line, cap, n, L" --exe \"")
+        || !WideAdd(line, cap, n, exe) || !WideAdd(line, cap, n, L"\"")) return;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    Zero(&si, sizeof(si));
+    Zero(&pi, sizeof(pi));
+    si.cb = sizeof(si);
+    if (!CreateProcessW(python, line, 0, 0, FALSE, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, 0, patcher, &si, &pi)) {
+        Log("Check logs automatically: the check could not be started");
+        return;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    B200History_CloseCheck = 1;
+    Log("Check logs automatically: the check when the game closes is started");
+}
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     static bool started = false;
@@ -1990,6 +2067,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     if (Apply(plan)) {
         B200History_Status.installed = 1;
         Log("Family History installed");
+        StartCloseCheck();   // Check logs automatically: only with the log installed (what it checks is mostly its own)
     }
 }
 

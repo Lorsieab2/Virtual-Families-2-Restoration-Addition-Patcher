@@ -118,7 +118,8 @@ class ToolsTabTests(unittest.TestCase):
                                  "Game Speed...", "Add Earlier Deaths to Revive...",
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
-                                 "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...", "How to Use..."])
+                                 "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
+                                 "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
@@ -146,6 +147,7 @@ class ToolsTabTests(unittest.TestCase):
                                                 *SLIDER_GUIDES, "learning_skills_never_fails",
                                                 "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs",
+                                                "full_names_on_details_screen",
                                                 # the guides VF1 had and VF2 lacked (feature parity, 2026-12-03)
                                                 "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",
                                                 "older_villager_mortality", "mobile_purchases", "time_controls",
