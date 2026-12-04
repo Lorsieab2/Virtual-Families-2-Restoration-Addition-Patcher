@@ -439,14 +439,17 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings.
+the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings. `main`
+now defines 76, so the next bundle (B212) offers 75: B211's 71 plus **0.1-10x Collectible Frequency** (split
+from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the Decorate tab)**
+and **Add the Red Ball**.
 
 That number is not simply the count of settings the patcher defines, which is
-72. The settings list drops any optional setting that has no packaged source
+76 on `main` (72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 72 defined, less 2
-without packaged assets, plus 1 generated, is the 71 the GUI shows. (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 76 defined, less 2
+without packaged assets, plus 1 generated, is the 75 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -534,10 +537,11 @@ verified against the shipped `manifest.json`.
 ### Optional patches
 
 **Choosing a set.** Above the list are the Virtual Villagers patcher's four buttons, each with a **?**:
-**Select All Patches** (everything but Experimental), **Default Patches** (the defaults below), **Owner's
-Defaults** (everything except Up to 28 Children: every cheat and both invisible-furniture settings, the
-transparent swap overriding the visible graphics; of the two text settings Render Unicode with In-Game
-Fonts, so Use Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
+**Select All Patches** (everything but Experimental, the Difficulty Sliders and Learning Skills Never Fails),
+**Default Patches** (the defaults below), **Owner's Defaults** (everything except Up to 28 Children, Content
+Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
+swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
+Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
 apply the chosen patches, ticking what each needs (or unticking what needs it) as a click does.
 
@@ -1108,7 +1112,9 @@ in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game F
 Children**, which is Experimental and which **Select All Patches** leaves off too), the ten **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events** and
-**Every Random Event Can Happen** (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+**Every Random Event Can Happen**. On `main` (the next bundle, B212), 50 of 75 arrive on: the 24 above plus
+**0.1-10x Collectible Frequency** are off, and the three new rows (**Full Names on the Details Screen**,
+**Scrollable Item Slots (like the Decorate tab)** and **Add the Red Ball**) are on (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
