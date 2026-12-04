@@ -15,7 +15,8 @@ holds the DLL's pixels to this file's on the real sheets and masks:
   * THE SHEEN (the owner, 2026-11-29): the lit half of the row's skin (from its middle to its 98th percentile) is
     lifted by up to SHEEN_MAX in lightness (SHEEN_POWER sets how it rises), its chroma growing by up to SHEEN_CHROMA,
     on every tone. LIT_KEEP (the owner, 2026-12-01): a tone named there keeps only that share of how far its lit
-    skin rises above the tone's own lightness (Ebony 85%); its shadows, chroma and hue are unchanged.
+    skin rises above the tone's own lightness (Ebony 85%), and LIT_CAP (the owner, 2026-12-04) softly caps that
+    rise at CAP * tanh(rise / CAP) (Ebony 0.12); its shadows, chroma and hue are unchanged.
   * Outside sRGB the hue always stays; chroma gives way first, never below CHROMA_FLOOR of the tone's own, and then
     lightness moves toward the tone's.
   * SOFT MASKS (the Virtual Villagers patcher's rule of 2026-11-30): a mask pixel's value 0..255 is how much of the
@@ -54,6 +55,12 @@ SHEEN_MAX, SHEEN_POWER, SHEEN_CHROMA = 0.15, 0.9, 0.15
 # Less light on Ebony (the Virtual Villagers patcher, the owner, 2026-12-01, chose 85%): a tone named here keeps only
 # this share of how far its lit skin rises above the tone's own lightness.
 LIT_KEEP = {"Ebony": 0.85}
+# A soft cap on how far a tone's lit skin may rise above the tone's own lightness (the Virtual Villagers patcher's
+# LIT_CAP, the owner, 2026-12-04: "Some of the ebony shading on certain sprites lightens the skin too much", then chose
+# "B: medium cap" from the picture): the rise r becomes CAP * tanh(r / CAP), so small rises are almost unchanged, the
+# order of light and dark is kept, and the lightest skin never reaches more than CAP above the tone.  Shadows and every
+# other tone are untouched.
+LIT_CAP = {"Ebony": 0.12}
 # A tone whose SHADOWS take another colour's hue and chroma, more the deeper the shadow (the Virtual Villagers
 # patcher's SHADOW_TINT, the owner, 2026-12-04, of Porcelain: "mske porcelain more like this but the shading can stay
 # pink" -- its lit skin #fbe3d7, its shading the pink of the earlier Porcelain #f2cfcf).  Its lightness is shaded like
@@ -177,6 +184,8 @@ def shade(offset, tone, down, up):
     out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
     if out_L > L:
         out_L = L + LIT_KEEP.get(_name, 1.0) * (out_L - L)
+        if _name in LIT_CAP:
+            out_L = L + LIT_CAP[_name] * math.tanh((out_L - L) / LIT_CAP[_name])
     depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
     if _name in SHADOW_TINT and depth > 0:
         _tl, tint_c, tint_h = oklch(SHADOW_TINT[_name])
