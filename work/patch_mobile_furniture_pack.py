@@ -20002,64 +20002,6 @@ static bool VF2MoreEventsTrayFree() {
     return ((VF2MoreEventsBoolFn)(void *)&VF2MoreEventsTraySlotFreeSymbol)(VF2MoreEventsToolTray, 0);
 }
 
-// More Events' person needs (src/vf2_more_events.py NEEDS 7..9: the DLL's ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF).
-// The bio (villager +0x6A54, docs/vf2-save-format.md): +0x10 name, +0x2C head, +0x30 body, +0x34 the first parent's
-// name ("Joey" for every born child: the try-for-a-baby step's constant), +0x4E the mother's name, +0x68 / +0x6C the
-// first parent's head / body.
-static bool VF2MoreEventsSameName(const unsigned char *a, const unsigned char *b) {
-    if (!a[0]) return false;
-    for (int i = 0; i < 0x19; ++i) {
-        if (a[i] != b[i]) return false;
-        if (!a[i]) return true;
-    }
-    return true;
-}
-
-// `child` is `parent`'s own: one of its two parents' names is the parent's; or its first parent is the constant
-// "Joey" and the parent is the one whose head and body the step passed, or the mother's spouse (`spouse`: the
-// parent's partner in the married couple, or 0).
-static bool VF2MoreEventsChildOf(const unsigned char *child, const unsigned char *parent, const unsigned char *spouse) {
-    const unsigned char *c = child + 0x6A54, *p = parent + 0x6A54;
-    if (VF2MoreEventsSameName(c + 0x34, p + 0x10) || VF2MoreEventsSameName(c + 0x4E, p + 0x10)) return true;
-    static const unsigned char joey[5] = { 0x4A, 0x6F, 0x65, 0x79, 0 };   // "Joey"
-    if (!VF2MoreEventsSameName(c + 0x34, joey)) return false;
-    if (*(const int *)(c + 0x68) == *(const int *)(p + 0x2C) && *(const int *)(c + 0x6C) == *(const int *)(p + 0x30))
-        return true;
-    return spouse && VF2MoreEventsSameName(c + 0x4E, spouse + 0x6A54 + 0x10);
-}
-
-// The current generation's Family Tree record: its two parents' SPeepRecords at +0x04 and +0xDC (+0x1A used, +0x28
-// the persistent id at villager +0x1BB48). Only a recorded marriage counts, as Details' "Married"
-// (VF2SameSexMarriedStatusForVillager): VF2MarriagePair's same-sex fallback also pairs an open or abandoned proposal.
-static const unsigned char *VF2MoreEventsParentPeep(int place) {
-    const unsigned char *record = (const unsigned char *)FamilyTree.GetCurrentFamily();
-    if (!record) return 0;
-    const unsigned char *peep = record + (place == 0 ? 0x04 : 0xDC);
-    return peep[0x1A] ? peep : 0;
-}
-
-static bool VF2MoreEventsIsPeep(const unsigned char *peep, CVillager *villager) {
-    return peep && villager && *(const int *)(peep + 0x28) == *(const int *)((const unsigned char *)villager + 0x1BB48);
-}
-
-// The family member at home (any age, any career) with this record's persistent id, or 0.
-static CVillager *VF2MoreEventsMemberOf(const unsigned char *peep) {
-    for (int slot = 0; peep && slot < kVF2ResidentSlotCount; ++slot) {
-        CVillager *villager = VF2CustomEventsMember(slot);
-        if (VF2MoreEventsIsPeep(peep, villager)) return villager;
-    }
-    return 0;
-}
-
-// `villager`'s recorded spouse, at home (0: not one of a recorded couple, or the other is away or gone).
-static CVillager *VF2MoreEventsSpouseAtHome(CVillager *villager) {
-    const unsigned char *a = VF2MoreEventsParentPeep(0), *b = VF2MoreEventsParentPeep(1);
-    if (!a || !b) return 0;
-    CVillager *spouse = VF2MoreEventsIsPeep(a, villager) ? VF2MoreEventsMemberOf(b)
-                      : VF2MoreEventsIsPeep(b, villager) ? VF2MoreEventsMemberOf(a) : 0;
-    return spouse != villager ? spouse : 0;
-}
-
 // The DLL's version 2 query (its ME_Q_* numbers).
 static int __cdecl VF2CustomEventsQuery(int what, int slot) {
     switch (what) {
@@ -20077,28 +20019,6 @@ static int __cdecl VF2CustomEventsQuery(int what, int slot) {
     case 9: {                                                  // the family's money in whole dollars (never below 0):
         double balance = Money.balance;                        // More Events 2's trips are offered only where it pays
         return balance <= 0.0 ? 0 : balance >= 2147483647.0 ? 2147483647 : (int)balance;
-    }
-    case 10: {                                                 // a member's career (0: none), as Promote's own test
-        CVillager *villager = VF2CustomEventsMember(slot);
-        if (!villager) return -1;
-        return (int)reinterpret_cast<CVillagerSkills *>(reinterpret_cast<unsigned char *>(villager) + 0x6B8C)->CareerType();
-    }
-    case 11: {                                                 // 1: one of the recorded couple, the other at home too
-        CVillager *villager = VF2CustomEventsMember(slot);
-        return villager && VF2MoreEventsSpouseAtHome(villager) ? 1 : 0;
-    }
-    case 12: {                                                 // 1: member (slot & FFh) is member (slot >> 8)'s own
-        CVillager *child = VF2CustomEventsMember(slot & 0xFF), *parent = VF2CustomEventsMember(slot >> 8);
-        if (!child || !parent || child == parent) return 0;
-        // an adopted child (SpawnSpecificPeep with no parent names, then AddOffspring) is the parents' own only as the
-        // Family Tree lists it: a child of the current generation (Up to 28 Children's too) under its two parents
-        if (VF2IsCurrentGenerationChild(child) &&
-            (VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(0), parent) || VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(1), parent)))
-            return 1;
-        CVillager *spouse = VF2MoreEventsSpouseAtHome(parent);
-        return VF2MoreEventsChildOf(reinterpret_cast<const unsigned char *>(child),
-                                    reinterpret_cast<const unsigned char *>(parent),
-                                    reinterpret_cast<const unsigned char *>(spouse)) ? 1 : 0;
     }
     }
     return 0;

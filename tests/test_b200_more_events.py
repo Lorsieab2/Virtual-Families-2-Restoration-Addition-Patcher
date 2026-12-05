@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -346,6 +347,26 @@ static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const Ce
 static int Find(const wchar_t *title) { for (int i = 0; i < ME_COUNT; ++i) if (!wcscmp(gMoreEvents[i].title, title)) return i; return -1; }
 static int Person(const wchar_t *title) { return MeCanHappen(gMoreEvents[Find(title)]); }
 static void Effects() { for (int i = 0; i < gEffectCount; ++i) printf("X|%d|%d|%d\n", gEffects[i][0], gEffects[i][1], gEffects[i][2]); gEffectCount = 0; }
+// "facts": stand-in villagers (the bio at +0x6A54, its name at +0x6A64, the slot at +0x1BB48) and Up to 28 Children's table
+static unsigned char *gFactVillagers;
+static int gFactExtra = -1;
+static const char *__cdecl FactName(int slot) {
+    int i = Index(slot);
+    return i < 0 ? 0 : (const char *)(gFactVillagers + i * 0x1BB50 + 0x6A64);
+}
+static const volatile MeKidsTable *FactTable() {
+    static MeKidsTable t;
+    t.magic = 0x544B3256u; t.version = 1u; t.count = gFactExtra >= 0 ? 1 : 0; t.slots[0] = gFactExtra;
+    return &t;
+}
+static void Bio(unsigned char *v, const char *name, int head, int body, const char *father, const char *mother,
+                int fatherHead, int fatherBody) {
+    unsigned char *b = v + 0x6A54;
+    memset(b + 0x10, 0, 0x60);
+    strcpy_s((char *)b + 0x10, 0x19, name); *(int *)(b + 0x2C) = head; *(int *)(b + 0x30) = body;
+    strcpy_s((char *)b + 0x34, 0x1A, father); strcpy_s((char *)b + 0x4E, 0x1A, mother);
+    *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
+}
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -353,6 +374,7 @@ int wmain(int argc, wchar_t **argv) {
     gHost = &host;
     gMoreOn = true;
     gTestPopup = TestPopup;
+    gMeFact = TestQuery;                          // the stand-in's career, marriage and children ("facts": the DLL's own)
     gCeSeed = 12345;
     const wchar_t *what = argc > 1 ? argv[1] : L"";
     if (!wcscmp(what, L"startup")) {             // the ini beside the harness, read by B200CustomEvents_Startup
@@ -569,6 +591,56 @@ int wmain(int argc, wchar_t **argv) {
         open = 0;
         for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
         printf("dry %d open %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open);
+        return 0;
+    }
+    if (!wcscmp(what, L"facts")) {                // the DLL's own reading of villagers and the Family Tree (MeFactFromGame)
+        printf("tree %d\n", MeCurrentFamily() ? 1 : 0);   // no pin in this executable: no Family Tree
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (8), slot 5 Ann (30), slot 9 Bo (now 40)
+        gAges[2] = 40 * 20;
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bo", 9, 2, "", "", 0, 0);
+        Bio(v[0], "Cy", 1, 1, "Joey", "Ann", 9, 2);          // born: "Joey", Bo's head and body
+        static unsigned char tree[0x6C8 * 2];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 1;
+        unsigned char *rec = tree + 0x6C8 - 0x6C0;          // generation 1; rec[0] 0: no current family yet
+        gMeExtraChildren = FactTable;
+        printf("names %d %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        *(int *)(v[2] + 0x6A54 + 0x2C) = 5;                   // Bo's look changed: no longer his by the look
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        rec[0] = 1;                                           // Ann and Bo, the recorded couple: his as Ann's spouse
+        rec[0x04 + 0x1A] = 1; *(int *)(rec + 0x04 + 0x28) = 5;
+        rec[0xDC + 0x1A] = 1; *(int *)(rec + 0xDC + 0x28) = 9;
+        printf(" %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        printf("married %d %d %d", MeFactFromGame(ME_Q_MARRIED, 5), MeFactFromGame(ME_Q_MARRIED, 9),
+               MeFactFromGame(ME_Q_MARRIED, 3));
+        gCount = 2;                                           // Bo away: no spouse at home
+        printf(" %d", MeFactFromGame(ME_Q_MARRIED, 5));
+        gCount = 3; rec[0xDC + 0x1A] = 0;                     // only one parent recorded: not a married couple
+        printf(" %d\n", MeFactFromGame(ME_Q_MARRIED, 5));
+        rec[0xDC + 0x1A] = 1;
+        Bio(v[0], "Cy", 1, 1, "Max", "Zara", 9, 2);           // named parents: a look like Bo's never makes her his
+        *(int *)(v[2] + 0x6A54 + 0x2C) = 9;
+        printf("others %d %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);                  // adopted: no parent names, only the Family Tree
+        printf("adopted %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        *(int *)(rec + 0x1B4) = 1; rec[0x1B8 + 0x1A] = 1; *(int *)(rec + 0x1B8 + 0x28) = 3;
+        printf(" %d %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 5 | 3 << 8));   // never the other way round
+        *(int *)(rec + 0x1B4) = 0; gFactExtra = 3;            // Up to 28 Children's seventh: in its table only
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        *(int *)(rec + 0xDC + 0x28) = -1;                     // Bo died (ReportDeath): no longer a recorded parent
+        printf(" %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        int careers[4] = { -1, 0x10, 0x30, 0x70 };
+        printf("career");
+        for (int k = 0; k < 4; ++k) { *(int *)(v[1] + 0x6B8C) = careers[k]; printf(" %d", MeFactFromGame(ME_Q_CAREER, 5)); }
+        *(int *)(v[1] + 0x1BB48) = 4;                         // not the member it says: nothing is read
+        printf(" %d", MeFactFromGame(ME_Q_CAREER, 5));
+        *(int *)(v[1] + 0x1BB48) = 5; *(int *)(v[1] + 0x6A54) = 31 * 20;
+        printf(" %d\n", MeFactFromGame(ME_Q_CAREER, 5));
         return 0;
     }
     if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
@@ -831,26 +903,62 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     assert {eid: by_id[eid].more.needs for eid in PERSON_NEEDS} == PERSON_NEEDS
     assert {eid: me.money_needed(ev) for eid, ev in by_id.items() if me.money_needed(ev)} == {
         "P01": 15, "P20": 20, "P27": 1, "P33": 40, "P36": 10}
-    # the executable answers the three new questions (ME_Q_CAREER 10, ME_Q_MARRIED 11, ME_Q_CHILD_OF 12)
+    # the DLL reads them itself: the executable is unchanged (no query beyond ME_Q_MONEY, 9)
     query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
-    for case in ("case 10:", "case 11:", "case 12:"):
-        assert case in query
-    # only a recorded marriage: VF2MarriagePair's same-sex fallback also pairs an open or abandoned proposal
-    assert "VF2MarriagePair" not in query and "VF2MoreEventsChildOf(" in query
-    assert "return villager && VF2MoreEventsSpouseAtHome(villager) ? 1 : 0;" in query
-    # an adopted child has no parent names: the Family Tree lists it under the current generation's parents
-    assert query.index("VF2IsCurrentGenerationChild(child) &&") < query.index("VF2MoreEventsChildOf(")
-    assert "VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(0), parent)" in query
-    block = gen_block()
-    peep = func(block, "static const unsigned char *VF2MoreEventsParentPeep(int place) {")
-    assert "FamilyTree.GetCurrentFamily()" in peep and "record + (place == 0 ? 0x04 : 0xDC)" in peep
-    assert "peep[0x1A] ? peep : 0" in peep
-    assert "*(const int *)(peep + 0x28) == *(const int *)((const unsigned char *)villager + 0x1BB48)" in block
-    spouse = func(block, "static CVillager *VF2MoreEventsSpouseAtHome(CVillager *villager) {")
-    assert "if (!a || !b) return 0;" in spouse                 # both parents recorded: a married couple
-    member = func(block, "static CVillager *VF2MoreEventsMemberOf(const unsigned char *peep) {")
-    assert "VF2CustomEventsMember(slot)" in member             # at home, any age or career
-    assert "ME_Q_MONEY,\n       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };" in DLL
+    assert "case 9:" in query and "case 10:" not in query and "VF2MoreEvents" + "ChildOf" not in gen_text()
+    src = DLL.replace("\r\n", "\n")
+    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF"):
+        assert f"gHost->query({what}" not in src and f"gMeFact({what}" in src
+    assert "static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;" in src
+    # the Family Tree's address: only Last Names' proven FAMILY_TREE pins, each found once, all the same address
+    assert '#include "../b200lastnames/b200lastnames_sites.h"' in src
+    tree = func(src, "static unsigned char *MeFindTree() {")
+    assert "ev.site != LN_SITE_FAMILY_TREE || ev.kind != 'A'" in tree and "if (hits != 1) return 0;" in tree
+    assert "(tree && tree != v)) return 0;" in tree
+    # only a recorded marriage: the executable's same-sex fallback pair also pairs an open or abandoned proposal
+    assert "VF2MarriagePair(" not in src
+    spouse = func(src, "static int MeSpouseAtHome(int slot) {")
+    assert "if (a < 0 || b < 0 || a == b) return -1;" in spouse and "MeHome(other)" in spouse
+
+
+def _matrix_family_tree(exe: bytes) -> int:
+    """MeFindTree, in Python: every FAMILY_TREE pin of b200lastnames_sites.h found exactly once in the executable's
+    code, all naming the same address (0: refused)."""
+    import pefile
+    header = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames_sites.h").read_text(encoding="utf-8")
+    arrays = {n: bytes(int(b, 16) for b in body.split(", "))
+              for n, body in re.findall(r"static const unsigned char (\w+)\[\] = \{ ([^}]*) \};", header)}
+    pins = re.findall(r'\{ "\w+", \d+u, (\w+), (\w+) \}', header)
+    evidence = [(int(p), int(o, 16)) for p, o in re.findall(r"\{ LN_SITE_FAMILY_TREE, 'A', (\d+), 0x([0-9A-F]+)u \}",
+                                                             header)]
+    pe = pefile.PE(data=exe, fast_load=True)
+    code = [(pe.OPTIONAL_HEADER.ImageBase + s.VirtualAddress, s.get_data()) for s in pe.sections
+            if s.Characteristics & 0x20000000]
+    tree = 0
+    for pin, offset in evidence:
+        pattern, mask = arrays[pins[pin][0]], arrays[pins[pin][1]]
+        rx = re.compile(b"".join(b"." if m else re.escape(bytes([b])) for b, m in zip(pattern, mask)), re.S)
+        hits = [(va, m.start()) for va, data in code for m in rx.finditer(data)]
+        if len(hits) != 1:
+            return 0
+        va, at = hits[0]
+        data = next(d for v, d in code if v == va)
+        value = struct.unpack_from("<I", data, at + offset)[0]
+        if not 0 <= value - pe.OPTIONAL_HEADER.ImageBase < pe.OPTIONAL_HEADER.SizeOfImage or (tree and tree != value):
+            return 0
+        tree = value
+    return tree
+
+
+def test_the_family_tree_is_found_in_every_matrix_executable():
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    if not pattern:
+        pytest.skip("VF2_B200_MATRIX_GLOB is not set to the matrix executables")
+    import glob
+    exes = sorted(glob.glob(pattern))
+    assert exes
+    found = {Path(exe).parent.name: _matrix_family_tree(Path(exe).read_bytes()) for exe in exes}
+    assert all(found.values()), [name for name, tree in found.items() if not tree]
 
 
 def test_the_person_has_what_the_words_take_for_granted(harness):
@@ -864,59 +972,16 @@ def test_the_person_has_what_the_words_take_for_granted(harness):
     assert news[2] == "0" and int(news[4]) > 0
 
 
-CHILD_OF_HARNESS = r'''
-#include <stdio.h>
-#include <string.h>
-@CODE@
-static unsigned char gA[0x6C00], gB[0x6C00], gC[0x6C00];
-static void Bio(unsigned char *v, const char *name, int head, int body, const char *father, const char *mother,
-                int fatherHead, int fatherBody) {
-    memset(v, 0, 0x6C00);
-    unsigned char *b = v + 0x6A54;
-    strcpy((char *)b + 0x10, name); *(int *)(b + 0x2C) = head; *(int *)(b + 0x30) = body;
-    strcpy((char *)b + 0x34, father); strcpy((char *)b + 0x4E, mother);
-    *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
-}
-int main() {
-    Bio(gA, "Ann", 4, 7, "", "", 0, 0);             // the mother
-    Bio(gB, "Bo", 9, 2, "", "", 0, 0);              // the father
-    Bio(gC, "Cy", 1, 1, "Joey", "Ann", 9, 2);       // their born child: "Joey", the father's head and body
-    printf("%d %d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA),
-           VF2MoreEventsChildOf(gC, gB, 0));         // his by the head and body alone
-    *(int *)(gB + 0x6A54 + 0x2C) = 5;                // the father's look changed: still his, as Ann's spouse
-    printf(" %d %d", VF2MoreEventsChildOf(gC, gB, gA), VF2MoreEventsChildOf(gC, gB, 0));
-    Bio(gC, "Di", 1, 1, "Bo", "Ann", 0, 0);         // a child the patcher made, both parents named
-    printf(" %d %d", VF2MoreEventsChildOf(gC, gB, 0), VF2MoreEventsChildOf(gC, gA, 0));
-    Bio(gC, "Ed", 1, 1, "Joey", "Zara", 3, 3);      // somebody else's child
-    printf(" %d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA));
-    Bio(gB, "Bo", 9, 2, "", "", 0, 0);
-    Bio(gC, "Gi", 1, 1, "Max", "Zara", 9, 2);       // named parents: a look like Bo's never makes her his
-    printf(" %d", VF2MoreEventsChildOf(gC, gB, gA));
-    Bio(gC, "Fi", 1, 1, "", "", 0, 0);              // a founder: no parents written
-    printf(" %d\n", VF2MoreEventsChildOf(gC, gA, gB));
-    return 0;
-}
-'''
-
-
-def test_the_executables_child_of_test(tmp_path):
-    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
-        pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
-    block = gen_block()
-    start = block.index("static bool VF2MoreEventsSameName(")
-    code = block[start:block.index("// The current generation's Family Tree record: its two parents'")]
-    src = tmp_path / "child_of.cpp"
-    src.write_text(CHILD_OF_HARNESS.replace("@CODE@", code), encoding="utf-8")
-    exe = tmp_path / "child_of.exe"
-    bat = tmp_path / "build.bat"
-    bat.write_text("@echo off\r\n"
-                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
-                   f'cl /nologo /EHsc /W4 /WX /D_CRT_SECURE_NO_WARNINGS "{src}" /Fo"{tmp_path}\\\\" /Fe"{exe}" '
-                   f'|| exit /b 1\r\n', encoding="ascii")
-    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
-    assert build.returncode == 0, build.stdout + build.stderr
-    out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60).stdout.split()
-    assert out == ["1", "1", "1", "1", "0", "1", "1", "0", "0", "0", "0"]
+def test_the_dll_reads_the_job_the_spouse_and_the_children_itself(harness):
+    # MeFactFromGame against stand-in villagers and a stand-in Family Tree record (the harness has no pins: no tree)
+    assert run(harness, "facts").splitlines() == [
+        "tree 0",
+        "names 1 1 0 1",          # the mother by name; Bo by his head and body; not once his look changed; as Ann's spouse
+        "married 1 1 0 0 0",      # the recorded couple; not the child; not with Bo away; not with one parent recorded
+        "others 0 0",             # named parents who are not theirs: never theirs by a look
+        "adopted 0 1 1 0 1 0",    # no names: only the Family Tree (six, or Up to 28 Children's); a dead parent no more
+        "career 0 1 2 3 -1 -1",   # CareerType's own bands; nothing read for a villager that is not the member it says
+    ]
 
 
 def test_work_news_needs_a_job():

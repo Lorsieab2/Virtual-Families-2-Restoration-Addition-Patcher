@@ -5,8 +5,10 @@
 // DLL's own random numbers and the popups are the Virtual Families 1 code; src/vf2_custom_events.py is the format,
 // its checks and the compiler (the same in both games).
 //
-// The executable holds every game call. This DLL has NO game address: the executable's dormant .vf2cuev loader (one
-// byte, the Custom Events setting) loads it in theGame::Init's wrapper and hands it a VF2CustomEventsHost: the event
+// The executable holds every game call. This DLL writes nothing to the game and holds NO game address; it READS two
+// things itself (More Events' person needs: MeFact): the Family Tree, found by the Last Names DLL's proven
+// `mov ecx, FamilyTree` pins, and a member's villager, from the host's name pointer. The executable's dormant
+// .vf2cuev loader (one byte, the Custom Events setting) loads it in theGame::Init's wrapper and hands it a VF2CustomEventsHost: the event
 // list and its end, and three callbacks the executable implements with the game's own classes (the family members at
 // home, a member's name, and one effect). The store's Special Upgrades row "Custom Events" (listed only while the
 // byte is 1) calls B200CustomEvents_Play after the store took its price (Pick an Event's: $2,000, free with Free and
@@ -665,9 +667,7 @@ static const wchar_t *MeTitle(int i) { return MeIsMixer(i) ? gMixers[i - ME_COUN
 
 // The executable's version 2 query (VF2CustomEventsQuery): what the game is now. ME_Q_MONEY: the family's money in
 // whole dollars (More Events 2's trips are offered only where the family can pay).
-// ME_Q_CAREER: a member's career (0 none); ME_Q_MARRIED: 1 when the member is one of the married couple and both are
-// at home; ME_Q_CHILD_OF (slot = child | parent << 8): 1 when the child is the parent's own (an executable without
-// them answers 0: the events that need them never come).
+// ME_Q_CAREER, ME_Q_MARRIED and ME_Q_CHILD_OF are not the executable's: this DLL reads them itself (MeFact, below).
 enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE, ME_Q_MONEY,
        ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };
 enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY,
@@ -749,20 +749,194 @@ static int MeCost(const MeInfo &m) {
     return cost;
 }
 
+// ---- the person's own: a job, a spouse at home, a child of theirs (what an event's words take for granted)
+// Read by this DLL alone, with no executable change. The villager: the host's name(slot) is the member's bio name, in
+// the CVillager itself (villager +0x6A54 bio, +0x10 name: VF2CustomEventsName), checked against the member's own slot
+// (+0x1BB48) and age (+0x6A54, as ME_Q_AGE). The Family Tree: its address from the Last Names DLL's proven pins
+// (b200lastnames_sites.h, every `mov ecx, FamilyTree` there, proved on every matrix executable by
+// gen_b200_lastnames_sites.py), only those, read only. Up to 28 Children's extra children: the executable's .vf2kidt
+// table, as the Up to 28 Children DLL finds it.
+#include "../b200lastnames/b200lastnames_sites.h"
+
+enum { ME_V_BIO = 0x6A54, ME_V_NAME = 0x6A64, ME_V_CAREER = 0x6B8C, ME_V_SLOT = 0x1BB48 };
+enum { ME_B_FATHER = 0x34, ME_B_MOTHER = 0x4E, ME_B_HEAD = 0x2C, ME_B_BODY = 0x30, ME_B_FATHER_HEAD = 0x68,
+       ME_B_FATHER_BODY = 0x6C, ME_NAME_LEN = 0x19 };
+static int MeI32(const unsigned char *p, unsigned off) { return *(const int *)(p + off); }
+
+static bool MeHome(int slot) {   // a family member at home (gHost->people)
+    int people[30];
+    int n = gHost && gHost->people ? gHost->people(people, 30) : 0;
+    for (int i = 0; i < n && i < 30; ++i) if (people[i] == slot) return true;
+    return false;
+}
+
+static const unsigned char *MeVillager(int slot) {
+    if (slot < 0 || !gHost || !gHost->name || !gHost->query || !MeHome(slot)) return 0;
+    const char *name = gHost->name(slot);
+    if (!name) return 0;
+    const unsigned char *v = (const unsigned char *)name - ME_V_NAME;
+    if (MeI32(v, ME_V_SLOT) != slot || MeI32(v, ME_V_BIO) != gHost->query(ME_Q_AGE, slot)) return 0;
+    return v;
+}
+
+// The Family Tree (CFamilyTree), resolved once: every FAMILY_TREE pin found exactly once in the executable's code and
+// all naming the same address, else none (and the events that need it never come).
+static bool gMeTreeTried;
+static unsigned char *gMeTree;
+
+static unsigned MeScan(const unsigned char *base, unsigned size, const LnPin &pin, unsigned *hits) {
+    unsigned first = 0;
+    if (size < pin.len) return 0;
+    for (unsigned pos = 0; pos <= size - pin.len && *hits < 2; ++pos) {
+        unsigned i = 0;
+        while (i < pin.len && (pin.mask[i] || base[pos + i] == pin.bytes[i])) ++i;
+        if (i == pin.len && !(*hits)++) first = (unsigned)(size_t)(base + pos);
+    }
+    return first;
+}
+
+static unsigned char *MeFindTree() {
+    HMODULE exe = GetModuleHandleW(0);
+    if (!exe) return 0;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)exe;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const unsigned char *)exe + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    unsigned tree = 0, base = (unsigned)(size_t)exe, size = nt->OptionalHeader.SizeOfImage;
+    for (unsigned e = 0; e < sizeof(LN_EVIDENCE) / sizeof(LN_EVIDENCE[0]); ++e) {
+        const LnEvidence &ev = LN_EVIDENCE[e];
+        if (ev.site != LN_SITE_FAMILY_TREE || ev.kind != 'A') continue;
+        unsigned hits = 0, at = 0;
+        for (unsigned k = 0; k < nt->FileHeader.NumberOfSections && hits < 2; ++k) {
+            if (!(s[k].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            unsigned len = s[k].Misc.VirtualSize ? s[k].Misc.VirtualSize : s[k].SizeOfRawData;
+            unsigned h = 0, found = MeScan((const unsigned char *)exe + s[k].VirtualAddress, len, LN_PINS[ev.pin], &h);
+            if (h && !hits) at = found;
+            hits += h;
+        }
+        if (hits != 1) return 0;
+        unsigned v = *(const unsigned *)(size_t)(at + ev.offset);
+        if (v - base >= size || (tree && tree != v)) return 0;
+        tree = v;
+    }
+    return (unsigned char *)(size_t)tree;
+}
+
+// The current generation's record (CFamilyTree::GetCurrentFamily: generations at +4, the record at g * 0x6C8 - 0x6C0,
+// used when its first byte is set), or 0.
+static const unsigned char *MeCurrentFamily() {
+    if (!gMeTreeTried) { gMeTreeTried = true; gMeTree = MeFindTree(); }
+    if (!gMeTree) return 0;
+    int g = MeI32(gMeTree, LN_TREE_GENERATIONS_FIELD);
+    if (g < 1 || g > (int)LN_TREE_GENERATIONS) return 0;
+    const unsigned char *rec = gMeTree + g * LN_FAMILY_RECORD_SIZE - LN_FAMILY_RECORD_BASE;
+    return rec[0] ? rec : 0;
+}
+
+// A recorded parent's slot (place 0 the first, 1 the second; -1 none, or no longer living: ReportDeath writes -1).
+static int MeParentSlot(const unsigned char *rec, int place) {
+    const unsigned char *peep = rec + (place == 0 ? LN_RECORD_PARENT1 : LN_RECORD_PARENT2);
+    return peep[LN_PEEP_VALID] ? MeI32(peep, LN_PEEP_SLOT) : -1;
+}
+
+// `slot`'s recorded spouse at home (-1: not one of a recorded couple, or the other is away or gone). Only a recorded
+// marriage: the executable's same-sex fallback pair (VF2MarriagePair) also pairs an open or abandoned proposal.
+static int MeSpouseAtHome(int slot) {
+    const unsigned char *rec = MeCurrentFamily();
+    if (!rec || slot < 0) return -1;
+    int a = MeParentSlot(rec, 0), b = MeParentSlot(rec, 1);
+    if (a < 0 || b < 0 || a == b) return -1;
+    int other = slot == a ? b : slot == b ? a : -1;
+    return other >= 0 && MeHome(other) ? other : -1;
+}
+
+// A child of the current generation: one of the record's six (+0x1B8, 0xD8 apart) or one of Up to 28 Children's.
+struct MeKidsTable { unsigned magic, version; int count; int slots[22]; };
+static const volatile MeKidsTable *MeExtraChildren() {
+    HMODULE exe = GetModuleHandleW(0);
+    if (!exe) return 0;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)exe;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const unsigned char *)exe + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    const volatile MeKidsTable *found = 0;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        if (memcmp(s[i].Name, ".vf2kidt", 8) != 0) continue;
+        if (found || s[i].Misc.VirtualSize < sizeof(MeKidsTable)) return 0;
+        found = (const volatile MeKidsTable *)((const unsigned char *)exe + s[i].VirtualAddress);
+    }
+    return found && found->magic == 0x544B3256u && found->version == 1u ? found : 0;
+}
+static const volatile MeKidsTable *(*gMeExtraChildren)() = MeExtraChildren;
+
+static bool MeGenerationChild(const unsigned char *rec, int slot) {
+    int kids = MeI32(rec, LN_RECORD_CHILD_COUNT);
+    for (int k = 0; k < kids && k < (int)LN_TREE_CHILDREN; ++k) {
+        const unsigned char *peep = rec + LN_RECORD_CHILDREN + k * LN_PEEP_RECORD_SIZE;
+        if (peep[LN_PEEP_VALID] && MeI32(peep, LN_PEEP_SLOT) == slot) return true;
+    }
+    const volatile MeKidsTable *extra = gMeExtraChildren();
+    int n = extra ? extra->count : 0;
+    for (int i = 0; i < n && i < 22; ++i) if (extra->slots[i] == slot) return true;
+    return false;
+}
+
+static bool MeSameName(const unsigned char *a, const unsigned char *b) {
+    if (!a[0]) return false;
+    for (int i = 0; i < ME_NAME_LEN; ++i) {
+        if (a[i] != b[i]) return false;
+        if (!a[i]) return true;
+    }
+    return true;
+}
+
+// `child` is `parent`'s own: the Family Tree lists it as a child of the current generation and the parent as one of
+// that generation's two (an adopted child has no parent names: SpawnSpecificPeep, then AddOffspring); or one of its
+// two parents' names (bio +0x34, +0x4E) is the parent's; or its first parent is the constant "Joey" (every born
+// child: the try-for-a-baby step's) and the parent is the one whose head and body the step passed (bio +0x68, +0x6C),
+// or the mother's recorded spouse.
+static bool MeChildOf(int child, int parent) {
+    const unsigned char *cv = MeVillager(child), *pv = MeVillager(parent);
+    if (!cv || !pv || child == parent) return false;
+    const unsigned char *rec = MeCurrentFamily();
+    if (rec && (MeParentSlot(rec, 0) == parent || MeParentSlot(rec, 1) == parent) && MeGenerationChild(rec, child))
+        return true;
+    const unsigned char *c = cv + ME_V_BIO, *p = pv + ME_V_BIO;
+    if (MeSameName(c + ME_B_FATHER, p + 0x10) || MeSameName(c + ME_B_MOTHER, p + 0x10)) return true;
+    static const unsigned char joey[5] = { 0x4A, 0x6F, 0x65, 0x79, 0 };   // "Joey"
+    if (!MeSameName(c + ME_B_FATHER, joey)) return false;
+    if (MeI32(c, ME_B_FATHER_HEAD) == MeI32(p, ME_B_HEAD) && MeI32(c, ME_B_FATHER_BODY) == MeI32(p, ME_B_BODY)) return true;
+    const unsigned char *sv = MeVillager(MeSpouseAtHome(parent));
+    return sv && MeSameName(c + ME_B_MOTHER, sv + ME_V_NAME);
+}
+
+// ME_Q_CAREER: CVillagerSkills::CareerType (villager +0x6B8C: -1 none 0; up to 0x25 1; up to 0x5E 2; else 3).
+// ME_Q_MARRIED: 1 for one of the recorded couple with the other at home. ME_Q_CHILD_OF (slot = child | parent << 8).
+static int __cdecl MeFactFromGame(int what, int slot) {
+    if (what == ME_Q_CAREER) {
+        const unsigned char *v = MeVillager(slot);
+        if (!v) return -1;
+        int c = MeI32(v, ME_V_CAREER);
+        return c == -1 ? 0 : c <= 0x25 ? 1 : c <= 0x5E ? 2 : 3;
+    }
+    if (what == ME_Q_MARRIED) return MeVillager(slot) && MeSpouseAtHome(slot) >= 0 ? 1 : 0;
+    if (what == ME_Q_CHILD_OF) return MeChildOf(slot & 0xFF, slot >> 8) ? 1 : 0;
+    return 0;
+}
+static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;
+
 // A child of the person's own at home, 5 or more (old enough to make a card) and under 19 (a child or teen).
 static bool MeHasOwnChild(int person, const int *people, int n) {
     for (int i = 0; i < n; ++i) {
         if (people[i] == person) continue;
         int age = gHost->query(ME_Q_AGE, people[i]);
-        if (age >= 100 && age < 380 && gHost->query(ME_Q_CHILD_OF, people[i] | (person << 8)) == 1) return true;
+        if (age >= 100 && age < 380 && gMeFact(ME_Q_CHILD_OF, people[i] | (person << 8)) == 1) return true;
     }
     return false;
 }
 
 // What the event's words take for granted about the person (src/vf2_more_events.py NEEDS 7..9).
 static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n) {
-    if (MeNeeds(m, ME_NEED_JOB) && gHost->query(ME_Q_CAREER, person) <= 0) return false;
-    if (MeNeeds(m, ME_NEED_SPOUSE) && gHost->query(ME_Q_MARRIED, person) != 1) return false;
+    if (MeNeeds(m, ME_NEED_JOB) && gMeFact(ME_Q_CAREER, person) <= 0) return false;
+    if (MeNeeds(m, ME_NEED_SPOUSE) && gMeFact(ME_Q_MARRIED, person) != 1) return false;
     if (MeNeeds(m, ME_NEED_CHILD) && !MeHasOwnChild(person, people, n)) return false;
     return true;
 }
@@ -952,7 +1126,7 @@ static void MeLog(int index, int choice) {
 static bool MxFits(const MxLine &l, int person) {
     if (l.filters & gContentFilters) return false;
     if (person < 0) return true;
-    if ((l.flags & MX_FLAG_WORK) && gHost->query(ME_Q_CAREER, person) <= 0) return false;   // work news: a job
+    if ((l.flags & MX_FLAG_WORK) && gMeFact(ME_Q_CAREER, person) <= 0) return false;   // work news: a job
     int age = gHost->query(ME_Q_AGE, person);
     return (l.ageLow < 0 || age >= l.ageLow) && (l.ageHigh < 0 || age < l.ageHigh);
 }
