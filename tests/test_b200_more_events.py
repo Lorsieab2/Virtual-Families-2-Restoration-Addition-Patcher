@@ -835,13 +835,21 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
     for case in ("case 10:", "case 11:", "case 12:"):
         assert case in query
-    assert "VF2MarriagePair(first, second)" in query and "VF2MoreEventsChildOf(" in query
+    # only a recorded marriage: VF2MarriagePair's same-sex fallback also pairs an open or abandoned proposal
+    assert "VF2MarriagePair" not in query and "VF2MoreEventsChildOf(" in query
+    assert "return villager && VF2MoreEventsSpouseAtHome(villager) ? 1 : 0;" in query
     # an adopted child has no parent names: the Family Tree lists it under the current generation's parents
-    assert query.index("VF2IsCurrentGenerationChild(child) && VF2MoreEventsCurrentParent(parent, first, second)") \
-        < query.index("VF2MoreEventsChildOf(")
-    parent = func(gen_block(), "static bool VF2MoreEventsCurrentParent(")
-    assert "parent == first || parent == second" in parent and "FamilyTree.GetCurrentFamily()" in parent
-    assert "peep[0x1A] && *(const int *)(peep + 0x28) == id" in parent and "parent + 0x1BB48" in parent
+    assert query.index("VF2IsCurrentGenerationChild(child) &&") < query.index("VF2MoreEventsChildOf(")
+    assert "VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(0), parent)" in query
+    block = gen_block()
+    peep = func(block, "static const unsigned char *VF2MoreEventsParentPeep(int place) {")
+    assert "FamilyTree.GetCurrentFamily()" in peep and "record + (place == 0 ? 0x04 : 0xDC)" in peep
+    assert "peep[0x1A] ? peep : 0" in peep
+    assert "*(const int *)(peep + 0x28) == *(const int *)((const unsigned char *)villager + 0x1BB48)" in block
+    spouse = func(block, "static CVillager *VF2MoreEventsSpouseAtHome(CVillager *villager) {")
+    assert "if (!a || !b) return 0;" in spouse                 # both parents recorded: a married couple
+    member = func(block, "static CVillager *VF2MoreEventsMemberOf(const unsigned char *peep) {")
+    assert "VF2CustomEventsMember(slot)" in member             # at home, any age or career
     assert "ME_Q_MONEY,\n       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };" in DLL
 
 
@@ -896,7 +904,7 @@ def test_the_executables_child_of_test(tmp_path):
         pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
     block = gen_block()
     start = block.index("static bool VF2MoreEventsSameName(")
-    code = block[start:block.index("// `parent` is one of the current generation's two parents")]
+    code = block[start:block.index("// The current generation's Family Tree record: its two parents'")]
     src = tmp_path / "child_of.cpp"
     src.write_text(CHILD_OF_HARNESS.replace("@CODE@", code), encoding="utf-8")
     exe = tmp_path / "child_of.exe"

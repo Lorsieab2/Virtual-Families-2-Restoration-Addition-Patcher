@@ -20028,26 +20028,36 @@ static bool VF2MoreEventsChildOf(const unsigned char *child, const unsigned char
     return spouse && VF2MoreEventsSameName(c + 0x4E, spouse + 0x6A54 + 0x10);
 }
 
-// `parent` is one of the current generation's two parents in the Family Tree (SPeepRecords at +0x04 and +0xDC: +0x1A
-// used, +0x28 the persistent id at villager +0x1BB48), or one of the married couple (a same-sex couple's record
-// leaves those places empty: VF2MarriagePair's fallback).
-static bool VF2MoreEventsCurrentParent(CVillager *parent, CVillager *first, CVillager *second) {
-    if (!parent) return false;
-    if (parent == first || parent == second) return true;
+// The current generation's Family Tree record: its two parents' SPeepRecords at +0x04 and +0xDC (+0x1A used, +0x28
+// the persistent id at villager +0x1BB48). Only a recorded marriage counts, as Details' "Married"
+// (VF2SameSexMarriedStatusForVillager): VF2MarriagePair's same-sex fallback also pairs an open or abandoned proposal.
+static const unsigned char *VF2MoreEventsParentPeep(int place) {
     const unsigned char *record = (const unsigned char *)FamilyTree.GetCurrentFamily();
-    if (!record) return false;
-    int id = *(const int *)((const unsigned char *)parent + 0x1BB48);
-    for (int place = 0; place < 2; ++place) {
-        const unsigned char *peep = record + (place == 0 ? 0x04 : 0xDC);
-        if (peep[0x1A] && *(const int *)(peep + 0x28) == id) return true;
-    }
-    return false;
+    if (!record) return 0;
+    const unsigned char *peep = record + (place == 0 ? 0x04 : 0xDC);
+    return peep[0x1A] ? peep : 0;
 }
 
-static bool VF2MoreEventsAtHome(CVillager *villager) {
-    for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot)
-        if (villager && VF2CustomEventsMember(slot) == villager) return true;
-    return false;
+static bool VF2MoreEventsIsPeep(const unsigned char *peep, CVillager *villager) {
+    return peep && villager && *(const int *)(peep + 0x28) == *(const int *)((const unsigned char *)villager + 0x1BB48);
+}
+
+// The family member at home (any age, any career) with this record's persistent id, or 0.
+static CVillager *VF2MoreEventsMemberOf(const unsigned char *peep) {
+    for (int slot = 0; peep && slot < kVF2ResidentSlotCount; ++slot) {
+        CVillager *villager = VF2CustomEventsMember(slot);
+        if (VF2MoreEventsIsPeep(peep, villager)) return villager;
+    }
+    return 0;
+}
+
+// `villager`'s recorded spouse, at home (0: not one of a recorded couple, or the other is away or gone).
+static CVillager *VF2MoreEventsSpouseAtHome(CVillager *villager) {
+    const unsigned char *a = VF2MoreEventsParentPeep(0), *b = VF2MoreEventsParentPeep(1);
+    if (!a || !b) return 0;
+    CVillager *spouse = VF2MoreEventsIsPeep(a, villager) ? VF2MoreEventsMemberOf(b)
+                      : VF2MoreEventsIsPeep(b, villager) ? VF2MoreEventsMemberOf(a) : 0;
+    return spouse != villager ? spouse : 0;
 }
 
 // The DLL's version 2 query (its ME_Q_* numbers).
@@ -20073,19 +20083,19 @@ static int __cdecl VF2CustomEventsQuery(int what, int slot) {
         if (!villager) return -1;
         return (int)reinterpret_cast<CVillagerSkills *>(reinterpret_cast<unsigned char *>(villager) + 0x6B8C)->CareerType();
     }
-    case 11: {                                                 // 1: one of the married couple, the other at home too
-        CVillager *villager = VF2CustomEventsMember(slot), *first = 0, *second = 0;
-        if (!villager || !VF2MarriagePair(first, second) || (villager != first && villager != second)) return 0;
-        return VF2MoreEventsAtHome(villager == first ? second : first) ? 1 : 0;
+    case 11: {                                                 // 1: one of the recorded couple, the other at home too
+        CVillager *villager = VF2CustomEventsMember(slot);
+        return villager && VF2MoreEventsSpouseAtHome(villager) ? 1 : 0;
     }
     case 12: {                                                 // 1: member (slot & FFh) is member (slot >> 8)'s own
         CVillager *child = VF2CustomEventsMember(slot & 0xFF), *parent = VF2CustomEventsMember(slot >> 8);
         if (!child || !parent || child == parent) return 0;
-        CVillager *first = 0, *second = 0, *spouse = 0;
-        if (VF2MarriagePair(first, second)) spouse = parent == first ? second : parent == second ? first : 0;
-        // an adopted child (SpawnSpecificPeep with no parent names, then AddOffspring) is the couple's own only as the
-        // Family Tree lists it: a child of the current generation (Up to 28 Children's too) under its parents
-        if (VF2IsCurrentGenerationChild(child) && VF2MoreEventsCurrentParent(parent, first, second)) return 1;
+        // an adopted child (SpawnSpecificPeep with no parent names, then AddOffspring) is the parents' own only as the
+        // Family Tree lists it: a child of the current generation (Up to 28 Children's too) under its two parents
+        if (VF2IsCurrentGenerationChild(child) &&
+            (VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(0), parent) || VF2MoreEventsIsPeep(VF2MoreEventsParentPeep(1), parent)))
+            return 1;
+        CVillager *spouse = VF2MoreEventsSpouseAtHome(parent);
         return VF2MoreEventsChildOf(reinterpret_cast<const unsigned char *>(child),
                                     reinterpret_cast<const unsigned char *>(parent),
                                     reinterpret_cast<const unsigned char *>(spouse)) ? 1 : 0;
