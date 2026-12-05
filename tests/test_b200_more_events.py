@@ -294,6 +294,10 @@ static void Put(const wchar_t *s) {
 static int gSlots[3] = { 3, 5, 9 }, gAges[3] = { 8 * 20, 30 * 20, 16 * 20 }, gGender[3] = { 1, 1, 0 };
 static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0, gTray = 1, gMoney = 100000;
 static int gEffects[32][3], gEffectCount, gDone, gChoice;
+// the woman has a career and the girl and the boy are hers; nobody is married (no spouse at home)
+static int gCareer[3] = { 0, 3, 0 }, gMarried[3] = { 0, 0, 0 }, gChildOf[3][3] = { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 1, 0 } };
+static int gWatch, gSaw;   // the trip's words for a baby: a line that has the person talk
+static const wchar_t *const kTalk[] = { L"is still telling", L"wished they could stay", L"are we there yet" };
 static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
 static int __cdecl TestPeople(int *slots, int) { for (int i = 0; i < gCount; ++i) slots[i] = gSlots[i]; return gCount; }
 static void __cdecl TestEffect(int code, int amount, int slot) {
@@ -308,6 +312,9 @@ static int __cdecl TestQuery(int what, int slot) {
     case ME_Q_TV: return gTv; case ME_Q_NIGHT: return gNight; case ME_Q_WEATHER: return gWeather;
     case ME_Q_WEEDS: return gWeeds; case ME_Q_TRASH: return gTrash; case ME_Q_TRAY_FREE: return gTray;
     case ME_Q_MONEY: return gMoney;
+    case ME_Q_CAREER: return Index(slot) >= 0 ? gCareer[Index(slot)] : -1;
+    case ME_Q_MARRIED: return Index(slot) >= 0 ? gMarried[Index(slot)] : 0;
+    case ME_Q_CHILD_OF: return Index(slot & 0xFF) >= 0 && Index(slot >> 8) >= 0 ? gChildOf[Index(slot & 0xFF)][Index(slot >> 8)] : 0;
     }
     return 0;
 }
@@ -323,6 +330,7 @@ static void PutEscaped(const wchar_t *s) {   // one line: a line break written a
     Put(b);
 }
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    if (gWatch) for (int k = 0; k < 3; ++k) if (wcsstr(text, kTalk[k])) ++gSaw;
     if (gPrintEscaped) {
         printf("T|"); PutEscaped(title); printf("|"); PutEscaped(text);
         for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); PutEscaped(page->choices[k].label); }
@@ -534,7 +542,20 @@ int wmain(int argc, wchar_t **argv) {
         printf("\nnamed %d\n", named);
         gCount = 1;                               // the baby alone at home: still a trip (a line fits any age)
         printf("alone trip %d\n", MxCanHappen(MX_TRIP));
-        gCount = 3; gAges[0] = 8 * 20;
+        gCount = 3;
+        gWatch = 1; gChoice = 0;                  // the trip played for the baby: no line has her talk
+        gSaw = 0;
+        for (int r = 0; r < 400; ++r) { MxPlay(MX_TRIP, 3); gEffectCount = 0; }
+        int babyTalk = gSaw;
+        gSaw = 0;                                 // and for the woman, those lines do come
+        for (int r = 0; r < 400; ++r) { MxPlay(MX_TRIP, 5); gEffectCount = 0; }
+        gWatch = 0;
+        printf("trip talk baby %d woman %d\n", babyTalk, gSaw);
+        gAges[0] = 8 * 20;
+        // Sweet Sixteen is for someone who is 16: a teen of 14 never, of 16 yes
+        gAges[2] = 14 * 20; int fourteen = Person(L"Sweet Sixteen");
+        gAges[2] = 16 * 20; int sixteen = Person(L"Sweet Sixteen");
+        printf("sixteen %d %d\n", fourteen, sixteen);
         // deep water (F22): its event and the places by the water are left out, and the swimming milestone
         gContentFilters = 1u << 21;
         int open = 0, swim = 0;
@@ -548,6 +569,35 @@ int wmain(int argc, wchar_t **argv) {
         open = 0;
         for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
         printf("dry %d open %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open);
+        return 0;
+    }
+    if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
+        printf("card %d", Person(L"The Handmade Card"));                         // the woman: her children are home
+        gChildOf[0][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // only the boy is hers
+        gChildOf[2][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // neither: no card
+        gChildOf[0][1] = 1; gAges[0] = 3 * 20; printf(" %d", Person(L"The Handmade Card"));   // hers, but 3
+        gAges[0] = 8 * 20; gChildOf[2][1] = 1;
+        printf("\njob %d", Person(L"Employee of the Month"));
+        gCareer[1] = 0; printf(" %d", Person(L"Employee of the Month"));
+        printf(" presentation %d", Person(L"The Big Presentation"));
+        gCareer[1] = 3; printf(" %d", Person(L"The Big Presentation"));
+        gChildOf[0][1] = gChildOf[2][1] = 0; printf(" %d", Person(L"The Big Presentation"));
+        gChildOf[0][1] = gChildOf[2][1] = 1;
+        printf("\nanniversary %d", Person(L"Anniversary Dinner"));
+        gMarried[1] = 1; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 39; printf(" money %d", Person(L"Anniversary Dinner"));         // $40 for dinner out
+        gMoney = 40; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 14; printf(" ice %d", Person(L"The Ice Cream Truck"));          // $15 for everyone's ice cream
+        gEveryEventCanHappen = true;
+        printf(" every %d", Person(L"The Ice Cream Truck"));                     // the price is never skipped
+        gMoney = 100000; gMarried[1] = 0; gCareer[1] = 0; gChildOf[0][1] = gChildOf[2][1] = 0;
+        printf(" %d %d %d\n", Person(L"The Handmade Card"), Person(L"Employee of the Month"), Person(L"Anniversary Dinner"));
+        gEveryEventCanHappen = false;
+        int news = 0, work = 0;                   // the woman with no job: never work news, so never the news' person
+        for (int r = 0; r < 300; ++r) news += MxCanHappen(MX_NEWS) == 5;
+        gCareer[1] = 3;
+        for (int r = 0; r < 300; ++r) work += MxCanHappen(MX_NEWS) == 5;
+        printf("news jobless %d job %d\n", news, work);
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -753,6 +803,102 @@ def test_an_age_limited_event_or_line_never_picks_a_baby_and_deep_water_is_filte
     assert water[1] == "-1" and water[3] == "11" and water[5] == "0"   # F22: Old Photo Found, 5 places, the swim
     dry = next(line for line in out if line.startswith("dry ")).split()
     assert dry[1] != "-1" and dry[3] == "16"
+
+
+def test_the_new_age_checks_reach_the_trip_text_and_sweet_sixteen(harness):
+    # Mutation check of #603: a trip played for a baby never has her talk (the opening and closing drawn for her),
+    # and Sweet Sixteen is for someone who is 16, not any teen.
+    out = run(harness, "ages").splitlines()
+    talk = next(line for line in out if line.startswith("trip talk ")).split()
+    assert talk[3] == "0" and int(talk[5]) > 0
+    assert "sixteen -1 9" in out
+
+
+def test_src_and_work_hold_the_same_more_events():
+    # the tests read work/ first (sys.path): the two copies are one file, CRLF in the checkout
+    src = (ROOT / "src" / "vf2_more_events.py").read_bytes().replace(b"\r\n", b"\n")
+    assert src == (ROOT / "work" / "vf2_more_events.py").read_bytes().replace(b"\r\n", b"\n")
+
+
+PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for granted about its person
+    "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
+    "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
+}
+
+
+def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: by_id[eid].more.needs for eid in PERSON_NEEDS} == PERSON_NEEDS
+    assert {eid: me.money_needed(ev) for eid, ev in by_id.items() if me.money_needed(ev)} == {
+        "P01": 15, "P20": 20, "P27": 1, "P33": 40, "P36": 10}
+    # the executable answers the three new questions (ME_Q_CAREER 10, ME_Q_MARRIED 11, ME_Q_CHILD_OF 12)
+    query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
+    for case in ("case 10:", "case 11:", "case 12:"):
+        assert case in query
+    assert "VF2MarriagePair(first, second)" in query and "VF2MoreEventsChildOf(" in query
+    assert "ME_Q_MONEY,\n       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };" in DLL
+
+
+def test_the_person_has_what_the_words_take_for_granted(harness):
+    out = run(harness, "needs").splitlines()
+    assert out[0] == "card 5 5 -1 -1"            # a child of hers, 5 or more, at home: the boy will do; none, no card
+    assert out[1] == "job 5 -1 presentation -1 5 -1"
+    third = out[2].split()   # Every Random Event Can Happen skips ages and needs (anyone may be picked), never the price
+    assert third[:9] == ["anniversary", "-1", "5", "money", "-1", "5", "ice", "-1", "every"]
+    assert third[9] == "-1" and all(int(slot) in (3, 5, 9) for slot in third[10:13])
+    news = out[3].split()
+    assert news[2] == "0" and int(news[4]) > 0
+
+
+CHILD_OF_HARNESS = r'''
+#include <stdio.h>
+#include <string.h>
+@CODE@
+static unsigned char gA[0x6C00], gB[0x6C00], gC[0x6C00];
+static void Bio(unsigned char *v, const char *name, int head, int body, const char *father, const char *mother,
+                int fatherHead, int fatherBody) {
+    memset(v, 0, 0x6C00);
+    unsigned char *b = v + 0x6A54;
+    strcpy((char *)b + 0x10, name); *(int *)(b + 0x2C) = head; *(int *)(b + 0x30) = body;
+    strcpy((char *)b + 0x34, father); strcpy((char *)b + 0x4E, mother);
+    *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
+}
+int main() {
+    Bio(gA, "Ann", 4, 7, "", "", 0, 0);             // the mother
+    Bio(gB, "Bo", 9, 2, "", "", 0, 0);              // the father
+    Bio(gC, "Cy", 1, 1, "Joey", "Ann", 9, 2);       // their born child: "Joey", the father's head and body
+    printf("%d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA));
+    *(int *)(gB + 0x6A54 + 0x2C) = 5;                // the father's look changed: still his, as Ann's spouse
+    printf(" %d %d", VF2MoreEventsChildOf(gC, gB, gA), VF2MoreEventsChildOf(gC, gB, 0));
+    Bio(gC, "Di", 1, 1, "Bo", "Ann", 0, 0);         // a child the patcher made, both parents named
+    printf(" %d %d", VF2MoreEventsChildOf(gC, gB, 0), VF2MoreEventsChildOf(gC, gA, 0));
+    Bio(gC, "Ed", 1, 1, "Joey", "Zara", 3, 3);      // somebody else's child
+    printf(" %d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA));
+    Bio(gC, "Fi", 1, 1, "", "", 0, 0);              // a founder: no parents written
+    printf(" %d\n", VF2MoreEventsChildOf(gC, gA, gB));
+    return 0;
+}
+'''
+
+
+def test_the_executables_child_of_test(tmp_path):
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
+    block = gen_block()
+    start = block.index("static bool VF2MoreEventsSameName(")
+    code = block[start:block.index("static bool VF2MoreEventsAtHome(")]
+    src = tmp_path / "child_of.cpp"
+    src.write_text(CHILD_OF_HARNESS.replace("@CODE@", code), encoding="utf-8")
+    exe = tmp_path / "child_of.exe"
+    bat = tmp_path / "build.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /EHsc /W4 /WX /D_CRT_SECURE_NO_WARNINGS "{src}" /Fo"{tmp_path}\\\\" /Fe"{exe}" '
+                   f'|| exit /b 1\r\n', encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60).stdout.split()
+    assert out == ["1", "1", "1", "0", "1", "1", "0", "0", "0"]
 
 
 def test_pick_an_event_lines_filters_and_refunds(harness):

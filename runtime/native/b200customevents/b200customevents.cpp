@@ -665,8 +665,13 @@ static const wchar_t *MeTitle(int i) { return MeIsMixer(i) ? gMixers[i - ME_COUN
 
 // The executable's version 2 query (VF2CustomEventsQuery): what the game is now. ME_Q_MONEY: the family's money in
 // whole dollars (More Events 2's trips are offered only where the family can pay).
-enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE, ME_Q_MONEY };
-enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY };
+// ME_Q_CAREER: a member's career (0 none); ME_Q_MARRIED: 1 when the member is one of the married couple and both are
+// at home; ME_Q_CHILD_OF (slot = child | parent << 8): 1 when the child is the parent's own (an executable without
+// them answers 0: the events that need them never come).
+enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE, ME_Q_MONEY,
+       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };
+enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY,
+       ME_NEED_CHILD, ME_NEED_JOB, ME_NEED_SPOUSE };   // 7..9: the person's own (what the event's words take for granted)
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 
@@ -730,8 +735,41 @@ static bool MeKeptOut(const MeInfo &m) {
     return false;
 }
 
+// The dollars the event's dearest choice or outcome takes (0: none; src/vf2_more_events.py money_needed).
+static int MeCost(const MeInfo &m) {
+    const CePage &p = m.page[0];
+    int cost = 0;
+    for (int c = 0; c < p.choiceCount; ++c)
+        for (int o = 0; o < p.choices[c].outcomeCount; ++o)
+            for (int k = 0; k < p.choices[c].outcomes[o].effectCount; ++k) {
+                const CeEffect &f = p.choices[c].outcomes[o].effects[k];
+                int least = f.b < f.a ? f.b : f.a;
+                if (f.code == CE_MONEY && -least > cost) cost = -least;
+            }
+    return cost;
+}
+
+// A child of the person's own at home, 5 or more (old enough to make a card) and under 19 (a child or teen).
+static bool MeHasOwnChild(int person, const int *people, int n) {
+    for (int i = 0; i < n; ++i) {
+        if (people[i] == person) continue;
+        int age = gHost->query(ME_Q_AGE, people[i]);
+        if (age >= 100 && age < 380 && gHost->query(ME_Q_CHILD_OF, people[i] | (person << 8)) == 1) return true;
+    }
+    return false;
+}
+
+// What the event's words take for granted about the person (src/vf2_more_events.py NEEDS 7..9).
+static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n) {
+    if (MeNeeds(m, ME_NEED_JOB) && gHost->query(ME_Q_CAREER, person) <= 0) return false;
+    if (MeNeeds(m, ME_NEED_SPOUSE) && gHost->query(ME_Q_MARRIED, person) != 1) return false;
+    if (MeNeeds(m, ME_NEED_CHILD) && !MeHasOwnChild(person, people, n)) return false;
+    return true;
+}
+
 // The person an added event picks now (-1: it can't happen now): the Content Filters leave it, its Needs: are met,
-// and a family member at home is of its Who: ages (drawn among them).
+// the family can pay what it may take, and a family member at home is of its Who: ages and has what its words take
+// for granted (drawn among them).
 static int MeCanHappen(const MeInfo &m) {
     if (!gHost || gHost->version < 2 || MeKeptOut(m)) return -1;
     int people[30];
@@ -740,6 +778,8 @@ static int MeCanHappen(const MeInfo &m) {
     if (n > 30) n = 30;
     bool every = gEveryEventCanHappen;
     if (MeNeeds(m, ME_NEED_TV) && !gHost->query(ME_Q_TV, -1)) return -1;
+    int cost = MeCost(m);   // never skipped, as a trip's price (Pick an Event has taken its own price already)
+    if (cost > 0 && cost > gHost->query(ME_Q_MONEY, -1)) return -1;
     if (!every) {
         int weather = gHost->query(ME_Q_WEATHER, -1);     // 0 Normal, 1 Sunny, 2 Raining, 3 Stormy, 4 Foggy, 5 Snowing
         if (MeNeeds(m, ME_NEED_NIGHT) && !gHost->query(ME_Q_NIGHT, -1)) return -1;
@@ -753,7 +793,8 @@ static int MeCanHappen(const MeInfo &m) {
     int fit[30], k = 0;
     for (int i = 0; i < n; ++i) {
         int age = gHost->query(ME_Q_AGE, people[i]);
-        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh))) fit[k++] = people[i];
+        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh) &&
+                      MePersonNeedsHold(m, people[i], people, n))) fit[k++] = people[i];
     }
     return k ? fit[CeRandom((unsigned)k)] : -1;
 }
@@ -911,6 +952,7 @@ static void MeLog(int index, int choice) {
 static bool MxFits(const MxLine &l, int person) {
     if (l.filters & gContentFilters) return false;
     if (person < 0) return true;
+    if ((l.flags & MX_FLAG_WORK) && gHost->query(ME_Q_CAREER, person) <= 0) return false;   // work news: a job
     int age = gHost->query(ME_Q_AGE, person);
     return (l.ageLow < 0 || age >= l.ageLow) && (l.ageHigh < 0 || age < l.ageHigh);
 }
