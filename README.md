@@ -439,13 +439,12 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings. `main`
-now defines 78, so the next bundle (B212) offers 77: B211's 71 plus **0.1-10x Collectible Frequency** (split
-from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the Decorate tab)**,
-**Add the Red Ball**, **Change Sex and Gender Presentation** and **Original Looks**.
+the release you downloaded. The B212 (PREVIEW) bundle offers 77 settings: B211's 71 plus **0.1-10x Collectible
+Frequency** (split from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the
+Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation** and **Original Looks**.
 
 That number is not simply the count of settings the patcher defines, which is
-78 on `main` (72 for B211). The settings list drops any optional setting that has no packaged source
+78 for B212 and on `main` (72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
 generated assets that are not tied to a single feature. So 78 defined, less 2
@@ -1105,16 +1104,16 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B211's 71
-settings, 47 arrive enabled when you pick **Default Patches**; the 24 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B212's 77
+settings, 51 arrive enabled when you pick **Default Patches**; the 26 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
-Children**, which is Experimental and which **Select All Patches** leaves off too), the ten **Difficulty
+Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
-Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events** and
-**Every Random Event Can Happen**. On `main` (the next bundle, B212), 50 of 75 arrive on: the 24 above plus
-**0.1-10x Collectible Frequency** are off, and the three new rows (**Full Names on the Details Screen**,
-**Scrollable Item Slots (like the Decorate tab)** and **Add the Red Ball**) are on (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
+**Every Random Event Can Happen** and **Change Sex and Gender Presentation**. The new rows **Full Names on the
+Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
+are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
