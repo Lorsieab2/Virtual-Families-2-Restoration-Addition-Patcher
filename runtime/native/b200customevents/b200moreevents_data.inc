@@ -316,61 +316,61 @@ static const MeInfo gMoreEvents[ME_COUNT] = {
     { TRN(L"The Wrong Pizza"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP2 },   // E03
     { TRN(L"Neighborhood Yard Sale"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP3 },   // E04
     { TRN(L"The Book Club"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP4 },   // E05
-    { TRN(L"Pen Pal"), 1, -1, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP5 },   // E06
+    { TRN(L"Pen Pal"), 1, 120, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP5 },   // E06
     { TRN(L"Library Late Fee Amnesty"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP6 },   // E07
     { TRN(L"Coupon Mix-Up"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP7 },   // E08
     { TRN(L"The Talent Show"), 1, 100, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 0 }, 0, gMeP8 },   // E09
     { TRN(L"Recipe Swap"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP9 },   // E10
     { TRN(L"Power Company Survey"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP10 },   // E11
     { TRN(L"The Marathon"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP11 },   // E12
-    { TRN(L"Old Photo Found"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP12 },   // E13
+    { TRN(L"Old Photo Found"), 1, 380, -1, 0x0u, 0x00200000u, { 0x00000000u }, { 0 }, 0, gMeP12 },   // E13
     { TRN(L"Utility Rebate"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP13 },   // E14
-    { TRN(L"The Hiccup Cure"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP14 },   // E15
+    { TRN(L"The Hiccup Cure"), 1, 100, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP14 },   // E15
     { TRN(L"Science Fair Volunteer"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP15 },   // E16
     { TRN(L"Wrong Address Package"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP16 },   // E17
     { TRN(L"Thank You From the Food Bank"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP17 },   // E18
     { TRN(L"A Letter From the Mayor"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 3, 4 }, 0, gMeP18 },   // E19
     { TRN(L"Lost Glove"), 1, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP19 },   // E20
-    { TRN(L"The Ice Cream Truck"), 2, -1, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP20 },   // P01
-    { TRN(L"Rainy Day Puddles"), 2, -1, 280, 0x10u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP21 },   // P02
+    { TRN(L"The Ice Cream Truck"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP20 },   // P01
+    { TRN(L"Rainy Day Puddles"), 2, 100, 280, 0x10u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP21 },   // P02
     { TRN(L"The Squirrel Thief"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP22 },   // P03
     { TRN(L"The Broken Sprinkler"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP23 },   // P04
     { TRN(L"Movie Night"), 2, -1, -1, 0x2u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP24 },   // P05
     { TRN(L"Surprise Bake Sale Leftovers"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP25 },   // P06
     { TRN(L"The Garage Band"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP26 },   // P07
     { TRN(L"Spring Cleaning"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP27 },   // P08
-    { TRN(L"A Stray Puppy"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP28 },   // P09
+    { TRN(L"A Stray Puppy"), 2, 100, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP28 },   // P09
     { TRN(L"Power Nap"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP29 },   // P10
     { TRN(L"The Lemonade Stand"), 2, 120, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP30 },   // P11
     { TRN(L"Fireflies"), 2, -1, -1, 0x4u, 0x02000000u, { 0x00000000u }, { 0 }, 0, gMeP31 },   // P12
     { TRN(L"The Dropped Groceries"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP32 },   // P13
     { TRN(L"The Mystery Smell"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u, 0x00000080u }, { 0, 0, 0, 0 }, 0, gMeP33 },   // P14
     { TRN(L"Pollen Day"), 2, -1, -1, 0x0u, 0x00000000u, { 0x00000080u }, { 0 }, 0, gMeP34 },   // P15
-    { TRN(L"Snow Day"), 2, -1, 280, 0x20u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP35 },   // P16
+    { TRN(L"Snow Day"), 2, 100, 280, 0x20u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP35 },   // P16
     { TRN(L"Weather Gadget"), 2, -1, -1, 0x40u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP36 },   // P17
     { TRN(L"The Board Game Night"), 2, -1, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP37 },   // P18
     { TRN(L"Lost Tooth"), 2, 100, 220, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP38 },   // P19
     { TRN(L"Fix-It Afternoon"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 0 }, 0, gMeP39 },   // P20
-    { TRN(L"Pancake Sunday"), 2, -1, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP40 },   // P21
-    { TRN(L"The Blanket Fort"), 2, -1, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP41 },   // P22
-    { TRN(L"Stargazing"), 2, -1, -1, 0x4u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP42 },   // P23
+    { TRN(L"Pancake Sunday"), 2, 280, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP40 },   // P21
+    { TRN(L"The Blanket Fort"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP41 },   // P22
+    { TRN(L"Stargazing"), 2, 100, -1, 0x4u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP42 },   // P23
     { TRN(L"The Family Photo"), 2, -1, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP43 },   // P24
     { TRN(L"Grandma's Recipe Card"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP44 },   // P25
-    { TRN(L"Dance Party in the Kitchen"), 2, -1, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP45 },   // P26
+    { TRN(L"Dance Party in the Kitchen"), 2, 200, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP45 },   // P26
     { TRN(L"The Handmade Card"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP46 },   // E21
     { TRN(L"The Lost Tooth"), 2, 100, 220, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP47 },   // P27
     { TRN(L"Learning to Ride a Bike"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP48 },   // P28
     { TRN(L"The First Day of School"), 2, 100, 220, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP49 },   // P29
-    { TRN(L"Sweet Sixteen"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP50 },   // P30
-    { TRN(L"The Driving Test"), 1, 280, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP51 },   // E22
-    { TRN(L"Graduation Day"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP52 },   // P31
+    { TRN(L"Sweet Sixteen"), 2, 320, 340, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP50 },   // P30
+    { TRN(L"The Driving Test"), 1, 320, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP51 },   // E22
+    { TRN(L"Graduation Day"), 2, 340, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP52 },   // P31
     { TRN(L"The Moving-Out Talk"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP53 },   // P32
     { TRN(L"Anniversary Dinner"), 2, 380, -1, 0x8u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP54 },   // P33
     { TRN(L"Growing Out of It"), 2, 120, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP55 },   // P34
-    { TRN(L"Report Card Day"), 1, -1, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP56 },   // E23
+    { TRN(L"Report Card Day"), 1, 100, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP56 },   // E23
     { TRN(L"The Spelling Bee"), 2, 120, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP57 },   // P35
-    { TRN(L"Science Fair Ribbon"), 1, -1, 380, 0x0u, 0x02000000u, { 0x00000000u }, { 0 }, 0, gMeP58 },   // E24
-    { TRN(L"The Big Game"), 2, -1, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP59 },   // P36
+    { TRN(L"Science Fair Ribbon"), 1, 120, 380, 0x0u, 0x02000000u, { 0x00000000u }, { 0 }, 0, gMeP58 },   // E24
+    { TRN(L"The Big Game"), 2, 100, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP59 },   // P36
     { TRN(L"The School Play"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP60 },   // P37
     { TRN(L"Honor Roll"), 1, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP61 },   // E25
     { TRN(L"Employee of the Month"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP62 },   // E26
@@ -401,7 +401,7 @@ static const MxLine gMxTripTitles[] = {
 static const MxLine gMxTripOpenings[] = {
     { TRN(L"The {family}s just got back from a long weekend at {DESTINATION}."), -1, -1, 0x00000000u, 0 },
     { TRN(L"The suitcases are finally unpacked after the family's trip to {DESTINATION}."), -1, -1, 0x00000000u, 0 },
-    { TRN(L"{name} is still telling everyone about the family's trip to {DESTINATION}."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"{name} is still telling everyone about the family's trip to {DESTINATION}."), 100, -1, 0x00000000u, 0 },
     { TRN(L"Somebody brought half of {DESTINATION} home in their shoes, which is how you know it was a good trip."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxTripActs0[] = {
@@ -461,7 +461,7 @@ static const MxLine gMxTripActs10[] = {
     { TRN(L"They made s'mores, and some of the marshmallows survived."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxTripActs11[] = {
-    { TRN(L"They walked through a glass tunnel with sharks swimming overhead."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"They walked through a glass tunnel with sharks swimming overhead."), -1, -1, 0x00200000u, 0 },
     { TRN(L"They touched a starfish in the touch pool, very gently."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They watched the jellyfish glow in the dark room for a long, quiet time."), -1, -1, 0x00000000u, 0 },
 };
@@ -485,24 +485,57 @@ static const MxLine gMxTripActs15[] = {
     { TRN(L"They watched the sunset turn the whole canyon orange."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They saw more stars than they knew existed."), -1, -1, 0x00000000u, 0 },
 };
-// the place, its price in dollars, its activities, its funny line, its souvenir
+// the place, its price in dollars, its own filters, its activities, its funny line (with its Who's ages),
+// its souvenir
 static const MxPlace gMxTripPlaces[MX_TRIP_PLACES] = {
-    { TRN(L"a tropical island"), 500, 4, gMxTripActs0, TRN(L"{name} tried to bring a coconut home in a carry-on bag. Airport security had questions."), TRN(L"seashell that still smells like the sea") },
-    { TRN(L"a water park"), 150, 3, gMxTripActs1, TRN(L"{name} lost a flip-flop on the wave pool. The wave pool kept it."), TRN(L"photo of everyone mid-scream on the big slide") },
-    { TRN(L"a mountain ski resort"), 400, 3, gMxTripActs2, TRN(L"{name} spent the first hour sitting down in the snow more than skiing. By the last day, {he} was the one teaching."), TRN(L"little wooden skier for the windowsill") },
-    { TRN(L"the beach"), 150, 3, gMxTripActs3, TRN(L"A seagull stole {name}'s sandwich and did not say sorry."), TRN(L"jar of sand with one very small shell in it") },
-    { TRN(L"an amusement park"), 200, 3, gMxTripActs4, TRN(L"{name} went on the spinning teacups four times and walked in a curve for the rest of the afternoon."), TRN(L"giant stuffed banana, which now has its own chair") },
-    { TRN(L"the zoo"), 100, 3, gMxTripActs5, TRN(L"A goat at the petting zoo ate the corner of the map. They found the exit anyway."), TRN(L"plush penguin named \"Sir Waddles\"") },
-    { TRN(L"a lake cabin"), 200, 3, gMxTripActs6, TRN(L"{name} swears {he} saw a moose. Nobody else did. The moose has been getting bigger in every retelling."), TRN(L"smooth flat stone for skipping \"next time\"") },
-    { TRN(L"the big city"), 300, 3, gMxTripActs7, TRN(L"{name} waved at a statue for a full minute before realising it was a statue."), TRN(L"snow globe of a city where it never snows") },
-    { TRN(L"a national park"), 150, 3, gMxTripActs8, TRN(L"{name} put the tent up backwards. It still worked."), TRN(L"patch for {name}'s backpack") },
-    { TRN(L"Grandma and Grandpa's farm"), 100, 3, gMxTripActs9, TRN(L"The rooster woke everyone at five every morning. {name} has opinions about the rooster."), TRN(L"jar of Grandma's strawberry jam") },
-    { TRN(L"a camping trip"), 100, 3, gMxTripActs10, TRN(L"{name} heard \"a bear\" outside the tent. It was a raccoon. It was a very confident raccoon."), TRN(L"pine cone that now lives on the kitchen table") },
-    { TRN(L"the aquarium"), 100, 3, gMxTripActs11, TRN(L"An octopus stared at {name} for five whole minutes. {name} blinked first."), TRN(L"little plush octopus") },
-    { TRN(L"a road trip"), 200, 3, gMxTripActs12, TRN(L"{name} asked \"are we there yet?\" forty-one times. Someone counted."), TRN(L"fridge magnet from every town they drove through") },
-    { TRN(L"a castle tour"), 350, 3, gMxTripActs13, TRN(L"{name} tried on a knight's helmet and could not see where {he} was going for a while."), TRN(L"tiny wooden shield with the family's initial on it") },
-    { TRN(L"a cruise"), 500, 3, gMxTripActs14, TRN(L"{name} got lost on the ship twice. It is a very big ship."), TRN(L"photo with the captain, who was very patient") },
-    { TRN(L"the desert canyon"), 250, 3, gMxTripActs15, TRN(L"{name} shouted into the canyon. The canyon shouted back. {name} shouted back at the canyon for a while."), TRN(L"little bottle of coloured sand") },
+    { TRN(L"a tropical island"), 500, 0x00200000u, 4, gMxTripActs0,
+      { TRN(L"{name} tried to bring a coconut home in a carry-on bag. Airport security had questions."), 100, -1, 0x00000000u, 0 },
+      TRN(L"seashell that still smells like the sea") },
+    { TRN(L"a water park"), 150, 0x00200000u, 3, gMxTripActs1,
+      { TRN(L"{name} lost a flip-flop on the wave pool. The wave pool kept it."), 100, -1, 0x00000000u, 0 },
+      TRN(L"photo of everyone mid-scream on the big slide") },
+    { TRN(L"a mountain ski resort"), 400, 0x00000000u, 3, gMxTripActs2,
+      { TRN(L"{name} spent the first hour sitting down in the snow more than skiing. By the last day, {he} was the one teaching."), 100, -1, 0x00000000u, 0 },
+      TRN(L"little wooden skier for the windowsill") },
+    { TRN(L"the beach"), 150, 0x00200000u, 3, gMxTripActs3,
+      { TRN(L"A seagull stole {name}'s sandwich and did not say sorry."), -1, -1, 0x00000000u, 0 },
+      TRN(L"jar of sand with one very small shell in it") },
+    { TRN(L"an amusement park"), 200, 0x00000000u, 3, gMxTripActs4,
+      { TRN(L"{name} went on the spinning teacups four times and walked in a curve for the rest of the afternoon."), 100, -1, 0x00000000u, 0 },
+      TRN(L"giant stuffed banana, which now has its own chair") },
+    { TRN(L"the zoo"), 100, 0x00000000u, 3, gMxTripActs5,
+      { TRN(L"A goat at the petting zoo ate the corner of the map. They found the exit anyway."), -1, -1, 0x00000000u, 0 },
+      TRN(L"plush penguin named \"Sir Waddles\"") },
+    { TRN(L"a lake cabin"), 200, 0x00200000u, 3, gMxTripActs6,
+      { TRN(L"{name} swears {he} saw a moose. Nobody else did. The moose has been getting bigger in every retelling."), 100, -1, 0x00000000u, 0 },
+      TRN(L"smooth flat stone for skipping \"next time\"") },
+    { TRN(L"the big city"), 300, 0x00000000u, 3, gMxTripActs7,
+      { TRN(L"{name} waved at a statue for a full minute before realising it was a statue."), 100, -1, 0x00000000u, 0 },
+      TRN(L"snow globe of a city where it never snows") },
+    { TRN(L"a national park"), 150, 0x00000000u, 3, gMxTripActs8,
+      { TRN(L"{name} put the tent up backwards. It still worked."), 200, -1, 0x00000000u, 0 },
+      TRN(L"patch for {name}'s backpack") },
+    { TRN(L"Grandma and Grandpa's farm"), 100, 0x00000000u, 3, gMxTripActs9,
+      { TRN(L"The rooster woke everyone at five every morning. {name} has opinions about the rooster."), 100, -1, 0x00000000u, 0 },
+      TRN(L"jar of Grandma's strawberry jam") },
+    { TRN(L"a camping trip"), 100, 0x00000000u, 3, gMxTripActs10,
+      { TRN(L"{name} heard \"a bear\" outside the tent. It was a raccoon. It was a very confident raccoon."), 100, -1, 0x00000000u, 0 },
+      TRN(L"pine cone that now lives on the kitchen table") },
+    { TRN(L"the aquarium"), 100, 0x00000000u, 3, gMxTripActs11,
+      { TRN(L"An octopus stared at {name} for five whole minutes. {name} blinked first."), -1, -1, 0x00000000u, 0 },
+      TRN(L"little plush octopus") },
+    { TRN(L"a road trip"), 200, 0x00000000u, 3, gMxTripActs12,
+      { TRN(L"{name} asked \"are we there yet?\" forty-one times. Someone counted."), 100, -1, 0x00000000u, 0 },
+      TRN(L"fridge magnet from every town they drove through") },
+    { TRN(L"a castle tour"), 350, 0x00000000u, 3, gMxTripActs13,
+      { TRN(L"{name} tried on a knight's helmet and could not see where {he} was going for a while."), 100, -1, 0x00000000u, 0 },
+      TRN(L"tiny wooden shield with the family's initial on it") },
+    { TRN(L"a cruise"), 500, 0x00200000u, 3, gMxTripActs14,
+      { TRN(L"{name} got lost on the ship twice. It is a very big ship."), 100, -1, 0x00000000u, 0 },
+      TRN(L"photo with the captain, who was very patient") },
+    { TRN(L"the desert canyon"), 250, 0x00000000u, 3, gMxTripActs15,
+      { TRN(L"{name} shouted into the canyon. The canyon shouted back. {name} shouted back at the canyon for a while."), 100, -1, 0x00000000u, 0 },
+      TRN(L"little bottle of coloured sand") },
 };
 static const MxLine gMxTripNice[] = {
     { TRN(L"Everyone agrees it was the best trip ever, at least until the next one."), -1, -1, 0x00000000u, 0 },
@@ -510,14 +543,14 @@ static const MxLine gMxTripNice[] = {
     { TRN(L"Now the family is planning where to go next year."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxTripBitter[] = {
-    { TRN(L"On the last night, {name} said {he} wished they could stay forever. The {SOUVENIR} will have to do."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"On the last night, {name} said {he} wished they could stay forever. The {SOUVENIR} will have to do."), 100, -1, 0x00000000u, 0 },
     { TRN(L"It went by too fast, the way the best trips do."), -1, -1, 0x00000000u, 0 },
     { TRN(L"{name} fell asleep in the car on the way home, smiling.  Ordinary life was waiting, and that's all right too."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxMsLines[] = {
     { TRN(L"tied {his} shoes all by {himself}"), 100, 220, 0x00000000u, 0 },
     { TRN(L"read a whole chapter book out loud"), 100, 220, 0x00000000u, 0 },
-    { TRN(L"learned to swim without the floaties"), 100, 280, 0x00000000u, 0 },
+    { TRN(L"learned to swim without the floaties"), 100, 280, 0x00200000u, 0 },
     { TRN(L"wrote {his} first poem (it rhymes \"cat\" with \"cat\")"), 120, 280, 0x00000000u, 0 },
     { TRN(L"got {his} first job interview"), 280, 380, 0x00000000u, 0 },
     { TRN(L"cooked the whole family dinner, start to finish"), 280, 380, 0x00000000u, 0 },
@@ -548,11 +581,11 @@ static const MxLine gMxNewsSubjects[] = {
     { TRN(L"We Wanted You to Know"), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxNewsLines[] = {
-    { TRN(L"got a gold star for kindness"), -1, 380, 0x00000000u, 0 },
-    { TRN(L"won the class art contest"), -1, 380, 0x00000000u, 0 },
-    { TRN(L"read the most books in the class this month"), -1, 380, 0x00000000u, 0 },
-    { TRN(L"helped a new student find {his} way around all week"), -1, 380, 0x00000000u, 0 },
-    { TRN(L"was chosen to read the morning announcements"), -1, 380, 0x00000000u, 0 },
+    { TRN(L"got a gold star for kindness"), 100, 380, 0x00000000u, 0 },
+    { TRN(L"won the class art contest"), 100, 380, 0x00000000u, 0 },
+    { TRN(L"read the most books in the class this month"), 100, 380, 0x00000000u, 0 },
+    { TRN(L"helped a new student find {his} way around all week"), 100, 380, 0x00000000u, 0 },
+    { TRN(L"was chosen to read the morning announcements"), 100, 380, 0x00000000u, 0 },
     { TRN(L"finished a big project early"), 380, -1, 0x00000000u, 2 },
     { TRN(L"trained the new hire, who says {name} is \"the best\""), 380, -1, 0x00000000u, 2 },
     { TRN(L"was thanked by the boss in front of everyone"), 380, -1, 0x00000000u, 2 },
