@@ -112,14 +112,18 @@ def test_only_the_list_is_written_and_every_entry_is_put_back():
     code = re.sub(r"//[^\n]*", "", text)
     for word in ("VirtualProtect", "VirtualAlloc", "WriteProcessMemory", "0xE9", "0xE8", "vtable["):
         assert word not in code, word
-    fire = function(text, "static bool VF2PickEventFire(void *scene, int index) {")
+    fire = function(text, "static bool VF2PickEventCall(void *scene, int index, bool test) {")
     assert fire.count("VF2PickEventList[i] = 0;") == 1 and fire.count("VF2PickEventList[i] = kept[i];") == 1
     # the restore runs after the call, unconditionally, before the result is returned
-    call = fire.index("bool fired = email")
+    call = fire.index("bool fired = test")
     restore = fire.index("VF2PickEventList[i] = kept[i];")
     assert call < restore < fire.index("return fired;")
     assert "return" not in fire[call:restore]
     assert "(events, 0, scene, false)" in fire and "(events, 0, scene)" in fire
+    # the purchase only asks (the private FireEvent's test: the scan, nothing shown); the delivery fires
+    assert "(events, 0, scene, email, true)" in fire
+    assert "return VF2PickEventCall(scene, index, false);" in function(
+        text, "static bool VF2PickEventFire(void *scene, int index) {")
     # the only writes to the list are those two
     for line in code.splitlines():
         if re.search(r"VF2PickEventList\[[^\]]*\]\s*=[^=]", line):
@@ -130,11 +134,12 @@ def test_the_money_comes_back_when_nothing_happens():
     purchase = function(block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
     assert purchase.count("Money.Adjust((float)paid, false);") == 2
     assert "int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);" in purchase
-    # a stock event fires as before; an added one (More Events, listed after the stock ones) plays through the DLL
-    assert ("} else if (picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)) {"
-            in purchase)
+    # nothing shows while the store is open (the owner: "Popup events just appear once the cheat menu is closed"): the
+    # pick (a stock one, or an added one: More Events, listed after the stock ones) is only kept, when it can happen now
+    assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in purchase
+    for word in ("VF2PickEventFire(", "VF2PickEventLog(", "MorePlay"):
+        assert word not in purchase, word
     assert "total += added;" in purchase and "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in purchase
-    assert purchase.index("VF2PickEventLog(paid);") > purchase.index("!VF2PickEventFire")
     assert purchase.rstrip().endswith("theGameState::Get()->SaveCurrentGame();\n}")
 
 
@@ -227,7 +232,7 @@ static bool __fastcall Email(Ev *e, void *) { return e->email; }
 static void *gVt[6] = { 0, (void *)CanFire, (void *)Title, 0, 0, (void *)Email };
 static int gEntriesSeen;
 // the game's private FireEvent's scan: entries 1..end-1 that can fire and whose e-mail flag equals the argument
-static bool Scan(void *, bool email) {
+static bool Scan(void *, bool email, bool fire) {
     Ev *found = 0; int n = 0;
     for (int i = 1; i < 0x61; ++i) {
         Ev *e = (Ev *)VF2PickEventList[i];
@@ -236,14 +241,19 @@ static bool Scan(void *, bool email) {
         if (e->can && e->email == email) { found = e; ++n; }
     }
     if (n != 1) return false;
-    ++found->fired;
+    if (fire) ++found->fired;
     return true;
 }
+static void *gMainScene = (void *)0x4321;       // where a kept pick plays: the game's main scene, the store closed
 extern "C" bool __fastcall VF2PickEventFireEventSymbolImpl(void *t, void *, void *scene, bool test) {
-    return !test && scene == gStoreScene && Scan(t, false);
+    return !test && scene == gMainScene && Scan(t, false, true);
 }
 extern "C" bool __fastcall VF2PickEventFireEmailEventSymbolImpl(void *t, void *, void *scene) {
-    return scene == gStoreScene && Scan(t, true);
+    return scene == gMainScene && Scan(t, true, true);
+}
+// the private FireEvent(scene, email, test): the purchase only tests (the scan; nothing fires, nothing shows)
+extern "C" bool __fastcall VF2PickEventFireAnySymbolImpl(void *t, void *, void *scene, bool email, bool test) {
+    return test && scene == gStoreScene && Scan(t, email, false);
 }
 extern "C" void __cdecl VF2PickEventFireEventSymbol() {}
 extern "C" void __cdecl VF2PickEventFireEmailEventSymbol() {}
@@ -283,7 +293,12 @@ static void reset(int pickAt) {
         VF2PickEventList[1 + k * 3] = &events[k];
     }
     events[6].can = false;                       // an event that can't happen now
-    gBoxes = 0; gPickAt = pickAt; gMessages = 0; gLogged = -1; Money.total = 0;
+    gBoxes = 0; gPickAt = pickAt; gMessages = 0; gLogged = -1; Money.total = 0; gKept = 0; gKeptPaid = -1;
+}
+// the store is closed: the kept pick plays over the main scene and is logged (VF2PendingPlay's stock path)
+static void close_store() {
+    if (gKept && VF2PickEventFire(gMainScene, gKept)) VF2PickEventLog(gKeptPaid);
+    gKept = 0;
 }
 static int same_list() {
     for (int i = 0; i < 0x80; ++i) {
@@ -301,30 +316,36 @@ int main() {
     gStrings[__Q__] = "Pick this event?"; gStrings[__B__] = "Pick This Event"; gStrings[__N__] = "Next";
     gStrings[__P__] = "Popup Event"; gStrings[__E__] = "Email Event"; gStrings[__X__] = "No event was picked.";
     gStrings[__C__] = "That event can't happen right now.";
-    // the third event (pop-up), picked at the third box
+    // the third event (pop-up), picked at the third box: kept while the store is open, played once it is closed
     reset(3);
     Money.total = -2000;                          // the store took the price
     VF2PurchasePickEvent();
-    CHECK(events[2].fired == 1 && events[0].fired == 0 && events[1].fired == 0);
+    CHECK(events[2].fired == 0 && gKept == 7 && gKeptPaid == 2000 && gLogged == -1);   // nothing in the store
     CHECK(same_list());
-    CHECK(Money.total == -2000 && gLogged == 2000 && gMessages == 0);
+    CHECK(Money.total == -2000 && gMessages == 0);
     CHECK(theGameState::Get()->saves == 1);
+    close_store();
+    CHECK(events[2].fired == 1 && events[0].fired == 0 && events[1].fired == 0 && gLogged == 2000);
+    CHECK(same_list());
     // the box's text: the question, the label as the Family History names it, the place
     reset(4);
     Money.total = -2000;
     VF2PurchasePickEvent();
     CHECK(strstr(gLast, "Popup Event: The Earthquake (2)") != 0);   // the fourth event repeats the first's title
     CHECK(strstr(gLast, "(4 / 8)") != 0 && strncmp(gLast, "Pick this event?", 16) == 0);
+    close_store();
     CHECK(events[3].fired == 1 && same_list());
-    // an Email Event fires through FireEmailEvent
+    // an Email Event is kept too (it waits for the computer) and then fires through FireEmailEvent
     reset(5);
     VF2PurchasePickEvent();
-    CHECK(events[4].fired == 1 && same_list() && strstr(gLast, "Email Event: Subject: Tax Audit"));
-    // an event that can't happen now: nothing happens, the money comes back, the list is the same
+    CHECK(events[4].fired == 0 && gKept == 13 && strstr(gLast, "Email Event: Subject: Tax Audit"));
+    close_store();
+    CHECK(events[4].fired == 1 && same_list());
+    // an event that can't happen now: nothing is kept, the money comes back, the list is the same
     reset(7);
     Money.total = -2000;
     VF2PurchasePickEvent();
-    CHECK(events[6].fired == 0 && Money.total == 0 && gMessages == 1 && gLogged == -1);
+    CHECK(events[6].fired == 0 && gKept == 0 && Money.total == 0 && gMessages == 1 && gLogged == -1);
     CHECK(strcmp(gLast, "That event can't happen right now.") == 0 && same_list());
     // nothing picked: every event offered once, the money back
     reset(99);
@@ -357,10 +378,19 @@ def harness(tmp_path_factory):
     text = text.replace("static int VF2MoreEventsCount();", "static int VF2MoreEventsCount() { return 0; }")
     text = text.replace("static int VF2MoreEventsLabel(int n, char *out, int cap);",
                         "static int VF2MoreEventsLabel(int, char *out, int) { *out = 0; return 0; }")
-    text = text.replace("static bool VF2MoreEventsPlay(int n);", "static bool VF2MoreEventsPlay(int) { return false; }")
+    # the kept pick (VF2PendingAddPick is with the Custom Events loader): a stand-in that keeps a stock pick that can
+    # happen now, as the real one does before writing it to Pending Events.dat
+    keep = "static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid);"
+    assert keep in text
+    text = text.replace(keep, "static int gKept, gKeptPaid;\n"
+                              "static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {\n"
+                              "    if (picked >= stockEnd || !VF2PickEventCall(scene, picked, true)) return false;\n"
+                              "    gKept = picked; gKeptPaid = paid; return true;\n}")
     text = text.replace("extern \"C\" void *__cdecl VF2PickEventIslandEvents();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEventSymbol();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEmailEventSymbol();", "")
+    text = text.replace("extern \"C\" void __cdecl VF2PickEventFireAnySymbol();", "")
+    text = text.replace("(void *)&VF2PickEventFireAnySymbol", "(void *)&VF2PickEventFireAnySymbolImpl")
     text = text.replace("extern \"C\" __declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *name);", "")
     text = text.replace("(void *)&VF2PickEventFireEmailEventSymbol", "(void *)&VF2PickEventFireEmailEventSymbolImpl")
     text = text.replace("(void *)&VF2PickEventFireEventSymbol", "(void *)&VF2PickEventFireEventSymbolImpl")
