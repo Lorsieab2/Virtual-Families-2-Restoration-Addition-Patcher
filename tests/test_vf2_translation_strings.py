@@ -296,8 +296,8 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # stop at INDEX + 4 * 0x1004, GetString and the template filler refuse id - 1 > 0x1002, and the index's 4 * 0x1004
     # bytes end before the next variable (12 bytes on). vf2tr_b200.dll reads that bound from the same loop (at most
     # 0x2000) and allocates by it. So the bound here is the newest record, not a capacity.
-    # Pick an Event: to 0x100B; Custom Events: to 0x100E; Story / Cheat Upgrades: to 0x1010
-    assert len(table) >= 3557 and max(table) <= 0x1010
+    # Pick an Event: to 0x100B; Custom Events: to 0x100E; Story / Cheat Upgrades: to 0x1010; Set Age to 18 (B212): to 0x1013
+    assert len(table) >= 3557 and max(table) <= 0x1013
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 
