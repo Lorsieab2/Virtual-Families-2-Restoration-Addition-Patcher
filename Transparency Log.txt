@@ -857,5 +857,29 @@ Changelog
   box code under emulation; never tested in a running game. No executable
   change.
 
+B212 (PREVIEW) release build (2026-12-05; not live tested)
+---------------------------------------------------------
+- The 32 executables are built from main daeb59a (the merge of #609) with
+  work/build_matrix_parallel.ps1 in eight parts, seeded from the B211
+  matrix: 32 distinct executables (docs/b212-matrix-manifest.md,
+  data/vf2/release-identities-B212.json). They gain the eleventh
+  .vf2sldr word (Collectible Frequency), health 0 in Story / Cheat
+  Upgrades, Pick an Event and Content Filters building the game's event
+  list first, Set Age to 18's question (string records 0x1011 to 0x1013),
+  the Owned Upgrades host and the More Events 2 money query.
+- The translation limits were made again from the 32 executables: Set Age
+  to 18's Yes and No buttons (4114, 4115) have 62 bytes of room, and
+  "%s %i" has 132 (was 140). The patch strings did not change.
+- Every companion DLL is built fresh (24 in the zip, including the new
+  vf2slots_b200.dll, vf2ball_b200.dll, vf2details_b200.dll,
+  vf2gender_b200.dll and vf2origlook_b200.dll), and every one in the zip
+  matches that build.
+- The bundle offers 77 settings: 51 on and 26 off by default. The release
+  gate passed (identities authenticated, shipped defaults match the
+  SETTINGS table, no features lost against the retained releases, a clean
+  install reproduces the build). The zip holds no "(TEST)" translation.
+- Checked by the build and the tests only; nothing in B212 has been
+  tried in a running game.
+
 Have fun! -Lorsieab2 :)
 
