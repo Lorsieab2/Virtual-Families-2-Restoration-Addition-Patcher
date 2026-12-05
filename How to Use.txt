@@ -85,6 +85,16 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Health may be 0 to 100; 0 is how the game marks someone who has died,
      so it asks Yes / No first (they may die, or the game may behave
      unpredictably).
+     With Change Sex and Gender Presentation (off by default; Select All and
+     Owner's Defaults tick it) the page has Change sex... (Yes / No first,
+     No the default; done at once, press it again to change it back) and
+     Gender presentation: use the other sex's look (only the drawing
+     changes). With Original Looks (on by default) it has Reset to
+     original: the head and body the patcher first saw, gender
+     presentation off and the sex back too. The name, skills, career,
+     marriage and parents never change; babies follow the game's own rule
+     (one female and one male). The files are in the save slot's own
+     Virtual Families 2 Patcher\Save N\Data folder.
      Its Owned Upgrades... button ticks every one-time upgrade the family
      owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
      change the ticks and Apply: it asks first, and turning one on is free.

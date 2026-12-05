@@ -438,6 +438,9 @@ static void SetStoryValues(HWND dlg) {
     ShowStoryValues(dlg);
 }
 
+// Change sex, Gender presentation and Reset to original (the Looks area).
+#include "story_looks.inc"
+
 // A Story button's label: its row's price now ("(free)" with Free and Guaranteed Cheats or a price of 0).
 static void LabelStoryButton(HWND dlg, int id, int price) {
     wchar_t label[200], cost[32];
@@ -469,11 +472,12 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());
         FillStoryList(dlg);
         ShowStoryValues(dlg);
+        ShowLooks(dlg);
         return TRUE;
     }
     case WM_COMMAND: {
         int id = LOWORD(wp);
-        if (id == ID_ST_LIST && HIWORD(wp) == LBN_SELCHANGE) { ShowStoryValues(dlg); return TRUE; }
+        if (id == ID_ST_LIST && HIWORD(wp) == LBN_SELCHANGE) { ShowStoryValues(dlg); ShowLooks(dlg); return TRUE; }
         if (HIWORD(wp) != BN_CLICKED) return TRUE;
         for (const auto &link : kStoryLinks) {
             if (link.id != id) continue;
@@ -490,6 +494,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             EndDialog(dlg, 1 + link.row);        // the executable buys the row as the store does
             return TRUE;
         }
+        if (LooksCommand(dlg, id)) return TRUE;
         if (id == ID_ST_SET) SetStoryValues(dlg);
         else if (id == ID_ST_OWNED) ShowOwnedUpgrades(dlg);
         else if (id == IDOK || id == IDCANCEL) EndDialog(dlg, 0);
@@ -505,7 +510,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
 static Template &StoryTemplate() {
     static Template t;
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP, number = ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP;
-    t.Begin(TRW(L"Story / Cheat Upgrades"), 300, 310);
+    t.Begin(TRW(L"Story / Cheat Upgrades"), 300, 380);
     t.Item(BUTTON, BS_GROUPBOX, 6, 4, 288, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
     t.Item(BUTTON, push, 14, 18, 272, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
     t.Item(BUTTON, push, 14, 38, 272, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
@@ -527,8 +532,9 @@ static Template &StoryTemplate() {
     t.Item(STATIC, SS_LEFT, 14, 246, 272, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
-    t.Item(BUTTON, push, 6, 288, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 288, 75, 16, IDOK, TRW(L"Close"));
+    LooksTemplate(t, 286);
+    t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 358, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
 
@@ -540,6 +546,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Story_Startup(const VF2StoryHos
         return 0;
     if (host->version >= 2 && (!host->owned || !host->setOwned)) return 0;
     gHost = host;
+    LoadLooksCompanions();
     return 1;
 }
 

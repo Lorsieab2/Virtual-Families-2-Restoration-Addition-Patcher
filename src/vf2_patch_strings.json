@@ -12238,6 +12238,15 @@
    "is_format": null
   },
   {
+   "name": "story.babies_follow_the_game_s_own_rule_which",
+   "english": "Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male. Nothing else changes with the sex.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 546 letters",
+   "max_length": 546,
+   "is_format": null
+  },
+  {
    "name": "story.bedroom_1",
    "english": "Bedroom 1",
    "wide": true,
@@ -12271,6 +12280,33 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 600 letters",
    "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "story.change_s_s_sex_to_s",
+   "english": "Change %s's sex to %s?",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "story.change_sex",
+   "english": "Change sex",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.change_sex_2",
+   "english": "Change sex...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -12355,12 +12391,48 @@
    "is_format": null
   },
   {
+   "name": "story.female",
+   "english": "Female",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.female_2",
+   "english": "female",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.food_club",
    "english": "Food Club",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.gender_presentation",
+   "english": "Gender presentation",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.gender_presentation_use_the_other_sex_s",
+   "english": "Gender presentation: use the other sex's look",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 135 letters",
+   "max_length": 135,
    "is_format": null
   },
   {
@@ -12380,6 +12452,42 @@
    "note": "a dialog's text, at most 207 letters",
    "max_length": 207,
    "is_format": null
+  },
+  {
+   "name": "story.head_s_body_s_and_sex_s_the_look_s_had_w",
+   "english": "Head %s, body %s, and sex %s -- the look %s had when the patcher first saw them. Gender presentation is turned off, and the skin tone goes back to the birth tone.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 486 letters; the %s places are filled with the words shown",
+   "max_length": 486,
+   "is_format": true
+  },
+  {
+   "name": "story.head_s_body_s_and_sex_s_the_look_s_had_w_2",
+   "english": "Head %s, body %s, and sex %s -- the look %s had when the patcher first saw them. Gender presentation is turned off.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 345 letters; the %s places are filled with the words shown",
+   "max_length": 345,
+   "is_format": true
+  },
+  {
+   "name": "story.head_s_body_s_the_look_s_had_when_the_pa",
+   "english": "Head %s, body %s -- the look %s had when the patcher first saw them. Gender presentation is turned off, and the skin tone goes back to the birth tone.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 450 letters; the %s places are filled with the words shown",
+   "max_length": 450,
+   "is_format": true
+  },
+  {
+   "name": "story.head_s_body_s_the_look_s_had_when_the_pa_2",
+   "english": "Head %s, body %s -- the look %s had when the patcher first saw them. Gender presentation is turned off.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 309 letters; the %s places are filled with the words shown",
+   "max_length": 309,
+   "is_format": true
   },
   {
    "name": "story.health_0_100",
@@ -12418,6 +12526,15 @@
    "is_format": null
   },
   {
+   "name": "story.it_is_done_at_once_press_change_sex_agai",
+   "english": "It is done at once. Press Change sex again to change it back.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 183 letters",
+   "max_length": 183,
+   "is_format": null
+  },
+  {
    "name": "story.large_central_room",
    "english": "Large Central Room",
    "wide": true,
@@ -12436,12 +12553,48 @@
    "is_format": null
   },
   {
+   "name": "story.looks_of_the_family_member_picked_above",
+   "english": "Looks of the family member picked above",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 117 letters",
+   "max_length": 117,
+   "is_format": null
+  },
+  {
    "name": "story.lucky_rock",
    "english": "Lucky Rock",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.male",
+   "english": "Male",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.male_2",
+   "english": "male",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.no_original_look_is_kept_for_them_yet",
+   "english": "No original look is kept for them yet.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 114 letters",
+   "max_length": 114,
    "is_format": null
   },
   {
@@ -12589,6 +12742,24 @@
    "is_format": null
   },
   {
+   "name": "story.reset_s_to_their_original_look",
+   "english": "Reset %s to their original look?",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 96 letters; the %s places are filled with the words shown",
+   "max_length": 96,
+   "is_format": true
+  },
+  {
+   "name": "story.reset_to_original",
+   "english": "Reset to original",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.revive_a_family_member",
    "english": "Revive a Family Member...",
    "wide": true,
@@ -12634,6 +12805,15 @@
    "is_format": true
   },
   {
+   "name": "story.s_is_pregnant_s_stays_pregnant_and_the_b",
+   "english": "%s is pregnant. %s stays pregnant, and the baby is born as before.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 198 letters; the %s places are filled with the words shown",
+   "max_length": 198,
+   "is_format": true
+  },
+  {
    "name": "story.set_exact_values_for_one_family_member_a",
    "english": "Set exact values for one family member (a blank box keeps the value)",
    "wide": true,
@@ -12659,6 +12839,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "story.sex",
+   "english": "Sex:",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "story.small_central_room",
@@ -12715,6 +12904,33 @@
    "is_format": true
   },
   {
+   "name": "story.the_look_could_not_be_kept_the_patcher_s",
+   "english": "The look could not be kept: the patcher's file for this save could not be written. Nothing was changed.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 309 letters",
+   "max_length": 309,
+   "is_format": null
+  },
+  {
+   "name": "story.the_patcher_s_own_records_follow_s_the_f",
+   "english": "The patcher's own records follow %s: the Family Tree, the logs, the skin tone and the original look.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 300 letters; the %s places are filled with the words shown",
+   "max_length": 300,
+   "is_format": true
+  },
+  {
+   "name": "story.these_stay_as_they_are_the_name_the_head",
+   "english": "These stay as they are: the name, the head and body numbers, the skills, the career, the marriage and every parent record. Children keep %s as the parent recorded at their birth.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 534 letters; the %s places are filled with the words shown",
+   "max_length": 534,
+   "is_format": true
+  },
+  {
    "name": "story.they_are_a_child_the_game_s_own_step_at",
    "english": "They are a child. The game's own step at 19 (leaving for college when there is no career) happens when a child turns 19, so a child made older than 18 may skip it and stay at home as a grown-up with no career. (Set Age to 18 on the Details screen makes them exactly 18.)",
    "wide": true,
@@ -12731,6 +12947,15 @@
    "note": "a dialog's text, at most 594 letters",
    "max_length": 594,
    "is_format": null
+  },
+  {
+   "name": "story.this_changes_the_sex_the_game_keeps_for",
+   "english": "This changes the sex the game keeps for %s. The game then draws %s with the %s hairstyles and outfits (the same head and body numbers).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 405 letters; the %s places are filled with the words shown",
+   "max_length": 405,
+   "is_format": true
   },
   {
    "name": "story.ticked_means_your_family_owns_it_apply_a",

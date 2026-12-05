@@ -1060,6 +1060,28 @@ release bundle, like almost everything else)
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
+- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default**, Select All
+  and Owner's Defaults tick it, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
+  the Virtual Villagers patcher's Change sex and Gender presentation on the Story / Cheat Upgrades page. Change sex
+  (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
+  (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
+  family member stays pregnant; babies follow the game's own rule (it reads the field; no gate added or removed). The
+  birth sex and the presentation flag are kept in `Virtual Families 2 Patcher\Save N\Data\Gender Presentation\Gender
+  Presentation - Save N.dat`, each change in `...\Data\Sex Changes\Sex Changes - Save N.txt`, and an "Appearance
+  changed" record (How: Change sex) with the Family History log on; Up to 28 Children follows through
+  `VvfpFamilyMemberSexChanged`, Skin Tones through its own `B200Skin_ToneOf` / `B200Skin_ToneGive`. Gender
+  presentation splices the three draws that read the sex (DrawVillager, DrawDetailVillager, the Random Event
+  picture) to read the drawn sex. `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
+  proved on the B209 core and all 32 B211 matrix executables by `runtime/tools/gen_b200_looks_sites.py`);
+  `vf2story_b200.dll` loads it (switch `vf2gender.ini`). **Not live tested.**
+
+- **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Cheat Upgrades**; DLL only) -
+  keeps each family member's first-seen sex, head and body in `...\Data\Original Looks\Original Looks - Save N.dat`
+  (a look the game itself gives is folded in; the patcher's own changes are not) for the Story / Cheat Upgrades page's
+  "Reset to original": the original head and body, gender presentation off and the sex back through Change sex, then
+  Skin Tones' `B200Skin_ToneReset` when it has it; one "Appearance changed" record (How: Reset to original).
+  `vf2origlook_b200.dll`, loaded by `vf2story_b200.dll` (switch `vf2origlook.ini`). **Not live tested.**
+
 **Asset and UI mods**
 
 - **Virtual Families 3 Furniture** - VF3 furniture imports, including the plaid/striped/flowered living-room set.

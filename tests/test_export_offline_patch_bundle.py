@@ -176,8 +176,10 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # for players and ticked by Owner's Defaults (never by Select All).
     # The owner's 4K filter spec (2026-11-26/27, all patchers): Sharp Full Screen Picture (4K Filter) is OFF by default
     # and ON in Owner's Defaults (Select All ticks it too; test_b200_sharp_picture.py).
+    # The Change Sex and Gender Presentation spec (owner, 2026-12-04, both Virtual Families patchers): Change Sex and
+    # Gender Presentation is OFF for players and ticked by Owner's Defaults and Select All (test_b200_looks.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
-        "skin_tones", "sharp_picture",
+        "skin_tones", "sharp_picture", "change_sex_and_gender",
         "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
         "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
         "event_frequency_slider", "collectible_frequency_slider",
@@ -195,6 +197,28 @@ class EveryPatchDefaultsOn(unittest.TestCase):
         # The window's file reader, the recolour and its preview, and the masks' record ship with the GUI.
         for name in ("vf2_skin_tones.py", "vf2_skin_art.py", "vf2_skin_masks.json"):
             self.assertIn(name, exporter.GUI_TOOL_FILES)
+
+    def test_every_patcher_module_a_shipped_python_file_imports_ships_with_it(self):
+        """Last Names and Repair's "give last names to everyone" import the looks files module (renames follow into
+        the Original Looks and Gender Presentation files), so a release bundle without it could not save names:
+        every vf2_ module a shipped .py file imports ships too."""
+        import ast
+        work = ROOT / "work"
+        shipped = {name for name in exporter.GUI_TOOL_FILES if name.endswith(".py") and "/" not in name}
+        missing = set()
+        for name in sorted(shipped):
+            for node in ast.walk(ast.parse((work / name).read_text(encoding="utf-8-sig"))):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    modules = [node.module]
+                else:
+                    continue
+                for module in modules:
+                    file = module.split(".")[0] + ".py"
+                    if file.startswith("vf2_") and (work / file).is_file() and file not in shipped:
+                        missing.add((name, file))
+        self.assertEqual(missing, set())
 
     # Content Filters and Content Notes (the Virtual Families 1 port, #113): the Virtual Villagers patcher's content
     # filters are off everywhere (Owner's Defaults leaves them off) and its content notes are on in Owner's Defaults
