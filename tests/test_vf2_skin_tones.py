@@ -284,7 +284,7 @@ class ToneRuleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sk.random_text(bad)
         self.assertEqual((sk.RANDOM_DEFAULT, sk.RANDOM_OWNERS_DEFAULT, sk.RANDOM_FILE),
-                         (0, 100, "vf2skin_random_inheritance.txt"))
+                         (0, 50, "vf2skin_random_inheritance.txt"))
 
     def test_random_people_and_the_preferred_tone(self):
         self.assertEqual([sk.random_tone(0, 0, rn) for rn in range(11)], sk.scale())

@@ -83,7 +83,7 @@ SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones c
                             "time) get it, and the rest one of the other ten. With No preference each of the eleven "
                             "is as likely. Babies take their tone from their parents unless Random inheritance is on.")
 SKIN_TONE_SETTINGS_NOTE = ("Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No "
-                           "preference with Random inheritance on at 100, so every tone, Default/Base Game included, "
+                           "preference with Random inheritance on at 50, so half the babies get any tone, Default/Base Game included, "
                            "turns up about equally often. Apply the patches again after changing them. The \"?\" "
                            "shows the ten tones on a woman and a man, made from your own game's pictures.")
 # Random Inheritance (the owner, 2026-12-04, the Virtual Villagers patcher's words): a tick and its slider.
@@ -1834,7 +1834,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
-        # default"): No preference, Random inheritance on at 100.
+        # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT)
 

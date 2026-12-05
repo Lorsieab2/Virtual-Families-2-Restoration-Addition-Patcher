@@ -117,7 +117,7 @@ def test_names_agree_everywhere():
     text = setting["description"]
     assert "Default/Base Game (the game's own skin) first" in text and "Game's own" not in text
     assert "Default Patches sets No preference with Random inheritance off" in text
-    assert "Owner's Defaults sets No preference with Random inheritance on at 100" in text
+    assert "Owner's Defaults sets No preference with Random inheritance on at 50" in text
     assert "always free" in text and "Chance of random skin tone" in text
     assert "skin_tones" not in E.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert E.RUNTIME_FLAG_SECTION_BY_SETTING["skin_tones"] == ".vf2skin"
@@ -982,7 +982,7 @@ def test_a_default_base_game_parent_is_rank_one_on_the_scale(built):
 
 
 def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
-    """Owner's Defaults (2026-12-04): Random Inheritance on at 100 -- every baby any of the eleven, whatever its
+    """Random Inheritance at 100 (the slider's top; Owner's Defaults is 50 since 2026-12-04) -- every baby any of the eleven, whatever its
     parents' tones; twins still copy the first."""
     w = family(world(built, random=b"100\n"), tones={0: 10, 1: 10})
     seen = []
