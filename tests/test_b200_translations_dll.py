@@ -688,7 +688,8 @@ def _sentinel(english: str) -> str:
         elif c == "}":
             depth = max(0, depth - 1)
         if depth == 0 and c == "%":
-            m = re.match(r"%[-+ 0#]*\d*(?:\.\d+)?[A-Za-z%]", english[i:])
+            # the length modifier too: "%ls" (Custom Events' wide-string places) is one conversion, not "%l" + "s"
+            m = re.match(r"%[-+ 0#]*\d*(?:\.\d+)?(?:hh|ll|I64|I32|[hlLwI])?[A-Za-z%]", english[i:])
             if m:
                 out.append(m.group(0))
                 i += len(m.group(0))
