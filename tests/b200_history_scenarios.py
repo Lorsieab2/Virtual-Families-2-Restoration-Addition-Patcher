@@ -2066,7 +2066,9 @@ def run_loader(exe, dll, delta, history_flag, ini, time_flag=0, kids_flag=0, dll
     def dll_get_ini(emu):
         log.append("dll:GetPrivateProfileIntW " + emu.wstr(emu.arg(0)) + " " + emu.wstr(emu.arg(1)) + " "
                    + emu.wstr(emu.arg(3)))
-        return (0 if emu.wstr(emu.arg(1)) == "FamilyStatistics" else ini), 16   # vf2stats.ini: not placed here
+        # vf2stats.ini and vf2checklogs.ini (Check logs automatically, #590) are not placed here: their switches
+        # answer 0, so the DLL never goes on to read the Python and patcher paths
+        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "Automatic") else ini), 16
     e.imports.update({"GetModuleFileNameW": dll_get_module_file_name, "GetPrivateProfileIntW": dll_get_ini})
     w.code_before = w._code()
     e.call(e.dll_export("B200History_TestSetModule"), (DLL_BASE,))
