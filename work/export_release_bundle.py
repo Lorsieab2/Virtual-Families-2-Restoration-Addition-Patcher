@@ -121,6 +121,16 @@ def main() -> int:
     parser.add_argument("--story-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2story_b200.dll"),
                         help="Built vf2story_b200.dll (build_b200story.bat) shipped behind the cheat_upgrades setting")
+    # Change Sex and Gender Presentation / Original Looks: the Story / Cheat Upgrades DLL loads them (no executable
+    # byte of their own; build_b200gender.bat, build_b200origlook.bat).
+    parser.add_argument("--gender-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2gender_b200.dll"),
+                        help="Built vf2gender_b200.dll (build_b200gender.bat) shipped behind the "
+                             "change_sex_and_gender setting")
+    parser.add_argument("--original-looks-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2origlook_b200.dll"),
+                        help="Built vf2origlook_b200.dll (build_b200origlook.bat) shipped behind the original_looks "
+                             "setting")
     # Outfit Pictures has no byte of its own: its loader rides Fix Vanilla Game Bugs' .vf2bugs byte, and the
     # exporter ships the DLL behind that setting (build_b200outfits.bat).
     parser.add_argument("--outfit-pictures-dll",
@@ -248,6 +258,8 @@ def main() -> int:
                         ("--revive-dll", args.revive_dll),
                         ("--custom-events-dll", args.custom_events_dll),
                         ("--story-dll", args.story_dll),
+                        ("--gender-dll", args.gender_dll),
+                        ("--original-looks-dll", args.original_looks_dll),
                         ("--last-names-dll", args.last_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
