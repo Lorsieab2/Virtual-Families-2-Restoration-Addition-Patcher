@@ -4475,7 +4475,10 @@ Events in the game's own popup and e-mail (next release; after B211)
   more ldwButtons (ids 4, 5, image 0x125, GetFont(2)). A text over the
   dialog's 2,000-byte buffer or a panel taller than the screen less 24
   scrolls (ldwGameWindow::DrawString, the dialog's font and color; arrowup
-  622 / arrowdown 623, 3 lines a click). A copy of the dialog's vtable
+  622 / arrowdown 623, 3 lines a click; the mouse wheel 3 lines a notch
+  through an SDL event watch, SDL_AddEventWatch, as VV's Scrolling Popups
+  do). The store texts and the chooser's note now say the event comes once
+  the store is closed. A copy of the dialog's vtable
   replaces HandleMessage (+0Ch) and DrawNoFadeScene (+34h); a click never
   adds or deletes a button (RemoveControl / AddControl only).
 - Pick an Event and Custom Events purchases only keep the pick (Pending

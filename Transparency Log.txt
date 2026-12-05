@@ -766,7 +766,9 @@ Changelog
   event whose words the DLL gives through two new string rows of the
   patcher's own (writable 2,048-byte text). Up to four choices (two more of
   the dialog's own buttons) and a text taller than the screen scrolls under
-  the game's own arrow buttons. A copy of the dialog's vtable (never the
+  the game's own arrow buttons and with the mouse wheel (an SDL event watch
+  that counts wheel notches only while such a popup is up). A copy of the
+  dialog's vtable (never the
   game's own) handles the extra buttons. A pick from Pick an Event or Custom
   Events now waits: a Popup Event plays at the game's next update once the
   store is closed (theMainScene::UpdateScene's one CCommunityEvent::IsPending

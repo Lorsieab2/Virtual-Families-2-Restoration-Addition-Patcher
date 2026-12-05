@@ -673,7 +673,8 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         }
         SendMessageW(list, LB_SETCURSEL, 0, 0);
         SetDlgItemTextW(dlg, ID_CE_NOTE, gCustomEventCount
-            ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one happens at once. Close "
+            ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one pops up in the game "
+                  L"once the store is closed. Close "
                   L"without playing one and your money is given back.")
             : TRW(L"No custom events yet. Write them in the patcher's Custom Events folder (see the example file "
                   L"there), then click Enable/Disable Patches. Your money is given back."));
@@ -1679,6 +1680,41 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() {
     LeaveFullscreen windowed;
     INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
     return picked < 2 ? 0 : (int)picked - 1;
+}
+
+// An event's fingerprint: FNV-1a of its title and its first page's text, never 0. The executable keeps it with a
+// waiting pick, so a pick plays only that same event, even when the player's Custom Events folder (or a newer DLL's
+// More Events list) changed the events' order meanwhile (Codex on #611).
+static int CeFingerprint(const wchar_t *title, const wchar_t *text) {
+    unsigned h = 2166136261u;
+    for (const wchar_t *s = title; s && *s; ++s) { h ^= (unsigned)*s; h *= 16777619u; }
+    h ^= 0xFFFFu; h *= 16777619u;
+    for (const wchar_t *s = text; s && *s; ++s) { h ^= (unsigned)*s; h *= 16777619u; }
+    return h ? (int)h : 1;
+}
+
+// More Events: event (or mixer) `index`'s fingerprint, 0 for no such event. A mixer's text is put together each time,
+// so its title and its place among the mixers stand for it.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCheck(int index) {
+    if (!gHost || !gMoreOn || index < 0 || index >= ME_ALL) return 0;
+    if (MeIsMixer(index)) return CeFingerprint(MeTitle(index), L"(mixer)");
+    return CeFingerprint(gMoreEvents[index].title, gMoreEvents[index].page ? gMoreEvents[index].page->text : L"");
+}
+
+// Custom event `index`'s fingerprint (of the list just shown by B200CustomEvents_Choose), 0 for no such event.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index) {
+    if (!gHost || index < 0 || index >= gCustomEventCount) return 0;
+    const CeEvent &e = gCustomEvents[index];
+    return CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+}
+
+// The custom event with that fingerprint in the file as it is now: its number, or -1 when it is gone.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int check) {
+    if (!gHost || !check) return -1;
+    LoadCustomEvents();
+    for (int i = 0; i < gCustomEventCount; ++i)
+        if (B200CustomEvents_CustomCheck(i) == check) return i;
+    return -1;
 }
 
 // The picked custom event, now (the store is closed): 1 when it was played.

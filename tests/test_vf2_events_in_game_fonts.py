@@ -67,6 +67,24 @@ def test_the_generated_event_popup_draws_with_the_games_own_fonts_only():
     assert 'EVENT_POPUP_SLOT_ROWS = (\n    ("eString_VF2EventPopupSlotTitle"' in GEN
 
 
+def test_the_mouse_wheel_scrolls_a_long_popup_the_vv_way():
+    """VV's Scrolling Popups (vvfp_scrolling_popups.c sp_event_watch): an SDL event watch counts SDL_MOUSEWHEEL (0x403,
+    its y at +14h) only while a scrolling popup is up; the next draw scrolls 3 lines a notch, the arrows' step."""
+    block = code_only(event_block())
+    watch = func(block, "static int __cdecl VF2EventPopupWheelWatch(void *, void *event) {")
+    assert "*(const unsigned int *)e == 0x403u && gVF2EventPopup.active && gVF2EventPopup.scroll" in watch
+    assert "_InterlockedExchangeAdd(&gVF2EventPopupWheel, *(const int *)(e + 0x14));" in watch
+    assert "return 1;" in watch                                     # the game still gets the event
+    install = func(block, "static void VF2EventPopupInstallWheel() {")
+    assert 'GetProcAddress(module, "SDL_AddEventWatch")' in install and "add(&VF2EventPopupWheelWatch, 0);" in install
+    draw = func(block, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {")
+    assert "VF2EventPopupScrollBy(-wheel * kVF2EventPopupScrollLines);" in draw
+    show = func(block, "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    assert show.index("if (s.scroll) VF2EventPopupInstallWheel();") < show.index("s.active = true;")
+    scroll = func(block, "static void VF2EventPopupScrollBy(int lines) {")
+    assert "if (s.firstLine > last) s.firstLine = last;" in scroll and "if (s.firstLine < 0) s.firstLine = 0;" in scroll
+
+
 def test_the_executable_gives_the_dll_the_games_popup():
     host = helper_cpp().split("static VF2CustomEventsHost gVF2CustomEventsHost = {", 1)[1].split("};", 1)[0]
     assert host.split()[0] == "3," and host.rstrip().endswith("VF2CustomEventsPopupShow,")

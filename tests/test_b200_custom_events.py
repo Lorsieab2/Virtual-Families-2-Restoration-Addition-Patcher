@@ -221,7 +221,12 @@ def test_the_row_the_byte_and_the_purchase():
     assert "VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__)" in purchase
     # The purchase only picks from the list and keeps the pick; it plays in the game's own popup once the store closes
     assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split(
-        "if (!chosen || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, 0, paid, false)) {", 1)[1]
+        "if (!chosen || !check || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {", 1)[1]
+    # the pick is kept by its fingerprint and found again by it (Codex on #611: the folder may change meanwhile)
+    assert 'int check = chosen ? VF2MoreEventsCall("B200CustomEvents_CustomCheck", chosen - 1, 0) : 0;' in purchase
+    assert '"B200CustomEvents_CustomFind", event.check, -1' in gen_block()
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index)' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int check)' in DLL
     assert '"B200CustomEvents_Choose"' in purchase and '"B200CustomEvents_Startup"' in gen_block()
     assert '"B200CustomEvents_Play"' not in purchase and "VF2PendingPlay" not in purchase
     assert '"B200CustomEvents_CustomPlay"' in gen_block()

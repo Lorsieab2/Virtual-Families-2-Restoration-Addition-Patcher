@@ -1,0 +1,261 @@
+"""Picked events wait (the owner: "Popup events just appear once the cheat menu is closed"; "Email events appear as
+actual emails that need a person dropped on the computer to see").
+
+The generator's own C++ for the waiting picks (from "// ---- Picked events wait" to VF2EventsDeliverPending) is cut
+out, compiled against stand-ins of the game and of the DLL (/W4 /WX) and run with the real file calls: Pending
+Events.dat is written beside the test program. Checked: a pick is only kept in the store; a popup plays at the first
+update after the store (only for its own save and family), an e-mail only when it is read at the computer; a pick
+survives a restart; an event that is no longer the same refunds; a custom pick is found again by its fingerprint when
+the player's folder changed (Codex on #611); a pick that can't be written to disk is refused (Codex on #611); a
+damaged file is ignored.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+VCVARS = os.environ.get("VF2_VCVARS32")
+
+
+def block() -> str:
+    gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    start = gen.index("// ---- Picked events wait")
+    head = 'extern "C" bool __fastcall VF2EventsDeliverPending(void *community, void *) {'
+    end = gen.index("\n}\n", gen.index(head, start)) + 3
+    return gen[start:end]
+
+
+STANDINS = r'''
+#include <stdio.h>
+#include <string.h>
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(
+    void *module, unsigned short *name, unsigned long size);
+extern "C" __declspec(dllimport) int __stdcall CreateDirectoryW(const unsigned short *name, void *security);
+extern "C" __declspec(dllimport) int __stdcall RemoveDirectoryW(const unsigned short *name);
+enum StringId { kNoString = 0 };
+static int gLastString, gMessages, gLastMessage, gSaves;
+class theStringManager {
+public:
+    static theStringManager *Get() { static theStringManager s; return &s; }
+    char *GetString(StringId id) { static char b[4]; gLastString = (int)id; return b; }
+};
+static void VF2ReviveMessage(void *, const char *) { ++gMessages; gLastMessage = gLastString; }
+struct TestMoney { long total; void Adjust(float v, bool) { total += (long)v; } };
+static TestMoney Money;
+class theGameState {
+public:
+    static theGameState *Get() { static theGameState g; return &g; }
+    void SaveCurrentGame() { ++gSaves; }
+};
+static int gSlot = 1;
+static const char *gFamily = "Lorna";
+static int VF2ReviveCurrentSlot() { return gSlot; }
+static const char *__cdecl VF2CustomEventsFamilyName() { return gFamily; }
+static int gQueued, gCommunity;
+static void __fastcall TestQueueEmail(void *, void *, int message) { if (message == 1) ++gQueued; }
+static bool __fastcall TestCommunityPending(void *, void *) { ++gCommunity; return false; }
+// the game's event list
+static const int kVF2PickEventListEnd = 0x10;
+struct TestEvent { int title; int email; };
+static TestEvent gStock[0x10];
+static void *VF2PickEventList[0x10];
+static int VF2PickEventTitleId(void *e) { return ((TestEvent *)e)->title; }
+static bool VF2PickEventIsEmail(void *e) { return ((TestEvent *)e)->email != 0; }
+static bool gCan = true;
+static int gFired = -1, gLogged = -1;
+static bool VF2PickEventCall(void *, int index, bool test) { if (!gCan) return false; if (!test) gFired = index; return true; }
+static bool VF2PickEventFire(void *scene, int index) { return VF2PickEventCall(scene, index, false); }
+static void VF2PickEventLog(int paid) { gLogged = paid; }
+// the DLL
+static const int gMoreKind[4] = { 1, 2, 2, 1 };
+static int gMorePlayed = -1, gCustomPlayed = -1, gNatural;
+static int gCustomFp[4] = { 0x200, 0x201, 0x202, 0x203 }, gCustomCount = 4;
+static int VF2MoreEventsCall(const char *name, int v, int missing) {
+    if (!strcmp(name, "B200CustomEvents_MoreIndex")) return v >= 0 && v < 4 ? v : -1;
+    if (!strcmp(name, "B200CustomEvents_MoreKind")) return v >= 0 && v < 4 ? gMoreKind[v] : 0;
+    if (!strcmp(name, "B200CustomEvents_MoreCan")) return gCan ? 1 : 0;
+    if (!strcmp(name, "B200CustomEvents_MoreCheck")) return v >= 0 && v < 4 ? 0x100 + v : 0;
+    if (!strcmp(name, "B200CustomEvents_MorePlayIndex")) { gMorePlayed = v; return 1; }
+    if (!strcmp(name, "B200CustomEvents_CustomCheck")) return v >= 0 && v < gCustomCount ? gCustomFp[v] : 0;
+    if (!strcmp(name, "B200CustomEvents_CustomFind")) {
+        for (int i = 0; i < gCustomCount; ++i) if (gCustomFp[i] == v) return i;
+        return -1;
+    }
+    if (!strcmp(name, "B200CustomEvents_CustomPlay")) { gCustomPlayed = v; return 1; }
+    return missing;
+}
+static int VF2MoreEventsNatural(int) { ++gNatural; return 0; }
+typedef bool (__fastcall *VF2PickEventFireFn)(void *events, void *unused, void *scene, bool test);
+typedef bool (__fastcall *VF2PickEventFireEmailFn)(void *events, void *unused, void *scene);
+static int gStockEmail;
+static bool __fastcall TestFireEmail(void *, void *, void *) { ++gStockEmail; return true; }
+static bool __fastcall TestFireEvent(void *, void *, void *, bool) { return false; }
+static void *gVF2EventScene = 0;
+static void *gScene = (void *)0x4321;
+extern "C" void *__cdecl VF2EventPopupMainScene() { return gScene; }
+extern "C" void *__cdecl VF2ReviveStoreScene() { return (void *)0x77; }
+extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) { return price; }
+extern "C" volatile unsigned char gVF2FreeGuaranteedCheats = 0;
+static void *gVF2CustomEventsModule = (void *)1;
+static int gChosen;
+static int __cdecl TestChoose() { return gChosen; }
+static void *TestGetProc(const char *) { return (void *)&TestChoose; }
+'''
+
+MAIN = r'''
+static int gFailures;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++gFailures; } } while (0)
+static const unsigned short kFile[] = { 'P','e','n','d','i','n','g',' ','E','v','e','n','t','s','.','d','a','t',0 };
+static bool FileThere() { return GetFileAttributesW(kFile) != 0xFFFFFFFFu; }
+static void Restart() {          // the game quits and starts again: only the file is left
+    gVF2PendingLoaded = false; gVF2PendingCount = 0; gVF2PendingKeySlot = -1;
+}
+static void Reset() {
+    DeleteFileW(kFile); Restart();
+    gSlot = 1; gFamily = "Lorna"; gCan = true; gFired = gLogged = gMorePlayed = gCustomPlayed = -1;
+    gQueued = gCommunity = gNatural = gStockEmail = gMessages = gLastMessage = gSaves = 0; Money.total = 0;
+    for (int i = 1; i < 0x10; ++i) { gStock[i].title = 0x500 + i; gStock[i].email = i >= 8; VF2PickEventList[i] = &gStock[i]; }
+    for (int i = 0; i < 4; ++i) gCustomFp[i] = 0x200 + i;
+    gCustomCount = 4;
+}
+int main() {
+    // A popup pick waits for the store to close, survives a restart, and plays only for its own save and family.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
+    CHECK(gFired == -1 && gQueued == 0 && FileThere());          // nothing in the store
+    Restart();
+    gSlot = 2;
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1 && gCommunity == 1);                       // another save: not its pick
+    gSlot = 1; gFamily = "Other";
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);                                          // another family in the same slot: not its pick
+    gFamily = "Lorna";
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == 7 && gLogged == 2000 && Money.total == 0 && gSaves == 1 && gCommunity == 3);
+    CHECK(!FileThere() && gVF2PendingCount == 0);                 // played: gone
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gSaves == 1);                                           // once only
+
+    // An e-mail pick is the game's own e-mail: it waits for the computer, not for the next update.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 9, 0x10, 2000));
+    CHECK(gQueued == 1 && gFired == -1);
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene));
+    CHECK(gFired == 9 && gLogged == 2000 && gNatural == 0 && gStockEmail == 0);
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene));
+    CHECK(gNatural == 1 && gStockEmail == 1);                     // the next e-mail is the game's own again
+
+    // Playing another save, then this one again, puts its waiting e-mail back in the game's own e-mail queue.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 9, 0x10, 2000) && gQueued == 1);
+    Restart();
+    gSlot = 3; VF2EventsDeliverPending(0, 0); CHECK(gQueued == 1);
+    gSlot = 1; VF2EventsDeliverPending(0, 0); CHECK(gQueued == 2);
+
+    // The game's list changed (another event in that place): the money comes back, nothing plays.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
+    gStock[7].title = 0x999;
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1 && Money.total == 2000 && gMessages == 1 && gLastMessage == 0x2002 && gLogged == -1);
+
+    // A pick that can't happen now is not kept (the purchase gives the money back at once).
+    Reset();
+    gCan = false;
+    CHECK(!VF2PendingAddPick((void *)0x77, 7, 0x10, 2000) && !FileThere());
+
+    // More Events: kept by its own number and fingerprint; an e-mail kind waits for the computer.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 0x10 + 1, 0x10, 500) && gQueued == 0);
+    CHECK(VF2PendingAddPick((void *)0x77, 0x10 + 3, 0x10, 600) && gQueued == 1);
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gMorePlayed == 1 && gLogged == 500);
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene) && gMorePlayed == 3 && gLogged == 600);
+
+    // Custom Events: found again by its fingerprint after the player's folder changed; gone: the money comes back.
+    Reset();
+    gChosen = 3;                                                  // the third in the list (number 2)
+    VF2PurchaseCustomEvent();
+    CHECK(gCustomPlayed == -1 && Money.total == 0 && gVF2PendingCount == 1);
+    gCustomFp[0] = 0x202; gCustomFp[2] = 0x200;                  // an earlier file added: it is number 0 now
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gCustomPlayed == 0 && gMessages == 0);
+    VF2PurchaseCustomEvent();
+    for (int i = 0; i < 4; ++i) gCustomFp[i] = 0x2F0 + i;         // that event was deleted from the folder
+    gCustomPlayed = -1;
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gCustomPlayed == -1 && Money.total == 2000 && gMessages == 1 && gLastMessage == 0x2001);
+    gChosen = 0;                                                  // nothing picked: the money back at once
+    VF2PurchaseCustomEvent();
+    CHECK(Money.total == 4000 && gVF2PendingCount == 0);
+
+    // The pick can't be written to disk: it is not kept (the purchase refunds), nothing is left behind.
+    Reset();
+    static const unsigned short kTemporary[] = { 'P','e','n','d','i','n','g',' ','E','v','e','n','t','s','.','d','a','t','.','t','m','p',0 };
+    CHECK(CreateDirectoryW(kTemporary, 0) != 0);                  // the temporary file can't be made
+    CHECK(!VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
+    CHECK(gVF2PendingCount == 0 && !FileThere());
+    Restart(); VF2EventsDeliverPending(0, 0); CHECK(gFired == -1);
+    RemoveDirectoryW(kTemporary);
+
+    // A damaged file is ignored, never read as picks.
+    Reset();
+    void *file = CreateFileW(kFile, 0x40000000u, 0, 0, 2, 0x80, 0);
+    unsigned long done = 0;
+    WriteFile(file, "VF2PE\x01\x00\x00\x50\x00\x00\x00junk", 16, &done, 0);
+    CloseHandle(file);
+    Restart(); VF2EventsDeliverPending(0, 0);
+    CHECK(gVF2PendingCount == 0 && gFired == -1);
+    DeleteFileW(kFile);
+
+    printf("== %d failure(s) ==\n", gFailures);
+    return gFailures ? 1 : 0;
+}
+'''
+
+
+@pytest.fixture(scope="module")
+def harness(tmp_path_factory):
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
+    out = tmp_path_factory.mktemp("pending")
+    text = block()
+    text = text.replace('#pragma comment(linker, "/alternatename:', "// (alternatename) ")
+    for decl in ('extern "C" void __cdecl VF2PendingQueueEmailSymbol();',
+                 'extern "C" void __cdecl VF2PendingCommunityPendingSymbol();'):
+        assert decl in text
+        text = text.replace(decl, "")
+    for symbol, impl in (("VF2PendingQueueEmailSymbol", "TestQueueEmail"),
+                         ("VF2PendingCommunityPendingSymbol", "TestCommunityPending"),
+                         ("VF2PickEventFireEmailEventSymbol", "TestFireEmail"),
+                         ("VF2PickEventFireEventSymbol", "TestFireEvent")):
+        assert f"(void *)&{symbol}" in text, symbol
+        text = text.replace(f"(void *)&{symbol}", f"(void *)&{impl}")
+    choose = 'GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose")'
+    assert choose in text
+    text = text.replace(choose, 'TestGetProc("B200CustomEvents_Choose")')
+    for key, value in (("__VF2_PENDING_EVENTS_RELATIVE_PATH__", "Pending Events.dat"),
+                       ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "0x2001"),
+                       ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "0x2002"),
+                       ("__VF2_CUSTOM_EVENTS_PRICE__", "2000")):
+        text = text.replace(key, value)
+    assert not re.findall(r"__VF2_[A-Z0-9_]+__", text)
+    (out / "pending.cpp").write_text(STANDINS + text + MAIN, encoding="utf-8")
+    run = subprocess.run(f'"{VCVARS}" >nul && cl /nologo /EHsc /W4 /WX /wd4100 /wd4505 pending.cpp '
+                         f'/Fe:pending.exe /link kernel32.lib',
+                         shell=True, cwd=out, capture_output=True, text=True)
+    assert run.returncode == 0 and (out / "pending.exe").is_file(), run.stdout + run.stderr
+    return out / "pending.exe"
+
+
+def test_picked_events_wait_and_play_where_the_game_shows_them(harness):
+    r = subprocess.run([str(harness)], cwd=harness.parent, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "== 0 failure(s) ==" in r.stdout, r.stdout + r.stderr
