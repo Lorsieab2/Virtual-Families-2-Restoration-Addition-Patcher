@@ -34,7 +34,9 @@ Every VF sheet has 50 rows; a row is one outfit (bodies) or one head.
 | `bigheads00/10` | 6 | 99 x 94 px | columns 0-2 men, 3-5 women |
 | `carrying` | 13 | 56 px square | 7 rows; the carried baby is row 0, cell 3 |
 
-The `Holiday` masks are copied as they are: the descriptions and the rules below do not cover them.
+The `Holiday` masks (four outfits a sex, 56 frames each: bodies 0-31, actions 32-46, sit 47-55, and a portrait) are
+not in the descriptions; the owner's eye sweep (below) fixes them by the same anatomy, read from the stock outfits'
+masks in the same pose.
 
 ## The idea: anatomy and the description, never colour alone
 
@@ -73,7 +75,7 @@ afterwards, in step 3.
 | man 34 | KEEP | white T-shirt, blue collar |
 | man 38 | KEEP | white jumpsuit, open collar |
 | man 49 | HANDS_NECK | white suit, teal shirt |
-| woman 37 | PRINTS, SKIRT_CLOTH, FLAG_TORSO | a dress with a peach and orange print (not listed; as seen) |
+| woman 37 | PRINTS, SKIRT_CLOTH, HANDS_NECK, PANTS_CLOTH, BARE_LEGS | a long-sleeved knee dress with a peach and orange print, bare lower legs (not listed; as seen) |
 | woman 42 | PRINTS | yellow top with a daisy, blue pants, sandals: the belly is not skin |
 | woman 48 | (the owner's rules only) | leopard print strapless dress, bracelets (keep colour) |
 | head man 42 | KEEP | short spikes |
@@ -101,6 +103,53 @@ colours, never by colour alone. They are described in full in the VF1 document; 
   pieces on a shoe under 4 px that do not touch skin are not feet).
 - **The owner's check** ("Check all masks for problems, uncolored arms hands feet etc"): after everything, every
   cell is checked and what is found is counted and listed in `review list.txt`, unchanged.
+
+## The owner's eye sweep (2026-12-04)
+
+The owner: "Theres heads where the skin isnt totaly colored in esp close to the hairline / Why in the heck are the tan
+clothes still colored?" Every row and frame of every sheet, the Holiday outfits included, was looked at in the
+darkest tone. The script is the same file as VF1's (`tools/skin_masks_from_descriptions.py` there), and its section
+"The owner's eye sweep" describes each rule: faces filled up to the hairline (GROW_FACE on every head, FACE EDGES,
+again last once the faces are whole, empty turns seeded; above the middle of the face LIPS needs 36 degrees, so an
+orange forehead shadow is skin and a pink brow is not); whole skin on heads (a part share of a head pixel let the game's light colour through VF2's
+blend: every head pixel the mask has any share of is written whole); eye whites never toned (near-white, lightness
+0.80 or more and chroma under 0.05, touching a pupil or an iris, or touching such a pixel); hair never skin (tan,
+straw, blond and grey included); tan clothes (PANTS_CLOTH, UPPER_CLOTH, SHOES_CLOTH, with feet joining legs);
+GARMENT; MIDRIFF. Old women's heads are not bound to their young faces in VF2 (OLD_FROM_YOUNG is VF1's only).
+
+VF2 rows named by the sweep (RULES): SHOES_CLOTH for men 6 and 7; MIDRIFF for woman 21 (red crop top over a sash and
+wrap skirt: the belly is toned, the sash and skirt are not).
+
+**The Holiday outfits** (`holiday_outfits` in the script): each outfit's strip is read frame by frame against the
+stock outfits' masks in the same pose (frames 0-31 against bodies00, 32-46 actions00, 47-55 sit00; the portrait
+against that sex's column of highrez_bodies_final2); it only removes skin. TORSO as for the stock outfits; GARMENT:
+a toned pixel of a colour the outfit leaves mostly untoned, not one of its own hand and neck colours; WHITE: a toned
+grey or white pixel away from the anatomy hands and neck is cloth (VF skin is never colourless); the SWEEP of specks;
+then ANCHOR: every Holiday outfit covers all but the hands and neck, so a toned piece is kept only if it reaches a
+place where at least 85% of the stock outfits are skin (HOLIDAY_ANCHOR: the hands and neck; the women's bare shins
+reach only about 70% where they sit, and WHITE spares the same 85% places); a piece reaching only 60% (a hand
+where the stock women lie with bare legs) is kept when at least 80% of its pixels are the outfit's own sure skin
+colours (HOLIDAY_OWN); or, for the pajamas' bare feet (HOLIDAY_BARE_FEET: woman 53
+and man 53), the lowest 15% of the figure. Then PINK: a toned pixel pinker than VF skin (OKLab hue under 30
+degrees, HOLIDAY_SKIN_H; skin is peach, 40 to 90) is cloth, and a toned piece left with fewer than 3 skin-coloured
+pixels (hue 40 or more, chroma 0.06 or more) is what remains of a snowflake. BARE FEET: the pajamas' soles are
+grey-pink and were never toned, so each foot grows from its toned skin through skin-hued or grey pixels in the lowest
+30% of the figure (RAISED_FOOT), stopped by the red cloth and the green cuffs; a foot that shows only its sole (a grey
+piece of 20 px or more, HOLIDAY_SOLE_MIN, touching a green cuff and the figure's edge) joins too. Snowflakes are at
+most 13 px, sit inside the red and never touch a cuff. So the elf stockings' stripes, the pilgrim dress's grey
+stockings and the pajamas' snowflakes are no longer toned, and hands, necks and bare feet (soles included) are.
+
+**Other rows the coordinator's release check found (2026-12-05)**: woman 37's long sleeves had their print toned
+beside the hands, so she is HANDS_NECK (only hands and neck on the upper body). SKIRT_CLOTH, which keeps her skirt's
+print untoned, also took her shaded far leg below the knee-length dress (most other outfits wear trousers there), so
+she is BARE_LEGS too: in the lowest 45% of the figure (LEG_BAND), an untoned pixel touching the toned leg and within
+OKLab 0.035 of the leg's own colours joins it, until none does; the dress's dark hem is far from a leg's colour and
+its print sits inside the dress. LONE SPECKS (every body sheet): a toned piece of at most 4 px
+(SPECK_MAX) with no other toned pixel within 2 px is cloth when its colour is nearer the untoned pixels around it than
+the cell's own skin (man 36's shorts hem above the sock); a lone bit of bare skin differs from the cloth around it and
+stays.
+
+`tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order
 
@@ -130,23 +179,32 @@ folder, and `<WORK>` an empty scratch folder outside the repository.
 
 6. Run the patcher's skin tests:
 
-       python -m pytest tests/test_skin_masks_from_workbench.py tests/test_skin_mask_rules.py tests/test_vf2_skin_tones.py tests/test_b200_skin_tones.py -q
+       python -m pytest tests/test_skin_masks_from_workbench.py tests/test_skin_mask_rules.py tests/test_vf2_skin_tones.py tests/test_b200_skin_tones.py tests/test_skin_mask_eye_whites.py -q
+
+   With `VF2_SKIN_WORKBENCH` set, the two freshness tests run steps 2 and 3 on a tmp copy of the workbench and
+   compare the result with the shipped masks (the workbench is only read).
 
 ## Outputs
 
 - `patcher_assets/skin_masks/*.png` and `masks.json` (and the builder's `src/vf2_skin_masks.json` and
-  `work/vf2_skin_masks.json`): the shipped masks. 13 sheets changed (bodies, actions, sit, highrez, heads and
-  bigheads); `carrying` and the `Holiday` masks did not change.
-- The 2026-12-04 run (`changes.json`) changed 8,238 cells and left 339 for review:
-  - descriptions and clothes: 4,185 torso and 15,531 garment pixels no longer toned; 2,362 hand and 1,513 foot
-    pixels toned; 326 soft edge pixels removed; cloth islands: 2,487 pixels in 140 cells no longer toned;
-  - faces: 38,727 brow, lash and pupil pixels, 6,500 lip pixels and 10,534 iris pixels no longer toned; 46,709 eye
-    ring, face and face-hole pixels toned;
-  - arms and legs: 29,005 limb and 739 hole pixels toned; sweep: 570 specks removed, 2,015 added;
+  `work/vf2_skin_masks.json`): the shipped masks. 13 sheets and all 16 `Holiday` masks changed (one, man 53's
+  portrait, did not); `carrying` did not change.
+- The 2026-12-04 eye-sweep run (`changes.json`) changed 8,589 cells and left 607 for review:
+  - descriptions and clothes: 4,215 torso and 25,425 garment pixels no longer toned; 2,363 hand and 1,530 foot
+    pixels toned; 3,423 soft edge pixels removed; cloth islands: 2,553 pixels no longer toned;
+  - faces: 38,577 brow, lash and pupil pixels, 6,500 lip pixels and 10,528 iris pixels no longer toned; 101,323 eye
+    ring, face and face-hole pixels toned (53,262 more the growth reached were the hair's and stayed out); 421 hair
+    pixels no longer toned; 35 empty turns seeded; 7,860 soft face pixels made whole; 10,182 face-edge pixels
+    reached last; 4,875 eye-white pixels no longer toned;
+  - arms and legs: 29,005 limb and 739 hole pixels toned; sweep: 600 specks removed, 1,969 added;
   - left after the run (all 0): torso, garment, hands, feet and features.
-- The owner's check, listed in `review list.txt` and changed by nothing: 8,235 untoned skin-coloured body pixels
-  touching the skin, 5,774 on faces (most are the edges of hair strands and brows) and 28 toned head pixels where
+- Against the masks shipped before the sweep: every head row changed (VF2 eye whites toned: 2,335 before, 0
+  after); bodies 32 men's and 21 women's rows, actions 35 and 18, sit 31 and 17, highrez 34; the Holiday outfits
+  in 8 to 55 of their 56 frames.
+- The owner's check, listed in `review list.txt` and changed by nothing: 11,591 untoned skin-coloured body pixels
+  touching the skin, 8,528 on faces (most are the edges of hair strands and brows) and 551 toned head pixels where
   the other heads are hair or background.
 - Known leftovers, for the owner: man 36's khaki trousers keep a toned patch beside his swinging hand in two
   walking frames; woman 37's print stays toned on her sleeve and in a few skirt pieces that touch her hands; the
-  `Holiday` masks are not covered by the descriptions and are shipped as they were.
+  pajamas (woman 53) keep a few toned snowflakes in some walking frames and in the two lying frames (54, 55),
+  where they touch her hands.

@@ -52,11 +52,31 @@ def test_a_wrong_size_is_refused(tmp_path):
     assert C.read_alpha(path, 5, 4).shape == (4, 5)
 
 
-def test_the_workbench_as_it_is_now_gives_the_shipped_masks():
-    """Run on the workbench now, every mask is byte for byte the shipped one, and masks.json the same JSON."""
+def fixed_workbench(workbench: Path, tmp_path: Path, images: Path | None = None) -> Path:
+    """Step 2 of docs/skin-tones/fixing-masks-from-descriptions.md on a tmp copy: the workbench's masks fixed by the
+    owner's descriptions (runtime/tools/skin_masks_from_descriptions.py), written under tmp_path; the workbench is only
+    read. Without `images` the sheets are each layer's "Game art (locked).png" (the vanilla sheet, pixel for pixel)."""
+    import shutil
+    import skin_masks_from_descriptions as D
+    if images is None:
+        images = tmp_path / "images"
+        images.mkdir()
+        for layer in (workbench / "layers").iterdir():
+            art = layer / "Game art (locked).png"
+            if not layer.name.startswith("Holiday_") and art.is_file():
+                shutil.copyfile(art, images / f"{layer.name}.png")
+    fixed = tmp_path / "fixed"
+    D.run("VF2", workbench, images, fixed)
+    return fixed
+
+
+def test_the_workbench_as_it_is_now_gives_the_shipped_masks(tmp_path):
+    """The workbench now, fixed by the owner's descriptions (step 2) and built (step 3): every mask is byte for byte
+    the shipped one, and masks.json the same JSON."""
     if not WORKBENCH or not (Path(WORKBENCH) / "layers").is_dir():
         pytest.skip("VF2_SKIN_WORKBENCH is not set to the Skin Tones workbench's VF2 folder")
-    files, _info, report = C.build(Path(WORKBENCH))
+    pytest.importorskip("scipy")
+    files, _info, report = C.build(fixed_workbench(Path(WORKBENCH), tmp_path))
     assert len(files) == 14 + 16 + 1
     different = [name for name, data in files.items() if not C.same(C.OUT / name, data)]
     assert different == [], "\n".join(report)
