@@ -454,7 +454,7 @@ int wmain(int argc, wchar_t **argv) {
             gMoney = purses[b];
             unsigned mask = 0;
             for (int r = 0; r < 2000; ++r) {
-                int p = MxPickPlace();
+                int p = MxPickPlace(5);
                 if (p < 0) continue;
                 mask |= 1u << p;
                 if (gMxTripPlaces[p].cost > dearest[b]) dearest[b] = gMxTripPlaces[p].cost;
@@ -504,11 +504,50 @@ int wmain(int argc, wchar_t **argv) {
         // the closings: bittersweet about 1 time in 4
         int sad = 0;
         for (int r = 0; r < 8000; ++r) {
-            const MxLine &c = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter));
+            const MxLine &c = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), 5);
             for (int i = 0; i < MX_LEN(gMxMsBitter); ++i) if (&c == &gMxMsBitter[i]) ++sad;
         }
         printf("bittersweet %d of 8000\n", sad);
         printf("codes money %d happiness %d energy %d promote %d\n", CE_MONEY, CE_HAPPINESS, CE_ENERGY, CE_PROMOTE);
+        return 0;
+    }
+    if (!wcscmp(what, L"ages")) {                 // the owner's age rule: a baby is never the person of a line it can't do
+        gAges[0] = 3 * 20;                        // slot 3: a baby girl of 3 (under 5: the game's diaper age)
+        gTv = 1; gNight = 1; gWeather = 3;        // every need met
+        for (int k = 0; k < ME_COUNT; ++k) {      // how often each event picks the baby, of 300 draws
+            int baby = 0;
+            for (int r = 0; r < 300; ++r) baby += MeCanHappen(gMoreEvents[k]) == 3;
+            printf("E|"); Put(gMoreEvents[k].title); printf("|%d\n", baby);
+        }
+        int tripBaby = 0;
+        for (int r = 0; r < 600; ++r) tripBaby += MxCanHappen(MX_TRIP) == 3;
+        unsigned places = 0;
+        for (int r = 0; r < 2000; ++r) { int p = MxPickPlace(3); if (p >= 0) places |= 1u << p; }
+        int named = 0;                            // an opening or closing that names the baby
+        for (int r = 0; r < 2000; ++r) {
+            int o = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), 3);
+            const MxLine &c = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), 3);
+            named += (o >= 0 && wcsstr(gMxTripOpenings[o].text, L"{name}") != 0) + (wcsstr(c.text, L"{name} said") != 0);
+        }
+        printf("trip baby %d places", tripBaby);
+        for (int p = 0; p < MX_TRIP_PLACES; ++p) if ((places >> p) & 1) { printf("|"); Put(gMxTripPlaces[p].name); }
+        printf("\nnamed %d\n", named);
+        gCount = 1;                               // the baby alone at home: still a trip (a line fits any age)
+        printf("alone trip %d\n", MxCanHappen(MX_TRIP));
+        gCount = 3; gAges[0] = 8 * 20;
+        // deep water (F22): its event and the places by the water are left out, and the swimming milestone
+        gContentFilters = 1u << 21;
+        int open = 0, swim = 0;
+        for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
+        for (int r = 0; r < 500; ++r) {
+            int i = MxPick(gMxMsLines, MX_LEN(gMxMsLines), 3);
+            swim += i >= 0 && wcsstr(gMxMsLines[i].text, L"swim") != 0;
+        }
+        printf("water %d open %d swim %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open, swim);
+        gContentFilters = 0;
+        open = 0;
+        for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
+        printf("dry %d open %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open);
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -674,6 +713,46 @@ def test_the_mixers_trip_price_who_filters_and_effects(harness):
     sad = int(next(l for l in lines if l.startswith("bittersweet ")).split()[1])
     assert 0.22 < sad / 8000 < 0.28                                             # 1 time in 4
     assert "CeRandom(MX_PROMOTE_ONE_IN) == 0" in DLL and me.PROMOTE_ONE_IN == 5
+
+
+AGE_FIXES = {   # fix/more-events-age-and-water: the owner's age rule (a child under 5 is still a baby)
+    "E06": "child 6+ or teen", "E15": "anyone 5+", "E22": "teen 16+", "E23": "child 5+ or teen",
+    "E24": "child 6+ or teen", "P01": "child 5+", "P02": "child 5+", "P09": "anyone 5+", "P16": "child 5+",
+    "P21": "teen or adult", "P22": "child 5+", "P23": "anyone 5+", "P26": "anyone 10+", "P30": "age 16",
+    "P31": "teen 17+", "P36": "child 5+ or teen",
+}
+
+
+def test_the_age_limited_events_and_lines_are_the_fixes():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: by_id[eid].more.who for eid in AGE_FIXES} == AGE_FIXES
+    assert me.age_bounds("age 16") == (16, 17) and me.age_bounds("teen 17+") == (17, 19)
+    road = next(p for p in me.TRIP_PLACES if p.name == "a road trip")
+    assert road.funny.who == "anyone 5+" and "are we there yet" in road.funny.text
+    assert sorted(p.name for p in me.TRIP_PLACES if p.funny.who == "anyone") == ["the aquarium", "the beach", "the zoo"]
+    assert [p.name for p in me.TRIP_PLACES if "F22" in p.content] == [
+        "a tropical island", "a water park", "the beach", "a lake cabin", "a cruise"]
+    assert set(by_id["E13"].content) == {"F22"}
+    assert [x.text for x in me.MILESTONE_LINES if "F22" in x.content] == ["learned to swim without the floaties"]
+
+
+def test_an_age_limited_event_or_line_never_picks_a_baby_and_deep_water_is_filtered(harness):
+    out = run(harness, "ages").splitlines()
+    picks = {line.split("|")[1]: int(line.split("|")[2]) for line in out if line.startswith("E|")}
+    by_id = {ev.more.id: ev for ev in me.events_for("VF2")}
+    for eid in AGE_FIXES:
+        assert picks[by_id[eid].title] == 0, eid                       # never the baby of 3
+    for eid in ("E02", "P24", "P15"):                                   # an event for anyone: the baby too, sometimes
+        assert picks[by_id[eid].title] > 0, eid
+    trip = next(line for line in out if line.startswith("trip baby ")).split("|")
+    assert int(trip[0].split()[2]) > 0                                  # the baby may be the trip's person ...
+    assert sorted(trip[1:]) == ["the aquarium", "the beach", "the zoo"]  # ... only where the funny line fits any age
+    assert "named 0" in out                                             # no opening or closing has the baby talk
+    assert not next(line for line in out if line.startswith("alone trip ")).endswith(" -1")
+    water = next(line for line in out if line.startswith("water ")).split()
+    assert water[1] == "-1" and water[3] == "11" and water[5] == "0"   # F22: Old Photo Found, 5 places, the swim
+    dry = next(line for line in out if line.startswith("dry ")).split()
+    assert dry[1] != "-1" and dry[3] == "16"
 
 
 def test_pick_an_event_lines_filters_and_refunds(harness):
