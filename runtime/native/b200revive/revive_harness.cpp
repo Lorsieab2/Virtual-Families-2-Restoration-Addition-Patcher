@@ -8,6 +8,8 @@
 //     family                 Ann (heir, slot 0), Bob (spouse, slot 1), Cal and Fay (children, slots 2 and 3)
 //     age <slot> <units>     kill <slot> <cause>     load <n>     save <n>     cands     done <i> <slot> <role>
 //     status                 vtable                  hostbad
+//     heirsex <sex>          heirlook <head> <body>  (Ann's look changed by a patcher DLL, then Revive told)
+//     slotsex <slot> <sex>   slotlook <slot> <head> <body>  (the same for whoever is in the slot)
 //     (first) skin / history: load the Skin Tones / Family History stand-in      forgot
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -218,6 +220,34 @@ int main(int argc, char **argv) {
         } else if (!strcmp(c, "remarry")) {                         // a new spouse in parent 2's place
             Villager(9, "Hal", 0, 6, 6, 800);
             Peep(1, "Hal", 0, 6, 6, 9);
+        } else if (!strcmp(c, "heirsex") && a + 1 < argc) {        // Change sex of Ann, then the notice
+            int to = atoi(argv[++a]), from = *(int *)(Family + 4 + 0x1C);
+            *(int *)(Records[0] + 0x0C) = to;
+            *(int *)(Family + 4 + 0x1C) = to;
+            typedef int (__cdecl *SexFn)(int, int, int, int);
+            SexFn told = (SexFn)GetProcAddress(m, "VvfpFamilyMemberSexChanged");
+            printf("heirsex %d\n", told ? told(2, 0, from, to) : -1);
+        } else if (!strcmp(c, "heirlook") && a + 2 < argc) {       // Reset to original of Ann's head and body
+            int head = atoi(argv[++a]), body = atoi(argv[++a]);
+            int oldHead = *(int *)(Family + 4 + 0x20), oldBody = *(int *)(Family + 4 + 0x24);
+            *(int *)(Records[0] + 0x34) = head; *(int *)(Records[0] + 0x38) = body;
+            *(int *)(Family + 4 + 0x20) = head; *(int *)(Family + 4 + 0x24) = body;
+            typedef int (__cdecl *LookFn)(int, int, int);
+            LookFn told = (LookFn)GetProcAddress(m, "B200Revive_HeirLookChanged");
+            printf("heirlook %d\n", told ? told(0, oldHead, oldBody) : -1);
+        } else if (!strcmp(c, "slotsex") && a + 2 < argc) {        // Change sex of whoever is in the slot
+            int s = atoi(argv[++a]), to = atoi(argv[++a]), from = *(int *)(Records[s] + 0x0C);
+            *(int *)(Records[s] + 0x0C) = to;
+            typedef int (__cdecl *SexFn)(int, int, int, int);
+            SexFn told = (SexFn)GetProcAddress(m, "VvfpFamilyMemberSexChanged");
+            printf("slotsex %d\n", told ? told(2, s, from, to) : -1);
+        } else if (!strcmp(c, "slotlook") && a + 3 < argc) {       // Reset to original of whoever is in the slot
+            int s = atoi(argv[++a]), head = atoi(argv[++a]), body = atoi(argv[++a]);
+            int oldHead = *(int *)(Records[s] + 0x34), oldBody = *(int *)(Records[s] + 0x38);
+            *(int *)(Records[s] + 0x34) = head; *(int *)(Records[s] + 0x38) = body;
+            typedef int (__cdecl *LookFn)(int, int, int);
+            LookFn told = (LookFn)GetProcAddress(m, "B200Revive_HeirLookChanged");
+            printf("slotlook %d\n", told ? told(s, oldHead, oldBody) : -1);
         } else if (!strcmp(c, "status")) {
             printf("status installed %u entries %u captures %u load %u save %u revived %u\n", status->installed,
                    status->entries, status->captures, status->lastLoad, status->lastSave, status->revived);

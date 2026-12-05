@@ -268,6 +268,29 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
+- Change Sex and Gender Presentation (an Optional patch, off by default;
+  Select All and Owner's Defaults tick it; needs Cheat Upgrades): the Story /
+  Cheat Upgrades page's Change sex... writes the sex the game keeps for the
+  family member picked (and the current generation's Family Tree entries of
+  that person); Gender presentation: use the other sex's look only changes
+  the three draws that read the sex (the house, the Details screen, the
+  Random Event picture). Writes Gender Presentation - Save N.dat (the flag
+  and the birth sex) and appends Sex Changes - Save N.txt in the save slot's
+  Virtual Families 2 Patcher\Save N\Data folder, and an Appearance changed
+  record with the Family History log on. Installs vf2gender_b200.dll and
+  vf2gender.ini in the Virtual Families 2 Patcher Files folder only while
+  it and Cheat Upgrades are on; the Story / Cheat Upgrades DLL loads it (no
+  executable byte of its own). Not yet tested in a running game.
+
+- Original Looks (an Optional patch, on by default; needs Cheat Upgrades):
+  keeps each family member's first-seen sex, head and body (a look the game
+  itself gives them is kept in it) in Original Looks - Save N.dat in the save
+  slot's Virtual Families 2 Patcher\Save N\Data folder, for the Story /
+  Cheat Upgrades page's Reset to original. Writes nothing to the game except
+  when Reset to original is chosen. A file of another family is renamed
+  aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll and
+  vf2origlook.ini only while it and Cheat Upgrades are on; the Story / Cheat
+  Upgrades DLL loads it. Not yet tested in a running game.
 - Check logs automatically (Tools tab; on by default; needs the Family History
   log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
   (the setting, the Python that runs the patcher and the patcher's folder;
@@ -744,7 +767,10 @@ Changelog
   100: 0, the game's own mark of a death, asks Yes / No first and is then
   handed to the game's own SetHealth with cause -1, Unknown), and its
   Story buttons buy Revive a Family Member, Pick an Event and Custom Events
-  as the store does. The DLL holds no game address; nothing is written to
+  as the store does; its Owned Upgrades... window turns any one-time
+  upgrade (renovations, Anti-spam Software, Maid, Brokerage Account...) on
+  or off, free, asking first, through the store's own calls. The DLL
+  holds no game address; nothing is written to
   code or a vtable; the save format is unchanged. Unticking Cheat Upgrades
   removes the DLL. Tested with its own tests; never tested in a running
   game; needs the executables rebuilt.

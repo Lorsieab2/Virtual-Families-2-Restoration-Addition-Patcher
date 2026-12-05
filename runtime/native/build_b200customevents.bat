@@ -1,7 +1,8 @@
 @echo off
 rem Build runtime\build\vf2customevents_b200.dll (32-bit, static CRT, no runtime DLL dependency):
 rem the Custom Events and Content Filters companion DLL for the B200 executable. It holds no game address:
-rem the executable hands it every game call (VF2CustomEventsHost).
+rem the executable hands it every game call (VF2CustomEventsHost); it finds the Family Tree (read only) by the
+rem Last Names DLL's proven pins (b200lastnames_sites.h).
 rem
 rem   build_b200customevents.bat          the shipped DLL
 rem   build_b200customevents.bat test     the harness DLL (exports B200CustomEvents_TestLoad,

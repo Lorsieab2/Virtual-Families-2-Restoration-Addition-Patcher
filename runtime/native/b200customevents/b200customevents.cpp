@@ -5,15 +5,18 @@
 // DLL's own random numbers and the popups are the Virtual Families 1 code; src/vf2_custom_events.py is the format,
 // its checks and the compiler (the same in both games).
 //
-// The executable holds every game call. This DLL has NO game address: the executable's dormant .vf2cuev loader (one
-// byte, the Custom Events setting) loads it in theGame::Init's wrapper and hands it a VF2CustomEventsHost: the event
+// The executable holds every game call. This DLL writes nothing to the game and holds NO game address; it READS two
+// things itself (More Events' person needs: MeFact): the Family Tree, found by the Last Names DLL's proven
+// `mov ecx, FamilyTree` pins, and a member's villager, from the host's name pointer. The executable's dormant
+// .vf2cuev loader (one byte, the Custom Events setting) loads it in theGame::Init's wrapper and hands it a VF2CustomEventsHost: the event
 // list and its end, and three callbacks the executable implements with the game's own classes (the family members at
 // home, a member's name, and one effect). The store's Special Upgrades row "Custom Events" (listed only while the
 // byte is 1) calls B200CustomEvents_Play after the store took its price (Pick an Event's: $2,000, free with Free and
 // Guaranteed Cheats, times the price cheats and the Prices slider); nothing played gives the money back.
 //
 // MORE EVENTS ("More Events.ini" beside this DLL, written by the patcher only while More Events is on: [MoreEvents]
-// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen). Forty added Random Events
+// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen). 70 added Random Events (67 written, and
+// More Events 2's three mixers, whose text is put together each time)
 // (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
 // host version 2 (its query and family-name calls). UpdateScene's natural
 // FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: a
@@ -26,7 +29,8 @@
 // ticked filter (StockEventFilters, src/vf2_custom_events.py STOCK_EVENT_FILTERS bit for bit) are taken out of
 // CIslandEvents::mEventList once, at startup: the game's scan skips an empty entry (the same rule Pick an Event
 // uses), so the natural draw, Roll the Dice and Pick an Event never show them. The list is a global the game builds
-// before theGame::Init and never saves; the filtered objects are kept here and never freed.
+// only on the first CIslandEvents::Get (not at startup) and never saves; the executable's loader calls Get before
+// this DLL's startup, so it is built here. The filtered objects are kept here and never freed.
 //
 // CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens only when the
 // player picks it, so it is never part of the game's random draw and the game's own events keep exactly their odds.
@@ -191,7 +195,8 @@ static unsigned ReadContentFilters() {
 }
 
 // The filtered stock events' entries emptied, once. Nothing happens unless every stock entry is there (the list is
-// the game's global, built before theGame::Init: a missing entry means another layout, which is left as it is).
+// the game's global, built by the executable's loader through CIslandEvents::Get just before this DLL's startup: a
+// missing entry means another layout, which is left as it is).
 static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
     if (!list || !filters || end < kStockEventEnd) return 0;
     for (int i = 1; i < kStockEventEnd; ++i)
@@ -605,7 +610,7 @@ static void PlayCustomEvent(int index) {
 }
 
 // ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
-// The owner's 40 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
+// The owner's 70 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
 // Custom Events' own structures (b200moreevents_data.inc, written by runtime/tools/gen_vf2_more_events.py), shown in
 // the same popups with the same effects, and they come in two ways only:
 //
@@ -639,11 +644,34 @@ struct MeInfo {
     const wchar_t *note;         // "Content note: ..." or 0
     CePage *page;
 };
+// More Events 2's mixers (the draft's Part B; src/vf2_more_events.py MIXERS): their pools' lines.
+struct MxInfo { const wchar_t *title; int kind; };
+struct MxLine { const wchar_t *text; int ageLow, ageHigh; unsigned filters; int flags; };
+struct MxPlace {
+    const wchar_t *name;
+    int cost;                    // dollars (the owner's TRIP COST)
+    unsigned filters;            // the place's own Content Filters (by the sea, a lake or a pool: F22)
+    int activityCount;
+    const MxLine *activities;
+    MxLine funny;                // its Who: the trip's person (the line names them)
+    const wchar_t *souvenir;
+};
+#define MX_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #include "b200moreevents_data.inc"
 
-// The executable's version 2 query (VF2CustomEventsQuery): what the game is now.
-enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE };
-enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY };
+// The natural roll and Pick an Event number the events 0..ME_COUNT-1, then the mixers ME_COUNT..+MX_COUNT-1.
+enum { ME_ALL = ME_COUNT + MX_COUNT };
+static bool MeIsMixer(int i) { return i >= ME_COUNT && i < ME_ALL; }
+static int MeKind(int i) { return MeIsMixer(i) ? gMixers[i - ME_COUNT].kind : gMoreEvents[i].kind; }
+static const wchar_t *MeTitle(int i) { return MeIsMixer(i) ? gMixers[i - ME_COUNT].title : gMoreEvents[i].title; }
+
+// The executable's version 2 query (VF2CustomEventsQuery): what the game is now. ME_Q_MONEY: the family's money in
+// whole dollars (More Events 2's trips are offered only where the family can pay).
+// ME_Q_CAREER, ME_Q_MARRIED and ME_Q_CHILD_OF are not the executable's: this DLL reads them itself (MeFact, below).
+enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE, ME_Q_MONEY,
+       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };
+enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY,
+       ME_NEED_CHILD, ME_NEED_JOB, ME_NEED_SPOUSE };   // 7..9: the person's own (what the event's words take for granted)
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 
@@ -707,8 +735,215 @@ static bool MeKeptOut(const MeInfo &m) {
     return false;
 }
 
+// The dollars the event's dearest choice or outcome takes (0: none; src/vf2_more_events.py money_needed).
+static int MeCost(const MeInfo &m) {
+    const CePage &p = m.page[0];
+    int cost = 0;
+    for (int c = 0; c < p.choiceCount; ++c)
+        for (int o = 0; o < p.choices[c].outcomeCount; ++o)
+            for (int k = 0; k < p.choices[c].outcomes[o].effectCount; ++k) {
+                const CeEffect &f = p.choices[c].outcomes[o].effects[k];
+                int least = f.b < f.a ? f.b : f.a;
+                if (f.code == CE_MONEY && -least > cost) cost = -least;
+            }
+    return cost;
+}
+
+// ---- the person's own: a job, a spouse at home, a child of theirs (what an event's words take for granted)
+// Read by this DLL alone, with no executable change. The villager: the host's name(slot) is the member's bio name, in
+// the CVillager itself (villager +0x6A54 bio, +0x10 name: VF2CustomEventsName), checked against the member's own slot
+// (+0x1BB48) and age (+0x6A54, as ME_Q_AGE). The Family Tree: its address from the Last Names DLL's proven pins
+// (b200lastnames_sites.h, every `mov ecx, FamilyTree` there, proved on every matrix executable by
+// gen_b200_lastnames_sites.py), only those, read only. Up to 28 Children's extra children: the executable's .vf2kidt
+// table, as the Up to 28 Children DLL finds it.
+#include "../b200lastnames/b200lastnames_sites.h"
+
+enum { ME_V_BIO = 0x6A54, ME_V_NAME = 0x6A64, ME_V_CAREER = 0x6B8C, ME_V_SLOT = 0x1BB48 };
+enum { ME_B_FATHER = 0x34, ME_B_MOTHER = 0x4E, ME_B_HEAD = 0x2C, ME_B_BODY = 0x30, ME_B_FATHER_HEAD = 0x68,
+       ME_B_FATHER_BODY = 0x6C, ME_NAME_LEN = 0x19 };
+static int MeI32(const unsigned char *p, unsigned off) { return *(const int *)(p + off); }
+
+static bool MeHome(int slot) {   // a family member at home (gHost->people)
+    int people[30];
+    int n = gHost && gHost->people ? gHost->people(people, 30) : 0;
+    for (int i = 0; i < n && i < 30; ++i) if (people[i] == slot) return true;
+    return false;
+}
+
+static const unsigned char *MeVillager(int slot) {
+    if (slot < 0 || !gHost || !gHost->name || !gHost->query || !MeHome(slot)) return 0;
+    const char *name = gHost->name(slot);
+    if (!name) return 0;
+    const unsigned char *v = (const unsigned char *)name - ME_V_NAME;
+    if (MeI32(v, ME_V_SLOT) != slot || MeI32(v, ME_V_BIO) != gHost->query(ME_Q_AGE, slot)) return 0;
+    return v;
+}
+
+// The Family Tree (CFamilyTree), resolved once: every FAMILY_TREE pin found exactly once in the executable's code and
+// all naming the same address, else none (and the events that need it never come).
+static bool gMeTreeTried;
+static unsigned char *gMeTree;
+
+static unsigned MeScan(const unsigned char *base, unsigned size, const LnPin &pin, unsigned *hits) {
+    unsigned first = 0;
+    if (size < pin.len) return 0;
+    for (unsigned pos = 0; pos <= size - pin.len && *hits < 2; ++pos) {
+        unsigned i = 0;
+        while (i < pin.len && (pin.mask[i] || base[pos + i] == pin.bytes[i])) ++i;
+        if (i == pin.len && !(*hits)++) first = (unsigned)(size_t)(base + pos);
+    }
+    return first;
+}
+
+static unsigned char *MeFindTree() {
+    HMODULE exe = GetModuleHandleW(0);
+    if (!exe) return 0;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)exe;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const unsigned char *)exe + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    unsigned tree = 0, base = (unsigned)(size_t)exe, size = nt->OptionalHeader.SizeOfImage;
+    for (unsigned e = 0; e < sizeof(LN_EVIDENCE) / sizeof(LN_EVIDENCE[0]); ++e) {
+        const LnEvidence &ev = LN_EVIDENCE[e];
+        if (ev.site != LN_SITE_FAMILY_TREE || ev.kind != 'A') continue;
+        unsigned hits = 0, at = 0;
+        for (unsigned k = 0; k < nt->FileHeader.NumberOfSections && hits < 2; ++k) {
+            if (!(s[k].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            unsigned len = s[k].Misc.VirtualSize ? s[k].Misc.VirtualSize : s[k].SizeOfRawData;
+            unsigned h = 0, found = MeScan((const unsigned char *)exe + s[k].VirtualAddress, len, LN_PINS[ev.pin], &h);
+            if (h && !hits) at = found;
+            hits += h;
+        }
+        if (hits != 1) return 0;
+        unsigned v = *(const unsigned *)(size_t)(at + ev.offset);
+        if (v - base >= size || (tree && tree != v)) return 0;
+        tree = v;
+    }
+    return (unsigned char *)(size_t)tree;
+}
+
+// The current generation's record (CFamilyTree::GetCurrentFamily: generations at +4, the record at g * 0x6C8 - 0x6C0,
+// used when its first byte is set), or 0.
+static const unsigned char *MeCurrentFamily() {
+    if (!gMeTreeTried) { gMeTreeTried = true; gMeTree = MeFindTree(); }
+    if (!gMeTree) return 0;
+    int g = MeI32(gMeTree, LN_TREE_GENERATIONS_FIELD);
+    if (g < 1 || g > (int)LN_TREE_GENERATIONS) return 0;
+    const unsigned char *rec = gMeTree + g * LN_FAMILY_RECORD_SIZE - LN_FAMILY_RECORD_BASE;
+    return rec[0] ? rec : 0;
+}
+
+// A recorded parent's slot (place 0 the first, 1 the second; -1 none, or no longer living: ReportDeath writes -1).
+static int MeParentSlot(const unsigned char *rec, int place) {
+    const unsigned char *peep = rec + (place == 0 ? LN_RECORD_PARENT1 : LN_RECORD_PARENT2);
+    return peep[LN_PEEP_VALID] ? MeI32(peep, LN_PEEP_SLOT) : -1;
+}
+
+// `slot`'s recorded spouse at home (-1: not one of a recorded couple, or the other is away or gone). Only a recorded
+// marriage: the executable's same-sex fallback pair (VF2MarriagePair) also pairs an open or abandoned proposal.
+static int MeSpouseAtHome(int slot) {
+    const unsigned char *rec = MeCurrentFamily();
+    if (!rec || slot < 0) return -1;
+    int a = MeParentSlot(rec, 0), b = MeParentSlot(rec, 1);
+    if (a < 0 || b < 0 || a == b) return -1;
+    int other = slot == a ? b : slot == b ? a : -1;
+    return other >= 0 && MeHome(other) ? other : -1;
+}
+
+// A child of the current generation: one of the record's six (+0x1B8, 0xD8 apart) or one of Up to 28 Children's.
+struct MeKidsTable { unsigned magic, version; int count; int slots[22]; };
+static const volatile MeKidsTable *MeExtraChildren() {
+    HMODULE exe = GetModuleHandleW(0);
+    if (!exe) return 0;
+    const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)exe;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)((const unsigned char *)exe + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    const volatile MeKidsTable *found = 0;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        if (memcmp(s[i].Name, ".vf2kidt", 8) != 0) continue;
+        if (found || s[i].Misc.VirtualSize < sizeof(MeKidsTable)) return 0;
+        found = (const volatile MeKidsTable *)((const unsigned char *)exe + s[i].VirtualAddress);
+    }
+    return found && found->magic == 0x544B3256u && found->version == 1u ? found : 0;
+}
+static const volatile MeKidsTable *(*gMeExtraChildren)() = MeExtraChildren;
+
+static bool MeGenerationChild(const unsigned char *rec, int slot) {
+    int kids = MeI32(rec, LN_RECORD_CHILD_COUNT);
+    for (int k = 0; k < kids && k < (int)LN_TREE_CHILDREN; ++k) {
+        const unsigned char *peep = rec + LN_RECORD_CHILDREN + k * LN_PEEP_RECORD_SIZE;
+        if (peep[LN_PEEP_VALID] && MeI32(peep, LN_PEEP_SLOT) == slot) return true;
+    }
+    const volatile MeKidsTable *extra = gMeExtraChildren();
+    int n = extra ? extra->count : 0;
+    for (int i = 0; i < n && i < 22; ++i) if (extra->slots[i] == slot) return true;
+    return false;
+}
+
+static bool MeSameName(const unsigned char *a, const unsigned char *b) {
+    if (!a[0]) return false;
+    for (int i = 0; i < ME_NAME_LEN; ++i) {
+        if (a[i] != b[i]) return false;
+        if (!a[i]) return true;
+    }
+    return true;
+}
+
+// `child` is `parent`'s own: the Family Tree lists it as a child of the current generation and the parent as one of
+// that generation's two (an adopted child has no parent names: SpawnSpecificPeep, then AddOffspring); or one of its
+// two parents' names (bio +0x34, +0x4E) is the parent's; or its first parent is the constant "Joey" (every born
+// child: the try-for-a-baby step's) and the parent is the one whose head and body the step passed (bio +0x68, +0x6C),
+// or the mother's recorded spouse.
+static bool MeChildOf(int child, int parent) {
+    const unsigned char *cv = MeVillager(child), *pv = MeVillager(parent);
+    if (!cv || !pv || child == parent) return false;
+    const unsigned char *rec = MeCurrentFamily();
+    if (rec && (MeParentSlot(rec, 0) == parent || MeParentSlot(rec, 1) == parent) && MeGenerationChild(rec, child))
+        return true;
+    const unsigned char *c = cv + ME_V_BIO, *p = pv + ME_V_BIO;
+    if (MeSameName(c + ME_B_FATHER, p + 0x10) || MeSameName(c + ME_B_MOTHER, p + 0x10)) return true;
+    static const unsigned char joey[5] = { 0x4A, 0x6F, 0x65, 0x79, 0 };   // "Joey"
+    if (!MeSameName(c + ME_B_FATHER, joey)) return false;
+    if (MeI32(c, ME_B_FATHER_HEAD) == MeI32(p, ME_B_HEAD) && MeI32(c, ME_B_FATHER_BODY) == MeI32(p, ME_B_BODY)) return true;
+    const unsigned char *sv = MeVillager(MeSpouseAtHome(parent));
+    return sv && MeSameName(c + ME_B_MOTHER, sv + ME_V_NAME);
+}
+
+// ME_Q_CAREER: CVillagerSkills::CareerType (villager +0x6B8C: -1 none 0; up to 0x25 1; up to 0x5E 2; else 3).
+// ME_Q_MARRIED: 1 for one of the recorded couple with the other at home. ME_Q_CHILD_OF (slot = child | parent << 8).
+static int __cdecl MeFactFromGame(int what, int slot) {
+    if (what == ME_Q_CAREER) {
+        const unsigned char *v = MeVillager(slot);
+        if (!v) return -1;
+        int c = MeI32(v, ME_V_CAREER);
+        return c == -1 ? 0 : c <= 0x25 ? 1 : c <= 0x5E ? 2 : 3;
+    }
+    if (what == ME_Q_MARRIED) return MeVillager(slot) && MeSpouseAtHome(slot) >= 0 ? 1 : 0;
+    if (what == ME_Q_CHILD_OF) return MeChildOf(slot & 0xFF, slot >> 8) ? 1 : 0;
+    return 0;
+}
+static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;
+
+// A child of the person's own at home, 5 or more (old enough to make a card) and under 19 (a child or teen).
+static bool MeHasOwnChild(int person, const int *people, int n) {
+    for (int i = 0; i < n; ++i) {
+        if (people[i] == person) continue;
+        int age = gHost->query(ME_Q_AGE, people[i]);
+        if (age >= 100 && age < 380 && gMeFact(ME_Q_CHILD_OF, people[i] | (person << 8)) == 1) return true;
+    }
+    return false;
+}
+
+// What the event's words take for granted about the person (src/vf2_more_events.py NEEDS 7..9).
+static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n) {
+    if (MeNeeds(m, ME_NEED_JOB) && gMeFact(ME_Q_CAREER, person) <= 0) return false;
+    if (MeNeeds(m, ME_NEED_SPOUSE) && gMeFact(ME_Q_MARRIED, person) != 1) return false;
+    if (MeNeeds(m, ME_NEED_CHILD) && !MeHasOwnChild(person, people, n)) return false;
+    return true;
+}
+
 // The person an added event picks now (-1: it can't happen now): the Content Filters leave it, its Needs: are met,
-// and a family member at home is of its Who: ages (drawn among them).
+// the family can pay what it may take, and a family member at home is of its Who: ages and has what its words take
+// for granted (drawn among them).
 static int MeCanHappen(const MeInfo &m) {
     if (!gHost || gHost->version < 2 || MeKeptOut(m)) return -1;
     int people[30];
@@ -717,6 +952,8 @@ static int MeCanHappen(const MeInfo &m) {
     if (n > 30) n = 30;
     bool every = gEveryEventCanHappen;
     if (MeNeeds(m, ME_NEED_TV) && !gHost->query(ME_Q_TV, -1)) return -1;
+    int cost = MeCost(m);   // never skipped, as a trip's price (Pick an Event has taken its own price already)
+    if (cost > 0 && cost > gHost->query(ME_Q_MONEY, -1)) return -1;
     if (!every) {
         int weather = gHost->query(ME_Q_WEATHER, -1);     // 0 Normal, 1 Sunny, 2 Raining, 3 Stormy, 4 Foggy, 5 Snowing
         if (MeNeeds(m, ME_NEED_NIGHT) && !gHost->query(ME_Q_NIGHT, -1)) return -1;
@@ -730,7 +967,8 @@ static int MeCanHappen(const MeInfo &m) {
     int fit[30], k = 0;
     for (int i = 0; i < n; ++i) {
         int age = gHost->query(ME_Q_AGE, people[i]);
-        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh))) fit[k++] = people[i];
+        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh) &&
+                      MePersonNeedsHold(m, people[i], people, n))) fit[k++] = people[i];
     }
     return k ? fit[CeRandom((unsigned)k)] : -1;
 }
@@ -871,21 +1109,284 @@ static void MeLog(int index, int choice) {
     AddedFn added = history ? (AddedFn)GetProcAddress(history, "B200History_AddedEvent") : 0;
     if (!added) return;
     char title[256];
-    if (!WideCharToMultiByte(CP_UTF8, 0, gMoreEvents[index].title, -1, title, (int)sizeof(title), 0, 0)) return;
-    added(gMoreEvents[index].kind == 1, title, choice);
+    if (!WideCharToMultiByte(CP_UTF8, 0, MeTitle(index), -1, title, (int)sizeof(title), 0, 0)) return;
+    added(MeKind(index) == 1, title, choice);
 }
 
-static void MeHappen(int index, int person) {
-    int choice = MePlay(index, person);
+// ---------------------------------------------------------------- More Events 2's mixers
+// The draft's Part B (The Family Trip, Milestone, Good News From School / Work): each time, the text is put together
+// from its pools (b200moreevents_data.inc gMx*), every draw by CeRandom, only as the draft groups the lines: a trip's
+// activities, funny line and souvenir are its own place's; a milestone or a piece of news is one whose Who fits the
+// person; a closing is BITTERSWEET 1 time in MX_BITTERSWEET_ONE_IN, else NICE. A line that touches a ticked Content
+// Filter is never drawn. Every line is translated as it is put in (TRW), and the names are filled as an event's
+// (MeFill). A trip is offered only at a place the family can pay for (ME_Q_MONEY; Pick an Event has taken its own
+// price already, and gives it back when nothing happens).
+
+// A pool line the ticked Content Filters leave, whose Who fits the person (person -1: any age).
+static bool MxFits(const MxLine &l, int person) {
+    if (l.filters & gContentFilters) return false;
+    if (person < 0) return true;
+    if ((l.flags & MX_FLAG_WORK) && gMeFact(ME_Q_CAREER, person) <= 0) return false;   // work news: a job
+    int age = gHost->query(ME_Q_AGE, person);
+    return (l.ageLow < 0 || age >= l.ageLow) && (l.ageHigh < 0 || age < l.ageHigh);
+}
+
+// With Every Random Event Can Happen on, a person no line's Who fits may still have one (its age limits skipped, as
+// an event's are: MeCanHappen).
+static bool MxAnyFits(const MxLine *pool, int n, int person) {
+    for (int i = 0; i < n; ++i) if (MxFits(pool[i], person)) return true;
+    return person >= 0 && gEveryEventCanHappen && MxAnyFits(pool, n, -1);
+}
+
+// A line of the pool for the person, each that fits equally likely (-1: none).
+static int MxPick(const MxLine *pool, int n, int person) {
+    int fit[32], k = 0;
+    for (int i = 0; i < n && k < 32; ++i) if (MxFits(pool[i], person)) fit[k++] = i;
+    if (!k && person >= 0 && gEveryEventCanHappen) return MxPick(pool, n, -1);
+    return k ? fit[CeRandom((unsigned)k)] : -1;
+}
+
+// A closing for the person: BITTERSWEET now and then, NICE most of the time (each pool always has a line for any age).
+static const MxLine &MxClosing(const MxLine *nice, int niceCount, const MxLine *bitter, int bitterCount, int person) {
+    bool sad = CeRandom(MX_BITTERSWEET_ONE_IN) == 0;
+    int k = sad ? MxPick(bitter, bitterCount, person) : MxPick(nice, niceCount, person);
+    return sad ? bitter[k < 0 ? 0 : k] : nice[k < 0 ? 0 : k];
+}
+
+// A place the trip may offer: the family can pay its price, and the filters leave the place itself and two of its
+// activities. Every Random Event Can Happen never skips the price.
+static bool MxPlaceOpen(int p) {
+    const MxPlace &pl = gMxTripPlaces[p];
+    if (pl.filters & gContentFilters) return false;
+    if (pl.cost > gHost->query(ME_Q_MONEY, -1)) return false;
+    int kept = 0;
+    for (int a = 0; a < pl.activityCount; ++a) if (MxFits(pl.activities[a], -1)) ++kept;
+    return kept >= MX_TRIP_PICKED;
+}
+
+// An open place whose funny line (it names the person) fits the person's age (the owner's age rule; Every Random
+// Event Can Happen skips it, as it skips an event's ages).
+static bool MxPlaceFor(int p, int person) {
+    return MxPlaceOpen(p) && (MxFits(gMxTripPlaces[p].funny, person) || gEveryEventCanHappen);
+}
+
+static int MxPickPlace(int person) {
+    int open[MX_TRIP_PLACES], n = 0;
+    for (int p = 0; p < MX_TRIP_PLACES; ++p) if (MxPlaceFor(p, person)) open[n++] = p;
+    return n ? open[CeRandom((unsigned)n)] : -1;
+}
+
+// The person (-1: the mixer cannot happen now): for a trip, someone at home a place the family can afford fits; for
+// a Milestone or Good News, someone a line fits.
+static int MxCanHappen(int m) {
+    if (!gHost || gHost->version < 2) return -1;
+    int people[30];
+    int n = gHost->people(people, 30);
+    if (n > 30) n = 30;
+    int fit[30], k = 0;
+    for (int i = 0; i < n; ++i) {
+        if (m == MX_TRIP) {
+            bool any = false;
+            for (int p = 0; p < MX_TRIP_PLACES && !any; ++p) any = MxPlaceFor(p, people[i]);
+            if (!any) continue;
+        }
+        if (m == MX_MILESTONE && !MxAnyFits(gMxMsLines, MX_LEN(gMxMsLines), people[i])) continue;
+        if (m == MX_NEWS && !MxAnyFits(gMxNewsLines, MX_LEN(gMxNewsLines), people[i])) continue;
+        fit[k++] = people[i];
+    }
+    return k ? fit[CeRandom((unsigned)k)] : -1;
+}
+
+// ---- the mixers' texts (each a new string the caller frees; 0 when out of memory)
+static wchar_t *MxCopy(const wchar_t *s) {
+    size_t n = wcslen(s) + 1;
+    wchar_t *out = (wchar_t *)malloc(n * sizeof(wchar_t));
+    if (out) memcpy(out, s, n * sizeof(wchar_t));
+    return out;
+}
+
+static wchar_t *MxCat(wchar_t *s, const wchar_t *add) {   // s (freed) and add, together
+    if (!s || !add) { free(s); return 0; }
+    size_t a = wcslen(s), b = wcslen(add);
+    wchar_t *out = (wchar_t *)malloc((a + b + 1) * sizeof(wchar_t));
+    if (out) { memcpy(out, s, a * sizeof(wchar_t)); memcpy(out + a, add, (b + 1) * sizeof(wchar_t)); }
+    free(s);
+    return out;
+}
+
+static wchar_t *MxReplace(const wchar_t *text, const wchar_t *token, const wchar_t *value) {
+    size_t t = wcslen(token), v = wcslen(value), n = 0;
+    for (const wchar_t *p = wcsstr(text, token); p; p = wcsstr(p + t, token)) ++n;
+    size_t room = wcslen(text) + n * v + 1;
+    wchar_t *out = (wchar_t *)malloc(room * sizeof(wchar_t));
+    if (!out) return 0;
+    wchar_t *o = out;
+    for (const wchar_t *p = text; *p;) {
+        if (wcsncmp(p, token, t) == 0) { memcpy(o, value, v * sizeof(wchar_t)); o += v; p += t; }
+        else *o++ = *p++;
+    }
+    *o = 0;
+    return out;
+}
+
+// The trip's story: an opening at the place, two of its activities, its funny line, a closing (with its souvenir).
+static wchar_t *MxTripStory(int place, int opening, int act1, int act2, const MxLine &closing) {
+    const MxPlace &pl = gMxTripPlaces[place];
+    wchar_t *s = MxReplace(TRW(gMxTripOpenings[opening].text), L"{DESTINATION}", TRW(pl.name));
+    s = MxCat(MxCat(s, L" "), TRW(pl.activities[act1].text));
+    s = MxCat(MxCat(s, L" "), TRW(pl.activities[act2].text));
+    s = MxCat(MxCat(MxCat(s, L"\n\n"), TRW(pl.funny.text)), L"\n\n");
+    wchar_t *end = MxReplace(TRW(closing.text), L"{SOUVENIR}", TRW(pl.souvenir));
+    s = MxCat(s, end);
+    free(end);
+    return s;
+}
+
+// The milestone: an opening (the person's name after one that ends without it), the milestone, a reaction, a closing.
+static wchar_t *MxMilestoneText(int opening, int line, int reaction, const MxLine &closing) {
+    const MxLine &o = gMxMsOpenings[opening];
+    wchar_t *s = MxCopy(TRW(o.text));
+    if (o.flags & MX_FLAG_NAME) s = MxCat(s, L" {name}");
+    s = MxCat(MxCat(MxCat(s, L" "), TRW(gMxMsLines[line].text)), L". ");
+    return MxCat(MxCat(MxCat(s, TRW(gMxMsReactions[reaction].text)), L" "), TRW(closing.text));
+}
+
+// The Good News e-mail: its subject, the person's news, its signature.
+static wchar_t *MxNewsText(int subject, int line, int signature) {
+    const wchar_t *form = TRW(L"Subject: %ls\n\n{name} %ls.\n\n%ls");
+    const wchar_t *subj = TRW(gMxNewsSubjects[subject].text), *news = TRW(gMxNewsLines[line].text),
+                  *sign = TRW(gMxNewsSignatures[signature].text);
+    size_t n = wcslen(form) + wcslen(subj) + wcslen(news) + wcslen(sign) + 1;
+    wchar_t *s = (wchar_t *)malloc(n * sizeof(wchar_t));
+    if (s) swprintf(s, n, form, subj, news, sign);
+    return s;
+}
+
+// A mixer's popup: its title and text with the person's names; its choices when `page` has them (the pick, or -1).
+static int MxShow(const wchar_t *title, wchar_t *text, int person, const CePage *page) {
+    if (!text) return -1;
+    wchar_t *named = MeFill(TRW(title), person);
+    int pick = CeShowPopup(named ? named : TRW(title), text, person, page);
+    free(named);
+    free(text);
+    return pick;
+}
+
+// The trip's offer: the place, "Go on the Trip ($X)" or "Maybe Next Year" (0: go; anything else: not now).
+static int MxTripOffer(int place, int person) {
+    const MxPlace &pl = gMxTripPlaces[place];
+    const wchar_t *form = TRW(L"The family is thinking about a getaway: %ls."), *where = TRW(pl.name);
+    size_t n = wcslen(form) + wcslen(where) + 1;
+    wchar_t *text = (wchar_t *)malloc(n * sizeof(wchar_t));
+    if (text) swprintf(text, n, form, where);
+    wchar_t go[160];
+    swprintf(go, 160, TRW(L"Go on the Trip ($%d)"), pl.cost);
+    CeChoice choices[2] = { { go, 1, 0 }, { (wchar_t *)TRW(L"Maybe Next Year"), 1, 0 } };
+    CePage page = { text, 2, choices };
+    return MxShow(gMixers[MX_TRIP].title, text, person, &page);
+}
+
+static CeEffect MxEffect(int code, int a, int b, int target) {
+    CeEffect x = { code, a, b, target };
+    return x;
+}
+
+// The Family Trip: the offer, then (when the family goes) the price, the story, happiness and tiredness for all.
+static int MxTrip(int person) {
+    int place = MxPickPlace(person);
+    if (place < 0) return -2;
+    if (MxTripOffer(place, person) != 0) {
+        CeShowPopup(TRW(gMixers[MX_TRIP].title), TRW(L"(no effect)"), person, 0);   // Maybe Next Year
+        return 1;
+    }
+    const MxPlace &pl = gMxTripPlaces[place];
+    CeApply(MxEffect(CE_MONEY, -pl.cost, -pl.cost, 0), person);
+    int acts[8], n = 0;
+    for (int a = 0; a < pl.activityCount && n < 8; ++a) if (MxFits(pl.activities[a], -1)) acts[n++] = a;
+    int first = (int)CeRandom((unsigned)n);
+    int second = (first + 1 + (int)CeRandom((unsigned)(n - 1))) % n;   // another one (MxPlaceOpen: n >= 2)
+    int title = MxPick(gMxTripTitles, MX_LEN(gMxTripTitles), -1);
+    int opening = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), person);
+    const MxLine &closing = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), person);
+    MxShow(gMxTripTitles[title < 0 ? 0 : title].text,
+           MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing), person, 0);
+    CeApply(MxEffect(CE_HAPPINESS, MX_TRIP_HAPPINESS, 0, 1), person);
+    CeApply(MxEffect(CE_ENERGY, MX_TRIP_ENERGY, 0, 1), person);
+    return 0;
+}
+
+// Milestone: a milestone that fits the person; happiness for the person and for everyone.
+static bool MxMilestone(int person) {
+    int line = MxPick(gMxMsLines, MX_LEN(gMxMsLines), person);
+    if (line < 0) return false;
+    int opening = MxPick(gMxMsOpenings, MX_LEN(gMxMsOpenings), -1);
+    int reaction = MxPick(gMxMsReactions, MX_LEN(gMxMsReactions), -1);
+    const MxLine &closing = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), person);
+    MxShow(gMixers[MX_MILESTONE].title,
+           MxMilestoneText(opening < 0 ? 0 : opening, line, reaction < 0 ? 0 : reaction, closing), person, 0);
+    CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_PERSON, 0, 0), person);
+    CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_EVERYONE, 0, 1), person);
+    return true;
+}
+
+// A signature of the news' own kind: the school's for school news, the office's for work news.
+static int MxPickSignature(int work) {
+    int fit[8], k = 0;
+    for (int i = 0; i < MX_LEN(gMxNewsSignatures) && k < 8; ++i)
+        if ((gMxNewsSignatures[i].flags & MX_FLAG_WORK) == work && MxFits(gMxNewsSignatures[i], -1)) fit[k++] = i;
+    return k ? fit[CeRandom((unsigned)k)] : 0;
+}
+
+// Good News From School / Work: school news for a child or teen, work news for an adult. "got a raise" also promotes
+// the person 1 time in MX_PROMOTE_ONE_IN (only someone with a career: the executable's effect 10).
+static bool MxNews(int person) {
+    int line = MxPick(gMxNewsLines, MX_LEN(gMxNewsLines), person);
+    if (line < 0) return false;
+    const MxLine &news = gMxNewsLines[line];
+    int subject = MxPick(gMxNewsSubjects, MX_LEN(gMxNewsSubjects), -1);
+    MxShow(gMixers[MX_NEWS].title,
+           MxNewsText(subject < 0 ? 0 : subject, line, MxPickSignature(news.flags & MX_FLAG_WORK)), person, 0);
+    if (news.flags & MX_FLAG_WORK) {
+        CeApply(MxEffect(CE_HAPPINESS, MX_WORK_HAPPINESS, 0, 0), person);
+        CeApply(MxEffect(CE_MONEY, MX_WORK_MONEY_LOW, MX_WORK_MONEY_HIGH, 0), person);
+        if ((news.flags & MX_FLAG_RAISE) && CeRandom(MX_PROMOTE_ONE_IN) == 0)
+            CeApply(MxEffect(CE_PROMOTE, 0, 0, 0), person);
+    } else {
+        CeApply(MxEffect(CE_HAPPINESS, MX_SCHOOL_HAPPINESS, 0, 0), person);
+    }
+    return true;
+}
+
+// A mixer, played: the Family History record's choice (the trip's 0 go, 1 not now; -1 none), or -2 when nothing
+// could be shown.
+static int MxPlay(int m, int person) {
+    LeaveFullscreen windowed;
+    gMeFill = true;
+    int choice = -1;
+    if (m == MX_TRIP) choice = MxTrip(person);
+    else if (m == MX_MILESTONE) choice = MxMilestone(person) ? -1 : -2;
+    else choice = MxNews(person) ? -1 : -2;
+    gMeFill = false;
+    return choice;
+}
+
+// The event (or mixer) i: 1 when it happened (counted and logged), 0 when nothing could be shown.
+static int MeHappen(int index, int person) {
+    int choice = MeIsMixer(index) ? MxPlay(index - ME_COUNT, person) : MePlay(index, person);
+    if (choice == -2) return 0;
     gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
     MeLog(index, choice);
+    return 1;
 }
 
-// The n-th event Pick an Event lists (the Content Filters leave it), or -1.
+// The person event (or mixer) i picks now, or -1.
+static int MeCanHappenAt(int i) { return MeIsMixer(i) ? MxCanHappen(i - ME_COUNT) : MeCanHappen(gMoreEvents[i]); }
+
+// The n-th event Pick an Event lists (the Content Filters leave it; a mixer touches no filter itself), or -1.
 static int MeListed(int n) {
     if (!gHost || !gMoreOn || n < 0) return -1;
-    for (int i = 0; i < ME_COUNT; ++i)
-        if (!MeKeptOut(gMoreEvents[i]) && n-- == 0) return i;
+    for (int i = 0; i < ME_ALL; ++i)
+        if ((MeIsMixer(i) || !MeKeptOut(gMoreEvents[i])) && n-- == 0) return i;
     return -1;
 }
 
@@ -906,16 +1407,15 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) 
     if (!gHost || !gMoreOn || (kind != 1 && kind != 2)) return 0;
     int share = ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1));
     if ((int)CeRandom(100) >= share) return 0;
-    int which[ME_COUNT], who[ME_COUNT], n = 0;
-    for (int i = 0; i < ME_COUNT; ++i) {
-        if (gMoreEvents[i].kind != kind) continue;
-        int person = MeCanHappen(gMoreEvents[i]);
+    int which[ME_ALL], who[ME_ALL], n = 0;
+    for (int i = 0; i < ME_ALL; ++i) {        // the events and the mixers: each one of its kind equally likely
+        if (MeKind(i) != kind) continue;
+        int person = MeCanHappenAt(i);
         if (person >= 0) { which[n] = i; who[n] = person; ++n; }
     }
     if (!n) return 0;
     int k = (int)CeRandom((unsigned)n);
-    MeHappen(which[k], who[k]);
-    return 1;
+    return MeHappen(which[k], who[k]);
 }
 
 // Pick an Event: how many added events it lists after the game's own (0 with More Events off).
@@ -932,8 +1432,8 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreLabel(int n, c
     out[0] = 0;
     if (index < 0) return 0;
     wchar_t line[256];
-    swprintf(line, 256, L"%s: %s", gMoreEvents[index].kind == 1 ? TRW(L"Email Event") : TRW(L"Popup Event"),
-             TRW(gMoreEvents[index].title));
+    swprintf(line, 256, L"%s: %s", MeKind(index) == 1 ? TRW(L"Email Event") : TRW(L"Popup Event"),
+             TRW(MeTitle(index)));
     int written = WideCharToMultiByte(MeUnicodeText() ? CP_UTF8 : 1252, 0, line, -1, out, cap, 0, 0);
     if (written <= 0) { out[0] = 0; return 0; }
     return written - 1;
@@ -943,10 +1443,9 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreLabel(int n, c
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlay(int n) {
     int index = MeListed(n);
     if (index < 0) return 0;
-    int person = MeCanHappen(gMoreEvents[index]);
+    int person = MeCanHappenAt(index);
     if (person < 0) return 0;
-    MeHappen(index, person);
-    return 1;
+    return MeHappen(index, person);
 }
 
 // ---------------------------------------------------------------- the executable's calls

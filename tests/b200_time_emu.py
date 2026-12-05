@@ -165,6 +165,8 @@ class Emu:
             return 0x7FFF0000, 4
         if emu.wstr(name).lower() == "vf2tr_b200.dll":
             return 0, 4                     # the Translations DLL is not loaded here: the English comes back
+        if emu.wstr(name).lower() == "vf2skin_b200.dll":
+            return 0, 4                     # Skin Tones is not loaded here: the history writes no "Skin tone:" line
         raise EmuError("GetModuleHandleW of an unexpected module")
 
     def _imp_get_proc_address(self, emu):

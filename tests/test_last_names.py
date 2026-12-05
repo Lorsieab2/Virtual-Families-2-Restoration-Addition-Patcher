@@ -443,6 +443,23 @@ def test_an_own_rule_follows_its_person_when_they_are_renamed(folder):
     assert L.read_record(folder, 1).own == {("Elsa Lee", 26, 35, "Female"): "mother"}
 
 
+def test_a_rename_carries_the_original_looks_and_gender_presentation_files(folder):
+    import vf2_looks_files as LF
+    elsa, paulolo = b"Elsa".hex().upper(), b"Paulolo".hex().upper()
+    files = {}
+    for kind, magic in LF.KINDS:
+        p = LF.path(folder, 1, kind)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        files[kind] = p
+        p.write_bytes(f"{magic}\r\nGame: VF2\r\nFounder: {elsa}\r\nP 0 {elsa} 1 0\r\nP 1 {paulolo} 0 1\r\n"
+                      f"P -1 {elsa} 0 0\r\n".encode("ascii"))
+    give(folder, {ELSA: "Lee"})
+    lee = b"Elsa Lee".hex().upper()
+    for kind, magic in LF.KINDS:
+        assert files[kind].read_bytes() == (f"{magic}\r\nGame: VF2\r\nFounder: {lee}\r\nP 0 {lee} 1 0\r\n"
+                                            f"P 1 {paulolo} 0 1\r\nP -1 {elsa} 0 0\r\n").encode("ascii")
+
+
 def test_two_members_who_look_the_same_cannot_have_their_own_rule(folder):
     fam = L.read_family(folder, 1)
     twin = next(m for m in fam.members if m.key[0] == "Pierur")

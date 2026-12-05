@@ -216,6 +216,20 @@ def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, t
     assert "cands 0" in out                                      # Fay is alive in this house
 
 
+def test_the_dead_stay_offered_after_the_heirs_sex_or_look_is_changed_by_a_patcher_dll(built, tmp_path):
+    g = Game(built, tmp_path)
+    out = g.run("family", "save", "1", "load", "1", "kill", "3", "0", "heirsex", "0", "cands", "heirlook", "5", "6",
+                "cands", "save", "1")
+    assert "heirsex 1" in out and "heirlook 1" in out
+    assert [line for line in out if line.startswith("cands ")] == ["cands 1", "cands 1"]
+    assert {c[1] for c in cands(out)} == {"Fay"}
+    fay = g.snapshots(1).entries[0]                             # written with the save under the new heir look
+    assert (fay.heir_sex, fay.heir_head, fay.heir_body) == (0, 5, 6)
+    # the same sex again moves nothing, and the dead are still offered after the load
+    out = g.run("load", "1", "heirsex", "0", "cands")
+    assert "heirsex 0" in out and "cands 1" in out
+
+
 @pytest.mark.parametrize("units", [160, -1])
 def test_an_unknown_age_at_death_is_offered_and_brought_back_at_20(built, tmp_path, units):
     """The owner's rule: an age at death that is not known (the Revive Records backfill marks it unknown) comes back
@@ -493,6 +507,23 @@ def test_a_remarried_partners_late_spouse_lives_outside_the_tree_and_is_listed_t
     kept = [s for s in f.entries if s.name_text == "Bob"]
     assert len(kept) == 1 and kept[0].source == rv.MEMBER and kept[0].spare[2] == 5
     assert rv.refusal(r_parse(g), kept[0]) is not None                    # alive: never offered again
+
+
+def test_a_revived_family_member_stays_listed_after_their_sex_or_look_is_changed_by_a_patcher_dll(built, tmp_path):
+    g = Game(built, tmp_path)
+    out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "gone", "1", "remarry", "cands")
+    bob = next(c for c in cands(out) if c[1] == "Bob")
+    out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "gone", "1", "remarry",
+                "done", bob[0], "5", "Family member", "slotsex", "5", "1", "members", "slotlook", "5", "7", "8",
+                "members", "save", "1", "load", "1", "members")
+    assert "slotsex 1" in out and "slotlook 1" in out
+    members = [line for line in out if line.startswith("member ")]
+    assert members == ["member Bob slot 5 sex 1 head 2 body 2"] + ["member Bob slot 5 sex 1 head 7 body 8"] * 2
+    kept = [s for s in g.snapshots(1).entries if s.name_text == "Bob"]
+    assert len(kept) == 1 and kept[0].source == rv.MEMBER
+    # the same sex again moves nothing; someone else's change leaves Bob's snapshot alone
+    out = g.run("load", "1", "slotsex", "5", "1", "slotsex", "2", "1", "members")
+    assert "slotsex 0" in out and "member Bob slot 5 sex 1 head 7 body 8" in out
 
 
 def r_parse(g):

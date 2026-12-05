@@ -275,6 +275,14 @@ def test_the_strings_are_in_the_template():
 
 # ===================================================================== the DLL's own source, built
 DLL_HARNESS = r'''
+#include <windows.h>
+#include <stdio.h>
+// every message box of the source answers here (none is shown): the answer No, the text kept
+static int gBoxes; static wchar_t gBoxText[8192];
+static int WINAPI FakeMessageBoxW(HWND, LPCWSTR text, LPCWSTR, UINT) {
+    ++gBoxes; wcsncpy(gBoxText, text, 8191); return IDNO;
+}
+#define MessageBoxW FakeMessageBoxW
 #include "@SOURCE@"
 static int gFail;
 #define CHECK(c, ...) do { if (!(c)) { ++gFail; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -358,9 +366,105 @@ static int Story() {
     return gFail ? 1 : 0;
 }
 
+// Owned Upgrades against a stand-in host (version 2): the list, the ticks read, No changes nothing, Yes changes
+// exactly the rows whose box differs, through setOwned, and a row the game did not change is named.
+static int gOwnedState[0x200];
+static int gSetCalls, gSetItem[64], gSetOn[64], gAsks;
+static wchar_t gAsked[8192];
+static int __cdecl FakeOwned(int item) { return item >= 0 && item < 0x200 ? gOwnedState[item] : -1; }
+static int __cdecl FakeSetOwned(int item, int on) {
+    gSetItem[gSetCalls] = item; gSetOn[gSetCalls] = on; ++gSetCalls;
+    if (item != 0x116) gOwnedState[item] = on ? 1 : 0;         // the Gardener stands for a change the game refused
+    return gOwnedState[item];
+}
+static int __cdecl FakePeople(int *, int) { return 0; }
+static const char *__cdecl FakeName(int) { return ""; }
+static int __cdecl FakeValue(int, int) { return 0; }
+static void __cdecl FakeSet(int, int, int) {}
+static int __cdecl FakeRowPrice(int) { return -1; }
+static int __cdecl FakeMoney() { return 0; }
+static int __cdecl FakeSetting(int) { return 0; }
+static int gAskAnswer;
+static int FakeAsk(HWND, const wchar_t *text) { ++gAsks; wcsncpy(gAsked, text, 8191); return gAskAnswer; }
+static int Owned() {
+    VF2StoryHost v2 = { 2, FakePeople, FakeName, FakeValue, FakeSet, FakeRowPrice, FakeMoney, FakeSetting,
+                        FakeOwned, FakeSetOwned };
+    VF2StoryHost v1 = v2; v1.version = 1; v1.owned = 0; v1.setOwned = 0;
+    VF2StoryHost broken = v2; broken.setOwned = 0;
+    VF2StoryHost v3 = v2; v3.version = 3;
+    CHECK(B200Story_Startup(&v1) == 1 && !OwnedAvailable(), "a version 1 host: the button is greyed out");
+    CHECK(B200Story_Startup(&broken) == 0, "a version 2 host without setOwned is accepted");
+    CHECK(B200Story_Startup(&v3) == 0, "a version 3 host is accepted");
+    CHECK(B200Story_Startup(&v2) == 1 && OwnedAvailable(), "a version 2 host: the window is not available");
+    // the list: the ten Home Renovations, then the store's and the Special Upgrades' one-time upgrades
+    static const int kWant[] = { 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA,
+                                 0x158, 0x159, 0x115, 0x116, 0x117, 0x118, 0x119, 0x11A };
+    CHECK(kOwnedCount == 18, "%d rows, not 18", kOwnedCount);
+    for (int i = 0; i < kOwnedCount && i < 18; ++i) CHECK(kOwnedRows[i].item == kWant[i], "row %d is %#x", i, kOwnedRows[i].item);
+    CHECK(ID_OU_FIRST + kOwnedCount <= ID_OU_APPLY, "the tick boxes run into Apply's id");
+    for (int i = 0; i < 0x200; ++i) gOwnedState[i] = -1;
+    for (int item : kWant) gOwnedState[item] = 0;
+    gOwnedState[0xE4] = 1; gOwnedState[0x158] = 1; gOwnedState[0x118] = 1;
+    gOwnedState[0x159] = -1;                                    // a row this executable does not have
+    bool shown[18], want[18];
+    for (int i = 0; i < kOwnedCount; ++i) {
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), true);   // as WM_INITDIALOG
+                                                                // reads them, with Free and Guaranteed Cheats
+        want[i] = FakeOwned(kOwnedRows[i].item) == 1;           // the ticks as they open
+    }
+    CHECK(!shown[11] && shown[10] && want[3] && want[10] && want[15] && !want[0], "the ticks do not read the host");
+    // nothing changed: said so, nothing asked, nothing written
+    gBoxes = 0;
+    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 0 && gSetCalls == 0 && gBoxes == 1
+          && wcsstr(gBoxText, L"Nothing to change"), "an Apply with no change");
+    // Anti-spam off, Deck Expansion and the Brokerage Account on, the Gardener on; the hidden row's tick ignored
+    want[10] = false; want[0] = true; want[14] = true; want[13] = true; want[11] = true;
+    gAskAnswer = IDNO;
+    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 1 && gSetCalls == 0, "No changed something");
+    CHECK(gOwnedState[0x158] == 1 && gOwnedState[0xE1] == 0 && gOwnedState[0x117] == 0, "No wrote a record");
+    CHECK(wcsstr(gAsked, L"Change the upgrades your family owns?") == gAsked, "the question's first line");
+    CHECK(wcsstr(gAsked, L"\n\nTurn on (free):\n    Deck Expansion\n    On Call Gardening Service\n    Brokerage Account")
+          != 0, "the question does not list what is turned on");
+    CHECK(wcsstr(gAsked, L"\n\nTurn off:\n    Anti-spam Software\n\nNot fully undone") != 0, "Turn off");
+    CHECK(wcsstr(gAsked, L"Brokerage Account: each purchase adds 2%") != 0, "the Brokerage Account's note");
+    CHECK(!wcsstr(gAsked, L"Rockhound"), "a hidden row is listed");
+    CHECK(wcsstr(gAsked, L"\n\nYes changes them now. No changes nothing.") != 0, "the question's last line");
+    gAskAnswer = IDYES; gBoxes = 0;
+    int changed = OwnedApply(0, want, shown, FakeAsk);
+    CHECK(changed == 3, "Yes changed %d, not 3", changed);
+    CHECK(gSetCalls == 4 && gSetItem[0] == 0xE1 && gSetOn[0] == 1 && gSetItem[1] == 0x158 && gSetOn[1] == 0
+          && gSetItem[2] == 0x116 && gSetOn[2] == 1 && gSetItem[3] == 0x117 && gSetOn[3] == 1,
+          "Yes did not call setOwned for exactly the changed rows (%d calls)", gSetCalls);
+    CHECK(gOwnedState[0x159] == -1 && gOwnedState[0xE4] == 1 && gOwnedState[0x118] == 1, "an unchanged row was written");
+    CHECK(gBoxes == 1 && wcsstr(gBoxText, L"The game did not change these:\n    On Call Gardening Service"),
+          "the row the game did not change is not named");
+    // the Brokerage Account's note only when it changes
+    for (int i = 0; i < kOwnedCount; ++i) want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    want[5] = !want[5];
+    gAskAnswer = IDNO; OwnedApply(0, want, shown, FakeAsk);
+    CHECK(!wcsstr(gAsked, L"Not fully undone"), "a note without the Brokerage Account");
+    // the Anti-spam Software and the Rockhound Certificate need Free and Guaranteed Cheats (as their Ownership rows on
+    // the Special Upgrades page): without it they are hidden, so Apply never changes them
+    CHECK(!OwnedRowShown(0x158, 1, false) && !OwnedRowShown(0x159, 0, false) && OwnedRowShown(0x158, 0, true)
+          && !OwnedRowShown(0x159, -1, true) && OwnedRowShown(0xE1, 0, false) && OwnedRowShown(0x117, 1, false)
+          && !OwnedRowShown(0xE1, -1, false), "the rows' visibility");
+    gOwnedState[0x158] = 0;
+    for (int i = 0; i < kOwnedCount; ++i) {
+        shown[i] = OwnedRowShown(kOwnedRows[i].item, FakeOwned(kOwnedRows[i].item), false);
+        want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    }
+    want[10] = true; want[1] = !want[1];                        // Anti-spam (hidden) on, and one shown change
+    gAskAnswer = IDYES; gSetCalls = 0;
+    OwnedApply(0, want, shown, FakeAsk);
+    CHECK(gOwnedState[0x158] == 0 && gSetCalls == 1 && gSetItem[0] == 0xE2 && !wcsstr(gAsked, L"Anti-spam"),
+          "the Anti-spam Software was changed without Free and Guaranteed Cheats");
+    printf("owned: %d rows\n", kOwnedCount);
+    return gFail ? 1 : 0;
+}
+
 // The page's controls: inside the window, and no two (but the group boxes) on top of each other.
-static int Layout() {
-    const BYTE *p = (const BYTE *)StoryTemplate().Get();
+static int Layout(const DLGTEMPLATE *page) {
+    const BYTE *p = (const BYTE *)page;
     const DLGTEMPLATE *t = (const DLGTEMPLATE *)p;
     int count = t->cdit, w = t->cx, h = t->cy;
     const WORD *q = (const WORD *)(p + sizeof(DLGTEMPLATE));
@@ -397,7 +501,9 @@ int main(int argc, char **argv) {
     gModule = GetModuleHandleW(0);
     const char *mode = argc > 1 ? argv[1] : "";
     if (!strcmp(mode, "story")) return Story();
-    if (!strcmp(mode, "layout")) return Layout();
+    if (!strcmp(mode, "layout")) return Layout(StoryTemplate().Get());
+    if (!strcmp(mode, "owned_layout")) return Layout(OwnedUpgradesTemplate().Get());
+    if (!strcmp(mode, "owned")) return Owned();
     return 2;
 }
 '''
@@ -436,8 +542,38 @@ def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
 
 
 def test_the_page_fits_its_window(dll_harness):
-    r = subprocess.run([str(dll_harness), "layout"], capture_output=True, text=True, timeout=60)
-    assert r.returncode == 0 and "layout:" in r.stdout, r.stdout + r.stderr
+    for mode in ("layout", "owned_layout"):
+        r = subprocess.run([str(dll_harness), mode], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0 and "layout:" in r.stdout, mode + r.stdout + r.stderr
+
+
+def test_owned_upgrades_reads_the_ticks_and_no_changes_nothing(dll_harness):
+    """Owned Upgrades (the owner, 2026-12-03): a tick box for every one-time upgrade, read from the executable; No
+    changes nothing; Yes changes exactly the rows whose box differs, through the host's setOwned; a version 1 host
+    greys the button out."""
+    r = subprocess.run([str(dll_harness), "owned"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "owned: 18 rows" in r.stdout, r.stdout + r.stderr
+
+
+def test_owned_upgrades_is_a_button_on_the_page_and_uses_the_stores_own_calls():
+    owned = (DLL_SOURCE.parent / "owned_upgrades.inc").read_text(encoding="utf-8")
+    assert '#include "owned_upgrades.inc"' in DLL
+    assert 'ID_ST_OWNED, TRW(L"Owned Upgrades..."));' in DLL and "ShowOwnedUpgrades(dlg);" in DLL
+    assert "EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());" in DLL
+    assert "MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2" in owned
+    text = block()
+    set_owned = function(text, "static int __cdecl VF2StorySetOwned(int item, int on) {")
+    for call in ("VF2ApplyVisibleSpecialUpgrade(item);", "VF2StoryTakeUpgrade(item);", "VF2RemoveOwnedUpgrade(item);",
+                 "SaveCurrentGame();"):
+        assert call in set_owned, call
+    gen = GEN.read_text(encoding="utf-8")
+    state = gen.split('extern "C" int __cdecl VF2StoryOwnedState(int item) {{', 1)[1].split("\n}}\n", 1)[0]
+    assert "VF2StoreRowShowsActive(item)" in state and "VF2StockOwnershipActive(item)" in state
+    assert "InventoryManager.HaveUpgrade((EInventoryItem)item)" in state
+    take = gen.split('extern "C" void __cdecl VF2StoryTakeUpgrade(int item) {{', 1)[1].split("\n}}\n", 1)[0]
+    assert "VF2SetStockOwnership(item, true);" in take and "VF2ActivateNativeRenovation(item);" in take
+    assert "InventoryManager.TakeOne((EInventoryItem)item);" in take
+    assert "(item == 0x115 ? 0x25AF8 : 0x25AFC)) = 1;" in take
 
 
 # ===================================================================== the executable's C++, compiled and run
@@ -523,6 +659,20 @@ static void *__stdcall GetProcAddress_(void *, const char *name) {
     if (!strcmp(name, "B200Story_Show")) return (void *)Show;
     return 0;
 }
+// Owned Upgrades: the store's calls the host's setOwned makes (the later helper block's, stood in)
+static int gStock[0x200]; static float gRate = 0.01f; static int gApplied, gTaken, gRemoved;
+extern "C" int __cdecl VF2StoryOwnedState(int item) {
+    if (item == 0x117) return gRate > 0.1001f ? 1 : 0;
+    return item >= 0 && item < 0x200 ? gStock[item] : -1;
+}
+extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int item) {
+    ++gApplied;
+    if (item != 0x117) { gStock[item] = !gStock[item]; return; }
+    if (gRate > 0.1001f) { gRate = 0.01f; return; }
+    gRate += 0.02f; if (gRate > 0.11f) gRate = 0.11f;
+}
+extern "C" void __cdecl VF2StoryTakeUpgrade(int item) { gTaken = item; gStock[item] = 1; }
+extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int item) { gRemoved = item; gStock[item] = 0; return true; }
 #define GetModuleFileNameW GetModuleFileNameW_
 #define LoadLibraryW LoadLibraryW_
 #define GetProcAddress GetProcAddress_
@@ -613,6 +763,21 @@ int main() {
     VF2PurchaseStory();
     CHECK(gBought == 0 && Money.balance == 100000);
     CHECK(theGameState::Get()->saves == 7);                                // every purchase saves
+    // Owned Upgrades (host version 2): each change the store's own way, then a save; no change, no call
+    int savesBefore = theGameState::Get()->saves;
+    for (int i = 0; i < 0x200; ++i) gStock[i] = -1;
+    for (int item : { 0xE4, 0x158, 0x115, 0x118 }) gStock[item] = 0;
+    CHECK(h.version == 2 && h.owned == VF2StoryOwned && h.setOwned == VF2StorySetOwned);
+    CHECK(h.owned(0x117) == 0 && h.setOwned(0x117, 1) == 1 && gApplied == 5 && gRate > 0.1001f);   // 1% to 11%
+    CHECK(h.setOwned(0x117, 1) == 1 && gApplied == 5);                     // already owned: nothing
+    CHECK(h.setOwned(0x117, 0) == 0 && gApplied == 6 && gRate < 0.0101f);  // removed to 1%
+    CHECK(h.setOwned(0x118, 1) == 1 && gApplied == 7 && gTaken == 0);      // a Special Upgrade by its own purchase
+    CHECK(h.setOwned(0xE4, 1) == 1 && gTaken == 0xE4 && gRemoved == 0);
+    CHECK(h.setOwned(0xE4, 0) == 0 && gRemoved == 0xE4);
+    CHECK(h.setOwned(0x158, 1) == 1 && gTaken == 0x158);
+    CHECK(h.setOwned(0x115, 0) == 0 && gRemoved == 0xE4);                  // already off: nothing
+    CHECK(h.setOwned(0x300, 1) == -1 && h.owned(0x300) == -1 && gTaken == 0x158);   // not in this executable
+    CHECK(theGameState::Get()->saves == savesBefore + 6);                            // one save a change (six)
     printf("== %d failure(s) ==\n", failures);
     return failures;
 }

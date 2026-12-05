@@ -8,6 +8,7 @@
 //     row's number and the executable buys that row exactly as the store does: the row's own price (free with Free and
 //     Guaranteed Cheats; the price cheats and the Prices slider apply), then the row's own purchase, which gives the
 //     money back when nothing happens. A button whose row is not listed (its setting off) is greyed out here too.
+//   * Owned Upgrades... (owned_upgrades.inc): a tick box for every one-time upgrade the family can own.
 //   * Set exact values: what is new. One family member's age (in years), health, happiness, energy and Fed, each any
 //     value the game's own fields hold (StoryCheck). A blank box keeps the value. A value that would break the
 //     family's records is refused with the reason; a risky one asks first, with the owner's VV words, Cancel the
@@ -43,7 +44,7 @@ static HINSTANCE gModule;
 // ---------------------------------------------------------------- the executable's side (VF2StoryHost)
 // Must match the executable's generated struct (work/patch_mobile_furniture_pack.py, VF2StoryHost).
 struct VF2StoryHost {
-    int version;                                        // 1
+    int version;                                        // 1, or 2 with owned / setOwned
     int (__cdecl *people)(int *slots, int cap);         // the family members at home (living), their slots
     const char *(__cdecl *name)(int slot);              // a member's name as the save holds it
     int (__cdecl *value)(int slot, int field);          // STORY_FIELD_* below
@@ -51,6 +52,9 @@ struct VF2StoryHost {
     int (__cdecl *rowPrice)(int row);                   // a Story row's price now (STORY_ROW_*), -1 when not listed
     int (__cdecl *money)();                             // the family's money, whole dollars
     int (__cdecl *setting)(int which);                  // STORY_SETTING_*: 1 when on
+    // version 2 (Owned Upgrades, owned_upgrades.inc): a one-time upgrade by its store item id
+    int (__cdecl *owned)(int item);                     // 1 owned, 0 not, -1 not in this executable
+    int (__cdecl *setOwned)(int item, int on);          // the store's own way, free; owned afterwards
 };
 static const VF2StoryHost *gHost;
 
@@ -187,6 +191,7 @@ static bool Confirm(HWND owner, const wchar_t *text) {
 
 enum { ID_ST_REVIVE = 800, ID_ST_PICK, ID_ST_CUSTOM, ID_ST_LIST, ID_ST_AGE, ID_ST_HEALTH, ID_ST_HAPPY, ID_ST_ENERGY,
        ID_ST_FED, ID_ST_SET, ID_ST_NOTE };
+#include "owned_upgrades.inc"   // the Owned Upgrades... window (its button is ID_ST_OWNED)
 
 // The Story buttons and the Special Upgrades row each one buys (STORY_ROW_*).
 static const struct { int id; int row; } kStoryLinks[] = {
@@ -433,6 +438,9 @@ static void SetStoryValues(HWND dlg) {
     ShowStoryValues(dlg);
 }
 
+// Change sex, Gender presentation and Reset to original (the Looks area).
+#include "story_looks.inc"
+
 // A Story button's label: its row's price now ("(free)" with Free and Guaranteed Cheats or a price of 0).
 static void LabelStoryButton(HWND dlg, int id, int price) {
     wchar_t label[200], cost[32];
@@ -461,13 +469,15 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         }
         int stop = 90;
         SendMessageW(GetDlgItem(dlg, ID_ST_LIST), LB_SETTABSTOPS, 1, (LPARAM)&stop);
+        EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());
         FillStoryList(dlg);
         ShowStoryValues(dlg);
+        ShowLooks(dlg);
         return TRUE;
     }
     case WM_COMMAND: {
         int id = LOWORD(wp);
-        if (id == ID_ST_LIST && HIWORD(wp) == LBN_SELCHANGE) { ShowStoryValues(dlg); return TRUE; }
+        if (id == ID_ST_LIST && HIWORD(wp) == LBN_SELCHANGE) { ShowStoryValues(dlg); ShowLooks(dlg); return TRUE; }
         if (HIWORD(wp) != BN_CLICKED) return TRUE;
         for (const auto &link : kStoryLinks) {
             if (link.id != id) continue;
@@ -484,7 +494,9 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             EndDialog(dlg, 1 + link.row);        // the executable buys the row as the store does
             return TRUE;
         }
+        if (LooksCommand(dlg, id)) return TRUE;
         if (id == ID_ST_SET) SetStoryValues(dlg);
+        else if (id == ID_ST_OWNED) ShowOwnedUpgrades(dlg);
         else if (id == IDOK || id == IDCANCEL) EndDialog(dlg, 0);
         return TRUE;
     }
@@ -498,7 +510,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
 static Template &StoryTemplate() {
     static Template t;
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP, number = ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP;
-    t.Begin(TRW(L"Story / Cheat Upgrades"), 300, 310);
+    t.Begin(TRW(L"Story / Cheat Upgrades"), 300, 380);
     t.Item(BUTTON, BS_GROUPBOX, 6, 4, 288, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
     t.Item(BUTTON, push, 14, 18, 272, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
     t.Item(BUTTON, push, 14, 38, 272, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
@@ -520,17 +532,21 @@ static Template &StoryTemplate() {
     t.Item(STATIC, SS_LEFT, 14, 246, 272, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 288, 75, 16, IDOK, TRW(L"Close"));
+    LooksTemplate(t, 286);
+    t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 358, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
 
 // ---------------------------------------------------------------- the executable's calls
 // theGame::Init's wrapper, once (an executable with Cheat Upgrades built): the host.
 extern "C" __declspec(dllexport) int __cdecl B200Story_Startup(const VF2StoryHost *host) {
-    if (!host || host->version != 1 || !host->people || !host->name || !host->value || !host->set || !host->rowPrice
+    if (!host || host->version < 1 || host->version > 2 || !host->people || !host->name || !host->value || !host->set || !host->rowPrice
         || !host->money || !host->setting)
         return 0;
+    if (host->version >= 2 && (!host->owned || !host->setOwned)) return 0;
     gHost = host;
+    LoadLooksCompanions();
     return 1;
 }
 

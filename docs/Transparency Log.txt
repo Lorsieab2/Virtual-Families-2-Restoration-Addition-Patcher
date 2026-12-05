@@ -4345,8 +4345,112 @@ Story / Cheat Upgrades (next release; after B211)
   Revive's death capture on SetHealth's cause path, the death behaviour
   (life event 4) at the next StartNewBehavior and the removal with
   ReportDeath follow as for any death. Needs the executables rebuilt.
+- Owned Upgrades... (the owner, 2026-12-03, both Virtual Families
+  patchers): "i want an option to enable and disable anti-spam in the game
+  and any other upgrades". A new window of the DLL (owned_upgrades.inc),
+  opened by a button on the page: a tick box for every one-time upgrade
+  the family can own (the 10 Home Renovations 0xE1..0xEA, the Anti-spam
+  Software 0x158, the Rockhound Certificate 0x159, the On Call Maid and
+  Gardening Services 0x115 / 0x116, the Brokerage Account, Food Club,
+  Health Plan and Lucky Rock 0x117..0x11A). Apply asks Yes / No first (No
+  the default), listing every change. The executable makes each change
+  (host version 2: owned / setOwned; VF2StorySetOwned): the four Special
+  Upgrades through VF2ApplyVisibleSpecialUpgrade (the Brokerage Account
+  bought until it is owned, up to 11%, and removed to 1%), the rest
+  removed through VF2RemoveOwnedUpgrade (the store's buy-again removal)
+  and given through VF2StoryTakeUpgrade (TakeOne, then the Maid's or
+  Gardener's visit timer due, gs+0x25AF8 / +0x25AFC, or the renovation's
+  own load-time VF2ActivateNativeRenovation: no builders come), then
+  SaveCurrentGame. Turning one on is free. Left out: the career upgrades
+  (no removal route), the renovation styles and Bathroom 2 remodels (a
+  look chosen), services and consumables. A version 1 executable greys
+  the button out.
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
+
+Change Sex and Gender Presentation, Original Looks (next release; after B211)
+----------------------------------------------------------------------------
+
+- Request: the Virtual Villagers patcher's Change sex, Gender presentation,
+  Original Looks and Reset to original for both Virtual Families patchers,
+  the same rows, words, files and records in each (owner: "use dlls and
+  outside files unless necessary").
+- Rows: change_sex_and_gender ("Change Sex and Gender Presentation",
+  Optional, off; Select All and Owner's Defaults tick it) and original_looks
+  ("Original Looks", Optional, on). Each record requires core_executable,
+  cheat_upgrades and its own setting: vf2gender_b200.dll + vf2gender.ini
+  ([Patches] ChangeSexAndGender=1), vf2origlook_b200.dll + vf2origlook.ini
+  ([Patches] OriginalLooks=1), in the Virtual Families 2 Patcher Files
+  folder. No executable byte and no matrix rebuild: vf2story_b200.dll's
+  B200Story_Startup loads each from its own folder while its ini says so.
+  So both work only in executables with Cheat Upgrades built (the page is
+  there too).
+- Sites (runtime/b200_looks_sites.py, proved by
+  runtime/tools/gen_b200_looks_sites.py on the B209 core and all 32 B211
+  matrix executables; header runtime/native/b200looks/b200looks_sites.h):
+  theGameState::Get (instance +24h), CVillager::Impregnate (Family Tree +0Ch,
+  villager manager +20h; its first 5 bytes are Family History's), and the
+  three sex compares a draw reads: DrawVillager cmp [esi+ebx+236C8h], eax
+  (core 0x4C5DFD), DrawDetailVillager cmp [edi+6A58h], ebx (0x4BBDA5), the
+  Random Event picture cmp [ebx+6A58h], eax (0x4BBFEC). Each splice is a jmp
+  to a stub that keeps every register and xmm0-xmm7, compares the drawn
+  sex with 0 and returns to the next instruction (only setne reads the
+  flags). Installed all or none, after the stock bytes are checked.
+- Files (per save slot, in the slot root Copy / Move / Delete Player Slot and
+  Back Up Saves carry): Virtual Families 2 Patcher\Save N\Data\Original
+  Looks\Original Looks - Save N.dat, ...\Gender Presentation\Gender
+  Presentation - Save N.dat, ...\Sex Changes\Sex Changes - Save N.txt.
+  ASCII, CRLF, temp-then-replace, at most every 2 s; another family's or an
+  unreadable file is renamed .other-N.dat; 400 entries at most. People are
+  keyed by slot and stored name and followed every 250 ms from a
+  WH_GETMESSAGE hook on the game's thread (no game routine hooked for it).
+- Change sex: the sex field, the current generation's own peeps (valid,
+  slot, name), the birth sex (first change), a Sex Changes line, the
+  companions told (VvfpFamilyMemberSexChanged(2, slot, old, new): new in
+  vf2kids_b200.dll; Skin Tones through B200Skin_ToneOf / ToneGive), and
+  Family History's new B200History_AppearanceChanged ("Appearance changed",
+  How: Change sex). Reset to original: B200OrigLook_Reset (head, body, the
+  peeps, presentation off and the sex through B200Gender_ResetSex, Skin
+  Tones' B200Skin_ToneReset when it has one; How: Reset to original).
+- Revive (Codex review of #592): its snapshots are keyed by the current
+  generation's first parent's name and look; vf2revive_b200.dll now exports
+  VvfpFamilyMemberSexChanged and B200Revive_HeirLookChanged(slot, old head,
+  old body) (called by Reset to original), so the snapshots keyed by the
+  heir's old look take the new one and the dead stay revivable.
+- Each Original Looks / Gender Presentation entry also keeps the look the
+  person had when last seen (" L <sex> <head> <body>"): a revived person
+  (back as they were) takes their old entry again; a baby named after
+  someone dead gets their own. Repair's Give last names to everyone renames
+  the dead's entries too (by that look). Reset to original tells
+  vf2lastnames_b200.dll (B200LastNames_LookChanged), so a person's own
+  last-name rule follows their new head and body.
+- Renames (Codex review of #592): both DLLs retarget theVillagerScene's two
+  CFamilyTree::ChangeName calls (pins vs_rename_message +10h and
+  vs_rename_selection +10h, the calls Family History and Skin Tones
+  retarget; ft_change_name pinned to check the target) at Startup, chained
+  to the stock function or another companion's handler outside the
+  executable. The person's entry and, when generation 1's first parent's
+  stored name changed, the Founder key follow the new name, written at once.
+  The Last Names window's rename (src/vf2_last_names.plan) carries both
+  files the same way through src/vf2_looks_files.carry_renames.
+- Each file names its family by the founder's stored name AND the look
+  (sex, head, body) their Family Tree entry records ("Founder look:"): after
+  the slot was seen with no family, a founder of the same name with another
+  look is another family and the old file is set aside; a patcher writer's
+  change to the founder's own entry is followed.
+- Holiday outfits (bodies 50-53) with Gender presentation on:
+  vf2gender_b200.dll exports B200Gender_DrawnSex(slot); vf2skin_b200.dll's
+  three villager draws ask it (GetProcAddress, skipped when not loaded) so
+  the outfit is matched in the sex's pictures the game draws. The skin
+  entry's sex is never changed.
+- Last Names after a sex change: vf2lastnames_b200.dll exports
+  VvfpFamilyMemberSexChanged(2, ...); the person's own-rule line (name, head,
+  body, old sex) takes the new sex, so their rule still applies to a baby
+  (one on the way too). The person is read through vf2gender_b200.dll's
+  B200Gender_Villager(slot).
+- Not live tested; DLLs built to prove they compile; targeted tests
+  tests/test_b200_looks.py, tests/test_b200_last_names.py,
+  tests/test_last_names.py.
 
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------

@@ -945,6 +945,16 @@ def facts() -> list[Fact]:
                       "spouses start themselves sets 20 minutes of real time.",
            C, "theMainScene::TryToMakeBaby 0x4A23C0: ChanceOfPregnancy, Impregnate, wait = now + product x 0x708; "
               "ProcessCurrentPlan+0xA45 writes now + 0x4B0"))
+    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, on the Story / Cheat Upgrades "
+                      "page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
+                      "a couple gets a baby only when one of them is female and the other male. A pregnant family "
+                      "member who changes sex stays pregnant, and the baby is born as before: the birth reads the "
+                      "mother's own pregnancy fields, never her sex. Gender presentation changes only how someone is "
+                      "drawn.", C,
+           "B209 core: the couple test 0x4C3020 compares the two sexes (+0x6A58) and the pregnancy flags (+0x6B18); "
+           "Impregnate 0x4BC230, the physiology step 0x4C4870 and the delivery 0x4C3CD0 read no +0x6A58; the draws "
+           "that read it: DrawVillager 0x4C5DFD, DrawDetailVillager 0x4BBDA5, the Random Event picture 0x4BBFEC "
+           "(runtime/b200_looks_sites.py)"))
 
     # ------------------------------------------------------------------ Careers (spec 7)
     add(_f(CAREERS_GROUP, "A career is picked at random from 132 (38 in the kitchen, 57 in the office, 37 in the "
@@ -1079,10 +1089,14 @@ def facts() -> list[Fact]:
             ("the Tax Audit gift: no money check;", E),
             ("the Electric Bill Correction: no money check.", C)):
         add(_f(EVENTS, text, label, "CanFire run as linked (E) or read (C)", sub=True))
-    # More Events (src/vf2_more_events.py): the patcher's own 40 events, each line as the patcher builds it.
+    # More Events (src/vf2_more_events.py): the patcher's own events, each line as the patcher builds it.
     import vf2_more_events as more_events
-    add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds 40 Random Events, 20 Email "
-                   "Events and 20 Popup Events. Each time a natural Random Event is due a share from 30% to 50% is "
+    me_events, me_mixers = more_events.events_for("VF2"), more_events.mixers_for("VF2")
+    me_total = len(me_events) + len(me_mixers)
+    me_emails = sum(ev.more.kind == "email" for ev in me_events) + sum(m.kind == "email" for m in me_mixers)
+    add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds "
+                   f"{me_total} Random Events, {me_emails} Email Events and {me_total - me_emails} Popup Events "
+                   f"({len(me_mixers)} of them put together from the owner's lines each time). Each time a natural Random Event is due a share from 30% to 50% is "
                    "drawn and rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
                    "e-mail is opened), picked evenly among those that can happen now; otherwise, or when none can, "
                    "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
@@ -1090,8 +1104,10 @@ def facts() -> list[Fact]:
                    "but a TV and a free tray slot. "
                    "Each one, with who it picks, what it needs and what each choice does:", C,
            "src/vf2_more_events.py; vf2customevents_b200.dll B200CustomEvents_Natural and MeCanHappen"))
-    for ev in more_events.events_for("VF2"):
+    for ev in me_events:
         add(_f(EVENTS, more_events.describe(ev, "VF2") + ";", C, "src/vf2_more_events.py EVENTS_TEXT", sub=True))
+    for mx in me_mixers:
+        add(_f(EVENTS, more_events.describe_mixer(mx) + ";", C, "src/vf2_more_events.py MIXERS", sub=True))
 
     # ------------------------------------------------------------------ Weather (spec 12)
     add(_f(WEATHER, "Weather names (the code's type number and enum name): Normal 0 eWeather_Sunny, Sunny 1 "
@@ -2673,6 +2689,19 @@ def _store_lines() -> list[Fact]:
     for name, effect in CHEAT_ITEMS:
         end = "" if effect.endswith('"') else "."
         add(_f(UPGRADES, f"{name}: {effect}{end}", C, "VF2ApplyVisibleSpecialUpgrade (generator source)", sub=True))
+    add(_f(UPGRADES, "With Cheat Upgrades, the Story / Cheat Upgrades row's page, Owned Upgrades...: a tick box for every "
+                     "one-time upgrade the family can own (the 10 Home Renovations, the Anti-spam Software, the "
+                     "Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, "
+                     "Health Plan and Lucky Rock; the Anti-spam Software and the Rockhound Certificate only with Free and "
+                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default), "
+                     "listing every change, then makes each one the store's own way: a Special Upgrade through its own "
+                     "purchase (the Brokerage Account bought until it is owned, up to 11%, and removed to 1%), the rest "
+                     "taken away as buying again takes them away, and given as the game opens an owned one when the "
+                     "save loads (no builders come; the Maid or Gardener comes on the game's next daytime check). "
+                     "Turning one on is free; No changes nothing. Not listed: the career upgrades (the game cannot "
+                     "remove one), the renovation styles and the services.", C,
+           "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
+           "(generator source)", sub=True))
 
     # ------------------------------------------------------------------ Services
     add(_f(SERVICES, "Services act on the family member selected when the store was opened. The children's list has "

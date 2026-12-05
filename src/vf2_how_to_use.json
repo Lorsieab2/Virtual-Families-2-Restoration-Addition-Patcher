@@ -69,7 +69,7 @@
       "section": "Patching",
       "title": "Select All Patches",
       "guide": [
-        "Ticks every patch except the Experimental ones (shown in red), which you tick yourself.",
+        "Ticks every patch except the Experimental ones (shown in red), the Difficulty Sliders and Learning Skills Never Fails, which you tick yourself.",
         "That includes the cheats: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale.",
         "Of the two text patches it keeps Render Unicode with In-Game Fonts; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
@@ -82,6 +82,7 @@
         "Ticks the recommended set, the same as a first start: every content patch and fix is on.",
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
         "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (4K Filter).",
+        "Also off: Skin Tones, Use Unicode Font, Learning Skills Never Fails, Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
         "No AI Icons stays waiting: it changes Cheat Upgrades icons, so it comes back on when you tick Cheat Upgrades."
       ]
     },
@@ -90,7 +91,7 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental).",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters and Learning Skills Never Fails.",
         "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
         "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
@@ -165,6 +166,30 @@
         "A last name is added only when the whole name fits the room a name has (18 plain letters; fewer with some accents or emoji). Others keep their names: Tools > Last Names gives them one.",
         "The last name is part of the name the game saves, so it stays even if the patch is removed later. Needs no other patch.",
         "It is on by default. It is not yet tested in a running game, so back up your saves first."
+      ]
+    },
+    "change_sex_and_gender": {
+      "section": "Patching",
+      "title": "Change Sex and Gender Presentation",
+      "setting": true,
+      "guide": [
+        "Adds Change sex... and Gender presentation: use the other sex's look to the Story / Cheat Upgrades page, for the family member picked there.",
+        "Change sex asks Yes / No first, then changes the sex the game keeps; press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
+        "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
+        "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
+        "Needs Cheat Upgrades. Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game, so back up your saves first."
+      ]
+    },
+    "original_looks": {
+      "section": "Patching",
+      "title": "Original Looks",
+      "setting": true,
+      "guide": [
+        "Keeps each family member's original look (sex, head and body) from the first time the patcher sees them.",
+        "Reset to original on the Story / Cheat Upgrades page puts them back to it, turns gender presentation off and changes the sex back if needed. It asks Yes / No first.",
+        "A look the game itself gives them (an outfit) counts as their own and is kept.",
+        "The originals are kept in a small file beside your saves; the save file itself is not changed.",
+        "Needs Cheat Upgrades. On by default. Not yet tested in a running game."
       ]
     },
     "expanded_flea_market": {
@@ -337,7 +362,8 @@
       "title": "More Events",
       "setting": true,
       "guide": [
-        "Adds 40 new Random Events (20 Email Events and 20 Popup Events), such as a garden club newsletter, movie night and a snow day.",
+        "Adds 70 new Random Events (29 Email Events and 41 Popup Events), such as a garden club newsletter, movie night and a snow day.",
+        "The Family Trip, Milestone and Good News From School / Work are put together from the owner's lines each time; a trip costs $100 to $500 and is offered only when the family can pay.",
         "They come only as natural Random Events and from Pick an Event.",
         "Each time a natural event is due, a 30% to 50% chance (drawn each time) brings one of these, of the same kind, instead.",
         "It is picked evenly among those that can happen now; when none can, the game's own event comes as always.",
@@ -712,6 +738,7 @@
         "Family rows too: Force Marriage Email, Enable Same-Sex Marriage, Divorce Spouse, Allow Reroll of Marriage Candidates and the next babies' sex and number.",
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
+        "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",
         "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
       ]
     },

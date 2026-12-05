@@ -439,14 +439,17 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings.
+the release you downloaded. The B211 (PREVIEW) bundle offers 71 settings. `main`
+now defines 78, so the next bundle (B212) offers 77: B211's 71 plus **0.1-10x Collectible Frequency** (split
+from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the Decorate tab)**,
+**Add the Red Ball**, **Change Sex and Gender Presentation** and **Original Looks**.
 
 That number is not simply the count of settings the patcher defines, which is
-72. The settings list drops any optional setting that has no packaged source
+78 on `main` (72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 72 defined, less 2
-without packaged assets, plus 1 generated, is the 71 the GUI shows. (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 78 defined, less 2
+without packaged assets, plus 1 generated, is the 77 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -534,10 +537,11 @@ verified against the shipped `manifest.json`.
 ### Optional patches
 
 **Choosing a set.** Above the list are the Virtual Villagers patcher's four buttons, each with a **?**:
-**Select All Patches** (everything but Experimental), **Default Patches** (the defaults below), **Owner's
-Defaults** (everything except Up to 28 Children: every cheat and both invisible-furniture settings, the
-transparent swap overriding the visible graphics; of the two text settings Render Unicode with In-Game
-Fonts, so Use Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
+**Select All Patches** (everything but Experimental, the Difficulty Sliders and Learning Skills Never Fails),
+**Default Patches** (the defaults below), **Owner's Defaults** (everything except Up to 28 Children, Content
+Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
+swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
+Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
 apply the chosen patches, ticking what each needs (or unticking what needs it) as a click does.
 
@@ -1056,6 +1060,28 @@ release bundle, like almost everything else)
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
+- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default**, Select All
+  and Owner's Defaults tick it, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
+  the Virtual Villagers patcher's Change sex and Gender presentation on the Story / Cheat Upgrades page. Change sex
+  (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
+  (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
+  family member stays pregnant; babies follow the game's own rule (it reads the field; no gate added or removed). The
+  birth sex and the presentation flag are kept in `Virtual Families 2 Patcher\Save N\Data\Gender Presentation\Gender
+  Presentation - Save N.dat`, each change in `...\Data\Sex Changes\Sex Changes - Save N.txt`, and an "Appearance
+  changed" record (How: Change sex) with the Family History log on; Up to 28 Children follows through
+  `VvfpFamilyMemberSexChanged`, Skin Tones through its own `B200Skin_ToneOf` / `B200Skin_ToneGive`. Gender
+  presentation splices the three draws that read the sex (DrawVillager, DrawDetailVillager, the Random Event
+  picture) to read the drawn sex. `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
+  proved on the B209 core and all 32 B211 matrix executables by `runtime/tools/gen_b200_looks_sites.py`);
+  `vf2story_b200.dll` loads it (switch `vf2gender.ini`). **Not live tested.**
+
+- **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Cheat Upgrades**; DLL only) -
+  keeps each family member's first-seen sex, head and body in `...\Data\Original Looks\Original Looks - Save N.dat`
+  (a look the game itself gives is folded in; the patcher's own changes are not) for the Story / Cheat Upgrades page's
+  "Reset to original": the original head and body, gender presentation off and the sex back through Change sex, then
+  Skin Tones' `B200Skin_ToneReset` when it has it; one "Appearance changed" record (How: Reset to original).
+  `vf2origlook_b200.dll`, loaded by `vf2story_b200.dll` (switch `vf2origlook.ini`). **Not live tested.**
+
 **Asset and UI mods**
 
 - **Virtual Families 3 Furniture** - VF3 furniture imports, including the plaid/striped/flowered living-room set.
@@ -1086,7 +1112,9 @@ in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game F
 Children**, which is Experimental and which **Select All Patches** leaves off too), the ten **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events** and
-**Every Random Event Can Happen** (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+**Every Random Event Can Happen**. On `main` (the next bundle, B212), 50 of 75 arrive on: the 24 above plus
+**0.1-10x Collectible Frequency** are off, and the three new rows (**Full Names on the Details Screen**,
+**Scrollable Item Slots (like the Decorate tab)** and **Add the Red Ball**) are on (B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
@@ -1232,6 +1260,7 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
 | Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default), listing every change and that the Brokerage Account's rate drops to 1% when it is turned off, then makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 
 **Stock Flea Market ownership toggles**

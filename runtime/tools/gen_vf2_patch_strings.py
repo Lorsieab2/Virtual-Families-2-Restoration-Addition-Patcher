@@ -128,6 +128,7 @@ SOURCES = (
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
     (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"^eString_Story", "Story / Cheat Upgrades"),
+    (r"^eString_SetAge18", "Cheat Upgrades"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",
      "Holiday Ornaments and furniture"),
 )
@@ -185,7 +186,7 @@ def marked_texts() -> list[dict]:
             while name in names:
                 name += "_2"
             names.add(name)
-            fmt = "%s" in english or "%%" in english
+            fmt = re.search(r"%(%|l?s|l?d|u)", english) is not None   # a printf format: "%s", "%ls", "%d", "%%"
             note = (f"a dialog's text, at most {room} letters" if wide
                     else f"drawn by the game, at most {room} letters (a button is only so wide)")
             if fmt:
