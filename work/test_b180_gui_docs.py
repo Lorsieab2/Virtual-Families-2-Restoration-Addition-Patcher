@@ -44,7 +44,11 @@ class TestTheSettingsCountIsTheRealOne(unittest.TestCase):
     def _window(self):
         """The passage carrying the arithmetic, so stray digits elsewhere in
         the README cannot satisfy these patterns by accident."""
-        return README.split("bundle offers")[1][:700]
+        # Up to the end of the sum's own sentence ("... is the 75 the GUI shows"), else the first 700 characters:
+        # since #602 the passage first names the last bundle's count and main's, and the sum ends past 700.
+        passage = README.split("bundle offers")[1]
+        end = passage.find("the GUI shows")
+        return passage[:end + len("the GUI shows")] if end >= 0 else passage[:700]
 
     def test_the_readme_states_the_defined_count(self):
         match = re.search(r"defines, which is\s*(\d+)", self._window())
@@ -64,7 +68,11 @@ class TestTheSettingsCountIsTheRealOne(unittest.TestCase):
         checked here rather than trusted.
         """
         window = self._window()
-        offered = int(re.search(r"(\d+) settings", window).group(1))
+        # The offered count the sum lands on, as the sum's own sentence states it ("is the 75 the GUI shows").
+        # Not the first "N settings" in the window: since #602 that is the last bundle's count (B211's 71),
+        # stated before main's own (76 defined, 75 offered).
+        shown = re.search(r"is the (\d+) the GUI shows", window)
+        offered = int((shown or re.search(r"(\d+) settings", window)).group(1))
         defined = int(re.search(r"defines, which is\s*(\d+)", window).group(1))
         # "without packaged assets" since #382, which stopped calling a
         # code-only feature (Same-Sex Marriage) "unavailable"; the older
