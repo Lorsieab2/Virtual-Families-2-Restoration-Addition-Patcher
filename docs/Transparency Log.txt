@@ -4493,6 +4493,20 @@ Events in the game's own popup and e-mail (next release; after B211)
   _MoreIndex, _MoreKind, _MoreCan, _MorePlayIndex. With host version 3 an
   event the game can't show is CE_NOT_SHOWN: no effects, not counted, and
   no Windows window instead.
+- Fonts: CIslandEventDialog's constructor keeps GetFont(1) at +82Ch (the
+  title and text) and labels OK and both choice buttons with GetFont(2) in
+  cLdwWhite; the popup labels every choice button, the third and fourth
+  too, the same way (pinned from IslandEvents.obj by
+  tests/test_vf2_events_in_game_fonts.py).
+- Owner (12-05, "sure"): More Events, Custom Events and Pick an Event
+  require Render Unicode with In-Game Fonts, as Virtual Families 1 #163.
+  export_offline_patch_bundle.require_event_fonts adds it to every record
+  of the three (in a build that has its records) and More Events'
+  patcher-file entry names it, so the dependencies derived from the
+  records make it their prerequisite: ticking one ticks it, unticking it
+  unticks them, and Use Unicode Font (excludes it) cannot be on with them.
+  Default Patches, Select All and Owner's Defaults end without a conflict
+  (tests/test_vf2_event_fonts_required.py).
 - Needs: the executable matrix rebuilt, then the string table rows
   regenerated (gen_vf2_patch_strings.py skips the two slot rows); a live
   check of the layout, the arrows, the e-mail canvas with choices, and a

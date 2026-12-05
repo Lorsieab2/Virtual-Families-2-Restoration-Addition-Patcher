@@ -137,7 +137,9 @@ def test_the_game_builds_its_event_list_before_it_is_read():
     purchase = function(block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
     assert purchase.index("VF2PickEventIslandEvents();") < purchase.index("VF2PickEventList[i]")
     fire = function(block(), "static bool VF2PickEventFire(void *scene, int index) {")
-    assert fire.index("VF2PickEventIslandEvents();") < fire.index("VF2PickEventList[index]")
+    assert "VF2PickEventCall(scene, index, false)" in fire                  # the fire and the "can happen" test share it
+    call = function(block(), "static bool VF2PickEventCall(void *scene, int index, bool test) {")
+    assert call.index("VF2PickEventIslandEvents();") < call.index("VF2PickEventList[index]")
     loader = function(gen_text(), "static void VF2LoadCustomEventsDll() {")
     assert loader.index("VF2PickEventIslandEvents();") < loader.index("startup(&gVF2CustomEventsHost)")
 
@@ -394,7 +396,9 @@ int main() {
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
     gBuildList = fill;
     VF2PurchasePickEvent();
-    CHECK(gBuildList == 0 && events[1].fired == 1 && same_list());
+    CHECK(gBuildList == 0 && events[1].fired == 0 && gKept != 0 && same_list());   // kept while the store is open
+    close_store();
+    CHECK(events[1].fired == 1 && same_list());
     // free: nothing to give back
     gVF2FreeGuaranteedCheats = 1;
     reset(99);

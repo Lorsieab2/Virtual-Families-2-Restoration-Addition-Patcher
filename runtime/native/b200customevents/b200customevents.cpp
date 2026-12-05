@@ -1542,7 +1542,7 @@ static int MxPlay(int m, int person) {
 // The event (or mixer) i: 1 when it happened (counted and logged), 0 when nothing could be shown.
 static int MeHappen(int index, int person) {
     int choice = MeIsMixer(index) ? MxPlay(index - ME_COUNT, person) : MePlay(index, person);
-    if (choice == -2) return 0;
+    if (choice == CE_NOT_SHOWN) return 0;   // the game could not show it: no effects, not counted
     gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
     MeLog(index, choice);
     return 1;
@@ -1697,7 +1697,10 @@ static int CeFingerprint(const wchar_t *title, const wchar_t *text) {
 // so its title and its place among the mixers stand for it.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCheck(int index) {
     if (!gHost || !gMoreOn || index < 0 || index >= ME_ALL) return 0;
-    if (MeIsMixer(index)) return CeFingerprint(MeTitle(index), L"(mixer)");
+    if (MeIsMixer(index)) {
+        int h = CeFingerprint(MeTitle(index), 0) ^ (0x40000 + index - ME_COUNT);
+        return h ? h : 1;
+    }
     return CeFingerprint(gMoreEvents[index].title, gMoreEvents[index].page ? gMoreEvents[index].page->text : L"");
 }
 

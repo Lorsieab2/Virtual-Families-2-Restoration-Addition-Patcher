@@ -221,7 +221,7 @@ def test_the_row_needs_custom_events_and_says_how_the_events_come():
                   "**Needs Custom Events", "Off by default; Select All and Owner's Defaults tick it.",
                   "Not yet tested in a running game."):
         assert words in row["description"], words
-    assert exporter.PATCHER_FILE_SETTINGS["more_events"] == ("custom_events",)
+    assert exporter.PATCHER_FILE_SETTINGS["more_events"] == ("custom_events", "render_unicode_in_game_fonts")   # owner 12-05
     assert "more_events" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
     assert "vf2_more_events.py" in exporter.GUI_TOOL_FILES
 

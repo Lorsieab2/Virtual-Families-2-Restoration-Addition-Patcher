@@ -780,7 +780,13 @@ Changelog
   when empty), never in the save. When the game's popup can't show an
   event, the event has no effect and the money is given back; the DLL's
   Windows window is used only with an older executable. The Custom Events
-  chooser list is still a Windows window. Tested with its own tests and a
+  chooser list is still a Windows window. More Events, Custom Events and
+  Pick an Event now require Render Unicode with In-Game Fonts (the owner,
+  12-05): every record of the three requires it, so ticking one ticks it,
+  and Use Unicode Font (which excludes it) cannot be on with them. Choice
+  buttons, the third and fourth too, use the font the game's own dialog
+  gives its buttons (GetFont(2), white); title and text use GetFont(1).
+  Tested with its own tests and a
   linked build; never tested in a running game; needs the executables
   rebuilt.
 

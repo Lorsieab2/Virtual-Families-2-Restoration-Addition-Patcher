@@ -45,6 +45,91 @@ def code_only(text: str) -> str:
     return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
 
 
+def _dialog_code(name: str, obj_name: str = "IslandEvents.obj") -> list[tuple[int, str, str, str]]:
+    """The game's own method `name` (of IslandEvents.obj by default), disassembled, each instruction with its
+    relocation's symbol."""
+    import os
+    import struct
+    import sys
+    import pytest
+    capstone = pytest.importorskip("capstone")
+    obj_dir = Path(os.environ.get("VF2_DESKTOP_OBJ_DIR") or ROOT / "work" / "desktop_obj_files")
+    if not (obj_dir / obj_name).is_file():
+        pytest.skip("needs the B200 desktop objects (work/desktop_obj_files or VF2_DESKTOP_OBJ_DIR)")
+    sys.path.insert(0, str(ROOT / "work"))
+    from coff_patch import CoffObject
+    obj = CoffObject(obj_dir / obj_name)
+    sym = obj.symbol(name)
+    sec = obj.section(sym.section)
+    relocs, at = {}, sec.reloc_ptr
+    for _ in range(sec.nreloc):
+        va, index, _kind = struct.unpack_from("<IIH", obj.buf, at)
+        at += 10
+        relocs[va - sym.value] = obj.symbol_by_index[index].name
+    start = sec.raw_ptr + sym.value
+    out = []
+    for ins in capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32).disasm(bytes(obj.buf[start:start + 0x800]), 0):
+        target = next((relocs[k] for k in range(ins.address, ins.address + ins.size) if k in relocs), "")
+        out.append((ins.address, ins.mnemonic, ins.op_str, target))
+        if ins.mnemonic == "ret":
+            break
+    return out
+
+
+def test_the_games_own_dialog_uses_font_1_for_its_words_and_font_2_for_its_buttons():
+    """The fonts the popup copies are the game's own dialog's (the owner, 12-05, via the VV chat: the choice buttons,
+    the third and fourth too, use exactly the font the game's own event dialog gives its buttons). CIslandEventDialog's
+    constructor keeps GetFont(1) at +0x82C, which its DrawNoFadeScene draws the title and the text with, and labels OK
+    and both choice buttons with GetFont(2) in white (cLdwWhite). VF2 has no other button font for this dialog."""
+    ctor = _dialog_code("??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
+    get_font = "?GetFont@theStringManager@@QAEPAVldwFont@@W4FontId@@@Z"
+    set_text = "?SetText@ldwButton@@QAEXPBDUldwColor@@11PAVldwFont@@@Z"
+    fonts = []
+    for i, (_a, mnemonic, _ops, target) in enumerate(ctor):
+        if mnemonic == "call" and target == get_font:
+            pushed = next(ops for _x, m, ops, _t in reversed(ctor[:i]) if m == "push")
+            fonts.append(int(pushed, 0))
+    assert fonts == [1, 2, 2, 2]                          # the words' font, then OK's and the two choice buttons'
+    assert ctor[next(i for i, x in enumerate(ctor) if x[3] == get_font) + 3][1:3] == ("mov", "dword ptr [ebx + 0x82c], eax")
+    assert sum(1 for x in ctor if x[3] == set_text) == 3
+    assert sum(1 for x in ctor if x[3] == "?cLdwWhite@@3UldwColor@@B") >= 2       # the choice buttons' white
+    draw = _dialog_code("?DrawNoFadeScene@CIslandEventDialog@@MAEXXZ")
+    text_calls = [i for i, x in enumerate(draw) if x[3].startswith(("?DrawString@ldwGameWindow", "?DrawStringCentered",
+                                                                      "?DrawStringJustified"))]
+    assert len(text_calls) == 3                           # the title (left or centered) and the text
+    assert all(any(ops.endswith("dword ptr [esi + 0x82c]") for _a, _m, ops, _t in draw[max(0, i - 16):i])
+               for i in text_calls)                   # every one with the font kept at +0x82C (GetFont(1))
+    # ... and the popup gives every label (the dialog's two buttons and the added third and fourth) that same font
+    show = func(code_only(event_block()), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    assert "ldwFont *labelFont = strings->GetFont((FontId)2);" in show
+    assert "for (int k = 0; k < s.choices; ++k)" in show and "white, white, white,\n" in show and "labelFont);" in show
+
+
+def test_the_font_ids_are_these_font_pictures_and_the_words_are_black():
+    """The owner (12-05): "check what font vf uses for its island events". theStringManager::LoadFonts keeps
+    Segoe24 / Segoe24Bold / Segoe32Bold / Segoe36Bold at +10h / +14h / +18h / +1Ch and GetFont(id) returns
+    [this + 10h + id*4]: id 1 is Segoe24Bold (Segoe24Bold.png, 19 px), id 2 Segoe32Bold (Segoe32Bold.png, 26 px).
+    The dialog's words are cLdwBlack (FF000000h at +834h), the buttons' labels cLdwWhite; the popup's scrolled lines
+    and outcome text use the dialog's own +82Ch font and +834h color, its buttons GetFont(2) in white."""
+    load = _dialog_code("?LoadFonts@theStringManager@@QAEXXZ", "theStringManager.obj")
+    made = [(t, next(ops for _a, m, ops, _t in load[i + 1:] if m == "mov" and ops.startswith("dword ptr [esi + 0x")))
+            for i, (_a, _m, _o, t) in enumerate(load) if t.startswith("??0Segoe")]
+    assert made == [("??0Segoe24Bold@@QAE@XZ", "dword ptr [esi + 0x14], eax"),
+                    ("??0Segoe24@@QAE@XZ", "dword ptr [esi + 0x10], eax"),
+                    ("??0Segoe32Bold@@QAE@XZ", "dword ptr [esi + 0x18], eax"),
+                    ("??0Segoe36Bold@@QAE@XZ", "dword ptr [esi + 0x1c], eax")]
+    get = _dialog_code("?GetFont@theStringManager@@QAEPAVldwFont@@W4FontId@@@Z", "theStringManager.obj")
+    assert ("mov", "eax, dword ptr [ecx + eax*4 + 0x10]") in [(m, o) for _a, m, o, _t in get]
+    ctor = _dialog_code("??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
+    assert ("mov", "dword ptr [ebx + 0x834], 0xff000000") in [(m, o) for _a, m, o, _t in ctor]   # cLdwBlack
+    assert not [o for _a, m, o, _t in ctor if "0x834]" in o and o != "dword ptr [ebx + 0x834], 0xff000000"]
+    block = code_only(event_block())
+    draw = func(block, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {")
+    assert "color.value = (unsigned int)VF2EventPopupField(0x834);" in draw
+    assert "static const ldwColor kVF2EventPopupWhite = { 0xFFFFFFFFu };" in block    # cLdwWhite's value
+    assert "GetFont((FontId)0)" not in block and "GetFont((FontId)3)" not in block    # no other font anywhere
+
+
 def test_the_generated_event_popup_uses_no_windows_text_call_or_font():
     block = code_only(event_block())
     assert not WINDOWS_TEXT.findall(block), WINDOWS_TEXT.findall(block)
@@ -107,8 +192,8 @@ def test_the_dll_never_falls_back_to_its_window_with_the_games_popup():
     assert all(c == definition + len("static int ") or ask_start < c < ask_end for c in calls)
     # an event the game could not show has no effect and is not counted
     assert "if (pick == CE_NOT_SHOWN) {" in func(DLL, "static int MePlay(int index, int person) {")
-    happen = func(DLL, "static bool MeHappen(int index, int person) {")
-    assert happen.index("if (choice == CE_NOT_SHOWN) return false;") < happen.index("gHost->effect(ME_EVENT_DONE")
+    happen = func(DLL, "static int MeHappen(int index, int person) {")
+    assert happen.index("if (choice == CE_NOT_SHOWN) return 0;") < happen.index("gHost->effect(ME_EVENT_DONE")
 
 
 def test_the_executable_calls_only_the_list_window_and_the_in_game_plays():
