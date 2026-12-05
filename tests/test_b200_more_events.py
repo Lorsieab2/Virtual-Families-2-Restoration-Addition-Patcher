@@ -836,6 +836,12 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     for case in ("case 10:", "case 11:", "case 12:"):
         assert case in query
     assert "VF2MarriagePair(first, second)" in query and "VF2MoreEventsChildOf(" in query
+    # an adopted child has no parent names: the Family Tree lists it under the current generation's parents
+    assert query.index("VF2IsCurrentGenerationChild(child) && VF2MoreEventsCurrentParent(parent, first, second)") \
+        < query.index("VF2MoreEventsChildOf(")
+    parent = func(gen_block(), "static bool VF2MoreEventsCurrentParent(")
+    assert "parent == first || parent == second" in parent and "FamilyTree.GetCurrentFamily()" in parent
+    assert "peep[0x1A] && *(const int *)(peep + 0x28) == id" in parent and "parent + 0x1BB48" in parent
     assert "ME_Q_MONEY,\n       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };" in DLL
 
 
@@ -890,7 +896,7 @@ def test_the_executables_child_of_test(tmp_path):
         pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
     block = gen_block()
     start = block.index("static bool VF2MoreEventsSameName(")
-    code = block[start:block.index("static bool VF2MoreEventsAtHome(")]
+    code = block[start:block.index("// `parent` is one of the current generation's two parents")]
     src = tmp_path / "child_of.cpp"
     src.write_text(CHILD_OF_HARNESS.replace("@CODE@", code), encoding="utf-8")
     exe = tmp_path / "child_of.exe"

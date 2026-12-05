@@ -20028,6 +20028,22 @@ static bool VF2MoreEventsChildOf(const unsigned char *child, const unsigned char
     return spouse && VF2MoreEventsSameName(c + 0x4E, spouse + 0x6A54 + 0x10);
 }
 
+// `parent` is one of the current generation's two parents in the Family Tree (SPeepRecords at +0x04 and +0xDC: +0x1A
+// used, +0x28 the persistent id at villager +0x1BB48), or one of the married couple (a same-sex couple's record
+// leaves those places empty: VF2MarriagePair's fallback).
+static bool VF2MoreEventsCurrentParent(CVillager *parent, CVillager *first, CVillager *second) {
+    if (!parent) return false;
+    if (parent == first || parent == second) return true;
+    const unsigned char *record = (const unsigned char *)FamilyTree.GetCurrentFamily();
+    if (!record) return false;
+    int id = *(const int *)((const unsigned char *)parent + 0x1BB48);
+    for (int place = 0; place < 2; ++place) {
+        const unsigned char *peep = record + (place == 0 ? 0x04 : 0xDC);
+        if (peep[0x1A] && *(const int *)(peep + 0x28) == id) return true;
+    }
+    return false;
+}
+
 static bool VF2MoreEventsAtHome(CVillager *villager) {
     for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot)
         if (villager && VF2CustomEventsMember(slot) == villager) return true;
@@ -20067,6 +20083,9 @@ static int __cdecl VF2CustomEventsQuery(int what, int slot) {
         if (!child || !parent || child == parent) return 0;
         CVillager *first = 0, *second = 0, *spouse = 0;
         if (VF2MarriagePair(first, second)) spouse = parent == first ? second : parent == second ? first : 0;
+        // an adopted child (SpawnSpecificPeep with no parent names, then AddOffspring) is the couple's own only as the
+        // Family Tree lists it: a child of the current generation (Up to 28 Children's too) under its parents
+        if (VF2IsCurrentGenerationChild(child) && VF2MoreEventsCurrentParent(parent, first, second)) return 1;
         return VF2MoreEventsChildOf(reinterpret_cast<const unsigned char *>(child),
                                     reinterpret_cast<const unsigned char *>(parent),
                                     reinterpret_cast<const unsigned char *>(spouse)) ? 1 : 0;
