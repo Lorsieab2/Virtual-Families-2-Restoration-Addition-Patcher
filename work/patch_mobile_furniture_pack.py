@@ -622,7 +622,8 @@ REVIVE_DEATH_HELPER_SYMBOL = "_VF2ReviveOnDeath"
 # patcher's Pick Island Event): the Special Upgrades row PICK_EVENT_ITEM_ID ($2,000, Roll the Dice's price; free with
 # Free and Guaranteed Cheats, the price cheats and the Prices slider apply) offers every Random Event of
 # CIslandEvents::mEventList one at a time in the game's own two-button box, by the game's own title, and the picked
-# one happens at once through the game's own FireEvent / FireEmailEvent with every other entry of the list emptied for
+# one waits (a Popup Event until the store is closed, an Email Event until it is read at the computer) and then plays
+# through the game's own FireEvent / FireEmailEvent with every other entry of the list emptied for
 # that one call and put back, so the event's own CanFire still decides (no code or vtable write, no override). An
 # event that can't happen now does not happen and the money is given back. A "Pick an Event" record follows the
 # event's own one in the Family History log (vf2history_b200.dll's B200History_PickedEvent). One dormant byte
@@ -17266,7 +17267,8 @@ extern "C" void __cdecl VF2PurchaseRevive() {
 // Villagers patcher's Pick Island Event). One dormant byte (.vf2pkev): the Special Upgrades row is listed only while
 // it is 1. Buying the row offers every Random Event of CIslandEvents::mEventList, one at a time in the game's own
 // two-button box, by the game's own title ("Popup Event: <title>" / "Email Event: <title>", as the Family History log
-// names them). The picked one happens at once through the game's own path, as Roll the Dice's does from the store:
+// names them). The picked one waits (VF2PendingAddPick: a Popup Event until the store is closed, an Email Event until
+// it is read at the computer) and then plays through the game's own path:
 // CIslandEvents::FireEvent(scene, false) for a Popup Event, FireEmailEvent(scene) for an Email Event, so its dialog,
 // choices, effects, the two event achievements and the Family History record are a natural event's. For that one
 // call every other entry of mEventList is emptied and then put back, so the chooser's own scan still asks the
@@ -20960,14 +20962,27 @@ static bool VF2PendingAdd(int source, int index, int check, int paid, bool email
     return true;
 }
 
-// Taken off the list to be played now. If the file can't be rewritten without it, it is played anyway (it was
-// paid for); the file still holding it is then read again only at the next start.
-static VF2PendingEvent VF2PendingTake(int i) {
-    VF2PendingEvent event = gVF2Pending[i];
+// Taken off the list to be played now: first written to disk without it (a .tmp file, then put in place), so a paid
+// pick never plays twice. When that write fails it is not taken: it stays waiting, untouched, and is tried again
+// later (after kVF2PendingRetryCalls more deliveries, so a folder that can't be written isn't written every frame).
+static const int kVF2PendingRetryCalls = 300;
+static int gVF2PendingRetryWait = 0;
+static bool VF2PendingTake(int i, VF2PendingEvent &event) {
+    if (gVF2PendingRetryWait > 0) {
+        --gVF2PendingRetryWait;
+        return false;
+    }
+    VF2PendingEvent kept[kVF2PendingMax];
+    int count = gVF2PendingCount;
+    for (int k = 0; k < count; ++k) kept[k] = gVF2Pending[k];
+    event = gVF2Pending[i];
     for (int k = i + 1; k < gVF2PendingCount; ++k) gVF2Pending[k - 1] = gVF2Pending[k];
     --gVF2PendingCount;
-    VF2PendingSave();
-    return event;
+    if (VF2PendingSave()) return true;
+    for (int k = 0; k < count; ++k) gVF2Pending[k] = kept[k];      // still waiting, exactly as before
+    gVF2PendingCount = count;
+    gVF2PendingRetryWait = kVF2PendingRetryCalls;
+    return false;
 }
 
 // Pick an Event's pick (VF2PurchasePickEvent): kept when it can happen now; false (the money is given back) otherwise.
@@ -21051,12 +21066,13 @@ extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *sc
 extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {
     VF2PendingSync();
     int waiting = VF2PendingFind(true);
-    if (waiting >= 0) {
-        VF2PendingEvent event = VF2PendingTake(waiting);
+    VF2PendingEvent event = {};
+    if (waiting >= 0 && VF2PendingTake(waiting, event)) {
         VF2PendingPlay(scene, event);
         if (VF2PendingFind(true) >= 0) VF2PendingQueueEmail();
         return true;
     }
+    if (waiting >= 0) VF2PendingQueueEmail();     // couldn't be taken off the file: its e-mail comes again later
     void *outer = gVF2EventScene;
     gVF2EventScene = scene;
     int played = VF2MoreEventsNatural(1);
@@ -21073,10 +21089,9 @@ extern "C" bool __fastcall VF2EventsDeliverPending(void *community, void *) {
     int waiting = VF2PendingFind(false);
     if (waiting >= 0) {
         void *scene = VF2EventPopupMainScene();
-        if (scene) {
-            VF2PendingEvent event = VF2PendingTake(waiting);
+        VF2PendingEvent event = {};
+        if (scene && VF2PendingTake(waiting, event))   // else it stays waiting and is tried again later
             VF2PendingPlay(scene, event);
-        }
     }
     return ((VF2PendingCommunityPendingFn)(void *)&VF2PendingCommunityPendingSymbol)(community, 0);
 }

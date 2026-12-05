@@ -777,7 +777,9 @@ Changelog
   when a family member reads it. Waiting picks are kept in Pending
   Events.dat in the Virtual Families 2 Patcher Files folder (save slot and
   family name with each; written whole to a .tmp file then moved; deleted
-  when empty), never in the save. When the game's popup can't show an
+  when empty), never in the save. A pick is written off the file before it
+  plays; when that write fails it stays waiting and is tried again later,
+  so a paid pick never plays twice and is never lost. When the game's popup can't show an
   event, the event has no effect and the money is given back; the DLL's
   Windows window is used only with an older executable. The Custom Events
   chooser list is still a Windows window. More Events, Custom Events and

@@ -6,8 +6,9 @@ out, compiled against stand-ins of the game and of the DLL (/W4 /WX) and run wit
 Events.dat is written beside the test program. Checked: a pick is only kept in the store; a popup plays at the first
 update after the store (only for its own save and family), an e-mail only when it is read at the computer; a pick
 survives a restart; an event that is no longer the same refunds; a custom pick is found again by its fingerprint when
-the player's folder changed (Codex on #611); a pick that can't be written to disk is refused (Codex on #611); a
-damaged file is ignored.
+the player's folder changed (Codex on #611); a pick that can't be written to disk is refused (Codex on #611); a pick
+is written off the file BEFORE it plays, and when that write fails it is not played but stays waiting and is tried
+again later, so a paid pick never plays twice and is never lost (the coordinator, 12-05); a damaged file is ignored.
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(
     void *module, unsigned short *name, unsigned long size);
 extern "C" __declspec(dllimport) int __stdcall CreateDirectoryW(const unsigned short *name, void *security);
 extern "C" __declspec(dllimport) int __stdcall RemoveDirectoryW(const unsigned short *name);
+extern "C" __declspec(dllimport) int __stdcall SetFileAttributesW(const unsigned short *name, unsigned long attributes);
 enum StringId { kNoString = 0 };
 static int gLastString, gMessages, gLastMessage, gSaves;
 class theStringManager {
@@ -113,7 +115,7 @@ static int gFailures;
 static const unsigned short kFile[] = { 'P','e','n','d','i','n','g',' ','E','v','e','n','t','s','.','d','a','t',0 };
 static bool FileThere() { return GetFileAttributesW(kFile) != 0xFFFFFFFFu; }
 static void Restart() {          // the game quits and starts again: only the file is left
-    gVF2PendingLoaded = false; gVF2PendingCount = 0; gVF2PendingKeySlot = -1;
+    gVF2PendingLoaded = false; gVF2PendingCount = 0; gVF2PendingKeySlot = -1; gVF2PendingRetryWait = 0;
 }
 static void Reset() {
     DeleteFileW(kFile); Restart();
@@ -205,6 +207,43 @@ int main() {
     CHECK(gVF2PendingCount == 0 && !FileThere());
     Restart(); VF2EventsDeliverPending(0, 0); CHECK(gFired == -1);
     RemoveDirectoryW(kTemporary);
+
+    // A paid pick never plays twice and is never lost: it is written off the file BEFORE it plays; when that write
+    // fails it stays waiting (in memory and on disk) and is tried again later.
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 2000) && FileThere());
+    CHECK(SetFileAttributesW(kFile, 1) != 0);                     // read-only: can't be rewritten or deleted now
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1 && gVF2PendingCount == 1 && FileThere() && Money.total == 0 && gMessages == 0);
+    SetFileAttributesW(kFile, 0x80);                              // writable again ...
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);                                          // ... but not every frame: it waits a little
+    for (int i = 0; i < kVF2PendingRetryCalls && gFired == -1; ++i) VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == 7 && gLogged == 2000 && gVF2PendingCount == 0 && !FileThere());
+    gFired = -1;
+    Restart(); VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);                                          // a restart never plays it again
+    // a quit while the file couldn't be rewritten: the pick is still there after the restart (never lost)
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
+    CHECK(SetFileAttributesW(kFile, 1) != 0);
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);
+    SetFileAttributesW(kFile, 0x80);
+    Restart(); VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == 7 && !FileThere());
+    // an e-mail pick read while the file can't be rewritten: not played, its e-mail comes again; then it plays once
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 9, 0x10, 2000) && gQueued == 1);
+    CHECK(SetFileAttributesW(kFile, 1) != 0);
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene));
+    CHECK(gFired == -1 && gQueued == 2 && gVF2PendingCount == 1 && FileThere() && gStockEmail == 1);
+    SetFileAttributesW(kFile, 0x80);
+    gVF2PendingRetryWait = 0;
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene));
+    CHECK(gFired == 9 && gVF2PendingCount == 0 && !FileThere());
+    gFired = -1;
+    Restart(); CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene)); CHECK(gFired == -1);
 
     // A damaged file is ignored, never read as picks.
     Reset();

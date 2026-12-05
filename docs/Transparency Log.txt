@@ -4488,7 +4488,10 @@ Events in the game's own popup and e-mail (next release; after B211)
   retargeted to @VF2EventsDeliverPending@8 (all or nothing; it calls the
   original after); an Email Event is QueueEmailMessage(1) and plays in
   the retargeted FireEmailEvent call. More Events already had kinds (E01-E20
-  e-mail, P01-P20 popup), so no events needed tagging.
+  e-mail, P01-P20 popup), so no events needed tagging. A pick is written off
+  the file (.tmp, then moved) BEFORE it plays; when that write fails it is not
+  played but stays waiting, retried after 300 more deliveries, so a paid pick
+  never plays twice and is never lost.
 - The DLL: B200CustomEvents_Choose (the list only), _CustomPlay,
   _MoreIndex, _MoreKind, _MoreCan, _MorePlayIndex. With host version 3 an
   event the game can't show is CE_NOT_SHOWN: no effects, not counted, and
