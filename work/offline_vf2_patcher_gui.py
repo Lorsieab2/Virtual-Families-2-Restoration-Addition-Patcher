@@ -29,6 +29,7 @@ import vf2_how_to_use
 import vf2_save_backup
 import vf2_skin_tones
 import vf2_custom_events
+import vf2_more_events
 from vf2_tools_gui import ToolsTabMixin
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
@@ -265,6 +266,35 @@ def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# More Events' replacement chance (the owner, 2026-12-05: "Slider, 50% in OD"; the same rule as the Virtual Villagers
+# patchers'): how often a natural Random Event is one of the added events instead, 0 to 100% in steps of 5, set in
+# More Events' Settings... window, kept in the settings file and passed to the patcher, which writes it into "More
+# Events.ini". Default Patches puts it back to 30 (Select All Patches leaves it as it is), Owner's Defaults sets 50.
+MORE_EVENTS_SETTING_ID = "more_events"
+MORE_EVENTS_REPLACE_KEY = "more_events_replace_percent"
+MORE_EVENTS_REPLACE_LABEL = "Replacement chance"
+MORE_EVENTS_SETTINGS_INTRO = (
+    "How often a natural Random Event is one of the added events instead, of the same kind (an Email Event for an "
+    "Email Event, a Popup Event for a Popup Event). 0% never, 100% every time one can happen. Events you pick (Pick an "
+    "Event, Roll the Dice, Custom Events) are never replaced. Used the next time you apply the patches.")
+MORE_EVENTS_SETTINGS_NOTE = (f"Default {vf2_more_events.REPLACE_PERCENT_DEFAULT}%; Owner's Defaults "
+                             f"{vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT}%.")
+
+
+def load_saved_more_events_replace_percent(settings_path: Path | None = None) -> int:
+    """The replacement chance the settings file keeps, kept to 0..100 on a step of 5; 30 when missing or unreadable."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return vf2_more_events.replace_percent(data.get(MORE_EVENTS_REPLACE_KEY))
+
+
+def save_saved_more_events_replace_percent(percent: int, settings_path: Path | None = None) -> None:
+    """Keep the replacement chance in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[MORE_EVENTS_REPLACE_KEY] = vf2_more_events.replace_percent(percent)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # Content Filters (the row's Settings... window): the ticked filters, kept in the settings file and passed to the
 # patcher, which writes them beside the Custom Events DLL. Custom Events' Settings window shows the player's events.
 CONTENT_FILTERS_KEY = "content_filters"
@@ -463,6 +493,7 @@ def build_apply_namespace(
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
     check_logs_automatically: bool | None = None,
+    more_events_replace_percent: int | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -507,6 +538,10 @@ def build_apply_namespace(
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
                                   else "on" if check_logs_automatically else "off"),
+        # More Events' replacement chance, 0..100 in steps of 5 (None keeps the folder's own); written into More
+        # Events.ini only while the row is ticked.
+        more_events_replace_percent=None if more_events_replace_percent is None
+        else vf2_more_events.replace_percent(more_events_replace_percent),
     )
 
 
@@ -1046,6 +1081,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.sharp_picture_window: tk.Toplevel | None = None
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
+        # More Events' replacement chance (0..100, steps of 5), kept in the local settings file.
+        self.more_events_replace_percent: int = load_saved_more_events_replace_percent()
+        self.more_events_window: tk.Toplevel | None = None
 
         self._init_tools()
         self._load_saved_paths()
@@ -1529,6 +1567,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_sharp_picture_settings).grid(row=0, column=2, sticky="e",
                                                                                   padx=(4, 0))
+                    if setting.id == MORE_EVENTS_SETTING_ID:
+                        # More Events: the replacement chance slider, in its own Settings... window.
+                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                                   command=self.open_more_events_settings).grid(row=0, column=2, sticky="e",
+                                                                                padx=(4, 0))
                     if setting.id == CONTENT_FILTERS_SETTING_ID:
                         # Content Filters: the 28 filters are in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
@@ -1783,6 +1826,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
+        self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_DEFAULT)
 
     def select_all_settings(self) -> None:
         # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
@@ -1837,6 +1881,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT)
+        # More Events' replacement chance at 50 (the owner, 2026-12-05: "Slider, 50% in OD").
+        self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT)
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -2171,6 +2217,101 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
+    # -- More Events' Settings window ---------------------------------------------
+
+    def set_more_events_replace_percent(self, percent) -> int:
+        """Choose the replacement chance (kept to 0..100 on a step of 5), save it, and show it in an open window."""
+        chosen = vf2_more_events.replace_percent(percent)
+        if chosen != self.more_events_replace_percent:
+            self.more_events_replace_percent = chosen
+            try:
+                save_saved_more_events_replace_percent(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save More Events' replacement chance: {exc}\n")
+        window = self.more_events_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return chosen
+
+    def open_more_events_settings(self) -> tk.Toplevel:
+        """More Events' Settings window: the replacement chance slider (label, track, number box and "?"), 0 to 100%
+        in steps of 5. The choice is saved at once and used the next time the patches are applied."""
+        existing = self.more_events_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        label = self.settings[MORE_EVENTS_SETTING_ID].label if MORE_EVENTS_SETTING_ID in self.settings else "More Events"
+        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        self.more_events_window = dialog
+        ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
+        ttk.Label(frame, text=MORE_EVENTS_SETTINGS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        line = ttk.Frame(frame)
+        line.pack(fill="x", anchor="w")
+        ttk.Label(line, text=MORE_EVENTS_REPLACE_LABEL + ":").pack(side="left", padx=(0, 4))
+        ttk.Label(line, text="0%").pack(side="left")
+        position = tk.IntVar(master=line, value=self.more_events_replace_percent)
+
+        def moved(_value) -> None:
+            self.set_more_events_replace_percent(position.get())
+
+        scale = tk.Scale(line, variable=position, orient="horizontal", from_=0,
+                         to=vf2_more_events.REPLACE_PERCENT_MAX, resolution=vf2_more_events.REPLACE_PERCENT_STEP,
+                         length=200, showvalue=False, command=moved)
+        scale.pack(side="left")
+        ttk.Label(line, text=f"{vf2_more_events.REPLACE_PERCENT_MAX}%").pack(side="left")
+        text = tk.StringVar(master=line)
+        box = ttk.Entry(line, textvariable=text, width=5, justify="right")
+        box.pack(side="left", padx=(6, 0))
+        self._help_button(line, "more_events_replace_percent").pack(side="left", padx=(4, 0))
+        ttk.Label(frame, text=MORE_EVENTS_SETTINGS_NOTE, wraplength=520, justify="left",
+                  foreground="#555555").pack(anchor="w", pady=(8, 0))
+
+        def show() -> None:
+            value = self.more_events_replace_percent
+            text.set(f"{value}%")
+            if position.get() != value:
+                position.set(value)
+
+        def commit(_event=None) -> None:
+            try:
+                typed = text.get().strip().rstrip("%").strip().replace(",", ".")
+            except tk.TclError:
+                return       # the window is closing
+            try:
+                number = float(typed)
+            except ValueError:
+                show()       # nothing like a number: the slider's number again
+                return
+            self.set_more_events_replace_percent(number)
+            show()
+
+        show()
+        box.bind("<Return>", commit)
+        box.bind("<KP_Enter>", commit)
+        box.bind("<FocusOut>", commit)
+
+        def close() -> None:
+            self.more_events_window = None
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_show = show
+        dialog._vf2_scale = scale
+        dialog._vf2_box = box
+        dialog._vf2_commit = commit
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
     # -- Sharp Full Screen Picture (4K Filter)'s Settings window -----------------
 
     def set_sharp_picture_fit(self, fit: str) -> str:
@@ -2483,6 +2624,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
                 check_logs_automatically=self.check_logs_var.get(),
+                more_events_replace_percent=self.more_events_replace_percent,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))

@@ -8,7 +8,8 @@ starts the game; there is no live test.
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
   export; the exporter's row and the patcher's "More Events.ini";
 * with Visual Studio (VF2_VCVARS32): the DLL's own source, built into a harness with a stand-in host, plays the events
-  without windows: the 30-50% share (about 40% over many rolls), the same kind only, the Who: ages and the Needs:, the
+  without windows: the replacement chance (30 by default, the ini's ReplacePercent 0..100: about that many in 100
+  over many rolls), the same kind only, the Who: ages and the Needs:, the
   If: conditions, "everyone else", every placeholder (and the Last Names' last name), the Content Filters, Pick an
   Event's lines, the achievements count and the Family History record of each event played.
 """
@@ -62,7 +63,10 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
-    assert (me.REPLACE_PERCENT_LOW, me.REPLACE_PERCENT_HIGH) == (30, 50)
+    # the owner, 2026-12-05: "Slider, 50% in OD" -- 30 by default, 50 in Owner's Defaults, 0..100 in steps of 5
+    assert (me.REPLACE_PERCENT_DEFAULT, me.REPLACE_PERCENT_OWNERS_DEFAULT) == (30, 50)
+    assert (me.REPLACE_PERCENT_STEP, me.REPLACE_PERCENT_MAX, me.REPLACE_KEY) == (5, 100, "ReplacePercent")
+    assert not hasattr(me, "REPLACE_PERCENT_LOW") and not hasattr(me, "REPLACE_PERCENT_HIGH")
     # the weather needs stay in Virtual Families 2 (Virtual Families 1 has no weather)
     needs = {ev.title: me.needs_for(ev) for ev in events}
     assert needs["Snow Day"] == ("snow",) and needs["Rainy Day Puddles"] == ("rain or storm",)
@@ -142,12 +146,40 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
     read = func(DLL, "static void ReadMoreEvents() {")
     assert "gHost->version < 2" in read and 'L"More Events.ini"' in read
     assert 'GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1' in DLL
+    # the replacement chance: back to the default first, then the ini's ReplacePercent kept to 0..100
+    assert read.index("gMeReplacePercent = ME_REPLACE_DEFAULT;") < read.index("gHost->version < 2")
+    assert ('GetPrivateProfileIntW(L"MoreEvents", L"ReplacePercent", ME_REPLACE_DEFAULT, path)' in read)
+    assert "gMeReplacePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;" in read
+
+
+def test_the_table_holds_the_default_chance_and_no_share():
+    inc = INC.read_text(encoding="utf-8")
+    assert "enum { ME_COUNT = 40, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
+    assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
+
+
+def test_the_replacement_chance_is_kept_on_its_steps():
+    rp = me.replace_percent
+    assert [rp(v) for v in (0, 5, 30, 50, 100)] == [0, 5, 30, 50, 100]
+    assert [rp(v) for v in (-10, 101, 1e9, float("inf"), float("-inf"))] == [0, 100, 100, 100, 0]
+    assert [rp(v) for v in (42, 42.5, 43, 2, 2.5, 97.5)] == [40, 45, 45, 0, 5, 100]
+    assert [rp(v) for v in ("50", " 50% ", "35", "abc", "", None, True, float("nan"))] == [50, 50, 35, 30, 30, 30, 30,
+                                                                                           30]
+
+
+def test_only_the_natural_draw_reads_the_chance():
+    # Pick an Event (MorePlay), Roll the Dice (the game's own FireEvent) and Custom Events (Play) never roll it
+    heads = [h for h in DLL.splitlines() if h.startswith('extern "C" __declspec(dllexport)')]
+    readers = [h for h in heads if "gMeReplacePercent" in func(DLL, h)]
+    assert readers == ['extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {']
+    assert any("B200CustomEvents_MorePlay(" in h for h in heads)
 
 
 def test_the_dll_rolls_with_its_own_numbers_only():
     natural = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {')
-    assert "ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1))" in natural
-    assert "if ((int)CeRandom(100) >= share) return 0;" in natural
+    assert "if ((int)CeRandom(100) >= gMeReplacePercent) return 0;" in natural
+    assert natural.index("!gMoreOn") < natural.index("CeRandom(100) >= gMeReplacePercent")
     assert "MeKind(i) != kind" in natural and "CeRandom((unsigned)n)" in natural   # the mixers too
     assert "rand(" not in DLL.replace("CeRandom(", "").replace("rand()", "")   # the comments' "rand()" only
     assert "GetRandom" not in DLL
@@ -217,7 +249,9 @@ def test_the_row_needs_custom_events_and_says_how_the_events_come():
     import export_offline_patch_bundle as exporter
     row = next(s for s in exporter.SETTINGS if s["id"] == "more_events")
     assert (row["label"], row["default"], row["category"]) == ("More Events", False, "optional")
-    for words in ("from 30% to 50%", "They come only two ways: as natural Random Events, and from Pick an Event",
+    for words in ("the replacement chance is rolled (30% by default, 50% in Owner's Defaults; 0 to 100% in steps of 5",
+                  "events you pick are never replaced",
+                  "They come only two ways: as natural Random Events, and from Pick an Event",
                   "**Needs Custom Events", "Off by default; Select All and Owner's Defaults tick it.",
                   "Not yet tested in a running game."):
         assert words in row["description"], words
@@ -242,15 +276,29 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     log: list = []
     ini = folder / patcher.MORE_EVENTS_FILE
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\n"
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "content_notes"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\n"
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
     # Every Random Event Can Happen: the row writes the key the DLL reads (MeEveryEventCanHappen)
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "every_event_can_happen"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\n"
-    assert log[-1]["every_event_can_happen"] is True
+    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\nReplacePercent=30\r\n"
+    assert log[-1]["every_event_can_happen"] is True and log[-1]["more_events_replace_percent"] == 30
+    # the replacement chance: the one given, else the folder's own (read before the refresh), else 30
+    patcher.write_custom_events(ns(custom_events_dir=str(events), more_events_replace_percent=50), tmp_path,
+                                {"custom_events", "more_events"}, log)
+    assert ini.read_bytes().endswith(b"\r\nReplacePercent=50\r\n")
+    assert patcher.read_more_events_replace_percent(tmp_path) == 50
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log,
+                                kept_replace_percent=patcher.read_more_events_replace_percent(tmp_path))
+    assert ini.read_bytes().endswith(b"\r\nReplacePercent=50\r\n")                  # kept
+    patcher.write_custom_events(ns(custom_events_dir=str(events), more_events_replace_percent=0), tmp_path,
+                                {"custom_events", "more_events"}, log)
+    assert ini.read_bytes().endswith(b"\r\nReplacePercent=0\r\n")
+    for bad in (42, 105, -5, True):
+        with pytest.raises(patcher.PatchError):
+            patcher.more_events_replace_percent_for(ns(more_events_replace_percent=bad), None)
     # without More Events the row has nothing to lift: no file
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "every_event_can_happen"}, log)
@@ -284,7 +332,7 @@ def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
     assert "every_event_can_happen" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
     import offline_vf2_patcher as patcher
     assert patcher.EVERY_EVENT_SETTING == "every_event_can_happen"
-    assert patcher.more_events_ini(False, True).endswith(b"EveryEventCanHappen=1\r\n")
+    assert b"\r\nEveryEventCanHappen=1\r\n" in patcher.more_events_ini(False, True)
     # the DLL reads exactly that key, and when it is on skips ages and needs but keeps the TV and the tray
     assert 'L"EveryEventCanHappen"' in DLL
     can = DLL[DLL.index("static int MeCanHappen("):]
@@ -405,7 +453,8 @@ int wmain(int argc, wchar_t **argv) {
         host.eventList = list; host.eventListEnd = 0x61;
         gMoreOn = true;
         int started = B200CustomEvents_Startup(&host);   // first: a call's arguments are read in no set order
-        printf("%d %d %d %d\n", started, gMoreOn ? 1 : 0, gMoreNotes ? 1 : 0, gEveryEventCanHappen ? 1 : 0);
+        printf("%d %d %d %d %d\n", started, gMoreOn ? 1 : 0, gMoreNotes ? 1 : 0, gEveryEventCanHappen ? 1 : 0,
+               gMeReplacePercent);
         static VF2CustomEventsHost old = { 1, list, 0x61, TestPeople, TestName, TestEffect, 0, 0 };
         started = B200CustomEvents_Startup(&old);
         printf("%d %d\n", started, gMoreOn ? 1 : 0);
@@ -456,6 +505,7 @@ int wmain(int argc, wchar_t **argv) {
         return 0;
     }
     if (!wcscmp(what, L"natural")) {              // many natural popups and e-mails: how often, and which
+        if (argc > 2) gMeReplacePercent = _wtoi(argv[2]);   // the replacement chance (the default 30 without one)
         gTv = 1; gNight = 1;
         int played[2] = { 0, 0 };
         const int rolls = 20000;
@@ -782,8 +832,8 @@ def harness(tmp_path_factory):
     return exe
 
 
-def run(harness, what: str) -> str:
-    out = subprocess.run([str(harness), what], capture_output=True, timeout=120)
+def run(harness, what: str, *extra: str) -> str:
+    out = subprocess.run([str(harness), what, *extra], capture_output=True, timeout=120)
     assert out.returncode == 0, out.stderr
     return out.stdout.decode("utf-8")
 
@@ -792,9 +842,14 @@ def test_the_ini_turns_it_on_and_a_version_1_host_never_does(harness):
     ini = harness.parent / "More Events.ini"
     ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\n")
     try:
-        assert run(harness, "startup").split() == ["1", "1", "1", "0", "1", "0"]
+        assert run(harness, "startup").split() == ["1", "1", "1", "0", "30", "1", "0"]   # no ReplacePercent: 30
         ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\n")
         assert run(harness, "startup").split()[:4] == ["1", "1", "0", "1"]
+        # the replacement chance the patcher writes, kept to 0..100
+        for written, read in ((b"50", "50"), (b"0", "0"), (b"100", "100"), (b"250", "100"), (b"-5", "0")):
+            ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nReplacePercent=" + written
+                            + b"\r\n")
+            assert run(harness, "startup").split()[4] == read, written
     finally:
         ini.unlink()
     assert run(harness, "startup").split()[:2] == ["1", "0"]
@@ -849,12 +904,17 @@ def test_if_others_ranges_tray_weather_sock_and_groups(harness):
     assert (18, 1, -1) in effects and (18, 2, -1) in effects  # TV Night's group; The Rare Bird's run to the yard
 
 
-def test_natural_events_replace_about_forty_in_a_hundred_and_only_when_one_can(harness):
-    lines = run(harness, "natural").splitlines()
+@pytest.mark.parametrize("percent", [None, "0", "50", "100"])
+def test_natural_events_replace_the_chance_in_a_hundred_and_only_when_one_can(harness, percent):
+    lines = run(harness, "natural", *([percent] if percent else [])).splitlines()
     assert "count!" not in lines
     rolls, email, popup, done = (int(v) for v in lines[0].split())
+    chance = int(percent or "30") / 100                      # 30 by default (no ReplacePercent)
     for played in (email, popup):
-        assert 0.37 < played / rolls < 0.43                  # the share is drawn in 30..50 each time: 40 on average
+        if chance in (0, 1):
+            assert played == rolls * chance                  # 0%: never; 100%: every time one can happen
+        else:
+            assert chance - 0.03 < played / rolls < chance + 0.03
     assert done == email + popup                             # each one counts the game's two event achievements
     assert lines[1] == "nobody 0" and lines[2] == "off 0"
 
