@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -294,6 +295,10 @@ static void Put(const wchar_t *s) {
 static int gSlots[3] = { 3, 5, 9 }, gAges[3] = { 8 * 20, 30 * 20, 16 * 20 }, gGender[3] = { 1, 1, 0 };
 static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0, gTray = 1, gMoney = 100000;
 static int gEffects[32][3], gEffectCount, gDone, gChoice;
+// the woman has a career and the girl and the boy are hers; nobody is married (no spouse at home)
+static int gCareer[3] = { 0, 3, 0 }, gMarried[3] = { 0, 0, 0 }, gChildOf[3][3] = { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 1, 0 } };
+static int gWatch, gSaw;   // the trip's words for a baby: a line that has the person talk
+static const wchar_t *const kTalk[] = { L"is still telling", L"wished they could stay", L"are we there yet" };
 static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
 static int __cdecl TestPeople(int *slots, int) { for (int i = 0; i < gCount; ++i) slots[i] = gSlots[i]; return gCount; }
 static void __cdecl TestEffect(int code, int amount, int slot) {
@@ -308,6 +313,9 @@ static int __cdecl TestQuery(int what, int slot) {
     case ME_Q_TV: return gTv; case ME_Q_NIGHT: return gNight; case ME_Q_WEATHER: return gWeather;
     case ME_Q_WEEDS: return gWeeds; case ME_Q_TRASH: return gTrash; case ME_Q_TRAY_FREE: return gTray;
     case ME_Q_MONEY: return gMoney;
+    case ME_Q_CAREER: return Index(slot) >= 0 ? gCareer[Index(slot)] : -1;
+    case ME_Q_MARRIED: return Index(slot) >= 0 ? gMarried[Index(slot)] : 0;
+    case ME_Q_CHILD_OF: return Index(slot & 0xFF) >= 0 && Index(slot >> 8) >= 0 ? gChildOf[Index(slot & 0xFF)][Index(slot >> 8)] : 0;
     }
     return 0;
 }
@@ -323,6 +331,7 @@ static void PutEscaped(const wchar_t *s) {   // one line: a line break written a
     Put(b);
 }
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    if (gWatch) for (int k = 0; k < 3; ++k) if (wcsstr(text, kTalk[k])) ++gSaw;
     if (gPrintEscaped) {
         printf("T|"); PutEscaped(title); printf("|"); PutEscaped(text);
         for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); PutEscaped(page->choices[k].label); }
@@ -338,6 +347,26 @@ static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const Ce
 static int Find(const wchar_t *title) { for (int i = 0; i < ME_COUNT; ++i) if (!wcscmp(gMoreEvents[i].title, title)) return i; return -1; }
 static int Person(const wchar_t *title) { return MeCanHappen(gMoreEvents[Find(title)]); }
 static void Effects() { for (int i = 0; i < gEffectCount; ++i) printf("X|%d|%d|%d\n", gEffects[i][0], gEffects[i][1], gEffects[i][2]); gEffectCount = 0; }
+// "facts": stand-in villagers (the bio at +0x6A54, its name at +0x6A64, the slot at +0x1BB48) and Up to 28 Children's table
+static unsigned char *gFactVillagers;
+static int gFactExtra = -1;
+static const char *__cdecl FactName(int slot) {
+    int i = Index(slot);
+    return i < 0 ? 0 : (const char *)(gFactVillagers + i * 0x1BB50 + 0x6A64);
+}
+static const volatile MeKidsTable *FactTable() {
+    static MeKidsTable t;
+    t.magic = 0x544B3256u; t.version = 1u; t.count = gFactExtra >= 0 ? 1 : 0; t.slots[0] = gFactExtra;
+    return &t;
+}
+static void Bio(unsigned char *v, const char *name, int head, int body, const char *father, const char *mother,
+                int fatherHead, int fatherBody) {
+    unsigned char *b = v + 0x6A54;
+    memset(b + 0x10, 0, 0x60);
+    strcpy_s((char *)b + 0x10, 0x19, name); *(int *)(b + 0x2C) = head; *(int *)(b + 0x30) = body;
+    strcpy_s((char *)b + 0x34, 0x1A, father); strcpy_s((char *)b + 0x4E, 0x1A, mother);
+    *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
+}
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -345,6 +374,7 @@ int wmain(int argc, wchar_t **argv) {
     gHost = &host;
     gMoreOn = true;
     gTestPopup = TestPopup;
+    gMeFact = TestQuery;                          // the stand-in's career, marriage and children ("facts": the DLL's own)
     gCeSeed = 12345;
     const wchar_t *what = argc > 1 ? argv[1] : L"";
     if (!wcscmp(what, L"startup")) {             // the ini beside the harness, read by B200CustomEvents_Startup
@@ -534,7 +564,20 @@ int wmain(int argc, wchar_t **argv) {
         printf("\nnamed %d\n", named);
         gCount = 1;                               // the baby alone at home: still a trip (a line fits any age)
         printf("alone trip %d\n", MxCanHappen(MX_TRIP));
-        gCount = 3; gAges[0] = 8 * 20;
+        gCount = 3;
+        gWatch = 1; gChoice = 0;                  // the trip played for the baby: no line has her talk
+        gSaw = 0;
+        for (int r = 0; r < 400; ++r) { MxPlay(MX_TRIP, 3); gEffectCount = 0; }
+        int babyTalk = gSaw;
+        gSaw = 0;                                 // and for the woman, those lines do come
+        for (int r = 0; r < 400; ++r) { MxPlay(MX_TRIP, 5); gEffectCount = 0; }
+        gWatch = 0;
+        printf("trip talk baby %d woman %d\n", babyTalk, gSaw);
+        gAges[0] = 8 * 20;
+        // Sweet Sixteen is for someone who is 16: a teen of 14 never, of 16 yes
+        gAges[2] = 14 * 20; int fourteen = Person(L"Sweet Sixteen");
+        gAges[2] = 16 * 20; int sixteen = Person(L"Sweet Sixteen");
+        printf("sixteen %d %d\n", fourteen, sixteen);
         // deep water (F22): its event and the places by the water are left out, and the swimming milestone
         gContentFilters = 1u << 21;
         int open = 0, swim = 0;
@@ -548,6 +591,85 @@ int wmain(int argc, wchar_t **argv) {
         open = 0;
         for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
         printf("dry %d open %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open);
+        return 0;
+    }
+    if (!wcscmp(what, L"facts")) {                // the DLL's own reading of villagers and the Family Tree (MeFactFromGame)
+        printf("tree %d\n", MeCurrentFamily() ? 1 : 0);   // no pin in this executable: no Family Tree
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (8), slot 5 Ann (30), slot 9 Bo (now 40)
+        gAges[2] = 40 * 20;
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bo", 9, 2, "", "", 0, 0);
+        Bio(v[0], "Cy", 1, 1, "Joey", "Ann", 9, 2);          // born: "Joey", Bo's head and body
+        static unsigned char tree[0x6C8 * 2];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 1;
+        unsigned char *rec = tree + 0x6C8 - 0x6C0;          // generation 1; rec[0] 0: no current family yet
+        gMeExtraChildren = FactTable;
+        printf("names %d %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        *(int *)(v[2] + 0x6A54 + 0x2C) = 5;                   // Bo's look changed: no longer his by the look
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        rec[0] = 1;                                           // Ann and Bo, the recorded couple: his as Ann's spouse
+        rec[0x04 + 0x1A] = 1; *(int *)(rec + 0x04 + 0x28) = 5;
+        rec[0xDC + 0x1A] = 1; *(int *)(rec + 0xDC + 0x28) = 9;
+        printf(" %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        printf("married %d %d %d", MeFactFromGame(ME_Q_MARRIED, 5), MeFactFromGame(ME_Q_MARRIED, 9),
+               MeFactFromGame(ME_Q_MARRIED, 3));
+        gCount = 2;                                           // Bo away: no spouse at home
+        printf(" %d", MeFactFromGame(ME_Q_MARRIED, 5));
+        gCount = 3; rec[0xDC + 0x1A] = 0;                     // only one parent recorded: not a married couple
+        printf(" %d\n", MeFactFromGame(ME_Q_MARRIED, 5));
+        rec[0xDC + 0x1A] = 1;
+        Bio(v[0], "Cy", 1, 1, "Max", "Zara", 9, 2);           // named parents: a look like Bo's never makes her his
+        *(int *)(v[2] + 0x6A54 + 0x2C) = 9;
+        printf("others %d %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);                  // adopted: no parent names, only the Family Tree
+        printf("adopted %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        *(int *)(rec + 0x1B4) = 1; rec[0x1B8 + 0x1A] = 1; *(int *)(rec + 0x1B8 + 0x28) = 3;
+        printf(" %d %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8), MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 5 | 3 << 8));   // never the other way round
+        *(int *)(rec + 0x1B4) = 0; gFactExtra = 3;            // Up to 28 Children's seventh: in its table only
+        printf(" %d", MeFactFromGame(ME_Q_CHILD_OF, 3 | 5 << 8));
+        *(int *)(rec + 0xDC + 0x28) = -1;                     // Bo died (ReportDeath): no longer a recorded parent
+        printf(" %d\n", MeFactFromGame(ME_Q_CHILD_OF, 3 | 9 << 8));
+        int careers[4] = { -1, 0x10, 0x30, 0x70 };
+        printf("career");
+        for (int k = 0; k < 4; ++k) { *(int *)(v[1] + 0x6B8C) = careers[k]; printf(" %d", MeFactFromGame(ME_Q_CAREER, 5)); }
+        *(int *)(v[1] + 0x1BB48) = 4;                         // not the member it says: nothing is read
+        printf(" %d", MeFactFromGame(ME_Q_CAREER, 5));
+        *(int *)(v[1] + 0x1BB48) = 5; *(int *)(v[1] + 0x6A54) = 31 * 20;
+        printf(" %d\n", MeFactFromGame(ME_Q_CAREER, 5));
+        return 0;
+    }
+    if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
+        printf("card %d", Person(L"The Handmade Card"));                         // the woman: her children are home
+        gChildOf[0][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // only the boy is hers
+        gChildOf[2][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // neither: no card
+        gChildOf[0][1] = 1; gAges[0] = 3 * 20; printf(" %d", Person(L"The Handmade Card"));   // hers, but 3
+        gAges[0] = 8 * 20; gChildOf[2][1] = 1;
+        printf("\njob %d", Person(L"Employee of the Month"));
+        gCareer[1] = 0; printf(" %d", Person(L"Employee of the Month"));
+        printf(" presentation %d", Person(L"The Big Presentation"));
+        gCareer[1] = 3; printf(" %d", Person(L"The Big Presentation"));
+        gChildOf[0][1] = gChildOf[2][1] = 0; printf(" %d", Person(L"The Big Presentation"));
+        gChildOf[0][1] = gChildOf[2][1] = 1;
+        printf("\nanniversary %d", Person(L"Anniversary Dinner"));
+        gMarried[1] = 1; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 39; printf(" money %d", Person(L"Anniversary Dinner"));         // $40 for dinner out
+        gMoney = 40; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 14; printf(" ice %d", Person(L"The Ice Cream Truck"));          // $15 for everyone's ice cream
+        gEveryEventCanHappen = true;
+        printf(" every %d", Person(L"The Ice Cream Truck"));                     // the price is never skipped
+        gMoney = 100000; gMarried[1] = 0; gCareer[1] = 0; gChildOf[0][1] = gChildOf[2][1] = 0;
+        printf(" %d %d %d\n", Person(L"The Handmade Card"), Person(L"Employee of the Month"), Person(L"Anniversary Dinner"));
+        gEveryEventCanHappen = false;
+        int news = 0, work = 0;                   // the woman with no job: never work news, so never the news' person
+        for (int r = 0; r < 300; ++r) news += MxCanHappen(MX_NEWS) == 5;
+        gCareer[1] = 3;
+        for (int r = 0; r < 300; ++r) work += MxCanHappen(MX_NEWS) == 5;
+        printf("news jobless %d job %d\n", news, work);
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -753,6 +875,120 @@ def test_an_age_limited_event_or_line_never_picks_a_baby_and_deep_water_is_filte
     assert water[1] == "-1" and water[3] == "11" and water[5] == "0"   # F22: Old Photo Found, 5 places, the swim
     dry = next(line for line in out if line.startswith("dry ")).split()
     assert dry[1] != "-1" and dry[3] == "16"
+
+
+def test_the_new_age_checks_reach_the_trip_text_and_sweet_sixteen(harness):
+    # Mutation check of #603: a trip played for a baby never has her talk (the opening and closing drawn for her),
+    # and Sweet Sixteen is for someone who is 16, not any teen.
+    out = run(harness, "ages").splitlines()
+    talk = next(line for line in out if line.startswith("trip talk ")).split()
+    assert talk[3] == "0" and int(talk[5]) > 0
+    assert "sixteen -1 9" in out
+
+
+def test_src_and_work_hold_the_same_more_events():
+    # the tests read work/ first (sys.path): the two copies are one file, CRLF in the checkout
+    src = (ROOT / "src" / "vf2_more_events.py").read_bytes().replace(b"\r\n", b"\n")
+    assert src == (ROOT / "work" / "vf2_more_events.py").read_bytes().replace(b"\r\n", b"\n")
+
+
+PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for granted about its person
+    "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
+    "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
+}
+
+
+def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: by_id[eid].more.needs for eid in PERSON_NEEDS} == PERSON_NEEDS
+    assert {eid: me.money_needed(ev) for eid, ev in by_id.items() if me.money_needed(ev)} == {
+        "P01": 15, "P20": 20, "P27": 1, "P33": 40, "P36": 10}
+    # the DLL reads them itself: the executable is unchanged (no query beyond ME_Q_MONEY, 9)
+    query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
+    assert "case 9:" in query and "case 10:" not in query and "VF2MoreEvents" + "ChildOf" not in gen_text()
+    src = DLL.replace("\r\n", "\n")
+    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF"):
+        assert f"gHost->query({what}" not in src and f"gMeFact({what}" in src
+    assert "static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;" in src
+    # the Family Tree's address: only Last Names' proven FAMILY_TREE pins, each found once, all the same address
+    assert '#include "../b200lastnames/b200lastnames_sites.h"' in src
+    tree = func(src, "static unsigned char *MeFindTree() {")
+    assert "ev.site != LN_SITE_FAMILY_TREE || ev.kind != 'A'" in tree and "if (hits != 1) return 0;" in tree
+    assert "(tree && tree != v)) return 0;" in tree
+    # only a recorded marriage: the executable's same-sex fallback pair also pairs an open or abandoned proposal
+    assert "VF2MarriagePair(" not in src
+    spouse = func(src, "static int MeSpouseAtHome(int slot) {")
+    assert "if (a < 0 || b < 0 || a == b) return -1;" in spouse and "MeHome(other)" in spouse
+
+
+def _matrix_family_tree(exe: bytes) -> int:
+    """MeFindTree, in Python: every FAMILY_TREE pin of b200lastnames_sites.h found exactly once in the executable's
+    code, all naming the same address (0: refused)."""
+    import pefile
+    header = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames_sites.h").read_text(encoding="utf-8")
+    arrays = {n: bytes(int(b, 16) for b in body.split(", "))
+              for n, body in re.findall(r"static const unsigned char (\w+)\[\] = \{ ([^}]*) \};", header)}
+    pins = re.findall(r'\{ "\w+", \d+u, (\w+), (\w+) \}', header)
+    evidence = [(int(p), int(o, 16)) for p, o in re.findall(r"\{ LN_SITE_FAMILY_TREE, 'A', (\d+), 0x([0-9A-F]+)u \}",
+                                                             header)]
+    pe = pefile.PE(data=exe, fast_load=True)
+    code = [(pe.OPTIONAL_HEADER.ImageBase + s.VirtualAddress, s.get_data()) for s in pe.sections
+            if s.Characteristics & 0x20000000]
+    tree = 0
+    for pin, offset in evidence:
+        pattern, mask = arrays[pins[pin][0]], arrays[pins[pin][1]]
+        rx = re.compile(b"".join(b"." if m else re.escape(bytes([b])) for b, m in zip(pattern, mask)), re.S)
+        hits = [(va, m.start()) for va, data in code for m in rx.finditer(data)]
+        if len(hits) != 1:
+            return 0
+        va, at = hits[0]
+        data = next(d for v, d in code if v == va)
+        value = struct.unpack_from("<I", data, at + offset)[0]
+        if not 0 <= value - pe.OPTIONAL_HEADER.ImageBase < pe.OPTIONAL_HEADER.SizeOfImage or (tree and tree != value):
+            return 0
+        tree = value
+    return tree
+
+
+def test_the_family_tree_is_found_in_every_matrix_executable():
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    if not pattern:
+        pytest.skip("VF2_B200_MATRIX_GLOB is not set to the matrix executables")
+    import glob
+    exes = sorted(glob.glob(pattern))
+    assert exes
+    found = {Path(exe).parent.name: _matrix_family_tree(Path(exe).read_bytes()) for exe in exes}
+    assert all(found.values()), [name for name, tree in found.items() if not tree]
+
+
+def test_the_person_has_what_the_words_take_for_granted(harness):
+    out = run(harness, "needs").splitlines()
+    assert out[0] == "card 5 5 -1 -1"            # a child of hers, 5 or more, at home: the boy will do; none, no card
+    assert out[1] == "job 5 -1 presentation -1 5 -1"
+    third = out[2].split()   # Every Random Event Can Happen skips ages and needs (anyone may be picked), never the price
+    assert third[:9] == ["anniversary", "-1", "5", "money", "-1", "5", "ice", "-1", "every"]
+    assert third[9] == "-1" and all(int(slot) in (3, 5, 9) for slot in third[10:13])
+    news = out[3].split()
+    assert news[2] == "0" and int(news[4]) > 0
+
+
+def test_the_dll_reads_the_job_the_spouse_and_the_children_itself(harness):
+    # MeFactFromGame against stand-in villagers and a stand-in Family Tree record (the harness has no pins: no tree)
+    assert run(harness, "facts").splitlines() == [
+        "tree 0",
+        "names 1 1 0 1",          # the mother by name; Bo by his head and body; not once his look changed; as Ann's spouse
+        "married 1 1 0 0 0",      # the recorded couple; not the child; not with Bo away; not with one parent recorded
+        "others 0 0",             # named parents who are not theirs: never theirs by a look
+        "adopted 0 1 1 0 1 0",    # no names: only the Family Tree (six, or Up to 28 Children's); a dead parent no more
+        "career 0 1 2 3 -1 -1",   # CareerType's own bands; nothing read for a villager that is not the member it says
+    ]
+
+
+def test_work_news_needs_a_job():
+    work = [x.text for x in me.NEWS_LINES if x.flag & me.MX_FLAG_WORK]
+    assert len(work) == 5
+    assert [x.text for x in me.NEWS_LINES if me.fits(x, 30, job=False)] == []      # an adult with no job: no news
+    assert [x.text for x in me.NEWS_LINES if me.fits(x, 30)] == work
 
 
 def test_pick_an_event_lines_filters_and_refunds(harness):

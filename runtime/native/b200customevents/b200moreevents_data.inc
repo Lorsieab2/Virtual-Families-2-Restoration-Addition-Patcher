@@ -357,7 +357,7 @@ static const MeInfo gMoreEvents[ME_COUNT] = {
     { TRN(L"The Family Photo"), 2, -1, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP43 },   // P24
     { TRN(L"Grandma's Recipe Card"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP44 },   // P25
     { TRN(L"Dance Party in the Kitchen"), 2, 200, -1, 0x8u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP45 },   // P26
-    { TRN(L"The Handmade Card"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP46 },   // E21
+    { TRN(L"The Handmade Card"), 1, 380, -1, 0x80u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP46 },   // E21
     { TRN(L"The Lost Tooth"), 2, 100, 220, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP47 },   // P27
     { TRN(L"Learning to Ride a Bike"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP48 },   // P28
     { TRN(L"The First Day of School"), 2, 100, 220, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP49 },   // P29
@@ -365,7 +365,7 @@ static const MeInfo gMoreEvents[ME_COUNT] = {
     { TRN(L"The Driving Test"), 1, 320, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP51 },   // E22
     { TRN(L"Graduation Day"), 2, 340, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP52 },   // P31
     { TRN(L"The Moving-Out Talk"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP53 },   // P32
-    { TRN(L"Anniversary Dinner"), 2, 380, -1, 0x8u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP54 },   // P33
+    { TRN(L"Anniversary Dinner"), 2, 380, -1, 0x208u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP54 },   // P33
     { TRN(L"Growing Out of It"), 2, 120, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP55 },   // P34
     { TRN(L"Report Card Day"), 1, 100, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP56 },   // E23
     { TRN(L"The Spelling Bee"), 2, 120, 280, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP57 },   // P35
@@ -373,11 +373,11 @@ static const MeInfo gMoreEvents[ME_COUNT] = {
     { TRN(L"The Big Game"), 2, 100, 380, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP59 },   // P36
     { TRN(L"The School Play"), 2, 100, 280, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP60 },   // P37
     { TRN(L"Honor Roll"), 1, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP61 },   // E25
-    { TRN(L"Employee of the Month"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP62 },   // E26
-    { TRN(L"The Big Presentation"), 2, 380, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 0 }, 0, gMeP63 },   // P38
-    { TRN(L"Retirement Party at Work"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP64 },   // E27
+    { TRN(L"Employee of the Month"), 1, 380, -1, 0x100u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP62 },   // E26
+    { TRN(L"The Big Presentation"), 2, 380, -1, 0x180u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 0 }, 0, gMeP63 },   // P38
+    { TRN(L"Retirement Party at Work"), 1, 380, -1, 0x100u, 0x00000000u, { 0x00000000u, 0x00000000u }, { 0, 0 }, 0, gMeP64 },   // E27
     { TRN(L"First Paycheck"), 2, 280, 380, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP65 },   // P39
-    { TRN(L"A Thank-You From a Customer"), 1, 380, -1, 0x0u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP66 },   // E28
+    { TRN(L"A Thank-You From a Customer"), 1, 380, -1, 0x100u, 0x00000000u, { 0x00000000u }, { 0 }, 0, gMeP66 },   // E28
 };
 // ---- More Events 2's mixers (the draft's Part B): each one's text is put together from these pools.
 enum { MX_COUNT = 3, MX_TRIP = 0, MX_MILESTONE = 1, MX_NEWS = 2, MX_TRIP_PLACES = 16, MX_TRIP_PICKED = 2,

@@ -425,9 +425,10 @@ static void SetAsideRecord(int slot) {
 
 // The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
 // written through "<file>.tmp" and MoveFileEx; the folders are made when there is no record yet.
+static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
 static void RememberUsed(int slot, const Name &last) {
     for (unsigned i = 0; i < Rec.usedCount; ++i) if (Same(Rec.used[i].b, Rec.used[i].n, last.b, last.n)) return;
-    char path[MAX_PATH + 128], tmp[MAX_PATH + 140];
+    char path[MAX_PATH + 128];
     if (!slot || !RecordPath(slot, path, sizeof(path))) return;
     static unsigned char out[kRecordMax + 256];
     unsigned n = 0;
@@ -453,22 +454,119 @@ static void RememberUsed(int slot, const Name &last) {
     n += 5;
     for (unsigned i = 0; i < count; ++i) n += ut::PutUtf8(cps[i], out + n);
     out[n++] = '\n';
+    if (!StoreRecord(path, out, n)) return;
+    AddUsed(Rec, last);
+    Rec.present = true;
+}
+
+// The record's new text, written through "<file>.tmp" and MoveFileEx; RecordText follows. False: nothing changed.
+static bool StoreRecord(const char *path, const unsigned char *out, unsigned n) {
+    char tmp[MAX_PATH + 140];
+    if (n > kRecordMax) return false;
     unsigned k = Append(tmp, 0, sizeof(tmp), path);
     Append(tmp, k, sizeof(tmp), ".tmp");
     HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
     CloseHandle(h);
     if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileA(tmp);
-        return;
+        return false;
     }
     Copy(RecordText, out, n);
     RecordSize = n;
     RecordText[n] = 0;
-    AddUsed(Rec, last);
-    Rec.present = true;
+    return true;
+}
+
+// ================================================================ a sex change (Change Sex and Gender Presentation)
+// A person's own rule follows them through a sex change: each "person" line of theirs (the name, head and body, and
+// the sex they had) takes the new sex, so their rule keeps applying to their babies (a baby on the way too: the birth
+// reads the mother's sex as it is then) and in the Last Names window. Nothing else in the record changes. `text` is
+// changed in place; returns how many lines changed.
+static unsigned SexChangedText(unsigned char *text, unsigned size, const unsigned char *name, unsigned n, int head,
+                               int body, int from, int to) {
+    unsigned changed = 0, at = 0;
+    while (at < size) {
+        unsigned end = at;
+        while (end < size && text[end] != '\n') ++end;
+        unsigned stop = end;
+        if (stop > at && text[stop - 1] == '\r') --stop;
+        unsigned tabs[8], tc = 0;
+        for (unsigned i = at; i < stop && tc < 8; ++i) if (text[i] == '\t') tabs[tc++] = i;
+        if (tc == 5 && tabs[0] - at == 6 && Same(text + at, 6, (const unsigned char *)"person", 6)) {
+            Name p;
+            int h = 0, b = 0;
+            unsigned sexAt = tabs[3] + 1;
+            if (tabs[1] > tabs[0] + 1 && FromUtf8(text + tabs[0] + 1, tabs[1] - tabs[0] - 1, p)
+                && ParseInt(text + tabs[1] + 1, tabs[2] - tabs[1] - 1, &h)
+                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b) && tabs[4] == sexAt + 1
+                && text[sexAt] == (from ? 'F' : 'M') && Same(p.b, p.n, name, n) && h == head && b == body) {
+                text[sexAt] = to ? 'F' : 'M';
+                ++changed;
+            }
+        }
+        at = end + 1;
+    }
+    return changed;
+}
+
+// ================================================================ a look change (Reset to original)
+// A person's own rule follows them through a head or body change: each "person" line of theirs (the name, the old
+// head and body, their sex) takes the new head and body. Nothing else in the record changes. `out` (room for `cap`
+// bytes) gets the new text; returns how many lines changed (0: `out` is not to be used).
+static unsigned PutNum(unsigned char *out, int v) {
+    unsigned char d[12];
+    unsigned k = 0, n = 0;
+    unsigned u = v < 0 ? 0u - (unsigned)v : (unsigned)v;
+    do { d[k++] = (unsigned char)('0' + u % 10); u /= 10; } while (u);
+    if (v < 0) out[n++] = '-';
+    while (k) out[n++] = d[--k];
+    return n;
+}
+static unsigned LookChangedText(const unsigned char *text, unsigned size, unsigned char *out, unsigned cap,
+                                unsigned *outSize, const unsigned char *name, unsigned n, int sex, int oldHead,
+                                int oldBody, int head, int body) {
+    unsigned changed = 0, at = 0, m = 0;
+    while (at < size) {
+        unsigned end = at;
+        while (end < size && text[end] != '\n') ++end;
+        unsigned stop = end;
+        if (stop > at && text[stop - 1] == '\r') --stop;
+        unsigned tabs[8], tc = 0;
+        for (unsigned i = at; i < stop && tc < 8; ++i) if (text[i] == '\t') tabs[tc++] = i;
+        unsigned next = end < size ? end + 1 : end;
+        bool mine = false;
+        if (tc == 5 && tabs[0] - at == 6 && Same(text + at, 6, (const unsigned char *)"person", 6)) {
+            Name p;
+            int h = 0, b = 0;
+            unsigned sexAt = tabs[3] + 1;
+            mine = tabs[1] > tabs[0] + 1 && FromUtf8(text + tabs[0] + 1, tabs[1] - tabs[0] - 1, p)
+                && ParseInt(text + tabs[1] + 1, tabs[2] - tabs[1] - 1, &h)
+                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b) && tabs[4] == sexAt + 1
+                && text[sexAt] == (sex ? 'F' : 'M') && Same(p.b, p.n, name, n) && h == oldHead && b == oldBody;
+        }
+        if (mine) {
+            if (m + (tabs[1] + 1 - at) + 26 + (next - tabs[3]) > cap) return 0;
+            Copy(out + m, text + at, tabs[1] + 1 - at);
+            m += tabs[1] + 1 - at;
+            m += PutNum(out + m, head);
+            out[m++] = '\t';
+            m += PutNum(out + m, body);
+            Copy(out + m, text + tabs[3], next - tabs[3]);
+            m += next - tabs[3];
+            ++changed;
+        } else {
+            if (m + (next - at) > cap) return 0;
+            Copy(out + m, text + at, next - at);
+            m += next - at;
+        }
+        at = next;
+        if (next == end) break;
+    }
+    *outSize = m;
+    return changed;
 }
 
 // ================================================================ the family (CFamilyTree, read only)
@@ -825,6 +923,55 @@ static bool SettingOn() {
     return GetPrivateProfileIntW(L"Patches", L"LastNames", 0, path) == 1;
 }
 
+// Change Sex and Gender Presentation (vf2gender_b200.dll, the only caller) changed the sex of the person in `slot`:
+// their own-rule lines follow (SexChangedText). The person is read through B200Gender_Villager. Returns the lines
+// changed; 0 when none, or the record could not be written (it is then left as it was).
+extern "C" __declspec(dllexport) int __cdecl VvfpFamilyMemberSexChanged(int game, int slot, int oldSex, int newSex) {
+    if (game != 2 || !B200LastNames_Status.resolved || oldSex == newSex || ((oldSex | newSex) & ~1)) return 0;
+    typedef const unsigned char *(__cdecl *VillagerFn)(int);
+    HMODULE gender = GetModuleHandleW(L"vf2gender_b200.dll");
+    VillagerFn villager = gender ? (VillagerFn)GetProcAddress(gender, "B200Gender_Villager") : 0;
+    const unsigned char *v = villager ? villager(slot) : 0;
+    int save = CurrentSlot();
+    if (!v || !save) return 0;
+    LoadRecord(save);
+    if (!Rec.present) return 0;
+    static unsigned char out[kRecordMax + 1];
+    unsigned size = RecordSize;
+    Copy(out, RecordText, size);
+    const unsigned char *name = v + LN_VILLAGER_NAME;
+    unsigned changed = SexChangedText(out, size, name, Len((const char *)name, LN_VILLAGER_NAME_LEN - 1),
+                                      I32(v, LN_VILLAGER_HEAD), I32(v, LN_VILLAGER_BODY), oldSex, newSex);
+    char path[MAX_PATH + 128];
+    if (!changed || !RecordPath(save, path, sizeof(path)) || !StoreRecord(path, out, size)) return 0;
+    ParseRecord(Rec);
+    return (int)changed;
+}
+
+// Reset to original (vf2origlook_b200.dll, the only caller) set back the head and body of `villager` (the game's own
+// villager, read only: it holds the new head and body and the sex now): their own-rule lines follow
+// (LookChangedText). Returns the lines changed; 0 when none, or the record could not be written (left as it was).
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_LookChanged(const unsigned char *villager, int oldHead,
+                                                                      int oldBody) {
+    if (!B200LastNames_Status.resolved || !villager) return 0;
+    int head = I32(villager, LN_VILLAGER_HEAD), body = I32(villager, LN_VILLAGER_BODY);
+    int sex = I32(villager, LN_VILLAGER_GENDER);
+    int save = CurrentSlot();
+    if (!save || (head == oldHead && body == oldBody) || (sex & ~1)) return 0;
+    LoadRecord(save);
+    if (!Rec.present) return 0;
+    static unsigned char out[kRecordMax + 1];
+    unsigned size = 0;
+    const unsigned char *name = villager + LN_VILLAGER_NAME;
+    unsigned changed = LookChangedText(RecordText, RecordSize, out, kRecordMax, &size, name,
+                                       Len((const char *)name, LN_VILLAGER_NAME_LEN - 1), sex, oldHead, oldBody, head,
+                                       body);
+    char path[MAX_PATH + 128];
+    if (!changed || !RecordPath(save, path, sizeof(path)) || !StoreRecord(path, out, size)) return 0;
+    ParseRecord(Rec);
+    return (int)changed;
+}
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     static bool started = false;
@@ -857,6 +1004,23 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 
 // ---------------------------------------------------------------- test builds only
 #ifdef B200LASTNAMES_TEST
+// A sex change on a record's text (names in the stored form): the text changed in place, the lines changed returned.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestSexChanged(char *text, const char *name, int head,
+                                                                         int body, int from, int to) {
+    return (int)SexChangedText((unsigned char *)text, Len(text, kRecordMax), (const unsigned char *)name,
+                               Len(name, kNameMax), head, body, from, to);
+}
+// A look change on a record's text (names in the stored form): the new text into `out`, the lines changed returned.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestLookChanged(const char *text, char *out, int cap,
+                                                                          const char *name, int sex, int oldHead,
+                                                                          int oldBody, int head, int body) {
+    unsigned size = 0;
+    unsigned n = LookChangedText((const unsigned char *)text, Len(text, kRecordMax), (unsigned char *)out,
+                                 (unsigned)cap - 1, &size, (const unsigned char *)name, Len(name, kNameMax), sex,
+                                 oldHead, oldBody, head, body);
+    out[n ? size : 0] = 0;
+    return (int)n;
+}
 // The rules, for tests/test_b200_last_names.py to run beside src/vf2_last_names.py (names in the stored form).
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_TestSeed(unsigned seed) { Rng = seed; }
 extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestAppend(char *field, const char *last) {

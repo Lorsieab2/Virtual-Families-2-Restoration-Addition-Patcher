@@ -59,6 +59,7 @@ What a rename changes (every place the patcher keeps a family member's name):
                     line that names them by name alone ("Current spouse of", "Earlier spouse", "Family members")
                     when no other person the family knows has that name
     the Family Tree Maker  the tree file and its edits (vf2_family_tree.renamed_keys)
+    Original Looks, Gender Presentation  each renamed person's entries and the founder key (vf2_looks_files)
     this record     each renamed person's own-rule line follows them; their new last name joins the "used" lines
 The game's previous save (N+20) is left as it is (the game never loads it); a dead family member keeps their name.
 """
@@ -768,6 +769,10 @@ def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:
             new_text = tree.renamed_keys(text, tree_renames)
             if new_text != text:
                 result.changes.append(rename.FileChange(path, raw, new_text.encode("utf-8")))
+    # the Original Looks and Gender Presentation files: the renamed keep their entries, the founder key follows
+    import vf2_looks_files as looks_files
+    for path, before, after in looks_files.carry_renames(folder, slot, family.data, updated):
+        result.changes.append(rename.FileChange(path, before, after))
     return result
 
 
