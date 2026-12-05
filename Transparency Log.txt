@@ -758,6 +758,30 @@ Changelog
   before the split (only event_frequency_multiplier) gives its number to
   both. Needs the executables rebuilt; never tested in a running game.
 
+- After B211 (Events in the game's own popup and e-mail; part of Custom
+  Events, More Events and Pick an Event, no new setting): the executable
+  shows More Events' and Custom Events' events in the game's own island-event
+  dialog (CIslandEventDialog: its panel, e-mail canvas, picture, title, text,
+  choice buttons and OK, all in the game's own fonts), built for a stand-in
+  event whose words the DLL gives through two new string rows of the
+  patcher's own (writable 2,048-byte text). Up to four choices (two more of
+  the dialog's own buttons) and a text taller than the screen scrolls under
+  the game's own arrow buttons. A copy of the dialog's vtable (never the
+  game's own) handles the extra buttons. A pick from Pick an Event or Custom
+  Events now waits: a Popup Event plays at the game's next update once the
+  store is closed (theMainScene::UpdateScene's one CCommunityEvent::IsPending
+  call is retargeted to the executable's own helper, which calls it after),
+  and an Email Event is the game's own e-mail (QueueEmailMessage) and plays
+  when a family member reads it. Waiting picks are kept in Pending
+  Events.dat in the Virtual Families 2 Patcher Files folder (save slot and
+  family name with each; written whole to a .tmp file then moved; deleted
+  when empty), never in the save. When the game's popup can't show an
+  event, the event has no effect and the money is given back; the DLL's
+  Windows window is used only with an older executable. The Custom Events
+  chooser list is still a Windows window. Tested with its own tests and a
+  linked build; never tested in a running game; needs the executables
+  rebuilt.
+
 - After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
   default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
   Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades

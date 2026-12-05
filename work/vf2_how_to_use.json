@@ -319,7 +319,8 @@
       "guide": [
         "Adds Pick an Event to the store's Special Upgrades: $2,000 (Roll the Dice's price), or free with Free and Guaranteed Cheats.",
         "Buying it shows every Random Event of the game, one at a time, by its own title. Pick This Event picks that one; Next shows the next.",
-        "The picked event happens at once, with its own window, choices and effects, if the game's own rules let it happen now.",
+        "Nothing shows while the store is open: a Popup Event appears in the game's own popup once you close the store.",
+        "A picked Email Event arrives as the game's own e-mail and plays when you drop a family member on the computer. The game's own rules still decide whether it can happen.",
         "If it can't happen now, or you pick none, nothing happens and the money is given back.",
         "A Family History log gets a Pick an Event record after the event's own. On by default."
       ]

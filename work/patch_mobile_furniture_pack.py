@@ -665,6 +665,14 @@ MORE_EVENTS_FIRE_EVENT_HELPER = "@VF2MoreEventsFireEvent@16"
 MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER = "@VF2MoreEventsFireEmailEvent@12"
 MORE_EVENTS_UPDATE_SCENE = "?UpdateScene@theMainScene@@MAEXXZ"
 MORE_EVENTS_NATURAL_EXPORT = "B200CustomEvents_Natural"
+# Events in the game's own popup and e-mail (the owner: "They should act like VV!!!"): a picked Popup Event waits for
+# the store to close and plays at UpdateScene's one CCommunityEvent::IsPending call (retargeted to
+# EVENTS_DELIVER_PENDING_HELPER, where the game shows its own modal community-event popup); a picked Email Event is the
+# game's own e-mail. The waiting picks are kept in PENDING_EVENTS_FILE_NAME in the patcher's folder, never the save.
+EVENTS_COMMUNITY_PENDING = "?IsPending@CCommunityEvent@@QAE?B_NXZ"
+EVENTS_DELIVER_PENDING_HELPER = "@VF2EventsDeliverPending@8"
+PENDING_EVENTS_FILE_NAME = "Pending Events.dat"
+CUSTOM_EVENTS_HOST_VERSION = 3
 
 # "Story / Cheat Upgrades" (after B211; a port of the Virtual Families 1 Fun Patcher's #115 and #118, itself the
 # Virtual Villagers patcher's Story / Cheat Upgrades window): part of Cheat Upgrades, so no byte of its own. The Time
@@ -7264,6 +7272,20 @@ PATCH_TEXT_ROWS = (
 def patch_text_string_id(key):
     keys = [row_key for row_key, _text in PATCH_TEXT_ROWS]
     return head_string_ids_for_entry(HEAD_STORE_ENTRY_COUNT - 1)[1] + 1 + keys.index(key)
+
+
+# The in-game event popup's two writable string rows (patch_string_manager): the stand-in event's title and words
+# are copied into these at run time, so CIslandEventDialog reads them through the game's own GetString. Not
+# translated (gen_vf2_patch_strings skips them): the words written are already the translated ones.
+EVENT_POPUP_SLOT_ROWS = (
+    ("eString_VF2EventPopupSlotTitle", "_vf2eventpopupslot_text_title"),
+    ("eString_VF2EventPopupSlotWords", "_vf2eventpopupslot_text_words"),
+)
+EVENT_POPUP_SLOT_BYTES = 2048
+
+
+def event_popup_slot_string_id(index):
+    return patch_text_string_id(PATCH_TEXT_ROWS[-1][0]) + 1 + index
 
 
 def private_romantic_time_string_id():
@@ -17319,9 +17341,17 @@ static void VF2PickEventLabel(int index, char *out, int cap) {
     }
 }
 
-// The picked event, through the game's own FireEvent / FireEmailEvent, with every other entry of the list emptied for
-// the one call and put back right after (whatever the call returns). True when it happened.
-static bool VF2PickEventFire(void *scene, int index) {
+// CIslandEvents' private FireEvent(ldwScene *, bool email, bool test) (FireEvent and FireEmailEvent both call it):
+// with test it only answers whether an event of that kind can happen now (the scan, CanFire), showing nothing and
+// drawing no random number.
+#pragma comment(linker, "/alternatename:_VF2PickEventFireAnySymbol=?FireEvent@CIslandEvents@@AAE_NPAVldwScene@@_N1@Z")
+extern "C" void __cdecl VF2PickEventFireAnySymbol();
+typedef bool (__fastcall *VF2PickEventFireAnyFn)(void *events, void *unused, void *scene, bool email, bool test);
+
+// The picked event, through the game's own FireEvent / FireEmailEvent (or, with test, only whether it can happen now),
+// with every other entry of the list emptied for the one call and put back right after (whatever the call returns).
+// True when it happened (or can happen).
+static bool VF2PickEventCall(void *scene, int index, bool test) {
     void *kept[0x100];
     VF2PickEventIslandEvents();                                      // the list exists (see VF2PurchasePickEvent)
     if (index < 1 || index >= kVF2PickEventListEnd || kVF2PickEventListEnd > 0x100 || !VF2PickEventList[index])
@@ -17332,12 +17362,18 @@ static bool VF2PickEventFire(void *scene, int index) {
     }
     bool email = VF2PickEventIsEmail(kept[index]);
     void *events = VF2PickEventIslandEvents();
-    bool fired = email
+    bool fired = test
+        ? ((VF2PickEventFireAnyFn)(void *)&VF2PickEventFireAnySymbol)(events, 0, scene, email, true)
+        : email
         ? ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene)
         : ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, false);
     for (int i = 1; i < kVF2PickEventListEnd; ++i)
         VF2PickEventList[i] = kept[i];
     return fired;
+}
+
+static bool VF2PickEventFire(void *scene, int index) {
+    return VF2PickEventCall(scene, index, false);
 }
 
 // The "Pick an Event" record in the slot's Family History log, after the event's own record, when the Family History
@@ -17351,15 +17387,20 @@ static void VF2PickEventLog(int paid) {
 }
 
 // More Events' added events (vf2customevents_b200.dll, below with the Custom Events loader): how many Pick an Event
-// lists after the game's own, each one's line, and playing one (false: it can't happen now).
+// lists after the game's own and each one's line.
 static int VF2MoreEventsCount();
 static int VF2MoreEventsLabel(int n, char *out, int cap);
-static bool VF2MoreEventsPlay(int n);
+// The pick is kept until it can show (VF2PendingAddPick, below with the Custom Events loader): false when it can't
+// happen now.
+static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid);
 
 // The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
 // price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider).
 // Offer each event, one at a time ("Pick This Event" / "Next"), the game's own and then More Events' (with More
-// Events on); nothing picked, or an event that can't happen now, gives the money back.
+// Events on); nothing picked, or an event that can't happen now, gives the money back. Nothing shows while the store
+// is open (the owner: "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the
+// game's own popup as soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read
+// when a family member is dropped on the computer (VF2Pending* below).
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
@@ -17405,11 +17446,9 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
     if (!picked) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__));
-    } else if (picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)) {
+    } else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {
         if (paid > 0) Money.Adjust((float)paid, false);              // the event can't happen now: nothing happened
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__));
-    } else {
-        VF2PickEventLog(paid);
     }
     theGameState::Get()->SaveCurrentGame();
 }
@@ -19132,6 +19171,11 @@ public:
         ldwFont *font
     );
     void SetClipping(ldwRect rect);
+    // Events in the game's own popup (VF2EventPopupShow): the island-event dialog's own text call (measure = true
+    // only measures: the text's height) and the screen's height.
+    int DrawStringJustified(const char *text, int x, int y, int width, ldwColor color, ldwFont *font, bool measure,
+                            bool centered, int spacing);
+    int GetHeight();
 };
 
 // ---- Revive on the game's Family Tree screen: a remarried partner's late spouse, under the current spouse.
@@ -19872,6 +19916,23 @@ extern "C" bool __cdecl VF2CustomEventsRowAvailable() {
     return gVF2CustomEvents == 1;
 }
 
+// One event in the game's own island-event popup (host version 3, VF2EventPopupShow below): the words as the game
+// draws them, up to four choices and each one's result. Must match the DLL's struct.
+struct VF2CustomEventsPopup {
+    int size;
+    int email;                    // 1: the game's e-mail look (an Email Event read at the computer)
+    int person;                   // the family member it is about (the picture), -1 none
+    const char *title;
+    const char *text;
+    int choices;                  // 0: only OK; 1..4 choice buttons
+    const char *labels[4];
+    const char *results[4];       // each choice's result, shown in the same popup after the click ("" keeps the text)
+};
+static int __cdecl VF2CustomEventsPopupShow(const VF2CustomEventsPopup *popup);
+// The scene an event popup is shown over: set only while the executable plays an event (theMainScene::UpdateScene's
+// natural calls, the picked events' delivery); 0 anywhere else, so the popup is never shown over the store.
+static void *gVF2EventScene = 0;
+
 // Must match the DLL's struct (runtime/native/b200customevents/b200customevents.cpp).
 struct VF2CustomEventsHost {
     int version;
@@ -19882,6 +19943,7 @@ struct VF2CustomEventsHost {
     void (__cdecl *effect)(int code, int amount, int slot);
     int (__cdecl *query)(int what, int slot);
     const char *(__cdecl *familyName)();
+    int (__cdecl *popup)(const VF2CustomEventsPopup *popup);   // version 3: the event in the game's own popup
 };
 
 // A family member at home and alive (the cheats' own test: a dead villager can still hold a slot).
@@ -20101,8 +20163,8 @@ static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {
 }
 
 static VF2CustomEventsHost gVF2CustomEventsHost = {
-    2, 0, __VF2_PICK_EVENT_LIST_END__, VF2CustomEventsPeople, VF2CustomEventsName, VF2CustomEventsEffect,
-    VF2CustomEventsQuery, VF2CustomEventsFamilyName,
+    3, 0, __VF2_PICK_EVENT_LIST_END__, VF2CustomEventsPeople, VF2CustomEventsName, VF2CustomEventsEffect,
+    VF2CustomEventsQuery, VF2CustomEventsFamilyName, VF2CustomEventsPopupShow,
 };
 static void *gVF2CustomEventsModule = 0;
 
@@ -20129,24 +20191,6 @@ static void VF2LoadCustomEventsDll() {
     if (startup && startup(&gVF2CustomEventsHost)) gVF2CustomEventsModule = module;
 }
 
-// The row was bought (VF2RemoveOwnedUpgrade, after the store took the price CalcPrice gave: Pick an Event's $2,000, or 0
-// with Free and Guaranteed Cheats, times any price cheat and the Prices slider). The DLL's list, then the picked event;
-// nothing played (or no DLL) gives the money back.
-extern "C" void __cdecl VF2PurchaseCustomEvent() {
-    void *scene = VF2ReviveStoreScene();
-    int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__);
-    int played = 0;
-    if (gVF2CustomEventsModule) {
-        int (__cdecl *play)() = (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Play");
-        if (play) played = play();
-    }
-    if (!played) {
-        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
-    }
-    theGameState::Get()->SaveCurrentGame();
-}
-
 // More Events' calls into the DLL (0 / nothing without it, or with More Events off: the DLL answers 0 then).
 static void *VF2MoreEventsExport(const char *name) {
     return gVF2CustomEventsModule ? GetProcAddress(gVF2CustomEventsModule, name) : 0;
@@ -20155,19 +20199,6 @@ static void *VF2MoreEventsExport(const char *name) {
 static int VF2MoreEventsNatural(int kind) {
     int (__cdecl *natural)(int) = (int (__cdecl *)(int))VF2MoreEventsExport("B200CustomEvents_Natural");
     return natural ? natural(kind) : 0;
-}
-
-// theMainScene::UpdateScene's natural popup (its FireEvent(scene, false) call, retargeted here): an added Popup Event
-// in place of the game's own when the DLL plays one, else the game's own call, unchanged.
-extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *scene, bool test) {
-    if (!test && VF2MoreEventsNatural(2)) return true;
-    return ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, test);
-}
-
-// The opened e-mail (UpdateScene's FireEmailEvent(scene) call, retargeted here): an added Email Event, or the game's.
-extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {
-    if (VF2MoreEventsNatural(1)) return true;
-    return ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene);
 }
 
 static int VF2MoreEventsCount() {
@@ -20181,9 +20212,819 @@ static int VF2MoreEventsLabel(int n, char *out, int cap) {
     return label ? label(n, out, cap) : 0;
 }
 
-static bool VF2MoreEventsPlay(int n) {
-    int (__cdecl *play)(int) = (int (__cdecl *)(int))VF2MoreEventsExport("B200CustomEvents_MorePlay");
-    return play && play(n) != 0;
+// One of the DLL's int (int) calls by name; `missing` when the DLL (or the call) is not there.
+static int VF2MoreEventsCall(const char *name, int value, int missing) {
+    int (__cdecl *call)(int) = (int (__cdecl *)(int))VF2MoreEventsExport(name);
+    return call ? call(value) : missing;
+}
+
+// ---- Events in the game's own popup (host version 3). The owner: "why are the new events in a windows dialog rather
+// than in-game emails/popups??? They should act like VV!!!". A port of the Virtual Villagers patcher's approach
+// (VVFP-ref: native/shared/one_popup.h, native/vvfp_multi_answer.h, native/vvfp_scrolling_popups.c, adv_vv345.inc): the
+// game's own island-event dialog (CIslandEventDialog: its panel, the e-mail canvas for an Email Event, the family
+// member's picture, the title, the text, its choice buttons and OK, all drawn by the game in the game's own fonts) is
+// built for a stand-in event (VF2EventPopupCarrier, a CIslandEvent with the same 17 calls) whose words are the DLL's.
+//
+//   * The words: the stand-in's string calls answer two string rows of the patcher's own (EVENT_POPUP_SLOT_ROWS, the
+//     title's and the words'), whose text is a writable 2,048-byte buffer the words are copied into for that call (the
+//     game's GetString must return exactly those buffers, or nothing is shown). The dialog measures and lays out a run of empty
+//     lines as tall as the tallest text (the text or any choice's result), then the real text goes in its own buffer
+//     (+58h), so no word passes through the game's name/gender template.
+//   * Up to four choices (VV's Multi Answer): the dialog's two choice buttons (ids 2, 3) and, for a third and a
+//     fourth, two more of the same ldwButton (ids 4, 5, the same ultra-wide button art and label font), every one
+//     placed the dialog's own way (1.5 button heights apart, the last 2 above the bottom); the empty lines leave the
+//     room. A click (this file's HandleMessage, in a copy of the dialog's vtable) takes every choice button away (the
+//     game's own way: RemoveControl, never deleted inside a click), shows that choice's result in the same popup and
+//     puts the game's OK button back, as the dialog does for its own two choices.
+//   * Never cut (VV's Scrolling Popups): a text longer than the dialog's own 2,000-byte buffer, or a popup taller than
+//     the screen, is shown in a text box as tall as fits (at least 3 lines), its lines drawn by the game
+//     (ldwGameWindow::DrawString, the dialog's own font and color) under the game's own up/down arrow buttons
+//     (arrowup / arrowdown, the art the Family Tree's lists use), 3 lines a click.
+//   * A word wider than the text box is broken first (the game's line breaker never ends on one: VV's pitfall).
+//   * Nothing is ever shown nested or without the game's scene: then the DLL is told -1 and makes no effect at all,
+//     so no event is ever drawn in a Windows font.
+#pragma comment(linker, "/alternatename:_VF2EventPopupDialogCtorSymbol=??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupDialogDtorSymbol=??1CIslandEventDialog@@UAE@XZ")
+#pragma comment(linker, "/alternatename:_VF2EventPopupDoModalSymbol=?DoModal@ldwDialog@@QAEHPAVldwScene@@_N@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupAddControlSymbol=?AddControl@ldwScene@@IAEXPAVldwControl@@@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupRemoveControlSymbol=?RemoveControl@ldwScene@@IAEXPAVldwControl@@@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupButtonCtorSymbol=??0ldwButton@@QAE@HPAVldwImageGrid@@UldwPoint@@PAVldwScene@@_N@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupFontWidthSymbol=?GetWidth@ldwFont@@QAEHPBDM@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupFontHeightSymbol=?GetHeight@ldwFont@@QAEHPBD@Z")
+#pragma comment(linker, "/alternatename:_VF2EventPopupMainScene=?Ref@theMainScene@@SAAAV1@XZ")
+extern "C" void __cdecl VF2EventPopupDialogCtorSymbol();
+extern "C" void __cdecl VF2EventPopupDialogDtorSymbol();
+extern "C" void __cdecl VF2EventPopupDoModalSymbol();
+extern "C" void __cdecl VF2EventPopupAddControlSymbol();
+extern "C" void __cdecl VF2EventPopupRemoveControlSymbol();
+extern "C" void __cdecl VF2EventPopupButtonCtorSymbol();
+extern "C" void __cdecl VF2EventPopupFontWidthSymbol();
+extern "C" void __cdecl VF2EventPopupFontHeightSymbol();
+// The two string rows the stand-in event's calls answer (patch_string_manager: EVENT_POPUP_SLOT_ROWS): their text is
+// a writable buffer of this file's, so the game's GetString and its name/gender template read the words from there.
+extern "C" char vf2eventpopupslot_text_title[];
+extern "C" char vf2eventpopupslot_text_words[];
+extern "C" void *__cdecl VF2EventPopupMainScene();
+typedef void *(__fastcall *VF2EventPopupCtorFn)(void *dialog, void *, void *event);
+typedef void (__fastcall *VF2EventPopupDtorFn)(void *dialog, void *);
+typedef int (__fastcall *VF2EventPopupDoModalFn)(void *dialog, void *, void *scene, bool fade);
+typedef void (__fastcall *VF2EventPopupControlFn)(void *scene, void *, void *control);
+typedef void *(__fastcall *VF2EventPopupButtonCtorFn)(void *button, void *, int id, ldwImageGrid *grid, ldwPoint point,
+                                                     void *scene, bool enabled);
+typedef void (__fastcall *VF2EventPopupSetPosFn)(void *button, void *, int x, int y);   // ldwButton vtable +04h
+typedef int (__fastcall *VF2EventPopupSizeFn)(void *button, void *);                    // +0Ch width, +10h height
+typedef void *(__fastcall *VF2EventPopupDeleteFn)(void *object, void *, unsigned int flags);   // +00h deleting dtor
+typedef bool (__fastcall *VF2EventPopupMessageFn)(void *dialog, void *, int message, long param);
+typedef void (__fastcall *VF2EventPopupDrawFn)(void *dialog, void *);
+typedef int (__fastcall *VF2EventPopupFontWidthFn)(void *font, void *, const char *text, float scale);
+typedef int (__fastcall *VF2EventPopupFontHeightFn)(void *font, void *, const char *text);
+
+static const int kVF2EventPopupTitleRow = __VF2_EVENT_POPUP_TITLE_STRING_ID__;
+static const int kVF2EventPopupWordsRow = __VF2_EVENT_POPUP_WORDS_STRING_ID__;
+static const int kVF2EventPopupRowBytes = __VF2_EVENT_POPUP_SLOT_BYTES__;
+static const ldwColor kVF2EventPopupWhite = { 0xFFFFFFFFu };    // the game's cLdwWhite
+static const int kVF2EventPopupTextBytes = 0x7D0;     // the dialog's own text buffer (+58h), as its template call
+static const int kVF2EventPopupTextWidth = 0x270;     // the dialog's own text width (+85Ch)
+static const int kVF2EventPopupDialogVtableEntries = 15;
+static const int kVF2EventPopupScrollLines = 3;
+static const int kVF2EventPopupMinimumLines = 3;
+static const char kVF2EventPopupBlank[] = " ";
+
+// CIslandEventDialog's fields (its constructor, HandleMessage and DrawNoFadeScene): +14h..+20h the panel's rectangle,
+// +4Ch built, +58h the text, +82Ch the text font, +830h the choice, +834h the text color, +838h / +83Ch the pictured
+// family members, +854h / +858h / +85Ch the text's x, y and width, +860h / +864h the choice buttons, +868h OK.
+static __declspec(align(16)) unsigned char gVF2EventPopupDialog[0xA00];
+
+static int &VF2EventPopupField(int offset) {
+    return *reinterpret_cast<int *>(gVF2EventPopupDialog + offset);
+}
+
+static void *&VF2EventPopupPointer(int offset) {
+    return *reinterpret_cast<void **>(gVF2EventPopupDialog + offset);
+}
+
+struct VF2EventPopupText {
+    char *words;          // the text, any word wider than the box broken
+    int *lineStart;       // scrolling only: each line's start and length in words
+    int *lineLength;
+    int lineCount;
+};
+
+struct VF2EventPopupState {
+    bool active;
+    bool answered;
+    bool scroll;
+    const VF2CustomEventsPopup *popup;
+    int choices;
+    VF2EventPopupText texts[5];       // 0 the text, 1..4 the choices' results
+    int current;
+    int lineHeight;
+    int visibleLines;
+    int firstLine;
+    ldwFont *font;
+    void **nativeVtable;
+    void *vtable[kVF2EventPopupDialogVtableEntries];
+    void *buttons[4];                 // the choice buttons: the dialog's two, then this file's
+    bool buttonShown[4];
+    void *arrows[2];
+    char placeholder[kVF2EventPopupTextBytes];
+};
+static VF2EventPopupState gVF2EventPopup;
+
+static int VF2EventPopupLength(const char *text) {
+    int n = 0;
+    while (text && text[n]) ++n;
+    return n;
+}
+
+// The words go into a writable patch string row (slot) of their own, so the game reads them through its normal
+// GetString; the title and the dialog's placeholder are always shorter than a slot.
+static int VF2EventPopupSlotCopy(char *slot, const char *text, int row) {
+    int i = 0;
+    if (text) for (; text[i] && i < kVF2EventPopupRowBytes - 1; ++i) slot[i] = text[i];
+    slot[i] = '\0';
+    return row;
+}
+
+static int VF2EventPopupRowFor(const char *text) {
+    return VF2EventPopupSlotCopy(vf2eventpopupslot_text_words, text, kVF2EventPopupWordsRow);
+}
+
+static int VF2EventPopupTitleRowFor(const char *text) {
+    return VF2EventPopupSlotCopy(vf2eventpopupslot_text_title, text, kVF2EventPopupTitleRow);
+}
+
+// The stand-in event: CIslandEvent's 17 virtual calls in the game's order (??_7CIslandEvent: +00h the deleting
+// destructor, never called; +04h CanFire, +08h GetTitle, +0Ch GetDescription, +10h HasChoices, +14h the e-mail flag,
+// +18h / +1Ch the two choices' words, +20h / +24h the pictured family members, +28h the pose, +2Ch a result's words,
+// +30h / +34h ImpactGame(choice) / (), +38h / +3Ch CalcAward(choice) / (), +40h the award). Every effect is the DLL's
+// (made after the popup), so the game's own effect calls do nothing.
+class VF2EventPopupCarrier {
+public:
+    virtual void Unused(int) {}
+    virtual bool CanFire() { return true; }
+    virtual int GetTitle() { return VF2EventPopupTitleRowFor(gVF2EventPopup.popup->title); }
+    virtual int GetDescription() { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
+    virtual bool HasChoices() { return gVF2EventPopup.choices > 0; }
+    virtual bool IsEmailEvent() { return gVF2EventPopup.popup->email != 0; }
+    virtual int GetChoiceAText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
+    virtual int GetChoiceBText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
+    // The family member it is about; a popup with choices needs one (the dialog is built only then), so one about
+    // nobody gets the first family member at home and the picture is taken away again after (VF2EventPopupShow).
+    virtual CVillager *GetTargetVillager() {
+        CVillager *villager = VF2CustomEventsMember(gVF2EventPopup.popup->person);
+        if (villager || gVF2EventPopup.choices == 0) return villager;
+        for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot)
+            if ((villager = VF2CustomEventsMember(slot)) != 0) return villager;
+        return 0;
+    }
+    virtual CVillager *GetTargetVillager2() { return 0; }
+    virtual int GetVillagerPose() { return 0; }
+    virtual int GetResultDescription(int) { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
+    virtual void ImpactGameChoice(int) {}
+    virtual void ImpactGamePlain() {}
+    virtual void CalcAwardChoice(int) {}
+    virtual void CalcAwardPlain() {}
+    virtual int GetAwardAmount() { return -1; }
+    int fields[8];                    // CIslandEvent's own fields (+04h..), never used by the dialog
+};
+static VF2EventPopupCarrier gVF2EventPopupCarrier;
+
+static int VF2EventPopupWidth(ldwFont *font, const char *start, int length) {
+    char buffer[512];
+    if (length > 511) length = 511;
+    for (int i = 0; i < length; ++i) buffer[i] = start[i];
+    buffer[length] = '\0';
+    return ((VF2EventPopupFontWidthFn)(void *)&VF2EventPopupFontWidthSymbol)(font, 0, buffer, 1.0f);
+}
+
+// A UTF-8 character starts here (never break inside one; Windows-1252 text breaks a letter later at worst).
+static bool VF2EventPopupCharacterStart(const char *text, int at) {
+    return ((unsigned char)text[at] & 0xC0) != 0x80;
+}
+
+// The text with every word wider than `width` broken into pieces that fit (a space between them). A new buffer.
+static char *VF2EventPopupBreakWords(const char *text, ldwFont *font, int width) {
+    int n = VF2EventPopupLength(text);
+    char *out = new char[n * 2 + 2];
+    int o = 0;
+    int i = 0;
+    while (text[i]) {
+        if (text[i] == ' ' || text[i] == '\n') {
+            out[o++] = text[i++];
+            continue;
+        }
+        int start = i;
+        while (text[i] && text[i] != ' ' && text[i] != '\n') ++i;
+        int p = start;
+        while (p < i) {
+            int end = i;
+            if (VF2EventPopupWidth(font, text + p, end - p) > width) {
+                end = p + 1;
+                while (end < i && !VF2EventPopupCharacterStart(text, end)) ++end;
+                while (end < i) {
+                    int next = end + 1;
+                    while (next < i && !VF2EventPopupCharacterStart(text, next)) ++next;
+                    if (VF2EventPopupWidth(font, text + p, next - p) > width) break;
+                    end = next;
+                }
+            }
+            for (int q = p; q < end; ++q) out[o++] = text[q];
+            if (end < i) out[o++] = ' ';
+            p = end;
+        }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+// Scrolling: the text's lines as the box shows them (a line ends at "\n" or before the word that would not fit).
+static void VF2EventPopupWrap(VF2EventPopupText &text, ldwFont *font, int width) {
+    if (text.lineStart) return;
+    const char *s = text.words;
+    int n = VF2EventPopupLength(s);
+    text.lineStart = new int[n + 2];
+    text.lineLength = new int[n + 2];
+    text.lineCount = 0;
+    int i = 0;
+    for (;;) {
+        int end = i;
+        while (s[end] && s[end] != '\n') ++end;
+        int start = i;
+        while (start < end && s[start] == ' ') ++start;
+        if (start >= end) {
+            text.lineStart[text.lineCount] = i;
+            text.lineLength[text.lineCount++] = 0;
+        }
+        while (start < end) {
+            int lineEnd = start;
+            int p = start;
+            while (p < end) {
+                int wordStart = p;
+                while (wordStart < end && s[wordStart] == ' ') ++wordStart;
+                if (wordStart >= end) break;
+                int wordEnd = wordStart;
+                while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                if (lineEnd > start && VF2EventPopupWidth(font, s + start, wordEnd - start) > width) break;
+                lineEnd = wordEnd;
+                p = wordEnd;
+            }
+            text.lineStart[text.lineCount] = start;
+            text.lineLength[text.lineCount++] = lineEnd - start;
+            start = lineEnd;
+            while (start < end && s[start] == ' ') ++start;
+        }
+        if (!s[end]) break;
+        i = end + 1;
+    }
+}
+
+static void VF2EventPopupFreeTexts() {
+    for (int i = 0; i < 5; ++i) {
+        delete[] gVF2EventPopup.texts[i].words;
+        delete[] gVF2EventPopup.texts[i].lineStart;
+        delete[] gVF2EventPopup.texts[i].lineLength;
+        gVF2EventPopup.texts[i].words = 0;
+        gVF2EventPopup.texts[i].lineStart = 0;
+        gVF2EventPopup.texts[i].lineLength = 0;
+        gVF2EventPopup.texts[i].lineCount = 0;
+    }
+}
+
+static void VF2EventPopupControl(void *function, void *control) {
+    if (control) ((VF2EventPopupControlFn)function)(gVF2EventPopupDialog, 0, control);
+}
+
+static int VF2EventPopupButtonSize(void *button, int offset) {
+    return ((VF2EventPopupSizeFn)(*(void ***)button)[offset / 4])(button, 0);
+}
+
+static void VF2EventPopupButtonPlace(void *button, int x, int y) {
+    ((VF2EventPopupSetPosFn)(*(void ***)button)[1])(button, 0, x, y);
+}
+
+static void *VF2EventPopupNewButton(int id, ldwImageGrid *grid) {
+    if (!grid) return 0;
+    void *memory = ::operator new(0x14);                  // the dialog's own `new ldwButton` size
+    if (!memory) return 0;
+    ldwPoint origin = { 0, 0 };
+    return ((VF2EventPopupButtonCtorFn)(void *)&VF2EventPopupButtonCtorSymbol)(
+        memory, 0, id, grid, origin, gVF2EventPopupDialog, false);
+}
+
+static void VF2EventPopupDeleteButton(void *&button, bool shown) {
+    if (!button) return;
+    if (shown) VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, button);
+    ((VF2EventPopupDeleteFn)(*(void ***)button)[0])(button, 0, 1);
+    button = 0;
+}
+
+// Shows text `index` (0 the text, 1.. a choice's result) from its first line.
+static void VF2EventPopupShowText(int index) {
+    VF2EventPopupState &s = gVF2EventPopup;
+    s.current = index;
+    s.firstLine = 0;
+    if (s.scroll) return;                                 // drawn by VF2EventPopupDraw; +58h keeps the empty lines
+    char *buffer = (char *)gVF2EventPopupDialog + 0x58;
+    const char *words = s.texts[index].words;
+    int n = 0;
+    while (words[n] && n < kVF2EventPopupTextBytes - 1) { buffer[n] = words[n]; ++n; }
+    buffer[n] = '\0';
+}
+
+// DrawNoFadeScene (dialog vtable +34h): the game's own (picture, title, +58h), then, scrolling, the shown lines.
+static void __fastcall VF2EventPopupDraw(void *dialog, void *) {
+    VF2EventPopupState &s = gVF2EventPopup;
+    ((VF2EventPopupDrawFn)s.nativeVtable[0x34 / 4])(dialog, 0);
+    if (!s.scroll) return;
+    VF2EventPopupText &text = s.texts[s.current];
+    ldwColor color;
+    color.value = (unsigned int)VF2EventPopupField(0x834);
+    ldwFont *font = (ldwFont *)VF2EventPopupPointer(0x82C);
+    int x = VF2EventPopupField(0x854);
+    int y = VF2EventPopupField(0x858);
+    for (int i = 0; i < s.visibleLines && s.firstLine + i < text.lineCount; ++i) {
+        char line[512];
+        int start = text.lineStart[s.firstLine + i];
+        int length = text.lineLength[s.firstLine + i];
+        if (length > 511) length = 511;
+        for (int k = 0; k < length; ++k) line[k] = text.words[start + k];
+        line[length] = '\0';
+        if (length) ldwGameWindow::Get()->DrawString(line, x, y + i * s.lineHeight, color, font);
+    }
+}
+
+// HandleMessage (dialog vtable +0Ch; message 8 is a button's click, param its id): a choice (ids 2..5) the dialog's
+// own way for any number of choices; the arrows (ids 10, 11) scroll; everything else is the game's own.
+static bool __fastcall VF2EventPopupMessage(void *dialog, void *, int message, long param) {
+    VF2EventPopupState &s = gVF2EventPopup;
+    if (message == 8 && !s.answered && s.choices > 0 && param >= 2 && param < 2 + s.choices) {
+        int choice = (int)param - 2;
+        for (int k = 0; k < 4; ++k) {
+            if (s.buttonShown[k]) VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, s.buttons[k]);
+            s.buttonShown[k] = false;
+        }
+        s.answered = true;
+        VF2EventPopupField(0x830) = choice;
+        VF2EventPopupShowText(s.texts[1 + choice].words && s.texts[1 + choice].words[0] ? 1 + choice : 0);
+        VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, VF2EventPopupPointer(0x868));
+        return false;
+    }
+    if (message == 8 && s.scroll && (param == 10 || param == 11)) {
+        int last = s.texts[s.current].lineCount - s.visibleLines;
+        s.firstLine += param == 10 ? -kVF2EventPopupScrollLines : kVF2EventPopupScrollLines;
+        if (s.firstLine > last) s.firstLine = last;
+        if (s.firstLine < 0) s.firstLine = 0;
+        return false;
+    }
+    return ((VF2EventPopupMessageFn)s.nativeVtable[0x0C / 4])(dialog, 0, message, param);
+}
+
+static void VF2EventPopupPlaceholder(int lines) {
+    if (lines > kVF2EventPopupTextBytes - 2) lines = kVF2EventPopupTextBytes - 2;
+    for (int i = 0; i < lines; ++i) gVF2EventPopup.placeholder[i] = '\n';
+    gVF2EventPopup.placeholder[lines] = '\0';
+}
+
+// The popup, shown modally over `scene`: the choice made (0 with only OK), or -1 when it was not shown.
+static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
+    VF2EventPopupState &s = gVF2EventPopup;
+    if (s.active || !scene || !popup || popup->size < (int)sizeof(VF2CustomEventsPopup) || !popup->title || !popup->text)
+        return -1;
+    theStringManager *strings = theStringManager::Get();
+    if (!strings || strings->GetString((StringId)kVF2EventPopupTitleRow) != vf2eventpopupslot_text_title ||
+        strings->GetString((StringId)kVF2EventPopupWordsRow) != vf2eventpopupslot_text_words)
+        return -1;                                        // the slot rows are not the game's: stock behavior
+    ldwFont *font = strings->GetFont((FontId)1);           // the dialog's own text font (its constructor's GetFont(1))
+    ldwFont *labelFont = strings->GetFont((FontId)2);      // its choice buttons' label font
+    ldwGameWindow *window = ldwGameWindow::Get();
+    if (!font || !labelFont || !window) return -1;
+    int lineHeight = ((VF2EventPopupFontHeightFn)(void *)&VF2EventPopupFontHeightSymbol)(font, 0, 0);
+    if (lineHeight <= 0) return -1;
+
+    s.answered = false;
+    s.scroll = false;
+    s.popup = popup;
+    s.choices = popup->choices < 0 ? 0 : popup->choices > 4 ? 4 : popup->choices;
+    s.current = 0;
+    s.lineHeight = lineHeight;
+    s.firstLine = 0;
+    s.font = font;
+    for (int k = 0; k < 4; ++k) { s.buttons[k] = 0; s.buttonShown[k] = false; }
+    s.arrows[0] = s.arrows[1] = 0;
+    int tallest = 0;
+    for (int i = 0; i < 1 + s.choices; ++i) {
+        const char *words = i == 0 ? popup->text : popup->results[i - 1] ? popup->results[i - 1] : "";
+        s.texts[i].words = VF2EventPopupBreakWords(words, font, kVF2EventPopupTextWidth - 8);
+        if (VF2EventPopupLength(s.texts[i].words) >= kVF2EventPopupTextBytes) s.scroll = true;
+    }
+    for (int i = 0; i < 1 + s.choices; ++i) {
+        if (s.scroll) {
+            VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
+            if (s.texts[i].lineCount * lineHeight > tallest) tallest = s.texts[i].lineCount * lineHeight;
+        } else {
+            int height = window->DrawStringJustified(s.texts[i].words, 0, 0, kVF2EventPopupTextWidth,
+                                                     kVF2EventPopupWhite, font, true, false, 0);
+            if (height > tallest) tallest = height;
+        }
+    }
+
+    ldwImageGrid *buttonGrid = theGraphicsManager::Get()->GetImageGrid((EImage)0x125);   // ultra_wide_button
+    ldwRect cell = { 0, 0, 0, 0 };
+    if (buttonGrid) buttonGrid->GetCellRect(0, 0, cell);
+    int buttonHeight = cell.bottom - cell.top > 0 ? cell.bottom - cell.top : 2 * lineHeight;
+    int extraLines = s.choices > 2 ? ((s.choices - 2) * buttonHeight * 3 / 2 + lineHeight - 1) / lineHeight : 0;
+    int textLines = (tallest + lineHeight - 1) / lineHeight;
+    if (textLines < 1) textLines = 1;
+    int limit = window->GetHeight() - 24;
+
+    bool built = false;
+    for (int attempt = 0; attempt < 4 && !built; ++attempt) {
+        VF2EventPopupPlaceholder(textLines + extraLines);
+        ((VF2EventPopupCtorFn)(void *)&VF2EventPopupDialogCtorSymbol)(gVF2EventPopupDialog, 0, &gVF2EventPopupCarrier);
+        if (!gVF2EventPopupDialog[0x4C]) {                // not built (the dialog's DoModal gate): nothing shown
+            ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
+            break;
+        }
+        int height = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
+        if (height <= limit || textLines <= kVF2EventPopupMinimumLines || attempt == 3) {
+            built = true;
+            break;
+        }
+        // Taller than the screen: a scrolling text box that fits.
+        ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
+        textLines -= (height - limit + lineHeight - 1) / lineHeight;
+        if (textLines < kVF2EventPopupMinimumLines) textLines = kVF2EventPopupMinimumLines;
+        if (!s.scroll) {
+            s.scroll = true;
+            for (int i = 0; i < 1 + s.choices; ++i) VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
+        }
+    }
+    if (!built) {
+        VF2EventPopupFreeTexts();
+        return -1;
+    }
+    s.visibleLines = textLines;
+    VF2EventPopupField(0x830) = 0;
+    if (!VF2CustomEventsMember(popup->person)) {           // about nobody: no picture
+        VF2EventPopupPointer(0x838) = 0;
+        VF2EventPopupPointer(0x83C) = 0;
+    }
+
+    // The choices: the dialog's two buttons, then this file's for a third and a fourth.
+    int panelWidth = VF2EventPopupField(0x1C) - VF2EventPopupField(0x14);
+    int panelHeight = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
+    if (s.choices > 0) {
+        ldwColor white = kVF2EventPopupWhite;
+        s.buttons[0] = VF2EventPopupPointer(0x860);
+        s.buttons[1] = VF2EventPopupPointer(0x864);
+        s.buttonShown[0] = s.buttons[0] != 0;
+        s.buttonShown[1] = s.buttons[1] != 0;
+        for (int k = 2; k < s.choices; ++k) {
+            s.buttons[k] = VF2EventPopupNewButton(2 + k, buttonGrid);
+            if (s.buttons[k]) {
+                VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
+                s.buttonShown[k] = true;
+            }
+        }
+        for (int k = 0; k < s.choices; ++k)
+            if (s.buttons[k])
+                ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
+                                                     labelFont);
+        if (s.choices == 1 && s.buttonShown[1]) {          // one choice: the second button goes
+            VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, s.buttons[1]);
+            s.buttonShown[1] = false;
+        }
+        if (s.choices != 2) {                              // the dialog's own places, for this many
+            for (int k = 0; k < s.choices; ++k) {
+                if (!s.buttons[k]) continue;
+                int width = VF2EventPopupButtonSize(s.buttons[k], 0x0C);
+                int height = VF2EventPopupButtonSize(s.buttons[k], 0x10);
+                VF2EventPopupButtonPlace(s.buttons[k], (panelWidth - width) / 2,
+                                         panelHeight - 2 * height - (s.choices - 1 - k) * height * 3 / 2);
+            }
+        }
+    }
+
+    // Scrolling: the game's own up and down arrows beside the text box.
+    if (s.scroll) {
+        bool longer = false;
+        for (int i = 0; i < 1 + s.choices; ++i)
+            if (s.texts[i].lineCount > s.visibleLines) longer = true;
+        for (int a = 0; a < 2 && longer; ++a) {
+            void *arrow = VF2EventPopupNewButton(10 + a, theGraphicsManager::Get()->GetImageGrid((EImage)(622 + a)));
+            if (!arrow) continue;
+            int width = VF2EventPopupButtonSize(arrow, 0x0C);
+            int height = VF2EventPopupButtonSize(arrow, 0x10);
+            int textX = VF2EventPopupField(0x854) - VF2EventPopupField(0x14);
+            int textY = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);
+            int x = textX + VF2EventPopupField(0x85C) + 4;
+            if (x + width > panelWidth - 4) x = panelWidth - 4 - width;
+            int y = a == 0 ? textY : textY + s.visibleLines * lineHeight - height;
+            VF2EventPopupButtonPlace(arrow, x, y);
+            VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, arrow);
+            s.arrows[a] = arrow;
+        }
+    }
+    VF2EventPopupShowText(0);
+
+    // The dialog's own vtable, copied, with this file's HandleMessage and DrawNoFadeScene.
+    s.nativeVtable = *(void ***)gVF2EventPopupDialog;
+    for (int i = 0; i < kVF2EventPopupDialogVtableEntries; ++i) s.vtable[i] = s.nativeVtable[i];
+    s.vtable[0x0C / 4] = (void *)&VF2EventPopupMessage;
+    s.vtable[0x34 / 4] = (void *)&VF2EventPopupDraw;
+    *(void ***)gVF2EventPopupDialog = s.vtable;
+
+    s.active = true;
+    ((VF2EventPopupDoModalFn)(void *)&VF2EventPopupDoModalSymbol)(gVF2EventPopupDialog, 0, scene, false);
+    s.active = false;
+    int choice = VF2EventPopupField(0x830);
+
+    *(void ***)gVF2EventPopupDialog = s.nativeVtable;
+    for (int k = 2; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
+    for (int a = 0; a < 2; ++a) VF2EventPopupDeleteButton(s.arrows[a], true);
+    ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);   // its own 3 buttons
+    VF2EventPopupFreeTexts();
+    s.popup = 0;
+    if (!s.choices) return 0;
+    return choice >= 0 && choice < s.choices ? choice : 0;
+}
+
+static int __cdecl VF2CustomEventsPopupShow(const VF2CustomEventsPopup *popup) {
+    return VF2EventPopupShow(gVF2EventScene, popup);
+}
+
+// ---- Picked events wait (the owner: "Popup events just appear once the cheat menu is closed"; "Email events appear as
+// actual emails that need a person dropped on the computer to see"). A Pick an Event or Custom Events purchase only
+// keeps the pick (the money already taken); nothing shows while the store is open:
+//   * a Popup Event (every custom event) plays at theMainScene::UpdateScene's next update once the store is closed:
+//     its one CCommunityEvent::IsPending call is retargeted to VF2EventsDeliverPending (patch_more_events_callsites),
+//     the place the game itself shows its modal community-event popup from;
+//   * an Email Event is the game's own e-mail (theGameState::QueueEmailMessage(1): the envelope over the computer,
+//     its sound); it plays when a family member reads it (UpdateScene's FireEmailEvent call, VF2MoreEventsFireEmailEvent).
+// An event that can't happen when it is due gives the money back, as before. The kept picks are in "Pending
+// Events.dat" in the patcher's own folder (never the save): each with the save slot and the family's name, so it
+// waits through saving, quitting and loading, and only that family's game gets it.
+#pragma comment(linker, "/alternatename:_VF2PendingQueueEmailSymbol=?QueueEmailMessage@theGameState@@QAEXW4EEmailMessage@@@Z")
+#pragma comment(linker, "/alternatename:_VF2PendingCommunityPendingSymbol=?IsPending@CCommunityEvent@@QAE?B_NXZ")
+extern "C" void __cdecl VF2PendingQueueEmailSymbol();
+extern "C" void __cdecl VF2PendingCommunityPendingSymbol();
+typedef void (__fastcall *VF2PendingQueueEmailFn)(void *state, void *, int message);
+typedef bool (__fastcall *VF2PendingCommunityPendingFn)(void *community, void *);
+extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *name, unsigned long access,
+    unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *templateFile);
+extern "C" __declspec(dllimport) int __stdcall ReadFile(void *file, void *buffer, unsigned long size,
+    unsigned long *done, void *overlapped);
+extern "C" __declspec(dllimport) int __stdcall WriteFile(void *file, const void *buffer, unsigned long size,
+    unsigned long *done, void *overlapped);
+extern "C" __declspec(dllimport) int __stdcall CloseHandle(void *handle);
+extern "C" __declspec(dllimport) int __stdcall MoveFileExW(const unsigned short *from, const unsigned short *to,
+    unsigned long flags);
+extern "C" __declspec(dllimport) int __stdcall DeleteFileW(const unsigned short *name);
+
+enum { kVF2PendingStock = 0, kVF2PendingMore = 1, kVF2PendingCustom = 2 };
+static const int kVF2PendingMax = 32;
+static const unsigned char kVF2PendingMagic[8] = { 'V', 'F', '2', 'P', 'E', 1, 0, 0 };
+
+struct VF2PendingEvent {
+    int slot;                     // theGameState +25B20h
+    char family[32];              // the save's player name (gs+25ABCh)
+    int source;                   // kVF2PendingStock / More / Custom
+    int index;                    // its place: mEventList, More Events' list, the Custom Events file
+    int check;                    // a game event's title string id (the same event, or it can't happen)
+    int paid;                     // given back if it can't happen
+    int email;                    // 1: waits for the computer
+};
+static VF2PendingEvent gVF2Pending[kVF2PendingMax];
+static int gVF2PendingCount = 0;
+static bool gVF2PendingLoaded = false;
+static int gVF2PendingKeySlot = -1;
+static char gVF2PendingKeyFamily[32];
+
+static bool VF2PendingPath(unsigned short *path, const char *tail) {
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return false;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return false;
+    unsigned long out = cut;
+    for (const char *c = tail; *c && out < 510; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    return true;
+}
+
+static void VF2PendingKey(int &slot, char *family) {
+    slot = VF2ReviveCurrentSlot();
+    const char *name = VF2CustomEventsFamilyName();
+    int i = 0;
+    for (; name && name[i] && i < 31; ++i) family[i] = name[i];
+    for (; i < 32; ++i) family[i] = '\0';
+}
+
+static bool VF2PendingMine(const VF2PendingEvent &event) {
+    int slot;
+    char family[32];
+    VF2PendingKey(slot, family);
+    if (event.slot != slot) return false;
+    for (int i = 0; i < 32; ++i)
+        if (event.family[i] != family[i]) return false;
+    return true;
+}
+
+static void VF2PendingLoad() {
+    unsigned short path[512];
+    gVF2PendingCount = 0;
+    if (!VF2PendingPath(path, "__VF2_PENDING_EVENTS_RELATIVE_PATH__")) return;
+    void *file = CreateFileW(path, 0x80000000u, 1, 0, 3, 0x80, 0);       // GENERIC_READ, share read, OPEN_EXISTING
+    if (file == (void *)-1) return;
+    unsigned char magic[8];
+    int count = 0;
+    unsigned long done = 0;
+    bool ok = ReadFile(file, magic, 8, &done, 0) && done == 8;
+    for (int i = 0; ok && i < 8; ++i) ok = magic[i] == kVF2PendingMagic[i];
+    ok = ok && ReadFile(file, &count, 4, &done, 0) && done == 4 && count >= 0 && count <= kVF2PendingMax;
+    unsigned long bytes = ok ? (unsigned long)count * sizeof(VF2PendingEvent) : 0;
+    ok = ok && (bytes == 0 || (ReadFile(file, gVF2Pending, bytes, &done, 0) && done == bytes));
+    CloseHandle(file);
+    gVF2PendingCount = ok ? count : 0;
+}
+
+// Written whole to a new file, then put in place (a crash never leaves half a file).
+static void VF2PendingSave() {
+    unsigned short path[512], temporary[512];
+    if (!VF2PendingPath(path, "__VF2_PENDING_EVENTS_RELATIVE_PATH__") ||
+        !VF2PendingPath(temporary, "__VF2_PENDING_EVENTS_RELATIVE_PATH__.tmp")) return;
+    if (gVF2PendingCount == 0) {
+        DeleteFileW(path);
+        return;
+    }
+    void *file = CreateFileW(temporary, 0x40000000u, 0, 0, 2, 0x80, 0);  // GENERIC_WRITE, CREATE_ALWAYS
+    if (file == (void *)-1) return;
+    unsigned long done = 0;
+    unsigned long bytes = (unsigned long)gVF2PendingCount * sizeof(VF2PendingEvent);
+    bool ok = WriteFile(file, kVF2PendingMagic, 8, &done, 0) && done == 8 &&
+              WriteFile(file, &gVF2PendingCount, 4, &done, 0) && done == 4 &&
+              WriteFile(file, gVF2Pending, bytes, &done, 0) && done == bytes;
+    CloseHandle(file);
+    if (ok) MoveFileExW(temporary, path, 1 | 8);                         // REPLACE_EXISTING | WRITE_THROUGH
+    else DeleteFileW(temporary);
+}
+
+static int VF2PendingFind(bool email) {
+    for (int i = 0; i < gVF2PendingCount; ++i)
+        if ((gVF2Pending[i].email != 0) == email && VF2PendingMine(gVF2Pending[i])) return i;
+    return -1;
+}
+
+static void VF2PendingQueueEmail() {
+    void *state = theGameState::Get();
+    if (state) ((VF2PendingQueueEmailFn)(void *)&VF2PendingQueueEmailSymbol)(state, 0, 1);   // dedups itself
+}
+
+// Loaded once; whenever another save is played, its waiting e-mail is put back in the game's own e-mail queue.
+static void VF2PendingSync() {
+    if (!gVF2PendingLoaded) {
+        gVF2PendingLoaded = true;
+        VF2PendingLoad();
+    }
+    int slot;
+    char family[32];
+    VF2PendingKey(slot, family);
+    bool same = slot == gVF2PendingKeySlot;
+    for (int i = 0; same && i < 32; ++i) same = family[i] == gVF2PendingKeyFamily[i];
+    if (same) return;
+    gVF2PendingKeySlot = slot;
+    for (int i = 0; i < 32; ++i) gVF2PendingKeyFamily[i] = family[i];
+    if (VF2PendingFind(true) >= 0) VF2PendingQueueEmail();
+}
+
+static bool VF2PendingAdd(int source, int index, int check, int paid, bool email) {
+    VF2PendingSync();
+    if (gVF2PendingCount >= kVF2PendingMax) return false;
+    VF2PendingEvent &event = gVF2Pending[gVF2PendingCount];
+    VF2PendingKey(event.slot, event.family);
+    event.source = source;
+    event.index = index;
+    event.check = check;
+    event.paid = paid;
+    event.email = email ? 1 : 0;
+    ++gVF2PendingCount;
+    VF2PendingSave();
+    if (email) VF2PendingQueueEmail();
+    return true;
+}
+
+static VF2PendingEvent VF2PendingTake(int i) {
+    VF2PendingEvent event = gVF2Pending[i];
+    for (int k = i + 1; k < gVF2PendingCount; ++k) gVF2Pending[k - 1] = gVF2Pending[k];
+    --gVF2PendingCount;
+    VF2PendingSave();
+    return event;
+}
+
+// Pick an Event's pick (VF2PurchasePickEvent): kept when it can happen now; false (the money is given back) otherwise.
+static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {
+    if (picked < stockEnd) {
+        if (!VF2PickEventCall(scene, picked, true)) return false;
+        void *event = VF2PickEventList[picked];
+        return VF2PendingAdd(kVF2PendingStock, picked, VF2PickEventTitleId(event), paid, VF2PickEventIsEmail(event));
+    }
+    int index = VF2MoreEventsCall("B200CustomEvents_MoreIndex", picked - stockEnd, -1);
+    int kind = index >= 0 ? VF2MoreEventsCall("B200CustomEvents_MoreKind", index, 0) : 0;
+    if (kind != 1 && kind != 2) return false;
+    if (!VF2MoreEventsCall("B200CustomEvents_MoreCan", index, 0)) return false;
+    return VF2PendingAdd(kVF2PendingMore, index, 0, paid, kind == 1);
+}
+
+// A kept pick, now (its popup over `scene`). The money back and the game's "can't happen" message when it can't.
+static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
+    void *outer = gVF2EventScene;
+    gVF2EventScene = scene;
+    bool played = false;
+    if (event.source == kVF2PendingStock) {
+        void *picked = event.index >= 1 && event.index < kVF2PickEventListEnd ? VF2PickEventList[event.index] : 0;
+        played = picked && VF2PickEventTitleId(picked) == event.check && (VF2PickEventIsEmail(picked) ? 1 : 0) ==
+                 event.email && VF2PickEventFire(scene, event.index);
+    } else if (event.source == kVF2PendingMore) {
+        played = VF2MoreEventsCall("B200CustomEvents_MorePlayIndex", event.index, 0) != 0;
+    } else {
+        played = VF2MoreEventsCall("B200CustomEvents_CustomPlay", event.index, 0) != 0;
+    }
+    gVF2EventScene = outer;
+    if (!played) {
+        if (event.paid > 0) Money.Adjust((float)event.paid, false);      // it couldn't happen: nothing was bought
+        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)(event.source == kVF2PendingCustom
+            ? __VF2_CUSTOM_EVENTS_NONE_STRING_ID__ : __VF2_PICK_EVENT_CANNOT_STRING_ID__)));
+    } else if (event.source != kVF2PendingCustom) {
+        VF2PickEventLog(event.paid);
+    }
+    theGameState::Get()->SaveCurrentGame();
+}
+
+// The row was bought (VF2RemoveOwnedUpgrade, after the store took the price CalcPrice gave: Pick an Event's $2,000, or 0
+// with Free and Guaranteed Cheats, times any price cheat and the Prices slider). The DLL's list; the picked event waits
+// for the store to close (VF2EventsDeliverPending). Nothing picked (or no DLL) gives the money back.
+extern "C" void __cdecl VF2PurchaseCustomEvent() {
+    void *scene = VF2ReviveStoreScene();
+    int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__);
+    int chosen = 0;
+    if (gVF2CustomEventsModule) {
+        int (__cdecl *choose)() = (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose");
+        if (choose) chosen = choose();
+    }
+    if (!chosen || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, 0, paid, false)) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+    }
+    theGameState::Get()->SaveCurrentGame();
+}
+
+// theMainScene::UpdateScene's natural popup (its FireEvent(scene, false) call, retargeted here): an added Popup Event
+// in place of the game's own when the DLL plays one, else the game's own call, unchanged.
+extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *scene, bool test) {
+    if (!test) {
+        void *outer = gVF2EventScene;
+        gVF2EventScene = scene;
+        int played = VF2MoreEventsNatural(2);
+        gVF2EventScene = outer;
+        if (played) return true;
+    }
+    return ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, test);
+}
+
+// The opened e-mail (UpdateScene's FireEmailEvent(scene) call, retargeted here): a picked Email Event waiting for this
+// family first (another one waiting brings the next e-mail), else an added Email Event, or the game's.
+extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {
+    VF2PendingSync();
+    int waiting = VF2PendingFind(true);
+    if (waiting >= 0) {
+        VF2PendingEvent event = VF2PendingTake(waiting);
+        VF2PendingPlay(scene, event);
+        if (VF2PendingFind(true) >= 0) VF2PendingQueueEmail();
+        return true;
+    }
+    void *outer = gVF2EventScene;
+    gVF2EventScene = scene;
+    int played = VF2MoreEventsNatural(1);
+    gVF2EventScene = outer;
+    if (played) return true;
+    return ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene);
+}
+
+// UpdateScene's CCommunityEvent::IsPending call (retargeted here, patch_more_events_callsites): one picked Popup Event
+// waiting for this family plays first, in the game's own popup over the main scene (the store is closed: UpdateScene
+// runs), then the game's own call.
+extern "C" bool __fastcall VF2EventsDeliverPending(void *community, void *) {
+    VF2PendingSync();
+    int waiting = VF2PendingFind(false);
+    if (waiting >= 0) {
+        void *scene = VF2EventPopupMainScene();
+        if (scene) {
+            VF2PendingEvent event = VF2PendingTake(waiting);
+            VF2PendingPlay(scene, event);
+        }
+    }
+    return ((VF2PendingCommunityPendingFn)(void *)&VF2PendingCommunityPendingSymbol)(community, 0);
 }
 
 // Story / Cheat Upgrades (see STORY_* in the generator; a port of the Virtual Families 1 Fun Patcher's page, itself the
@@ -20756,6 +21597,16 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         "__VF2_CUSTOM_EVENTS_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + CUSTOM_EVENTS_DLL_NAME,
     )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_PENDING_EVENTS_RELATIVE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + PENDING_EVENTS_FILE_NAME,
+    )
+    for placeholder, value in (
+        ("__VF2_EVENT_POPUP_TITLE_STRING_ID__", hex(event_popup_slot_string_id(0))),
+        ("__VF2_EVENT_POPUP_WORDS_STRING_ID__", hex(event_popup_slot_string_id(1))),
+        ("__VF2_EVENT_POPUP_SLOT_BYTES__", str(EVENT_POPUP_SLOT_BYTES)),
+    ):
+        special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, value)
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -21710,6 +22561,26 @@ def patch_string_manager(manifest):
         existing_text_fix_symbols.append((fix, symbol))
         helper_lines.append(f'const char {fix["key_sym"][1:]}[] = "{c_string(fix["key"])}";')
         helper_lines.append(f'const char {fix["text_sym"][1:]}[] = "{c_string(fix["new"])}";')
+
+    # The in-game event popup's two writable slot rows (title, words): the dialog reads its texts through the
+    # game's own GetString, so the generated code copies each popup's words into these before showing it.
+    used_ids = {string_id for string_id, _key, _text in new_rows}
+    for index, (key, text_sym) in enumerate(EVENT_POPUP_SLOT_ROWS):
+        string_id = event_popup_slot_string_id(index)
+        if string_id in used_ids or string_id < ORIG_STRING_ONE_PAST_MAX:
+            raise RuntimeError(f"Event popup slot row id {string_id:#x} is already used")
+        used_ids.add(string_id)
+        key_sym = f"_vf2eventpopupslot_key_{index}"
+        helper_lines.append(f'const char {key_sym[1:]}[] = "{c_string(key)}";')
+        # " " not "": an initialized array stays in .data (raw bytes in the file), so table readers see a string.
+        helper_lines.append(f"char {text_sym[1:]}[{EVENT_POPUP_SLOT_BYTES}] = \" \";")
+        new_rows.append((string_id, key_sym, text_sym))
+        string_manifest.append({
+            "pc_string_id": hex(string_id),
+            "source": "in-game event popup slot (written at run time; never translated)",
+            "key": key,
+            "text": " ",
+        })
 
     payload = b"".join(struct.pack("<IIII", string_id, 0, 0, 0) for string_id, _key, _text in new_rows)
     obj.insert_section_bytes(table_sym.section, insert_off, payload)
@@ -25308,7 +26179,9 @@ def patch_pick_event_manifest(manifest):
 
 def patch_more_events_callsites(manifest):
     """More Events: theMainScene::UpdateScene's one FireEvent call (the natural popup) and its one FireEmailEvent call
-    (an opened e-mail) are retargeted to VF2MoreEventsFireEvent / VF2MoreEventsFireEmailEvent (special upgrade helper
+    (an opened e-mail) are retargeted to VF2MoreEventsFireEvent / VF2MoreEventsFireEmailEvent, and its one
+    CCommunityEvent::IsPending call to VF2EventsDeliverPending (a picked Popup Event once the store is closed, then the
+    game's own call; a waiting picked Email Event comes first at the opened e-mail) (special upgrade helper
     C++), which play an added event when vf2customevents_b200.dll's B200CustomEvents_Natural plays one, and otherwise
     make the game's own call with the same arguments. Without the DLL (Custom Events off) or with More Events off the
     helpers only make the game's own call. Same arguments, same stack: thiscall callsites, fastcall helpers that pop
@@ -25319,7 +26192,8 @@ def patch_more_events_callsites(manifest):
     section = obj.section(update.section)
     calls = []
     for native, helper_name in ((MORE_EVENTS_FIRE_EVENT, MORE_EVENTS_FIRE_EVENT_HELPER),
-                                (MORE_EVENTS_FIRE_EMAIL_EVENT, MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER)):
+                                (MORE_EVENTS_FIRE_EMAIL_EVENT, MORE_EVENTS_FIRE_EMAIL_EVENT_HELPER),
+                                (EVENTS_COMMUNITY_PENDING, EVENTS_DELIVER_PENDING_HELPER)):
         section = obj.section(update.section)      # read again: adding the first helper's symbol re-parsed
         found = []
         for index in range(section.nreloc):
@@ -25346,7 +26220,24 @@ def patch_more_events_callsites(manifest):
         "companion_dll": CUSTOM_EVENTS_DLL_NAME,
         "natural_export": MORE_EVENTS_NATURAL_EXPORT,
         "pick_an_event_exports": ["B200CustomEvents_MoreCount", "B200CustomEvents_MoreLabel",
-                                  "B200CustomEvents_MorePlay"],
+                                  "B200CustomEvents_MoreIndex", "B200CustomEvents_MoreKind",
+                                  "B200CustomEvents_MoreCan", "B200CustomEvents_MorePlayIndex"],
+        "in_game_popup": {
+            "host_version": CUSTOM_EVENTS_HOST_VERSION,
+            "dialog": "CIslandEventDialog (the game's own island-event popup; the e-mail canvas for an Email Event) "
+                      "built for a stand-in CIslandEvent, its vtable copied with this patcher's HandleMessage (3-4 "
+                      "choices, scrolling arrows) and DrawNoFadeScene (a scrolling text box); the game's own fonts",
+            "ported_from": ["VVFP-ref native/shared/one_popup.h", "native/vvfp_multi_answer.h",
+                            "native/vvfp_scrolling_popups.c", "adv_vv345.inc", "story_queue.inc",
+                            "native/shared/sidecar_io.h"],
+            "never_a_windows_font": "with host version 3 an event the popup can't show is not shown and makes no "
+                                    "effect (the DLL's own window is only for an older executable)",
+        },
+        "picked_events_wait": {
+            "popup": "played at UpdateScene's CCommunityEvent::IsPending call once the store is closed",
+            "email": "theGameState::QueueEmailMessage(1): read by dropping a family member on the computer",
+            "file": PENDING_EVENTS_FILE_NAME + " in the patcher's folder (slot + family name per pick), never the save",
+        },
         "file_written_by_the_patcher": "More Events.ini ([MoreEvents] On=1, Notes=0/1, EveryEventCanHappen=0/1), only while more_events and "
                                        "custom_events are both on",
         "calls": calls,
@@ -25382,6 +26273,11 @@ def patch_custom_events_manifest(manifest):
         "companion_dll": CUSTOM_EVENTS_DLL_NAME,
         "startup_export": CUSTOM_EVENTS_STARTUP,
         "play_export": CUSTOM_EVENTS_PLAY,
+        "host_version": CUSTOM_EVENTS_HOST_VERSION,
+        "choose_export": "B200CustomEvents_Choose",
+        "deliver_export": "B200CustomEvents_CustomPlay",
+        "in_game": "the picked event waits for the store to close, then shows in the game's own island-event popup "
+                   "(game fonts, up to 4 choices, scrolling text); the list itself stays the DLL's window",
         "store_row": {"item_id": hex(CUSTOM_EVENTS_ITEM_ID), "price": CUSTOM_EVENTS_PRICE,
                       "free_with": FREE_GUARANTEED_CHEATS_SETTING, "title": "Custom Events",
                       "icon_item": hex(CUSTOM_EVENTS_ICON_ITEM)},

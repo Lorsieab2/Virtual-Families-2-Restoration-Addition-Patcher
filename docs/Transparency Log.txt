@@ -4452,6 +4452,49 @@ Change Sex and Gender Presentation, Original Looks (B212 (PREVIEW); after B211; 
   tests/test_b200_looks.py, tests/test_b200_last_names.py,
   tests/test_last_names.py.
 
+Events in the game's own popup and e-mail (next release; after B211)
+--------------------------------------------------------------------
+
+- Request (owner, 12-05): "why are the new events in a windows dialog rather
+  than in-game emails/popups??? They should act like VV!!!"; "Email events
+  appear as actual emails that need a person dropped on the computer to
+  see"; "Popup events just appear once the cheat menu is closed"; "all
+  island events use the INGAME FONTS!!!!".
+- Ported from the Virtual Villagers patcher (VVFP-ref origin/main):
+  native/shared/one_popup.h, native/vvfp_multi_answer.h,
+  native/vvfp_scrolling_popups.c, adv_vv345.inc, story_queue.inc and
+  sidecar_io.h (the game's own dialog for a stand-in event, extra choice
+  buttons, scrolling, a queue kept until the game can show it, a sidecar
+  file written whole).
+- The executable: VF2CustomEventsHost version 3 adds popup(). It builds the
+  game's CIslandEventDialog (size 0xA00) for VF2EventPopupCarrier (a
+  CIslandEvent with the same 17 virtual calls). Title and words go through
+  two new string rows (eString_VF2EventPopupSlotTitle / ...Words, ids after
+  the last patch text row, text a writable 2,048-byte buffer; not
+  translated: the words are already translated). Choices 3 and 4 are two
+  more ldwButtons (ids 4, 5, image 0x125, GetFont(2)). A text over the
+  dialog's 2,000-byte buffer or a panel taller than the screen less 24
+  scrolls (ldwGameWindow::DrawString, the dialog's font and color; arrowup
+  622 / arrowdown 623, 3 lines a click). A copy of the dialog's vtable
+  replaces HandleMessage (+0Ch) and DrawNoFadeScene (+34h); a click never
+  adds or deletes a button (RemoveControl / AddControl only).
+- Pick an Event and Custom Events purchases only keep the pick (Pending
+  Events.dat in the patcher folder: magic VF2PE 1, count, up to 32 records
+  of slot, family name, source, index, title id check, price, e-mail).
+  theMainScene::UpdateScene's one ?IsPending@CCommunityEvent call is
+  retargeted to @VF2EventsDeliverPending@8 (all or nothing; it calls the
+  original after); an Email Event is QueueEmailMessage(1) and plays in
+  the retargeted FireEmailEvent call. More Events already had kinds (E01-E20
+  e-mail, P01-P20 popup), so no events needed tagging.
+- The DLL: B200CustomEvents_Choose (the list only), _CustomPlay,
+  _MoreIndex, _MoreKind, _MoreCan, _MorePlayIndex. With host version 3 an
+  event the game can't show is CE_NOT_SHOWN: no effects, not counted, and
+  no Windows window instead.
+- Needs: the executable matrix rebuilt, then the string table rows
+  regenerated (gen_vf2_patch_strings.py skips the two slot rows); a live
+  check of the layout, the arrows, the e-mail canvas with choices, and a
+  pick waiting through save and load.
+
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------
 

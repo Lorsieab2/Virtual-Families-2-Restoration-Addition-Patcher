@@ -219,11 +219,18 @@ def test_the_row_the_byte_and_the_purchase():
         "extern \"C\" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {")
     purchase = gen_block().split('extern "C" void __cdecl VF2PurchaseCustomEvent() {', 1)[1].split("\n}\n", 1)[0]
     assert "VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__)" in purchase
-    assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split("if (!played) {", 1)[1]
-    assert '"B200CustomEvents_Play"' in purchase and '"B200CustomEvents_Startup"' in gen_block()
+    # The purchase only picks from the list and keeps the pick; it plays in the game's own popup once the store closes
+    assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split(
+        "if (!chosen || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, 0, paid, false)) {", 1)[1]
+    assert '"B200CustomEvents_Choose"' in purchase and '"B200CustomEvents_Startup"' in gen_block()
+    assert '"B200CustomEvents_Play"' not in purchase and "VF2PendingPlay" not in purchase
+    assert '"B200CustomEvents_CustomPlay"' in gen_block()
     assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play()' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose()' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomPlay(int index)' in DLL
     assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2CustomEventsHost *host)' in DLL
-    assert "VF2PickEventList[" not in gen_block()                    # the executable never writes the event list
+    # the executable never writes the event list (a kept pick only reads its entry)
+    assert not re.search(r"VF2PickEventList\[[^\]]*\]\s*=(?!=)", gen_block())
     for key in ("eString_CustomEventsTitle", "eString_CustomEventsDescription", "eString_CustomEventsNone"):
         assert f'("{key}",' in gen
 

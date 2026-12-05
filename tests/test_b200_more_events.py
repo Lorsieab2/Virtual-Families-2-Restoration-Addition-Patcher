@@ -131,12 +131,14 @@ def struct_fields(text: str) -> list[str]:
     return [re.sub(r"\s+", " ", line.split("//")[0]).strip() for line in body.splitlines() if line.split("//")[0].strip()]
 
 
-def test_the_host_is_version_2_in_both_and_a_version_1_executable_gets_no_more_events():
+def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_events():
     assert struct_fields(gen_block()) == struct_fields(DLL)
-    assert struct_fields(DLL)[-2:] == ["int (__cdecl *query)(int what, int slot);",
-                                       "const char *(__cdecl *familyName)();"]
+    assert struct_fields(DLL)[-3:] == ["int (__cdecl *query)(int what, int slot);",
+                                       "const char *(__cdecl *familyName)();",
+                                       "int (__cdecl *popup)(const VF2CustomEventsPopup *popup);"]
     host = gen_block().split("static VF2CustomEventsHost gVF2CustomEventsHost = {", 1)[1].split("};", 1)[0]
-    assert host.split()[0] == "2," and "VF2CustomEventsQuery, VF2CustomEventsFamilyName" in host
+    assert host.split()[0] == "3," and "VF2CustomEventsQuery, VF2CustomEventsFamilyName, VF2CustomEventsPopupShow" in host
+    assert "if (host->version >= 3 && !host->popup) return 0;" in DLL
     read = func(DLL, "static void ReadMoreEvents() {")
     assert "gHost->version < 2" in read and 'L"More Events.ini"' in read
     assert 'GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1' in DLL
@@ -161,11 +163,15 @@ def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own()
     assert "    patch_more_events_callsites(manifest)\n" in gen.replace("\r\n", "\n")
     block = gen_block()
     popup = func(block, 'extern "C" bool __fastcall VF2MoreEventsFireEvent(void *events, void *, void *scene, bool test) {')
-    assert "if (!test && VF2MoreEventsNatural(2)) return true;" in popup
+    assert "if (!test) {" in popup and "int played = VF2MoreEventsNatural(2);" in popup
+    assert "gVF2EventScene = scene;" in popup and "if (played) return true;" in popup
     assert "&VF2PickEventFireEventSymbol)(events, 0, scene, test);" in popup
     email = func(block, 'extern "C" bool __fastcall VF2MoreEventsFireEmailEvent(void *events, void *, void *scene) {')
-    assert "if (VF2MoreEventsNatural(1)) return true;" in email
+    assert "int played = VF2MoreEventsNatural(1);" in email and "if (played) return true;" in email
     assert "&VF2PickEventFireEmailEventSymbol)(events, 0, scene);" in email
+    # a picked Email Event waiting for this family is the opened e-mail first
+    assert email.index("int waiting = VF2PendingFind(true);") < email.index("VF2MoreEventsNatural(1)")
+    assert 'EVENTS_DELIVER_PENDING_HELPER = "@VF2EventsDeliverPending@8"' in gen
     # Pick an Event and Roll the Dice call the game's own FireEvent, never the helpers
     assert "VF2MoreEventsFireEvent(" not in func(block, "static bool VF2PickEventFire(void *scene, int index) {")
 
@@ -175,8 +181,12 @@ def test_pick_an_event_offers_the_added_events_after_the_games_own():
     assert "int added = VF2MoreEventsCount();" in pick and "total += added;" in pick
     assert "for (int i = 1; i < stockEnd + added && !picked; ++i) {" in pick
     assert "else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
-    assert "picked < stockEnd ? !VF2PickEventFire(scene, picked) : !VF2MoreEventsPlay(picked - stockEnd)" in pick
-    assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick and "VF2PickEventLog(paid);" in pick
+    # the pick is kept and plays once the store is closed (VF2PendingPlay), or the money comes back now
+    assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in pick
+    assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick
+    play = func(gen_block(), "static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {")
+    assert '"B200CustomEvents_MorePlayIndex"' in play and "VF2PickEventLog(event.paid);" in play
+    assert "if (event.paid > 0) Money.Adjust((float)event.paid, false);" in play
 
 
 def test_the_effects_are_the_games_own_routines():
@@ -330,8 +340,20 @@ static void PutEscaped(const wchar_t *s) {   // one line: a line break written a
     b[n] = 0;
     Put(b);
 }
+static int gWindows;          // this DLL's own (Windows-font) window: never with the game's popup (host version 3)
+static int gGamePopups, gGameAnswer, gGameEmail, gGameBad;
+static int __cdecl TestGamePopup(const VF2CustomEventsPopup *p) {   // the executable's in-game popup, stood in
+    ++gGamePopups;
+    if (!p || p->size != (int)sizeof(VF2CustomEventsPopup) || !p->title || !p->title[0] || !p->text || !p->text[0] ||
+        p->choices < 0 || p->choices > 4) ++gGameBad;
+    for (int k = 0; p && k < p->choices; ++k) if (!p->labels[k] || !p->results[k]) ++gGameBad;
+    if (p && strchr(p->text, '{')) ++gGameBad;                 // the placeholders are filled before the game gets it
+    if (p) gGameEmail += p->email;
+    return gGameAnswer;
+}
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
     if (gWatch) for (int k = 0; k < 3; ++k) if (wcsstr(text, kTalk[k])) ++gSaw;
+    ++gWindows;
     if (gPrintEscaped) {
         printf("T|"); PutEscaped(title); printf("|"); PutEscaped(text);
         for (int k = 0; page && k < page->choiceCount; ++k) { printf("|"); PutEscaped(page->choices[k].label); }
@@ -691,6 +713,52 @@ int wmain(int argc, wchar_t **argv) {
         printf("cannot %d done %d\n", played, gDone);
         return 0;
     }
+    if (!wcscmp(what, L"ingame")) {               // host version 3: every event in the game's own popup, fonts and all
+        static VF2CustomEventsHost v3 = { 3, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily, TestGamePopup };
+        static VF2CustomEventsHost none = { 3, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily, 0 };
+        printf("nopopup %d\n", B200CustomEvents_Startup(&none));   // a version 3 host without its popup is refused
+        gHost = &v3;
+        gMoreOn = true;
+        gTv = 1; gNight = 1; gWeeds = 8; gTrash = 1;
+        int emails = 0;
+        for (int k = 0; k < ME_COUNT; ++k)
+            for (int c = 0; c < (gMoreEvents[k].page->choiceCount ? gMoreEvents[k].page->choiceCount : 1); ++c) {
+                gGameAnswer = c;
+                int before = gGamePopups;
+                int r = MePlay(k, 5);
+                if (r == CE_NOT_SHOWN || gGamePopups == before) ++gGameBad;
+                emails += gMoreEvents[k].kind == 1 ? gGamePopups - before : 0;
+            }
+        printf("shown %d windows %d bad %d email %d\n", gGamePopups > 0, gWindows, gGameBad, gGameEmail == emails);
+        // the game's popup could not show it: nothing at all happens (no effects, not counted), and no window instead
+        gGameAnswer = -1;
+        gEffectCount = 0;
+        int done = gDone, shownAnyway = 0;
+        for (int k = 0; k < ME_COUNT; ++k) if (MePlay(k, 5) != CE_NOT_SHOWN) ++shownAnyway;
+        int pen = B200CustomEvents_MorePlayIndex(Find(L"Pen Pal"));
+        int natural = 0;
+        for (int r = 0; r < 200; ++r) natural += B200CustomEvents_Natural(1 + r % 2);
+        printf("refused %d effects %d done %d play %d natural %d windows %d\n", shownAnyway, gEffectCount,
+               gDone - done, pen, natural, gWindows);
+        gGameAnswer = 0;
+        printf("played %d windows %d\n", B200CustomEvents_MorePlayIndex(Find(L"Pen Pal")), gWindows);
+        // More Events 2's mixers (The Family Trip, Milestone, Good News): the game's popup too, nothing when refused
+        gMoney = 100000;
+        int mixers = 0, mixersShown = 0, mixersRefused = 0, mixerEffects = 0;
+        for (int i = ME_COUNT; i < ME_ALL; ++i) {
+            int person = MeCanHappenAt(i);
+            if (person < 0) continue;
+            ++mixers;
+            gGameAnswer = -1; gEffectCount = 0;
+            mixersRefused += MeHappen(i, person) == 0;
+            mixerEffects += gEffectCount;
+            gGameAnswer = 0; int before = gGamePopups;
+            mixersShown += MeHappen(i, person) == 1 && gGamePopups > before;
+        }
+        printf("mixers %d shown %d refused %d effects %d windows %d\n", mixers, mixersShown == mixers,
+               mixersRefused == mixers, mixerEffects, gWindows);
+        return 0;
+    }
     return 1;
 }
 '''
@@ -999,6 +1067,19 @@ def test_pick_an_event_lines_filters_and_refunds(harness):
     assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
+
+
+def test_with_the_games_popup_no_event_ever_gets_a_windows_window(harness):
+    """The owner: every island event is drawn in the game's own fonts. With host version 3 every More Events popup and
+    e-mail goes to the executable's in-game popup (never this DLL's Windows window); when the game can't show one,
+    nothing happens at all (no effects, not counted), and still no window."""
+    lines = run(harness, "ingame").splitlines()
+    assert lines[0] == "nopopup 0"
+    assert lines[1] == "shown 1 windows 0 bad 0 email 1"
+    assert lines[2] == "refused 0 effects 0 done 0 play 0 natural 0 windows 0"
+    assert lines[3] == "played 1 windows 0"
+    mixers = lines[4].split()
+    assert int(mixers[1]) == 3 and mixers[2:] == ["shown", "1", "refused", "1", "effects", "0", "windows", "0"], lines[4]
 
 
 # ===================================================================== translated where shown
