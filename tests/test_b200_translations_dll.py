@@ -112,9 +112,9 @@ def test_the_unicode_contract():
 def test_the_limits_are_a_table_of_the_games_copies():
     assert LIMITS["executables"] >= 1 and LIMITS["get_string_calls"] > 600
     assert LIMITS["never"] == {"36": "the decimal point (eString_Decimal): numbers are written with it"}
-    # 0x1010 is the newest record (Story / Cheat Upgrades'), not a capacity: see
+    # 0x1013 is the newest record (Set Age to 18's No button, B212), not a capacity: see
     # test_the_reader_finds_the_table_in_a_patched_game
-    assert all(1 <= int(i) <= 0x1010 for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
+    assert all(1 <= int(i) <= 0x1013 for i in LIMITS["strncpy_room"]) and all(v > 0 for v in LIMITS["strncpy_room"].values())
     # the B209 records the generated code copies into fixed fields: the caption strncpy(.., 0x27), the two counters'
     # labels (.., 55): the count less the NUL. (The Adoption Services choice's records 0xFF7..0xFF9 have no copy in
     # any build: patch_vf3_style_child_adoption_chooser is not called by the generator, so no executable holds it.)
@@ -129,6 +129,10 @@ def test_the_limits_are_a_table_of_the_games_copies():
     # Pick an Event (B211): its Pick This Event button is the same strncpy(.., 63) as Revive's (62 bytes), and the
     # "That event can't happen right now" line is copied no longer than the English
     assert LIMITS["strncpy_room"]["4103"] == 62 and 0x100B in LIMITS["english_length"]
+    # Set Age to 18 (B212): its Yes and No buttons (0x1012, 0x1013) are the same strncpy(.., 63) (62 bytes); the
+    # question (0x1011) has no room of its own and is not cut to the English length
+    assert [LIMITS["strncpy_room"].get(str(i)) for i in (0x1011, 0x1012, 0x1013)] == [None, 62, 62]
+    assert 0x1011 not in LIMITS["english_length"]
     header = (SRC / "b200tr_limits.h").read_text()
     for k, v in LIMITS["strncpy_room"].items():
         assert "{ %d, %d }," % (int(k), v) in header

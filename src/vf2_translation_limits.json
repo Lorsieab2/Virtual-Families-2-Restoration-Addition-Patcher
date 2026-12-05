@@ -1,8 +1,8 @@
 {
  "comment": "Written by runtime/tools/gen_b200_translations_sites.py from the B200 executables; do not edit.",
  "executables": 32,
- "get_string_calls": 700,
- "copies": 499,
+ "get_string_calls": 703,
+ "copies": 501,
  "unresolved_copies": 31,
  "strncpy_room": {
   "6": 38,
@@ -324,7 +324,9 @@
   "4086": 54,
   "4095": 62,
   "4096": 62,
-  "4103": 62
+  "4103": 62,
+  "4114": 62,
+  "4115": 62
  },
  "english_length": [
   8,
@@ -473,7 +475,7 @@
   "\n\n%s,\n%s": 280,
   "%d%s": 143,
   "%d%s12": 143,
-  "%s %i": 140,
+  "%s %i": 132,
   "%s (%i)": 256,
   "%s%d%d%s": 919,
   "%s%d.ldw": 143,
