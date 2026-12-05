@@ -867,13 +867,17 @@ int main() {
     Bio(gA, "Ann", 4, 7, "", "", 0, 0);             // the mother
     Bio(gB, "Bo", 9, 2, "", "", 0, 0);              // the father
     Bio(gC, "Cy", 1, 1, "Joey", "Ann", 9, 2);       // their born child: "Joey", the father's head and body
-    printf("%d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA));
+    printf("%d %d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA),
+           VF2MoreEventsChildOf(gC, gB, 0));         // his by the head and body alone
     *(int *)(gB + 0x6A54 + 0x2C) = 5;                // the father's look changed: still his, as Ann's spouse
     printf(" %d %d", VF2MoreEventsChildOf(gC, gB, gA), VF2MoreEventsChildOf(gC, gB, 0));
     Bio(gC, "Di", 1, 1, "Bo", "Ann", 0, 0);         // a child the patcher made, both parents named
     printf(" %d %d", VF2MoreEventsChildOf(gC, gB, 0), VF2MoreEventsChildOf(gC, gA, 0));
     Bio(gC, "Ed", 1, 1, "Joey", "Zara", 3, 3);      // somebody else's child
     printf(" %d %d", VF2MoreEventsChildOf(gC, gA, gB), VF2MoreEventsChildOf(gC, gB, gA));
+    Bio(gB, "Bo", 9, 2, "", "", 0, 0);
+    Bio(gC, "Gi", 1, 1, "Max", "Zara", 9, 2);       // named parents: a look like Bo's never makes her his
+    printf(" %d", VF2MoreEventsChildOf(gC, gB, gA));
     Bio(gC, "Fi", 1, 1, "", "", 0, 0);              // a founder: no parents written
     printf(" %d\n", VF2MoreEventsChildOf(gC, gA, gB));
     return 0;
@@ -898,7 +902,14 @@ def test_the_executables_child_of_test(tmp_path):
     build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
     assert build.returncode == 0, build.stdout + build.stderr
     out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60).stdout.split()
-    assert out == ["1", "1", "1", "0", "1", "1", "0", "0", "0"]
+    assert out == ["1", "1", "1", "1", "0", "1", "1", "0", "0", "0", "0"]
+
+
+def test_work_news_needs_a_job():
+    work = [x.text for x in me.NEWS_LINES if x.flag & me.MX_FLAG_WORK]
+    assert len(work) == 5
+    assert [x.text for x in me.NEWS_LINES if me.fits(x, 30, job=False)] == []      # an adult with no job: no news
+    assert [x.text for x in me.NEWS_LINES if me.fits(x, 30)] == work
 
 
 def test_pick_an_event_lines_filters_and_refunds(harness):
