@@ -198,6 +198,28 @@ class EveryPatchDefaultsOn(unittest.TestCase):
         for name in ("vf2_skin_tones.py", "vf2_skin_art.py", "vf2_skin_masks.json"):
             self.assertIn(name, exporter.GUI_TOOL_FILES)
 
+    def test_every_patcher_module_a_shipped_python_file_imports_ships_with_it(self):
+        """Last Names and Repair's "give last names to everyone" import the looks files module (renames follow into
+        the Original Looks and Gender Presentation files), so a release bundle without it could not save names:
+        every vf2_ module a shipped .py file imports ships too."""
+        import ast
+        work = ROOT / "work"
+        shipped = {name for name in exporter.GUI_TOOL_FILES if name.endswith(".py") and "/" not in name}
+        missing = set()
+        for name in sorted(shipped):
+            for node in ast.walk(ast.parse((work / name).read_text(encoding="utf-8-sig"))):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    modules = [node.module]
+                else:
+                    continue
+                for module in modules:
+                    file = module.split(".")[0] + ".py"
+                    if file.startswith("vf2_") and (work / file).is_file() and file not in shipped:
+                        missing.add((name, file))
+        self.assertEqual(missing, set())
+
     # Content Filters and Content Notes (the Virtual Families 1 port, #113): the Virtual Villagers patcher's content
     # filters are off everywhere (Owner's Defaults leaves them off) and its content notes are on in Owner's Defaults
     # only; both only take something away or add a note to the player's own events.
