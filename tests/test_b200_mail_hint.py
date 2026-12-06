@@ -181,32 +181,46 @@ CLICK = (500, 400)                     # a point in the world: nobody is under i
 
 
 class World:
-    """The REAL core executable and the REAL test DLL in one emulated process: the main scene and the household."""
+    """The REAL core executable and the REAL DLL in one emulated process: the main scene and the household.
 
-    def __init__(self, dll, delta=0, hooked=True):
-        from b200_time_emu import Emu, SENTINEL
+    plan (the test DLL): B200MailHint_TestPlan plans, and the test writes the two calls itself when `hooked`;
+    startup (the SHIPPED DLL): nothing is written by the test, B200MailHint_Startup resolves, plans and applies (its
+    VirtualProtect calls, counted from 1, fail when listed in `fail_protect`); `damage` (a pin name) changes one
+    pinned byte of that run in the live image first."""
+
+    def __init__(self, dll, delta=0, hooked=True, startup=False, fail_protect=(), damage=None):
+        from b200_time_emu import Emu
         from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBP, \
             UC_X86_REG_ESI, UC_X86_REG_ESP
         self.regs = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_ESP)
         self.e = e = Emu(CORE_EXE, str(dll), delta)
+        self.protects, self.fail_protect = [], set(fail_protect)
         e.imports.update({
             "VirtualProtect": self._protect,
             "FlushInstructionCache": lambda em: (1, 12),
             "GetCurrentProcess": lambda em: (0xFFFFFFFF, 0),
         })
-        out, sites = e.alloc(4 * 16), e.alloc(4 * 16)
-        self.planned = e.call(e.dll_export("B200MailHint_TestPlan"), [out, sites])
-        model = MG.validate(core_exe_bytes())
-        self.sites = {name: e.r32(sites + 4 * i) for i, name in enumerate(model.sites)}
-        self.writes = [(e.r32(out + 8 + 8 * i), e.r32(out + 12 + 8 * i)) for i in range(e.r32(out + 4))]
-        if hooked:
-            for va, handler in self.writes:
-                e.write(va, b"\xE8" + struct.pack("<i", handler - (va + 5)))
         x = MG.G.Exe(core_exe_bytes())
+        model = MG.validate(core_exe_bytes())
+        self.hook_sites = [MG.resolve(x, model)[name] + delta for name in S.CALL_HOOKS]
+        if damage:
+            p = pin(damage)
+            mask = MG.G.pin_mask(p, x)
+            off = next(i for i in range(len(p.bytes) - 1, 0, -1) if not mask[i])
+            e.write(e.a(p.va) + off, bytes([p.bytes[off] ^ 0xFF]))
+        self.stock_calls = [e.read(va, 5) for va in self.hook_sites]           # (after any damage)
+        if startup:
+            self.started = e.call(e.dll_export(S.STARTUP_EXPORT))
+        else:
+            out, sites = e.alloc(4 * 16), e.alloc(4 * 16)
+            self.planned = e.call(e.dll_export("B200MailHint_TestPlan"), [out, sites])
+            self.sites = {name: e.r32(sites + 4 * i) for i, name in enumerate(model.sites)}
+            self.writes = [(e.r32(out + 8 + 8 * i), e.r32(out + 12 + 8 * i)) for i in range(e.r32(out + 4))]
+            if hooked:
+                for va, handler in self.writes:
+                    e.write(va, b"\xE8" + struct.pack("<i", handler - (va + 5)))
         click = pin("ms_mail_click").va
         self.start = e.a(click)
-        # the run ends after the hint's Say: its return address goes back to the sentinel
-        e.write(e.a(click + 0x1C5), b"\x68" + struct.pack("<I", SENTINEL) + b"\xC3")
         self.say = e.r32(e.a(click + 0x1BC))                                   # mov ecx, CDealerSay (relocated)
         self.manager = e.r32(e.a(click + 0x39))                                # mov ecx, CVillagerManager
         self.gs = e.alloc(0x26000)
@@ -241,16 +255,25 @@ class World:
             e.seam(target, fn)
 
     def _protect(self, em):
+        """VirtualProtect(address, size, new, &old): 1 (done) unless this call's number is in fail_protect."""
+        self.protects.append((em.arg(0), em.arg(2)))
+        if len(self.protects) in self.fail_protect:
+            return 0, 16
         if em.arg(3):
-            em.w32(em.arg(3), 0x20)
+            em.w32(em.arg(3), 0x20)                                            # PAGE_EXECUTE_READ before
         return 1, 16
 
-    def member(self, slot: int, name: bytes, gender: int, home: bool = True, alive: bool = True):
+    def calls_now(self) -> list:
+        return [self.e.read(va, 5) for va in self.hook_sites]
+
+    def member(self, slot: int, name: bytes, gender: int, home: bool = True, alive: bool = True,
+               no_click: bool = False):
         v = self.manager + S.VILLAGER_ARRAY_OFFSET + slot * S.VILLAGER_STRIDE
         self.e.write(v + S.VILLAGER_NAME, name + b"\0")
         self.e.w32(v + S.VILLAGER_GENDER, gender)
         self.e.write(v + S.VILLAGER_ACTIVE, b"\x01")
         self.e.write(v + S.VILLAGER_LEFT_HOME, b"\x00" if home else b"\x01")
+        self.e.write(v + S.VILLAGER_NO_CLICK, b"\x01" if no_click else b"\x00")
         self.e.w32(v + S.VILLAGER_HEALTH, 100 if alive else 0)
 
     def translate(self, text: bytes):
@@ -261,18 +284,27 @@ class World:
         """A click in the world on the envelope with `selected` selected; the hint it shows."""
         e = self.e
         eax, ecx, edx, ebp, esi, esp = self.regs
+        from b200_time_emu import SENTINEL
         e.w32(self.gs + S.GS_FOCUS, selected)
         e.write(self.say, b"\0" * S.HINT_BYTES)
-        frame = e.sp_top - 0x100
+        # HandleMouseDown's frame as its prologue left it: the caller's ebp and return address (the sentinel), its two
+        # arguments, the SEH link it puts back into fs:[0], the scene it reloads into esi after the hint ([ebp-28h])
+        # and the three registers its epilogue pops. The run goes on after the hint through the game's own code to
+        # the function's `ret 8`.
+        frame, caller_ebp = e.sp_top - 0x100, 0x13579BDF
+        stack = [(frame, caller_ebp), (frame + 4, SENTINEL), (frame + 8, CLICK[0]), (frame + 12, CLICK[1]),
+                 (frame - 0x0C, 0xFFFFFFFF), (frame - 0x28, self.scene)]
         e.run_frame(self.start, {ecx: CLICK[0], eax: CLICK[1], edx: 0, esi: self.scene, ebp: frame, esp: frame - 0x60},
-                    [(frame + 8, CLICK[0]), (frame + 12, CLICK[1])])
+                    stack)
+        assert e.reg(ebp) == caller_ebp and e.reg(esp) == frame + 16        # returned through its own `ret 8`
+        assert e.reg(eax) & 0xFF == 0                                         # HandleMouseDown's answer: not handled
         assert e.rs32(self.gs + S.GS_FOCUS) == -1                             # the click cleared the selection
         assert e.r32(self.say + S.SAY_TIMER) == 105                           # the game's own Say set its timer
         return e.read(self.say, S.HINT_BYTES).split(b"\0")[0]
 
     def status(self) -> dict:
         at = self.e.dll_export("B200MailHint_Status")
-        keys = ("magic", "version", "resolved", "installed", "writeMask", "named", "open")
+        keys = ("magic", "version", "resolved", "installed", "writeMask", "named", "open", "protectMask")
         return {k: self.e.r32(at + 4 * i) for i, k in enumerate(keys)}
 
     def kept(self) -> int:
@@ -333,6 +365,27 @@ def test_several_at_home_and_nobody_selected_say_him_her(fixed):
     assert w.status()["open"] == 2 and w.status()["named"] == 0
 
 
+def test_a_member_the_click_skips_is_not_at_home(fixed):
+    """The byte +1BB50h: CheckForVillagerClick skips such a member, and so does the hint."""
+    w = fixed
+    w.member(0, b"Anna", 1, no_click=True)
+    w.member(1, b"Ben", 0)
+    assert w.click() == b"Drag him to the computer to read message!"      # Anna does not count: Ben is the one
+    assert w.click(selected=0) == b"Drag him to the computer to read message!"   # nor when she was selected
+    w.member(1, b"Ben", 0, no_click=True)
+    assert w.click() == b"Drag him/her to the computer to read message!"  # nobody the player could click
+
+
+@pytest.mark.parametrize("visitor", [30, 33, 36])
+def test_a_selected_visitor_is_never_named(fixed, visitor):
+    w = fixed
+    w.member(visitor, b"Vera", 1)                                           # a visitor's slot, set up as at home
+    assert w.click(selected=visitor) == b"Drag him/her to the computer to read message!"
+    assert w.kept() == visitor                                             # kept, but not a family member
+    w.member(2, b"Ben", 0)
+    assert w.click(selected=visitor) == b"Drag him to the computer to read message!"   # the one family member
+
+
 def test_a_translation_is_filled_the_same_way(fixed):
     w = fixed
     w.translate(b"Glissez-{le/la} vers l'ordinateur pour lire le message !")
@@ -361,6 +414,72 @@ def test_any_other_click_is_unchanged(fixed):
                 [(frame + 8, CLICK[0]), (frame + 12, CLICK[1])])
     assert e.read(w.say, 1) == b"\0" and w.status()["named"] == 0 and w.status()["open"] == 0
     assert w.kept() == 0                                                   # the thunk only kept the selection
+
+
+# ===================================================================== the shipped DLL's own install
+@pytest.mark.parametrize("delta", DELTAS)
+def test_the_shipped_dll_installs_itself_and_names_the_person(built, delta):
+    w = World(built["release"], delta, startup=True)
+    assert w.started == 1
+    st = w.status()
+    assert (st["magic"], st["version"], st["resolved"], st["installed"]) == (S.STATUS_MAGIC, 2, 1, 1)
+    assert st["writeMask"] == 0b11 and st["protectMask"] == 0
+    assert [va for va, _new in w.protects] == [w.hook_sites[0]] * 2 + [w.hook_sites[1]] * 2   # write, put back
+    assert [new for _va, new in w.protects] == [0x40, 0x20, 0x40, 0x20]
+    for now, stock in zip(w.calls_now(), w.stock_calls):
+        assert now != stock and now[0] == 0xE8                             # each call now goes into the DLL
+    w.member(0, b"Anna", 1)
+    w.member(1, b"Ben", 0)
+    assert w.click(selected=0) == b"Drag her to the computer to read message!"
+    assert w.click() == b"Drag him/her to the computer to read message!"
+    assert w.e.call(w.e.dll_export(S.STARTUP_EXPORT)) == 1 and len(w.protects) == 4   # once only
+
+
+def test_a_failed_second_write_takes_the_first_back(built):
+    w = World(built["release"], startup=True, fail_protect={3})            # the second hook's page stays read-only
+    assert w.started == 0
+    st = w.status()
+    assert st["resolved"] == 1 and st["installed"] == 0 and st["writeMask"] == 0 and st["protectMask"] == 0
+    assert w.calls_now() == w.stock_calls                                  # the first hook was taken back
+    assert len(w.protects) == 5 and w.protects[3][0] == w.hook_sites[0]    # by a write of its own
+    w.member(0, b"Anna", 1)
+    assert w.click(selected=0) == STOCK                                    # the stock game, as before
+
+
+def test_a_failed_restore_still_counts_the_hook(built):
+    """The bytes were written; only the page's protection could not be put back: the hook is installed and said so."""
+    w = World(built["release"], startup=True, fail_protect={2})
+    assert w.started == 1
+    st = w.status()
+    assert st["installed"] == 1 and st["writeMask"] == 0b11 and st["protectMask"] == 0b01
+    w.member(0, b"Anna", 1)
+    assert w.click(selected=0) == b"Drag her to the computer to read message!"
+
+
+def test_a_roll_back_whose_restore_fails_is_still_taken_back(built):
+    w = World(built["release"], startup=True, fail_protect={3, 5})
+    assert w.started == 0
+    st = w.status()
+    assert st["installed"] == 0 and st["writeMask"] == 0 and st["protectMask"] == 0b01
+    assert w.calls_now() == w.stock_calls
+
+
+def test_a_roll_back_that_cannot_write_is_reported(built):
+    """The second hook fails and the first cannot be taken back: the status says the first is still there."""
+    w = World(built["release"], startup=True, fail_protect={3, 4})
+    assert w.started == 0
+    st = w.status()
+    assert st["installed"] == 0 and st["writeMask"] == 0b01
+    assert w.calls_now()[0] != w.stock_calls[0] and w.calls_now()[1] == w.stock_calls[1]
+
+
+@pytest.mark.parametrize("damage", [p.name for p in S.PINS])
+def test_a_pin_that_is_not_found_installs_nothing(built, damage):
+    w = World(built["release"], startup=True, damage=damage)
+    assert w.started == 0
+    st = w.status()
+    assert st["resolved"] == 0 and st["installed"] == 0 and st["writeMask"] == 0
+    assert w.protects == [] and w.calls_now() == w.stock_calls             # not one byte of the game was touched
 
 
 @pytest.mark.parametrize("text, want", [

@@ -13,8 +13,9 @@
 //     by the run and not written until this call); a thunk keeps it, then jumps to the game's own function, which
 //     clears the selection as before;
 //   * the hint's Say(71Fh, -1): the person is the member kept above, else the one family member at home (one of the
-//     30 household slots, active, not left home, alive); with a person, the game's own Say(id, name, EGender, "")
-//     shows the line, so the game itself fills "{him/her}" (or a translation's own "{le/la}") for them; with no one
+//     30 household slots, active, not left home, the byte +1BB50h clear, alive: the ones the player could click);
+//     with a person, the game's own Say(id, name, EGender, "") shows the line, so the game itself fills "{him/her}"
+//     (or a translation's own "{le/la}") for them; with no one
 //     to name (several at home, none selected), the game's own Say(id, -1) shows it and each "{a/b}" (or "{a/2/b}")
 //     in it becomes "a/b". Any other brace ("{name}") is kept.
 //
@@ -29,9 +30,11 @@
 #include "b200mailhint_sites.h"
 
 // ---------------------------------------------------------------- status
-// named: hints shown for a person; open: hints shown with "him/her" (no one to name).
-struct MhStatus { unsigned magic, version, resolved, installed, writeMask, named, open; };
-extern "C" __declspec(dllexport) volatile MhStatus B200MailHint_Status = { MH_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0 };
+// writeMask: bit i set while hook i's bytes are in the game's code (written and not taken back); protectMask: bit i
+// set when the page protection around hook i (its write or its roll back) could not be put back as it was; the bytes
+// count all the same. named: hints shown for a person; open: hints shown with "him/her" (no one to name).
+struct MhStatus { unsigned magic, version, resolved, installed, writeMask, named, open, protectMask; };
+extern "C" __declspec(dllexport) volatile MhStatus B200MailHint_Status = { MH_STATUS_MAGIC, 2u, 0, 0, 0, 0, 0, 0 };
 
 static unsigned Sites[MH_SITE_COUNT];
 #define SITE(name) (Sites[MH_SITE_##name])
@@ -141,12 +144,12 @@ static unsigned char *Villager(int slot) {
     return (unsigned char *)SITE(VILLAGER_MANAGER) + MH_VILLAGER_ARRAY_OFFSET + (unsigned)slot * MH_VILLAGER_STRIDE;
 }
 
-// A family member at home: active, not left home (college, boarding school, moved out), alive. Three of the
-// conditions CheckForVillagerClick reads before anyone can be clicked (it also skips a member whose byte +1BB50h is
-// set; that byte is not read here, so such a member still counts as at home).
+// A family member at home the player could click: active, not left home (college, boarding school, moved out), the
+// byte +1BB50h clear and alive. Exactly the conditions CheckForVillagerClick reads before anyone can be clicked.
 static bool AtHome(int slot) {
     const unsigned char *v = Villager(slot);
-    return v[MH_VILLAGER_ACTIVE] != 0 && v[MH_VILLAGER_LEFT_HOME] == 0 && *(const int *)(v + MH_VILLAGER_HEALTH) > 0;
+    return v[MH_VILLAGER_ACTIVE] != 0 && v[MH_VILLAGER_LEFT_HOME] == 0 && v[MH_VILLAGER_NO_CLICK] == 0 &&
+           *(const int *)(v + MH_VILLAGER_HEALTH) > 0;
 }
 
 // The slot the hint names: the member selected before the click, else the one member at home; -1 for no one.
@@ -208,14 +211,18 @@ static void __fastcall SayHint(void *say, void *, int id, int n) {
 }
 
 // ================================================================ plan and apply
-static bool WriteCode(unsigned va, const unsigned char *bytes, unsigned n) {
+// Writes n bytes of code. Returns whether the bytes were written (nothing is written when the page cannot be made
+// writable); *restored says whether the page's protection was put back afterwards. A failed restore does not undo
+// the write: the bytes are in the game's code and are counted as such.
+static bool WriteCode(unsigned va, const unsigned char *bytes, unsigned n, bool *restored) {
+    *restored = true;
     DWORD old = 0;
     if (!VirtualProtect((void *)va, n, PAGE_EXECUTE_READWRITE, &old)) return false;
     for (unsigned i = 0; i < n; ++i) ((volatile unsigned char *)va)[i] = bytes[i];
     DWORD ignored = 0;
-    BOOL restored = VirtualProtect((void *)va, n, old, &ignored);
+    *restored = VirtualProtect((void *)va, n, old, &ignored) != FALSE;
     FlushInstructionCache(GetCurrentProcess(), (void *)va, n);
-    return restored != FALSE;
+    return true;
 }
 
 struct HookWrite { unsigned va; unsigned char bytes[5]; unsigned char original[5]; };
@@ -236,13 +243,22 @@ static bool PlanHooks(Plan &plan) {
     return plan.count == 2;
 }
 
+// All or nothing: when a hook cannot be written, every hook written before it is taken back. The status always says
+// what is in the game's code: a hook's bit stays set only while its bytes are there.
 static bool Apply(Plan &plan) {
     for (unsigned i = 0; i < plan.count; ++i) {
         HookWrite &w = plan.writes[i];
         for (unsigned j = 0; j < 5; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
-        if (!WriteCode(w.va, w.bytes, 5)) {
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original, 5);
-            B200MailHint_Status.writeMask = 0;
+        bool restored = true;
+        bool written = WriteCode(w.va, w.bytes, 5, &restored);
+        if (!restored) B200MailHint_Status.protectMask |= 1u << i;
+        if (!written) {
+            for (unsigned j = i; j-- > 0;) {
+                bool back = true;
+                if (WriteCode(plan.writes[j].va, plan.writes[j].original, 5, &back))
+                    B200MailHint_Status.writeMask &= ~(1u << j);
+                if (!back) B200MailHint_Status.protectMask |= 1u << j;
+            }
             return false;
         }
         B200MailHint_Status.writeMask |= 1u << i;
@@ -293,5 +309,7 @@ extern "C" __declspec(dllexport) int __cdecl B200MailHint_TestPlan(unsigned *out
 // The selection the thunk kept at the last click (-1: none).
 extern "C" __declspec(dllexport) int __cdecl B200MailHint_TestKept() { return gClickFocus; }
 // OpenChoices on a caller's text.
-extern "C" __declspec(dllexport) void __cdecl B200MailHint_TestOpen(char *text, unsigned cap) { OpenChoices(text, cap); }
+extern "C" __declspec(dllexport) void __cdecl B200MailHint_TestOpen(char *text, unsigned cap) {
+    OpenChoices(text, cap);
+}
 #endif

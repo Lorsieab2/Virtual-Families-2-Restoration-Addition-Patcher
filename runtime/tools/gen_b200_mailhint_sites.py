@@ -103,7 +103,8 @@ def _cross_checks():
     return {
         "ms_mail_click": {S.GS_FOCUS, S.GS_LAST_FOCUS, S.HINT_ID, S.FLOATING_MAIL, 0xFFFFFFFF},
         "vm_check_click": {S.VILLAGER_STRIDE, in_esi, S.CLICK_SLOTS, 0x1D, neg(S.VILLAGER_LEFT_HOME - S.VILLAGER_ACTIVE),
-                           neg(S.VILLAGER_LEFT_HOME - S.VILLAGER_HEALTH)},
+                           neg(S.VILLAGER_LEFT_HOME - S.VILLAGER_HEALTH),
+                           neg(S.VILLAGER_LEFT_HOME - S.VILLAGER_NO_CLICK)},
         "ds_say_line": {S.SAY_LINE_BYTES, S.SAY_TIMER},
         "ds_say_person": {S.SAY_LINE_BYTES, S.SAY_TIMER},
     }

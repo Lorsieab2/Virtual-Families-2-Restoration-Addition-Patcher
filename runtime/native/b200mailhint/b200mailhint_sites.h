@@ -25,6 +25,7 @@ struct MhCallHook { unsigned char site; unsigned char function; char kind; };   
 #define MH_VILLAGER_HEALTH 0x6B00u
 #define MH_VILLAGER_LEFT_HOME 0x1BB88u
 #define MH_VILLAGER_NAME 0x6A64u
+#define MH_VILLAGER_NO_CLICK 0x1BB50u
 #define MH_VILLAGER_STRIDE 0x1CC0Cu
 
 enum MhSite {

@@ -21,10 +21,10 @@ jumps to the game's own function.
 
 A family member is one of the 30 household slots (CVillagerManager+1CC70h, 1CC0Ch each; slots 30.. are visitors)
 that is active (+1BB84h), has not left home (+1BB88h: college, boarding school, moved out) and is alive (health
-+6B00h above 0): three of the conditions CheckForVillagerClick itself reads before anyone can be clicked (it also
-skips a member whose byte +1BB50h is set; that byte is not read here, so such a member still counts as at home). Their sex is
-EGender +6A58h (0 male, 1 female), the field the computer's own "is not feeling up to this." line passes to
-CDealerSay::Say(StringId, EGender).
++6B00h above 0) and whose byte +1BB50h is clear: exactly the conditions CheckForVillagerClick itself reads before
+anyone can be clicked, so the hint only counts people the player could click. Slots 30.. (visitors) never count, even
+when one of them was selected. Their sex is EGender +6A58h (0 male, 1 female), the field the computer's own "is not
+feeling up to this." line passes to CDealerSay::Say(StringId, EGender).
 
 The DLL (started by vf2outfits_b200.dll, which the executable's loader starts while Fix Vanilla Game Bugs is on; the
 patcher ships it only with that setting on) retargets two calls of the pinned run:
@@ -67,6 +67,7 @@ HOUSEHOLD_SLOTS = H.HOUSEHOLD_SLOTS
 VILLAGER_ACTIVE = H.VILLAGER_ACTIVE
 VILLAGER_LEFT_HOME = H.VILLAGER_LEFT_HOME
 VILLAGER_GENDER = H.VILLAGER_GENDER
+VILLAGER_NO_CLICK = 0x1BB50             # a byte: while it is set CheckForVillagerClick skips the member ([esi-38h])
 VILLAGER_NAME = H.VILLAGER_NAME
 VILLAGER_HEALTH = H.VILLAGER_HEALTH
 CLICK_SLOTS = 0x24                      # CheckForVillagerClick looks at slots 24h..0 (1Dh..0 without its last flag)
