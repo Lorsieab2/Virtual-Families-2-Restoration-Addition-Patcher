@@ -553,7 +553,8 @@ def art_row(a, mask, tone, name):
     out = a.copy()
     toned = out.reshape(-1, 4)
     width = a.shape[1]
-    for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name]).toned(tone).items():
+    for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name],
+                         A.PEOPLE_ACROSS[name]).toned(tone).items():
         toned[i, :3] = rgb
     return out
 
@@ -599,9 +600,9 @@ def vv_art():
 def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, cell_h):
     """vf2_skin_art (which the DLL is held to) is the Virtual Villagers patcher's own shading (its
     src/vv_skin_tone_art.py shade and percentiles and src/vv_skin_tones.py TONE_TABLE), every tone, on real VF2 rows and
-    masks: every skin pixel is VV's shade() of its offset from its cell's middle, with VV's reach (the 2nd and 98th
-    percentiles of the cell's skin). Only where the middle sits differs from VV (VV: the row's median; here middle(),
-    so a face is the body's tone)."""
+    masks: every skin pixel is VV's shade() of its offset from its person's middle, with VV's reach (the 2nd and 98th
+    percentiles of the person's skin in the row). Only where the middle sits differs from VV (VV: the row's median;
+    here middle(), so a face is the body's tone); a row of one person is VV's row."""
     np = pytest.importorskip("numpy")
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
@@ -612,20 +613,20 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     skin = (values >= 128) & (a[..., 3] > 0)
     assert skin.any()
     rows = {tone: art_row(a, np.where(skin, 255, 0).astype(np.uint8), tone, name) for tone in range(1, 11)}
-    cw = a.shape[1] // A.COLUMNS[name]
-    for x0 in range(0, a.shape[1], cw):
-        cell = a[:, x0:x0 + cw]
+    cw, pw = a.shape[1] // A.COLUMNS[name], a.shape[1] // A.PEOPLE_ACROSS[name]
+    for x0 in range(0, a.shape[1], pw):
+        cell = a[:, x0:x0 + pw]
         px = [tuple(int(v) for v in p) for p in cell.reshape(-1, 4)]
-        members = {int(i): 255 for i in np.flatnonzero(skin[:, x0:x0 + cw].reshape(-1))}
+        members = {int(i): 255 for i in np.flatnonzero(skin[:, x0:x0 + pw].reshape(-1))}
         if not members:
             continue
-        (_pixels, lo, hi, counted), = A.Band(cell.tobytes(), members).cells
+        (_pixels, lo, hi, counted, frames), = A.Band(cell.tobytes(), members, cell.shape[1], cw).cells
         ordered = sorted(V.lightness(*px[i][:3]) for i in members)
         assert (lo, hi) == (V._percentile(ordered, 2), V._percentile(ordered, 98))       # VV's reach
         for tone in range(1, 11):
-            mid = A.middle(counted, lo, hi, A.TONE_TABLE[tone - 1])
+            mid = A.middle(counted, lo, hi, A.TONE_TABLE[tone - 1], frames)
             assert lo <= mid <= hi
-            got = rows[tone][:, x0:x0 + cw].reshape(-1, 4)
+            got = rows[tone][:, x0:x0 + pw].reshape(-1, 4)
             for i in members:
                 want = V.shade(V.lightness(*px[i][:3]) - mid, T.TONE_TABLE[tone - 1], mid - lo, hi - mid)
                 assert tuple(int(v) for v in got[i][:3]) == tuple(want), (name, x0, tone)
@@ -633,10 +634,12 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
 
 def test_a_face_is_the_same_tone_as_the_body():
     """The owner (2026-12-06, Rosella Fischer's portrait: her face patchy and lighter than her neck, arms and legs): a
-    face must come out the same tone as the body. Each cell is shaded on its own skin, its middle set so that its
-    toned skin averages MEAN_ABOVE above the tone's lightness: two cells of one row, one mostly lit and one mostly
-    shaded, now average the same, where one middle for both shaded the lit one lighter; the DLL's tables carry the
-    same numbers and its columns are vf2_skin_art's; and the Virtual Families 1 patcher uses the same numbers."""
+    face must come out the same tone as the body, and a villager must not flicker as they walk or turn. Each person is
+    shaded once for all their frames, the middle set so that the frames' toned skin averages MEAN_ABOVE above the
+    tone's lightness, every frame counting alike: two people side by side, one mostly lit and one mostly shaded, now
+    average the same (one middle for both shaded the lit one lighter); two frames of one person tone every colour the
+    same and average the target together; the DLL's tables carry the same numbers and its columns and people are
+    vf2_skin_art's; and the Virtual Families 1 patcher uses the same numbers."""
     import re
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
@@ -651,10 +654,15 @@ def test_a_face_is_the_same_tone_as_the_body():
         light = [A.lightness(*toned[i]) for i in range(200)]
         return sum(light[:100]) / 100, sum(light[100:]) / 100
     for k, row in enumerate(A.TONE_TABLE, 1):
-        first, second = averages(A.Band(data, members, 200, 100).toned(k))
+        target = row[2] + A.MEAN_ABOVE[row[0]]
+        first, second = averages(A.Band(data, members, 200, 100, 2).toned(k))               # two people
         assert first == pytest.approx(second, abs=0.006), row[0]
         if k >= 4:             # the lighter tones' lit skin gives a little lightness to stay in sRGB (oklch_to_rgb)
-            assert first == pytest.approx(row[2] + A.MEAN_ABOVE[row[0]], abs=0.003), row[0]
+            assert first == pytest.approx(target, abs=0.003), row[0]
+        one = A.Band(data, members, 200, 100, 1).toned(k)                                     # one person, 2 frames
+        assert one[0] == one[100] and one[99] == one[199]                    # a colour is the same in every frame
+        if k >= 4:
+            assert sum(averages(one)) / 2 == pytest.approx(target, abs=0.003), row[0]
     old_first, old_second = averages(A.Band(data, members).toned(7))          # one middle for both
     assert old_first - old_second > 0.05
     tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
@@ -664,10 +672,11 @@ def test_a_face_is_the_same_tone_as_the_body():
     cpp = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
     table = cpp[cpp.index("SkinColumns[SKIN_SHEET_COUNT] = {"):]
     table = table[:table.index("};")]
-    assert dict(re.findall(r'L"([^"]+)", (\d+)', table)) == {k: str(v) for k, v in A.COLUMNS.items()}
-    assert [f for f, _c in re.findall(r'L"([^"]+)", (\d+)', table)] == \
+    found = re.findall(r'L"([^"]+)", (\d+), (\d+)', table)
+    assert {f: (int(c), int(p)) for f, c, p in found} == {k: (v, A.PEOPLE_ACROSS[k]) for k, v in A.COLUMNS.items()}
+    assert [f for f, _c, _p in found] == \
         re.findall(r'\{ 0x[0-9A-F]+u, \du, L"([^"]+)"', (SRC / "skin_masks.h").read_text(encoding="utf-8"))
-    assert "const double mid = Middle(SkinTones[tone], lo, hi, pixels);" in cpp
+    assert "const double mid = Middle(SkinTones[tone], lo, hi, frames);" in cpp
 
 
 def test_shade_is_the_virtual_villagers_patchers_own():
@@ -765,7 +774,8 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
             members[i] = share
     assert any(v < 128 for v in members.values()) and any(128 <= v < 255 for v in members.values())
     want = a.copy().reshape(-1, 4)
-    for i, rgb in A.Band(flat.tobytes(), members, a.shape[1], a.shape[1] // A.COLUMNS[name]).toned(TONE).items():
+    for i, rgb in A.Band(flat.tobytes(), members, a.shape[1], a.shape[1] // A.COLUMNS[name],
+                         A.PEOPLE_ACROSS[name]).toned(TONE).items():
         want[i, :3] = rgb
     assert (made.reshape(-1, 4) == want).all(), "the DLL's soft-mask row is vf2_skin_art's"
     part = [i for i, v in members.items() if v < 255]

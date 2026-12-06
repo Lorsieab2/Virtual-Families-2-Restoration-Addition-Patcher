@@ -359,7 +359,7 @@ def test_the_share_is_against_the_sprites_own_alpha_and_weak_pixels_do_not_shade
     assert {i: with_weak.toned(7)[i] for i in (0, 1)} == solid_only.toned(7)
     only_weak = art.Band(data, {2: 60})                                    # none solid: every pixel counts
     assert only_weak.cells[0][1:] == (art.lightness(30, 20, 10), art.lightness(30, 20, 10),
-                                      [(art.lightness(30, 20, 10), 1)])
+                                      [(art.lightness(30, 20, 10), 1 / art.FRAME_FULL)], 1)   # one pixel
 
 
 def _png(width, height, depth, rows):

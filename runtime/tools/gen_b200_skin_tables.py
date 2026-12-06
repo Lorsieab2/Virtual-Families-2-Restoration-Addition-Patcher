@@ -45,11 +45,11 @@ def table() -> str:
            f"SkinSheenChroma = {d(art.SHEEN_CHROMA)};",
            f"static const unsigned SkinPercentiles[3] = {{ {', '.join(str(q) for q in art.PERCENTILES)} }};",
            f"static const unsigned SkinSolid = {art.SOLID};",
-           f"static const unsigned SkinAnchorSteps = {art.ANCHOR_STEPS};", "",
+           f"static const unsigned SkinAnchorSteps = {art.ANCHOR_STEPS}, SkinFrameFull = {art.FRAME_FULL};", "",
            "// lightness, chroma, cos(hue), sin(hue) of each tone's lit mid-skin; litKeep: LIT_KEEP, the lit rise kept;",
            "// litCap: LIT_CAP, the soft cap on the lit rise (CAP * tanh(rise / CAP); 0: no cap);",
            "// hue in radians; tint: SHADOW_TINT, its shadows' chroma and hue turn (radians) toward which they blend;",
-           "// meanAbove: MEAN_ABOVE, how far above L each cell's toned skin averages (the middle, Middle)",
+           "// meanAbove: MEAN_ABOVE, how far above L each person's toned frames average (the middle, Middle)",
            "struct SkinTone { const char *name; double L, chroma, cosHue, sinHue, litKeep, litCap, hue; int tint;",
            "                  double tintChroma, tintTurn, meanAbove; };",
            "static const SkinTone SkinTones[SKIN_TONE_COUNT + 1] = {", f'    {{ "{art.tones.GAME_OWN_NAME}", 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }},']
