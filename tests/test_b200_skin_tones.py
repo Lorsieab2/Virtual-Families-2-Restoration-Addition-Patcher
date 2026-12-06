@@ -538,9 +538,9 @@ def made_rgba(w, surf):
 RECOLOUR_CHECKED = {"rows": 0, "pixels": 0}      # for the report: how much the DLL was held to vf2_skin_art
 
 
-def art_row(a, mask, tone):
-    """vf2_skin_art's recolour of one row (numpy RGBA `a`, its mask values 0..255 `mask`): the Virtual Villagers
-    patcher's method, a soft mask's share against the sprite's own alpha."""
+def art_row(a, mask, tone, name):
+    """vf2_skin_art's recolour of one row of sheet `name` (numpy RGBA `a`, its mask values 0..255 `mask`), each cell
+    on its own skin: the Virtual Villagers patcher's shading, a soft mask's share against the sprite's own alpha."""
     np = pytest.importorskip("numpy")
     sys.path.insert(0, str(ROOT / "src"))
     import vf2_skin_art as A
@@ -552,7 +552,8 @@ def art_row(a, mask, tone):
             members[int(i)] = share
     out = a.copy()
     toned = out.reshape(-1, 4)
-    for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members).toned(tone).items():
+    width = a.shape[1]
+    for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name]).toned(tone).items():
         toned[i, :3] = rgb
     return out
 
@@ -568,7 +569,7 @@ def check_recolour(w, blit, name, row, cell_h, tone):
     assert (made[~skin] == a[~skin]).all(), "a pixel that is not skin changed"
     assert (made[..., 3] == a[..., 3]).all(), "an alpha changed"
     assert skin.any()
-    want = art_row(a, mask, tone)
+    want = art_row(a, mask, tone, name)
     off = np.abs(made[skin][:, :3].astype(int) - want[skin][:, :3].astype(int))
     assert off.max() == 0, f"{name} row {row} tone {tone}: worst difference {off.max()} on {int((off > 0).any(1).sum())}"
     RECOLOUR_CHECKED["rows"] += 1
@@ -596,8 +597,11 @@ def vv_art():
                                              ("male_sit00.png", 40, 91), ("bigheads00.png", 7, 94),
                                              ("highrez_bodies_final2.png", 3, 164), ("carrying.png", 0, 56)])
 def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, cell_h):
-    """vf2_skin_art (which the DLL is held to) is the Virtual Villagers patcher's own recolour (its
-    src/vv_skin_tone_art.py recolour and src/vv_skin_tones.py TONE_TABLE), every tone, on real VF2 rows and masks."""
+    """vf2_skin_art (which the DLL is held to) is the Virtual Villagers patcher's own shading (its
+    src/vv_skin_tone_art.py shade and percentiles and src/vv_skin_tones.py TONE_TABLE), every tone, on real VF2 rows and
+    masks: every skin pixel is VV's shade() of its offset from its cell's middle, with VV's reach (the 2nd and 98th
+    percentiles of the cell's skin). Only where the middle sits differs from VV (VV: the row's median; here middle(),
+    so a face is the body's tone)."""
     np = pytest.importorskip("numpy")
     V, T = vv_art()
     sys.path.insert(0, str(ROOT / "src"))
@@ -606,14 +610,64 @@ def test_the_recolour_is_the_virtual_villagers_patchers_on_real_rows(name, row, 
     assert A.LIT_CAP == V.LIT_CAP
     a, values = sheet_row(name, row, cell_h)
     skin = (values >= 128) & (a[..., 3] > 0)
-    h, w = skin.shape
-    px = [tuple(int(v) for v in p) for p in a.reshape(-1, 4)]
-    mask = {int(i) for i in np.flatnonzero(skin.reshape(-1))}
-    assert mask
-    for tone in range(1, 11):
-        want = V.recolour((w, h, px), mask, T.TONE_TABLE[tone - 1], h)
-        got = art_row(a, np.where(skin, 255, 0).astype(np.uint8), tone).reshape(-1, 4)
-        assert all(tuple(int(v) for v in got[i]) == tuple(want[i]) for i in range(w * h)), (name, tone)
+    assert skin.any()
+    rows = {tone: art_row(a, np.where(skin, 255, 0).astype(np.uint8), tone, name) for tone in range(1, 11)}
+    cw = a.shape[1] // A.COLUMNS[name]
+    for x0 in range(0, a.shape[1], cw):
+        cell = a[:, x0:x0 + cw]
+        px = [tuple(int(v) for v in p) for p in cell.reshape(-1, 4)]
+        members = {int(i): 255 for i in np.flatnonzero(skin[:, x0:x0 + cw].reshape(-1))}
+        if not members:
+            continue
+        (_pixels, lo, hi, counted), = A.Band(cell.tobytes(), members).cells
+        ordered = sorted(V.lightness(*px[i][:3]) for i in members)
+        assert (lo, hi) == (V._percentile(ordered, 2), V._percentile(ordered, 98))       # VV's reach
+        for tone in range(1, 11):
+            mid = A.middle(counted, lo, hi, A.TONE_TABLE[tone - 1])
+            assert lo <= mid <= hi
+            got = rows[tone][:, x0:x0 + cw].reshape(-1, 4)
+            for i in members:
+                want = V.shade(V.lightness(*px[i][:3]) - mid, T.TONE_TABLE[tone - 1], mid - lo, hi - mid)
+                assert tuple(int(v) for v in got[i][:3]) == tuple(want), (name, x0, tone)
+
+
+def test_a_face_is_the_same_tone_as_the_body():
+    """The owner (2026-12-06, Rosella Fischer's portrait: her face patchy and lighter than her neck, arms and legs): a
+    face must come out the same tone as the body. Each cell is shaded on its own skin, its middle set so that its
+    toned skin averages MEAN_ABOVE above the tone's lightness: two cells of one row, one mostly lit and one mostly
+    shaded, now average the same, where one middle for both shaded the lit one lighter; the DLL's tables carry the
+    same numbers and its columns are vf2_skin_art's; and the Virtual Families 1 patcher uses the same numbers."""
+    import re
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+
+    def ramp(skew):            # 100 skin pixels from shadow to highlight, most of them lit (skew < 1) or shaded
+        return [tuple(round(a + (b - a) * (k / 99) ** skew) for a, b in zip((150, 110, 90), (232, 198, 168)))
+                for k in range(100)]
+    data = b"".join(bytes(c) + b"\xff" for c in ramp(0.5) + ramp(2.0))
+    members = {i: 255 for i in range(200)}
+
+    def averages(toned):
+        light = [A.lightness(*toned[i]) for i in range(200)]
+        return sum(light[:100]) / 100, sum(light[100:]) / 100
+    for k, row in enumerate(A.TONE_TABLE, 1):
+        first, second = averages(A.Band(data, members, 200, 100).toned(k))
+        assert first == pytest.approx(second, abs=0.006), row[0]
+        if k >= 4:             # the lighter tones' lit skin gives a little lightness to stay in sRGB (oklch_to_rgb)
+            assert first == pytest.approx(row[2] + A.MEAN_ABOVE[row[0]], abs=0.003), row[0]
+    old_first, old_second = averages(A.Band(data, members).toned(7))          # one middle for both
+    assert old_first - old_second > 0.05
+    tables = (SRC / "skin_tables.h").read_text(encoding="utf-8")
+    for name, *_ in A.TONE_TABLE:
+        line = next(x for x in tables.splitlines() if x.startswith(f'    {{ "{name}",'))
+        assert line.rstrip(" },").split(",")[-1].strip() == repr(float(A.MEAN_ABOVE[name])), name
+    cpp = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+    table = cpp[cpp.index("SkinColumns[SKIN_SHEET_COUNT] = {"):]
+    table = table[:table.index("};")]
+    assert dict(re.findall(r'L"([^"]+)", (\d+)', table)) == {k: str(v) for k, v in A.COLUMNS.items()}
+    assert [f for f, _c in re.findall(r'L"([^"]+)", (\d+)', table)] == \
+        re.findall(r'\{ 0x[0-9A-F]+u, \du, L"([^"]+)"', (SRC / "skin_masks.h").read_text(encoding="utf-8"))
+    assert "const double mid = Middle(SkinTones[tone], lo, hi, pixels);" in cpp
 
 
 def test_shade_is_the_virtual_villagers_patchers_own():
@@ -666,7 +720,7 @@ def test_the_dll_caps_ebonys_lit_skin_as_python_does(built):
         for blit, name, row, cell_h in rows:
             a, mask = sheet_row(name, row, cell_h)
             skin = (mask > 0) & (a[..., 3] > 0)
-            made, uncapped = made_rgba(w, blit["surface"]), art_row(a, mask, 10)
+            made, uncapped = made_rgba(w, blit["surface"]), art_row(a, mask, 10, name)
             worst = max(worst, int(np.abs(made[skin][:, :3].astype(int) - uncapped[skin][:, :3].astype(int)).max()))
     finally:
         A.LIT_CAP.update(old)
@@ -711,7 +765,7 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
             members[i] = share
     assert any(v < 128 for v in members.values()) and any(128 <= v < 255 for v in members.values())
     want = a.copy().reshape(-1, 4)
-    for i, rgb in A.Band(flat.tobytes(), members).toned(TONE).items():
+    for i, rgb in A.Band(flat.tobytes(), members, a.shape[1], a.shape[1] // A.COLUMNS[name]).toned(TONE).items():
         want[i, :3] = rgb
     assert (made.reshape(-1, 4) == want).all(), "the DLL's soft-mask row is vf2_skin_art's"
     part = [i for i, v in members.items() if v < 255]

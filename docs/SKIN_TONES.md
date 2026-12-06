@@ -16,15 +16,26 @@ What changed with it (the owner's 2026-11-28/29/30 decisions, the same as the Vi
 - **The look is the Virtual Villagers patcher's final one** (its `src/vv_skin_tone_art.py` and `src/vv_skin_tones.py`
   at b13c2a2f), number for number: the colours Porcelain #f2cfcf, Fair #e1bd9c, Light golden #d4aa7f, Light olive
   #c19b6b, Copper #bf7e4e, Warm brown #a46d43, Medium brown #885834, Deep brown #69442a, Dark #4a2d1c, Ebony #2b1b12;
-  for each row of cells the 2nd, 50th and 98th percentiles of the skin's OKLab lightness; SHADING 0.65, L_FLOOR 0.14,
+  the 2nd, 50th and 98th percentiles of the skin's OKLab lightness (now per cell, below); SHADING 0.65, L_FLOOR 0.14,
   L_CEIL 0.985, GIVE 0.3, CHROMA_FLOOR 0.78, SHADOW_CHROMA 0.22; and the sheen on the lit half of every tone
   (SHEEN_MAX 0.15, SHEEN_POWER 0.9, SHEEN_CHROMA 0.15). `src/vf2_skin_art.py` is the Python copy;
-  `runtime/tools/gen_b200_skin_tables.py` makes `skin_tables.h` from it; the DLL's `MakeRow` counts a row's skin
-  colours, sorts them, takes the percentiles and shades each colour (`pow` from the static CRT for the sheen).
-  This replaces the earlier fixed-anchor recolour (`vfskin.recolour`).
+  `runtime/tools/gen_b200_skin_tables.py` makes `skin_tables.h` from it; the DLL's `MakeRow` counts each cell's skin
+  colours, sorts them, takes the percentiles, searches for the middle and shades each colour (`pow` from the static
+  CRT for the sheen). This replaces the earlier fixed-anchor recolour (`vfskin.recolour`).
+- **A face is the same tone as the body** (2026-12-06, the same as the Virtual Families 1 patcher): the Virtual
+  Villagers patcher takes the percentiles over a whole row of cells, and a row holds several people, so a person whose
+  own skin is lighter than the row's median came out lighter than their body (Rosella Fischer's portrait: face 0.887
+  against a row median of 0.859, about 0.04 lighter than her neck, arms and legs). Now each cell (one head, one
+  outfit frame; a Holiday frame or portrait body is one cell) is shaded on its own skin: its own 2nd and 98th
+  percentiles, and a middle (the lightness that maps to the tone's colour) found by a 24-step search (`middle`,
+  `SkinAnchorSteps`) so the average toned lightness of the cell's solid skin (shares of 128 or more; all when none)
+  is the tone's lightness plus `MEAN_ABOVE[tone]`, the same in both Virtual Families games (from -0.017 for
+  Porcelain to +0.027 for Dark: the portrait body's own average under the old row median). Every head, body and
+  frame therefore averages the same lightness in a tone, whatever its art; the shading and sheen within a cell are
+  as before. The sheet's columns per file are `COLUMNS` in `vf2_skin_art.py` and `SkinColumns` in b200skin.cpp.
 - **Soft masks** (the Virtual Villagers patcher's soft cuts, 2026-11-30): a mask may be an 8-bit grey picture; a pixel's
   share of the tone is min(255, ceil(mask x 255 / sprite alpha)); a share under 255 blends the toned colour over the
-  game's own (round((toned x share + own x (255 - share)) / 255)); only shares of 128 or more count in the row's
+  game's own (round((toned x share + own x (255 - share)) / 255)); only shares of 128 or more count in the cell's
   percentiles (all of them when none does). The shipped masks are still black and white (1-bit), which behave exactly
   as before; a 1-bit mask stays 1 bit a pixel in memory.
 - **Preferred skin tone**: the `skin_tones` row's Settings... window (No preference, S1..S10; saved in the patcher's
@@ -145,7 +156,7 @@ off, the Skin Tones window still changes tones; it adds an "Appearance changed" 
 
 Every cell draw of a person ends in ldwGameWindowImpl::BlitRectWithAlpha (entry hook, 9 bytes stolen). While a toned
 person is drawn, a blit from a sheet of people (found by its SDL surface in the image table's grid, +2Ch) is given a
-kept copy of that one row with the skin recoloured by the approved OKLCh method (skin_tables.h, VF2's anchor), and the
+kept copy of that one row with the skin recoloured cell by cell by the approved OKLCh method (skin_tables.h), and the
 rectangle moves to the copy's row; a Holiday frame or portrait body (its own one-cell picture; the ids are read from
 the generated helpers' tables) gets a recoloured copy of the picture. At most 96 MB of copies are kept, least recently
 used first; a failed SDL_CreateRGBSurface draws the game's own row.

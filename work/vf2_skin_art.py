@@ -6,13 +6,21 @@ tone_scales(), oklch_to_rgb() and the sheen, its src/vv_skin_tones.py TONE_TABLE
 vf2skin_b200.dll does the same in C (runtime/native/b200skin/b200skin.cpp MakeRow) and tests/test_b200_skin_tones.py
 holds the DLL's pixels to this file's on the real sheets and masks:
 
-  * A ROW is one row of cells of a sheet (one head, one outfit in every pose), or one Holiday frame or portrait. Of a
-    row's skin pixels (the mask, and not fully transparent), the OKLab lightness of each, counted once per pixel, gives
-    the row's middle skin (the 50th percentile) and how far its skin reaches below and above it (the 2nd and 98th).
+  * A ROW is one row of cells of a sheet (one head, one outfit in every pose), or one Holiday frame or portrait. The
+    DLL makes a toned copy of a whole row, but shades each CELL of it (one picture of one person; a Holiday frame or
+    portrait is one cell) on its own skin: a row holds several people's pictures, and a face shaded from its row's
+    skin came out lighter or darker than the same person's body (the owner, 2026-12-06: Rosella Fischer's face was
+    patchy and lighter than her neck, arms and legs). Of a cell's skin pixels (the mask, and not fully transparent),
+    the OKLab lightness of each, counted once per pixel, gives how far its skin reaches (the 2nd and 98th percentiles).
+  * THE MIDDLE (middle()): the lightness of the cell's skin that takes the tone's own lightness is set so that the
+    cell's toned skin, on average, is MEAN_ABOVE the tone's own lightness -- the same for every cell, so a head, a body
+    and a portrait come out the same tone whatever the share of lit skin or sheen in its art. It is found by halving
+    the reach ANCHOR_STEPS times; MEAN_ABOVE is where the portrait bodies' skin sat with the row's median as the
+    middle (the Virtual Villagers patcher's way), so the portrait looks as it did and everything else matches it.
   * A skin pixel takes the tone's hue and chroma in OKLCh; its lightness is the tone's plus the pixel's own offset from
-    the row's middle, at SHADING strength, so the art's shading shows (tone_scales: less where the floor L_FLOOR or the
+    the cell's middle, at SHADING strength, so the art's shading shows (tone_scales: less where the floor L_FLOOR or the
     ceiling L_CEIL is in the way, and GIVE more on the other side). Shadows get up to SHADOW_CHROMA more chroma.
-  * THE SHEEN (the owner, 2026-11-29): the lit half of the row's skin (from its middle to its 98th percentile) is
+  * THE SHEEN (the owner, 2026-11-29): the lit half of the cell's skin (from its middle to its 98th percentile) is
     lifted by up to SHEEN_MAX in lightness (SHEEN_POWER sets how it rises), its chroma growing by up to SHEEN_CHROMA,
     on every tone. LIT_KEEP (the owner, 2026-12-01): a tone named there keeps only that share of how far its lit
     skin rises above the tone's own lightness (Ebony 85%), and LIT_CAP (the owner, 2026-12-04) softly caps that
@@ -22,8 +30,8 @@ holds the DLL's pixels to this file's on the real sheets and masks:
   * SOFT MASKS (the Virtual Villagers patcher's rule of 2026-11-30): a mask pixel's value 0..255 is how much of the
     tone it gets, measured against the sprite's own alpha (share = min(255, ceil(mask * 255 / alpha))), so a mask
     that follows the sprite's faint outline still tones it wholly. A pixel with a share under 255 is the game's own
-    colour blended toward the toned one by share / 255; only pixels with a share of 128 or more count in the row's
-    percentiles (all of them when none has). The shipped masks are black and white (0 or 255), so every skin pixel
+    colour blended toward the toned one by share / 255; only pixels with a share of 128 or more count in the cell's
+    percentiles and average (all of them when none has). The shipped masks are black and white (0 or 255), so every skin pixel
     is wholly toned, as before; a soft, hand-cut mask (8-bit grey) works the same way.
   * Alpha and every pixel outside the mask are left exactly as they are.
 
@@ -67,7 +75,20 @@ LIT_CAP = {"Ebony": 0.12}
 # every other tone's.
 SHADOW_TINT = {"Porcelain": "#f2cfcf"}
 PERCENTILES = (2, 50, 98)
-SOLID = 128                 # a pixel with this share or more counts in its row's percentiles
+SOLID = 128                 # a pixel with this share or more counts in its cell's percentiles and average
+# THE MIDDLE (the owner, 2026-12-06: a face must come out the same tone as the body): how far above the tone's own
+# lightness each cell's toned skin sits on average.  Measured 2026-12-06 on both Virtual Families games' portrait
+# bodies (highrez_bodies_final2), shaded the old way from their row's median: VF1 and VF2 agree within 0.006, and
+# this is their mean, so the portrait body looks as it did and every head, body and pose now matches it.  The same
+# numbers are in the Virtual Families 1 patcher (patcher/vf1_skin_art.py).
+MEAN_ABOVE = {"Porcelain": -0.017, "Fair": 0.014, "Light golden": 0.018, "Light olive": 0.019, "Copper": 0.019,
+              "Warm brown": 0.019, "Medium brown": 0.019, "Deep brown": 0.020, "Dark": 0.027, "Ebony": 0.019}
+ANCHOR_STEPS = 24                   # middle(): the reach halved this many times (to about 1/16,000,000 of it)
+# How many cells across each sheet of people (b200skin.cpp SkinColumns): a cell is one picture of one person.
+COLUMNS = {"female_heads00.png": 12, "female_heads10.png": 12, "female_bodies00.png": 32, "female_actions00.png": 15,
+           "female_sit00.png": 9, "male_heads00.png": 12, "male_heads10.png": 12, "male_bodies00.png": 32,
+           "male_actions00.png": 15, "male_sit00.png": 9, "bigheads00.png": 6, "bigheads10.png": 6,
+           "highrez_bodies_final2.png": 2, "carrying.png": 13}
 
 
 def sheen_gain(L):
@@ -174,18 +195,27 @@ def tone_scales(L, down, up):
     return (more_down if s_up < 1 else s_down), (more_up if s_down < 1 else s_up)
 
 
-def shade(offset, tone, down, up):
-    """The 8-bit colour of tone `tone` (a TONE_TABLE row) at lightness `offset` from a row's middle skin, the row's
-    skin reaching `down` below and `up` above it."""
-    _name, _hex, L, c, hue = tone
+def toned_light(offset, tone, up, s_down, s_up):
+    """(lightness, sheen share) shade() gives a pixel `offset` from the middle skin, the skin reaching `up` above it,
+    with tone_scales' (s_down, s_up) for the reach at SHADING strength."""
+    _name, _hex, L = tone[:3]
     lit = min(max(offset / max(up, 1e-6), 0.0), 1.0) ** SHEEN_POWER
-    offset, down, up = offset * SHADING, down * SHADING, up * SHADING
-    s_down, s_up = tone_scales(L, down, up)
+    offset = offset * SHADING
     out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
     if out_L > L:
         out_L = L + LIT_KEEP.get(_name, 1.0) * (out_L - L)
         if _name in LIT_CAP:
             out_L = L + LIT_CAP[_name] * math.tanh((out_L - L) / LIT_CAP[_name])
+    return out_L, lit
+
+
+def shade(offset, tone, down, up):
+    """The 8-bit colour of tone `tone` (a TONE_TABLE row) at lightness `offset` from a cell's middle skin, the cell's
+    skin reaching `down` below and `up` above it."""
+    _name, _hex, L, c, hue = tone
+    s_down, s_up = tone_scales(L, down * SHADING, up * SHADING)
+    out_L, lit = toned_light(offset, tone, up, s_down, s_up)
+    offset, down = offset * SHADING, down * SHADING
     depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
     if _name in SHADOW_TINT and depth > 0:
         _tl, tint_c, tint_h = oklch(SHADOW_TINT[_name])
@@ -208,26 +238,68 @@ def blend(toned, original, amount: int):
     return tuple(int(round((t * amount + o * (255 - amount)) / 255)) for t, o in zip(toned, original))
 
 
-class Band:
-    """One row of cells' skin: each skin pixel's colour and share, each colour's lightness, and the row's middle skin
-    and reach (the 2nd, 50th and 98th percentiles of the pixels with a share of SOLID or more)."""
+def middle(counted, lo: float, hi: float, tone) -> float:
+    """THE MIDDLE: the lightness, from `lo` to `hi`, at which a cell's skin takes tone `tone`'s (a TONE_TABLE row)
+    own lightness, so that its toned skin averages MEAN_ABOVE above it.  `counted`: (lightness, pixels) of each of the
+    cell's colours, darkest first (equal ones in the order of r + 256 g + 65536 b).  The reach is halved ANCHOR_STEPS
+    times: the toned skin is darker the higher the middle (b200skin.cpp Middle, step for step)."""
+    L = tone[2]
+    target = L + MEAN_ABOVE[tone[0]]
+    pixels = 0.0
+    for _light, n in counted:
+        pixels += n
+    a, b = lo, hi
+    for _ in range(ANCHOR_STEPS):
+        mid = (a + b) / 2
+        up = hi - mid
+        s_down, s_up = tone_scales(L, (mid - lo) * SHADING, up * SHADING)
+        total = 0.0
+        for light, n in counted:
+            total += n * toned_light(light - mid, tone, up, s_down, s_up)[0]
+        if total / pixels > target:
+            a = mid
+        else:
+            b = mid
+    return (a + b) / 2
 
-    def __init__(self, data: bytes, members: dict) -> None:
+
+class Band:
+    """One cell's skin, or each cell's of a row of cells (`width`: the row's width in pixels, `cell`: a cell's): each
+    skin pixel's colour and share, each colour's lightness, and each cell's reach (the 2nd and 98th percentiles of the
+    pixels with a share of SOLID or more) and the pixels of each colour that set its middle (middle())."""
+
+    def __init__(self, data: bytes, members: dict, width: int = 0, cell: int = 0) -> None:
         self.colours = {i: bytes(data[4 * i:4 * i + 3]) for i in members}
         self.shares = dict(members)
         self.light = {rgb: lightness(*rgb) for rgb in set(self.colours.values())}
-        if self.colours:
-            solid = [i for i, s in members.items() if s >= SOLID] or list(members)
+        groups: dict[int, list] = {}
+        for i in self.colours:
+            groups.setdefault((i % width) // cell if width and cell else 0, []).append(i)
+        self.cells = []                  # (pixels, lo, hi, counted) of each cell with skin
+        for pixels in groups.values():
+            solid = [i for i in pixels if self.shares[i] >= SOLID] or pixels
             ordered = sorted(self.light[self.colours[i]] for i in solid)
-            self.lo, self.mid, self.hi = (percentile(ordered, q) for q in PERCENTILES)
+            counts: dict[bytes, int] = {}
+            for i in solid:
+                counts[self.colours[i]] = counts.get(self.colours[i], 0) + 1
+            counted = [(self.light[rgb], n) for rgb, n in
+                       sorted(counts.items(), key=lambda kv: (self.light[kv[0]], kv[0][0] | kv[0][1] << 8 | kv[0][2] << 16))]
+            self.cells.append((pixels, percentile(ordered, PERCENTILES[0]), percentile(ordered, PERCENTILES[2]),
+                               counted))
 
     def toned(self, tone: int) -> dict:
         """{pixel number: (r, g, b)} of every skin pixel in tone `tone` (1..10)."""
-        if not self.colours:
-            return {}
-        made = {rgb: shade(L - self.mid, TONE_TABLE[tone - 1], self.mid - self.lo, self.hi - self.mid)
-                for rgb, L in self.light.items()}
-        return {i: blend(made[rgb], rgb, self.shares[i]) for i, rgb in self.colours.items()}
+        row = TONE_TABLE[tone - 1]
+        out = {}
+        for pixels, lo, hi, counted in self.cells:
+            mid = middle(counted, lo, hi, row)
+            made = {}
+            for i in pixels:
+                rgb = self.colours[i]
+                if rgb not in made:
+                    made[rgb] = shade(self.light[rgb] - mid, row, mid - lo, hi - mid)
+                out[i] = blend(made[rgb], rgb, self.shares[i])
+        return out
 
 
 def band_members(data: bytes, weights, width: int, height: int, x0: int = 0, y0: int = 0, mask_width: int = 0) -> dict:
@@ -320,7 +392,7 @@ def _holiday_info() -> tuple[dict, dict]:
 class Toner:
     """The pictures of a game folder (a vf2_people_pictures.GameArt) toned as vf2skin_b200.dll tones them while a
     toned person is drawn (b200skin.cpp SwapBlit and SwapHoliday): a cell of a sheet of people comes from a copy of
-    its whole row of cells with the skin recoloured (Band: the row's own skin sets the shading, MakeRow); a Holiday
+    its whole row of cells with the skin recoloured (Band: each cell's own skin sets its shading, MakeRow); a Holiday
     outfit's frame or Details body from a copy of that one picture; of carrying.png only the held baby (cell 3). A
     picture that is not the very file its mask was made from, or has no mask, is drawn as it is (the DLL refuses
     it): piece() raises PreviewError saying so. Each copy is kept while the toner lives. Shared by the Skin Tones
@@ -366,9 +438,9 @@ class Toner:
         return entry, self._mask(entry["sheet"], entry["width"], entry["height"])
 
     # ---- the toned copies
-    def _copy(self, key: tuple, tone: int, band: pi.Image, members) -> pi.Image:
+    def _copy(self, key: tuple, tone: int, band: pi.Image, members, cell: int = 0) -> pi.Image:
         if key not in self._bands:
-            self._bands[key] = (band, Band(band.data, members()))
+            self._bands[key] = (band, Band(band.data, members(), band.width, cell))
         band, skin = self._bands[key]
         if (key, tone) not in self._toned:
             out = band.copy()
@@ -385,7 +457,7 @@ class Toner:
         band = picture.sub(0, row * cell_h, picture.width, cell_h)
         return self._copy((relative.replace("\\", "/").lower(), row), tone, band,
                           lambda: band_members(band.data, weights, picture.width, cell_h, 0, row * cell_h,
-                                               entry["width"]))
+                                               entry["width"]), picture.width // COLUMNS[entry["sheet"].lower()])
 
     def toned_holiday(self, relative: str, tone: int) -> pi.Image:
         """A Holiday outfit's own frame or Details body in tone `tone` (SwapHoliday: the copy is of that picture,

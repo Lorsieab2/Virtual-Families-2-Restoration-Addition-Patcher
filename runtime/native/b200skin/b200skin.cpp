@@ -1176,15 +1176,15 @@ static unsigned ToRgb(double L, double c, const SkinTone &t, double floor, doubl
     return v[0] | v[1] << 8 | v[2] << 16;
 }
 
-// One row of cells: each skin colour once, with how many of the row's skin pixels have it -- `count` of those with a
-// share of SkinSolid or more, `all` of every one (the percentiles count pixels: the solid ones, or every one when the
-// row has none).
+// One cell (one picture of one person) of a row of cells: each skin colour once, with how many of the cell's skin
+// pixels have it -- `count` of those with a share of SkinSolid or more, `all` of every one (the percentiles and the
+// middle count pixels: the solid ones, or every one when the cell has none).
 struct Colour { unsigned key; unsigned count, all; double light; unsigned value; };
 enum { COLOUR_BITS = 17, COLOUR_SLOTS = 1 << COLOUR_BITS, COLOUR_MOST = COLOUR_SLOTS / 4 * 3 };
 static Colour Colours[COLOUR_SLOTS];
 static unsigned ColourOrder[COLOUR_SLOTS];
 static unsigned ColourCount;
-static bool CountAll;              // the row has no solid skin pixel: every skin pixel counts
+static bool CountAll;              // the cell has no solid skin pixel: every skin pixel counts
 
 static void ClearColours() {
     for (unsigned k = 0; k < ColourCount; ++k) Colours[ColourOrder[k]].key = 0;
@@ -1209,7 +1209,10 @@ static Colour *FindColour(unsigned rgb, bool add) {
     }
 }
 
-static bool Lighter(unsigned a, unsigned b) { return Colours[a].light > Colours[b].light; }
+// lighter, or as light and of a greater r + 256 g + 65536 b: one order, so Middle adds the colours up as Python does
+static bool Lighter(unsigned a, unsigned b) {
+    return Colours[a].light > Colours[b].light || (Colours[a].light == Colours[b].light && Colours[a].key > Colours[b].key);
+}
 
 static void SiftDown(unsigned *o, unsigned root, unsigned end) {
     while (2 * root + 1 < end) {
@@ -1251,29 +1254,64 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
     return a + (b - a) * (at - lo);
 }
 
-// tone_scales and shade (with the sheen): every colour of the row in tone t, the row's middle skin `mid`, its reach
-// `down` and `up`; a tone keeps t.litKeep of its lit rise (LIT_KEEP), softly capped at t.litCap (LIT_CAP:
-// t.litCap * tanh(rise / t.litCap), 0: no cap).
-static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
-    const double rawUp = up;
-    down *= SkinShading;
-    up *= SkinShading;
+// tone_scales: how much of the art's shading below (`sDown`) and above (`sUp`) the middle a tone keeps, for a reach
+// `down` and `up` already at SkinShading strength.
+static void Scales(const SkinTone &t, double down, double up, double *sDown, double *sUp) {
     const double sDown0 = Max(Min(1.0, (t.L - SkinFloor) / Max(down, 1e-6)), 0.0);
     const double sUp0 = Max(Min(1.0, (SkinCeil - t.L) / Max(up, 1e-6)), 0.0);
     const double moreUp = Min(1 + SkinGive * (1 - sDown0), (SkinCeil - t.L) / Max(up, 1e-6));
     const double moreDown = Min(1 + SkinGive * (1 - sUp0), (t.L - SkinFloor) / Max(down, 1e-6));
-    const double sDown = sUp0 < 1 ? moreDown : sDown0, sUp = sDown0 < 1 ? moreUp : sUp0;
+    *sDown = sUp0 < 1 ? moreDown : sDown0;
+    *sUp = sDown0 < 1 ? moreUp : sUp0;
+}
+
+// toned_light (with the sheen): the lightness in tone t of skin `raw` from the middle, the skin reaching `rawUp` above
+// it; a tone keeps t.litKeep of its lit rise (LIT_KEEP), softly capped at t.litCap (LIT_CAP:
+// t.litCap * tanh(rise / t.litCap), 0: no cap). `lit`: the sheen's share.
+static double ToneLight(const SkinTone &t, double raw, double rawUp, double sDown, double sUp, double *lit) {
+    const double litBase = Min(Max(raw / Max(rawUp, 1e-6), 0.0), 1.0);
+    *lit = litBase > 0 ? pow(litBase, SkinSheenPower) : 0.0;
+    const double offset = raw * SkinShading;
+    double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + *lit * SkinSheenMax, SkinFloor),
+                       SkinCeil);
+    if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
+    if (light > t.L && t.litCap > 0)    // LIT_CAP: Ebony's lit rise softly capped (the owner, 2026-12-04)
+        light = t.L + t.litCap * tanh((light - t.L) / t.litCap);
+    return light;
+}
+
+// middle (the owner, 2026-12-06: a face must come out the same tone as the body): the lightness, from lo to hi, at
+// which the cell's skin takes the tone's own lightness, so that the cell's toned skin averages t.meanAbove above it;
+// the reach halved SkinAnchorSteps times (the toned skin is darker the higher the middle). `pixels`: the counted ones.
+static double Middle(const SkinTone &t, double lo, double hi, unsigned pixels) {
+    const double target = t.L + t.meanAbove;
+    double a = lo, b = hi;
+    for (unsigned step = 0; step < SkinAnchorSteps; ++step) {
+        const double mid = (a + b) / 2, up = hi - mid;
+        double sDown, sUp, lit, total = 0;
+        Scales(t, (mid - lo) * SkinShading, up * SkinShading, &sDown, &sUp);
+        for (unsigned k = 0; k < ColourCount; ++k) {
+            const Colour &c = Colours[ColourOrder[k]];
+            total += (double)(CountAll ? c.all : c.count) * ToneLight(t, c.light - mid, up, sDown, sUp, &lit);
+        }
+        if (total / (double)pixels > target) a = mid; else b = mid;
+    }
+    return (a + b) / 2;
+}
+
+// shade: every colour of the cell in tone t, the cell's middle skin `mid`, its reach `down` and `up`.
+static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
+    const double rawUp = up;
+    down *= SkinShading;
+    up *= SkinShading;
+    double sDown, sUp;
+    Scales(t, down, up, &sDown, &sUp);
     for (unsigned k = 0; k < ColourCount; ++k) {
         Colour &c = Colours[ColourOrder[k]];
         const double raw = c.light - mid;
-        const double litBase = Min(Max(raw / Max(rawUp, 1e-6), 0.0), 1.0);
-        const double lit = litBase > 0 ? pow(litBase, SkinSheenPower) : 0.0;
+        double lit;
+        const double light = ToneLight(t, raw, rawUp, sDown, sUp, &lit);
         const double offset = raw * SkinShading;
-        double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + lit * SkinSheenMax, SkinFloor),
-                           SkinCeil);
-        if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
-        if (light > t.L && t.litCap > 0)    // LIT_CAP: Ebony's lit rise softly capped (the owner, 2026-12-04)
-            light = t.L + t.litCap * tanh((light - t.L) / t.litCap);
         const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
         SkinTone u = t;                     // SHADOW_TINT: the shadows blend toward the tint's chroma and hue
         if (t.tint && depth > 0) {
@@ -1323,11 +1361,30 @@ static unsigned MaskAt(const Picture &mask, unsigned x, unsigned y) {
     return (row[x >> 3] >> (7 - (x & 7))) & 1 ? 255u : 0u;
 }
 
-// A copy of rows y0 .. y0 + height of `from` with the skin of the mask (its rows my0.., its columns mx0..) recoloured:
-// the row's skin colours counted (1), its middle skin and reach and each colour in the tone (2), then the copy (3).
-// More colours than the table holds: 0, and the row is drawn as the game draws it.
+// How many cells across each sheet of people (vf2_skin_art.COLUMNS), in skin_masks.h's order: a cell is one picture
+// of one person, shaded on its own skin.
+struct SheetColumns { const wchar_t *file; int columns; };
+static const SheetColumns SkinColumns[SKIN_SHEET_COUNT] = {
+    { L"female_heads00.png", 12 }, { L"female_heads10.png", 12 }, { L"female_bodies00.png", 32 },
+    { L"female_actions00.png", 15 }, { L"female_sit00.png", 9 }, { L"male_heads00.png", 12 },
+    { L"male_heads10.png", 12 }, { L"male_bodies00.png", 32 }, { L"male_actions00.png", 15 }, { L"male_sit00.png", 9 },
+    { L"bigheads00.png", 6 }, { L"bigheads10.png", 6 }, { L"highrez_bodies_final2.png", 2 }, { L"carrying.png", 13 },
+};
+
+// A cell's width in sheet i (0: the sheet is not one this table knows, and is drawn as the game draws it).
+static int CellWidth(int i, int width) {
+    const wchar_t *a = SkinColumns[i].file, *b = SkinSheetInfos[i].file;
+    while (*a && *a == *b) { ++a; ++b; }
+    return *a || *b ? 0 : width / SkinColumns[i].columns;
+}
+
+// A copy of rows y0 .. y0 + height of `from` with the skin of the mask (its rows my0.., its columns mx0..) recoloured,
+// each cell (`cellWidth` pixels across) on its own skin: the cell's skin colours counted (1), its reach, its middle and
+// each colour in the tone (2), then the copy of the cell (3). More colours than the table holds: 0, and the row is
+// drawn as the game draws it.
 static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0, int height,
-                           unsigned tone) {
+                           int cellWidth, unsigned tone) {
+    if (cellWidth <= 0) return 0;
     const SdlFormat *f = from->format;
     SdlSurface *made = CreateSurface(0, from->w, height, 32, f->r, f->g, f->b, f->a);
     if (!made) return 0;
@@ -1340,57 +1397,62 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
     __asm { fldcw precise }
     const unsigned rs = Shift(f->r), gs = Shift(f->g), bs = Shift(f->b), as = Shift(f->a);
     const unsigned keep = ~(f->r | f->g | f->b);
-    // 1. the row's skin colours, each with how many skin pixels have it
-    unsigned solid = 0, every = 0;
     bool ok = true;
-    for (int y = 0; y < height && ok; ++y) {
-        const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
-        for (int x = 0; x < from->w; ++x) {
-            const unsigned p = in[x];
-            const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y), f->a ? (p >> as) & 0xFF : 255);
-            if (!share) continue;
-            Colour *c = FindColour(((p >> rs) & 0xFF) | ((p >> gs) & 0xFF) << 8 | ((p >> bs) & 0xFF) << 16, true);
-            if (!c) { ok = false; break; }
-            ++c->all;
-            ++every;
-            if (share >= SkinSolid) { ++c->count; ++solid; }
-        }
-    }
-    // 2. the row's middle skin and its reach (2nd, 50th, 98th percentiles), and each colour in the tone
-    if (ok && every) {
-        CountAll = solid == 0;
-        const unsigned pixels = CountAll ? every : solid;
-        SortColours();
-        const double lo = Percentile(pixels, SkinPercentiles[0]), mid = Percentile(pixels, SkinPercentiles[1]),
-                     hi = Percentile(pixels, SkinPercentiles[2]);
-        ShadeColours(SkinTones[tone], mid, mid - lo, hi - mid);
-    }
-    // 3. the copy: the skin in the tone (a part share blended over the game's own colour), everything else and all
-    // alpha as it is
-    for (int y = 0; y < height && ok; ++y) {
-        const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
-        unsigned *out = (unsigned *)((unsigned char *)made->pixels + y * made->pitch);
-        for (int x = 0; x < from->w; ++x) {
-            unsigned p = in[x];
-            const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y), f->a ? (p >> as) & 0xFF : 255);
-            if (share) {
-                const unsigned r = (p >> rs) & 0xFF, g = (p >> gs) & 0xFF, b = (p >> bs) & 0xFF;
-                unsigned c = FindColour(r | g << 8 | b << 16, false)->value;
-                if (share < 255) {         // round((toned * share + own * (255 - share)) / 255): never a half
-                    const unsigned own[3] = { r, g, b };
-                    unsigned v[3];
-                    for (int k = 0; k < 3; ++k) {
-                        const unsigned t = (c >> (8 * k)) & 0xFF;
-                        v[k] = ((t * share + own[k] * (255 - share)) * 2 + 255) / 510;
-                    }
-                    c = v[0] | v[1] << 8 | v[2] << 16;
-                }
-                p = (p & keep) | (c & 0xFF) << rs | ((c >> 8) & 0xFF) << gs | ((c >> 16) & 0xFF) << bs;
+    for (int x0 = 0; x0 < from->w && ok; x0 += cellWidth) {          // each cell on its own skin
+        const int x1 = x0 + cellWidth < from->w ? x0 + cellWidth : from->w;
+        // 1. the cell's skin colours, each with how many skin pixels have it
+        unsigned solid = 0, every = 0;
+        for (int y = 0; y < height && ok; ++y) {
+            const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
+            for (int x = x0; x < x1; ++x) {
+                const unsigned p = in[x];
+                const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
+                                             f->a ? (p >> as) & 0xFF : 255);
+                if (!share) continue;
+                Colour *c = FindColour(((p >> rs) & 0xFF) | ((p >> gs) & 0xFF) << 8 | ((p >> bs) & 0xFF) << 16, true);
+                if (!c) { ok = false; break; }
+                ++c->all;
+                ++every;
+                if (share >= SkinSolid) { ++c->count; ++solid; }
             }
-            out[x] = p;
         }
+        // 2. the cell's reach (2nd and 98th percentiles), its middle, and each colour in the tone
+        if (ok && every) {
+            CountAll = solid == 0;
+            const unsigned pixels = CountAll ? every : solid;
+            SortColours();
+            const double lo = Percentile(pixels, SkinPercentiles[0]), hi = Percentile(pixels, SkinPercentiles[2]);
+            const double mid = Middle(SkinTones[tone], lo, hi, pixels);
+            ShadeColours(SkinTones[tone], mid, mid - lo, hi - mid);
+        }
+        // 3. the copy: the skin in the tone (a part share blended over the game's own colour), everything else and
+        // all alpha as it is
+        for (int y = 0; y < height && ok; ++y) {
+            const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
+            unsigned *out = (unsigned *)((unsigned char *)made->pixels + y * made->pitch);
+            for (int x = x0; x < x1; ++x) {
+                unsigned p = in[x];
+                const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
+                                             f->a ? (p >> as) & 0xFF : 255);
+                if (share) {
+                    const unsigned r = (p >> rs) & 0xFF, g = (p >> gs) & 0xFF, b = (p >> bs) & 0xFF;
+                    unsigned c = FindColour(r | g << 8 | b << 16, false)->value;
+                    if (share < 255) {     // round((toned * share + own * (255 - share)) / 255): never a half
+                        const unsigned own[3] = { r, g, b };
+                        unsigned v[3];
+                        for (int k = 0; k < 3; ++k) {
+                            const unsigned t = (c >> (8 * k)) & 0xFF;
+                            v[k] = ((t * share + own[k] * (255 - share)) * 2 + 255) / 510;
+                        }
+                        c = v[0] | v[1] << 8 | v[2] << 16;
+                    }
+                    p = (p & keep) | (c & 0xFF) << rs | ((c >> 8) & 0xFF) << gs | ((c >> 16) & 0xFF) << bs;
+                }
+                out[x] = p;
+            }
+        }
+        ClearColours();
     }
-    ClearColours();
     __asm { fldcw control }
     if (!ok) {
         FreeSurface(made);
@@ -1401,7 +1463,7 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
 }
 
 static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigned my0, const SdlSurface *from, int y0,
-                          int height) {
+                          int height, int cellWidth) {
     unsigned at = ((unsigned)pic * 131u + (unsigned)row * 11u + tone) % ROW_COUNT;
     Row *free_ = 0;
     for (int probe = 0; probe < ROW_COUNT; ++probe) {
@@ -1410,7 +1472,7 @@ static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigne
         if (!r.surface && !free_) free_ = &r;
     }
     if (!free_) { DropOldest(0); return 0; }       // full: this draw is the game's own, the next finds room
-    SdlSurface *made = MakeRow(Pictures[pic], mx0, my0, from, y0, height, tone);
+    SdlSurface *made = MakeRow(Pictures[pic], mx0, my0, from, y0, height, cellWidth, tone);
     if (!made) return 0;
     free_->surface = made;
     free_->pic = (unsigned short)pic;
@@ -1486,7 +1548,7 @@ static void SwapHoliday(BlitArgs *a, unsigned tone, int female, int body) {
         if (live->w != SKIN_FRAME || live->h != SKIN_FRAME || live->format->bytes != 4 || a->top < 0 ||
             a->bottom > live->h || a->top >= a->bottom || !FrameFileReady(k) || !PictureReady(pic))
             return;
-        Swap(a, RowFor(pic, f, tone, (unsigned)f * SKIN_FRAME, 0, live, 0, live->h), 0);
+        Swap(a, RowFor(pic, f, tone, (unsigned)f * SKIN_FRAME, 0, live, 0, live->h, live->w), 0);     // one cell
         return;
     }
     unsigned k = (unsigned)(sex * (int)SKIN_HOLIDAY_BODIES + b);
@@ -1498,7 +1560,7 @@ static void SwapHoliday(BlitArgs *a, unsigned tone, int female, int body) {
         a->bottom > live->h || a->top >= a->bottom || !FrameFileReady(SKIN_HOLIDAY_FRAME_COUNT + k) ||
         !PictureReady(pic))
         return;
-    Swap(a, RowFor(pic, 0, tone, 0, 0, live, 0, live->h), 0);
+    Swap(a, RowFor(pic, 0, tone, 0, 0, live, 0, live->h, live->w), 0);           // one cell
 }
 
 static void __cdecl SwapBlit(BlitArgs *a) {
@@ -1519,8 +1581,8 @@ static void __cdecl SwapBlit(BlitArgs *a) {
         }
         const int row = a->top / cellHeight;
         if (a->bottom > (row + 1) * cellHeight) return;      // more than one row: not a cell
-        Swap(a, RowFor(i, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight),
-             row * cellHeight);
+        Swap(a, RowFor(i, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight,
+                       CellWidth(i, live->w)), row * cellHeight);
         return;
     }
     const int body = (int)((packed >> 16) & 0xFF);
