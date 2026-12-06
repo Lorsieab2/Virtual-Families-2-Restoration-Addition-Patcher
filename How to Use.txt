@@ -252,6 +252,14 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2winrestore_b200.dll, vf2fsmouse_b200.dll) and are not yet tested in a
    running game.
 
+   And clicking the envelope that floats at the top right when an e-mail is
+   waiting showed "Drag {him/her} to the computer to read message!" with its
+   braces. Now it says "Drag him ..." or "Drag her ..." for the family member
+   you had selected, or for the only family member at home; with more than
+   one at home and nobody selected it says "him/her". A translation's own
+   words for him and her are filled the same way. It uses a small DLL in the
+   same folder (vf2mailhint_b200.dll) and is not yet tested in a running game.
+
    Full Names on the Details Screen (on by default; needs Fix Vanilla Game
    Bugs): in the original game just opening a family member's Details screen
    could cut their name for good: a name wider than the little name box lost its end, and a name

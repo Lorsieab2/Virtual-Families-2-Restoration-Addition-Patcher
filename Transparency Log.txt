@@ -929,5 +929,22 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
 - Checked by the build and the tests only; nothing in B212 has been
   tried in a running game.
 
+- After B212 (Fix Vanilla Game Bugs, the e-mail hint; the Virtual Families 1
+  Fun Patcher's #165 fixes the same bug): clicking the envelope that floats
+  at the top right when an e-mail is waiting no longer shows "Drag {him/her}
+  to the computer to read message!" with its braces. It says "Drag him ..."
+  or "Drag her ..." for the family member you had selected before the
+  click, else for the only family member at home; with more than one at
+  home and nobody selected it says "him/her". A translation's own words for
+  him and her are filled by the game the same way. Installs
+  vf2mailhint_b200.dll in the Virtual Families 2 Patcher Files folder only
+  while Fix Vanilla Game Bugs is on; vf2outfits_b200.dll starts it. It
+  redirects two calls of the click (the villager check, to keep the
+  selection the click clears, and the hint's line, to show it through the
+  game's own person filler). It holds no game address and installs nothing
+  unless every pinned run of the game is found exactly once. Nothing is
+  written to disk or to a save. Tested with the game's own click code under
+  emulation; never tested in a running game. No executable change.
+
 Have fun! -Lorsieab2 :)
 

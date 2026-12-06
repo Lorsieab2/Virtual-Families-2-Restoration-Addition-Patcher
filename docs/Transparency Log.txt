@@ -4928,3 +4928,53 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   install reproduces the build). The zip holds no "(TEST)" translation.
 - Checked by the build and the tests only; nothing in B212 has been
   tried in a running game.
+
+After B212: Fix Vanilla Game Bugs, the e-mail hint names the person
+-------------------------------------------------------------------
+- A port of the Virtual Families 1 Fun Patcher's #165. The live test of
+  2026-12-06 showed it in Virtual Families 2: clicking the envelope that
+  floats at the top right when an e-mail is waiting shows "Drag {him/her} to
+  the computer to read message!" with its braces.
+- The bug: theMainScene::HandleMouseDown, with nobody under the mouse, tests
+  the envelope (CFloatingAnim::PointOnAnimation(point, 1Eh, 1)), clears the
+  selection and calls CDealerSay::Say(StringId, int) with line 71Fh
+  (eString_DropPeepForEmail) and -1. That overload copies the line as it is
+  (strncpy). The game's own Say(StringId, name, EGender, name2) fills such a
+  line through GetStringFromNameGenderTemplate ("{a/b}": a for a man), which
+  reads the line's override, so a translation's own "{le/la}" works.
+- The fix (vf2mailhint_b200.dll, runtime/native/b200mailhint; no executable,
+  save or game data change): two calls of that click's pinned run are
+  retargeted. The CheckForVillagerClick call (which clears the selection
+  first) goes to a two-instruction thunk that keeps edi, the selection
+  (theGameState+25CC4h) the run loaded before it and does not write until
+  then, and jumps to the game's function. The hint's Say(71Fh, -1) goes to
+  SayHint: the person is the kept selection if that member is at home, else
+  the one family member at home (one of the 30 household slots with the
+  active byte +1BB84h set, the left-home byte +1BB88h clear, the byte
+  +1BB50h clear and health +6B00h above 0: exactly the conditions
+  CheckForVillagerClick reads, so only people the player could click count;
+  a selected visitor, slots 30 to 36, never counts; any age, like Virtual
+  Families 1's VillagerPresent and not at college). With a person of
+  gender 0 or 1 (+6A58h) it calls the game's Say(71Fh, name +6A64h, gender,
+  ""); with nobody (several at home, none selected) the game's own Say(71Fh,
+  -1) and then each "{a/b}" or "{a/2/b}" in the 256-byte line becomes "a/b";
+  any other brace ("{name}") is kept.
+- No game address: 4 pins (runtime/b200_mailhint_sites.py, proved by
+  runtime/tools/gen_b200_mailhint_sites.py: the selection load, edi not
+  written before the hook, the envelope test, the hint's push 6A FF 68
+  1F 07 00 00 and the string table's stock line) must each be found once,
+  and each hooked call must call the function the pins derive; otherwise
+  nothing is installed. Resolved on all 32 matrix executables of a current
+  build and on the B201 and B210 cores.
+- Loading: vf2outfits_b200.dll starts it (StartFixCompanion,
+  B200MailHint_Startup) while Fix Vanilla Game Bugs is on. The exporter ships
+  it (payload/MailHint, --mail-hint-dll) with requires [core_executable,
+  fix_vanilla_game_bugs] and remove_when_disabled, only for builds with the
+  Outfit Pictures loader, and refuses a test build of the DLL.
+- Tests: tests/test_b200_mail_hint.py runs the core executable's own click
+  code (HandleMouseDown from the selection load to the hint), its
+  CheckForVillagerClick, SetNoFocus, both Say overloads and its string filler
+  with the real test DLL under emulation, at two load addresses. Stock shows
+  "{him/her}"; fixed names the selected woman or man, the one at home, never
+  a member who left home, says "him/her" with several at home, fills a
+  French override and keeps "{name}". Not live tested.
