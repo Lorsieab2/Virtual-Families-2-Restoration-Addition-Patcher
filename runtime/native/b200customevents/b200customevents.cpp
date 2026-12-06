@@ -856,10 +856,12 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
     switch (msg) {
     case WM_INITDIALOG: {
         HWND list = GetDlgItem(dlg, ID_CE_LIST);
+        SendMessageW(list, WM_SETREDRAW, FALSE, 0);   // filled in one go (200 lines: 19 ms one by one, 2 ms so)
         for (int i = 0; i < gCustomEventCount; ++i) {
             int row = (int)SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)gCustomEvents[i].title);
             if (row >= 0) SendMessageW(list, LB_SETITEMDATA, row, i);
         }
+        SendMessageW(list, WM_SETREDRAW, TRUE, 0);   // the dialog is not shown yet: its first show paints the list
         SendMessageW(list, LB_SETCURSEL, 0, 0);
         SetDlgItemTextW(dlg, ID_CE_NOTE, gCustomEventCount
             ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one pops up in the game "
@@ -1786,12 +1788,32 @@ static int MeHappen(int index, int person) {
 // The person event (or mixer) i picks now, or -1.
 static int MeCanHappenAt(int i) { return MeIsMixer(i) ? MxCanHappen(i - ME_COUNT) : MeCanHappen(gMoreEvents[i]); }
 
-// The n-th event Pick an Event lists (the Content Filters leave it; a mixer touches no filter itself), or -1.
+// The events Pick an Event lists, in order (the Content Filters leave them; a mixer touches no filter itself): made
+// once for the filters read at startup, never again for each line, each count or each pick (the executable asks for
+// every line: a count that walked the whole list for each line made one list's lines 70 x 70 checks).
+static int gMeListed[ME_ALL];
+static int gMeListedCount = -1;
+static unsigned gMeListedFilters;
+#ifdef B200CUSTOMEVENTS_TEST
+static int gTestListBuilds;
+#endif
+
+static void MeListBuild() {
+    if (gMeListedCount >= 0 && gMeListedFilters == gContentFilters) return;
+#ifdef B200CUSTOMEVENTS_TEST
+    ++gTestListBuilds;
+#endif
+    gMeListedFilters = gContentFilters;
+    gMeListedCount = 0;
+    for (int i = 0; i < ME_ALL; ++i)
+        if (MeIsMixer(i) || !MeKeptOut(gMoreEvents[i])) gMeListed[gMeListedCount++] = i;
+}
+
+// The n-th event Pick an Event lists, or -1.
 static int MeListed(int n) {
     if (!gHost || !gMoreOn || n < 0) return -1;
-    for (int i = 0; i < ME_ALL; ++i)
-        if ((MeIsMixer(i) || !MeKeptOut(gMoreEvents[i])) && n-- == 0) return i;
-    return -1;
+    MeListBuild();
+    return n < gMeListedCount ? gMeListed[n] : -1;
 }
 
 static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL is installed), else Windows-1252
@@ -1938,11 +1960,29 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCheck(int inde
     return CeFingerprint(gMoreEvents[index].title, gMoreEvents[index].page ? gMoreEvents[index].page->text : L"");
 }
 
+// Each custom event's fingerprint, made once: the file is read once and its events never change after, so a waiting
+// pick's delivery (B200CustomEvents_CustomFind) never hashes every title and first page again (up to 200 x 20,000
+// letters).
+static int gCustomChecks[CE_MAX_EVENTS];
+static int gCustomChecksMade = -1;   // for how many events (gCustomEventCount when they were made)
+#ifdef B200CUSTOMEVENTS_TEST
+static int gTestFingerprints;
+#endif
+
 // Custom event `index`'s fingerprint (of the list just shown by B200CustomEvents_Choose), 0 for no such event.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index) {
     if (!gHost || index < 0 || index >= gCustomEventCount) return 0;
-    const CeEvent &e = gCustomEvents[index];
-    return CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    if (gCustomChecksMade != gCustomEventCount) {
+        for (int i = 0; i < gCustomEventCount; ++i) {
+            const CeEvent &e = gCustomEvents[i];
+            gCustomChecks[i] = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+#ifdef B200CUSTOMEVENTS_TEST
+            ++gTestFingerprints;
+#endif
+        }
+        gCustomChecksMade = gCustomEventCount;
+    }
+    return gCustomChecks[index];
 }
 
 // The custom event with that fingerprint in the file as it is now: its number, or -1 when it is gone.
