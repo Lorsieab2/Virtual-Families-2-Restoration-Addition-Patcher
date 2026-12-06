@@ -792,6 +792,20 @@ Changelog
   linked build; never tested in a running game; needs the executables
   rebuilt.
 
+- After B211 (Effect lines on every outcome; part of Custom Events and More
+  Events, no new setting; the owner, 12-05: "Like VV: on every outcome"):
+  every outcome a custom event, a More Event or a More Events 2 mixer plays
+  lists one line per effect under its own words, with the amount the DLL
+  actually makes ("Ann loses 5 happiness.", "Everyone gains 10 happiness.",
+  "The family gains 30 food."), as the Virtual Villagers patcher's automatic
+  outcome lines do. A ranged amount (money, food, weeds), A Small Package's
+  item and The Weather Machine's weather are drawn before the popup and that
+  draw is what is made. An effect that reaches nobody at home writes no line.
+  An outcome that changes nothing and ends the event ends with "(no effect)",
+  never twice; one with effects but no words shows just its lines. The words
+  are the Virtual Families 1 patcher's, and each line is translated by its
+  own key. Only the Custom Events DLL changes; tested with its own tests.
+
 - After B211 (Story / Cheat Upgrades; part of Cheat Upgrades, off by
   default): installs vf2story_b200.dll in the Virtual Families 2 Patcher
   Files folder while Cheat Upgrades is on. An executable with Cheat Upgrades
