@@ -545,6 +545,36 @@ def _runtime_flag_sections() -> dict[str, str]:
     return dict(export_offline_patch_bundle.RUNTIME_FLAG_SECTION_BY_SETTING)
 
 
+def _event_fonts_rule() -> tuple[str, frozenset[str]]:
+    """(Render Unicode with In-Game Fonts, the event settings that need it), from the exporter.
+
+    Since #611 the exporter adds that setting to every record of More Events, Custom Events and Pick an Event
+    (require_event_fonts), their runtime-flag toggles included, so such a toggle requires two settings.
+    """
+    import sys
+
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import export_offline_patch_bundle
+
+    return (export_offline_patch_bundle.EVENT_FONTS_SETTING_ID,
+            frozenset(export_offline_patch_bundle.EVENT_FONTS_DEPENDENT_SETTING_IDS))
+
+
+def _toggled_setting(requires: frozenset[str]) -> list[str]:
+    """The settings a runtime-flag record toggles: its requires without core_executable, and without the event fonts
+    setting when the record's own setting is one of the event settings that need it. Any other second setting is
+    still refused, and so is the fonts setting on a record of any other setting."""
+    settings = sorted(requires - {"core_executable"})
+    fonts, dependents = _event_fonts_rule()
+    if len(settings) == 2 and fonts in settings:
+        other = [setting for setting in settings if setting != fonts]
+        if other[0] in dependents:
+            return other
+    return settings
+
+
 def _path_key(value: str) -> str:
     return value.replace("\\", "/").strip("/").casefold()
 
@@ -665,7 +695,7 @@ def _verify_post_patch_targets(
             # not taken from the note: swapping the notes and variants of
             # .vf2mort and .vf2preg left every record self-consistent and
             # passed, while each setting would have flipped the other's flag.
-            settings = sorted(requires - {"core_executable"})
+            settings = _toggled_setting(requires)
             if len(settings) != 1 or settings[0] not in section_by_setting:
                 _fail(f"{label} is not a known runtime-flag setting")
             section = section_by_setting[settings[0]]
