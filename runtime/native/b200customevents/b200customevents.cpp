@@ -672,8 +672,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             int row = (int)SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)gCustomEvents[i].title);
             if (row >= 0) SendMessageW(list, LB_SETITEMDATA, row, i);
         }
-        SendMessageW(list, WM_SETREDRAW, TRUE, 0);
-        InvalidateRect(list, 0, TRUE);
+        SendMessageW(list, WM_SETREDRAW, TRUE, 0);   // the dialog is not shown yet: its first show paints the list
         SendMessageW(list, LB_SETCURSEL, 0, 0);
         SetDlgItemTextW(dlg, ID_CE_NOTE, gCustomEventCount
             ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one pops up in the game "
