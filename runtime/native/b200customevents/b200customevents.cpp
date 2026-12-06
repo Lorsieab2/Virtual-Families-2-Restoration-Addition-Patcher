@@ -90,6 +90,11 @@ struct VF2CustomEventsHost {
 };
 static const VF2CustomEventsHost *gHost;
 
+// The host's version-2 calls (query, familyName) exist only from version 2: a version-1 host's table ends at `effect`,
+// so they are never read then (Codex on #615: the promotion line read past a version-1 table).
+static bool MeCanQuery() { return gHost && gHost->version >= 2 && gHost->query; }
+static bool MeHasFamilyName() { return gHost && gHost->version >= 2 && gHost->familyName; }
+
 // ---------------------------------------------------------------- Translations
 // Every text this DLL shows is asked of the Translations DLL (vf2tr_b200.dll) by its English (TRW marks it; the
 // translations template lists it: runtime/tools/gen_vf2_patch_strings.py). Without it, the English comes back.
@@ -1114,7 +1119,7 @@ static bool MeHome(int slot) {   // a family member at home (gHost->people)
 }
 
 static const unsigned char *MeVillager(int slot) {
-    if (slot < 0 || !gHost || !gHost->name || !gHost->query || !MeHome(slot)) return 0;
+    if (slot < 0 || !MeCanQuery() || !gHost->name || !MeHome(slot)) return 0;
     const char *name = gHost->name(slot);
     if (!name) return 0;
     const unsigned char *v = (const unsigned char *)name - ME_V_NAME;
@@ -1267,7 +1272,9 @@ static int __cdecl MeFactFromGame(int what, int slot) {
 static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;
 
 // A family member with a career (who a promotion reaches: the executable's effect 10).
-static bool CeHasCareer(int slot) { return gMeFact(ME_Q_CAREER, slot) > 0; }
+// A version-1 host has no question to ask: the career check is skipped (the line names the person; the game's own
+// promotion still reaches only those with a career).
+static bool CeHasCareer(int slot) { return !MeCanQuery() || gMeFact(ME_Q_CAREER, slot) > 0; }
 
 // A child of the person's own at home, 5 or more (old enough to make a card) and under 19 (a child or teen).
 static bool MeHasOwnChild(int person, const int *people, int n) {
@@ -1343,7 +1350,7 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
         *space = 0;
         return;
     }
-    const char *stored = gHost && gHost->familyName ? gHost->familyName() : 0;
+    const char *stored = MeHasFamilyName() ? gHost->familyName() : 0;
     if (stored) {
         int n = 0;
         while (n < 20 && stored[n]) ++n;
@@ -1356,7 +1363,7 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
 static wchar_t *MeFill(const wchar_t *text, int person) {
     wchar_t name[64], family[64];
     MeNames(person, name, family, 64);
-    bool she = gHost && gHost->query && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
+    bool she = MeCanQuery() && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
     const wchar_t *keys[] = { L"{name}", L"{family}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}", L"{Him}",
                               L"{himself}" };
     const wchar_t *words[] = {

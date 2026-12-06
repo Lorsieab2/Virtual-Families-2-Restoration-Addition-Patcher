@@ -136,9 +136,30 @@ static CeEffect gLongFx[CE_MAX_EFFECTS];
 static CeOutcome gLongOut = { 1, -1, CE_MAX_EFFECTS, 0, gLongFx };
 static CeChoice gLongChoice = { (wchar_t *)L"Read it", 1, &gLongOut }, gLongPlain = { (wchar_t *)L"", 1, &gLongOut };
 static CePage gLongPage = { (wchar_t *)L"A long one.", 1, &gLongChoice }, gLongPlainPage = { (wchar_t *)L"Plain.", 1, &gLongPlain };
+// Codex on #615: a version-1 host's table ends at `effect`. Here it is followed by poison where version 2's calls
+// would be, so a read past it shows (a call prints BAD, as a real read would be out of bounds).
+static int __cdecl Poison(int what, int) { printf("BAD|query %d\n", what); return 3; }
+static const char *__cdecl PoisonName() { printf("BAD|familyName\n"); return "Bad"; }
+struct V1Block {
+    int version; void **eventList; int eventListEnd;
+    int (__cdecl *people)(int *, int); const char *(__cdecl *name)(int); void (__cdecl *effect)(int, int, int);
+    void *after[3];
+};
+static V1Block gV1 = { 1, 0, 0, TestPeople, TestName, TestEffect, { (void *)Poison, (void *)PoisonName, (void *)Poison } };
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
+    if (argc > 1 && !wcscmp(argv[1], L"v1")) {
+        gHost = (const VF2CustomEventsHost *)&gV1;   // the game's own MeFactFromGame asks (no stand-in)
+        gTestGamePopup = TestGamePopup;              // the popup stands in for this DLL's window
+        gCeSeed = 4242;
+        gCustomEventsLoaded = true;
+        gCustomEvents[0].title = (wchar_t *)L"Test Event"; gCustomEvents[0].pageCount = 1; gCustomEvents[0].pages = gPages;
+        gCustomEventCount = 1;
+        gCount = 1;
+        gAnswer = 0; printf("V|1\n"); PlayCustomEvent(0);
+        return 0;
+    }
     static VF2CustomEventsHost host = { 3, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily, TestGamePopup };
     gHost = &host;
     gMeFact = TestQuery;
@@ -364,3 +385,14 @@ def test_effect_lines_never_use_a_fixed_result_buffer():
     assert "[8192]" not in DLL[DLL.index("static bool PlayCustomEvent("):DLL.index("static bool PlayCustomEvent(") + 4000]
     me = DLL[DLL.index("static int MePlay("):]
     assert "[8192]" not in me[:me.index("\n}\n")]
+
+
+def test_a_version_1_host_is_never_asked_what_only_version_2_has(harness):
+    """Codex on #615 (b200customevents.cpp:1270): the promotion line asked MeFactFromGame -> MeVillager, which read
+    gHost->query, a call a version-1 host's table does not have. Version-aware now: with no query the career check is
+    skipped (the game's own promotion still reaches only those with a career) and {he}/{his} words as "he"."""
+    got = blocks(run(harness, "v1"), "V")["1"]
+    assert not [r for r in got if r[0] == "BAD"], got
+    [p] = popups(got)
+    assert "\\nEveryone with a career is promoted.\\n" in p[4]
+    assert (10, 0, 5) in effects(got)
