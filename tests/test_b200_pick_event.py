@@ -101,7 +101,9 @@ def test_the_box_puts_the_pick_last_and_the_dialog_has_its_virtual_destructor():
     text = block()
     # #546: theMessageBoxDlg(text, image, two, a, b): b is the green first button and answers 0
     assert "theMessageBoxDlg choice(text, 0, true, nextButton, pickButton);" in text
-    assert "if (choice.DoModal((ldwScene *)scene, false) == 0) picked = i;" in text
+    # its DoModal (VF2TallBoxModal) with a "Pick This Event" too wide for its button wrapped in it (12-06)
+    assert "if (VF2TallBoxModal(choice, scene) == 0) picked = i;" in text
+    assert "for (int room = VF2TallBoxRoom(pickButton); room > 0; --room) VF2ReviveAppend(text, sizeof(text), \"\\n \");" in text
     gen = gen_text()
     ldw = gen[gen.index("class ldwDialog {"):]
     assert ldw[:ldw.index("};")].count("virtual ~ldwDialog();") == 1             # #543
@@ -365,6 +367,14 @@ int main() {
     CHECK(strstr(gLast, "(4 / 8)") != 0 && strncmp(gLast, "Pick this event?", 16) == 0);
     close_store();
     CHECK(events[3].fired == 1 && same_list());
+    // a "Pick This Event" too wide for its button: the blank lines its taller button needs, under the message
+    reset(4);
+    gRoom = 2;
+    VF2PurchasePickEvent();
+    size_t n = strlen(gLast);
+    CHECK(n > 11 && strcmp(gLast + n - 11, "(4 / 8)\n \n ") == 0);
+    gRoom = 0;
+    close_store();
     // an Email Event is kept too (it waits for the computer) and then fires through FireEmailEvent
     reset(5);
     VF2PurchasePickEvent();
@@ -432,6 +442,14 @@ def harness(tmp_path_factory):
                               "static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {\n"
                               "    if (picked >= stockEnd || !VF2PickEventCall(scene, picked, true)) return false;\n"
                               "    gKept = picked; gKeptPaid = paid; return true;\n}")
+    # the tall "Pick This Event" (its button made tall in the game's dialog: the in-game wrap is the generator's own
+    # test, tests/test_vf2_tall_buttons.py): here only the blank lines it asks for and the DoModal it wraps
+    room = "static int VF2TallBoxRoom(const char *label);"
+    modal = "static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene);"
+    assert room in text and modal in text
+    text = text.replace(room, "static int gRoom;\nstatic int VF2TallBoxRoom(const char *) { return gRoom; }")
+    text = text.replace(modal, "static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) "
+                               "{ return box.DoModal((ldwScene *)scene, false); }")
     text = text.replace("extern \"C\" void *__cdecl VF2PickEventIslandEvents();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEventSymbol();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEmailEventSymbol();", "")

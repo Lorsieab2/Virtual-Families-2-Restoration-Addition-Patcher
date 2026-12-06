@@ -90,6 +90,11 @@ struct VF2CustomEventsHost {
 };
 static const VF2CustomEventsHost *gHost;
 
+// The host's version-2 calls (query, familyName) exist only from version 2: a version-1 host's table ends at `effect`,
+// so they are never read then (Codex on #615: the promotion line read past a version-1 table).
+static bool MeCanQuery() { return gHost && gHost->version >= 2 && gHost->query; }
+static bool MeHasFamilyName() { return gHost && gHost->version >= 2 && gHost->familyName; }
+
 // ---------------------------------------------------------------- Translations
 // Every text this DLL shows is asked of the Translations DLL (vf2tr_b200.dll) by its English (TRW marks it; the
 // translations template lists it: runtime/tools/gen_vf2_patch_strings.py). Without it, the English comes back.
@@ -101,6 +106,9 @@ static const wchar_t *TrTextW(const wchar_t *english) {
     return shown ? shown : english;
 }
 #define TRW(text) TrTextW(text)
+// A text kept in a table: its English is the key the patch-strings list holds (runtime/tools/gen_vf2_patch_strings.py
+// reads TRN as it reads TRW); it is translated with TRW where it is shown.
+#define TRN(text) text
 
 // ---------------------------------------------------------------- dialogs
 // Built in memory (no resource script), like the Virtual Families 1 patcher's; the template counts its own controls.
@@ -411,12 +419,15 @@ static void MeApply(const CeEffect &x) {
     switch (x.code) {
     case ME_COLLECTIBLE: gHost->effect(ME_COLLECTIBLE, 0, -1); return;        // Oh! A collectible!'s own spawn
     // A Small Package's list: its items 24..29 (the event draws one of the six with the game's numbers; here this
-    // DLL's own draw it).
-    case ME_TRAY_ITEM: gHost->effect(ME_TRAY_ITEM, 24 + (int)CeRandom(6), -1); return;
+    // DLL's own draw it, CeLinesFor, before its line is written; one not drawn yet is drawn here).
+    case ME_TRAY_ITEM:
+        gHost->effect(ME_TRAY_ITEM, x.a >= 24 && x.a < 30 ? x.a : 24 + (int)CeRandom(6), -1);
+        return;
     case ME_REMOVE_SOCK: gHost->effect(ME_REMOVE_SOCK, ClampTo(x.a, 1, 15), -1); return;
     case ME_GROUP: gHost->effect(ME_GROUP, x.a == 2 ? 2 : 1, -1); return;    // 1 TV Night's, 2 The Rare Bird's
-    // The Weather Machine's own two (Raining 2 or Foggy 4), one of them drawn here.
-    case ME_WEATHER: gHost->effect(ME_WEATHER, CeRandom(2) ? 4 : 2, -1); return;
+    // The Weather Machine's own two (Raining 2 or Foggy 4), one of them drawn by CeLinesFor before its line is
+    // written (one not drawn yet is drawn here).
+    case ME_WEATHER: gHost->effect(ME_WEATHER, x.a == 2 || x.a == 4 ? x.a : (CeRandom(2) ? 4 : 2), -1); return;
     }
 }
 
@@ -481,6 +492,182 @@ static wchar_t *CeWithName(const wchar_t *text, int person) {
     }
     *o = 0;
     return out;
+}
+
+// ---- every outcome's effect lines (the VV way; the owner, 2026-12-05: "Like VV: on every outcome")
+// The Virtual Villagers patcher shows every island-event outcome with one automatic line per effect under its own
+// words, its exact amount written out (VVFP-ref origin/main native/vvfp_story_upgrades/story_graph.inc
+// CG_AUTO_LINES: "<R> gains <N> health.", "The village gains <N> food.", "Everyone celebrates."), and "(no effect)"
+// when nothing changes; only a food / tech line whose amount the text already states as "(award)" is hidden, and
+// Virtual Families events have no "(award)". These are the same lines for a family, word for word the Virtual
+// Families 1 patcher's (its custom_events.inc CeEffectLine): generated, never new event text. Each is translated by
+// its own key; {name} (and More Events' pronouns) are filled as the event's words are.
+enum { CE_LINE_GAIN = 0, CE_LINE_LOSE = 1 };
+static const wchar_t *const gCeStatLines[4][3][2] = {   // [happiness, health, energy, fed][person, everyone, others]
+    { { TRN(L"{name} gains %d happiness."), TRN(L"{name} loses %d happiness.") },
+      { TRN(L"Everyone gains %d happiness."), TRN(L"Everyone loses %d happiness.") },
+      { TRN(L"Everyone else gains %d happiness."), TRN(L"Everyone else loses %d happiness.") } },
+    { { TRN(L"{name} gains %d health."), TRN(L"{name} loses %d health.") },
+      { TRN(L"Everyone gains %d health."), TRN(L"Everyone loses %d health.") },
+      { TRN(L"Everyone else gains %d health."), TRN(L"Everyone else loses %d health.") } },
+    { { TRN(L"{name} gains %d energy."), TRN(L"{name} loses %d energy.") },
+      { TRN(L"Everyone gains %d energy."), TRN(L"Everyone loses %d energy.") },
+      { TRN(L"Everyone else gains %d energy."), TRN(L"Everyone else loses %d energy.") } },
+    { { TRN(L"{name}'s Fed rises by %d."), TRN(L"{name}'s Fed falls by %d.") },
+      { TRN(L"Everyone's Fed rises by %d."), TRN(L"Everyone's Fed falls by %d.") },
+      { TRN(L"Everyone else's Fed rises by %d."), TRN(L"Everyone else's Fed falls by %d.") } },
+};
+static const wchar_t *const gCeWhoLines[3][3] = {        // [sick, cure, promote][person, everyone, others]
+    { TRN(L"{name} becomes sick."), TRN(L"Everyone becomes sick."), TRN(L"Everyone else becomes sick.") },
+    { TRN(L"{name} is cured."), TRN(L"Everyone is cured."), TRN(L"Everyone else is cured.") },
+    { TRN(L"{name} is promoted."), TRN(L"Everyone with a career is promoted."),
+      TRN(L"Everyone else with a career is promoted.") },
+};
+enum { ME_WEATHER_RAINING = 2, ME_WEATHER_FOGGY = 4, ME_TRAY_FIRST = 24, ME_TRAY_ITEMS = 6 };
+static bool CeHasCareer(int slot);   // More Events' own question (below)
+
+// Whether an effect on family members (CeApply's target: 0 the person, 1 everyone at home, 2 everyone else) reaches
+// anyone now.
+static bool CeReachesAnyone(const CeEffect &x, int person) {
+    int slots[30];
+    int n = gHost ? gHost->people(slots, 30) : 0;
+    for (int k = 0; k < n && k < 30; ++k) {
+        bool in = x.target == 1 ? true : x.target == 2 ? slots[k] != person : slots[k] == person;
+        if (in && (x.code != CE_PROMOTE || CeHasCareer(slots[k]))) return true;
+    }
+    return false;
+}
+
+// The line for effect `x` with its amount already drawn (x.a), in `out` (empty: the effect changes nothing now).
+static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
+    out[0] = 0;
+    int n = x.a, size = n < 0 ? -n : n;
+    int who = x.target == 1 ? 1 : x.target == 2 ? 2 : 0;
+    int sign = n < 0 ? CE_LINE_LOSE : CE_LINE_GAIN;
+    switch (x.code) {
+    case CE_MONEY:
+        if (n) _snwprintf_s(out, cap, _TRUNCATE, n > 0 ? TRW(L"The family gains $%d.") : TRW(L"The family loses $%d."), size);
+        return;
+    case CE_FOOD:
+        if (n) _snwprintf_s(out, cap, _TRUNCATE, n > 0 ? TRW(L"The family gains %d food.") : TRW(L"The family loses %d food."), size);
+        return;
+    case CE_FOOD_SET: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"The family's food is now %d."), n < 0 ? 0 : n); return;
+    case CE_HAPPINESS: case CE_HEALTH: case CE_ENERGY: case CE_FED: {
+        n = ClampTo(n, -100, 100);                               // CeApply's own bounds
+        size = n < 0 ? -n : n;
+        if (!n || !CeReachesAnyone(x, person)) return;
+        int stat = x.code == CE_HAPPINESS ? 0 : x.code == CE_HEALTH ? 1 : x.code == CE_ENERGY ? 2 : 3;
+        _snwprintf_s(out, cap, _TRUNCATE, TRW(gCeStatLines[stat][who][sign]), size);
+        return;
+    }
+    case CE_SICK: case CE_CURE: case CE_PROMOTE:
+        if (x.code == CE_SICK && x.a != 2 && x.a != 5 && x.a != 6) return;   // CeApply's three symptoms only
+        if (!CeReachesAnyone(x, person)) return;
+        wcsncpy_s(out, cap, TRW(gCeWhoLines[x.code == CE_SICK ? 0 : x.code == CE_CURE ? 1 : 2][who]), _TRUNCATE);
+        return;
+    case CE_HOUSE_MESS: if (n > 0) wcsncpy_s(out, cap, TRW(L"The house gets messier."), _TRUNCATE); return;
+    case CE_WEEDS: {
+        int w = ClampTo(n, 1, 15);                               // CeApply's own bounds
+        if (w == 1) wcsncpy_s(out, cap, TRW(L"1 weed grows in the yard."), _TRUNCATE);
+        else _snwprintf_s(out, cap, _TRUNCATE, TRW(L"%d weeds grow in the yard."), w);
+        return;
+    }
+    case CE_CLEAN_HOUSE: wcsncpy_s(out, cap, TRW(L"The house is cleaned."), _TRUNCATE); return;
+    case CE_CLEAN_YARD: wcsncpy_s(out, cap, TRW(L"The yard is cleaned."), _TRUNCATE); return;
+    case ME_COLLECTIBLE: wcsncpy_s(out, cap, TRW(L"A collectible appears in the yard."), _TRUNCATE); return;
+    case ME_TRAY_ITEM: wcsncpy_s(out, cap, TRW(L"An item is put in the tray."), _TRUNCATE); return;
+    case ME_REMOVE_SOCK: {
+        int s = ClampTo(n, 1, 15);                               // MeApply's own bounds
+        if (s == 1) wcsncpy_s(out, cap, TRW(L"1 sock is picked up."), _TRUNCATE);
+        else _snwprintf_s(out, cap, _TRUNCATE, TRW(L"%d socks are picked up."), s);
+        return;
+    }
+    case ME_GROUP:
+        wcsncpy_s(out, cap, x.a == 2 ? TRW(L"Everyone goes out to the yard.") : TRW(L"Everyone watches TV."), _TRUNCATE);
+        return;
+    // The Virtual Villagers patcher's own two weather lines (CG_AUTO_LINES weather_rain, weather_fog).
+    case ME_WEATHER:
+        wcsncpy_s(out, cap, x.a == ME_WEATHER_FOGGY ? TRW(L"Fog rolls in.") : TRW(L"It starts to rain."), _TRUNCATE);
+        return;
+    }
+}
+
+// A line is cut at this many letters (a translation that long is a mistake; the line is still shown, never the
+// game killed by an overlong copy). Each line's write truncates (_snwprintf_s / wcsncpy_s with _TRUNCATE).
+enum { CE_LINE_CAP = 1024 };
+
+// The lines of effects `fx` (n of them, changed in place): each amount the DLL draws (money, food and weeds ranges,
+// A Small Package's item, The Weather Machine's weather) drawn once here, so the line says exactly what CeApplyAll
+// then makes. A new string (the caller frees it) with one line per effect that changes something, or 0 for none.
+static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
+    if (n <= 0) return 0;
+    size_t cap = (size_t)n * (CE_LINE_CAP + 1) + 1;           // every line at its longest, a "\n" after each
+    wchar_t *text = (wchar_t *)malloc(cap * sizeof(wchar_t));
+    if (!text) return 0;
+    text[0] = 0;
+    size_t used = 0;
+    for (int k = 0; k < n; ++k) {
+        CeEffect &x = fx[k];
+        bool ranged = x.code == CE_MONEY || x.code == CE_FOOD || x.code == CE_WEEDS;
+        if (ranged && x.b > x.a) x.a = CeAmount(x);
+        if (ranged) x.b = x.a;
+        if (x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
+        if (x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
+        wchar_t line[CE_LINE_CAP + 1];
+        CeEffectLine(x, person, line, CE_LINE_CAP + 1);            // before anything is made: who it reaches now
+        if (!line[0]) continue;
+        size_t w = wcslen(line);
+        if (used) text[used++] = L'\n';
+        memcpy(text + used, line, w * sizeof(wchar_t));
+        used += w;
+        text[used] = 0;
+    }
+    if (used) return text;
+    free(text);
+    return 0;
+}
+
+static void CeApplyAll(const CeEffect *fx, int n, int person) {
+    for (int k = 0; k < n; ++k) CeApply(fx[k], person);
+}
+
+static bool CeEndsNoEffect(const wchar_t *s) {
+    const wchar_t *english = TRN(L"(no effect)");
+    const wchar_t *marks[2] = { english, TRW(english) };   // as written, and as translated
+    size_t n = wcslen(s);
+    while (n && (s[n - 1] == L' ' || s[n - 1] == L'\n' || s[n - 1] == L'\r')) --n;
+    for (const wchar_t *m : marks) {
+        size_t k = wcslen(m);
+        if (k && n >= k && wcsncmp(s + n - k, m, k) == 0) return true;
+    }
+    return false;
+}
+
+// An outcome's effects, drawn: the copy CeResultText's lines were written from, made by CeApplyAll as they say.
+struct CeDrawn { int count; CeEffect fx[CE_MAX_EFFECTS]; };
+
+// Outcome `o`'s result as shown: `words` (its Result text, already translated for More Events), then a line for each
+// effect, or "(no effect)" when it changes nothing and ends the event (`ends`). `drawn` gets its effects with every
+// amount drawn, for CeApplyAll once the choice is made. Empty: nothing to show (no Result text, no effect, and the
+// event goes on to its next page). A new string the caller frees, as long as all of it (a Result may be 20,000
+// letters: nothing here has a fixed size); 0 only when memory runs out.
+static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int person, bool ends, CeDrawn &drawn) {
+    drawn.count = o.effectCount < CE_MAX_EFFECTS ? o.effectCount : CE_MAX_EFFECTS;
+    for (int k = 0; k < drawn.count; ++k) drawn.fx[k] = o.effects[k];
+    wchar_t *lines = CeLinesFor(drawn.fx, drawn.count, person);
+    if (!words) words = L"";
+    const wchar_t *tail = lines ? lines : ends && !CeEndsNoEffect(words) ? TRW(L"(no effect)") : L"";
+    size_t w = wcslen(words), t = wcslen(tail);
+    wchar_t *text = (wchar_t *)malloc((w + 2 + t + 1) * sizeof(wchar_t));
+    if (text) {
+        memcpy(text, words, w * sizeof(wchar_t));
+        size_t at = w;
+        if (t && w) { text[at++] = L'\n'; text[at++] = L'\n'; }
+        memcpy(text + at, tail, t * sizeof(wchar_t));
+        text[at + t] = 0;
+    }
+    free(lines);
+    return text;
 }
 
 // ---- the event's popup: the title, a scrolling text box, up to four choice buttons (or one OK)
@@ -739,18 +926,28 @@ static bool PlayCustomEvent(int index) {
         bool labelled = p.choices[0].label[0] != 0;
         int outcome[CE_MAX_CHOICES];
         const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
+        // Each choice's result with its effect lines (every amount drawn now, so the line says what is made).
+        wchar_t *shown[CE_MAX_CHOICES] = { 0 };
+        static CeDrawn drawn[CE_MAX_CHOICES];
         for (int c = 0; c < count; ++c) {
             outcome[c] = CeRollOutcome(p.choices[c]);
             labels[c] = p.choices[c].label;
-            results[c] = p.choices[c].outcomes[outcome[c]].result;
+            const CeOutcome &o = p.choices[c].outcomes[outcome[c]];
+            bool ends = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
+            shown[c] = CeResultText(o, o.result, person, ends, drawn[c]);
+            results[c] = shown[c] ? shown[c] : L"";
         }
         int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
                             : CeAsk(ev.title, p.text, person, false, 0, 0, 0);
-        if (pick == CE_NOT_SHOWN) return steps > 0;   // not shown: none of this page's effects
+        if (pick == CE_NOT_SHOWN) {                    // not shown: none of this page's effects
+            for (int c = 0; c < count; ++c) free(shown[c]);
+            return steps > 0;
+        }
         if (pick < 0 || pick >= count) pick = 0;
         const CeOutcome &o = p.choices[pick].outcomes[outcome[pick]];
-        for (int k = 0; k < o.effectCount; ++k) CeApply(o.effects[k], person);
-        if (!labelled && o.result[0]) CeAsk(ev.title, o.result, person, false, 0, 0, 0);
+        CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
+        if (!labelled && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
     }
     return true;
@@ -778,9 +975,7 @@ static bool PlayCustomEvent(int index) {
 // [MoreEvents] On=1, Notes=1 with Content Notes, ReplacePercent=N (the replacement chance). Without it, or with a
 // version 1 executable, nothing here happens.
 
-// A More Events text: its English is the key the patch-strings list holds (runtime/tools/gen_vf2_patch_strings.py
-// reads TRN as it reads TRW); it is translated with TRW where it is shown.
-#define TRN(text) text
+// A More Events text is marked TRN (above): it is translated with TRW where it is shown.
 
 struct MeInfo {
     const wchar_t *title;
@@ -926,7 +1121,7 @@ static bool MeHome(int slot) {   // a family member at home (gHost->people)
 }
 
 static const unsigned char *MeVillager(int slot) {
-    if (slot < 0 || !gHost || !gHost->name || !gHost->query || !MeHome(slot)) return 0;
+    if (slot < 0 || !MeCanQuery() || !gHost->name || !MeHome(slot)) return 0;
     const char *name = gHost->name(slot);
     if (!name) return 0;
     const unsigned char *v = (const unsigned char *)name - ME_V_NAME;
@@ -1078,6 +1273,11 @@ static int __cdecl MeFactFromGame(int what, int slot) {
 }
 static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;
 
+// A family member with a career (who a promotion reaches: the executable's effect 10).
+// A version-1 host has no question to ask: the career check is skipped (the line names the person; the game's own
+// promotion still reaches only those with a career).
+static bool CeHasCareer(int slot) { return !MeCanQuery() || gMeFact(ME_Q_CAREER, slot) > 0; }
+
 // A child of the person's own at home, 5 or more (old enough to make a card) and under 19 (a child or teen).
 static bool MeHasOwnChild(int person, const int *people, int n) {
     for (int i = 0; i < n; ++i) {
@@ -1152,7 +1352,7 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
         *space = 0;
         return;
     }
-    const char *stored = gHost && gHost->familyName ? gHost->familyName() : 0;
+    const char *stored = MeHasFamilyName() ? gHost->familyName() : 0;
     if (stored) {
         int n = 0;
         while (n < 20 && stored[n]) ++n;
@@ -1165,7 +1365,7 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
 static wchar_t *MeFill(const wchar_t *text, int person) {
     wchar_t name[64], family[64];
     MeNames(person, name, family, 64);
-    bool she = gHost && gHost->query && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
+    bool she = MeCanQuery() && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
     const wchar_t *keys[] = { L"{name}", L"{family}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}", L"{Him}",
                               L"{himself}" };
     const wchar_t *words[] = {
@@ -1235,11 +1435,18 @@ static int MePlay(int index, int person) {
     bool labelled = choiceCount > 0 && src.choices[0].label[0];
     int outcome[CE_MAX_CHOICES];
     const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
+    // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event).
+    wchar_t *shown[CE_MAX_CHOICES] = { 0 };
+    static CeDrawn drawn[CE_MAX_CHOICES];
     for (int k = 0; k < choiceCount; ++k) {
         outcome[k] = MeRollOutcome(m, k);
         labels[k] = TRW(src.choices[k].label);
-        const wchar_t *result = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]].result : L"";
-        results[k] = result[0] ? TRW(result) : L"";
+        drawn[k].count = 0;
+        results[k] = L"";
+        if (outcome[k] < 0) continue;
+        const CeOutcome &o = src.choices[k].outcomes[outcome[k]];
+        shown[k] = CeResultText(o, o.result[0] ? TRW(o.result) : L"", person, true, drawn[k]);
+        if (shown[k]) results[k] = shown[k];
     }
     const wchar_t *text = TRW(src.text);
     wchar_t *withNote = 0;
@@ -1257,16 +1464,17 @@ static int MePlay(int index, int person) {
     if (pick == CE_NOT_SHOWN) {                // the game's popup refused it: nothing happened
         gMeFill = false;
         free(withNote);
+        for (int k = 0; k < choiceCount; ++k) free(shown[k]);
         return CE_NOT_SHOWN;
     }
     if (pick < 0 || pick >= choiceCount) pick = 0;
     if (choiceCount > 0 && outcome[pick] >= 0) {
-        const CeOutcome &out = src.choices[pick].outcomes[outcome[pick]];
-        for (int k = 0; k < out.effectCount; ++k) CeApply(out.effects[k], person);
+        CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
         if (!labelled && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }
     gMeFill = false;
     free(withNote);
+    for (int k = 0; k < choiceCount; ++k) free(shown[k]);
     return labelled ? pick : -1;
 }
 
@@ -1466,6 +1674,15 @@ static CeEffect MxEffect(int code, int a, int b, int target) {
     return x;
 }
 
+// A mixer's text (freed here) with its effects' lines under it (CeLinesFor: each amount drawn now, so the lines say
+// exactly what CeApplyAll then makes), as every event outcome shows them.
+static wchar_t *MxWithLines(wchar_t *text, CeEffect *fx, int n, int person) {
+    wchar_t *lines = CeLinesFor(fx, n, person);
+    if (text && lines) text = MxCat(MxCat(text, L"\n\n"), lines);
+    free(lines);
+    return text;
+}
+
 // The Family Trip: the offer, then (when the family goes) the price, the story, happiness and tiredness for all.
 static int MxTrip(int person) {
     int place = MxPickPlace(person);
@@ -1480,7 +1697,8 @@ static int MxTrip(int person) {
         return 1;
     }
     const MxPlace &pl = gMxTripPlaces[place];
-    CeApply(MxEffect(CE_MONEY, -pl.cost, -pl.cost, 0), person);
+    CeEffect fx[3] = { MxEffect(CE_MONEY, -pl.cost, -pl.cost, 0), MxEffect(CE_HAPPINESS, MX_TRIP_HAPPINESS, 0, 1),
+                       MxEffect(CE_ENERGY, MX_TRIP_ENERGY, 0, 1) };
     int acts[8], n = 0;
     for (int a = 0; a < pl.activityCount && n < 8; ++a) if (MxFits(pl.activities[a], -1)) acts[n++] = a;
     int first = (int)CeRandom((unsigned)n);
@@ -1488,10 +1706,11 @@ static int MxTrip(int person) {
     int title = MxPick(gMxTripTitles, MX_LEN(gMxTripTitles), -1);
     int opening = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), person);
     const MxLine &closing = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), person);
-    MxShow(MX_TRIP, gMxTripTitles[title < 0 ? 0 : title].text,
-           MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing), person, 0);
-    CeApply(MxEffect(CE_HAPPINESS, MX_TRIP_HAPPINESS, 0, 1), person);
-    CeApply(MxEffect(CE_ENERGY, MX_TRIP_ENERGY, 0, 1), person);
+    wchar_t *story = MxWithLines(MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing),
+                                 fx, 3, person);
+    CeApply(fx[0], person);                               // the price, paid as the family goes (before the story)
+    MxShow(MX_TRIP, gMxTripTitles[title < 0 ? 0 : title].text, story, person, 0);
+    CeApplyAll(fx + 1, 2, person);
     return 0;
 }
 
@@ -1502,11 +1721,13 @@ static bool MxMilestone(int person) {
     int opening = MxPick(gMxMsOpenings, MX_LEN(gMxMsOpenings), -1);
     int reaction = MxPick(gMxMsReactions, MX_LEN(gMxMsReactions), -1);
     const MxLine &closing = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), person);
-    if (MxShow(MX_MILESTONE, gMixers[MX_MILESTONE].title,
-               MxMilestoneText(opening < 0 ? 0 : opening, line, reaction < 0 ? 0 : reaction, closing), person, 0)
-        == CE_NOT_SHOWN) return false;                    // not shown: none of its effects
-    CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_PERSON, 0, 0), person);
-    CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_EVERYONE, 0, 1), person);
+    CeEffect fx[2] = { MxEffect(CE_HAPPINESS, MX_MILESTONE_PERSON, 0, 0),
+                       MxEffect(CE_HAPPINESS, MX_MILESTONE_EVERYONE, 0, 1) };
+    wchar_t *text = MxWithLines(MxMilestoneText(opening < 0 ? 0 : opening, line, reaction < 0 ? 0 : reaction, closing),
+                                fx, 2, person);
+    if (MxShow(MX_MILESTONE, gMixers[MX_MILESTONE].title, text, person, 0) == CE_NOT_SHOWN)
+        return false;                                     // not shown: none of its effects
+    CeApplyAll(fx, 2, person);
     return true;
 }
 
@@ -1525,17 +1746,21 @@ static bool MxNews(int person) {
     if (line < 0) return false;
     const MxLine &news = gMxNewsLines[line];
     int subject = MxPick(gMxNewsSubjects, MX_LEN(gMxNewsSubjects), -1);
-    if (MxShow(MX_NEWS, gMixers[MX_NEWS].title,
-               MxNewsText(subject < 0 ? 0 : subject, line, MxPickSignature(news.flags & MX_FLAG_WORK)), person, 0)
-        == CE_NOT_SHOWN) return false;                    // not shown: none of its effects
+    CeEffect fx[3];
+    int n = 0;
     if (news.flags & MX_FLAG_WORK) {
-        CeApply(MxEffect(CE_HAPPINESS, MX_WORK_HAPPINESS, 0, 0), person);
-        CeApply(MxEffect(CE_MONEY, MX_WORK_MONEY_LOW, MX_WORK_MONEY_HIGH, 0), person);
+        fx[n++] = MxEffect(CE_HAPPINESS, MX_WORK_HAPPINESS, 0, 0);
+        fx[n++] = MxEffect(CE_MONEY, MX_WORK_MONEY_LOW, MX_WORK_MONEY_HIGH, 0);
         if ((news.flags & MX_FLAG_RAISE) && CeRandom(MX_PROMOTE_ONE_IN) == 0)
-            CeApply(MxEffect(CE_PROMOTE, 0, 0, 0), person);
+            fx[n++] = MxEffect(CE_PROMOTE, 0, 0, 0);
     } else {
-        CeApply(MxEffect(CE_HAPPINESS, MX_SCHOOL_HAPPINESS, 0, 0), person);
+        fx[n++] = MxEffect(CE_HAPPINESS, MX_SCHOOL_HAPPINESS, 0, 0);
     }
+    wchar_t *text = MxWithLines(MxNewsText(subject < 0 ? 0 : subject, line, MxPickSignature(news.flags & MX_FLAG_WORK)),
+                                fx, n, person);
+    if (MxShow(MX_NEWS, gMixers[MX_NEWS].title, text, person, 0) == CE_NOT_SHOWN)
+        return false;                                     // not shown: none of its effects
+    CeApplyAll(fx, n, person);
     return true;
 }
 

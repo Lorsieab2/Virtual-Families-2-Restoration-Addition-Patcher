@@ -8773,6 +8773,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.1_sock_is_picked_up",
+   "english": "1 sock is picked up.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.1_weed_grows_in_the_yard",
+   "english": "1 weed grows in the yard.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_camping_trip",
    "english": "a camping trip",
    "wide": true,
@@ -8788,6 +8806,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_collectible_appears_in_the_yard",
+   "english": "A collectible appears in the yard.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters",
+   "max_length": 102,
    "is_format": null
   },
   {
@@ -8971,6 +8998,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.an_item_is_put_in_the_tray",
+   "english": "An item is put in the tray.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
    "name": "customevents.an_octopus_stared_at_name_for_five_whole",
    "english": "An octopus stared at {name} for five whole minutes. {name} blinked first.",
    "wide": true,
@@ -9133,6 +9169,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.d_socks_are_picked_up",
+   "english": "%d socks are picked up.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.d_weeds_grow_in_the_yard",
+   "english": "%d weeds grow in the yard.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.dance_party_in_the_kitchen",
    "english": "Dance Party in the Kitchen",
    "wide": true,
@@ -9205,12 +9259,228 @@
    "is_format": null
   },
   {
+   "name": "customevents.everyone_becomes_sick",
+   "english": "Everyone becomes sick.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_else_becomes_sick",
+   "english": "Everyone else becomes sick.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_else_gains_d_energy",
+   "english": "Everyone else gains %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_gains_d_happiness",
+   "english": "Everyone else gains %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_gains_d_health",
+   "english": "Everyone else gains %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_is_cured",
+   "english": "Everyone else is cured.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_else_loses_d_energy",
+   "english": "Everyone else loses %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_loses_d_happiness",
+   "english": "Everyone else loses %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_loses_d_health",
+   "english": "Everyone else loses %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_s_fed_falls_by_d",
+   "english": "Everyone else's Fed falls by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters; the %s places are filled with the words shown",
+   "max_length": 96,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_s_fed_rises_by_d",
+   "english": "Everyone else's Fed rises by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters; the %s places are filled with the words shown",
+   "max_length": 96,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_else_with_a_career_is_promoted",
+   "english": "Everyone else with a career is promoted.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 120 letters",
+   "max_length": 120,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_gains_d_energy",
+   "english": "Everyone gains %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_gains_d_happiness",
+   "english": "Everyone gains %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters; the %s places are filled with the words shown",
+   "max_length": 84,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_gains_d_health",
+   "english": "Everyone gains %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_goes_out_to_the_yard",
+   "english": "Everyone goes out to the yard.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_is_cured",
+   "english": "Everyone is cured.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_loses_d_energy",
+   "english": "Everyone loses %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_loses_d_happiness",
+   "english": "Everyone loses %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters; the %s places are filled with the words shown",
+   "max_length": 84,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_loses_d_health",
+   "english": "Everyone loses %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_s_fed_falls_by_d",
+   "english": "Everyone's Fed falls by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_s_fed_rises_by_d",
+   "english": "Everyone's Fed rises by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
+  },
+  {
    "name": "customevents.everyone_stop_what_you_re_doing",
    "english": "Everyone stop what you're doing:",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 96 letters",
    "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_watches_tv",
+   "english": "Everyone watches TV.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_with_a_career_is_promoted",
+   "english": "Everyone with a career is promoted.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
    "is_format": null
   },
   {
@@ -9283,6 +9553,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 111 letters",
    "max_length": 111,
+   "is_format": null
+  },
+  {
+   "name": "customevents.fog_rolls_in",
+   "english": "Fog rolls in.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -9628,6 +9907,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.it_starts_to_rain",
+   "english": "It starts to rain.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.it_was_coming_from_outside",
    "english": "it was coming from outside",
    "wide": true,
@@ -9862,6 +10150,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_becomes_sick",
+   "english": "{name} becomes sick.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_built_a_blanket_fort_in_the_living",
    "english": "{name} built a blanket fort in the living room out of every pillow in the house. Admission is one hug. The line goes all the way to the kitchen.",
    "wide": true,
@@ -9878,6 +10175,33 @@
    "note": "a dialog's text, at most 327 letters",
    "max_length": 327,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_gains_d_energy",
+   "english": "{name} gains %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_gains_d_happiness",
+   "english": "{name} gains %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_gains_d_health",
+   "english": "{name} gains %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_got_his_first_paycheck_from_a_summe",
@@ -9970,6 +10294,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_cured",
+   "english": "{name} is cured.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_is_promoted",
+   "english": "{name} is promoted.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_still_telling_everyone_about_the",
    "english": "{name} is still telling everyone about the family's trip to {DESTINATION}.",
    "wide": true,
@@ -9977,6 +10319,33 @@
    "note": "a dialog's text, at most 222 letters",
    "max_length": 222,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_loses_d_energy",
+   "english": "{name} loses %d energy.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_loses_d_happiness",
+   "english": "{name} loses %d happiness.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_loses_d_health",
+   "english": "{name} loses %d health.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_lost_a_flip_flop_on_the_wave_pool_t",
@@ -10040,6 +10409,24 @@
    "note": "a dialog's text, at most 591 letters",
    "max_length": 591,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_s_fed_falls_by_d",
+   "english": "{name}'s Fed falls by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_s_fed_rises_by_d",
+   "english": "{name}'s Fed rises by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_s_teacher",
@@ -11077,6 +11464,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_family_gains_d",
+   "english": "The family gains $%d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.the_family_gains_d_food",
+   "english": "The family gains %d food.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.the_family_is_thinking_about_a_getaway_l",
    "english": "The family is thinking about a getaway: %ls.",
    "wide": true,
@@ -11095,6 +11500,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_family_loses_d",
+   "english": "The family loses $%d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.the_family_loses_d_food",
+   "english": "The family loses %d food.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.the_family_photo",
    "english": "The Family Photo",
    "wide": true,
@@ -11102,6 +11525,15 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "customevents.the_family_s_food_is_now_d",
+   "english": "The family's food is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters; the %s places are filled with the words shown",
+   "max_length": 84,
+   "is_format": true
   },
   {
    "name": "customevents.the_family_s_just_got_back_from_a_long_w",
@@ -11160,6 +11592,24 @@
   {
    "name": "customevents.the_hiccup_cure",
    "english": "The Hiccup Cure",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_house_gets_messier",
+   "english": "The house gets messier.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_house_is_cleaned",
+   "english": "The house is cleaned.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -11349,6 +11799,15 @@
   {
    "name": "customevents.the_wrong_pizza",
    "english": "The Wrong Pizza",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_yard_is_cleaned",
+   "english": "The yard is cleaned.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",

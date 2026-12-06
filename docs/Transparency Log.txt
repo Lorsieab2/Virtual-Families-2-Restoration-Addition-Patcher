@@ -4515,6 +4515,46 @@ Events in the game's own popup and e-mail (next release; after B211)
   check of the layout, the arrows, the e-mail canvas with choices, and a
   pick waiting through save and load.
 
+Effect lines on every outcome (next release; after B211)
+--------------------------------------------------------
+
+- Request (owner, 12-05, relayed): effect lines "Like VV: on every outcome".
+  Every outcome Custom Events, More Events and More Events 2's mixers play
+  lists one generated line per effect, with the real drawn number, under its
+  Result text; an outcome with no effects keeps "(no effect)"; only what VV
+  hides is hidden (its (award) food / tech, which these events don't have).
+- Ported from the Virtual Villagers patcher (VVFP-ref origin/main
+  native/vvfp_story_upgrades/story_graph.inc CG_AUTO_LINES and
+  cg_no_effect_mark), with the Virtual Families 1 patcher's words for a
+  family, word for word (its native/vf1fun/custom_events.inc CeEffectLine,
+  CeLinesFor, CeResultText): "{name} gains %d happiness.", "Everyone else
+  loses %d health.", "The family gains $%d.", "The family gains %d food.",
+  "{name} becomes sick.", "Everyone with a career is promoted.", "1 weed
+  grows in the yard." and so on; Virtual Families 2's weather (The Weather
+  Machine) uses VV's own two, "It starts to rain." and "Fog rolls in.".
+- The DLL (runtime/native/b200customevents): before the popup, each choice's
+  outcome is drawn as before and now also its effects (CeResultText /
+  CeLinesFor): a money, food or weeds range, A Small Package's item and the
+  weather are drawn once; the line is written from that copy and, once the
+  choice is made, CeApplyAll makes exactly that copy. Happiness, health,
+  energy and Fed are kept to -100..100 and weeds and socks to 1..15 in the
+  line as CeApply keeps them. An effect that reaches nobody at home (everyone
+  else with one person home; a promotion with no career) writes no line. A
+  mixer's lines go under its story (The Family Trip's price, happiness and
+  tiredness; Milestone's two; Good News' happiness, money and promotion).
+- "(no effect)" is added to an outcome that changes nothing and ends the
+  event, unless its words already end with it (as written or translated); a
+  choice that goes on to another page with nothing to say shows nothing, as
+  before. An outcome with effects and no words shows just its lines (a page
+  with one OK shows them in a popup of their own).
+- Translation: every line is its own patch-string key (TRN / TRW in the
+  DLL, src/vf2_patch_strings.json; the %d lines are formats in
+  b200tr_patch_formats.h). The lines scroll with the text in the game's
+  popup.
+- Tests: tests/test_vf2_event_effect_lines.py (the words, the strings, and a
+  harness whose stand-in game popup records what is shown and checks each
+  line against the effect made). Not live tested yet.
+
 Custom Events, Content Filters and Content Notes (next release; after B210)
 --------------------------------------------------------------------------
 

@@ -45,9 +45,10 @@ def code_only(text: str) -> str:
     return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
 
 
-def _dialog_code(name: str, obj_name: str = "IslandEvents.obj") -> list[tuple[int, str, str, str]]:
+def _dialog_code(name: str, obj_name: str = "IslandEvents.obj", size: int = 0) -> list[tuple[int, str, str, str]]:
     """The game's own method `name` (of IslandEvents.obj by default), disassembled, each instruction with its
-    relocation's symbol."""
+    relocation's symbol: up to its first `ret`, or, given `size`, its first `size` bytes (a method with an early
+    return)."""
     import os
     import struct
     import sys
@@ -68,10 +69,10 @@ def _dialog_code(name: str, obj_name: str = "IslandEvents.obj") -> list[tuple[in
         relocs[va - sym.value] = obj.symbol_by_index[index].name
     start = sec.raw_ptr + sym.value
     out = []
-    for ins in capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32).disasm(bytes(obj.buf[start:start + 0x800]), 0):
+    for ins in capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32).disasm(bytes(obj.buf[start:start + (size or 0x800)]), 0):
         target = next((relocs[k] for k in range(ins.address, ins.address + ins.size) if k in relocs), "")
         out.append((ins.address, ins.mnemonic, ins.op_str, target))
-        if ins.mnemonic == "ret":
+        if ins.mnemonic == "ret" and not size:
             break
     return out
 
@@ -105,12 +106,16 @@ def test_the_games_own_dialog_uses_font_1_for_its_words_and_font_2_for_its_butto
     assert "for (int k = 0; k < s.choices; ++k)" in show and "white, white, white,\n" in show and "labelFont);" in show
 
 
-def test_the_font_ids_are_these_font_pictures_and_the_words_are_black():
+def test_the_font_ids_are_these_font_pictures_and_the_words_are_the_canvas_color():
     """The owner (12-05): "check what font vf uses for its island events". theStringManager::LoadFonts keeps
     Segoe24 / Segoe24Bold / Segoe32Bold / Segoe36Bold at +10h / +14h / +18h / +1Ch and GetFont(id) returns
     [this + 10h + id*4]: id 1 is Segoe24Bold (Segoe24Bold.png, 19 px), id 2 Segoe32Bold (Segoe32Bold.png, 26 px).
-    The dialog's words are cLdwBlack (FF000000h at +834h), the buttons' labels cLdwWhite; the popup's scrolled lines
-    and outcome text use the dialog's own +82Ch font and +834h color, its buttons GetFont(2) in white."""
+    The dialog's words are its +834h color. The constructor first stores cLdwBlack there, then, once it knows the
+    canvas, overwrites it with theGraphicsManager::GetTextColorForCanvas(canvas): canvas 1 (an Email Event) is
+    FF804C05h, canvas 2 (a Popup Event) cLdwWhite. The game draws a popup's title and words white (live check 12-05,
+    shots 35-popup-wait and 78-closed): an earlier reading of only the first store said black, and was wrong. The
+    buttons' labels are cLdwWhite; the popup's scrolled lines and outcome text use the dialog's own +82Ch font and
+    +834h color (so they always match the game's words), its buttons GetFont(2) in white."""
     load = _dialog_code("?LoadFonts@theStringManager@@QAEXXZ", "theStringManager.obj")
     made = [(t, next(ops for _a, m, ops, _t in load[i + 1:] if m == "mov" and ops.startswith("dword ptr [esi + 0x")))
             for i, (_a, _m, _o, t) in enumerate(load) if t.startswith("??0Segoe")]
@@ -120,9 +125,20 @@ def test_the_font_ids_are_these_font_pictures_and_the_words_are_black():
                     ("??0Segoe36Bold@@QAE@XZ", "dword ptr [esi + 0x1c], eax")]
     get = _dialog_code("?GetFont@theStringManager@@QAEPAVldwFont@@W4FontId@@@Z", "theStringManager.obj")
     assert ("mov", "eax, dword ptr [ecx + eax*4 + 0x10]") in [(m, o) for _a, m, o, _t in get]
-    ctor = _dialog_code("??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
-    assert ("mov", "dword ptr [ebx + 0x834], 0xff000000") in [(m, o) for _a, m, o, _t in ctor]   # cLdwBlack
-    assert not [o for _a, m, o, _t in ctor if "0x834]" in o and o != "dword ptr [ebx + 0x834], 0xff000000"]
+    ctor = _dialog_code("??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z", size=0x6cd)   # past its early return
+    assert ctor[-1][1:3] == ("ret", "4")
+    stores = [(i, o) for i, (_a, m, o, _t) in enumerate(ctor) if m == "mov" and o.startswith("dword ptr [ebx + 0x834],")]
+    assert [o for _i, o in stores] == ["dword ptr [ebx + 0x834], 0xff000000",      # cLdwBlack first ...
+                                       "dword ptr [ebx + 0x834], eax"]             # ... then the canvas color
+    canvas_call = max(i for i, x in enumerate(ctor[:stores[1][0]])
+                      if x[3] == "?GetTextColorForCanvas@theGraphicsManager@@QAE?AUldwColor@@H@Z")
+    assert stores[1][0] - canvas_call <= 3                                         # its result, stored at once
+    colors = {a: (m, o, t) for a, m, o, t in _dialog_code(
+        "?GetTextColorForCanvas@theGraphicsManager@@QAE?AUldwColor@@H@Z", "theGraphicsManager.obj", size=0x44)}
+    assert colors[0x0f][:2] == ("sub", "eax, 1") and colors[0x12][:2] == ("je", "0x34")     # canvas 1 ...
+    assert colors[0x34][:2] == ("mov", "dword ptr [ebp + 8], 0xff804c05")              # ... an e-mail: FF804C05h
+    assert colors[0x14][:2] == ("sub", "eax, 1") and colors[0x17][:2] == ("je", "0x27")     # canvas 2 ...
+    assert colors[0x27][2] == "?cLdwWhite@@3UldwColor@@B"                               # ... a popup: white
     block = code_only(event_block())
     draw = func(block, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {")
     assert "color.value = (unsigned int)VF2EventPopupField(0x834);" in draw
