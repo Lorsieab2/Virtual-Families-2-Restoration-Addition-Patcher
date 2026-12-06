@@ -674,6 +674,7 @@ def test_a_face_is_the_same_tone_as_the_body():
     table = table[:table.index("};")]
     found = re.findall(r'L"([^"]+)", (\d+), (\d+)', table)
     assert {f: (int(c), int(p)) for f, c, p in found} == {k: (v, A.PEOPLE_ACROSS[k]) for k, v in A.COLUMNS.items()}
+    assert all(v % A.PEOPLE_ACROSS[k] == 0 and v // A.PEOPLE_ACROSS[k] <= 32 for k, v in A.COLUMNS.items())
     assert [f for f, _c, _p in found] == \
         re.findall(r'\{ 0x[0-9A-F]+u, \du, L"([^"]+)"', (SRC / "skin_masks.h").read_text(encoding="utf-8"))
     assert "const double mid = Middle(SkinTones[tone], lo, hi, frames);" in cpp
