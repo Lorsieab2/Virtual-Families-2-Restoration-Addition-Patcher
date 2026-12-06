@@ -354,9 +354,12 @@ def test_the_share_is_against_the_sprites_own_alpha_and_weak_pixels_do_not_shade
     data = bytes([250, 200, 180, 255, 100, 60, 40, 255, 30, 20, 10, 255])
     solid_only = art.Band(data, {0: 255, 1: 255})
     with_weak = art.Band(data, {0: 255, 1: 255, 2: 60})                   # a weak, dark edge pixel
-    assert (with_weak.lo, with_weak.mid, with_weak.hi) == (solid_only.lo, solid_only.mid, solid_only.hi)
+    (_p, *shading), = with_weak.cells
+    assert shading == list(solid_only.cells[0][1:])                       # the same reach and the same middle
+    assert {i: with_weak.toned(7)[i] for i in (0, 1)} == solid_only.toned(7)
     only_weak = art.Band(data, {2: 60})                                    # none solid: every pixel counts
-    assert only_weak.mid == art.lightness(30, 20, 10)
+    assert only_weak.cells[0][1:] == (art.lightness(30, 20, 10), art.lightness(30, 20, 10),
+                                      [(art.lightness(30, 20, 10), 1 / art.FRAME_FULL)], 1)   # one pixel
 
 
 def _png(width, height, depth, rows):

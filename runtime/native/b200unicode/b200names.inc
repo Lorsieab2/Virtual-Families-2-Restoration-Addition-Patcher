@@ -660,7 +660,7 @@ static bool ResolveNames() {
     }
     // theGameState's Save slot holds theGameState::Save, or a handler outside the executable (Time Controls)
     static const char gsName[] = UNI_GS_TYPE_NAME;
-    GsVtable = VtableOf(gsName, sizeof(gsName), data, dataCount, rodata, rodataCount);
+    GsVtable = VtableOf(gsName, sizeof(gsName), code, codeCount, data, dataCount, rodata, rodataCount);
     if (!GsVtable) { Log("long names: theGameState's vtable is not found exactly once"); return false; }
     unsigned save = *(const unsigned *)(GsVtable + UNI_GS_SAVE_VSLOT);
     if (save != NSITE(GS_SAVE) && (!save || (save >= imageBase && save < imageEnd))) {

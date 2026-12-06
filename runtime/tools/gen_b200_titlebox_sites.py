@@ -118,7 +118,7 @@ def locate(exe: Exe, model: Model) -> list[int]:
 
 def menu_vtable(exe: Exe) -> int:
     """The DLL's RTTI search: the one type descriptor named .?AVtheMenuScene@@, the one complete object locator at
-    offset 0 pointing to it, the one vtable pointing to that locator."""
+    offset 0 pointing to it, the one vtable pointing to that locator (its slot 0 in the code)."""
     name = b".?AV" + S.MENU_CLASS.encode() + b"@@\0"
     hits = []
     for _n, va, raw, _c, _vs in exe.data_sections():
@@ -142,7 +142,8 @@ def menu_vtable(exe: Exe) -> int:
     vts = []
     for _n, va, raw, _c, _vs in rodata:
         for off in range(0, len(raw) - 3, 4):
-            if struct.unpack_from("<I", raw, off)[0] == cols[0]:
+            if struct.unpack_from("<I", raw, off)[0] == cols[0] \
+                    and R.vtable_first_slot_in_code(exe, va + off + 4, exe.executable()):
                 vts.append(va + off + 4)
     if len(vts) != 1:
         raise SiteError(f"{len(vts)} vtables point to theMenuScene's locator")

@@ -920,6 +920,35 @@ class EveryRecordIsVerifiedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a known runtime-flag setting"):
             self.verify()
 
+    def test_an_event_toggle_may_also_require_the_event_fonts(self):
+        # Since #611 the exporter adds Render Unicode with In-Game Fonts to every record of the event settings
+        # (require_event_fonts), Pick an Event's and Custom Events' runtime-flag toggles included. The B212 candidate
+        # build at 944f7e6 failed the release gate on "['core_executable', 'pick_an_event',
+        # 'render_unicode_in_game_fonts'] is not a known runtime-flag setting".
+        import export_offline_patch_bundle as exporter
+
+        fonts = exporter.EVENT_FONTS_SETTING_ID
+        for setting in ("pick_an_event", "custom_events"):
+            with self.subTest(setting=setting):
+                self.assertIn(setting, exporter.RUNTIME_FLAG_SECTION_BY_SETTING)
+                records = [{"requires": ["core_executable", setting]}, {"requires": ["core_executable", fonts]}]
+                exporter.require_event_fonts(records)
+                self.assertEqual(sorted(records[0]["requires"]), sorted(["core_executable", setting, fonts]))
+                self.assertEqual(verifier._toggled_setting(frozenset(records[0]["requires"])), [setting])
+
+    def test_the_event_fonts_are_no_pass_for_any_other_toggle(self):
+        import export_offline_patch_bundle as exporter
+
+        self._flag(self.manifest, "older_villager_mortality")["requires"].append(exporter.EVENT_FONTS_SETTING_ID)
+        self.manifest["settings"].append({"id": exporter.EVENT_FONTS_SETTING_ID})
+        with self.assertRaisesRegex(ValueError, "not a known runtime-flag setting"):
+            self.verify()
+        for requires in ({"core_executable", "pick_an_event", "custom_events"},
+                         {"core_executable", "pick_an_event", exporter.EVENT_FONTS_SETTING_ID, "custom_events"},
+                         {"core_executable", "older_villager_mortality", exporter.EVENT_FONTS_SETTING_ID}):
+            with self.subTest(requires=sorted(requires)):
+                self.assertNotEqual(len(verifier._toggled_setting(frozenset(requires))), 1)
+
     def test_the_section_table_is_the_exporters_own(self):
         import export_offline_patch_bundle as exporter
 
