@@ -197,6 +197,21 @@ skin). The lightness threshold is not lowered anywhere else. The same gray eyes 
 (gray-white sockets around brown irises), and they are untoned too.
 `tests/test_skin_mask_rules.py::test_the_description_tools_eye_whites_find_a_gray_white_eye_with_a_gray_iris`.
 
+BIG HEADS: FOREHEAD, SHADE AND BLENDED EDGES (FACE FILL; the owner, 2026-12-06, VF2 big heads and VF1's: "why does
+the bigheads vf portrait look splotchy and inconsistently colored at the forehead and cheeks"). After the hairline,
+on the big heads only. FILL: from the face, as far as it reaches, every opaque pixel of the face's own colors (within
+OKLab 0.05 of its inner skin, with chroma, no more than 0.30 darker than the skin) that the face, its features and
+gray or black hair enclose: the cream forehead and eyelids under dark bangs, which the workbench left out (a large
+untoned patch is not reached by FACE EDGES, which takes it for hair). Never under blond, brown or red hair, whose
+colors can be the face's own. BLEND: then one ring of the pixels that blend the skin with a darker core (a brow, a
+lash, dark hair): at least 0.1 darker than the skin and no more than 0.5, beside a core at least 0.1 darker again,
+gray or on the skin's hue and no richer than 1.5 times its chroma (orange or red hair never); and one ring of the
+face's soft outline (alpha under 128). Before this, those pixels kept the game's own light skin, a thin bright line
+along every brow, lash line, hairline and the face's outline on the darker tones. Eye whites, irises, lips, the pale
+gray beside an eye and the cores of the brows, lashes and pupils stay untoned; VF1's old women keep to the young
+face. The final features check counts these blend pixels on their own ("big-head blend pixels toned on purpose")
+and still fails on any other toned brow, lash, pupil, lip or iris pixel.
+`tests/test_skin_mask_rules.py::test_the_description_tools_face_fill_tones_a_forehead_under_bangs_and_a_brows_blended_edge`.
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order
