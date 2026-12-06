@@ -21006,6 +21006,9 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
     gVF2EventScene = scene;
     bool played = false;
     if (event.source == kVF2PendingStock) {
+        // the game builds its list only on the first CIslandEvents::Get: after a restart this delivery can come before
+        // anything else asked for it (Pick an Event on, Custom Events off: no loader asked; Codex on #611)
+        VF2PickEventIslandEvents();
         void *picked = event.index >= 1 && event.index < kVF2PickEventListEnd ? VF2PickEventList[event.index] : 0;
         played = picked && VF2PickEventTitleId(picked) == event.check && (VF2PickEventIsEmail(picked) ? 1 : 0) ==
                  event.email && VF2PickEventFire(scene, event.index);

@@ -68,6 +68,16 @@ static TestEvent gStock[0x10];
 static void *VF2PickEventList[0x10];
 static int VF2PickEventTitleId(void *e) { return ((TestEvent *)e)->title; }
 static bool VF2PickEventIsEmail(void *e) { return ((TestEvent *)e)->email != 0; }
+// the game's CIslandEvents::Get: builds the list on its first call only (a fresh start has it empty)
+static bool gListBuilt = true;
+static int gListBuilds;
+extern "C" void *__cdecl VF2PickEventIslandEvents() {
+    if (!gListBuilt) {
+        gListBuilt = true; ++gListBuilds;
+        for (int i = 1; i < 0x10; ++i) VF2PickEventList[i] = &gStock[i];
+    }
+    return gStock;
+}
 static bool gCan = true;
 static int gFired = -1, gLogged = -1;
 static bool VF2PickEventCall(void *, int index, bool test) { if (!gCan) return false; if (!test) gFired = index; return true; }
@@ -206,6 +216,9 @@ int main() {
     CHECK(!VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
     CHECK(gVF2PendingCount == 0 && !FileThere());
     Restart(); VF2EventsDeliverPending(0, 0); CHECK(gFired == -1);
+    gChosen = 2; Money.total = -2000; gMessages = 0;             // a Custom Events purchase: refunded, not kept
+    VF2PurchaseCustomEvent();
+    CHECK(Money.total == 0 && gMessages == 1 && gVF2PendingCount == 0 && !FileThere());
     RemoveDirectoryW(kTemporary);
 
     // A paid pick never plays twice and is never lost: it is written off the file BEFORE it plays; when that write
@@ -244,6 +257,21 @@ int main() {
     CHECK(gFired == 9 && gVF2PendingCount == 0 && !FileThere());
     gFired = -1;
     Restart(); CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene)); CHECK(gFired == -1);
+
+    // Pick an Event on, Custom Events off: after a restart nothing has built the game's event list yet when the
+    // first update delivers a waiting stock pick. It is built first; the pick plays once (Codex on #611).
+    Reset();
+    gVF2CustomEventsModule = 0;
+    CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 2000) && FileThere());
+    Restart();
+    for (int i = 0; i < 0x10; ++i) VF2PickEventList[i] = 0;      // a fresh start: the list is empty until Get
+    gListBuilt = false; gListBuilds = 0;
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gListBuilds == 1 && gFired == 7 && gLogged == 2000 && Money.total == 0 && gMessages == 0 && !FileThere());
+    gFired = -1;
+    Restart(); VF2EventsDeliverPending(0, 0);
+    CHECK(gFired == -1);
+    gVF2CustomEventsModule = (void *)1;
 
     // A damaged file is ignored, never read as picks.
     Reset();
