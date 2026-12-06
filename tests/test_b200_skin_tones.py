@@ -1090,17 +1090,22 @@ def test_a_toned_family_picture(built, tmp_path):
     assert len(paths) == 3 and all(p.stat().st_size > 1000 for p in paths)
 
 
-def test_the_masks_are_a_fresh_run_of_the_mask_tool():
-    """The shipped masks are the workbench's approved masks (and, for the Holiday outfits, its method) on the vanilla
-    sheets and the B209 build's Holiday pictures: a fresh run writes the very same files."""
+def test_the_masks_are_a_fresh_run_of_the_mask_tool(tmp_path):
+    """The shipped masks are the workbench's masks fixed by the owner's descriptions (steps 2 and 3 of
+    docs/skin-tones/fixing-masks-from-descriptions.md, run here on a tmp copy; the workbench is only read) on the
+    vanilla sheets: a fresh run writes the very same files. The header names the sheets and the B209 build's Holiday
+    pictures (no mask is in it): a fresh run of this tool writes it the same."""
     if not WORKBENCH or not (Path(WORKBENCH) / "vfskin.py").is_file():
         pytest.skip("VF2_SKIN_WORKBENCH is not set")
     pytest.importorskip("scipy")
+    import vf2_skin_masks_from_workbench as C
+    from test_skin_masks_from_workbench import fixed_workbench
     built_images = core_exe().parent / "Images"
-    files = M.build(Path(WORKBENCH), images(), built_images)
-    for name, data in files.items():
-        target = M.HEADER if name == "skin_masks.h" else M.OUT / name
-        assert target.read_bytes().replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"), name
+    header = M.build(Path(WORKBENCH), images(), built_images)["skin_masks.h"]
+    assert M.HEADER.read_bytes().replace(b"\r\n", b"\n") == header.replace(b"\r\n", b"\n"), "skin_masks.h"
+    files, _info, report = C.build(fixed_workbench(Path(WORKBENCH), tmp_path, images()))
+    different = [name for name, data in files.items() if not C.same(C.OUT / name, data)]
+    assert different == [], "\n".join(report)
 
 
 def test_an_executable_built_from_this_branch_has_the_byte_and_the_loader():
