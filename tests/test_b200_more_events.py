@@ -1291,10 +1291,25 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
         assert layout not in draw, layout                  # drawn: only the lines now shown, wrapped when it opened
     assert "i < s.visibleLines && s.firstLine + i < text.lineCount" in draw
     # the DLL: its files only at startup (the filters, More Events.ini) or once (Custom Events.dat)
-    assert DLL.count("GetPrivateProfileIntW(") == 4
-    for name in ("static unsigned ReadContentFilters() {", "static void ReadMoreEvents() {",
-                 "static bool MeEveryEventCanHappen(const wchar_t *ini) {"):
-        assert "GetPrivateProfileIntW(" in func(DLL, name)
+    # 5 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes and ReplacePercent (the
+    # replacement slider, #614) (3); MeEveryEventCanHappen's EveryEventCanHappen (1), which only ReadMoreEvents calls.
+    # Both readers run only from B200CustomEvents_Startup (theGame::Init, once): a sixth read, or one anywhere else
+    # (a per-frame path), fails here.
+    assert DLL.count("GetPrivateProfileIntW(") == 5
+    reads = {"static unsigned ReadContentFilters() {": ['L"ContentFilters", key'],
+             "static void ReadMoreEvents() {": ['L"MoreEvents", L"On"', 'L"MoreEvents", L"Notes"',
+                                                'L"MoreEvents", L"ReplacePercent"'],
+             "static bool MeEveryEventCanHappen(const wchar_t *ini) {": ['L"MoreEvents", L"EveryEventCanHappen"']}
+    for name, keys in reads.items():
+        body = func(DLL, name)
+        assert body.count("GetPrivateProfileIntW(") == len(keys), name
+        for key in keys:
+            assert "GetPrivateProfileIntW(" + key in body, key
+    assert DLL.count("ReadContentFilters()") == 2 and DLL.count("ReadMoreEvents()") == 2   # defined, then called once
+    assert DLL.count("MeEveryEventCanHappen(") == 2
+    startup = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(')
+    assert "gContentFilters = ReadContentFilters();" in startup and "ReadMoreEvents();" in startup
+    assert "gEveryEventCanHappen = MeEveryEventCanHappen(path);" in func(DLL, "static void ReadMoreEvents() {")
     assert DLL.count("CreateFileW(") == 1
     load = func(DLL, "static void LoadCustomEvents() {")
     assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")
