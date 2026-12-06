@@ -759,6 +759,34 @@ int wmain(int argc, wchar_t **argv) {
                mixersRefused == mixers, mixerEffects, gWindows);
         return 0;
     }
+    if (!wcscmp(what, L"speed")) {                // the owner (2026-12-05): "the games freeze or get slow"
+        // Pick an Event's list: the executable asks for the count and every line, then the pick's own calls; the
+        // list is made once for the filters, never again for each line (it was 70 x 70 checks for one list)
+        char line[256];
+        int total = 0;
+        for (int r = 0; r < 100; ++r) {
+            int n = B200CustomEvents_MoreCount();
+            for (int k = 0; k < n; ++k) total += B200CustomEvents_MoreLabel(k, line, 256) > 0;
+            int index = B200CustomEvents_MoreIndex(n - 1);
+            total += B200CustomEvents_MoreKind(index) + B200CustomEvents_MoreCan(index);
+        }
+        printf("lists %d lines %d\n", gTestListBuilds, total > 0);
+        gContentFilters = 1u << 7;                // other filters: listed again, once
+        int filtered = B200CustomEvents_MoreCount();
+        for (int r = 0; r < 100; ++r) total += B200CustomEvents_MoreCount() == filtered;
+        printf("filtered lists %d\n", gTestListBuilds);
+        gContentFilters = 0;
+        // a waiting custom pick, found again by its fingerprint: every event hashed once, never for each delivery
+        static wchar_t titles[3][16] = { L"One", L"Two", L"Three" }, text[] = L"Page one.";
+        static CePage page = { text, 0, 0 };
+        gCustomEventsLoaded = true;
+        gCustomEventCount = 3;
+        for (int i = 0; i < 3; ++i) { gCustomEvents[i].title = titles[i]; gCustomEvents[i].pageCount = 1; gCustomEvents[i].pages = &page; }
+        int check = B200CustomEvents_CustomCheck(2), found = 0;
+        for (int r = 0; r < 100; ++r) found += B200CustomEvents_CustomFind(check) == 2;
+        printf("found %d hashed %d\n", found, gTestFingerprints);
+        return 0;
+    }
     return 1;
 }
 '''
@@ -1143,3 +1171,48 @@ def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harn
                     want.add(me.with_placeholders(words))
     want |= {"he", "she", "He", "She", "his", "her", "His", "Her", "him", "Him", "himself", "herself"}
     assert want - asked == set()
+
+
+# ===================================================================== no work is ever done again and again
+# The owner (2026-12-05, relayed for Virtual Villagers and both Virtual Families games): "when loading all the added
+# events + the override toggle in vv the games freeze or get slow". Measured with every added event and 200 custom
+# events (500 written): nothing here ran per frame, but Pick an Event's list was walked again for every line and a
+# waiting custom pick hashed every event again at each delivery. These keep each to once.
+def test_pick_an_events_list_and_the_custom_fingerprints_are_made_once(harness):
+    out = run(harness, "speed").splitlines()
+    assert out[0] == "lists 1 lines 1"                     # 100 lists' counts, lines and picks: listed once
+    assert out[1] == "filtered lists 2"                    # other Content Filters: listed again, once
+    assert out[2] == "found 100 hashed 3"                  # 100 finds: each event hashed once
+    listed = func(DLL, "static int MeListed(int n) {")
+    assert "for (" not in listed and "MeListBuild();" in listed
+
+
+def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
+    """Every frame the executable asks for a waiting pick (UpdateScene's IsPending call) and draws the popup: the
+    "Pending Events.dat" file is read once, the popup's lines are wrapped once when it opens, and the DLL reads its
+    files only at startup or once (the custom events)."""
+    gen = gen_text()
+    deliver = func(gen, 'extern "C" bool __fastcall VF2EventsDeliverPending(void *community, void *) {')
+    assert "VF2PendingSync();" in deliver and "VF2PendingLoad" not in deliver and "CreateFileW" not in deliver
+    sync = func(gen, "static void VF2PendingSync() {")
+    assert sync.lstrip().startswith("if (!gVF2PendingLoaded) {") and sync.count("VF2PendingLoad();") == 1
+    for name in ("static int VF2PendingFind(bool email) {", "static bool VF2PendingMine(const VF2PendingEvent &event) {"):
+        assert "CreateFileW" not in func(gen, name) and "VF2PendingLoad" not in func(gen, name)
+    draw = func(gen, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {")
+    for layout in ("VF2EventPopupWrap", "VF2EventPopupBreakWords", "DrawStringJustified", "VF2EventPopupWidth"):
+        assert layout not in draw, layout                  # drawn: only the lines now shown, wrapped when it opened
+    assert "i < s.visibleLines && s.firstLine + i < text.lineCount" in draw
+    # the DLL: its files only at startup (the filters, More Events.ini) or once (Custom Events.dat)
+    assert DLL.count("GetPrivateProfileIntW(") == 4
+    for name in ("static unsigned ReadContentFilters() {", "static void ReadMoreEvents() {",
+                 "static bool MeEveryEventCanHappen(const wchar_t *ini) {"):
+        assert "GetPrivateProfileIntW(" in func(DLL, name)
+    assert DLL.count("CreateFileW(") == 1
+    load = func(DLL, "static void LoadCustomEvents() {")
+    assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")
+    for name in ('extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {',
+                 "static int MeCanHappen(const MeInfo &m) {"):
+        assert "LoadCustomEvents" not in func(DLL, name) and "GetPrivateProfile" not in func(DLL, name)
+    check = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index) {')
+    assert "if (gCustomChecksMade != gCustomEventCount) {" in check
+    assert "WM_SETREDRAW, FALSE" in func(DLL, "static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {")
