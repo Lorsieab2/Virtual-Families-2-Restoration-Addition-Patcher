@@ -145,9 +145,19 @@ print untoned, also took her shaded far leg below the knee-length dress (most ot
 she is BARE_LEGS too: in the lowest 45% of the figure (LEG_BAND), an untoned pixel touching the toned leg and within
 OKLab 0.035 of the leg's own colours joins it, until none does; the dress's dark hem is far from a leg's colour and
 its print sits inside the dress. LONE SPECKS (every body sheet): a toned piece of at most 4 px
-(SPECK_MAX) with no other toned pixel within 2 px is cloth when its colour is nearer the untoned pixels around it than
-the cell's own skin (man 36's shorts hem above the sock); a lone bit of bare skin differs from the cloth around it and
-stays.
+(LONE_SPECK_MAX) with no other toned pixel within 2 px is cloth when its colour is nearer the untoned pixels around it
+than the cell's own skin (man 36's shorts hem above the sock); a lone bit of bare skin differs from the cloth around it
+and stays. INNER_PRINTS (woman 37): a toned piece of at most 30 px that touches no background, where on average under
+half of the other outfits are skin, is the print's (the peach tulips inside her skirt were toned beside her bare
+legs). A WHOLE BARE HOLIDAY FOOT: a pajamas bare-foot piece that touches the background and holds enough skin to be a
+sole is toned whole even when it is not the lowest one (the man's raised upper foot in frame 55 was untoned).
+
+STRICT HAIR (RULES `strict_hair`, women 25, 38, 41, 43 and men 25, 38, 39, 43, 45; the release check): their tan,
+golden and blond hair was toned beside the cheeks and ears, where the other heads are skin, so the hair tests (only
+where under 12% of the others are skin) never looked there, and it is the same color as their face highlights, so
+color cannot part them. Their faces are drawn to the same outline as every other head, so after the eye whites a
+toned pixel where under 30% of the other heads (same turn) are skin is hair (STRICT_HAIR_SHARE). Big heads are drawn
+to their own outlines, so there only such a pixel nearer the head's own hair than its face is taken out.
 
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
