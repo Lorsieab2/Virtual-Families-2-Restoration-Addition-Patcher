@@ -159,6 +159,27 @@ color cannot part them. Their faces are drawn to the same outline as every other
 toned pixel where under 30% of the other heads (same turn) are skin is hair (STRICT_HAIR_SHARE). Big heads are drawn
 to their own outlines, so there only such a pixel nearer the head's own hair than its face is taken out.
 
+UP TO THE HAIRLINE (HAIRLINE; the owner, 2026-12-06, every head in VF1 and VF2: "its better to go up to the hairline
+and paint instead of trying to avoid it."): after STRICT HAIR, the finished face reaches 2 px further into the edge of
+light hair (FACE EDGES without the comparison with the hair: a pixel or two of the hair's edge toned is better than an
+untoned pale band at the forehead, temples, sideburns, ears, nape or a scalp under thin hair). It grows only from the
+face (toned pieces of 40 px or more, never a stray speck in the hair), never inside the face, never within 2 px of an
+eye, a brow or the lips, never into dark hair (more than 0.30 darker than the skin) and never further than OKLab 0.2
+from the skin (an earring, a hat).
+
+EYE WHITES, LAST OF ALL (after the hairline, repeated until nothing more is taken). A pale cheek highlight beside an
+eye is skin, not an eye white (Codex on the release check; the patcher's own eye-white rule,
+`skin_mask_rules.pale_skin`): a near-white pixel on the skin's own path (its hue, more chroma than 0.02, at least the
+skin's median lightness; the path measured on the cell's skin that is not near-white) is left toned when it is
+outside its eye's box (the bounding box of a pupil or iris and the true white, chroma under 0.02, touching it). Inside
+the box it stays an eye white: the whites are cream at their corners and edges (lightness about 0.99, chroma 0.03 to
+0.05, on the skin's hue). The eyes are found from the anatomy: a pupil or iris piece is an eye's only when under half
+of the pixels around it are skin (an eye's pupil sits in its iris, white and lashes), so the near-white highlight
+beside a nostril, a mouth corner or a freckle (dark pieces that sit in the skin) is skin (the owner: only eyes, brows,
+lips and hair stay untoned). Each round looks at the skin both as it is and as the patcher's rules will leave it.
+`tests/test_skin_mask_rules.py::test_the_description_tools_eye_whites_leave_a_pale_cheek_under_an_eye_toned` and
+`::test_the_description_tools_eye_whites_leave_a_highlight_by_a_nostril_or_a_freckle_toned`.
+
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order
