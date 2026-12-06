@@ -785,6 +785,33 @@ int wmain(int argc, wchar_t **argv) {
         int check = B200CustomEvents_CustomCheck(2), found = 0;
         for (int r = 0; r < 100; ++r) found += B200CustomEvents_CustomFind(check) == 2;
         printf("found %d hashed %d\n", found, gTestFingerprints);
+        // the same events as before the caches, under every Content Filter alone, none, all and mixed ones, switched
+        // back and forth: main's MeListed (a walk for each ask) and CustomCheck (a hash for each ask), side by side
+        unsigned masks[40];
+        int m = 0, same = 1, listedTotal = 0;
+        masks[m++] = 0;
+        for (int b = 0; b < 32; ++b) masks[m++] = 1u << b;
+        masks[m++] = 0xFFFFFFFFu; masks[m++] = 0x55555555u; masks[m++] = 0xAAAAAAAAu; masks[m++] = 0;
+        for (int r = 0; r < 2; ++r)
+            for (int j = 0; j < m; ++j) {
+                gContentFilters = masks[j];
+                int old = 0;
+                for (int i = 0; i < ME_ALL; ++i) old += MeIsMixer(i) || !MeKeptOut(gMoreEvents[i]);
+                same &= B200CustomEvents_MoreCount() == old;
+                for (int n = -1; n <= ME_ALL; ++n) {
+                    int want = -1, left = n;
+                    for (int i = 0; n >= 0 && i < ME_ALL; ++i)
+                        if ((MeIsMixer(i) || !MeKeptOut(gMoreEvents[i])) && left-- == 0) { want = i; break; }
+                    same &= MeListed(n) == want;
+                }
+                listedTotal += old;
+            }
+        gContentFilters = 0;
+        for (int i = -1; i <= 3; ++i) {
+            int want = i >= 0 && i < 3 ? CeFingerprint(gCustomEvents[i].title, gCustomEvents[i].pages[0].text) : 0;
+            same &= B200CustomEvents_CustomCheck(i) == want;
+        }
+        printf("same %d masks %d listed %d\n", same, m, listedTotal > 0);
         return 0;
     }
     return 1;
@@ -1183,6 +1210,7 @@ def test_pick_an_events_list_and_the_custom_fingerprints_are_made_once(harness):
     assert out[0] == "lists 1 lines 1"                     # 100 lists' counts, lines and picks: listed once
     assert out[1] == "filtered lists 2"                    # other Content Filters: listed again, once
     assert out[2] == "found 100 hashed 3"                  # 100 finds: each event hashed once
+    assert out[3] == "same 1 masks 37 listed 1"            # the same events, count and order as main's walk, each filter
     listed = func(DLL, "static int MeListed(int n) {")
     assert "for (" not in listed and "MeListBuild();" in listed
 
