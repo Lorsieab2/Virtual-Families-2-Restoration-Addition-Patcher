@@ -1096,8 +1096,11 @@ def facts() -> list[Fact]:
     me_emails = sum(ev.more.kind == "email" for ev in me_events) + sum(m.kind == "email" for m in me_mixers)
     add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds "
                    f"{me_total} Random Events, {me_emails} Email Events and {me_total - me_emails} Popup Events "
-                   f"({len(me_mixers)} of them put together from the owner's lines each time). Each time a natural Random Event is due a share from 30% to 50% is "
-                   "drawn and rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
+                   f"({len(me_mixers)} of them put together from the owner's lines each time). Each time a natural Random Event is due the "
+                   "replacement chance (the slider in More Events' Settings... window, 0 to 100%: "
+                   f"{more_events.REPLACE_PERCENT_DEFAULT}% by default, "
+                   f"{more_events.REPLACE_PERCENT_OWNERS_DEFAULT}% in Owner's Defaults) is "
+                   "rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
                    "e-mail is opened), picked evenly among those that can happen now; otherwise, or when none can, "
                    "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
                    "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
