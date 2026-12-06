@@ -130,6 +130,12 @@ static CeOutcome gOnOut = { 1, 1, 0, (wchar_t *)L"", 0 }, gLastOut = { 1, -1, 0,
 static CeChoice gOn = { (wchar_t *)L"Go on", 1, &gOnOut }, gLast = { (wchar_t *)L"Done", 1, &gLastOut };
 static CePage gPages[1] = { { (wchar_t *)L"What now, {name}?", 4, gChoices } };
 static CePage gTwo[2] = { { (wchar_t *)L"First page.", 1, &gOn }, { (wchar_t *)L"Second page.", 1, &gLast } };
+// Codex on #615: a Result of 20,000 letters (Custom Events allows it) with every effect an outcome can have (16), in a
+// labelled popup and in an unlabelled one (its result then a popup of its own): never a fixed buffer on the way
+static CeEffect gLongFx[CE_MAX_EFFECTS];
+static CeOutcome gLongOut = { 1, -1, CE_MAX_EFFECTS, 0, gLongFx };
+static CeChoice gLongChoice = { (wchar_t *)L"Read it", 1, &gLongOut }, gLongPlain = { (wchar_t *)L"", 1, &gLongOut };
+static CePage gLongPage = { (wchar_t *)L"A long one.", 1, &gLongChoice }, gLongPlainPage = { (wchar_t *)L"Plain.", 1, &gLongPlain };
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -148,6 +154,24 @@ int wmain(int argc, wchar_t **argv) {
         gCount = 2;                                   // Bo at home too: "everyone else" reaches him
         gAnswer = 0; printf("C|two\n"); PlayCustomEvent(0);
         gAnswer = 0; printf("C|pages\n"); PlayCustomEvent(1);
+        return 0;
+    }
+    if (!wcscmp(what, L"long")) {
+        static wchar_t words[20001];
+        for (int i = 0; i < 20000; ++i) words[i] = (wchar_t)(L'a' + i % 26);
+        words[20000] = 0;
+        gLongOut.result = words;
+        for (int k = 0; k < CE_MAX_EFFECTS; ++k) {
+            CeEffect x = { k % 2 ? CE_HAPPINESS : CE_MONEY, k % 2 ? -(k + 1) : 1000, k % 2 ? 0 : 5000, k % 2 ? 0 : 0 };
+            gLongFx[k] = x;
+        }
+        gCustomEventsLoaded = true;
+        gCustomEvents[0].title = (wchar_t *)L"Long"; gCustomEvents[0].pageCount = 1; gCustomEvents[0].pages = &gLongPage;
+        gCustomEvents[1].title = (wchar_t *)L"Plain"; gCustomEvents[1].pageCount = 1; gCustomEvents[1].pages = &gLongPlainPage;
+        gCustomEventCount = 2;
+        gCount = 1;
+        gAnswer = 0; printf("L|labelled\n"); PlayCustomEvent(0);
+        gAnswer = 0; printf("L|plain\n"); PlayCustomEvent(1);
         return 0;
     }
     if (!wcscmp(what, L"more")) {
@@ -300,3 +324,43 @@ def test_the_mixers_show_their_lines_under_the_story(harness):
                              f"Everyone loses {-tired[1]} energy.")
     offer, sorry = popups(got["nottrip"])
     assert sorry[2] == "(no effect)" and effects(got["nottrip"]) == []
+
+
+def test_a_20000_letter_result_with_every_effect_is_shown_whole(harness):
+    """Codex on #615: PlayCustomEvent copied each result into an 8,192-letter buffer (wcscpy_s: the CRT handler, the
+    game killed). Every text on the way is now as long as it is: the Result, a blank line, then all 16 lines."""
+    got = blocks(run(harness, "long"), "L")
+    words = "".join(chr(ord("a") + i % 26) for i in range(20000))
+    for case in ("labelled", "plain"):
+        fx = effects(got[case])
+        assert len(fx) == 16, case
+        lines = [f"The family gains ${a}." if c == 1 else f"Ann loses {-a} happiness." for c, a, s in fx]
+        text = words + "\\n\\n" + "\\n".join(lines)
+        ps = popups(got[case])
+        shown = ps[0][4] if case == "labelled" else ps[-1][2]
+        assert shown == text, case
+
+
+def test_every_effect_line_format_is_registered_for_the_translation_checks():
+    """Codex on VF1 #166: lines kept in a table (gCeStatLines) were missed as formats. Every %d line on the effect-line
+    path, table or call, is a literal marked as a format and in b200tr_patch_formats.h."""
+    data = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))
+    rows = {r["english"]: r for r in data["literals"]}
+    header = (ROOT / "runtime" / "native" / "b200tr" / "b200tr_patch_formats.h").read_text(encoding="utf-8")
+    path = DLL[DLL.index("gCeStatLines[4][3][2]"):DLL.index("static void CeApplyAll(")]
+    found = set(re.findall(r'L"((?:[^"\\]|\\.)*%d(?:[^"\\]|\\.)*)"', path))
+    assert len(found) == 31
+    for english in found:
+        assert rows[english]["is_format"], english
+        assert f"0x{tf.key_hash(english)}u" in header, english
+
+
+def test_effect_lines_never_use_a_fixed_result_buffer():
+    """Each line's write truncates at CE_LINE_CAP; the result and the lines are allocated to their real length."""
+    line = DLL[DLL.index("static void CeEffectLine("):DLL.index("static wchar_t *CeLinesFor(")]
+    assert "swprintf(out" not in line and "wcscpy_s(out" not in line
+    assert line.count("_TRUNCATE") >= 15
+    assert "CE_LINE_CAP = 1024" in DLL
+    assert "[8192]" not in DLL[DLL.index("static bool PlayCustomEvent("):DLL.index("static bool PlayCustomEvent(") + 4000]
+    me = DLL[DLL.index("static int MePlay("):]
+    assert "[8192]" not in me[:me.index("\n}\n")]
