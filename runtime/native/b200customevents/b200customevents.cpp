@@ -15,12 +15,14 @@
 // Guaranteed Cheats, times the price cheats and the Prices slider); nothing played gives the money back.
 //
 // MORE EVENTS ("More Events.ini" beside this DLL, written by the patcher only while More Events is on: [MoreEvents]
-// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen). 70 added Random Events (67 written, and
+// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen, ReplacePercent=0..100: the replacement
+// chance from the slider in More Events' Settings... window). 70 added Random Events (67 written, and
 // More Events 2's three mixers, whose text is put together each time)
 // (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
 // host version 2 (its query and family-name calls). UpdateScene's natural
-// FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: a
-// share drawn in 30..50 is rolled with this DLL's own random numbers, and on a pass an eligible added event of the
+// FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: the
+// replacement chance (30 by default, 50 in Owner's Defaults) is rolled with this DLL's own random numbers, and on a
+// pass an eligible added event of the
 // same kind (all equally likely) plays in place of the stock one; otherwise the game's own call runs unchanged.
 // Pick an Event lists them after the stock events (B200CustomEvents_MoreCount/_MoreLabel/_MorePlay).
 //
@@ -950,19 +952,21 @@ static bool PlayCustomEvent(int index) {
 // the same popups with the same effects, and they come in two ways only:
 //
 //   * NATURALLY (B200CustomEvents_Natural): the executable asks at each natural popup (theMainScene::UpdateScene's
-//     FireEvent call) and each opened e-mail (its FireEmailEvent call). The share is drawn each time in
-//     ME_REPLACE_LOW..ME_REPLACE_HIGH (30..50 in 100), then rolled; on a pass one added event of the same kind that
+//     FireEvent call) and each opened e-mail (its FireEmailEvent call). The replacement chance (gMeReplacePercent in
+//     100: ReplacePercent, 0..100, ME_REPLACE_DEFAULT 30 when missing) is rolled; on a pass one added event of the
+//     same kind that
 //     can happen now is played, every one of them equally likely. When none can, or the roll fails, the game's own
 //     call runs exactly as before, so the game's own events keep their own odds among themselves;
 //   * PICK AN EVENT (B200CustomEvents_MoreCount / _MoreLabel / _MorePlay): listed after the game's own events.
 //
-// Every roll and draw (the share, the roll, the event, the person, an outcome, an amount "5 to 50", the tray item and
+// Every roll and draw (the roll, the event, the person, an outcome, an amount "5 to 50", the tray item and
 // the weather) is CeRandom, this DLL's own numbers: the game's rand() is never called for them. An added event counts
 // the game's two event achievements as the game's FireEvent counts a natural one, and the Family History log writes
 // it as a Random Event (vf2history_b200.dll's B200History_AddedEvent).
 //
 // "More Events.ini" beside this DLL (written by the patcher only while More Events and Custom Events are both on):
-// [MoreEvents] On=1, Notes=1 with Content Notes. Without it, or with a version 1 executable, nothing here happens.
+// [MoreEvents] On=1, Notes=1 with Content Notes, ReplacePercent=N (the replacement chance). Without it, or with a
+// version 1 executable, nothing here happens.
 
 // A More Events text is marked TRN (above): it is translated with TRW where it is shown.
 
@@ -1007,6 +1011,8 @@ enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM,
        ME_NEED_CHILD, ME_NEED_JOB, ME_NEED_SPOUSE };   // 7..9: the person's own (what the event's words take for granted)
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
+// The replacement chance in 100 (ReadMoreEvents reads it): 0 never replaces, 100 always tries.
+static int gMeReplacePercent = ME_REPLACE_DEFAULT;
 
 // Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
 // Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
@@ -1017,11 +1023,15 @@ static bool MeEveryEventCanHappen(const wchar_t *ini) {
 
 static void ReadMoreEvents() {
     gMoreOn = gMoreNotes = gEveryEventCanHappen = false;
+    gMeReplacePercent = ME_REPLACE_DEFAULT;
     wchar_t path[MAX_PATH];
     if (!gHost || gHost->version < 2 || !FolderFile(path, L"More Events.ini")) return;
     gMoreOn = GetPrivateProfileIntW(L"MoreEvents", L"On", 0, path) == 1;
     gMoreNotes = GetPrivateProfileIntW(L"MoreEvents", L"Notes", 0, path) == 1;
     gEveryEventCanHappen = MeEveryEventCanHappen(path);
+    // The replacement chance (ReplacePercent), kept to 0..100.
+    int percent = (int)GetPrivateProfileIntW(L"MoreEvents", L"ReplacePercent", ME_REPLACE_DEFAULT, path);
+    gMeReplacePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
 }
 
 static bool MeNeeds(const MeInfo &m, int need) { return ((m.needs >> need) & 1u) != 0; }
@@ -1792,8 +1802,7 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
 // was played instead (the executable then skips the game's own call), 0 when the game's own event comes.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {
     if (!gHost || !gMoreOn || (kind != 1 && kind != 2)) return 0;
-    int share = ME_REPLACE_LOW + (int)CeRandom((unsigned)(ME_REPLACE_HIGH - ME_REPLACE_LOW + 1));
-    if ((int)CeRandom(100) >= share) return 0;
+    if ((int)CeRandom(100) >= gMeReplacePercent) return 0;
     int which[ME_ALL], who[ME_ALL], n = 0;
     for (int i = 0; i < ME_ALL; ++i) {        // the events and the mixers: each one of its kind equally likely
         if (MeKind(i) != kind) continue;

@@ -1551,8 +1551,10 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
 # ticked filters to "Content Filters.ini" while Content Filters is on. --content-filters F03,F21 (or none) sets them;
 # when it is not given the folder's own choice is kept. --custom-events-dir names another folder of events.
 # More Events (src/vf2_more_events.py; its events are built into the same DLL) is "More Events.ini" beside it, written
-# while More Events and Custom Events are both on: [MoreEvents] On=1, Notes=1 with Content Notes, and
-# EveryEventCanHappen=1 with Every Random Event Can Happen.
+# while More Events and Custom Events are both on: [MoreEvents] On=1, Notes=1 with Content Notes,
+# EveryEventCanHappen=1 with Every Random Event Can Happen, and ReplacePercent=N, the replacement chance (the owner,
+# 2026-12-05: a slider, 0 to 100% in steps of 5, 30 by default and 50 in Owner's Defaults). --more-events-replace-percent
+# sets it; when it is not given the folder's own choice is kept (else 30).
 CUSTOM_EVENTS_SETTING = "custom_events"
 CONTENT_FILTERS_SETTING = "content_filters"
 CONTENT_NOTES_SETTING = "content_notes"
@@ -1571,11 +1573,49 @@ def custom_events_paths() -> tuple[str, ...]:
             f"{SKIN_TONES_FOLDER}/{MORE_EVENTS_FILE}")
 
 
-def more_events_ini(notes: bool, every: bool = False) -> bytes:
-    """"More Events.ini": More Events on, whether its content notes are shown (Content Notes), and Every Random Event
-    Can Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV)."""
+def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None) -> bytes:
+    """"More Events.ini": More Events on, whether its content notes are shown (Content Notes), Every Random Event Can
+    Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV) and the
+    replacement chance (ReplacePercent, 0..100; the default 30 when None)."""
+    import vf2_more_events
+    percent = vf2_more_events.replace_percent(
+        vf2_more_events.REPLACE_PERCENT_DEFAULT if replace_percent is None else replace_percent)
     return ("[MoreEvents]\r\nOn=1\r\nNotes=" + ("1" if notes else "0") + "\r\nEveryEventCanHappen="
-            + ("1" if every else "0") + "\r\n").encode("ascii")
+            + ("1" if every else "0") + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
+
+
+def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
+    """The replacement chance the folder's "More Events.ini" holds now, or None when it has no file or no readable
+    number. Read before the output folder is refreshed, which removes it, so an apply without
+    --more-events-replace-percent keeps it."""
+    if output_dir is None:
+        return None
+    import vf2_more_events
+    path = output_dir / SKIN_TONES_FOLDER / MORE_EVENTS_FILE
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        if "=" in line and not line.lstrip().startswith((";", "[")):
+            key, value = line.split("=", 1)
+            if key.strip().casefold() == vf2_more_events.REPLACE_KEY.casefold():
+                value = value.strip()
+                return int(value) if value.isdigit() else None
+    return None
+
+
+def more_events_replace_percent_for(args: argparse.Namespace, kept: int | None) -> int:
+    """The replacement chance this run writes: the one given (the Settings window or --more-events-replace-percent),
+    else the folder's own, else 30. A given number off the 0..100 steps of 5 is refused."""
+    import vf2_more_events
+    given = getattr(args, "more_events_replace_percent", None)
+    if given is None:
+        return vf2_more_events.replace_percent(vf2_more_events.REPLACE_PERCENT_DEFAULT if kept is None else kept)
+    if isinstance(given, bool) or not isinstance(given, int) or not 0 <= given <= vf2_more_events.REPLACE_PERCENT_MAX \
+            or given % vf2_more_events.REPLACE_PERCENT_STEP:
+        raise PatchError("More Events: the replacement chance must be 0 to 100 in steps of 5. Nothing was written.")
+    return given
 
 
 def read_content_filters(output_dir: Path | None) -> set[str] | None:
@@ -1618,7 +1658,8 @@ def _custom_events_backup_paths(output_dir: Path, enabled_settings: set[str]) ->
 
 
 def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
-                        process_log: list[dict[str, Any]], kept_filters: set[str] | None = None) -> list[str]:
+                        process_log: list[dict[str, Any]], kept_filters: set[str] | None = None,
+                        kept_replace_percent: int | None = None) -> list[str]:
     """With Custom Events installed: Custom Events.dat (compiled), while Content Filters is on Content Filters.ini, and
     while More Events is on More Events.ini; without it (or for an .ini, without its setting), the file taken out.
     Returns the compiler's report, one line per event."""
@@ -1631,6 +1672,7 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
     more_on = installed and MORE_EVENTS_SETTING in enabled_settings
     more_file = folder / MORE_EVENTS_FILE
     ticked = content_filters_for(args, kept_filters)
+    replace_percent = more_events_replace_percent_for(args, kept_replace_percent)
     report: list[str] = []
     try:
         for target, keep in ((events_file, installed), (filters_file, filters_on), (more_file, more_on)):
@@ -1652,13 +1694,14 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
             atomic_write(filters_file, ("\r\n".join(lines) + "\r\n").encode("ascii"))
         if more_on:
             atomic_write(more_file, more_events_ini(CONTENT_NOTES_SETTING in enabled_settings,
-                                                    EVERY_EVENT_SETTING in enabled_settings))
+                                                    EVERY_EVENT_SETTING in enabled_settings, replace_percent))
     except OSError as exc:
         raise PatchError(f"Could not write the Custom Events files ({folder}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="custom_events", status="success",
                       output_file_path=f"{SKIN_TONES_FOLDER}/{CUSTOM_EVENTS_FILE}", events=report,
                       content_filters=sorted(ticked) if filters_on else [], more_events=more_on,
-                      every_event_can_happen=more_on and EVERY_EVENT_SETTING in enabled_settings)
+                      every_event_can_happen=more_on and EVERY_EVENT_SETTING in enabled_settings,
+                      more_events_replace_percent=replace_percent if more_on else None)
     for line in report:
         emit_progress(args, f"Custom Events: {line}")
     return report
@@ -4747,6 +4790,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
+        kept_replace_percent = read_more_events_replace_percent(output_dir)
+        more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -4887,7 +4932,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
-            write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters)
+            write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
+                                kept_replace_percent)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
 
@@ -5244,6 +5290,14 @@ def restore_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _replace_percent_argument(text: str) -> int:
+    """An argparse type for More Events' replacement chance: a whole percent 0 to 100 in steps of 5 ("50", "50%")."""
+    cleaned = str(text).strip().rstrip("%").strip()
+    if not cleaned.isdigit() or int(cleaned) > 100 or int(cleaned) % 5:
+        raise argparse.ArgumentTypeError(f"must be 0 to 100 in steps of 5, not {text!r}")
+    return int(cleaned)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Offline VF2 JSON patch manifest applier.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -5317,6 +5371,15 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="IDS",
         help="The Content Filters to tick (content_filters), comma-separated F01..F28, or none. When omitted, the "
              "folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--more-events-replace-percent",
+        type=_replace_percent_argument,
+        default=None,
+        metavar="PERCENT",
+        help="More Events: the chance, 0 to 100 in steps of 5, that a natural Random Event is one of the added events "
+             "instead (default 30; Owner's Defaults 50); used only while more_events is enabled. Picked events never "
+             "change. When omitted, the folder's own choice is kept.",
     )
     apply_cmd.add_argument(
         "--custom-events-dir",

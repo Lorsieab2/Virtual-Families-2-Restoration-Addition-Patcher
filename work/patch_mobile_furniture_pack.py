@@ -657,8 +657,9 @@ CUSTOM_EVENTS_PLAY = "B200CustomEvents_Play"
 # "More Events" (after B211; the owner's new Random Events, src/vf2_more_events.py, the Virtual Villagers patcher's
 # More Island Events): Custom Events' DLL holds them; the patcher writes "More Events.ini" beside it while More Events
 # and Custom Events are both on (no byte of its own). theMainScene::UpdateScene's natural popup and opened e-mail
-# calls (FireEvent / FireEmailEvent) go through MORE_EVENTS_*_HELPER, which ask the DLL first (the 30-50% roll, its
-# own random numbers) and otherwise make the game's own call unchanged; Pick an Event lists them after the game's own.
+# calls (FireEvent / FireEmailEvent) go through MORE_EVENTS_*_HELPER, which ask the DLL first (the roll against the
+# replacement chance from More Events' slider, its own random numbers) and otherwise make the game's own call
+# unchanged; Pick an Event lists them after the game's own.
 MORE_EVENTS_SETTING = "more_events"
 MORE_EVENTS_FIRE_EVENT = "?FireEvent@CIslandEvents@@QAE_NPAVldwScene@@_N@Z"
 MORE_EVENTS_FIRE_EMAIL_EVENT = "?FireEmailEvent@CIslandEvents@@QAE_NPAVldwScene@@@Z"
@@ -19977,8 +19978,9 @@ static int VF2CustomEventsClamp(int value, int low, int high) {
 //
 //   * a natural Random Event: theMainScene::UpdateScene's two calls (its CIslandEvents::FireEvent(scene, false) for
 //     a popup, its FireEmailEvent(scene) when an e-mail is opened) are retargeted to the two helpers below
-//     (patch_more_events_callsites). Each first asks the DLL's B200CustomEvents_Natural (the 30-50% roll, then an
-//     added event of the same kind that can happen now, all equally likely, with the DLL's own random numbers); when
+//     (patch_more_events_callsites). Each first asks the DLL's B200CustomEvents_Natural (the roll against the
+//     replacement chance from More Events' slider, then an added event of the same kind that can happen now, all
+//     equally likely, with the DLL's own random numbers); when
 //     it plays one, the game's own call is skipped; otherwise (no DLL, More Events off, the roll failed, none can
 //     happen) the game's own call runs exactly as before, so the game's own events keep their own odds. Roll the
 //     Dice and Pick an Event call the game's FireEvent themselves, never these helpers;
