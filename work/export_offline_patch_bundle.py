@@ -850,14 +850,14 @@ SETTINGS = [
     {
         "id": "pick_an_event",
         "label": "Pick an Event",
-        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it shows every Random Event the game has, one at a time in the game's own box, by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them): Pick This Event picks that one, Next shows the next. The picked event happens at once, as Roll the Dice's does, with its own window, choices and effects; the game's own rules still decide whether it can happen now (an event that needs a child needs a child), so an event that can't happen now does not happen, and then, or when no event is picked, the money is given back. A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it shows every Random Event the game has, one at a time in the game's own box, by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them): Pick This Event picks that one, Next shows the next. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). The game's own rules still decide whether it can happen (an event that needs a child needs a child): when an event can't happen when it is due, or no event is picked, the money is given back. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
         "default": True,
         "category": "optional",
     },
     {
         "id": "custom_events",
         "label": "Custom Events",
-        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. The picked event happens at once, for $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply); playing none gives the money back. Its popups' text scrolls, so long text is never cut. A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
         "default": True,
         "category": "optional",
     },
@@ -878,7 +878,7 @@ SETTINGS = [
     {
         "id": "more_events",
         "label": "More Events",
-        "description": "Adds 70 new Random Events made for Virtual Families 2 (29 Email Events and 41 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). Three of them, The Family Trip, Milestone and Good News From School / Work, are put together from the owner's lines each time; a family trip costs $100 to $500 by the place (not changed by the Prices slider) and is offered only when the family can pay for it. They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in Custom Events' popups (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+        "description": "Adds 70 new Random Events made for Virtual Families 2 (29 Email Events and 41 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). Three of them, The Family Trip, Milestone and Good News From School / Work, are put together from the owner's lines each time; a family trip costs $100 to $500 by the place (not changed by the Prices slider) and is offered only when the family can pay for it. They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, a share from 30% to 50% is drawn and rolled: on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in the game's own event popups and e-mails, in the game's own fonts (the text scrolls, so nothing is cut), follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them). Requires: Render Unicode with In-Game Fonts (the game's own fonts for every letter); ticking this ticks it, and Use Unicode Font cannot be on with this.** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -892,7 +892,7 @@ SETTINGS = [
     {
         "id": "render_unicode_in_game_fonts",
         "label": "Render Unicode with In-Game Fonts",
-        "description": "The game shows and accepts every letter and character: accents (é ñ ş ı İ ğ), other alphabets (Greek, Cyrillic, Japanese, Chinese, Korean ...), symbols and emoji, in names and everywhere text appears. Type them with your keyboard's own keys, dead keys, Alt codes or an input method. Characters the game's own fonts lack are drawn in the same fonts' style: patcher-made letters (accents made from the game's own letters) and, for anything else, Windows' own fonts at the game font's size. A name still fits its field: a letter that would not fit is not added. Saves keep plain bytes: names with only Latin letters (é, ü ...) are stored exactly as before, so the original game shows them too; other names show as odd letters in the original game, never a crash. Cannot be on together with Use Unicode Font (overrides in-game fonts). Installs a small companion DLL and the patcher-made letters in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the game is unmodified again.",
+        "description": "The game shows and accepts every letter and character: accents (é ñ ş ı İ ğ), other alphabets (Greek, Cyrillic, Japanese, Chinese, Korean ...), symbols and emoji, in names and everywhere text appears. Type them with your keyboard's own keys, dead keys, Alt codes or an input method. Characters the game's own fonts lack are drawn in the same fonts' style: patcher-made letters (accents made from the game's own letters) and, for anything else, Windows' own fonts at the game font's size. A name still fits its field: a letter that would not fit is not added. Saves keep plain bytes: names with only Latin letters (é, ü ...) are stored exactly as before, so the original game shows them too; other names show as odd letters in the original game, never a crash. Cannot be on together with Use Unicode Font (overrides in-game fonts). More Events, Custom Events and Pick an Event need it: unticking it unticks them. Installs a small companion DLL and the patcher-made letters in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the game is unmodified again.",
         "default": True,
         "category": "optional",
         "excludes": ["use_unicode_font"],
@@ -900,7 +900,7 @@ SETTINGS = [
     {
         "id": "use_unicode_font",
         "label": "Use Unicode Font (overrides in-game fonts)",
-        "description": "Every text in the game is drawn with a Windows font instead of the game's own four fonts, at each font's height and weight, sized so a line is as wide as before and screens keep their layout (Segoe UI unless you pick another with Unicode Font... on the Tools tab: any installed font or a font file), with Windows' other fonts for any character it lacks. Typing, names and saves work as with Render Unicode with In-Game Fonts. Cannot be on together with Render Unicode with In-Game Fonts. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+        "description": "Every text in the game is drawn with a Windows font instead of the game's own four fonts, at each font's height and weight, sized so a line is as wide as before and screens keep their layout (Segoe UI unless you pick another with Unicode Font... on the Tools tab: any installed font or a font file), with Windows' other fonts for any character it lacks. Typing, names and saves work as with Render Unicode with In-Game Fonts. Cannot be on together with Render Unicode with In-Game Fonts, so not with More Events, Custom Events or Pick an Event either (events always use the game's own fonts). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
         "default": False,
         "category": "optional",
         "excludes": ["render_unicode_in_game_fonts"],
@@ -2396,6 +2396,27 @@ def looks_asset_patches(
                 "note": note + f" Disabling {label} removes only this exact file.",
             })
     return records
+# The owner (2026-12-05, as Virtual Families 1 #163): every event is drawn in the game's own fonts, so More Events,
+# Custom Events and Pick an Event need Render Unicode with In-Game Fonts for any letter those fonts lack. Every record
+# of the three requires it too (require_event_fonts), so the patcher's dependencies (setting_dependencies) make it their
+# prerequisite: ticking one ticks it, unticking it unticks them, and Use Unicode Font (which excludes it) cannot be on
+# with them.
+EVENT_FONTS_SETTING_ID = "render_unicode_in_game_fonts"
+EVENT_FONTS_DEPENDENT_SETTING_IDS = ("more_events", "custom_events", "pick_an_event")
+
+
+def require_event_fonts(records: list[dict[str, Any]]) -> None:
+    """Add Render Unicode with In-Game Fonts to every record of the event settings, in a build that has its records
+    (a build without them has no such setting to need)."""
+    if not any(EVENT_FONTS_SETTING_ID in (r.get("requires") or ()) for r in records if isinstance(r, dict)):
+        return
+    for record in records:
+        requires = record.get("requires") if isinstance(record, dict) else None
+        if (isinstance(requires, list) and EVENT_FONTS_SETTING_ID not in requires
+                and any(s in requires for s in EVENT_FONTS_DEPENDENT_SETTING_IDS)):
+            requires.append(EVENT_FONTS_SETTING_ID)
+
+
 # Settings whose only effect is a file the patcher itself writes at apply time (no record gates them), each with the
 # setting it needs: Content Filters' "Content Filters.ini", Content Notes' notes in "Custom Events.dat" and More
 # Events' "More Events.ini" exist only beside the Custom Events DLL. They are available exactly when that setting is, selectable (never informational), and
@@ -2404,7 +2425,7 @@ def looks_asset_patches(
 PATCHER_FILE_SETTINGS = {
     "content_filters": ("custom_events",),
     "content_notes": ("custom_events",),
-    "more_events": ("custom_events",),
+    "more_events": ("custom_events", EVENT_FONTS_SETTING_ID),
     "every_event_can_happen": ("custom_events", "more_events"),
     # Learning Skills Never Fails writes the Skill/Career Practice Success slider's word into the patched executable
     # (src/vf2_difficulty_sliders.py) whether or not that slider's row is ticked: it needs the executable, not the row.
@@ -7401,6 +7422,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         bool(getattr(args, "release_bundle", False)),
     )
 
+    require_event_fonts([*byte_patches, *asset_patches, *post_asset_patches])
     settings = default_settings(
         bool(byte_patches),
         bool(exe_replacement_record),

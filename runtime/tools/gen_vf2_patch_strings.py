@@ -196,6 +196,10 @@ def marked_texts() -> list[dict]:
     return out
 
 
+# The in-game event popup's writable slot rows (work/patch_mobile_furniture_pack.py EVENT_POPUP_SLOT_ROWS).
+EVENT_POPUP_SLOT_KEYS = {"eString_VF2EventPopupSlotTitle", "eString_VF2EventPopupSlotWords"}
+
+
 def build(vanilla: bytes, patched: list[bytes]) -> dict:
     base = ts.read_table(vanilla)
     tables = [ts.read_table(p) for p in patched]
@@ -205,6 +209,8 @@ def build(vanilla: bytes, patched: list[bytes]) -> dict:
         if len(seen) != 1:
             raise SystemExit(f"id {i} differs between the patched executables: {seen}")
         key, text = next(iter(seen))
+        if key in EVENT_POPUP_SLOT_KEYS:
+            continue                    # written at run time with words already translated; never a row to translate
         table.append({"id": i, "key": key, "english": text.decode("cp1252"), "source": source_of(key)})
     changed = []
     for i in sorted(base):

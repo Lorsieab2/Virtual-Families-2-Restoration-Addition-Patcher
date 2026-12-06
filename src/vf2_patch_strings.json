@@ -8674,7 +8674,7 @@
   {
    "id": 4101,
    "key": "eString_PickEventDescription",
-   "english": "Pick the Random Event that happens next, from all of the game's own events, one at a time. It happens at once if it can happen now; if it can't, nothing happens and your money is given back.",
+   "english": "Pick the next Random Event from all of the game's own events, one at a time. It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money is given back.",
    "source": "Pick an Event"
   },
   {
@@ -8722,7 +8722,7 @@
   {
    "id": 4109,
    "key": "eString_CustomEventsDescription",
-   "english": "Play an event you wrote yourself, from the patcher's Custom Events folder. It happens at once; if you play none, your money is given back.",
+   "english": "Play an event you wrote yourself, from the patcher's Custom Events folder. It pops up in the game once the store is closed; if you play none, your money is given back.",
    "source": "Custom Events"
   },
   {
@@ -12041,11 +12041,11 @@
   },
   {
    "name": "customevents.your_own_events_from_the_patcher_s_custo",
-   "english": "Your own events, from the patcher's Custom Events folder. The picked one happens at once. Close without playing one and your money is given back.",
+   "english": "Your own events, from the patcher's Custom Events folder. The picked one pops up in the game once the store is closed. Close without playing one and your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 435 letters",
-   "max_length": 435,
+   "note": "a dialog's text, at most 522 letters",
+   "max_length": 522,
    "is_format": null
   },
   {

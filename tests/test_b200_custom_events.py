@@ -219,11 +219,23 @@ def test_the_row_the_byte_and_the_purchase():
         "extern \"C\" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {")
     purchase = gen_block().split('extern "C" void __cdecl VF2PurchaseCustomEvent() {', 1)[1].split("\n}\n", 1)[0]
     assert "VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__)" in purchase
-    assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split("if (!played) {", 1)[1]
-    assert '"B200CustomEvents_Play"' in purchase and '"B200CustomEvents_Startup"' in gen_block()
+    # The purchase only picks from the list and keeps the pick; it plays in the game's own popup once the store closes
+    assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split(
+        "if (!chosen || !check || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {", 1)[1]
+    # the pick is kept by its fingerprint and found again by it (Codex on #611: the folder may change meanwhile)
+    assert 'int check = chosen ? VF2MoreEventsCall("B200CustomEvents_CustomCheck", chosen - 1, 0) : 0;' in purchase
+    assert '"B200CustomEvents_CustomFind", event.check, -1' in gen_block()
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index)' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int check)' in DLL
+    assert '"B200CustomEvents_Choose"' in purchase and '"B200CustomEvents_Startup"' in gen_block()
+    assert '"B200CustomEvents_Play"' not in purchase and "VF2PendingPlay" not in purchase
+    assert '"B200CustomEvents_CustomPlay"' in gen_block()
     assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play()' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose()' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomPlay(int index)' in DLL
     assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2CustomEventsHost *host)' in DLL
-    assert "VF2PickEventList[" not in gen_block()                    # the executable never writes the event list
+    # the executable never writes the event list (a kept pick only reads its entry)
+    assert not re.search(r"VF2PickEventList\[[^\]]*\]\s*=(?!=)", gen_block())
     for key in ("eString_CustomEventsTitle", "eString_CustomEventsDescription", "eString_CustomEventsNone"):
         assert f'("{key}",' in gen
 
@@ -421,7 +433,7 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
     import offline_vf2_patcher as patcher
     assert exporter.PATCHER_FILE_SETTINGS == {"content_filters": ("custom_events",),
                                               "content_notes": ("custom_events",),
-                                              "more_events": ("custom_events",),
+                                              "more_events": ("custom_events", "render_unicode_in_game_fonts"),
                                               "every_event_can_happen": ("custom_events", "more_events"),
                                               "learning_skills_never_fails": ("core_executable",)}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]

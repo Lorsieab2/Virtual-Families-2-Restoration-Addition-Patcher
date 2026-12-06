@@ -34,7 +34,11 @@
 //
 // CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens only when the
 // player picks it, so it is never part of the game's random draw and the game's own events keep exactly their odds.
-// Its popups are this DLL's own windows; their text box scrolls, so no text is ever cut. The person ({name}, the
+// With host version 3 every event (custom and More Events) shows in the game's own island-event popup (or, for an
+// Email Event, the game's e-mail look once a family member reads the e-mail at the computer), drawn by the executable
+// (VF2CustomEventsHost::popup), in the game's own fonts; its text scrolls there, so no text is ever cut. No event is
+// ever drawn in a Windows font then: one the popup refuses is not shown and makes no effect. Only an older executable
+// (host version 1 or 2) gets this DLL's own window. The person ({name}, the
 // "person" effects), an outcome among several and an amount "5 to 50" come from this DLL's own random numbers: the
 // game's rand() is never called more often.
 
@@ -53,9 +57,24 @@
 static HINSTANCE gModule;
 
 // ---------------------------------------------------------------- the executable's side (VF2CustomEventsHost)
+// One event's popup in the game's own island-event dialog (host version 3, VF2CustomEventsPopup in the executable):
+// the words as the game draws them (UTF-8 with the Unicode settings, else Windows-1252), up to four choices, and each
+// choice's result, shown in the same popup after the click (the result drawn before the click, as the game's own
+// events know their result when the player answers). Must match the executable's generated struct.
+struct VF2CustomEventsPopup {
+    int size;                                           // sizeof(VF2CustomEventsPopup)
+    int email;                                          // 1: an Email Event (the game's e-mail look), 0: a popup
+    int person;                                         // the family member it is about (the picture), -1 none
+    const char *title;
+    const char *text;
+    int choices;                                        // 0: only OK; 1..4 choice buttons
+    const char *labels[4];
+    const char *results[4];                             // each choice's result ("" none)
+};
+
 // Must match the executable's generated struct (work/patch_mobile_furniture_pack.py, VF2CustomEventsHost).
 struct VF2CustomEventsHost {
-    int version;                                        // 2 (1: no More Events)
+    int version;                                        // 3 (2: no in-game popup; 1: no More Events)
     void **eventList;                                   // CIslandEvents::mEventList
     int eventListEnd;                                   // its exclusive end in this executable
     int (__cdecl *people)(int *slots, int cap);         // the family members at home (living), their slots
@@ -63,6 +82,9 @@ struct VF2CustomEventsHost {
     void (__cdecl *effect)(int code, int amount, int slot);   // one effect (slot -1: the house)
     int (__cdecl *query)(int what, int slot);           // version 2: what the game is now (ME_Q_*)
     const char *(__cdecl *familyName)();                // version 2: the save's player name (the family's name)
+    // version 3: the event in the game's own island-event dialog; the choice made (0 the first; 0 with only OK), or
+    // -1 when the dialog could not be made (this DLL's window shows it then)
+    int (__cdecl *popup)(const VF2CustomEventsPopup *popup);
 };
 static const VF2CustomEventsHost *gHost;
 
@@ -509,15 +531,116 @@ static Template &CustomEventPopupTemplate() {
 static int (*gTestPopup)(const wchar_t *title, const wchar_t *text, const CePage *page);
 #endif
 
+// This DLL's own window: only with an executable older than host version 3 (no in-game popup), or when the game could
+// not make its dialog.
 static int CeShowPopup(const wchar_t *title, const wchar_t *text, int person, const CePage *page) {
     wchar_t *shown = gMeFill ? MeFill(text, person) : CeWithName(text, person);
     CePopup p = { title, shown ? shown : text, page };
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestPopup) { int pick = gTestPopup(title, p.text, page); free(shown); return pick; }
 #endif
+    LeaveFullscreen windowed;
     INT_PTR r = DialogBoxIndirectParamW(gModule, CustomEventPopupTemplate().Get(), GetActiveWindow(), CePopupProc, (LPARAM)&p);
     free(shown);
     return r < 0 ? 0 : (int)r;
+}
+
+// ---- the event in the game's own popup (the Virtual Villagers patcher's way: native/vvfp_more_island_events and
+// native/shared/one_popup.h show a new island event in the game's own island-event dialog, its whole text, its choices
+// and then the chosen one's result in that same popup; the executable does it here with CIslandEventDialog)
+static bool MeUnicodeText();
+
+// A text as the game draws it: placeholders filled, "\r\n" as "\n", UTF-8 with the Unicode settings, else
+// Windows-1252. A new string the caller frees.
+static char *CeGameText(const wchar_t *text, int person) {
+    wchar_t *filled = gMeFill ? MeFill(text ? text : L"", person) : CeWithName(text ? text : L"", person);
+    const wchar_t *from = filled ? filled : (text ? text : L"");
+    size_t n = wcslen(from);
+    wchar_t *plain = (wchar_t *)malloc((n + 1) * sizeof(wchar_t));
+    char *out = 0;
+    if (plain) {
+        size_t m = 0;
+        for (size_t i = 0; i < n; ++i)
+            if (from[i] != L'\r') plain[m++] = from[i];
+        plain[m] = 0;
+        UINT page = MeUnicodeText() ? CP_UTF8 : 1252;
+        int bytes = WideCharToMultiByte(page, 0, plain, -1, 0, 0, 0, 0);
+        out = bytes > 0 ? (char *)malloc((size_t)bytes) : 0;
+        if (out && WideCharToMultiByte(page, 0, plain, -1, out, bytes, 0, 0) <= 0) out[0] = 0;
+        free(plain);
+    }
+    free(filled);
+    return out;
+}
+
+#ifdef B200CUSTOMEVENTS_TEST
+// The test harness sees what the game's popup would get (title, text, the choices and their results, the person, the
+// e-mail look) and answers it.
+static int (*gTestGamePopup)(const VF2CustomEventsPopup *popup);
+#endif
+
+static const int CE_NOT_SHOWN = -2;   // CeAsk: the game's popup could not show it (nothing happened)
+
+// One question: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
+// is one popup (the result replaces the text after the click, as in the game's own events); without it, this DLL's
+// window asks and then shows the result in a second window, as before. The choice made (0 with no choices).
+static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                 const wchar_t *const *labels, const wchar_t *const *results) {
+    if (count < 0) count = 0;
+    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    bool game = gHost && gHost->version >= 3 && gHost->popup;
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestGamePopup) game = true;
+#endif
+    if (game) {
+        VF2CustomEventsPopup p;
+        memset(&p, 0, sizeof(p));
+        p.size = (int)sizeof(p);
+        p.email = email ? 1 : 0;
+        p.person = person;
+        char *owned[2 + 2 * CE_MAX_CHOICES] = { 0 };
+        owned[0] = CeGameText(title, -1);
+        owned[1] = CeGameText(text, person);
+        bool ok = owned[0] && owned[1];
+        for (int k = 0; k < count && ok; ++k) {
+            owned[2 + k] = CeGameText(labels[k], person);
+            owned[2 + CE_MAX_CHOICES + k] = CeGameText(results && results[k] ? results[k] : L"", person);
+            ok = owned[2 + k] && owned[2 + CE_MAX_CHOICES + k];
+        }
+        int pick = -1;
+        if (ok) {
+            p.title = owned[0];
+            p.text = owned[1];
+            p.choices = count;
+            for (int k = 0; k < count; ++k) { p.labels[k] = owned[2 + k]; p.results[k] = owned[2 + CE_MAX_CHOICES + k]; }
+#ifdef B200CUSTOMEVENTS_TEST
+            if (gTestGamePopup) pick = gTestGamePopup(&p);
+            else
+#endif
+            pick = gHost->popup(&p);
+        }
+        for (int k = 0; k < 2 + 2 * CE_MAX_CHOICES; ++k) free(owned[k]);
+        if (pick >= 0) return count ? (pick < count ? pick : 0) : 0;
+        // The owner's rule: every event is drawn in the game's own fonts, never a Windows font. With the game's popup
+        // (host version 3) an event it could not show is not shown at all (CE_NOT_SHOWN): the caller makes none of
+        // its effects, and the executable gives the money back or lets the game's own event come.
+        return CE_NOT_SHOWN;
+    }
+    // An older executable (host version 1 or 2) only: this DLL's window, the question, then the chosen one's result.
+    CeChoice choices[CE_MAX_CHOICES];
+    wchar_t *filled[CE_MAX_CHOICES] = { 0 };
+    for (int k = 0; k < count; ++k) {
+        filled[k] = gMeFill ? MeFill(labels[k], person) : CeWithName(labels[k], person);
+        choices[k].label = filled[k] ? filled[k] : (wchar_t *)labels[k];
+        choices[k].outcomeCount = 0;
+        choices[k].outcomes = 0;
+    }
+    CePage page = { (wchar_t *)text, count, choices };
+    int pick = CeShowPopup(title, text, person, count ? &page : 0);
+    for (int k = 0; k < count; ++k) free(filled[k]);
+    if (pick < 0 || pick >= count) pick = 0;
+    if (count && results && results[pick] && results[pick][0]) CeShowPopup(title, results[pick], person, 0);
+    return pick;
 }
 
 static int CeRollOutcome(const CeChoice &c) {
@@ -550,7 +673,8 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         }
         SendMessageW(list, LB_SETCURSEL, 0, 0);
         SetDlgItemTextW(dlg, ID_CE_NOTE, gCustomEventCount
-            ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one happens at once. Close "
+            ? TRW(L"Your own events, from the patcher's Custom Events folder. The picked one pops up in the game "
+                  L"once the store is closed. Close "
                   L"without playing one and your money is given back.")
             : TRW(L"No custom events yet. Write them in the patcher's Custom Events folder (see the example file "
                   L"there), then click Enable/Disable Patches. Your money is given back."));
@@ -590,23 +714,42 @@ static Template &CustomEventsTemplate() {
     return t;
 }
 
-// After the list closed with an event picked: the event, page by page.
-static void PlayCustomEvent(int index) {
-    if (index < 0 || index >= gCustomEventCount) return;
+// The picked event, page by page (once the store is closed: the executable delivers it). Each page is one popup: its
+// text and choices, then the chosen one's result in the same popup. Each choice's outcome is drawn before the popup
+// (so its result can follow the click); only the chosen one's effects are made. A page whose one choice has no label
+// shows OK, and its outcome's result, if any, in a popup of its own, as before.
+// False when its first page could not be shown (the game's popup refused it): nothing happened then.
+static bool PlayCustomEvent(int index) {
+    if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
     int person = CePickPerson();
     int page = 0;
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
         const CePage &p = ev.pages[page];
-        int pick = CeShowPopup(ev.title, p.text, person, &p);
         page = -1;
-        if (pick < 0 || pick >= p.choiceCount) break;
-        const CeChoice &c = p.choices[pick];
-        const CeOutcome &o = c.outcomes[CeRollOutcome(c)];
+        int count = p.choiceCount < CE_MAX_CHOICES ? p.choiceCount : CE_MAX_CHOICES;
+        if (count <= 0) {
+            if (CeAsk(ev.title, p.text, person, false, 0, 0, 0) == CE_NOT_SHOWN && steps == 0) return false;
+            break;
+        }
+        bool labelled = p.choices[0].label[0] != 0;
+        int outcome[CE_MAX_CHOICES];
+        const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
+        for (int c = 0; c < count; ++c) {
+            outcome[c] = CeRollOutcome(p.choices[c]);
+            labels[c] = p.choices[c].label;
+            results[c] = p.choices[c].outcomes[outcome[c]].result;
+        }
+        int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
+                            : CeAsk(ev.title, p.text, person, false, 0, 0, 0);
+        if (pick == CE_NOT_SHOWN) return steps > 0;   // not shown: none of this page's effects
+        if (pick < 0 || pick >= count) pick = 0;
+        const CeOutcome &o = p.choices[pick].outcomes[outcome[pick]];
         for (int k = 0; k < o.effectCount; ++k) CeApply(o.effects[k], person);
-        if (o.result[0]) CeShowPopup(ev.title, o.result, person, 0);
+        if (!labelled && o.result[0]) CeAsk(ev.title, o.result, person, false, 0, 0, 0);
         page = o.next;
     }
+    return true;
 }
 
 // ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
@@ -1050,18 +1193,42 @@ static wchar_t *MeFill(const wchar_t *text, int person) {
 // ---- playing one
 // The event's popup (its note first with Content Notes), the choice, one outcome the filters leave and whose If:
 // holds, its effects and its words. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
+// One outcome of choice `pick` that the Content Filters leave and whose If: holds, drawn by weight; -1 none.
+static int MeRollOutcome(const MeInfo &m, int pick) {
+    const CeChoice &c = m.page[0].choices[pick];
+    int first = MeFirstOutcome(m, pick), total = 0;
+    bool usable[CE_MAX_OUTCOMES] = { false };
+    for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
+        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters) && MeConditionHolds(m.conditions[first + o]);
+        if (usable[o]) total += c.outcomes[o].weight;
+    }
+    if (total <= 0) return -1;
+    int roll = (int)CeRandom((unsigned)total);
+    for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
+        if (!usable[o]) continue;
+        roll -= c.outcomes[o].weight;
+        if (roll < 0) return o;
+    }
+    return -1;
+}
+
+// The event in one popup (the game's own: the e-mail look for an Email Event), its note first with Content Notes;
+// each choice's outcome is drawn before the popup, so the chosen one's words follow the click in the same popup, and
+// only its effects are made. An event with one unlabelled choice shows OK, and its outcome's words, if any, in a
+// popup of their own, as before. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
 static int MePlay(int index, int person) {
     const MeInfo &m = gMoreEvents[index];
     const CePage &src = m.page[0];
-    CeChoice choices[CE_MAX_CHOICES];
-    wchar_t *labels[CE_MAX_CHOICES] = { 0 };
     int choiceCount = src.choiceCount < CE_MAX_CHOICES ? src.choiceCount : CE_MAX_CHOICES;
+    bool labelled = choiceCount > 0 && src.choices[0].label[0];
+    int outcome[CE_MAX_CHOICES];
+    const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
     for (int k = 0; k < choiceCount; ++k) {
-        choices[k] = src.choices[k];
-        if (src.choices[k].label[0]) labels[k] = MeFill(TRW(src.choices[k].label), person);
-        if (labels[k]) choices[k].label = labels[k];
+        outcome[k] = MeRollOutcome(m, k);
+        labels[k] = TRW(src.choices[k].label);
+        const wchar_t *result = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]].result : L"";
+        results[k] = result[0] ? TRW(result) : L"";
     }
-    CePage page = { src.text, choiceCount, choices };
     const wchar_t *text = TRW(src.text);
     wchar_t *withNote = 0;
     if (m.note && gMoreNotes) {
@@ -1071,34 +1238,24 @@ static int MePlay(int index, int person) {
         if (withNote) swprintf(withNote, n, L"%s\n\n%s", note, text);
     }
     const wchar_t *title = TRW(m.title);
-    LeaveFullscreen windowed;
+    bool email = m.kind == 1;
     gMeFill = true;
-    int pick = CeShowPopup(title, withNote ? withNote : text, person, &page);
-    if (pick < 0 || pick >= choiceCount) pick = 0;
-    const CeChoice &c = src.choices[pick];
-    int first = MeFirstOutcome(m, pick), total = 0;
-    bool usable[CE_MAX_OUTCOMES] = { false };
-    for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
-        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters) && MeConditionHolds(m.conditions[first + o]);
-        if (usable[o]) total += c.outcomes[o].weight;
+    int pick = labelled ? CeAsk(title, withNote ? withNote : text, person, email, choiceCount, labels, results)
+                        : CeAsk(title, withNote ? withNote : text, person, email, 0, 0, 0);
+    if (pick == CE_NOT_SHOWN) {                // the game's popup refused it: nothing happened
+        gMeFill = false;
+        free(withNote);
+        return CE_NOT_SHOWN;
     }
-    if (total > 0) {
-        int roll = (int)CeRandom((unsigned)total), chosen = -1;
-        for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES && chosen < 0; ++o) {
-            if (!usable[o]) continue;
-            roll -= c.outcomes[o].weight;
-            if (roll < 0) chosen = o;
-        }
-        if (chosen >= 0) {
-            const CeOutcome &out = c.outcomes[chosen];
-            for (int k = 0; k < out.effectCount; ++k) CeApply(out.effects[k], person);
-            if (out.result[0]) CeShowPopup(title, TRW(out.result), person, 0);
-        }
+    if (pick < 0 || pick >= choiceCount) pick = 0;
+    if (choiceCount > 0 && outcome[pick] >= 0) {
+        const CeOutcome &out = src.choices[pick].outcomes[outcome[pick]];
+        for (int k = 0; k < out.effectCount; ++k) CeApply(out.effects[k], person);
+        if (!labelled && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }
     gMeFill = false;
     free(withNote);
-    for (int k = 0; k < choiceCount; ++k) free(labels[k]);
-    return src.choices[0].label[0] ? pick : -1;
+    return labelled ? pick : -1;
 }
 
 // The Family History log's Random Event record (vf2history_b200.dll, when it is loaded): the kind, the English title
@@ -1262,11 +1419,17 @@ static wchar_t *MxNewsText(int subject, int line, int signature) {
     return s;
 }
 
-// A mixer's popup: its title and text with the person's names; its choices when `page` has them (the pick, or -1).
-static int MxShow(const wchar_t *title, wchar_t *text, int person, const CePage *page) {
-    if (!text) return -1;
+// A mixer's popup: its title and text with the person's names; its choices when `page` has them. As every event,
+// CeAsk: the game's own popup (host version 3), so the pick, or CE_NOT_SHOWN when the game could not show it (then
+// the caller makes none of its effects); an older executable's window otherwise.
+static int MxShow(int m, const wchar_t *title, wchar_t *text, int person, const CePage *page) {
+    if (!text) return CE_NOT_SHOWN;
     wchar_t *named = MeFill(TRW(title), person);
-    int pick = CeShowPopup(named ? named : TRW(title), text, person, page);
+    const wchar_t *labels[CE_MAX_CHOICES];
+    int count = page ? page->choiceCount : 0;
+    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    for (int k = 0; k < count; ++k) labels[k] = page->choices[k].label;
+    int pick = CeAsk(named ? named : TRW(title), text, person, gMixers[m].kind == 1, count, labels, 0);
     free(named);
     free(text);
     return pick;
@@ -1283,7 +1446,7 @@ static int MxTripOffer(int place, int person) {
     swprintf(go, 160, TRW(L"Go on the Trip ($%d)"), pl.cost);
     CeChoice choices[2] = { { go, 1, 0 }, { (wchar_t *)TRW(L"Maybe Next Year"), 1, 0 } };
     CePage page = { text, 2, choices };
-    return MxShow(gMixers[MX_TRIP].title, text, person, &page);
+    return MxShow(MX_TRIP, gMixers[MX_TRIP].title, text, person, &page);
 }
 
 static CeEffect MxEffect(int code, int a, int b, int target) {
@@ -1295,8 +1458,13 @@ static CeEffect MxEffect(int code, int a, int b, int target) {
 static int MxTrip(int person) {
     int place = MxPickPlace(person);
     if (place < 0) return -2;
-    if (MxTripOffer(place, person) != 0) {
-        CeShowPopup(TRW(gMixers[MX_TRIP].title), TRW(L"(no effect)"), person, 0);   // Maybe Next Year
+    int offer = MxTripOffer(place, person);
+    if (offer == CE_NOT_SHOWN) return -2;                 // not shown: no trip, nothing paid
+    if (offer != 0) {
+        size_t n = wcslen(TRW(L"(no effect)")) + 1;       // Maybe Next Year
+        wchar_t *none = (wchar_t *)malloc(n * sizeof(wchar_t));
+        if (none) wcscpy_s(none, n, TRW(L"(no effect)"));
+        MxShow(MX_TRIP, gMixers[MX_TRIP].title, none, person, 0);
         return 1;
     }
     const MxPlace &pl = gMxTripPlaces[place];
@@ -1308,7 +1476,7 @@ static int MxTrip(int person) {
     int title = MxPick(gMxTripTitles, MX_LEN(gMxTripTitles), -1);
     int opening = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), person);
     const MxLine &closing = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), person);
-    MxShow(gMxTripTitles[title < 0 ? 0 : title].text,
+    MxShow(MX_TRIP, gMxTripTitles[title < 0 ? 0 : title].text,
            MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing), person, 0);
     CeApply(MxEffect(CE_HAPPINESS, MX_TRIP_HAPPINESS, 0, 1), person);
     CeApply(MxEffect(CE_ENERGY, MX_TRIP_ENERGY, 0, 1), person);
@@ -1322,8 +1490,9 @@ static bool MxMilestone(int person) {
     int opening = MxPick(gMxMsOpenings, MX_LEN(gMxMsOpenings), -1);
     int reaction = MxPick(gMxMsReactions, MX_LEN(gMxMsReactions), -1);
     const MxLine &closing = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), person);
-    MxShow(gMixers[MX_MILESTONE].title,
-           MxMilestoneText(opening < 0 ? 0 : opening, line, reaction < 0 ? 0 : reaction, closing), person, 0);
+    if (MxShow(MX_MILESTONE, gMixers[MX_MILESTONE].title,
+               MxMilestoneText(opening < 0 ? 0 : opening, line, reaction < 0 ? 0 : reaction, closing), person, 0)
+        == CE_NOT_SHOWN) return false;                    // not shown: none of its effects
     CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_PERSON, 0, 0), person);
     CeApply(MxEffect(CE_HAPPINESS, MX_MILESTONE_EVERYONE, 0, 1), person);
     return true;
@@ -1344,8 +1513,9 @@ static bool MxNews(int person) {
     if (line < 0) return false;
     const MxLine &news = gMxNewsLines[line];
     int subject = MxPick(gMxNewsSubjects, MX_LEN(gMxNewsSubjects), -1);
-    MxShow(gMixers[MX_NEWS].title,
-           MxNewsText(subject < 0 ? 0 : subject, line, MxPickSignature(news.flags & MX_FLAG_WORK)), person, 0);
+    if (MxShow(MX_NEWS, gMixers[MX_NEWS].title,
+               MxNewsText(subject < 0 ? 0 : subject, line, MxPickSignature(news.flags & MX_FLAG_WORK)), person, 0)
+        == CE_NOT_SHOWN) return false;                    // not shown: none of its effects
     if (news.flags & MX_FLAG_WORK) {
         CeApply(MxEffect(CE_HAPPINESS, MX_WORK_HAPPINESS, 0, 0), person);
         CeApply(MxEffect(CE_MONEY, MX_WORK_MONEY_LOW, MX_WORK_MONEY_HIGH, 0), person);
@@ -1360,8 +1530,7 @@ static bool MxNews(int person) {
 // A mixer, played: the Family History record's choice (the trip's 0 go, 1 not now; -1 none), or -2 when nothing
 // could be shown.
 static int MxPlay(int m, int person) {
-    LeaveFullscreen windowed;
-    gMeFill = true;
+    gMeFill = true;                       // (an older executable's window leaves full screen itself: CeShowPopup)
     int choice = -1;
     if (m == MX_TRIP) choice = MxTrip(person);
     else if (m == MX_MILESTONE) choice = MxMilestone(person) ? -1 : -2;
@@ -1373,7 +1542,7 @@ static int MxPlay(int m, int person) {
 // The event (or mixer) i: 1 when it happened (counted and logged), 0 when nothing could be shown.
 static int MeHappen(int index, int person) {
     int choice = MeIsMixer(index) ? MxPlay(index - ME_COUNT, person) : MePlay(index, person);
-    if (choice == -2) return 0;
+    if (choice == CE_NOT_SHOWN) return 0;   // the game could not show it: no effects, not counted
     gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
     MeLog(index, choice);
     return 1;
@@ -1448,11 +1617,39 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlay(int n) {
     return MeHappen(index, person);
 }
 
+// Pick an Event, host version 3: the executable keeps the pick and plays it later (a Popup Event once the store is
+// closed, an Email Event when a family member reads the e-mail at the computer), so it asks by the event's own number
+// (its place in the More Events list, events then mixers, the same in every session): the n-th listed one's, or -1.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreIndex(int n) {
+    return MeListed(n);
+}
+
+// Its kind: 1 an Email Event, 2 a Popup Event, 0 no such event (or More Events off).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreKind(int index) {
+    if (!gHost || !gMoreOn || index < 0 || index >= ME_ALL) return 0;
+    return MeKind(index);
+}
+
+// 1 when it can happen now (the Content Filters leave it, its Needs: are met, someone is of its Who: ages).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCan(int index) {
+    if (!gHost || !gMoreOn || index < 0 || index >= ME_ALL) return 0;
+    if (!MeIsMixer(index) && MeKeptOut(gMoreEvents[index])) return 0;
+    return MeCanHappenAt(index) >= 0 ? 1 : 0;
+}
+
+// The kept pick, now: 1 when it happened (counted and logged as a natural one), 0 when it can't happen now or the
+// game's popup could not show it.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlayIndex(int index) {
+    if (!B200CustomEvents_MoreCan(index)) return 0;
+    return MeHappen(index, MeCanHappenAt(index));
+}
+
 // ---------------------------------------------------------------- the executable's calls
 // theGame::Init's wrapper, once (the .vf2cuev byte is 1): the host, and the Content Filters.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2CustomEventsHost *host) {
     if (!host || host->version < 1 || !host->people || !host->name || !host->effect) return 0;
     if (host->version >= 2 && (!host->query || !host->familyName)) return 0;
+    if (host->version >= 3 && !host->popup) return 0;
     gHost = host;
     gContentFilters = ReadContentFilters();
     ReadMoreEvents();
@@ -1465,11 +1662,70 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2C
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
     if (!gHost) return 0;
     LoadCustomEvents();
+    INT_PTR picked;
+    {
+        LeaveFullscreen windowed;
+        picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
+    }
+    if (picked < 2) return 0;
+    return PlayCustomEvent((int)picked - 2) ? 1 : 0;
+}
+
+// Host version 3: the list only (the Special Upgrades row was bought). The picked event's number + 1, or 0 when none
+// was picked (the executable gives the money back). The executable plays it once the store is closed
+// (B200CustomEvents_CustomPlay), so nothing shows while the store is open.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() {
+    if (!gHost) return 0;
+    LoadCustomEvents();
     LeaveFullscreen windowed;
     INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
-    if (picked < 2) return 0;
-    PlayCustomEvent((int)picked - 2);
-    return 1;
+    return picked < 2 ? 0 : (int)picked - 1;
+}
+
+// An event's fingerprint: FNV-1a of its title and its first page's text, never 0. The executable keeps it with a
+// waiting pick, so a pick plays only that same event, even when the player's Custom Events folder (or a newer DLL's
+// More Events list) changed the events' order meanwhile (Codex on #611).
+static int CeFingerprint(const wchar_t *title, const wchar_t *text) {
+    unsigned h = 2166136261u;
+    for (const wchar_t *s = title; s && *s; ++s) { h ^= (unsigned)*s; h *= 16777619u; }
+    h ^= 0xFFFFu; h *= 16777619u;
+    for (const wchar_t *s = text; s && *s; ++s) { h ^= (unsigned)*s; h *= 16777619u; }
+    return h ? (int)h : 1;
+}
+
+// More Events: event (or mixer) `index`'s fingerprint, 0 for no such event. A mixer's text is put together each time,
+// so its title and its place among the mixers stand for it.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCheck(int index) {
+    if (!gHost || !gMoreOn || index < 0 || index >= ME_ALL) return 0;
+    if (MeIsMixer(index)) {
+        int h = CeFingerprint(MeTitle(index), 0) ^ (0x40000 + index - ME_COUNT);
+        return h ? h : 1;
+    }
+    return CeFingerprint(gMoreEvents[index].title, gMoreEvents[index].page ? gMoreEvents[index].page->text : L"");
+}
+
+// Custom event `index`'s fingerprint (of the list just shown by B200CustomEvents_Choose), 0 for no such event.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomCheck(int index) {
+    if (!gHost || index < 0 || index >= gCustomEventCount) return 0;
+    const CeEvent &e = gCustomEvents[index];
+    return CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+}
+
+// The custom event with that fingerprint in the file as it is now: its number, or -1 when it is gone.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int check) {
+    if (!gHost || !check) return -1;
+    LoadCustomEvents();
+    for (int i = 0; i < gCustomEventCount; ++i)
+        if (B200CustomEvents_CustomCheck(i) == check) return i;
+    return -1;
+}
+
+// The picked custom event, now (the store is closed): 1 when it was played.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomPlay(int index) {
+    if (!gHost) return 0;
+    LoadCustomEvents();
+    if (index < 0 || index >= gCustomEventCount) return 0;
+    return PlayCustomEvent(index) ? 1 : 0;   // 0: the game's popup could not show it
 }
 
 #ifdef B200CUSTOMEVENTS_TEST

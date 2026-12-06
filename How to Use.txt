@@ -172,19 +172,22 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Pick an Event (on by default): adds Pick an Event to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it shows
    every Random Event of the game, one at a time, by its own title: Pick This
-   Event picks that one, Next shows the next. The picked event happens at
-   once, with its own window, choices and effects, if the game's own rules let
-   it happen now; if it can't happen now, or you pick none, nothing happens
-   and the money is given back. A Family History log gets a record of it.
+   Event picks that one, Next shows the next. Nothing shows while the store
+   is open: a picked Popup Event appears in the game's own popup once you
+   close the store, and a picked Email Event arrives as the game's own e-mail,
+   which plays when you drop a family member on the computer. If it can't
+   happen when it is due, or you pick none, nothing happens and the money is
+   given back. A Family History log gets a record of it.
 
    Custom Events (on by default): adds Custom Events to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats): events you
    write yourself in .txt files in the Custom Events folder, inside the
    "Virtual Families 2 Fun Patcher Files" folder (the row's Settings... window
    opens it; the example file there is off and shows how). Click
-   Enable/Disable Patches after each change. The picked event happens at
-   once; its text scrolls, so it is never cut. Playing none gives the money
-   back. Custom events never change how often the game's own events come.
+   Enable/Disable Patches after each change. The picked event appears in the
+   game's own event popup, in the game's own fonts, once you close the store;
+   its text scrolls, so it is never cut. Playing none gives the money back.
+   Custom events never change how often the game's own events come.
 
    Content Filters (off by default; tick the filters in its Settings...
    window; needs Custom Events): keeps the ticked kinds of content out of
@@ -202,7 +205,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    30% to 50% (drawn each time) brings one of these of the same kind instead,
    picked evenly among those that can happen now; when none can, the game's
    own event comes as always. And Pick an Event lists them after the game's
-   own. They follow the Content Filters and Content Notes, and the Family
+   own. They show in the game's own event popups and e-mails, in the game's
+   own fonts. They follow the Content Filters and Content Notes, and the Family
    History log writes each one as a Random Event.
 
    Every Random Event Can Happen (off by default; Select All and Owner's
