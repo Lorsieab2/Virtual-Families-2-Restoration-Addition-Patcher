@@ -161,7 +161,7 @@ def test_fix_vanilla_game_bugs_transparency_text_names_every_companion():
     source = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
     line = next(l for l in source.splitlines() if "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle" in l)
     for dll in ("vf2outfits_b200.dll", "vf2winrestore_b200.dll", "vf2fsmouse_b200.dll", "vf2details_b200.dll",
-                "vf2ball_b200.dll", "vf2slots_b200.dll"):
+                "vf2ball_b200.dll", "vf2slots_b200.dll", "vf2mailhint_b200.dll"):
         assert dll in line, dll
 
 
