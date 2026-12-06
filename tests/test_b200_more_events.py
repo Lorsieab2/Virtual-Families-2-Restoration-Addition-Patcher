@@ -154,7 +154,7 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 40, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 67, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
 

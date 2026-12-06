@@ -202,10 +202,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Work, are put together from the owner's lines each time; a family trip
    costs $100 to $500 by the place (not changed by the Prices slider) and is
    offered only when the family can pay for it. They come only two ways.
-   Each time a natural Random Event is due, a 30% chance (50% in Owner's
-   Defaults; 0 to 100% with the slider in its Settings... window) brings
-   one of these of the same kind instead, picked evenly among those that
-   can happen now; when none can, the game's
+   Each time a natural Random Event is due, a 30% chance
+   (50% in Owner's Defaults; 0 to 100% with the slider in its Settings...
+   window) brings one of these of the same kind instead, picked evenly
+   among those that can happen now; when none can, the game's
    own event comes as always. And Pick an Event lists them after the game's
    own. They show in the game's own event popups and e-mails, in the game's
    own fonts. They follow the Content Filters and Content Notes, and the Family

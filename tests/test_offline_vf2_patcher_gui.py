@@ -1526,7 +1526,7 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
 
         self.assertEqual(set(gui.SETTINGS_IMPORTANT_ENDINGS), set(gui.difficulty_sliders.SETTING_IDS) | {
             gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID,
-            gui.SKIN_TONES_SETTING_ID})
+            gui.SKIN_TONES_SETTING_ID, gui.MORE_EVENTS_SETTING_ID})
         self.assertEqual(gui.setting_important_line("prices_slider"),
                          "**IMPORTANT: Before patching, please check Settings beside this patch's name to set how "
                          "much everything in the store costs.** ")
@@ -1556,7 +1556,8 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
                 self.assertFalse(description.startswith("IMPORTANT:"), description)
         # (this table has no slider records, so its slider rows have no Settings... button here)
         self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
-                                       gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID})
+                                       gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID,
+                                       gui.MORE_EVENTS_SETTING_ID})
 
     def _show_offscreen(self, size="1000x1400"):
         # Mapped far off every screen and see-through: the test never takes the player's screen.

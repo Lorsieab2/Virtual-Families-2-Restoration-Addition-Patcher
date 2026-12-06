@@ -334,6 +334,7 @@ SETTINGS_IMPORTANT_ENDINGS = {
     CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
     SHARP_PICTURE_SETTING_ID: "choose black bars or a stretched picture on wide screens",
     SKIN_TONES_SETTING_ID: "configure how skin tones work in-game",
+    MORE_EVENTS_SETTING_ID: "choose how often its events replace the game's own",
 }
 
 
