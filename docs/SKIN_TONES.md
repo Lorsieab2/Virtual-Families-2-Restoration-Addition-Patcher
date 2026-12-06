@@ -23,9 +23,10 @@ What changed with it (the owner's 2026-11-28/29/30 decisions, the same as the Vi
   colours, sorts them, takes the percentiles, searches for the middle and shades each colour (`pow` from the static
   CRT for the sheen). This replaces the earlier fixed-anchor recolour (`vfskin.recolour`).
 - **A face is the same tone as the body** (2026-12-06, the same as the Virtual Families 1 patcher): the Virtual
-  Villagers patcher takes the percentiles over a whole row of cells, and a row holds several people, so a person whose
-  own skin is lighter than the row's median came out lighter than their body (Rosella Fischer's portrait: face 0.887
-  against a row median of 0.859, about 0.04 lighter than her neck, arms and legs). Now each cell (one head, one
+  Villagers patcher takes the percentiles over a whole row of cells. Head, body and Holiday rows' skin is spread
+  differently, so the same tone came out up to 0.025 lighter on some than on the portrait body, and a big-head row
+  holds two people, so one was shaded from the other's skin (Rosella Fischer's portrait: face 0.887 against a row
+  median of 0.859, about 0.04 lighter than her neck, arms and legs). Now each cell (one head, one
   outfit frame; a Holiday frame or portrait body is one cell) is shaded on its own skin: its own 2nd and 98th
   percentiles, and a middle (the lightness that maps to the tone's colour) found by a 24-step search (`middle`,
   `SkinAnchorSteps`) so the average toned lightness of the cell's solid skin (shares of 128 or more; all when none)
@@ -238,3 +239,7 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 6. The patcher's own pictures (Family Tree Maker, Picture Studio, the store's previews) still show the game's own skin.
    *Superseded:* the Picture Studio's people pictures are toned through `vf2_skin_art.Toner`, with the same masks as
    the DLL (the owner, 2026-12-04: "Use the newest masks for everything even picture studio").
+7. Walking and turning with each cell shaded on its own (2026-12-06): every frame and view now averages the same
+   lightness, so one art colour can come out a little lighter in one frame than in the next (in the same row, a
+   median 0.02 to 0.04 OKLab L, at most about 0.24, at Medium brown). To be watched in the live game for any
+   shimmer.

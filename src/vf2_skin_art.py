@@ -6,11 +6,12 @@ tone_scales(), oklch_to_rgb() and the sheen, its src/vv_skin_tones.py TONE_TABLE
 vf2skin_b200.dll does the same in C (runtime/native/b200skin/b200skin.cpp MakeRow) and tests/test_b200_skin_tones.py
 holds the DLL's pixels to this file's on the real sheets and masks:
 
-  * A ROW is one row of cells of a sheet (one head, one outfit in every pose), or one Holiday frame or portrait. The
-    DLL makes a toned copy of a whole row, but shades each CELL of it (one picture of one person; a Holiday frame or
-    portrait is one cell) on its own skin: a row holds several people's pictures, and a face shaded from its row's
-    skin came out lighter or darker than the same person's body (the owner, 2026-12-06: Rosella Fischer's face was
-    patchy and lighter than her neck, arms and legs). Of a cell's skin pixels (the mask, and not fully transparent),
+  * A ROW is one row of cells of a sheet (one head's views, one outfit's frames; a big-head or portrait row holds
+    two people), or one Holiday frame or portrait. The DLL makes a toned copy of a whole row, but shades each CELL
+    of it (one picture; a Holiday frame or portrait is one cell) on its own skin. A head's and a body's skin are
+    spread differently, a view or frame can be lighter than the rest of its row, and a big-head row mixes two
+    people, so a picture shaded from its row's skin came out lighter or darker than the same person's body (the
+    owner, 2026-12-06: Rosella Fischer's face was patchy and lighter than her neck, arms and legs). Of a cell's skin pixels (the mask, and not fully transparent),
     the OKLab lightness of each, counted once per pixel, gives how far its skin reaches (the 2nd and 98th percentiles).
   * THE MIDDLE (middle()): the lightness of the cell's skin that takes the tone's own lightness is set so that the
     cell's toned skin, on average, is MEAN_ABOVE the tone's own lightness -- the same for every cell, so a head, a body
