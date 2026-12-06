@@ -224,9 +224,19 @@ def locate(exe: Exe, model: Model) -> list[int]:
     return loc
 
 
+def vtable_first_slot_in_code(exe, slot_va: int, code_sections) -> bool:
+    """A vtable's slot 0 points into an executable section. A dword in a string that only happens to equal the
+    locator's address (" NW\\0" is 0x00574E20) is not followed by one."""
+    try:
+        target = exe.u32(slot_va)
+    except SiteError:
+        return False
+    return any(sec[1] <= target < sec[1] + len(sec[2]) for sec in code_sections)
+
+
 def store_vtable(exe: Exe) -> int:
     """The DLL's RTTI search: the one type descriptor named .?AVCScrollingStoreScene@@, the one complete
-    object locator at offset 0 pointing to it, the one vtable pointing to that locator."""
+    object locator at offset 0 pointing to it, the one vtable pointing to that locator (its slot 0 in the code)."""
     name = b".?AV" + S.STORE_CLASS.encode() + b"@@\0"
     hits = []
     for _n, va, raw, _c, _vs in exe.data_sections():
@@ -250,7 +260,8 @@ def store_vtable(exe: Exe) -> int:
     vts = []
     for _n, va, raw, _c, _vs in rodata:
         for off in range(0, len(raw) - 3, 4):
-            if struct.unpack_from("<I", raw, off)[0] == cols[0]:
+            if struct.unpack_from("<I", raw, off)[0] == cols[0] \
+                    and vtable_first_slot_in_code(exe, va + off + 4, exe.executable()):
                 vts.append(va + off + 4)
     if len(vts) != 1:
         raise SiteError(f"{len(vts)} vtables point to the store's locator")

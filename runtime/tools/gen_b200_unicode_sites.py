@@ -191,7 +191,9 @@ def vtable(exe: Exe, type_name: str) -> int:
     vts = []
     for _n, va, raw, _c in exe.rodata():
         for k in range(0, len(raw) - 4, 4):
-            if struct.unpack_from("<I", raw, k)[0] == cols[0]:
+            # slot 0 must point into the code: a string can hold the locator's address (" NW\0" is 0x00574E20)
+            if struct.unpack_from("<I", raw, k)[0] == cols[0] and k + 8 <= len(raw) and any(
+                    c[1] <= struct.unpack_from("<I", raw, k + 4)[0] < c[1] + len(c[2]) for c in exe.code()):
                 vts.append(va + k + 4)
     if len(vts) != 1:
         raise SiteError(f"{type_name}: vtable found {len(vts)} times")
