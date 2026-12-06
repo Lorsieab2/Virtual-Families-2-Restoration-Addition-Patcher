@@ -205,10 +205,20 @@ static unsigned NextDword(unsigned from, unsigned end, unsigned value) {
     return 0;
 }
 
+// True when `va` lies inside an executable section. A vtable's first slot always does; a dword in a string that
+// only happens to equal the locator's address (" NW\0" is 0x00574E20) does not.
+static bool InCode(unsigned va, const ImageRange *code, unsigned codeCount) {
+    for (unsigned r = 0; r < codeCount; ++r)
+        if (va >= code[r].base && va < code[r].base + code[r].size) return true;
+    return false;
+}
+
 // A class's vtable through its RTTI: the one type descriptor named `name`, the one complete object locator at
-// offset 0 pointing to it, and the one vtable whose slot -1 points to that locator. 0 if any is not exactly one.
-static unsigned VtableOf(const char *name, unsigned len, const ImageRange *data, unsigned dataCount,
-                         const ImageRange *rodata, unsigned rodataCount) {
+// offset 0 pointing to it, and the one vtable whose slot -1 points to that locator and whose slot 0 points into
+// the code. 0 if any is not exactly one.
+static unsigned VtableOf(const char *name, unsigned len, const ImageRange *code, unsigned codeCount,
+                         const ImageRange *data, unsigned dataCount, const ImageRange *rodata,
+                         unsigned rodataCount) {
     static unsigned char zeros[64];
     if (len > sizeof(zeros)) return 0;
     unsigned hits = 0, at = 0;
@@ -231,7 +241,11 @@ static unsigned VtableOf(const char *name, unsigned len, const ImageRange *data,
     unsigned vts = 0, vt = 0;
     for (unsigned r = 0; r < rodataCount; ++r) {
         unsigned end = rodata[r].base + rodata[r].size;
-        for (unsigned p = NextDword(rodata[r].base, end, col); p; p = NextDword(p + 4, end, col)) { ++vts; vt = p + 4; }
+        for (unsigned p = NextDword(rodata[r].base, end, col); p; p = NextDword(p + 4, end, col)) {
+            if (p + 8 > end || !InCode(*(const unsigned *)(p + 4), code, codeCount)) continue;
+            ++vts;
+            vt = p + 4;
+        }
     }
     return vts == 1 ? vt : 0;
 }
@@ -268,8 +282,8 @@ static bool Resolve() {
     for (unsigned i = 0; i < UNI_SITE_COUNT; ++i) if (!have[i]) { Log("a site is underived"); return false; }
     static const char fontName[] = UNI_FONT_TYPE_NAME;
     static const char textName[] = UNI_TEXT_TYPE_NAME;
-    FontVtable = VtableOf(fontName, sizeof(fontName), data, dataCount, rodata, rodataCount);
-    TextVtable = VtableOf(textName, sizeof(textName), data, dataCount, rodata, rodataCount);
+    FontVtable = VtableOf(fontName, sizeof(fontName), code, codeCount, data, dataCount, rodata, rodataCount);
+    TextVtable = VtableOf(textName, sizeof(textName), code, codeCount, data, dataCount, rodata, rodataCount);
     if (!FontVtable || !TextVtable) { Log("a vtable is not found exactly once"); return false; }
     if (*(const unsigned *)(FontVtable + 4 * UNI_FONT_VSLOT_CHAR_RECT) != SITE(CHAR_RECT) ||
         *(const unsigned *)(TextVtable + 4 * UNI_TEXT_VSLOT_HANDLE_KEY) != SITE(TEXT_HANDLE_KEY)) {

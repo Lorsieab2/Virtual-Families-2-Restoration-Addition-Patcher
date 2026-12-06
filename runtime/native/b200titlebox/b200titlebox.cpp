@@ -187,11 +187,20 @@ static unsigned NextDword(unsigned from, unsigned end, unsigned value) {
     return 0;
 }
 
+// True when `va` lies inside an executable section. A vtable's first slot always does; a dword in a string that
+// only happens to equal the locator's address (" NW\0" is 0x00574E20) does not.
+static bool InCode(unsigned va, const ImageRange *code, unsigned codeCount) {
+    for (unsigned r = 0; r < codeCount; ++r)
+        if (va >= code[r].base && va < code[r].base + code[r].size) return true;
+    return false;
+}
+
 // theMenuScene's vtable through its RTTI: the one type descriptor named .?AVtheMenuScene@@ (its name is at TD + 8),
 // the one complete object locator at offset 0 (signature 0, offset 0, TD at +0Ch) pointing to it, and the one
-// vtable whose slot -1 points to that locator. 0 if any of them is not exactly one.
-static unsigned MenuVtable(const ImageRange *data, unsigned dataCount, const ImageRange *rodata,
-                           unsigned rodataCount) {
+// vtable whose slot -1 points to that locator and whose slot 0 points into the code. 0 if any of them is not
+// exactly one.
+static unsigned MenuVtable(const ImageRange *code, unsigned codeCount, const ImageRange *data,
+                           unsigned dataCount, const ImageRange *rodata, unsigned rodataCount) {
     static const char name[] = TBOX_MENU_TYPE_NAME;
     const unsigned len = sizeof(name);                // with its terminating zero
     static unsigned char zeros[sizeof(name)];
@@ -217,6 +226,7 @@ static unsigned MenuVtable(const ImageRange *data, unsigned dataCount, const Ima
     for (unsigned r = 0; r < rodataCount; ++r) {
         unsigned end = rodata[r].base + rodata[r].size;
         for (unsigned p = NextDword(rodata[r].base, end, col); p; p = NextDword(p + 4, end, col)) {
+            if (p + 8 > end || !InCode(*(const unsigned *)(p + 4), code, codeCount)) continue;
             ++vts;
             vt = p + 4;
         }
@@ -271,7 +281,7 @@ static bool Resolve() {
         have[ev.site] = true;
     }
     for (unsigned i = 0; i < TBOX_SITE_COUNT; ++i) if (!have[i]) { Log("a site is underived"); return false; }
-    unsigned vt = MenuVtable(data, dataCount, rodata, rodataCount);
+    unsigned vt = MenuVtable(code, codeCount, data, dataCount, rodata, rodataCount);
     if (!vt) return false;
     MenuSlot = vt + 4 * TBOX_DRAW_SCENE_VSLOT;
     bool slotInside = false;
