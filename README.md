@@ -439,16 +439,17 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B212 (PREVIEW) bundle offers 77 settings: B211's 71 plus **0.1-10x Collectible
+the release you downloaded. The B212 (PREVIEW) bundle offers 78 settings: B211's 71 plus **0.1-10x Collectible
 Frequency** (split from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the
-Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation** and **Original Looks**.
+Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, **Original Looks** and **All
+Children Collect Together**.
 
 That number is not simply the count of settings the patcher defines, which is
-79 on `main` (78 for B212, 72 for B211; `main` adds **All Children Collect Together**). The settings list drops any optional setting that has no packaged source
+79 for B212 (72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
 generated assets that are not tied to a single feature. So 79 defined, less 2
-without packaged assets, plus 1 generated, is the 78 the GUI shows on `main` (B212: 78 - 2 + 1 = 77; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+without packaged assets, plus 1 generated, is the 78 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -1129,14 +1130,15 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B212's 77
-settings, 51 arrive enabled when you pick **Default Patches**; the 26 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B212's 78
+settings, 51 arrive enabled when you pick **Default Patches**; the 27 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
-**Every Random Event Can Happen** and **Change Sex and Gender Presentation**. The new rows **Full Names on the
+**Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
+(on in Owner's Defaults). The new rows **Full Names on the
 Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
 are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --

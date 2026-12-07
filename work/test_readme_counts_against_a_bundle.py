@@ -180,9 +180,11 @@ class ReadmeCountsTests(unittest.TestCase):
             # Filters, Content Notes, More Events and Every Random Event Can Happen.
             # Twenty-six since B212 (PREVIEW): B211's twenty-four, 0.1-10x Collectible Frequency (the eleventh
             # Difficulty Slider) and Change Sex and Gender Presentation.
+            # Twenty-seven since B212's final build (#627): All Children Collect Together (off by default,
+            # on in Owner's Defaults).
             self.assertEqual(
-                26, off,
-                "the legend names exactly twenty-six default-off settings; update it "
+                27, off,
+                "the legend names exactly twenty-seven default-off settings; update it "
                 "if the bundle ever ships a different number",
             )
 

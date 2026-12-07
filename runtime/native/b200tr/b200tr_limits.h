@@ -333,10 +333,10 @@ static const unsigned short B200TR_FORMAT[] = { 8, 9, 20, 98, 118, 150, 151, 652
 /* sprintf formats the game's code pushes itself and the bytes of the frame buffer every call writes into. */
 typedef struct { const char *format; unsigned short room; } b200tr_sprintf_room;
 static const b200tr_sprintf_room B200TR_SPRINTF_ROOM[] = {
-    { "\x0a""\x0a""%s,\x0a""%s", 280 },
+    { "\x0a""\x0a""%s,\x0a""%s", 279 },
     { "%d%s", 143 },
-    { "%d%s12", 143 },
-    { "%s %i", 132 },
+    { "%d%s12", 141 },
+    { "%s %i", 133 },
     { "%s (%i)", 256 },
     { "%s%d%d%s", 919 },
     { "%s%d.ldw", 143 },
@@ -347,7 +347,7 @@ static const b200tr_sprintf_room B200TR_SPRINTF_ROOM[] = {
     { "Feet link point for anim frame %s = (%d,%d)", 4 },
     { "Version 1.2.4, %s", 187 },
     { "W:aypoint: %s", 7 },
-    { "id=\x22""%s\x22""", 87 },
+    { "id=\x22""%s\x22""", 81 },
     { "login.php?id=%s&platform=%s&game=vf2&sku=%s", 143 },
     { "markmessage.php?session=%s&message=%d", 143 },
     { "message.php?session=%s&game=%s&platform=%s", 143 },

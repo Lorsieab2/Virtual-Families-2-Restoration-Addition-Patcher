@@ -3,13 +3,13 @@
   "output_prefix": "VF2-B212-matrix",
   "exe_name": "Virtual Families 2 - B212.exe",
   "seed_set": "VF2-B211-matrix",
-  "note": "Patcher matrix for B212 (PREVIEW), built from main at daeb59a (the merge of #609), seeded from the B211 matrix, in 8 parallel parts. B212 is a (PREVIEW) release: it has not yet been checked in a running game. Since B211 the executables gain the eleventh Difficulty Slider number (Collectible Frequency, #583), health 0 in Story / Cheat Upgrades (#584), Pick an Event and Content Filters building the game's event list first and the Set Age to 18 question (#585), the Owned Upgrades host (#586) and the More Events 2 money query (#582). All 32 executables are rebuilt. The 32 variants are the same feature combinations as B211.",
+  "note": "Patcher matrix for B212 (PREVIEW), built from main at 129dda2 (the merge of #627), seeded from the B211 matrix, in 8 parallel parts. B212 is a (PREVIEW) release: it has not yet been checked in a running game. Since B211 the executables gain the eleventh Difficulty Slider number (Collectible Frequency, #583), health 0 in Story / Cheat Upgrades (#584), Pick an Event and Content Filters building the game's event list first and the Set Age to 18 question (#585), the Owned Upgrades host (#586), the More Events 2 money query (#582), the logged cheats (#625), exact pickups and All Children Collect Together (#627). All 32 executables are rebuilt. The 32 variants are the same feature combinations as B211.",
   "built_from": {
-    "revision": "daeb59a",
+    "revision": "129dda2",
     "ref": "main",
-    "pull_request": 609,
-    "how_to_verify": "git rev-parse daeb59a^{tree} must print 2b193f49129bfc23fa6fb1de83c0e2be3d5bbf84. That single object id covers the whole tree and resolves from the published repository alone.",
-    "tree": "2b193f49129bfc23fa6fb1de83c0e2be3d5bbf84"
+    "pull_request": 627,
+    "how_to_verify": "git rev-parse 129dda2^{tree} must print acd1857933b8ab9a44d0a28968cb23274800e1f8. That single object id covers the whole tree and resolves from the published repository alone.",
+    "tree": "acd1857933b8ab9a44d0a28968cb23274800e1f8"
   },
   "seeds": {
     "core": "outputs/VF2-B211-matrix-core",

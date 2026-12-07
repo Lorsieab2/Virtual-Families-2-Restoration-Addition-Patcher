@@ -1,5 +1,40 @@
 # B212 (PREVIEW) matrix manifest
 
+## Final build (2026-12-07)
+
+The B212 (PREVIEW) release is this build. It replaces the 4 and 5 December candidate described below.
+
+- **Executables:** all 32 variants built on 7 December 2026 from main `129dda2` (the merge of #627; recorded in `data/vf2/build-matrix-release-b212.json`), seeded from the B211 matrix, in 8 parallel parts. Their identities are in `data/vf2/release-identities-B212.json`.
+- **Release DLLs** (as shipped in the zip), built fresh from `129dda2` with the translation limits regenerated from these executables:
+  - `vf2ball_b200.dll`: SHA-256 `458ad7a1702581f025c10c260a341fd76f94d1734b555aa5c85d6968910764c3`.
+  - `vf2clip_b200.dll`: SHA-256 `0b41ae47e128a9229507a6af37e449e0e6966ee729f73a9b2c6e4c3fb1adc905`.
+  - `vf2customevents_b200.dll`: SHA-256 `d361ee36db80a24cb17fa8c19969787c09121c32ff443e59ae2cc5be4438b803`.
+  - `vf2details_b200.dll`: SHA-256 `bfef5e98165cc9fc508e8ce3fb7c4ee8ba197b02cddd5e8c770dd464a41b620a`.
+  - `vf2fsmouse_b200.dll`: SHA-256 `e15f1de053a1fb0c0883bcfaad0d810ab062094a7cd65c9834f54099df1c0714`.
+  - `vf2gamelog_b200.dll`: SHA-256 `8403a19b2d730a6ba8fdc967f6275dba7223e917947d9c3bd22462998ff51e0f`.
+  - `vf2gender_b200.dll`: SHA-256 `14f1b2b52f67bacf8270e3ebeea46860f6c2a0a702fb574fe4b0adb6e6685a61`.
+  - `vf2history_b200.dll`: SHA-256 `deb701ca4acf7181fa2a202b25db16e4828681bb8577d005ab16b846e2a90378`.
+  - `vf2kids_b200.dll`: SHA-256 `56bf90675372e976c35abe065cefc8c77247f319722b1010714eab5f2b44f7b6`.
+  - `vf2lastnames_b200.dll`: SHA-256 `82bddbaac24ef4c3b80238afd8437ee90198ac1ac1b17a620d643b83f9e4cc20`.
+  - `vf2mailhint_b200.dll`: SHA-256 `5a0428cf14f5e0c4dbb396acb4aba105bc5d216befc32170c87ea22eb4a86ba0`.
+  - `vf2origlook_b200.dll`: SHA-256 `b752f28987b9f9f8cfd2db64c0b191c1e675693e688643ee3aa9197cba3d4df5`.
+  - `vf2outfits_b200.dll`: SHA-256 `dcb667947d04c582bd42d8c4b53e0dddee6e8d853c419b7abbf37aebf200c14e`.
+  - `vf2refresh_b200.dll`: SHA-256 `bda23cfc76e62f70390b1d412814f83801940cca8b4c9caa4b63470be6af9f10`.
+  - `vf2revive_b200.dll`: SHA-256 `8f7dbc9f737e84b44f5614716f78df4749efb6dcca89a0e09372640456dab8e6`.
+  - `vf2sharp_b200.dll`: SHA-256 `9485425449b7726e78a133a6a09515ccc87305ea16459dd085b076355308f29a`.
+  - `vf2skin_b200.dll`: SHA-256 `5898aa6f37d96384ab51252fff0d3b319e9c644da7672d74387944ef40840ca7`.
+  - `vf2slots_b200.dll`: SHA-256 `a744882255510f717da4a5f6c49b245f26d5f2c5bd700071c2bb18505444ce70`.
+  - `vf2stats_b200.dll`: SHA-256 `9d3a7fd027b7ee52e8f5029e54860bc70d4cca2ef9d82c6adfdfba6ff8aaf330`.
+  - `vf2story_b200.dll`: SHA-256 `ed69485037f1da08296b798658451d1f6d957c9fa8592cc43752df0b5d10a596`.
+  - `vf2time_b200.dll`: SHA-256 `1b628d45aa628c804c3d0472f5a396733b0e006c7c06c27fcccd2274688f6b86`.
+  - `vf2titlebox_b200.dll`: SHA-256 `05f583989b9d17a90a1480a3998e9ecea730fe3ce8c60a5ac45531db731f5e8d`.
+  - `vf2tr_b200.dll`: SHA-256 `c64ab1499b58f66ffad87278b6c0395825b381569b4ea920db093b01910262c0`.
+  - `vf2unicode_b200.dll`: SHA-256 `37b03c8f1aac16f345a83795e6c4ec455a6e7d637414b216f04d42738955ae46`.
+  - `vf2winrestore_b200.dll`: SHA-256 `bface665005b73924073e05c3e5a2a2fc1137f64317335b94fb9c453ef04fcff`.
+- **Bundle:** `VF2-B212-Release.zip`, 174,912,653 bytes, SHA-256 `ac0206a04b253104894f22cc91dc2ffa451de5d42bbcff62963f67c71b861582`. The release gate passed on it.
+
+## Earlier candidate (4 and 5 December 2026)
+
 Built on 4 December 2026 from main `daeb59a` (the merge of PR #609; recorded in `data/vf2/build-matrix-release-b212.json`) with `work/build_matrix_parallel.ps1`: eight parts of `work/build_matrix.ps1` in eight worktrees of one commit, then collected. 32 variants, seeded from the B211 matrix, 32 distinct executables. Every executable gains the Difficulty Sliders' eleventh `.vf2sldr` word (Collectible Frequency, #583), health 0 in Story / Cheat Upgrades (#584), Pick an Event and Content Filters building the game's event list first and the Set Age to 18 question with its three string records 0x1011 to 0x1013 (#585), the Owned Upgrades host (#586) and the More Events 2 money query (#582).
 
 Release DLLs (as shipped in the zip), built fresh on 5 December 2026 from the `release/b212-prep` branch: `daeb59a` plus the translation limits regenerated from these executables (only `vf2tr_b200.dll` reads them; the bundle is exported from the same tree). `vf2unicodefont_b200.dll` is `build_b200unicode.bat`'s `vf2unicode_b200.dll`, byte for byte.
