@@ -186,7 +186,8 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
   tried and left out, because it toned the edges of sleeves.
 - LONG_SOCKS (VF1's men 4 and 5; the owner: "Yellow-shirt is wearing long socks with a thin skin strip between it
   and the shorts"): the rule is in the shared script; no VF2 outfit wears long socks to a strip (the knee-shorts socks
-  reach the shorts), so no VF2 row uses it.
+  reach the shorts), so no VF2 row uses it. The strip it tones is never taken out again by the last consistency
+  round.
 
 STRICT HAIR (RULES `strict_hair`, women 25, 38, 41, 43 and men 25, 38, 39, 43, 45; the release check): their tan,
 golden and blond hair was toned beside the cheeks and ears, where the other heads are skin, so the hair tests (only
