@@ -1830,7 +1830,172 @@ def scenario_a_names_record_with_a_wrong_checksum_is_skipped(w: HistoryWorld):
     assert w.fs.guards_intact()
 
 
-ALL = [scenario_pick_an_event_names_the_event_it_fired, scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
+# ---------------------------------------------------------------------- the other companions' records
+def _c(w: HistoryWorld, text: str) -> int:
+    """A UTF-8 string in the emulated process."""
+    data = text.encode("utf-8") + b"\0"
+    p = w.e.alloc(len(data))
+    w.e.write(p, data)
+    return p
+
+
+def _w(w: HistoryWorld, text: str) -> int:
+    """A UTF-16 string in the emulated process."""
+    data = text.encode("utf-16-le") + b"\0\0"
+    p = w.e.alloc(len(data))
+    w.e.write(p, data)
+    return p
+
+
+def _ints(w: HistoryWorld, values) -> int:
+    p = w.e.alloc(4 * len(values))
+    for i, v in enumerate(values):
+        w.e.w32(p + 4 * i, v)
+    return p
+
+
+def scenario_cheats_and_exact_values_are_logged(w: HistoryWorld):
+    """Story / Cheat Upgrades: a cheat is a "Cheat" record (on a family member, or on none: Owned Upgrades); Set exact
+    values is a "Values changed" record with only the values that changed, and nothing when none did."""
+    founded(w)
+    cheat = w.e.dll_export("B200History_Cheat")
+    # the executable's VF2StorySetOwned: one record per owned upgrade changed
+    w.e.call(cheat, (0xFFFFFFFF, _w(w, "Owned Upgrades"), _w(w, "Deck Expansion: not owned -> owned\n\n")))
+    w.e.call(cheat, (0, _w(w, "Make Happy"), 0))
+    w.e.call(cheat, (0, 0, _w(w, "nothing")))                       # no cheat named: no record
+    rec = w.records()
+    assert rec[-2:] == [
+        ("Cheat 1", ["  Cheat: Owned Upgrades", "  Detail: Deck Expansion: not owned -> owned", "  Generation: 1"]),
+        ("Cheat 2", self_lines("Ana", 25, FEMALE) + ["  Cheat: Make Happy", "  Generation: 1"]),
+    ]
+    values = w.e.dll_export("B200History_Values")
+    w.e.call(values, (1, _w(w, "Set exact values"), _ints(w, (26, 100, 50, 60, 70)), _ints(w, (30, 100, 50, 60, 80))))
+    w.e.call(values, (1, _w(w, "Set exact values"), _ints(w, (30, 90, 5, 6, 7)), _ints(w, (30, 90, 5, 6, 7))))
+    assert w.last() == ("Values changed 1", ["  Name: Ben", "  Sex: Male", "  Head: 3", "  Body: 4",
+                                             "  Old age: 26", "  New age: 30", "  Old Fed: 70", "  New Fed: 80",
+                                             "  How: Set exact values", "  Generation: 1"])
+    assert [h for h in w.headings() if h.startswith("Values")] == ["Values changed 1"], "nothing changed: no record"
+
+
+def scenario_a_time_warp_is_logged(w: HistoryWorld):
+    founded(w)
+    warp = w.e.dll_export("B200History_TimeWarp")
+    w.e.call(warp, (0b11, 60, 2000, 0))
+    w.e.call(warp, (0b01, 60, 2000, 1))
+    w.e.call(warp, (0, 60, 2000, 0))                                 # nobody queued: no record
+    rec = w.records()
+    assert rec[-2:] == [
+        ("Time Warp 1", ["  Age added: 3 years (60 age units)", "  Cost: $2000", "  Family members: Ana, Ben",
+                         "  Generation: 1"]),
+        ("Time Warp 2", ["  Age added: 3 years (60 age units)", "  Cost: $0 (free: Free and Guaranteed Cheats)",
+                         "  Family members: Ana", "  Generation: 1"]),
+    ]
+
+
+def scenario_added_and_custom_events_name_the_person_and_the_effects(w: HistoryWorld):
+    """More Events and Custom Events (B200History_AddedEventEx): the event, the person it happened to, the choice and
+    every effect; a player's own Custom Event is a "Custom Event" record with each page's own choice. Pick an Event's
+    record after a More Events event names it."""
+    founded(w)
+    ex = w.e.dll_export("B200History_AddedEventEx")
+    w.e.call(ex, (0, _c(w, "A Day at the Beach"), 1, 0, _c(w, "Effect: {name} gains 5 happiness.\n")))
+    w.e.call(w.e.dll_export("B200History_PickedEvent"), (500,))
+    w.e.call(ex, (1, _c(w, "Subject: A Letter"), -1 & 0xFFFFFFFF, 0xFFFFFFFF, _c(w, "Effect: (no effect)")))
+    w.e.call(ex, (2, _c(w, "Ana's Party"), -1 & 0xFFFFFFFF, 0,
+                  _c(w, "Page: 1\nChoice: Dance\nEffect: {name} gains 10 happiness.\nPage: 2\nEffect: (no effect)\n")))
+    rec = w.records()
+    assert rec[-4:] == [
+        ("Random Event 1", ["  Popup Event: A Day at the Beach", "  Person: Ana", "  Choice: B",
+                            "  Effect: Ana gains 5 happiness.", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $500", "  Popup Event: A Day at the Beach", "  Generation: 1"]),
+        ("Random Event 2", ["  Email Event: Subject: A Letter", "  Effect: (no effect)", "  Generation: 1"]),
+        ("Custom Event 1", ["  Custom Event: Ana's Party", "  Person: Ana", "  Page: 1", "  Choice: Dance",
+                            "  Effect: Ana gains 10 happiness.", "  Page: 2", "  Effect: (no effect)",
+                            "  Generation: 1"]),
+    ]
+
+
+def _skin_tones(w: HistoryWorld, tones: dict):
+    """Skin Tones (vf2skin_b200.dll) stood in for: `tones` household slot -> tone name."""
+    names = {}
+    numbers = {}
+    for k, (slot, name) in enumerate(sorted(tones.items())):
+        numbers[slot] = k + 1
+        names[k + 1] = _c(w, name)
+    w.e.modules["vf2skin_b200.dll"] = 0x6E000000
+    w.e.dyn_procs["B200Skin_ToneOf"] = lambda emu: (numbers.get(emu.arg(0), 0) | (9 << 8) if emu.arg(0) in numbers
+                                                    else 0xFFFFFFFF, 0)
+    w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
+
+
+def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
+    """With Skin Tones, a marriage and a new generation write each person's skin tone (as a birth does); a last name
+    Last Names gave is written once, in that person's next record, with where it came from."""
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    given = w.e.dll_export("B200History_LastNameGiven")
+    w.household(("Ana", FEMALE, 500), ("Ben", MALE, 520))
+    w.set_active(1, 0)
+    w.new_family(0)
+    w.set_active(1, 1)
+    w.e.call(given, (1, _c(w, "The list of last names")))
+    w.marry(0, 1)
+    rec = w.records()
+    assert rec[-2][1][:6] == self_lines("Ana", 25, FEMALE) + ["  Skin tone: Copper"]
+    assert rec[-1] == ("Marriage 1", member("Family member", "Ana", FEMALE, 25) + ["    Skin tone: Copper"]
+                       + member("Married", "Ben", MALE, 26) + ["    Skin tone: Ivory",
+                                                               "    Last name from: The list of last names",
+                                                               "  Current spouse of Ana: Ben", "  Generation: 1"])
+    w.impregnate(0, 1, (99,))
+    baby = w.spawned[0]
+    w.e.call(given, (baby, _c(w, "The father")))
+    w.deliver(0)
+    lines = w.last()[1]
+    assert lines[lines.index("    Body: 4") + 1] == "    Last name from: The father"
+    w.e.w32(w.villager(baby) + S.VILLAGER_AGE, 500)
+    w.next_generation(baby, 0)
+    assert "    Last name from: The father" not in "\n".join(w.last()[1]), "written once"
+
+
+def scenario_the_father_from_the_log_after_his_looks_changed(w: HistoryWorld):
+    """A birth after a load whose father's looks changed since the conception (Change Appearance): the Family Tree's
+    record no longer has the head and body the game kept on the mother, but the mother's last Conception record in
+    the log names him with them."""
+    founded(w)
+    w.impregnate(0, 1, (99,))
+    baby = w.spawned[0]
+    w.load_session_ends()
+    w.e.w32(w.villager(1) + S.VILLAGER_HEAD, 8)
+    w.e.w32(w.peep(1) + S.PEEP_HEAD, 8)
+    w.deliver(0)
+    assert w.last() == ("Birth 1", birth_lines(f"Baby {baby}", baby % 2))
+
+
+def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
+    """Last Names and More Events read the log: every name it holds, a child's parent, a person's spouse; and the father
+    of a conception while it is under way (none outside one)."""
+    founded(w)
+    w.impregnate(0, 1, (99,))
+    baby = w.spawned[0]
+    w.deliver(0)
+    out = w.e.alloc(4096)
+    n = w.e.call(w.e.dll_export("B200History_LoggedNames"), (out, 4096))
+    assert w.e.read(out, n).decode("utf-8").split("\n")[:-1] == ["Ana", "Ben", f"Baby {baby}"]
+    parent = w.e.dll_export("B200History_LoggedParent")
+    assert w.e.call(parent, (_c(w, f"Baby {baby}"), _c(w, "Ben"))) == 1
+    assert w.e.call(parent, (_c(w, f"Baby {baby}"), _c(w, "Cal"))) == 0
+    assert w.e.call(parent, (_c(w, "Ana"), _c(w, "Ben"))) == 0
+    spouse = w.e.dll_export("B200History_LoggedSpouse")
+    n = w.e.call(spouse, (_c(w, "Ana"), out, 64))
+    assert w.e.read(out, n) == b"Ben"
+    assert w.e.call(spouse, (_c(w, "Ben"), out, 64)) == 0
+    assert s32(w.e.call(w.e.dll_export("B200History_ConceivingFather"), (0,))) == -1
+
+
+ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+       scenario_added_and_custom_events_name_the_person_and_the_effects,
+       scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
+       scenario_the_log_is_read_for_the_other_companions,
+       scenario_pick_an_event_names_the_event_it_fired,scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
        scenario_a_missing_names_file_logs_the_stored_name,
        scenario_a_names_record_with_a_wrong_checksum_is_skipped,
        scenario_rename_in_the_details_box, scenario_same_sex_marriage, scenario_a_loss_the_log_never_saw_is_not_guessed,

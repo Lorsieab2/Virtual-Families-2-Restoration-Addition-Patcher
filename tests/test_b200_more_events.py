@@ -242,6 +242,19 @@ def test_the_history_dll_writes_an_added_event_as_a_random_event():
     assert "EventRecord(slot, gEventKind, gEventTitle, choice);" in added
     assert "(char)('A' + choice)" in func(HISTORY, "static void EventRecord(int slot, const char *kind, const char *title, int choice) {")
     assert '"B200History_AddedEvent"' in DLL
+    # the person and the effects go through B200History_AddedEventEx first; a player's own event is a Custom Event
+    assert '"B200History_AddedEventEx"' in DLL
+    assert "if (CeLogEvent(MeKind(index) == 1 ? 1 : 0, MeTitle(index), choice, person)) return;" in DLL
+    assert "if (happened) CeLogEvent(2, ev.title, -1, person);" in DLL
+
+
+def test_an_event_that_happened_is_logged_with_its_person_and_effects(harness):
+    lines = [line.split("|") for line in run(harness, "history").splitlines() if line.startswith("H|")]
+    assert [(k, t, c, s) for _h, k, t, c, s, _l in lines] == [("1", "Pen Pal", "-1", "3"),   # an e-mail, no choices
+                                                              ("0", "The Broken Sprinkler", "1", "5")]
+    for *_head, text in lines:
+        effects = text.split("\\n")[:-1]
+        assert effects and all(e.startswith("Effect: ") for e in effects), text
 
 
 # ===================================================================== the exporter and the patcher
@@ -744,6 +757,23 @@ int wmain(int argc, wchar_t **argv) {
         printf("news jobless %d job %d\n", news, work);
         return 0;
     }
+    if (!wcscmp(what, L"history")) {              // what each event that happened hands the Family History DLL
+        struct H {
+            static void __cdecl Added(int kind, const char *title, int choice, int slot, const char *lines) {
+                printf("H|%d|%s|%d|%d|", kind, title, choice, slot);
+                for (const char *s = lines; *s; ++s) { if (*s == '\n') printf("\\n"); else putchar(*s); }
+                printf("\n");
+            }
+        };
+        gTestHistory = H::Added;
+        gChoice = 0; MeHappen(Find(L"Pen Pal"), 3);
+        gChoice = 1; MeHappen(Find(L"The Broken Sprinkler"), 5);
+        gGameAnswer = -1;
+        static VF2CustomEventsHost v3 = { 3, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily, TestGamePopup };
+        gHost = &v3;
+        MeHappen(Find(L"Pen Pal"), 3);            // not shown: nothing happened, nothing logged
+        return 0;
+    }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
         char line[256];
         int n = B200CustomEvents_MoreCount();
@@ -1101,7 +1131,11 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     # only a recorded marriage: the executable's same-sex fallback pair also pairs an open or abandoned proposal
     assert "VF2MarriagePair(" not in src
     spouse = func(src, "static int MeSpouseAtHome(int slot) {")
-    assert "if (a < 0 || b < 0 || a == b) return -1;" in spouse and "MeHome(other)" in spouse
+    assert ("if (a < 0 || b < 0 || a == b) return slot != a && slot != b ? MeLoggedSpouseAtHome(slot) : -1;"
+            in spouse and "MeHome(other)" in spouse)
+    # someone outside the recorded couple (an earlier generation's parent): the spouse the Family History log last named
+    logged = func(src, "static int MeLoggedSpouseAtHome(int slot) {")
+    assert 'MeHistory("B200History_LoggedSpouse")' in logged and "gHost->people(" in logged
 
 
 def _matrix_family_tree(exe: bytes) -> int:

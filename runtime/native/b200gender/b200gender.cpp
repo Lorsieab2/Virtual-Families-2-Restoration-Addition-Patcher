@@ -306,6 +306,12 @@ extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int slot
     }
     PatcherChange(slot);
     RebuildFlips();
+    // The Family History's "Appearance changed" record: the head, body and sex stay; how says what changed.
+    typedef void (__cdecl *ChangedFn)(int, int, int, int, int, int, int, const char *);
+    if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")) {
+        int head = I32(v, LOOKS_VILLAGER_HEAD), body = I32(v, LOOKS_VILLAGER_BODY), sex = I32(v, LOOKS_VILLAGER_GENDER);
+        changed(slot, head, body, head, body, sex, sex, want ? "Gender presentation on" : "Gender presentation off");
+    }
     return 1;
 }
 

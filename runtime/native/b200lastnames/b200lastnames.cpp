@@ -304,27 +304,44 @@ static bool DrawPool(const unsigned char *first, unsigned fn, Name &out) {
     return false;
 }
 
-// BirthLastName (src/vf2_last_names.birth_last_name): the last name a baby gets by `rule`.
+// Where a last name came from, as the Family History's "Last name from:" line writes it.
+static const char kFromFather[] = "The father", kFromMother[] = "The mother",
+                  kFromMotherNoFather[] = "The mother (the father is unknown)",
+                  kFromFather5050[] = "The father (50:50)", kFromMother5050[] = "The mother (50:50)",
+                  kFromUsed[] = "The names the family has ever used", kFromList[] = "The list of last names",
+                  kFromFamily[] = "The family's last name";
+
+// BirthLastName (src/vf2_last_names.birth_last_name): the last name a baby gets by `rule`; `from` (when given) gets
+// where it came from.
 static void BirthLastName(char rule, const Name &fatherLast, const Name &motherLast, bool fatherKnown,
-                          const unsigned char *first, unsigned fn, const Name *used, unsigned usedCount, Name &out) {
+                          const unsigned char *first, unsigned fn, const Name *used, unsigned usedCount, Name &out,
+                          const char **from = 0) {
+    const char *got = 0;
     out.n = 0; out.b[0] = 0;
-    if (rule == 'f') { out = fatherKnown ? fatherLast : motherLast; return; }
-    if (rule == 'm') { out = motherLast; return; }
-    if (rule == 'r') {
-        if (fatherKnown && fatherLast.n && motherLast.n) { out = Below(2) == 0 ? fatherLast : motherLast; return; }
-        out = fatherKnown && fatherLast.n ? fatherLast : motherLast;
-        return;
-    }
-    if (rule == 'v') {
-        unsigned fit = 0;
-        for (unsigned i = 0; i < usedCount; ++i) if (Usable(used[i]) && Fits(first, fn, used[i])) ++fit;
-        if (fit) {
-            unsigned pick = Below(fit);
-            for (unsigned i = 0; i < usedCount; ++i)
-                if (Usable(used[i]) && Fits(first, fn, used[i]) && pick-- == 0) { out = used[i]; return; }
+    if (rule == 'f') {
+        out = fatherKnown ? fatherLast : motherLast;
+        got = fatherKnown ? kFromFather : kFromMotherNoFather;
+    } else if (rule == 'm') {
+        out = motherLast;
+        got = kFromMother;
+    } else if (rule == 'r') {
+        bool dad = fatherKnown && fatherLast.n && motherLast.n ? Below(2) == 0 : fatherKnown && fatherLast.n;
+        out = dad ? fatherLast : motherLast;
+        got = fatherKnown && fatherLast.n && motherLast.n ? (dad ? kFromFather5050 : kFromMother5050)
+              : dad ? kFromFather : fatherKnown ? kFromMother : kFromMotherNoFather;
+    } else {
+        if (rule == 'v') {
+            unsigned fit = 0;
+            for (unsigned i = 0; i < usedCount; ++i) if (Usable(used[i]) && Fits(first, fn, used[i])) ++fit;
+            if (fit) {
+                unsigned pick = Below(fit);
+                for (unsigned i = 0; i < usedCount; ++i)
+                    if (Usable(used[i]) && Fits(first, fn, used[i]) && pick-- == 0) { out = used[i]; got = kFromUsed; break; }
+            }
         }
+        if (!got) { DrawPool(first, fn, out); got = kFromList; }
     }
-    DrawPool(first, fn, out);
+    if (from) *from = got;
 }
 
 // decide (src/vf2_last_names.decide): a parent's own rule beats the family's; disagreeing parents, a fair coin.
@@ -569,6 +586,16 @@ static unsigned LookChangedText(const unsigned char *text, unsigned size, unsign
     return changed;
 }
 
+// ================================================================ the Family History DLL (vf2history_b200.dll)
+// When it is loaded: it logs where a given last name came from, and reads its log for the rest.
+static FARPROC History(const char *name) {
+    HMODULE h = GetModuleHandleW(L"vf2history_b200.dll");
+    return h ? GetProcAddress(h, name) : 0;
+}
+typedef void (__cdecl *HistoryLastNameGivenFn)(int slot, const char *from);
+typedef int (__cdecl *HistoryLoggedNamesFn)(char *out, int cap);
+typedef int (__cdecl *HistoryConceivingFatherFn)(int motherSlot);
+
 // ================================================================ the family (CFamilyTree, read only)
 static unsigned char *Tree() { return (unsigned char *)SITE(FAMILY_TREE); }
 static int Generations() { return I32(Tree(), LN_TREE_GENERATIONS_FIELD); }
@@ -609,14 +636,32 @@ static void CollectUsed() {
             AddUsedNow(last);
         }
     }
+    // And every last name the slot's Family History log names someone by: people the tree's records no longer hold.
+    HistoryLoggedNamesFn logged = (HistoryLoggedNamesFn)History("B200History_LoggedNames");
+    static char names[32768];
+    int got = logged ? logged(names, (int)sizeof(names)) : 0;
+    if (got < 0 || got > (int)sizeof(names)) got = 0;
+    for (int at = 0; at < got;) {
+        int end = at;
+        while (end < got && names[end] != '\n') ++end;
+        int word = end;
+        while (word > at && names[word - 1] != ' ') --word;
+        Name last;
+        if (word > at && end > word && FromUtf8((const unsigned char *)names + word, (unsigned)(end - word), last))
+            AddUsedNow(last);
+        at = end + 1;
+    }
 }
 
 // ================================================================ the new people
-static void Give(unsigned char *villager, const Name &last, int slot) {
+// A given last name is logged with where it came from, on the person's next Family History record.
+static void Give(unsigned char *villager, const Name &last, int slot, const char *from) {
     if (!last.n) return;
     if (AppendLastName(villager + LN_VILLAGER_NAME, last)) {
         ++B200LastNames_Status.given;
         RememberUsed(slot, last);
+        HistoryLastNameGivenFn given = (HistoryLastNameGivenFn)History("B200History_LastNameGiven");
+        if (given && from) given(I32(villager, LN_VILLAGER_SLOT), from);
     }
 }
 
@@ -629,7 +674,7 @@ static void OnArrival(unsigned char *villager) {
     int slot = CurrentSlot();
     LoadRecord(slot);
     Name last;
-    if (DrawPool(field, n, last)) Give(villager, last, slot);
+    if (DrawPool(field, n, last)) Give(villager, last, slot, kFromList);
 }
 
 // An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple
@@ -671,19 +716,22 @@ static void OnAdopted(unsigned char *villager) {
                              I32(mother, LN_PEEP_GENDER));
     }
     last.n = 0; last.b[0] = 0;
+    const char *from = 0;
     if (father || mother) {
         char rule = Decide(fatherRule, motherRule, Rec.rule);
         if (rule == 'v') { CollectUsed(); AddUsedNow(fatherLast); AddUsedNow(motherLast); }
         BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0,
-                      last);
+                      last, &from);
     }
     // None by the rule: the family's name, the founder's (generation 1's first parent), else the current head's.
     unsigned char *founders = RecordOf(1);
     unsigned char *heads[2] = { founders ? Peep(founders, 0) : 0, rec ? Peep(rec, 0) : 0 };
     for (unsigned k = 0; k < 2 && !last.n; ++k)
-        if (heads[k] && PeepValid(heads[k]))
+        if (heads[k] && PeepValid(heads[k])) {
             LastOf(Rec, heads[k], Len((const char *)heads[k], LN_VILLAGER_NAME_LEN - 1), last);
-    if (last.n && Fits(field, n, last)) Give(villager, last, slot);
+            from = kFromFamily;
+        }
+    if (last.n && Fits(field, n, last)) Give(villager, last, slot, from);
 }
 
 static void OnBirth(unsigned char *mother, unsigned char *baby) {
@@ -709,6 +757,14 @@ static void OnBirth(unsigned char *mother, unsigned char *baby) {
             && I32(p, LN_PEEP_BODY) == I32(mother, LN_VILLAGER_FATHER_BODY))
             father = p;
     }
+    // Else the father the Family History DLL found for this conception (it wraps Impregnate, inside which the babies
+    // are named): the record's other parent in his household slot (his look may have changed since he was stored).
+    HistoryConceivingFatherFn conceiving = father ? 0 : (HistoryConceivingFatherFn)History("B200History_ConceivingFather");
+    int fslot = conceiving ? conceiving(mslot) : -1;
+    for (unsigned k = 0; rec && k < 2 && !father && fslot >= 0 && fslot != mslot; ++k) {
+        unsigned char *p = Peep(rec, k);
+        if (PeepValid(p) && I32(p, LN_PEEP_SLOT) == fslot) father = p;
+    }
     char fatherRule = 0;
     if (father) {
         unsigned fn = Len((const char *)father, LN_VILLAGER_NAME_LEN - 1);
@@ -721,8 +777,10 @@ static void OnBirth(unsigned char *mother, unsigned char *baby) {
     char rule = Decide(fatherRule, motherRule, Rec.rule);
     if (rule == 'v') { CollectUsed(); AddUsedNow(fatherLast); AddUsedNow(motherLast); }
     Name last;
-    BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0, last);
-    if (last.n && Fits(field, n, last)) Give(baby, last, slot);
+    const char *from = 0;
+    BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0, last,
+                  &from);
+    if (last.n && Fits(field, n, last)) Give(baby, last, slot, from);
 }
 
 // ================================================================ the hooks
@@ -1032,6 +1090,7 @@ extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestDecide(int father
     return Decide((char)fatherRule, (char)motherRule, (char)familyRule);
 }
 // used: the used names, each nul-terminated, an empty one last. Returns the length of the last name written to out.
+static const char *TestFrom;
 extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestBirth(int rule, const char *fatherLast,
                                                                     const char *motherLast, int fatherKnown,
                                                                     const char *first, const char *used, char *out) {
@@ -1042,11 +1101,14 @@ extern "C" __declspec(dllexport) int __cdecl B200LastNames_TestBirth(int rule, c
     Name f, m, got;
     SetName(f, (const unsigned char *)fatherLast, Len(fatherLast, 64));
     SetName(m, (const unsigned char *)motherLast, Len(motherLast, 64));
-    BirthLastName((char)rule, f, m, fatherKnown != 0, (const unsigned char *)first, Len(first, 64), list, count, got);
+    BirthLastName((char)rule, f, m, fatherKnown != 0, (const unsigned char *)first, Len(first, 64), list, count, got,
+                  &TestFrom);
     Copy(out, got.b, got.n);
     out[got.n] = 0;
     return (int)got.n;
 }
+// Where the last test birth's name came from, as the Family History writes it ("Last name from:").
+extern "C" __declspec(dllexport) const char *__cdecl B200LastNames_TestFrom() { return TestFrom ? TestFrom : ""; }
 // A record's text (UTF-8, size bytes) parsed: [present, rule, persons, wholes, used] into info; the rule of the
 // person (name stored, head, body, gender) into info[5]; the last name of `name` (stored) into last.
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_TestRecord(const char *text, unsigned size, const char *name,

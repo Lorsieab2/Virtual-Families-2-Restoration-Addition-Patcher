@@ -302,6 +302,19 @@ def test_the_dlls_rules_are_the_patchers(world):
     assert {dll_birth("v", "", "", 1, "Cid", used, seed=s) for s in range(1, 300)} == set(used)
     assert {dll_birth("v", "", "", 1, "A" * 12, used, seed=s) for s in range(1, 300)} == {"Lee", "Bo"}
     assert dll_birth("v", "", "", 1, "Cid", ()) in L.POOL
+    # where each came from, for the Family History's "Last name from:" line
+    from_ = lambda: e.cstr(e.call(w.x("B200LastNames_TestFrom"), []))  # noqa: E731
+    for args, said in ((("f", "Lee", "Bo", 1), "The father"), (("f", "Lee", "Bo", 0), "The mother (the father is unknown)"),
+                       (("m", "Lee", "Bo", 1), "The mother"), (("r", "Lee", "", 1), "The father"),
+                       (("r", "", "Bo", 1), "The mother"), (("r", "Lee", "Bo", 0), "The mother (the father is unknown)"),
+                       (("l", "", "", 1), "The list of last names"), (("v", "", "", 1), "The list of last names")):
+        dll_birth(*args, "Cid")
+        assert from_() == said, args
+    for s in range(1, 30):
+        got = dll_birth("r", "Lee", "Bo", 1, "Cid", seed=s)
+        assert from_() == ("The father (50:50)" if got == "Lee" else "The mother (50:50)")
+    dll_birth("v", "", "", 1, "Cid", ("Cavendish",))
+    assert from_() == "The names the family has ever used"
     # decide: an own rule wins, agreement, a coin for disagreement, the family's, the default
     decide = w.x("B200LastNames_TestDecide")
     assert e.call(decide, [ord("m"), 0, ord("f")]) == ord("m")
