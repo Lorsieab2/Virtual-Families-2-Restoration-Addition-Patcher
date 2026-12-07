@@ -171,6 +171,10 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
   `tests/test_skin_mask_rules.py::test_the_description_tools_short_socks_stay_cloth_and_a_bent_knee_keeps_its_mask`
   and, with `VF2_SKIN_WORKBENCH`, `test_the_shipped_vf2_masks_never_tone_the_knee_shorts_socks` (fails on any toned
   sock pixel in those rows).
+- CLOTHING SPECKS (INNER_PRINTS on man 21, camo pants, and man 48, patterned sweater): camo spots by the boots and
+  where he lies, and flecks on the sweater's sleeves, were toned. A toned piece of at most 30 px that touches no
+  background, where under half of the other outfits are skin, is the cloth's (as for woman 37's tulips); his hands
+  reach the figure's edge or are where nearly every other outfit's hands are, and stay.
 - LONG_SOCKS (VF1's men 4 and 5; the owner: "Yellow-shirt is wearing long socks with a thin skin strip between it
   and the shorts"): the rule is in the shared script; no VF2 outfit wears long socks to a strip (the knee-shorts socks
   reach the shorts), so no VF2 row uses it.
