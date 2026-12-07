@@ -543,6 +543,9 @@ def r_parse(g):
 
 def test_a_skin_tone_kept_at_the_death_is_given_back(built, tmp_path):
     g = Game(built, tmp_path)
+    logs = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History"
+    logs.mkdir(parents=True)
+    (logs / "Family History 1.txt").write_bytes(b"Family: Test (Save 1)\r\n\r\n")
     out = g.run("skin", "family", "save", "1", "load", "1", "kill", "3", "0", "kill", "1", "2", "cands")
     assert "skin 1" in out
     fay = next(c for c in cands(out) if c[1] == "Fay")
@@ -553,8 +556,13 @@ def test_a_skin_tone_kept_at_the_death_is_given_back(built, tmp_path):
     snaps = {s.name_text: s for s in g.snapshots(1).entries}
     assert snaps["Fay"].spare[0:2] == b"\x06\x07" and snaps["Fay"].spare[3] & 1
     assert snaps["Bob"].spare[3] & 1 == 0                               # the stand-in gave Bob no tone
+    import vf2_family_history as fh
+    fay_record = fh.entries((logs / "Family History 1.txt").read_text(encoding="utf-8"))[-1]
+    assert fay_record.kind == "Revived" and fay_record.get("Skin tone") == "Tone Six"   # the tone given back
     out = g.run("skin", "load", "1", "done", bob[0], "8", "Child", "given")
     assert "given 0 slot -1 tone -1 birth -1" in out                    # no tone kept: nothing given
+    bob_record = fh.entries((logs / "Family History 1.txt").read_text(encoding="utf-8"))[-1]
+    assert bob_record.get("Name") == "Bob" and bob_record.get("Skin tone") is None
 
 
 def test_the_file_keeps_the_spare_bytes():

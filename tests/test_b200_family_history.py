@@ -367,7 +367,7 @@ MUTATIONS = [
      "scenario_triplets"),
     ("no conception record", '    Write(slot, "Conception", Body);', "    (void)Body;",
      "scenario_conception_and_birth_single"),
-    ("the father lost at birth", "    bool known = Father(m, f);", "    bool known = Father(m, f) && !slot;",
+    ("the father lost at birth", "    int known = Father(m, f);", "    int known = Father(m, f) && !slot;",
      "scenario_conception_and_birth_single"),
     ("the father's looks not checked after a load",
      "        if (I32(other, HIST_PEEP_HEAD) != I32(m, HIST_VILLAGER_FATHER_HEAD) ||",

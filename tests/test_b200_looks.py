@@ -85,6 +85,18 @@ def test_both_dlls_follow_a_rename_through_change_name():
         assert "if (gInstalled) CarryRename(gStore);" in src
 
 
+def test_gender_presentation_on_or_off_is_logged_only_when_it_changed():
+    """The Family History's "Appearance changed" record for Gender presentation (everything must be logged, the owner,
+    2026-12-06): written after the setting was stored, never when it was already so or could not be written."""
+    gender = (NATIVE / "b200gender" / "b200gender.cpp").read_text(encoding="utf-8")
+    body = gender[gender.index("B200Gender_SetPresentation(int slot, int on) {"):]
+    body = body[:body.index("\n}\n")]
+    logged = body.index('want ? "Gender presentation on" : "Gender presentation off"')
+    assert body.index("if ((i >= 0 ? gStore.e[i].v[0] : 0) == want) return 1;") < logged
+    assert body.index("if (!Flush(gStore)) {") < body.index("RebuildFlips();") < logged
+    assert 'Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")' in body
+
+
 # ===================================================================== the patcher side
 def test_the_rows_and_their_records():
     import export_offline_patch_bundle as exporter

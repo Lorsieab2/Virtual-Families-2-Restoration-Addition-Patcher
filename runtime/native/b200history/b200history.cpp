@@ -172,6 +172,22 @@ struct Text {
     }
     Text &Two(unsigned v) { if (v < 10) S("0"); return U(v); }
     Text &NL() { return S("\r\n"); }
+    // Another companion's words (UTF-16) in the log's UTF-8, at most `max` characters, tabs and line ends dropped.
+    Text &W(const wchar_t *s, unsigned max = 0x4000) {
+        unsigned char seq[4];
+        for (unsigned i = 0; s && s[i] && i < max; ++i) {
+            unsigned cp = (unsigned short)s[i];
+            if (cp >= 0xD800 && cp < 0xDC00 && s[i + 1] >= 0xDC00 && s[i + 1] < 0xE000)
+                cp = 0x10000 + ((cp - 0xD800) << 10) + ((unsigned short)s[++i] - 0xDC00);
+            else if (cp >= 0xD800 && cp < 0xE000) cp = 0xFFFD;
+            if (cp == '\t' || cp == '\r' || cp == '\n') continue;
+            unsigned m = ut::PutUtf8(cp, seq);
+            if (n + m >= cap) break;
+            for (unsigned j = 0; j < m; ++j) buf[n++] = (char)seq[j];
+        }
+        buf[n] = 0;
+        return *this;
+    }
 };
 
 // ---------------------------------------------------------------- install log
@@ -1078,6 +1094,103 @@ static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, 
     return earlier[0] != 0;
 }
 
+// ---- reading the slot's own log back: every record in order, f.Begin(kind) at its heading, f.Line(line) for each
+// of its lines (the line runs to its "\r\n"; Value reads one), f.End() after its last line.
+template <class F> static void EachRecord(int slot, F &f) {
+    char path[MAX_PATH + 64];
+    char kind[24];
+    for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
+        unsigned got = 0;
+        if (!ReadWhole(path, &got)) continue;
+        bool open = false;
+        for (const char *p = ReadBuffer;; ) {
+            if ((*p == '[' || *p == 0) && open) { f.End(); open = false; }
+            if (!*p) break;
+            if (*p == '[') {
+                const char *q = p;
+                while (*q && *q != ']' && *q != '\n') ++q;
+                if (*q == ']') q += 2;
+                unsigned n = 0;
+                while (*q && *q != '\r' && *q != '\n' && !(*q == ' ' && q[1] >= '0' && q[1] <= '9') && n + 1 < sizeof(kind))
+                    kind[n++] = *q++;
+                kind[n] = 0;
+                f.Begin(kind);
+                open = true;
+            } else if (open && p[0] == ' ') {
+                f.Line(p);
+            }
+            while (*p && *p != '\n') ++p;
+            if (*p) ++p;
+        }
+    }
+}
+
+static int Number(const char *s) {
+    int v = 0;
+    bool minus = *s == '-';
+    if (minus) ++s;
+    for (; *s >= '0' && *s <= '9' && v < 100000000; ++s) v = v * 10 + (*s - '0');
+    return minus ? -v : v;
+}
+
+// The father the slot's log named at the mother's last conception in this generation (a "Conception" record whose
+// Mother is her whole name): his whole name (UTF-8), sex, head and body. Known only when that record names him (not
+// "(unknown)") and his head and body are the ones the game kept on her at that conception (+6AF0h / +6AECh), so a
+// later conception the log never saw is never taken for it.
+static char LoggedFatherName[kNameBytes];
+struct ConceptionReader {
+    const char *mother;
+    int gen;
+    bool isConception, motherMatch, inFather, known;
+    int recGen, sex, head, body;
+    char name[kNameBytes], value[kNameBytes];
+    bool found;
+    int fSex, fHead, fBody;
+    void Begin(const char *kind) {
+        isConception = SameText(kind, "Conception", 16);
+        motherMatch = inFather = known = false;
+        recGen = sex = head = body = 0;
+        name[0] = 0;
+    }
+    void Line(const char *p) {
+        if (!isConception) return;
+        if (Value(p, "  Mother: ", value, kNameBytes)) { motherMatch = SameText(value, mother, kNameBytes); inFather = false; }
+        else if (Value(p, "  Father: ", name, kNameBytes)) { inFather = true; known = !SameText(name, "(unknown)", 10); }
+        else if (Value(p, "  Generation: ", value, 16)) recGen = Number(value);
+        else if (StartsWith(p, "  ") && p[2] != ' ') inFather = false;
+        else if (inFather && Value(p, "    Sex: ", value, 16)) sex = SameText(value, SexWord(1), 16) ? 1 : 0;
+        else if (inFather && Value(p, "    Head: ", value, 16)) head = Number(value);
+        else if (inFather && Value(p, "    Body: ", value, 16)) body = Number(value);
+    }
+    void End() {
+        if (!isConception || !motherMatch || recGen != gen) return;
+        found = known;                                   // her last conception decides, named or not
+        if (known) { Copy(LoggedFatherName, name, kNameBytes); fSex = sex; fHead = head; fBody = body; }
+    }
+};
+
+static bool LoggedFather(int slot, const Person &mother, Person &out) {
+    const unsigned char *m = Villager(mother.slot);
+    if (slot < 1 || !m) return false;
+    static char whole[kNameBytes];
+    Text w;
+    w.Init(whole, kNameBytes);
+    w.Whole(mother.name, 25);
+    static ConceptionReader r;
+    Zero(&r, sizeof(r));
+    r.mother = whole;
+    r.gen = Generations();
+    EachRecord(slot, r);
+    if (!r.found || r.fHead != I32(m, HIST_VILLAGER_FATHER_HEAD) || r.fBody != I32(m, HIST_VILLAGER_FATHER_BODY))
+        return false;
+    Zero(&out, sizeof(out));
+    out.slot = -1;
+    out.sex = r.fSex;
+    out.head = r.fHead;
+    out.body = r.fBody;
+    return true;
+}
+
 // ================================================================ wiping a slot (Start Over, a new family)
 // Deletes everything in <save folder>\Virtual Families 2 Patcher\Save <slot>\ except a Backups folder in it.
 static void DeleteTree(char *path, unsigned len, unsigned cap, bool top) {
@@ -1134,6 +1247,21 @@ static Conceived Fathers[HIST_HOUSEHOLD_SLOTS];
 static void ClearSession() {
     Zero(DeathLogged, sizeof(DeathLogged));
     Zero(Fathers, sizeof(Fathers));
+}
+
+// ---- Last Names (vf2lastnames_b200.dll): where the last name it just gave a family member came from
+// (B200History_LastNameGiven), kept for that person's next record (their Birth, Arrived, Generation or Marriage):
+// "Last name from: <where>". Kept per household slot with the name as it is after the last name was given, so it
+// is written for that person alone; forgotten at a load (a name given before a load is not this session's).
+struct GivenLast { int valid; char name[28]; char from[96]; };
+static GivenLast LastGiven[HIST_HOUSEHOLD_SLOTS];
+
+static void LastNameLine(Text &t, const char *indent, const Person &p) {
+    if (p.slot < 0 || p.slot >= (int)HIST_HOUSEHOLD_SLOTS) return;
+    GivenLast &g = LastGiven[p.slot];
+    if (!g.valid || !SameText(g.name, p.name, 25)) return;
+    t.S(indent).S("Last name from: ").S(g.from).NL();
+    g.valid = 0;
 }
 
 static void WipeSlot(int slot) {
@@ -1218,31 +1346,35 @@ static void SnapshotPass(PassState &s) {
     }
 }
 
-// The father: the one this session saw at the conception, else the current generation's other parent whose
-// head and body are the ones the game kept at conception (Impregnate stores the head and body it is given, the
-// father's, at +6AF0h / +6AECh; the name it is given is the constant "Joey"). False when neither is known.
-static bool Father(const Person &mother, Person &out) {
+// The father: the one this session saw at the conception, else the one the slot's own log named at her last
+// conception (LoggedFather: after the game was closed and loaded again), else the current generation's other parent
+// whose head and body are the ones the game kept at conception (Impregnate stores the head and body it is given, the
+// father's, at +6AF0h / +6AECh; the name it is given is the constant "Joey"). FATHER_NONE when none is known;
+// FATHER_LOGGED: his whole name is LoggedFatherName.
+enum { FATHER_NONE = 0, FATHER_KNOWN = 1, FATHER_LOGGED = 2 };
+static int Father(const Person &mother, Person &out) {
     Zero(&out, sizeof(out));
     if (mother.slot >= 0 && Fathers[mother.slot].valid && SameText(Fathers[mother.slot].mother, mother.name, 28)) {
         out = Fathers[mother.slot].father;
-        return true;
+        return FATHER_KNOWN;
     }
+    if (LoggedFather(CurrentSlot(), mother, out)) return FATHER_LOGGED;
     unsigned char *rec = Record(Generations());
     const unsigned char *m = Villager(mother.slot);
-    if (!rec || !m) return false;
+    if (!rec || !m) return FATHER_NONE;
     for (int k = 0; k < 2; ++k) {
         unsigned char *peep = Peep(rec, k);
         unsigned char *other = Peep(rec, 1 - k);
         if (!PeepValid(peep) || !SameText((const char *)peep, mother.name, 25) || !PeepValid(other)) continue;
         if (I32(other, HIST_PEEP_HEAD) != I32(m, HIST_VILLAGER_FATHER_HEAD) ||
-            I32(other, HIST_PEEP_BODY) != I32(m, HIST_VILLAGER_FATHER_BODY)) return false;
+            I32(other, HIST_PEEP_BODY) != I32(m, HIST_VILLAGER_FATHER_BODY)) return FATHER_NONE;
         Copy(out.name, other, 25);
         out.sex = I32(other, HIST_PEEP_GENDER);
         out.head = I32(other, HIST_PEEP_HEAD);
         out.body = I32(other, HIST_PEEP_BODY);
-        return true;
+        return FATHER_KNOWN;
     }
-    return false;
+    return FATHER_NONE;
 }
 
 // Skin Tones (vf2skin_b200.dll, when it is loaded): a household member's tone as the logs write it ("Copper",
@@ -1261,6 +1393,12 @@ static const char *SkinToneOfSlot(int slot) {
     return kept > 0 && (kept & 0xFF) ? SkinToneName(kept & 0xFF) : 0;
 }
 
+// A family member's "Skin tone: <tone>" line (as a Birth's), when Skin Tones holds a tone for them.
+static void ToneLine(Text &t, const char *indent, const Person &p) {
+    if (p.slot < 0) return;
+    if (const char *tone = SkinToneOfSlot(p.slot)) t.S(indent).S("Skin tone: ").S(tone).NL();
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -1276,7 +1414,7 @@ static void OnBirths(int mother) {
     if (!n) return;
     Person m, f;
     Capture(Villager(mother), m);
-    bool known = Father(m, f);
+    int known = Father(m, f);
     if (m.slot >= 0) Fathers[m.slot].valid = 0;
     for (int i = 0; i < n; ++i) {
         Person c;
@@ -1287,8 +1425,11 @@ static void OnBirths(int mother) {
         t.S("    Sex: ").S(SexWord(c.sex)).NL().S("    Head: ").I(c.head).NL().S("    Body: ").I(c.body).NL();
         // the baby's skin tone, rolled at the conception (Skin Tones; the Virtual Villagers patcher's "Skin tone")
         if (const char *tone = SkinToneOfSlot(born[i])) t.S("    Skin tone: ").S(tone).NL();
+        LastNameLine(t, "    ", c);
         t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
-        if (known) t.S("  Father: ").Whole(f.name, 25).NL().S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
+        if (known == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();
+        else if (known) t.S("  Father: ").Whole(f.name, 25).NL();
+        if (known) t.S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
         else Field(t, "  ", "Father", "(unknown)");
         Field(t, "  ", "Born as", n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet");
         Generation(t, Generations());
@@ -1343,7 +1484,10 @@ static void OnMarriage(const Person &head, const Person &spouse, int gen) {
     Text t;
     if (!Begin(t)) return;
     Member(t, "  ", "Family member", head, "Age");
+    ToneLine(t, "    ", head);
     Member(t, "  ", "Married", spouse, "Age");
+    ToneLine(t, "    ", spouse);
+    LastNameLine(t, "    ", spouse);
     if (again) {
         t.S("  Remarried: yes").NL().S("  Earlier spouse: ").Utf8(earlier, kNameBytes);
         if (how[0]) t.S(" (").S(how).S(")");
@@ -1387,6 +1531,8 @@ static void OnArrived(const unsigned char *v, const char *how) {
     Text t;
     if (!Begin(t)) return;
     Self(t, c, "Age at arrival");
+    ToneLine(t, "  ", c);
+    LastNameLine(t, "  ", c);
     Field(t, "  ", "How", how);
     Field(t, "  ", "Family role", RoleText(TreeRole(c)));
     Generation(t, Generations());
@@ -1421,6 +1567,8 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
     Text t;
     if (!Begin(t)) return;
     Self(t, p, "Age");
+    ToneLine(t, "  ", p);
+    LastNameLine(t, "  ", p);
     Field(t, "  ", "How", how);
     Generation(t, Generations());
     Write(slot, newFamily ? "Generation" : Word(HIST_STR_NEW_GENERATION), Body);
@@ -1542,6 +1690,7 @@ static void Backfill(int slot) {
 
 static void OnLoaded(int slot) {
     ClearSession();
+    Zero(LastGiven, sizeof(LastGiven));
     gTreeSlot = slot;
     if (Generations() <= 0) return;        // no family: the new family's adoption starts the log
     CreateLog(slot);
@@ -1556,9 +1705,15 @@ static void OnLoaded(int slot) {
 }
 
 // ================================================================ the hooks
+static int gConceiving, gConceivingMother = -1, gConceivingFather = -1;   // B200History_ConceivingFather
+
 static bool __fastcall ImpregnateHook(void *mother, void *, int one, const char *father, int head, int body, int flag) {
     unsigned char *dad = FindFather((const unsigned char *)mother, head, body);
+    gConceivingMother = SlotOf(mother);
+    gConceivingFather = SlotOf(dad);
+    ++gConceiving;
     bool ok = OrigImpregnate(mother, one, father, head, body, flag);
+    --gConceiving;
     if (ok && !gInLoad) OnConception((const unsigned char *)mother, dad);
     return ok;
 }
@@ -2162,6 +2317,299 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) 
     t.S("  ").S(gEventKind).S(": ").Utf8(gEventTitle[0] ? gEventTitle : "(none)", 200).NL();
     Generation(t, Generations());
     Write(slot, "Pick an Event", Body);
+}
+
+// ================================================================ the other companions' records
+// A family member at home in household slot `slot` (the game's own villager), or 0.
+static const unsigned char *AtHome(int slot) {
+    const unsigned char *v = slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS ? Villager(slot) : 0;
+    return Active(v) ? v : 0;
+}
+
+// Another DLL's lines ('\n' apart, each "Label: value", UTF-8) as the record's "  Label: value" lines; "{name}" is
+// the person's whole name ("someone" with nobody). An empty line is left out.
+static void NamedLines(Text &t, const char *lines, const Person *p) {
+    for (const char *s = lines; s && *s;) {
+        const char *e = s;
+        while (*e && *e != '\n') ++e;
+        bool any = false;
+        for (const char *q = s; q < e && !any; ++q) any = *q != '\r' && *q != ' ' && *q != '\t';
+        if (any) {
+            t.S("  ");
+            for (const char *q = s; q < e;) {
+                if (e - q >= 6 && StartsWith(q, "{name}")) {
+                    if (p) t.Whole(p->name, HIST_VILLAGER_NAME_LEN); else t.S("someone");
+                    q += 6;
+                } else {
+                    char c[2] = { *q++, 0 };
+                    if (c[0] != '\r' && c[0] != '\t') t.S(c);
+                }
+            }
+            t.NL();
+        }
+        s = *e ? e + 1 : e;
+    }
+}
+
+// ---- for Custom Events and More Events (vf2customevents_b200.dll), right after one of their events has happened:
+// kind 0 a Popup Event, 1 an Email Event (More Events: a "Random Event" record, as a game event's, kept as the last
+// event shown so Pick an Event's record after it names it), 2 a player's own Custom Event (a "Custom Event" record).
+// The English title; the choice (0 A, 1 B ..., -1 none: the lines then hold each page's own "Choice:"); the person
+// (household slot, -1 none: "Person:"); and the event's lines, each "Label: value" ('\n' apart, "{name}" the person),
+// every effect it made as its popup said it ("Effect: Ann gains 5 happiness.", "Effect: (no effect)").
+extern "C" __declspec(dllexport) void __cdecl B200History_AddedEventEx(int kind, const char *title, int choice, int slot,
+                                                                     const char *lines) {
+    if (!title || gInLoad || kind < 0 || kind > 2) return;
+    const char *label = kind == 2 ? "Custom Event" : kind == 1 ? "Email Event" : "Popup Event";
+    if (kind != 2) {
+        Text e;
+        e.Init(gEventTitle, sizeof(gEventTitle));
+        if (title[0]) e.Name(title, sizeof(gEventTitle) - 1); else e.S("(no title)");
+        gEventKind = label;
+    }
+    int save = CurrentSlot();
+    if (!save) return;
+    Person p;
+    const unsigned char *v = AtHome(slot);
+    if (v) Capture(v, p);
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  ").S(label).S(": ");
+    if (title[0]) t.Name(title, 200); else t.S("(no title)");
+    t.NL();
+    if (v) t.S("  Person: ").Whole(p.name, HIST_VILLAGER_NAME_LEN).NL();
+    if (choice >= 0 && choice < 4) t.S("  Choice: ").S(choice == 0 ? "A" : choice == 1 ? "B" : choice == 2 ? "C" : "D").NL();
+    NamedLines(t, lines, v ? &p : 0);
+    Generation(t, Generations());
+    Write(save, kind == 2 ? "Custom Event" : "Random Event", Body);
+}
+
+// ---- for the executable's Story / Cheat Upgrades and the other companions: one cheat the player used ("Cheat",
+// the Virtual Villagers patcher's record for a cheat): the family member it was used on (household slot, -1 none),
+// what it was, and its details (one "Detail:" line for each line of `detail`). Nothing without `what`.
+extern "C" __declspec(dllexport) void __cdecl B200History_Cheat(int slot /* -1 none */, const wchar_t *what,
+                                                                const wchar_t *detail) {
+    int save = CurrentSlot();
+    if (!save || gInLoad || !what || !what[0]) return;
+    const unsigned char *v = AtHome(slot);
+    Text t;
+    if (!Begin(t)) return;
+    if (v) {
+        Person p;
+        Capture(v, p);
+        Self(t, p, "Age");
+    }
+    t.S("  Cheat: ").W(what, 400).NL();
+    for (const wchar_t *s = detail; s && *s;) {
+        const wchar_t *e = s;
+        while (*e && *e != L'\n') ++e;
+        bool any = false;
+        for (const wchar_t *q = s; q < e && !any; ++q) any = *q != L'\r' && *q != L' ' && *q != L'\t';
+        if (any) t.S("  Detail: ").W(s, (unsigned)(e - s)).NL();
+        s = *e ? e + 1 : e;
+    }
+    Generation(t, Generations());
+    Write(save, "Cheat", Body);
+}
+
+// ---- for Story / Cheat Upgrades' Set exact values (and the executable's other value cheats): a family member's
+// age, health, happiness, energy and Fed (in that order, as the window shows them: age in years) before and after.
+// A "Values changed" record with only the fields that changed ("Old age: 5", "New age: 6"); nothing when none did.
+extern "C" __declspec(dllexport) void __cdecl B200History_Values(int slot, const wchar_t *how, const int oldv[5],
+                                                                 const int newv[5]) {
+    static const char *const kLabels[5] = { "age", "health", "happiness", "energy", "Fed" };
+    int save = CurrentSlot();
+    const unsigned char *v = AtHome(slot);
+    if (!save || gInLoad || !v || !oldv || !newv) return;
+    bool any = false;
+    for (int f = 0; f < 5; ++f) any = any || oldv[f] != newv[f];
+    if (!any) return;
+    Person p;
+    Capture(v, p);
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Name: ").Whole(p.name, HIST_VILLAGER_NAME_LEN).NL();
+    t.S("  Sex: ").S(SexWord(p.sex)).NL();
+    t.S("  Head: ").I(p.head).NL();
+    t.S("  Body: ").I(p.body).NL();
+    for (int f = 0; f < 5; ++f) {
+        if (oldv[f] == newv[f]) continue;
+        t.S("  Old ").S(kLabels[f]).S(": ").I(oldv[f]).NL();
+        t.S("  New ").S(kLabels[f]).S(": ").I(newv[f]).NL();
+    }
+    t.S("  How: ");
+    if (how && how[0]) t.W(how, 200); else t.S("(unknown)");
+    t.NL();
+    Generation(t, Generations());
+    Write(save, "Values changed", Body);
+}
+
+// ---- for Time Controls (vf2time_b200.dll): its Time Warp, right after the player said yes and it was paid. `who`:
+// bit i, household slot i was queued; `ticks` the age units each gets; `cost` the dollars paid; `isFree` 1 with Free
+// and Guaranteed Cheats. A "Time Warp" record; nothing when nobody was queued.
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who, int ticks, int cost, int isFree) {
+    int save = CurrentSlot();
+    if (!save || gInLoad || !who || ticks <= 0) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Age added: ").U(Years(ticks)).S(Years(ticks) == 1 ? " year (" : " years (").I(ticks).S(" age units)").NL();
+    t.S("  Cost: $").I(isFree ? 0 : cost < 0 ? 0 : cost);
+    if (isFree) t.S(" (free: Free and Guaranteed Cheats)");
+    t.NL();
+    t.S("  Family members:");
+    bool any = false;
+    for (int s = 0; s < (int)HIST_HOUSEHOLD_SLOTS && s < 32; ++s) {
+        const unsigned char *v = (who >> s) & 1u ? AtHome(s) : 0;
+        if (!v) continue;
+        t.S(any ? ", " : " ").Whole((const char *)(v + HIST_VILLAGER_NAME), HIST_VILLAGER_NAME_LEN);
+        any = true;
+    }
+    if (!any) t.S(" (none)");
+    t.NL();
+    Generation(t, Generations());
+    Write(save, "Time Warp", Body);
+}
+
+// ---- for Last Names (vf2lastnames_b200.dll), right after it gave the family member in household slot `slot` a last
+// name: where it came from ("The father", "The list of last names" ...). Written as "Last name from:" in that
+// person's next record (LastNameLine).
+extern "C" __declspec(dllexport) void __cdecl B200History_LastNameGiven(int slot, const char *rule) {
+    const unsigned char *v = slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS ? Villager(slot) : 0;
+    if (!v || !rule || !rule[0]) return;
+    GivenLast &g = LastGiven[slot];
+    Copy(g.name, v + HIST_VILLAGER_NAME, HIST_VILLAGER_NAME_LEN);
+    g.name[HIST_VILLAGER_NAME_LEN] = 0;
+    Text t;
+    t.Init(g.from, sizeof(g.from));
+    t.Name(rule, sizeof(g.from) - 1);
+    g.valid = 1;
+}
+
+// ================================================================ the log, read for the other companions
+// Every name the slot's log names a family member by (whole names, UTF-8), each once, '\n' after each: for Last
+// Names' "names the family has ever used" (people the Family Tree's 30 records no longer hold). Returns the bytes.
+static const char *const kPersonLabels[] = { "  Name: ", "  Child: ", "  Mother: ", "  Father: ", "  Family member: ",
+                                             "  Married: ", "  Divorced: ", "  Parent: ", "  Parent (married in): ",
+                                             "  Old name: ", "  New name: " };
+struct NamesReader {
+    char *out;
+    unsigned cap, n;
+    char value[kNameBytes];
+    void Begin(const char *) {}
+    void End() {}
+    bool Has(const char *v, unsigned len) const {
+        for (unsigned i = 0; i + len <= n; ++i) {
+            if (i && out[i - 1] != '\n') continue;
+            if (i + len < n && out[i + len] != '\n') continue;
+            unsigned k = 0;
+            while (k < len && out[i + k] == v[k]) ++k;
+            if (k == len) return true;
+        }
+        return false;
+    }
+    void Line(const char *p) {
+        for (const char *label : kPersonLabels) {
+            if (!Value(p, label, value, kNameBytes)) continue;
+            unsigned len = Length(value);
+            if (!len || value[0] == '(' || Has(value, len) || n + len + 2 > cap) return;
+            Copy(out + n, value, len);
+            n += len;
+            out[n++] = '\n';
+            out[n] = 0;
+            return;
+        }
+    }
+};
+
+extern "C" __declspec(dllexport) int __cdecl B200History_LoggedNames(char *out, int cap) {
+    int save = CurrentSlot();
+    if (!out || cap < 2) return 0;
+    out[0] = 0;
+    if (!save) return 0;
+    static NamesReader r;
+    r.out = out;
+    r.cap = (unsigned)cap;
+    r.n = 0;
+    EachRecord(save, r);
+    return (int)r.n;
+}
+
+// Whether the slot's log has a Birth record of `child` (a stored name) whose Mother or Father is `parent`: 1 yes, 0
+// no (for More Events' "a child of the person's own", after the Family Tree has forgotten them).
+struct ParentReader {
+    const char *child, *parent;
+    bool birth, isChild, isParent, found;
+    char value[kNameBytes];
+    void Begin(const char *kind) { birth = SameText(kind, "Birth", 16); isChild = isParent = false; }
+    void Line(const char *p) {
+        if (!birth) return;
+        if (Value(p, "  Child: ", value, kNameBytes)) isChild = SameText(value, child, kNameBytes);
+        else if (Value(p, "  Mother: ", value, kNameBytes) || Value(p, "  Father: ", value, kNameBytes))
+            isParent = isParent || SameText(value, parent, kNameBytes);
+    }
+    void End() { if (birth && isChild && isParent) found = true; }
+};
+
+extern "C" __declspec(dllexport) int __cdecl B200History_LoggedParent(const char *child, const char *parent) {
+    int save = CurrentSlot();
+    if (!save || !child || !parent || !child[0] || !parent[0]) return 0;
+    static char c[kNameBytes], p[kNameBytes];
+    Text t;
+    t.Init(c, kNameBytes);
+    t.Whole(child, 25);
+    t.Init(p, kNameBytes);
+    t.Whole(parent, 25);
+    static ParentReader r;
+    Zero(&r, sizeof(r));
+    r.child = c;
+    r.parent = p;
+    EachRecord(save, r);
+    return r.found ? 1 : 0;
+}
+
+// The spouse the slot's log last named for `stored` (a stored name): its last "Current spouse of <name>: <spouse>"
+// line, the spouse's whole name in UTF-8 into `out`. Returns its length; 0 when the log names none or "(none)".
+struct SpouseReader {
+    const char *prefix;      // "  Current spouse of <name>: "
+    unsigned len;
+    char value[kNameBytes];
+    bool any;
+    void Begin(const char *) {}
+    void End() {}
+    void Line(const char *p) {
+        unsigned k = 0;
+        while (k < len && p[k] == prefix[k]) ++k;
+        if (k < len) return;
+        Value(p, prefix, value, kNameBytes);
+        any = true;
+    }
+};
+
+extern "C" __declspec(dllexport) int __cdecl B200History_LoggedSpouse(const char *stored, char *out, int cap) {
+    int save = CurrentSlot();
+    if (!out || cap < 2) return 0;
+    out[0] = 0;
+    if (!save || !stored || !stored[0]) return 0;
+    static char prefix[kNameBytes + 32];
+    Text t;
+    t.Init(prefix, sizeof(prefix));
+    t.S("  Current spouse of ").Whole(stored, 25).S(": ");
+    static SpouseReader r;
+    Zero(&r, sizeof(r));
+    r.prefix = prefix;
+    r.len = t.n;
+    EachRecord(save, r);
+    if (!r.any || !r.value[0] || r.value[0] == '(') return 0;
+    t.Init(out, (unsigned)cap);
+    t.S(r.value);
+    return (int)t.n;
+}
+
+// The father this DLL found for the conception under way (B200History's Impregnate hook, while the game's Impregnate
+// runs: Last Names gives the babies their last names inside it): his household slot, or -1 (no conception under way,
+// another mother, or no father found).
+extern "C" __declspec(dllexport) int __cdecl B200History_ConceivingFather(int motherSlot) {
+    return gConceiving && motherSlot >= 0 && motherSlot == gConceivingMother ? gConceivingFather : -1;
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
