@@ -174,7 +174,8 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
 - CLOTHING SPECKS (INNER_PRINTS on man 21, camo pants, and man 48, patterned sweater): camo spots by the boots and
   where he lies, and flecks on the sweater's sleeves, were toned. A toned piece of at most 30 px that touches no
   background, where under half of the other outfits are skin, is the cloth's (as for woman 37's tulips); his hands
-  reach the figure's edge or are where nearly every other outfit's hands are, and stay.
+  reach the figure's edge or are where nearly every other outfit's hands are, and stay. A piece reaching the figure's
+  top 15% is the neck (seen from behind, inside the collar) and stays.
 - HOLIDAY RAISED FOOT (the pyjamas, man 53's frames 8, 9 and 24): the back foot mid-stride sits above the lowest part
   of the figure, so ANCHOR took it out. In the pyjamas, a toned piece in the figure's lower half that reaches the
   background and is at least 60% peach skin is a bare foot. Snowflakes sit inside the red and are pink or white.
