@@ -158,6 +158,9 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
   times over from a line's ends in; then a toned piece apart from the cell's biggest one with at least half of the
   pixels around it hair is hair.
   `tests/test_skin_mask_rules.py::test_the_description_tools_hair_leftovers_take_a_curls_line_and_a_fringe_speck_but_never_the_face`.
+- MIDRIFF (woman 21): the bare belly's middle is lighter and less colored than its shaded sides, so it stayed untoned.
+  The belly now grows from the toned belly in the midriff band through pixels within OKLab 0.08 of the belly's own
+  colors, on its hue and no richer than its richest pixel; the gold sash (another hue, richer) is never reached.
 STRICT HAIR (RULES `strict_hair`, women 25, 38, 41, 43 and men 25, 38, 39, 43, 45; the release check): their tan,
 golden and blond hair was toned beside the cheeks and ears, where the other heads are skin, so the hair tests (only
 where under 12% of the others are skin) never looked there, and it is the same color as their face highlights, so
