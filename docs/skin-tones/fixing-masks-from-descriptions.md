@@ -175,6 +175,15 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
   where he lies, and flecks on the sweater's sleeves, were toned. A toned piece of at most 30 px that touches no
   background, where under half of the other outfits are skin, is the cloth's (as for woman 37's tulips); his hands
   reach the figure's edge or are where nearly every other outfit's hands are, and stay.
+- HOLIDAY RAISED FOOT (the pyjamas, man 53's frames 8, 9 and 24): the back foot mid-stride sits above the lowest part
+  of the figure, so ANCHOR took it out. In the pyjamas, a toned piece in the figure's lower half that reaches the
+  background and is at least 60% peach skin is a bare foot. Snowflakes sit inside the red and are pink or white.
+- HOLIDAY MIRROR (woman 50's portrait had one knee toned and the other not): a portrait stands facing us, so an
+  untoned piece lying where a kept piece on the other side mirrors (at least half of it, within 3 px) is kept when it
+  is the outfit's own skin color (80% of its pixels within OKLab 0.035 of the sure pieces' colors).
+- The held white mug (man 53's frame 48) and the halos around bare hands, feet and ankles were checked on the
+  current masks: the mug is not toned, and the light ring is gone (the hands and feet rules above). A ring rule was
+  tried and left out, because it toned the edges of sleeves.
 - LONG_SOCKS (VF1's men 4 and 5; the owner: "Yellow-shirt is wearing long socks with a thin skin strip between it
   and the shorts"): the rule is in the shared script; no VF2 outfit wears long socks to a strip (the knee-shorts socks
   reach the shorts), so no VF2 row uses it.
