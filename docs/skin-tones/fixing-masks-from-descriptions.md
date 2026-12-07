@@ -71,7 +71,8 @@ afterwards, in step 3.
 | Row | Rule | Description |
 |---|---|---|
 | man 2 | KEEP | brown T-shirt, camo cargo shorts, sandals |
-| man 24 | KEEP | mustard hooded jacket, olive shorts, white socks |
+| man 24 | KEEP, SHORT_SOCKS | mustard hooded jacket, olive shorts, white socks |
+| man 3, 5, 36, 37, 41 | SHORT_SOCKS (with their sweep rules) | knee shorts, pale socks |
 | man 34 | KEEP | white T-shirt, blue collar |
 | man 38 | KEEP | white jumpsuit, open collar |
 | man 49 | HANDS_NECK | white suit, teal shirt |
@@ -152,6 +153,8 @@ half of the other outfits are skin, is the print's (the peach tulips inside her 
 legs). A WHOLE BARE HOLIDAY FOOT: a pajamas bare-foot piece that touches the background and holds enough skin to be a
 sole is toned whole even when it is not the lowest one (the man's raised upper foot in frame 55 was untoned).
 
+**The full audit (2026-12-06)**, besides the heads above:
+
 - HAIR LEFTOVERS (after HAIR PAIR, both drawings): a curl's thin highlight that kept its hue in the young and the old
   drawing stayed a toned line through blond hair, and a lock's tips toned specks along a long fringe. A toned pixel
   with at least 4 of its 8 neighbors hair and at most 2 toned (a one-pixel line; a face's corner has 3) is hair, three
@@ -161,6 +164,17 @@ sole is toned whole even when it is not the lowest one (the man's raised upper f
 - MIDRIFF (woman 21): the bare belly's middle is lighter and less colored than its shaded sides, so it stayed untoned.
   The belly now grows from the toned belly in the midriff band through pixels within OKLab 0.08 of the belly's own
   colors, on its hue and no richer than its richest pixel; the gold sash (another hue, richer) is never reached.
+- SHORT_SOCKS (the owner: "the pale pink-white between the shorts and the shoes is SOCKS"; men 3, 5, 24, 36, 37 and
+  41, the knee-shorts outfits, in every sheet and frame): the pale pixels (OKLab L at least 0.66, chroma at most 0.03)
+  in the figure's lowest 40% are socks and are never toned, by any later step either. The shipped masks already left
+  them out; a bent knee's warm skin between the shorts and the sock is not pale and keeps its own mask.
+  `tests/test_skin_mask_rules.py::test_the_description_tools_short_socks_stay_cloth_and_a_bent_knee_keeps_its_mask`
+  and, with `VF2_SKIN_WORKBENCH`, `test_the_shipped_vf2_masks_never_tone_the_knee_shorts_socks` (fails on any toned
+  sock pixel in those rows).
+- LONG_SOCKS (VF1's men 4 and 5; the owner: "Yellow-shirt is wearing long socks with a thin skin strip between it
+  and the shorts"): the rule is in the shared script; no VF2 outfit wears long socks to a strip (the knee-shorts socks
+  reach the shorts), so no VF2 row uses it.
+
 STRICT HAIR (RULES `strict_hair`, women 25, 38, 41, 43 and men 25, 38, 39, 43, 45; the release check): their tan,
 golden and blond hair was toned beside the cheeks and ears, where the other heads are skin, so the hair tests (only
 where under 12% of the others are skin) never looked there, and it is the same color as their face highlights, so
