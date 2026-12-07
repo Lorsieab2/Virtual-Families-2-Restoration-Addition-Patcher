@@ -171,10 +171,12 @@ ALLOWED_FILE_TEXT = (
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
-LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine)\s*\(")
+# (CeLogAdd, HistoryLogValues: lines for the Family History log, which stays English: never shown in the game)
+LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
-                       r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW)\s*\(")
+                       r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"
+                       r"MeHistory|StoryHistory)\s*\(")   # the last two: a Family History DLL export, by name
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
@@ -186,6 +188,8 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "b200gamelog.cpp",
                  "game_log_harness.cpp",
                  "family_stats_harness.cpp",
+                 # the Revive harness's stand-in Skin Tones DLL (never shipped): its tone names are the test's own
+                 "skin_standin.cpp",
                  # test stand-ins of Fix Vanilla Game Bugs' two SDL fixes (never shipped): their checks' own lines
                  "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
                  # Add the Red Ball's harness (never shipped): its checks' own lines and the English it compares

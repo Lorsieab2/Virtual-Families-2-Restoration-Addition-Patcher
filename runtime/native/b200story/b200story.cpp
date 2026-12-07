@@ -191,6 +191,15 @@ static bool Confirm(HWND owner, const wchar_t *text) {
 
 enum { ID_ST_REVIVE = 800, ID_ST_PICK, ID_ST_CUSTOM, ID_ST_LIST, ID_ST_AGE, ID_ST_HEALTH, ID_ST_HAPPY, ID_ST_ENERGY,
        ID_ST_FED, ID_ST_SET, ID_ST_NOTE };
+
+// The Family History DLL (vf2history_b200.dll), when it is loaded: its "Values changed" record of Set exact values.
+// (Owned Upgrades is logged by the executable's VF2StorySetOwned, one "Cheat" record per upgrade: never here too.)
+static FARPROC StoryHistory(const char *name) {
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    return history ? GetProcAddress(history, name) : 0;
+}
+typedef void (__cdecl *HistoryValuesFn)(int slot, const wchar_t *how, const int oldv[5], const int newv[5]);
+
 #include "owned_upgrades.inc"   // the Owned Upgrades... window (its button is ID_ST_OWNED)
 
 // The Story buttons and the Special Upgrades row each one buys (STORY_ROW_*).
@@ -402,7 +411,8 @@ static void ShowStoryValues(HWND dlg) {
     EnableWindow(GetDlgItem(dlg, ID_ST_SET), who >= 0);
 }
 
-// Set these values: every box is checked first; nothing is written when one is refused or a risk is cancelled.
+// Set these values: every box is checked first; nothing is written when one is refused or a risk is cancelled. What
+// changed is logged ("Values changed": age, health, happiness, energy and Fed before and after, as the list shows them).
 static void SetStoryValues(HWND dlg) {
     int who = StorySelected(dlg);
     if (who < 0) { Message(dlg, TRW(L"Pick a family member first.")); return; }
@@ -428,12 +438,17 @@ static void SetStoryValues(HWND dlg) {
     FormatW(ask, 400, TRW(L"Set these values for %s?"), args, 1);
     if (!Confirm(dlg, ask)) return;
     if (!StoryPresent(who)) return;              // gone while the question was open
+    int before[SF_COUNT], after[SF_COUNT];
+    for (int f = 0; f < SF_COUNT; ++f) before[f] = StoryValue(who, f);
     if (value[SF_AGE] >= 0) gHost->set(who, STORY_FIELD_AGE_UNITS, (int)(value[SF_AGE] * 20));
     if (value[SF_HAPPY] >= 0) gHost->set(who, STORY_FIELD_HAPPINESS, (int)value[SF_HAPPY]);
     if (value[SF_ENERGY] >= 0) gHost->set(who, STORY_FIELD_ENERGY, (int)value[SF_ENERGY]);
     if (value[SF_FED] >= 0) gHost->set(who, STORY_FIELD_HUNGER, 100 - (int)value[SF_FED]);
     // Health last: the host never writes to someone at health 0, so a 0 written first would drop the other values.
     if (value[SF_HEALTH] >= 0) gHost->set(who, STORY_FIELD_HEALTH, (int)value[SF_HEALTH]);
+    for (int f = 0; f < SF_COUNT; ++f) after[f] = StoryValue(who, f);   // what the game kept (its own clamps)
+    if (HistoryValuesFn HistoryLogValues = (HistoryValuesFn)StoryHistory("B200History_Values"))
+        HistoryLogValues(who, L"Set exact values", before, after);   // SF_AGE .. SF_FED: the export's order
     FillStoryList(dlg);
     ShowStoryValues(dlg);
 }

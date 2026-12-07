@@ -231,6 +231,23 @@ def test_health_zero_asks_yes_no_first_and_no_writes_nothing():
         assert call not in sets and call not in DLL, call
 
 
+def test_set_exact_values_is_logged_with_the_values_before_and_after():
+    """Everything must be logged (the owner, 2026-12-06): the Family History's "Values changed" record gets every value
+    as the list shows it before the first write and after the last (what the game kept), in the export's order."""
+    assert "enum { SF_AGE, SF_HEALTH, SF_HAPPY, SF_ENERGY, SF_FED, SF_COUNT };" in DLL
+    setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
+    before = setter.index("for (int f = 0; f < SF_COUNT; ++f) before[f] = StoryValue(who, f);")
+    after = setter.index("for (int f = 0; f < SF_COUNT; ++f) after[f] = StoryValue(who, f);")
+    logged = setter.index('HistoryLogValues(who, L"Set exact values", before, after);')
+    assert setter.index("Confirm(dlg, ask)") < before < setter.index("gHost->set(") < after < logged
+    assert setter.rindex("gHost->set(") < after
+    assert 'StoryHistory("B200History_Values")' in setter
+    # Owned Upgrades is logged by the executable's VF2StorySetOwned (one Cheat record per upgrade): never here too
+    owned = (DLL_SOURCE.parent / "owned_upgrades.inc").read_text(encoding="utf-8")
+    assert "B200History" not in owned and "StoryHistory" not in owned
+    assert '"B200History_Cheat"' not in DLL
+
+
 # ===================================================================== the exporter and the release scripts
 def test_the_exporter_ships_the_dll_behind_cheat_upgrades(tmp_path):
     import export_offline_patch_bundle as exporter

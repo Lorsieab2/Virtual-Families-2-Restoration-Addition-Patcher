@@ -398,6 +398,16 @@ static wchar_t *PutMoney(wchar_t *p, unsigned v) {
     return p;
 }
 
+// The Family History log's "Time Warp" record (vf2history_b200.dll, when it is loaded): who was queued, the age units
+// each gets, what was paid. Nothing when nobody was queued.
+typedef void (__cdecl *HistoryTimeWarpFn)(unsigned who, int ticks, int cost, int isFree);
+static void LogTimeWarp(unsigned who, int ticks, int cost, bool free) {
+    if (!who) return;
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    HistoryTimeWarpFn logged = history ? (HistoryTimeWarpFn)GetProcAddress(history, "B200History_TimeWarp") : 0;
+    if (logged) logged(who, ticks, cost, free ? 1 : 0);
+}
+
 // The Time Warp button: refused (nothing changes) when the family cannot pay the store's price; else
 // asked, then everyone at home is queued and the price is paid. Free with Free and Guaranteed Cheats.
 // Nothing is paid when nobody at home can age.
@@ -431,6 +441,7 @@ static void TimeWarpClicked(HWND dlg) {
     if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
     StartTimeWarp(kWarpTicks);
     if (WarpPending && !free) MoneySpend(Money, -(float)price, false);
+    LogTimeWarp(WarpPending, kWarpTicks, free ? 0 : price, free);
 }
 
 static void RefreshTime(HWND dlg) {

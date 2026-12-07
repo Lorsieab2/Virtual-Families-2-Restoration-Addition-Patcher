@@ -997,7 +997,40 @@ def scenario_sites_match_the_generator(w: World):
         assert w.e.r32(out + 4 * i) == w.s(name), (name, hex(w.e.r32(out + 4 * i)), hex(w.s(name)))
 
 
+def scenario_warp_is_logged(w: World):
+    """A Time Warp the player said yes to is written in the Family History log (vf2history_b200.dll's
+    B200History_TimeWarp, when that DLL is loaded): who was queued, the age units each gets and what was paid; a No,
+    or a warp with nobody to age, writes nothing."""
+    logged = []
+    w.e.modules["vf2history_b200.dll"] = 0x7AB00000
+    w.e.dyn_procs["B200History_TimeWarp"] = lambda emu: (logged.append(tuple(emu.arg(i) for i in range(4))), 0)[1:] \
+        and (0, 0)
+    _three_at_home(w)
+    w.set_money(5_000.0)
+    w.open_time_dialog()
+    w.e.messagebox_answer = 7      # IDNO
+    w.press(ID_WARP)
+    assert logged == [], "No logs nothing"
+    w.e.messagebox_answer = 6
+    assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
+    assert logged == [(0b111, 60, 2000, 0)], logged
+    for k in range(30):
+        w.set_villager(k, active=0)
+    w.press(ID_WARP)
+    assert len(logged) == 1, "nobody queued: nothing logged"
+    free = w.with_free_section(1)
+    free.e.modules["vf2history_b200.dll"] = 0x7AB00000
+    free.e.dyn_procs["B200History_TimeWarp"] = w.e.dyn_procs["B200History_TimeWarp"]
+    _three_at_home(free)
+    free.set_money(10.0)
+    free.open_time_dialog()
+    free.e.messagebox_answer = 6
+    free.press(ID_WARP)
+    assert logged[-1] == (0b111, 60, 0, 1), logged
+
+
 ALL = [
+    scenario_warp_is_logged,
     scenario_plan_matches_the_sites,
     scenario_install_diff_is_exactly_the_plan,
     scenario_button_placed,

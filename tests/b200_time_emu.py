@@ -98,6 +98,7 @@ class Emu:
             "ReleaseActCtx": lambda emu: (0, 4),
         }
         self.activations = 0
+        self.modules = {}             # lower-case module name -> what GetModuleHandleW answers (a stood-in companion)
 
     # ------------------------------------------------------------------ mapping
     def _map_image(self, pe, base, delta):
@@ -165,8 +166,12 @@ class Emu:
             return 0x7FFF0000, 4
         if emu.wstr(name).lower() == "vf2tr_b200.dll":
             return 0, 4                     # the Translations DLL is not loaded here: the English comes back
+        if emu.wstr(name).lower() in emu.modules:
+            return emu.modules[emu.wstr(name).lower()], 4   # a companion a test stands in for (its exports: dyn_procs)
         if emu.wstr(name).lower() == "vf2skin_b200.dll":
             return 0, 4                     # Skin Tones is not loaded here: the history writes no "Skin tone:" line
+        if emu.wstr(name).lower() == "vf2history_b200.dll":
+            return 0, 4                     # the Family History DLL is not loaded here: nothing is logged
         raise EmuError("GetModuleHandleW of an unexpected module")
 
     def _imp_get_proc_address(self, emu):

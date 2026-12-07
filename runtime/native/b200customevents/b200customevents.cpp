@@ -99,7 +99,9 @@ static bool MeHasFamilyName() { return gHost && gHost->version >= 2 && gHost->fa
 // Every text this DLL shows is asked of the Translations DLL (vf2tr_b200.dll) by its English (TRW marks it; the
 // translations template lists it: runtime/tools/gen_vf2_patch_strings.py). Without it, the English comes back.
 typedef const wchar_t *(__cdecl *TrTextWFn)(const wchar_t *);
+static int gCeEnglish;   // the Family History's lines are being written: the English, never a translation (the log is English)
 static const wchar_t *TrTextW(const wchar_t *english) {
+    if (gCeEnglish) return english;
     HMODULE module = GetModuleHandleW(L"vf2tr_b200.dll");
     TrTextWFn fn = module ? (TrTextWFn)GetProcAddress(module, "B200Tr_TextW") : 0;
     const wchar_t *shown = fn ? fn(english) : english;
@@ -627,8 +629,82 @@ static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
     return 0;
 }
 
+// ---- the event's Family History lines (vf2history_b200.dll's B200History_AddedEventEx): while an event plays
+// (gCeLogging), each choice made and each effect made, as "Label: value" lines in UTF-8, '\n' after each. The effect
+// lines are the popup's own lines in English ("{name}" left for the log to fill with the whole name), each written
+// before the effect is made (who it reaches now, as the popup said it), "(no effect)" when a choice made none.
+static bool gCeLogging;
+static char gCeLog[16384];
+static int gCeLogUsed;
+static int gCeLogEffects;   // the effect lines so far
+
+static void CeLogReset() { gCeLogUsed = 0; gCeLog[0] = 0; gCeLogEffects = 0; }
+
+static void CeLogAdd(const char *label, const wchar_t *value) {
+    if (!gCeLogging) return;
+    int room = (int)sizeof(gCeLog) - gCeLogUsed;
+    int n = (int)strlen(label);
+    if (n + 4 >= room) return;
+    memcpy(gCeLog + gCeLogUsed, label, (size_t)n);
+    gCeLog[gCeLogUsed + n] = ':';
+    gCeLog[gCeLogUsed + n + 1] = ' ';
+    int w = WideCharToMultiByte(CP_UTF8, 0, value, -1, gCeLog + gCeLogUsed + n + 2, room - n - 3, 0, 0);
+    if (w <= 0) { gCeLog[gCeLogUsed] = 0; return; }
+    gCeLogUsed += n + 2 + w - 1;                 // w counts the terminating 0
+    for (int i = gCeLogUsed - (w - 1); i < gCeLogUsed; ++i) if (gCeLog[i] == '\n' || gCeLog[i] == '\r') gCeLog[i] = ' ';
+    gCeLog[gCeLogUsed++] = '\n';
+    gCeLog[gCeLogUsed] = 0;
+}
+
+static void CeLogEffects(const CeEffect *fx, int n, int person) {
+    if (!gCeLogging) return;
+    int written = 0;
+    ++gCeEnglish;
+    for (int k = 0; k < n; ++k) {
+        wchar_t line[CE_LINE_CAP + 1];
+        CeEffectLine(fx[k], person, line, CE_LINE_CAP + 1);   // the amounts are drawn already (CeLinesFor)
+        if (!line[0]) continue;
+        CeLogAdd("Effect", line);
+        ++written;
+    }
+    if (!written) CeLogAdd("Effect", L"(no effect)");
+    --gCeEnglish;
+    gCeLogEffects += written ? written : 1;
+}
+
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
+    CeLogEffects(fx, n, person);
     for (int k = 0; k < n; ++k) CeApply(fx[k], person);
+}
+
+// The event's record in the Family History log (vf2history_b200.dll, when it is loaded; else nothing): kind 0 a Popup
+// Event, 1 an Email Event, 2 a player's own Custom Event; the English title; the choice (-1: none, or the lines hold
+// it); the person; the lines gathered while it played (an event that made no effect line says "(no effect)").
+typedef void (__cdecl *HistoryAddedExFn)(int kind, const char *title, int choice, int slot, const char *lines);
+#ifdef B200CUSTOMEVENTS_TEST
+static HistoryAddedExFn gTestHistory;   // the harness's stand-in for the Family History DLL
+#endif
+static HistoryAddedExFn CeHistoryEx() {
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestHistory) return gTestHistory;
+#endif
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    return history ? (HistoryAddedExFn)GetProcAddress(history, "B200History_AddedEventEx") : 0;
+}
+
+static bool CeLogEvent(int kind, const wchar_t *title, int choice, int person) {
+    HistoryAddedExFn added = CeHistoryEx();
+    if (!added) return false;
+    if (!gCeLogEffects) {                        // it made no effect at all: said so
+        bool was = gCeLogging;
+        gCeLogging = true;
+        CeLogAdd("Effect", L"(no effect)");
+        gCeLogging = was;
+    }
+    char text[512];
+    if (!WideCharToMultiByte(CP_UTF8, 0, title ? title : L"", -1, text, (int)sizeof(text), 0, 0)) text[0] = 0;
+    added(kind, text, choice, person, gCeLog);
+    return true;
 }
 
 static bool CeEndsNoEffect(const wchar_t *s) {
@@ -910,13 +986,26 @@ static Template &CustomEventsTemplate() {
 // (so its result can follow the click); only the chosen one's effects are made. A page whose one choice has no label
 // shows OK, and its outcome's result, if any, in a popup of its own, as before.
 // False when its first page could not be shown (the game's popup refused it): nothing happened then.
+// It is logged once it happened (CeLogEvent: a "Custom Event" record with the person, and on each page its number
+// when the event has more than one, the choice made and every effect made).
+static bool PlayCustomPages(const CeEvent &ev, int person);
 static bool PlayCustomEvent(int index) {
     if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
     int person = CePickPerson();
+    CeLogReset();
+    gCeLogging = true;
+    bool happened = PlayCustomPages(ev, person);
+    gCeLogging = false;
+    if (happened) CeLogEvent(2, ev.title, -1, person);
+    return happened;
+}
+
+static bool PlayCustomPages(const CeEvent &ev, int person) {
     int page = 0;
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
         const CePage &p = ev.pages[page];
+        int shownPage = page;
         page = -1;
         int count = p.choiceCount < CE_MAX_CHOICES ? p.choiceCount : CE_MAX_CHOICES;
         if (count <= 0) {
@@ -945,6 +1034,15 @@ static bool PlayCustomEvent(int index) {
         }
         if (pick < 0 || pick >= count) pick = 0;
         const CeOutcome &o = p.choices[pick].outcomes[outcome[pick]];
+        if (ev.pageCount > 1) {
+            wchar_t number[12];
+            _snwprintf_s(number, 12, _TRUNCATE, L"%d", shownPage + 1);
+            CeLogAdd("Page", number);
+        }
+        if (labelled) {
+            wchar_t letter[2] = { (wchar_t)(L'A' + pick), 0 };
+            CeLogAdd("Choice", letter);
+        }
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
         if (!labelled && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
         for (int c = 0; c < count; ++c) free(shown[c]);
@@ -1190,13 +1288,45 @@ static int MeParentSlot(const unsigned char *rec, int place) {
 
 // `slot`'s recorded spouse at home (-1: not one of a recorded couple, or the other is away or gone). Only a recorded
 // marriage: the executable's same-sex fallback pair (VF2MarriagePair) also pairs an open or abandoned proposal.
+// The Family History DLL (vf2history_b200.dll), when it is loaded: what its log says about the family, for a
+// question the Family Tree can no longer answer (its records keep one couple and six children per generation).
+static FARPROC MeHistory(const char *name) {
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    return history ? GetProcAddress(history, name) : 0;
+}
+static const unsigned char *MeVillager(int slot);
+
+// The log's spouse of `slot` (its last "Current spouse of" line, a recorded marriage too) when that one is at home:
+// their slot, else -1.
+static int MeLoggedSpouseAtHome(int slot) {
+    typedef int (__cdecl *SpouseFn)(const char *stored, char *out, int cap);
+    typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
+    SpouseFn spouse = (SpouseFn)MeHistory("B200History_LoggedSpouse");
+    LogNameFn whole = (LogNameFn)MeHistory("B200History_LogName");
+    const unsigned char *v = MeVillager(slot);
+    if (!spouse || !whole || !v || !gHost) return -1;
+    static char want[4096], name[4096];
+    int n = spouse((const char *)v + ME_V_NAME, want, (int)sizeof(want));
+    if (n <= 0) return -1;
+    int people[30];
+    int count = gHost->people(people, 30);
+    for (int i = 0; i < count && i < 30; ++i) {
+        const unsigned char *o = MeVillager(people[i]);
+        if (people[i] == slot || !o) continue;
+        int m = whole((const char *)o + ME_V_NAME, name, (int)sizeof(name));
+        if (m == n && memcmp(name, want, (size_t)n) == 0) return people[i];
+    }
+    return -1;
+}
+
 static int MeSpouseAtHome(int slot) {
     const unsigned char *rec = MeCurrentFamily();
-    if (!rec || slot < 0) return -1;
-    int a = MeParentSlot(rec, 0), b = MeParentSlot(rec, 1);
-    if (a < 0 || b < 0 || a == b) return -1;
+    if (slot < 0) return -1;
+    int a = rec ? MeParentSlot(rec, 0) : -1, b = rec ? MeParentSlot(rec, 1) : -1;
+    if (a < 0 || b < 0 || a == b) return slot != a && slot != b ? MeLoggedSpouseAtHome(slot) : -1;
     int other = slot == a ? b : slot == b ? a : -1;
-    return other >= 0 && MeHome(other) ? other : -1;
+    if (other < 0) return MeLoggedSpouseAtHome(slot);   // not of the recorded couple: the log may know their spouse
+    return MeHome(other) ? other : -1;
 }
 
 // A child of the current generation: one of the record's six (+0x1B8, 0xD8 apart) or one of Up to 28 Children's.
@@ -1252,10 +1382,16 @@ static bool MeChildOf(int child, int parent) {
     const unsigned char *c = cv + ME_V_BIO, *p = pv + ME_V_BIO;
     if (MeSameName(c + ME_B_FATHER, p + 0x10) || MeSameName(c + ME_B_MOTHER, p + 0x10)) return true;
     static const unsigned char joey[5] = { 0x4A, 0x6F, 0x65, 0x79, 0 };   // "Joey"
-    if (!MeSameName(c + ME_B_FATHER, joey)) return false;
-    if (MeI32(c, ME_B_FATHER_HEAD) == MeI32(p, ME_B_HEAD) && MeI32(c, ME_B_FATHER_BODY) == MeI32(p, ME_B_BODY)) return true;
-    const unsigned char *sv = MeVillager(MeSpouseAtHome(parent));
-    return sv && MeSameName(c + ME_B_MOTHER, sv + ME_V_NAME);
+    if (MeSameName(c + ME_B_FATHER, joey)) {
+        if (MeI32(c, ME_B_FATHER_HEAD) == MeI32(p, ME_B_HEAD) && MeI32(c, ME_B_FATHER_BODY) == MeI32(p, ME_B_BODY))
+            return true;
+        const unsigned char *sv = MeVillager(MeSpouseAtHome(parent));
+        if (sv && MeSameName(c + ME_B_MOTHER, sv + ME_V_NAME)) return true;
+    }
+    // Else the Family History log's Birth records: the child's own, naming the parent as its mother or father.
+    typedef int (__cdecl *ParentFn)(const char *child, const char *parent);
+    ParentFn logged = (ParentFn)MeHistory("B200History_LoggedParent");
+    return logged && logged((const char *)cv + ME_V_NAME, (const char *)pv + ME_V_NAME) == 1;
 }
 
 // ME_Q_CAREER: CVillagerSkills::CareerType (villager +0x6B8C: -1 none 0; up to 0x25 1; up to 0x5E 2; else 3).
@@ -1479,8 +1615,10 @@ static int MePlay(int index, int person) {
 }
 
 // The Family History log's Random Event record (vf2history_b200.dll, when it is loaded): the kind, the English title
-// (the log is written in English) and the choice.
-static void MeLog(int index, int choice) {
+// (the log is written in English), the choice, the person and every effect made (B200History_AddedEventEx); a
+// Family History DLL without that export gets the kind, title and choice (B200History_AddedEvent).
+static void MeLog(int index, int choice, int person) {
+    if (CeLogEvent(MeKind(index) == 1 ? 1 : 0, MeTitle(index), choice, person)) return;
     HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
     typedef void (__cdecl *AddedFn)(int email, const char *title, int choice);
     AddedFn added = history ? (AddedFn)GetProcAddress(history, "B200History_AddedEvent") : 0;
@@ -1708,6 +1846,7 @@ static int MxTrip(int person) {
     const MxLine &closing = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), person);
     wchar_t *story = MxWithLines(MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing),
                                  fx, 3, person);
+    CeLogEffects(fx, 1, person);                          // the price's line, as the story says it
     CeApply(fx[0], person);                               // the price, paid as the family goes (before the story)
     MxShow(MX_TRIP, gMxTripTitles[title < 0 ? 0 : title].text, story, person, 0);
     CeApplyAll(fx + 1, 2, person);
@@ -1778,10 +1917,13 @@ static int MxPlay(int m, int person) {
 
 // The event (or mixer) i: 1 when it happened (counted and logged), 0 when nothing could be shown.
 static int MeHappen(int index, int person) {
+    CeLogReset();
+    gCeLogging = true;
     int choice = MeIsMixer(index) ? MxPlay(index - ME_COUNT, person) : MePlay(index, person);
+    gCeLogging = false;
     if (choice == CE_NOT_SHOWN) return 0;   // the game could not show it: no effects, not counted
     gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
-    MeLog(index, choice);
+    MeLog(index, choice, person);
     return 1;
 }
 

@@ -682,6 +682,16 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
     k = AppendNum(Line, k, I32(e, E_HEAD));
     k = AppendText(Line, k, "\r\n  Body: ");
     k = AppendNum(Line, k, I32(e, E_BODY));
+    if (e[S_FLAGS] & FLAG_TONE) {                // the skin tone given back (Skin Tones), as a Birth writes it
+        HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+        typedef const char *(__cdecl *ToneNameFn)(int tone);
+        ToneNameFn toneName = skin ? (ToneNameFn)GetProcAddress(skin, "B200Skin_ToneName") : 0;
+        const char *tone = toneName ? toneName(e[S_TONE]) : 0;
+        if (tone && *tone) {
+            k = AppendText(Line, k, "\r\n  Skin tone: ");
+            k = AppendText(Line, k, tone);
+        }
+    }
     k = AppendText(Line, k, "\r\n  Age at death: ");
     if (e[E_MARKS + F_AGE] == M_UNKNOWN || I32(e, E_AGE) < 0) k = AppendText(Line, k, "unknown");
     else k = AppendNum(Line, k, I32(e, E_AGE) / 20);
