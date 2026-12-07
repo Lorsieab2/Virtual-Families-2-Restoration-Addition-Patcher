@@ -122,7 +122,8 @@ BULLET, SUB_BULLET = "• ", "    – "
 # The patcher options the window names (their names as the Patches tab shows them).
 OPTION_MORTALITY = "Older Villager Mortality Curve"
 OPTION_PREGNANCIES = "Allow Older Pregnancies"
-OPTION_NAMES = (OPTION_MORTALITY, OPTION_PREGNANCIES)
+OPTION_COLLECT_TOGETHER = "All Children Collect Together"
+OPTION_NAMES = (OPTION_MORTALITY, OPTION_PREGNANCIES, OPTION_COLLECT_TOGETHER)
 
 
 @dataclass(frozen=True)
@@ -1206,6 +1207,36 @@ def facts() -> list[Fact]:
     add(_f(COLLECTIBLES, "The Lucky Rock doubles the roll (about one every 37 seconds of real time) and the rare and "
                          "uncommon odds; The Mysterious Collector event buys the whole collection back (see Random "
                          "Events).", C, "CCollectableItem::Update GetRandom(3,300 / 6,600) < 3 with +0x8A8"))
+    add(_f(COLLECTIBLES, "Picking one up: a family member dropped within 30 pixels of a collectible in the yard claims "
+                         "it and bends down for it; a collectible not yet in the Collection is then taken to the "
+                         "Collections chest and added, and one the Collection already has is sold online instead "
+                         "(common $5, uncommon $15, rare $50). Only the fossils need the Rock Hound Certificate "
+                         "(\"Special training is needed\" without it).", C,
+           "CCollectableItem::GetNearbyCollectable distance squared < 0x384; CCollectable::ProcessNearbyCollectables "
+           "-> NewBehavior(0x174) or 0x171 without HaveUpgrade(0x10A) for 0x67..0x72 / 0x86..0x91; "
+           "CBehavior::PickCollectable Count == 0 -> PlanToGo(chest 0x70) + PlanToDrop, else SellOnEbay 0xBD; "
+           "CCollectableItem::Drop Money.Adjust 5 / 15 / 50"))
+    add(_f(COLLECTIBLES, WITH_PATCHER + "a pickup takes only the item the family member was dropped on: if that "
+                         "item is gone by the time they bend down for it, they take nothing (part of Fix Vanilla Game "
+                         "Bugs).", C,
+           "ExactPickups: CCollectableItem::Carry's search bound 0x384 instead of 0xF4240 while .vf2bugs is 1"))
+    add(_f(COLLECTIBLES, UNPATCHED + "if the item a family member was dropped on is gone by the time they bend down "
+                         "for it (it vanished, or was taken), they take another collectible of the same kind from up "
+                         "to 1,000 pixels away instead.", C,
+           "stock exe sha256 1582d9e8: CCollectableItem::Carry 0x414570, mov ebx, 0F4240h at 0x41457B: the nearest "
+           "same-kind yard slot within 1,000 pixels of the feet is removed"))
+    add(_f(COLLECTIBLES, f"Patcher option \"{OPTION_COLLECT_TOGETHER}\", off (the game as shipped): only the family "
+                         "member dropped on a collectible gets it.", C,
+           ".vf2coll = 0: VF2CollectTogetherNewBehavior makes only the game's own NewBehavior(0x174) call "
+           "(stock exe 0x4138F6)"))
+    add(_f(COLLECTIBLES, f"Patcher option \"{OPTION_COLLECT_TOGETHER}\", on: dropping a child on a collectible in "
+                         "the yard gives every other child you could pick up right then (at home, alive, not in your "
+                         "hand) one copy of it at once, counted as a normal pickup counts it (the first copy is new in "
+                         "the Collection, the others are sold online); each of them then runs over and bends down for "
+                         "it, only for show. One item is handed out once, adults never get a copy, and the fossils "
+                         "still need the Rock Hound Certificate.", C,
+           "VF2CollectTogetherHandOut: age < 0x118; CCollectable::Drop per child (the Collection branch of "
+           "CCollectableItem::Drop); ForgetPlans, PlanToGo, PlanToBend, PlanToPlaySound(0x16)"))
 
     # ------------------------------------------------------------------ The store (spec 16, 23)
     out.extend(_store_lines())

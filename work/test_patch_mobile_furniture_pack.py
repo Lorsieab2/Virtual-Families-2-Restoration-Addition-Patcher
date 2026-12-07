@@ -14799,7 +14799,7 @@ class HolidayOrnamentGateTests(unittest.TestCase):
                 "TitleMenuStartOverConfirms", "SettingsPauseYesIdempotent",
                 "TitleMenuStaleHotspot", "TitleMenuRefresh", "ServerReplyGuard",
                 "ServerErrorTextBounded", "ZeroLengthLineGuard", "PetPointsSingleClose",
-                "AdoptionSave",
+                "AdoptionSave", "ExactPickups",
             })
             for key in contract["fixes"]:
                 self.assertEqual(manifest[key]["status"], "installed")
@@ -14808,7 +14808,7 @@ class HolidayOrnamentGateTests(unittest.TestCase):
         self.with_temp_patched_objs(["theMenuScene.obj", "theOptionsDialog.obj", "WebClientPlatform.obj",
                                      "LogIn.obj", "RetrieveMessage.obj", "Poll.obj", "Vote.obj", "PromoCode.obj",
                                      "MicroTransaction.obj", "ldwGameWindow.obj", "PetAnimManager.obj",
-                                     "AdoptionScene.obj"], run)
+                                     "AdoptionScene.obj", "CollectableItem.obj"], run)
         # The exporter emits a .vf2bugs post-asset record, so every tool that
         # enumerates runtime flags has to know the section (Codex, PR #412).
         import export_offline_patch_bundle as exporter

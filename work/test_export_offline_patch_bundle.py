@@ -178,8 +178,10 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # and ON in Owner's Defaults (Select All ticks it too; test_b200_sharp_picture.py).
     # The Change Sex and Gender Presentation spec (owner, 2026-12-04, both Virtual Families patchers): Change Sex and
     # Gender Presentation is OFF for players and ticked by Owner's Defaults and Select All (test_b200_looks.py).
+    # All Children Collect Together (owner, 2026-12-07, every Virtual Villagers and Virtual Families game): "a new
+    # patch row, default OFF, Owner's Defaults ON" (tests/test_collect_together.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
-        "skin_tones", "sharp_picture", "change_sex_and_gender",
+        "skin_tones", "sharp_picture", "change_sex_and_gender", "all_children_collect_together",
         "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
         "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
         "event_frequency_slider", "collectible_frequency_slider",

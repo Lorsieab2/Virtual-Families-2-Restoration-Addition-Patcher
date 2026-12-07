@@ -4978,3 +4978,65 @@ After B212: Fix Vanilla Game Bugs, the e-mail hint names the person
   "{him/her}"; fixed names the selected woman or man, the one at home, never
   a member who left home, says "him/her" with several at home, fills a
   French override and keeps "{name}". Not live tested.
+
+After B212: exact pickups (Fix Vanilla Game Bugs) and All Children Collect Together
+-----------------------------------------------------------------------------------
+- The owner (2026-12-07), for every Virtual Villagers and Virtual Families
+  game: the Virtual Villagers 5 patcher's "mushroom pixel fix" as a default
+  fix, and a new patch: "dropping one child on a mushroom or collectible
+  makes all of them run over and collect it ... exactly once", "the running
+  over and collecting it part is cosmetic but they already have it", and
+  (confirmed for Virtual Families) duplicate copies are fine.
+- The stock pickup: theMainScene::DropVillager sets the dropped person's
+  feet to the legal point under the drop and calls
+  CCollectable::ProcessNearbyCollectables, whose observer call
+  (CCollectableItem::GetNearbyCollectable) claims the first unclaimed item
+  with distance squared below 0x384 (30 pixels) and starts behavior 0x174,
+  CBehavior::PickCollectable: bend, sound, then PlanToCarry(kind). Only that
+  later carry removes an item (CCollectableItem::Carry: the nearest yard
+  slot of the same kind to the feet, searched up to 0xF4240, 1,000 pixels).
+  Nothing moves the person in between, so the feet are the claim's point.
+- Exact pickups (Fix Vanilla Game Bugs, .vf2bugs): Carry's bound, the 5-byte
+  mov eax, 0F4240h at +0x08 (stock exe 0x41457B), goes through a stub that
+  loads 0x384 while the byte is 1. Without it, when the item under the drop
+  is gone by the time of the carry (it expired, or was taken), the nearest
+  same-kind item up to 1,000 pixels away is removed instead. A normal pickup
+  removes the same slot as before. CCollectableItem::Find, the game's only
+  other Carry caller, carries only messes (0x73, 0x79, 0x7D, 0x83), which
+  Carry never removes (index 2 and up). Manifest ExactPickups.
+- All Children Collect Together (.vf2coll, setting
+  all_children_collect_together, Optional, off, on in Owner's Defaults):
+  ProcessNearbyCollectables' NewBehavior(0x174) call at +0x171 (stock exe
+  0x4138F6; the only path for a yard collectible the person may take: a mess
+  has behaviors 0x2D..0x31, a fossil without upgrade 0x10A gets 0x171 and
+  "Special training is needed") is retargeted to the fastcall
+  VF2CollectTogetherNewBehavior (special upgrade helper C++). It makes the
+  game's own call first. With the byte set and the dropped person a child
+  (+6A54h age below 0x118), it finds the yard slot the drop claimed (+14h the
+  person's id +1BB48h) and, unless that slot's kind, place and expiry match
+  the last item handed out from it, gives every other child in the 30
+  household slots that is at home (VillagerExists(i, false)), alive (+6B00h
+  above 0), not in the hand (+1BB86h) and not held by the game (+1BB50h)
+  one copy through CCollectable::Drop(child, kind), the call
+  CVillager::SetCarrying(-1) makes. For a yard collectible that reaches the
+  Collection branch of CCollectableItem::Drop, which reads neither the
+  person nor a position: count + 1 and the collection goals for a first
+  copy, Money.Adjust 5 / 15 / 50 and the selling goals for a duplicate
+  (only a mess kind, below 4Fh or 73h..85h, takes the ground branch). Then
+  ForgetPlans, PickCollectable's words (798h..79Bh), PlanToGo to the item at
+  MakeAllVillagersRunTo's speeds (F0h, 8Ch when sick or at health 25 or
+  less), PlanToBend(1) and PlanToPlaySound(16h): no PlanToCarry, so nothing
+  is carried or removed and an interrupted walk takes nothing back.
+- The game has no age test for dragging or picking up (CheckForVillagerClick
+  and the pickup path read none), so every child the player could drag gets
+  a copy, babies included.
+- Family History: vf2history_b200.dll's new B200History_CollectTogether
+  writes a "Collected Together" record per drop that handed out copies
+  (Dropped on it, Item: collectible <number> (rarity), Children who got one,
+  "(new in the Collection)", Duplicates sold for, How: All Children Collect
+  Together).
+- Tests: tests/test_exact_pickups.py runs the real Carry (stock and patched
+  object) under emulation; tests/test_collect_together.py checks the hook in
+  the game's object and runs the helper compiled against stand-ins; the
+  Family History record is emulated (tests/b200_history_scenarios.py).
+  Neither has been tested in a running game. Needs the executables rebuilt.

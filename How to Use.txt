@@ -179,6 +179,15 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    happen when it is due, or you pick none, nothing happens and the money is
    given back. A Family History log gets a record of it.
 
+   All Children Collect Together (off by default; Owner's Defaults ticks
+   it): drop a child on a collectible in the yard and every other child you
+   could pick up right then gets one too, at once, added to the Collection
+   as a normal pickup adds one (a copy the Collection already has is sold,
+   as usual). They all run over and bend down for it; that is only for show,
+   so a child who is interrupted keeps the copy. Each item is handed out
+   once, adults never get one, and fossils still need the Rock Hound
+   Certificate. A Family History log gets a record of each drop.
+
    Custom Events (on by default): adds Custom Events to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats): events you
    write yourself in .txt files in the Custom Events folder, inside the

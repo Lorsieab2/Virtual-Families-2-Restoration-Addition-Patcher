@@ -435,6 +435,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "translations",
     "revive",
     "pick_an_event",
+    "all_children_collect_together",
     "custom_events",
     "content_filters",
     "content_notes",
@@ -586,7 +587,7 @@ SETTINGS = [
     {
         "id": "fix_vanilla_game_bugs",
         "label": "Fix Vanilla Game Bugs",
-        "description": "Fixes bugs in the original game. Start Over on the title screen asks before restarting instead of just continuing the current game. Choosing Pause Game: Yes in Settings while already paused no longer leaves the game stuck paused after one Space press. The invisible Change Player click spot above the title buttons is removed. The title screen now always shows the current player's name, keeps the Manage Games button, and labels the first button Play or Continue correctly. The game no longer closes by itself about 20 seconds after it starts: at every start it asks LDW's server to log in, and the server now answers with about 3 KB of text, more than the game's 2 KB reply space; that answer is now read safely and ignored, as if the server had not answered. A long error text in a server answer can no longer crash the game either, and neither can a raindrop drawn as a single point when rain starts (rare). The pets' animation file is closed once at startup instead of twice. Every Male Outfit and Female Outfit in the tool tray keeps the picture it was bought with: in the original game every outfit of a sex in the tray shows, and puts on, the last one bought. The pictures are kept beside each save in Virtual Families 2 Patcher Data\\Outfits; the save file itself is not changed, and outfits bought before this fix show what they showed before. A new family is saved right after the Adopt button, and so is a Next Generation: the original game's last save was from before the adoption until its next autosave, every 10 minutes, so a game closed any other way than Quit (the window's X, a crash) came back with nobody in the family. A maximized or full screen game window that comes back from the taskbar or an alt-tab no longer shows a frozen picture while the game plays on behind it (the game's own SDL2.dll, version 2.0.3, never told its drawing that such a window was back; un-maximizing the window was the only way out). The mouse now works in full screen and in a window bigger than the game's own 1024x768 picture (maximized or dragged larger): the original game read the pointer in the window's pixels instead of its picture's, so its pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things; a window of the game's own size is unchanged. These two are not yet tested in a running game. Clicking the envelope at the top right when an e-mail is waiting now says \"Drag him to the computer to read message!\", or her, for the family member you had selected (or the only one at home; \"him/her\" when more are at home and nobody is selected) instead of showing \"{him/her}\" as the original game did; a translation's own word is filled the same way. This one is not yet tested in a running game either. Installs small companion DLLs (vf2outfits_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll and vf2mailhint_b200.dll) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them. **Needs no other patch.**",
+        "description": "Fixes bugs in the original game. Start Over on the title screen asks before restarting instead of just continuing the current game. Choosing Pause Game: Yes in Settings while already paused no longer leaves the game stuck paused after one Space press. The invisible Change Player click spot above the title buttons is removed. The title screen now always shows the current player's name, keeps the Manage Games button, and labels the first button Play or Continue correctly. The game no longer closes by itself about 20 seconds after it starts: at every start it asks LDW's server to log in, and the server now answers with about 3 KB of text, more than the game's 2 KB reply space; that answer is now read safely and ignored, as if the server had not answered. A long error text in a server answer can no longer crash the game either, and neither can a raindrop drawn as a single point when rain starts (rare). The pets' animation file is closed once at startup instead of twice. Every Male Outfit and Female Outfit in the tool tray keeps the picture it was bought with: in the original game every outfit of a sex in the tray shows, and puts on, the last one bought. The pictures are kept beside each save in Virtual Families 2 Patcher Data\\Outfits; the save file itself is not changed, and outfits bought before this fix show what they showed before. A new family is saved right after the Adopt button, and so is a Next Generation: the original game's last save was from before the adoption until its next autosave, every 10 minutes, so a game closed any other way than Quit (the window's X, a crash) came back with nobody in the family. A maximized or full screen game window that comes back from the taskbar or an alt-tab no longer shows a frozen picture while the game plays on behind it (the game's own SDL2.dll, version 2.0.3, never told its drawing that such a window was back; un-maximizing the window was the only way out). The mouse now works in full screen and in a window bigger than the game's own 1024x768 picture (maximized or dragged larger): the original game read the pointer in the window's pixels instead of its picture's, so its pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things; a window of the game's own size is unchanged. These two are not yet tested in a running game. Clicking the envelope at the top right when an e-mail is waiting now says \"Drag him to the computer to read message!\", or her, for the family member you had selected (or the only one at home; \"him/her\" when more are at home and nobody is selected) instead of showing \"{him/her}\" as the original game did; a translation's own word is filled the same way. This one is not yet tested in a running game either. Dropping a family member on a collectible in the yard takes only that item: in the original game, when the item was already gone by the time they bent down for it (it had just disappeared, or someone else took it), they took another one of the same kind from anywhere up to 1,000 pixels away instead, so a second item vanished; now only an item within the drop's own reach (30 pixels) can be taken, and a normal pickup is unchanged. Installs small companion DLLs (vf2outfits_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll and vf2mailhint_b200.dll) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them. **Needs no other patch.**",
         "default": True,
         "category": "main",
     },
@@ -886,6 +887,13 @@ SETTINGS = [
         "id": "every_event_can_happen",
         "label": "Every Random Event Can Happen",
         "description": "The Virtual Villagers Fun Patcher's Every Island Event Can Happen, for Virtual Families 2's Random Events (the Virtual Families 1 patcher's Every Random Event Can Happen). More Events' added events can happen at any time: their age limits (an event for a child, a teen or an adult) and their needs (night, two people at home, a kind of weather) are skipped. Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free slot in the tray. The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (the game shows it as a popup), so nothing changes for it. The game's own events, how often events come and how one is chosen stay as in the normal game. **Needs More Events (and Custom Events).** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "all_children_collect_together",
+        "label": "All Children Collect Together",
+        "description": "Dropping a child on a collectible in the yard (not on a mess) gives every other child one of it too, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). Each of them then runs over to the spot and bends down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The child you dropped picks the item up just as in the original game. Each item is handed out once: dropping another child on the same item adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
         "default": False,
         "category": "optional",
     },
@@ -1465,6 +1473,7 @@ RUNTIME_FLAG_SECTION_BY_SETTING = {
     "r_refreshes_store": ".vf2rfsh",
     "revive": ".vf2rviv",
     "pick_an_event": ".vf2pkev",
+    "all_children_collect_together": ".vf2coll",
     "custom_events": ".vf2cuev",
     "render_unicode_in_game_fonts": ".vf2utxt",
     "use_unicode_font": ".vf2ufnt",
@@ -2149,6 +2158,29 @@ def pick_event_post_asset_patches(
         section_name=RUNTIME_FLAG_SECTION_BY_SETTING["pick_an_event"],
         setting_id="pick_an_event",
         feature_label="Pick an Event",
+    )
+
+
+def collect_together_post_asset_patches(
+    executable_sources: list[Path],
+    *,
+    output_exe_name: str,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """All Children Collect Together: the dormant .vf2coll byte gates the pickup hook (no companion file)."""
+    contract = build_manifest_data.get("AllChildrenCollectTogether")
+    if not isinstance(contract, dict):
+        return []
+    runtime_flag = contract.get("runtime_flag")
+    if not isinstance(runtime_flag, dict):
+        raise ValueError("Build manifest has an invalid AllChildrenCollectTogether contract.")
+    return setting_runtime_flag_post_asset_patches(
+        executable_sources,
+        output_exe_name=output_exe_name,
+        runtime_flag=runtime_flag,
+        section_name=RUNTIME_FLAG_SECTION_BY_SETTING["all_children_collect_together"],
+        setting_id="all_children_collect_together",
+        feature_label="All Children Collect Together",
     )
 
 
@@ -3766,6 +3798,11 @@ def b152_runtime_flag_post_asset_patches(
             build_manifest_data=build_manifest_data,
         ),
         *pick_event_post_asset_patches(
+            executable_sources,
+            output_exe_name=output_exe_name,
+            build_manifest_data=build_manifest_data,
+        ),
+        *collect_together_post_asset_patches(
             executable_sources,
             output_exe_name=output_exe_name,
             build_manifest_data=build_manifest_data,
