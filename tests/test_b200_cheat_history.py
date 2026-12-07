@@ -56,12 +56,13 @@ def test_every_cheat_row_has_its_store_name_but_divorce():
     import patch_mobile_furniture_pack as G
     table = G.cheat_log_names_cpp()
     for item in G.CHEAT_UPGRADE_ITEMS:
-        line = f'    case {item["item_id"]:#x}: return L"{item["name"]}";'
+        line = f'    {{ {item["item_id"]:#x}, L"{item["name"]}" }},'
         assert (line in table) == (item["item_id"] != G.DIVORCE_SPOUSE_ITEM_ID), item["name"]
     for item_id, name in {0x117: "Brokerage Account", 0x11A: "Lucky Rock", 0xE6: "2nd Bathroom",
                           0x115: "On Call Maid Service"}.items():
-        assert f'    case {item_id:#x}: return L"{name}";' in table
+        assert f'    {{ {item_id:#x}, L"{name}" }},' in table
     assert table.isascii()                                           # the helper file is written as ASCII
+    assert "case " not in table         # a store effect's switch is found by its first "case <item>:" line
     assert '.replace("__VF2_CHEAT_LOG_NAMES__", cheat_log_names_cpp())' in gen_text()
 
 

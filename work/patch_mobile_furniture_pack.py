@@ -2718,7 +2718,7 @@ def cheat_log_names_cpp() -> str:
     for item_id in sorted(names):
         name = names[item_id]
         assert '"' not in name and "\\" not in name and name.isascii(), name
-        lines.append(f'    case {item_id:#x}: return L"{name}";')
+        lines.append(f'    {{ {item_id:#x}, L"{name}" }},')
     return "\n".join(lines)
 
 
@@ -21801,10 +21801,18 @@ struct VF2HistoryText {
 };
 
 // The English name of a store row the records name (the log is English by design), or 0 for one never logged here.
-static const wchar_t *VF2CheatLogName(int itemId) {
-    switch (itemId) {
+// A table, not a switch: the store's own effect switches are the only "case <item>:" lines in this file.
+struct VF2CheatLogNameRow {
+    int item;
+    const wchar_t *name;
+};
+static const VF2CheatLogNameRow kVF2CheatLogNames[] = {
 __VF2_CHEAT_LOG_NAMES__
-    }
+};
+
+static const wchar_t *VF2CheatLogName(int itemId) {
+    for (size_t i = 0; i < sizeof(kVF2CheatLogNames) / sizeof(kVF2CheatLogNames[0]); ++i)
+        if (kVF2CheatLogNames[i].item == itemId) return kVF2CheatLogNames[i].name;
     return 0;
 }
 
