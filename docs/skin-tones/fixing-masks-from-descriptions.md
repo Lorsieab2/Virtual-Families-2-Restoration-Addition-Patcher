@@ -226,6 +226,13 @@ least 6 pixels; it is taken out of both drawings. Skin keeps its hue in both, an
 alike in both. A man's old head also grows a gray beard and stubble, so on a man only the top 55% of the head
 counts. The pair is used only where the outlines overlap at least 95%.
 `tests/test_skin_mask_rules.py::test_the_description_tools_hair_pair_finds_blond_hair_that_greys_and_never_the_face_or_a_beard`.
+
+EARS (big heads; the full audit, 2026-12-06: cream ears on the big heads). An untoned piece of skin color (within
+OKLab 0.2 of the inner skin, no more than 0.30 darker, on the skin's hue and no richer than 1.5 times its chroma) of
+at most 80 pixels that touches the face, has at least 70% of the pixels around it the face or the background, sits
+in the top 75% of the face (a strand under the chin never) and holds no hair (HAIR PAIR) and no eye, brow or lip is
+an ear and is skin. `tests/test_skin_mask_rules.py::test_the_description_tools_ears_tone_an_ear_beside_the_face_but_never_hair`.
+
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order
