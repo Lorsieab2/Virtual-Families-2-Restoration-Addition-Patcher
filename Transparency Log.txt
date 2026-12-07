@@ -946,5 +946,32 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   written to disk or to a save. Tested with the game's own click code under
   emulation; never tested in a running game. No executable change.
 
+- After B212 (Fix Vanilla Game Bugs, exact pickups; the owner, 2026-12-07,
+  the Virtual Villagers 5 patcher's "mushroom pixel fix" for every game): a
+  family member dropped on a collectible in the yard takes only that item.
+  In the original game the item is removed only after they bend down for
+  it, as the nearest one of the same kind within 1,000 pixels, so when the
+  item under the drop was already gone (it vanished, or was taken), another
+  one up to 1,000 pixels away vanished instead. Now only an item within the
+  drop's own 30 pixels can be taken; a normal pickup is unchanged. One
+  bound in CCollectableItem::Carry, behind the .vf2bugs byte. Tested by
+  running the game's own Carry under emulation; never tested in a running
+  game. Needs the executables rebuilt.
+
+- After B212 (All Children Collect Together; Optional, off by default, on
+  in Owner's Defaults; the owner, 2026-12-07): dropping a child on a
+  collectible in the yard gives every other child the player could pick up
+  right then one copy of it at once, through the game's own drop of a
+  carried collectible (the Collection's count, its goals, a duplicate sold
+  for the game's own price). Each of them then runs over and bends down for
+  it, only for show: an interrupted child keeps the copy, and nothing is
+  carried or taken from the yard. The dropped child's own pickup is the
+  game's own. Each item is handed out once; adults never get one; fossils
+  still need the Rock Hound Certificate. A Family History log gets a
+  Collected Together record per drop. One dormant byte (.vf2coll) gates a
+  retargeted call in CCollectable::ProcessNearbyCollectables. Tested with
+  the game's own object and the helper compiled against stand-ins; never
+  tested in a running game. Needs the executables rebuilt.
+
 Have fun! -Lorsieab2 :)
 

@@ -2470,6 +2470,41 @@ extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who,
     Write(save, "Time Warp", Body);
 }
 
+// ---- for the executable's All Children Collect Together, right after a child was dropped on a yard collectible and
+// every other child got one copy: the dropped child (household slot), the item (the game's own number for it and its
+// rarity: 0 common, 1 uncommon, 2 rare), `who` (bit i: household slot i got a copy), `firsts` (bit i: that copy was
+// the first in the Collection) and the money the duplicates were sold for. A "Collected Together" record; nothing when
+// nobody got a copy.
+extern "C" __declspec(dllexport) void __cdecl B200History_CollectTogether(int slot, int kind, int rarity, unsigned who,
+                                                                          unsigned firsts, int money) {
+    int save = CurrentSlot();
+    if (!save || gInLoad || !who) return;
+    Text t;
+    if (!Begin(t)) return;
+    const unsigned char *v = AtHome(slot);
+    if (v) {
+        Person p;
+        Capture(v, p);
+        t.S("  Dropped on it: ").Whole(p.name, HIST_VILLAGER_NAME_LEN).NL();
+    }
+    t.S("  Item: collectible ").I(kind).S(rarity == 2 ? " (rare)" : rarity == 1 ? " (uncommon)" : " (common)").NL();
+    t.S("  Children who got one:");
+    bool any = false;
+    for (int s = 0; s < (int)HIST_HOUSEHOLD_SLOTS && s < 32; ++s) {
+        const unsigned char *c = (who >> s) & 1u ? AtHome(s) : 0;
+        if (!c) continue;
+        t.S(any ? ", " : " ").Whole((const char *)(c + HIST_VILLAGER_NAME), HIST_VILLAGER_NAME_LEN);
+        if ((firsts >> s) & 1u) t.S(" (new in the Collection)");
+        any = true;
+    }
+    if (!any) t.S(" (none)");
+    t.NL();
+    if (money > 0) t.S("  Duplicates sold for: $").I(money).NL();
+    t.S("  How: All Children Collect Together").NL();
+    Generation(t, Generations());
+    Write(save, "Collected Together", Body);
+}
+
 // ---- for Last Names (vf2lastnames_b200.dll), right after it gave the family member in household slot `slot` a last
 // name: where it came from ("The father", "The list of last names" ...). Written as "Last name from:" in that
 // person's next record (LastNameLine).

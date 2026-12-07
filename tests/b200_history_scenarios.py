@@ -1892,6 +1892,26 @@ def scenario_a_time_warp_is_logged(w: HistoryWorld):
     ]
 
 
+def scenario_all_children_collect_together_is_logged(w: HistoryWorld):
+    """All Children Collect Together (the executable's VF2CollectTogetherHandOut): one "Collected Together" record per
+    drop that handed out copies, with How: All Children Collect Together; nothing when nobody got one."""
+    founded(w)
+    collect = w.e.dll_export("B200History_CollectTogether")
+    w.e.call(collect, (0, 0x50, 0, 0b10, 0b10, 0))
+    w.e.call(collect, (1, 0x63, 2, 0b01, 0, 50))
+    w.e.call(collect, (0, 0x50, 0, 0, 0, 0))                          # nobody got one: no record
+    rec = w.records()
+    assert rec[-2:] == [
+        ("Collected Together 1", ["  Dropped on it: Ana", "  Item: collectible 80 (common)",
+                                  "  Children who got one: Ben (new in the Collection)",
+                                  "  How: All Children Collect Together", "  Generation: 1"]),
+        ("Collected Together 2", ["  Dropped on it: Ben", "  Item: collectible 99 (rare)",
+                                  "  Children who got one: Ana", "  Duplicates sold for: $50",
+                                  "  How: All Children Collect Together", "  Generation: 1"]),
+    ]
+    assert [h for h in w.headings() if h.startswith("Collected")] == ["Collected Together 1", "Collected Together 2"]
+
+
 def scenario_added_and_custom_events_name_the_person_and_the_effects(w: HistoryWorld):
     """More Events and Custom Events (B200History_AddedEventEx): the event, the person it happened to, the choice and
     every effect; a player's own Custom Event is a "Custom Event" record with each page's own choice. Pick an Event's
@@ -1992,6 +2012,7 @@ def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
 
 
 ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+       scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
        scenario_the_log_is_read_for_the_other_companions,

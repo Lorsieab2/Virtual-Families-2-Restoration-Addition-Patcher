@@ -138,6 +138,11 @@ for everything"), one record per action and none when nothing changed:
   tree" add a `Renamed <n>` record per person renamed, as the Details box's, with `How: Last Names window` or
   `How: Repair Saves & Logs (...)`, after renaming them in the earlier records (src/vf2_last_names.py); an age the
   save does not keep (someone who died) reads `(unknown)`.
+- **All Children Collect Together** (the executable's VF2CollectTogetherHandOut, through `B200History_CollectTogether`):
+  a `Collected Together <n>` record per drop that handed out copies: `Dropped on it` (the child the player dropped),
+  `Item: collectible <number> (common|uncommon|rare)` (the game's own number for the item), `Children who got one`
+  (each marked "(new in the Collection)" when that copy was the Collection's first), `Duplicates sold for: $<n>` when
+  duplicates were sold, and `How: All Children Collect Together`. The game's own pickups are not logged.
 - **Repair Saves & Logs** adds a `Repaired <n>` record per repair done (`What`, a `Done` line per thing it did,
   `How: Repair Saves & Logs`), after the repairs (src/vf2_log_tools.py).
 - **Game Speed** adds one `Game speed changed <n>` record after a speed change (`Old speed`, `New speed`,

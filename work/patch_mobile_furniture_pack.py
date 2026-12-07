@@ -635,6 +635,22 @@ PICK_EVENT_ITEM_ID = 0x15D
 PICK_EVENT_PRICE = 2000                  # Roll the Dice's own price (the Virtual Families 1 port's)
 PICK_EVENT_ICON_ITEM = 0x11A             # the row shows the Lucky Rock's own icon (native art)
 PICK_EVENT_STOCK_LIST_END = 0x61         # CIslandEvents::FireEvent scans mEventList[1..0x60]
+# "All Children Collect Together" (the owner, 2026-12-07, for every Virtual Villagers and Virtual Families game):
+# dropping a child on a yard collectible gives every other child the player could drag one copy of it at once, through
+# the game's own CCollectable::Drop (the Collection branch: count + 1, first-copy goals, a duplicate sold), and sends
+# each of them over to bend down for it (cosmetic: an interrupted walk still keeps the copy). The dropped child's own
+# pickup is the game's own. CCollectable::ProcessNearbyCollectables' NewBehavior(0x174 PickCollectable) call is
+# retargeted to VF2CollectTogetherNewBehavior (special upgrade helper C++), which makes that call first. One dormant
+# byte (.vf2coll); zero only makes the game's own call. A Family History "Collected Together" record per drop
+# (vf2history_b200.dll's B200History_CollectTogether).
+COLLECT_TOGETHER_SETTING = "all_children_collect_together"
+COLLECT_TOGETHER_FLAG_SECTION = ".vf2coll"
+COLLECT_TOGETHER_FLAG_SYMBOL = "_gVF2CollectTogether"
+COLLECT_TOGETHER_FUNCTION = "?ProcessNearbyCollectables@CCollectable@@QBE?B_NAAVCVillager@@@Z"
+COLLECT_TOGETHER_SIZE = 0x19C
+COLLECT_TOGETHER_CALL = 0x171            # call NewBehavior(0x174, kind): REL32 at +0x172
+COLLECT_TOGETHER_NEW_BEHAVIOR = "?NewBehavior@CVillager@@QAEXW4EBehavior@@ABUSBehaviorData@@@Z"
+COLLECT_TOGETHER_HELPER = "@VF2CollectTogetherNewBehavior@16"
 # "Custom Events" and "Content Filters" (after B210; a port of the Virtual Families 1 Fun Patcher's #113, itself the
 # Virtual Villagers patcher's Custom Island Events, content filters and Scrolling Popups): the companion DLL
 # vf2customevents_b200.dll (runtime/native/b200customevents) holds no game address. One dormant byte (.vf2cuev, the
@@ -16327,6 +16343,7 @@ public:
     void SetHunger(int value);
     void SetHealth(int value, ECauseOfDeath cause);
     void SetSymptom(ESymptom symptom);   // Custom Events: the island events' own sickness call
+    bool IsSick();                       // All Children Collect Together: MakeAllVillagersRunTo's own speed test
 };
 
 enum ECareerType {
@@ -16539,6 +16556,11 @@ class CCollectableItem {
 public:
     int const CollectionCount(ECarrying item, bool common, bool uncommon, bool rare) const;
     int const CollectionCountWithHolidayOrnaments(ECarrying item, bool common, bool uncommon, bool rare) const;
+    // All Children Collect Together: the Collection's count of one item (this+0x4A4+item*4), and the rarity tests
+    // CBehavior::PickCollectable and Drop use (the Holiday Ornaments patch extends them to the ornaments)
+    int const Count(ECarrying item) const;
+    bool const IsUncommonCollectable(ECarrying item) const;
+    bool const IsRareCollectable(ECarrying item) const;
     void ResetCollection();
     void SpawnSockInHouse(int count);
     void SpawnStainInHouse(int count);
@@ -21831,6 +21853,164 @@ static void VF2HistoryOwnedChange(int item, int was, int now) {
     VF2HistoryCheat(-1, L"Owned Upgrades", t.s);
 }
 
+// All Children Collect Together (see COLLECT_TOGETHER_* in the generator; the owner, 2026-12-07). One dormant byte
+// (.vf2coll); zero leaves the game's own pickup untouched. CCollectable::ProcessNearbyCollectables (theMainScene::
+// DropVillager's only collectible call) starts a yard-collectible pickup with NewBehavior(0x174 PickCollectable, kind);
+// that one call (+0x171, reached only for a yard collectible the person may pick up: a mess has its own behaviors, and a
+// fossil without the Rockhound Certificate (upgrade 0x10A) gets "Special training is needed" instead) is retargeted
+// here. The dropped person's own pickup is the game's own call, made first and unchanged. Then, with the byte set and
+// a child (age below 0x118 units, 14 years: the game's own child boundary) dropped on it, every OTHER child the player
+// could drag right now (at home, alive, not in the hand, not busy: CheckForVillagerClick's own tests) gets one copy at
+// once, through the game's own CCollectable::Drop -- for a yard collectible that is the Collection branch of
+// CCollectableItem::Drop (count + 1, the first copy's goals, a duplicate sold for the game's own price), which never
+// reads the person or a position (only a mess's Drop puts a thing back on the ground). Each of them is then sent to
+// the item the way CVillagerManager::MakeAllVillagersRunTo sends people (ForgetPlans, PlanToGo at its speeds) and bends
+// down for it with PickCollectable's own bend and sound: no PlanToCarry, so nothing is carried or taken from the yard,
+// and an interrupted walk takes nothing back. One item is handed out once: the yard slot, kind, place and expiry of the
+// last one handed out are kept, and a second drop on the same item hands out nothing more.
+#pragma section(".vf2coll", read, write)
+extern "C" __declspec(allocate(".vf2coll"))
+volatile unsigned char gVF2CollectTogether = 0;
+
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherNewBehaviorSymbol=?NewBehavior@CVillager@@QAEXW4EBehavior@@ABUSBehaviorData@@@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherForgetPlansSymbol=?ForgetPlans@CVillagerPlans@@QAEXAAVCVillager@@_N@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherPlanToGoSymbol=?PlanToGo@CVillagerPlans@@QAEXUldwPoint@@W4ESpeed@@W4EPriority@@@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherPlanToBendSymbol=?PlanToBend@CVillagerPlans@@QAEXHW4EPriority@@@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherPlanToPlaySoundSymbol=?PlanToPlaySound@CVillagerPlans@@QAEXW4ESound@@MW4ESoundType@@@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherDropSymbol=?Drop@CCollectable@@QBEXAAVCVillager@@W4ECarrying@@@Z")
+#pragma comment(linker, "/alternatename:_VF2CollectTogetherCollectable=?Collectable@@3VCCollectable@@A")
+extern "C" void __cdecl VF2CollectTogetherNewBehaviorSymbol();
+extern "C" void __cdecl VF2CollectTogetherForgetPlansSymbol();
+extern "C" void __cdecl VF2CollectTogetherPlanToGoSymbol();
+extern "C" void __cdecl VF2CollectTogetherPlanToBendSymbol();
+extern "C" void __cdecl VF2CollectTogetherPlanToPlaySoundSymbol();
+extern "C" void __cdecl VF2CollectTogetherDropSymbol();
+extern "C" unsigned char VF2CollectTogetherCollectable[];
+// thiscall members called as fastcall (ecx `this`, edx unused, the rest on the stack, popped by the callee). A
+// CVillager is its own CVillagerPlans (the plan calls take the villager as `this`).
+typedef void (__fastcall *VF2CollectTogetherNewBehaviorFn)(void *villager, void *unused, int behavior, const int *data);
+typedef void (__fastcall *VF2CollectTogetherForgetPlansFn)(void *plans, void *unused, void *villager, bool keep);
+typedef void (__fastcall *VF2CollectTogetherPlanToGoFn)(void *plans, void *unused, ldwPoint point, int speed, int priority);
+typedef void (__fastcall *VF2CollectTogetherPlanToBendFn)(void *plans, void *unused, int count, int priority);
+typedef void (__fastcall *VF2CollectTogetherPlanToPlaySoundFn)(void *plans, void *unused, int sound, float volume, int type);
+typedef void (__fastcall *VF2CollectTogetherDropFn)(void *collectable, void *unused, void *villager, int kind);
+
+static const int kVF2CollectTogetherPickBehavior = 0x174;   // CBehavior::PickCollectable
+static const int kVF2CollectTogetherChildAge = 0x118;       // the game's child boundary (14 years of 20 units)
+static const int kVF2CollectTogetherYardSlots = 2;          // CollectableItem+0x34C, 0x1C apart
+static const int kVF2CollectTogetherLabelLength = 0x27;     // PickCollectable's strncpy into CVillager+0x1BBA8
+
+struct VF2CollectTogetherItem {
+    int kind;
+    int x;
+    int y;
+    int expiry;
+    bool used;
+};
+static VF2CollectTogetherItem gVF2CollectTogetherLast[2];
+
+static int VF2CollectTogetherField(void *villager, int offset) {
+    return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + offset);
+}
+
+static unsigned char VF2CollectTogetherByte(void *villager, int offset) {
+    return reinterpret_cast<unsigned char *>(villager)[offset];
+}
+
+// A child the player could drag right now: at home (VillagerExists without the away ones: +0x1BB84 active, +0x1BB88
+// away), alive (+0x6B00 health), not already in the hand (+0x1BB86) and not held by the game (+0x1BB50, which
+// theMainScene::CheckForVillagerClick requires to be 0), and a child (+0x6A54 age in units).
+static bool VF2CollectTogetherChild(int slot, void *dropped) {
+    if (slot < 0 || slot >= kVF2ResidentSlotCount || !VillagerManager.VillagerExists(slot, false)) return false;
+    void *villager = &VillagerManager.GetVillager(slot);
+    if (villager == dropped) return false;
+    if (VF2CollectTogetherField(villager, 0x6B00) <= 0) return false;
+    if (VF2CollectTogetherByte(villager, 0x1BB86) != 0 || VF2CollectTogetherField(villager, 0x1BB50) != 0) return false;
+    return VF2CollectTogetherField(villager, 0x6A54) < kVF2CollectTogetherChildAge;
+}
+
+// PickCollectable's own words above the person: a first find (common, uncommon or rare) or a duplicate.
+static void VF2CollectTogetherLabel(void *villager, int kind, bool first) {
+    ECarrying item = (ECarrying)kind;
+    int id = !first ? 0x79B
+           : CollectableItem.IsUncommonCollectable(item) ? 0x799
+           : CollectableItem.IsRareCollectable(item) ? 0x79A
+           : 0x798;
+    const char *text = theStringManager::Get()->GetString((StringId)id);
+    char *label = reinterpret_cast<char *>(villager) + 0x1BBA8;
+    int i = 0;
+    for (; text && text[i] && i < kVF2CollectTogetherLabelLength; ++i) label[i] = text[i];
+    for (; i < kVF2CollectTogetherLabelLength; ++i) label[i] = 0;
+}
+
+static void VF2CollectTogetherLog(int droppedSlot, int kind, unsigned who, unsigned firsts, int money) {
+    typedef void (__cdecl *VF2HistoryCollectFn)(int, int, int, unsigned, unsigned, int);
+    VF2HistoryCollectFn collect = (VF2HistoryCollectFn)VF2HistoryExport("B200History_CollectTogether");
+    if (!collect) return;
+    ECarrying item = (ECarrying)kind;
+    int rarity = CollectableItem.IsUncommonCollectable(item) ? 1 : CollectableItem.IsRareCollectable(item) ? 2 : 0;
+    collect(droppedSlot, kind, rarity, who, firsts, money);
+}
+
+// The copies for one drop. Returns the household slots that got one (bit i: slot i).
+extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
+    if (gVF2CollectTogether != 1 || !dropped) return 0;
+    if (VF2CollectTogetherField(dropped, 0x6A54) >= kVF2CollectTogetherChildAge) return 0;
+    // the item the person was dropped on: the yard slot of this kind GetNearbyCollectable just claimed for them
+    unsigned char *items = reinterpret_cast<unsigned char *>(&CollectableItem);
+    int id = VF2CollectTogetherField(dropped, 0x1BB48);
+    int yard = -1;
+    for (int slot = 0; slot < kVF2CollectTogetherYardSlots && yard < 0; ++slot) {
+        unsigned char *record = items + 0x34C + slot * 0x1C;
+        if (record[0] && *reinterpret_cast<int *>(record + 4) == kind && *reinterpret_cast<int *>(record + 0x14) == id)
+            yard = slot;
+    }
+    if (yard < 0) return 0;
+    unsigned char *record = items + 0x34C + yard * 0x1C;
+    VF2CollectTogetherItem item;
+    item.kind = kind;
+    item.expiry = *reinterpret_cast<int *>(record + 8);
+    item.x = *reinterpret_cast<int *>(record + 0xC);
+    item.y = *reinterpret_cast<int *>(record + 0x10);
+    item.used = true;
+    VF2CollectTogetherItem &last = gVF2CollectTogetherLast[yard];
+    if (last.used && last.kind == item.kind && last.x == item.x && last.y == item.y && last.expiry == item.expiry)
+        return 0;   // this very item was handed out already
+    last = item;
+    int droppedSlot = -1;
+    for (int slot = 0; slot < kVF2ResidentSlotCount && droppedSlot < 0; ++slot)
+        if (VillagerManager.VillagerExists(slot, false) && &VillagerManager.GetVillager(slot) == dropped) droppedSlot = slot;
+    double before = Money.balance;
+    unsigned who = 0, firsts = 0;
+    for (int slot = 0; slot < kVF2ResidentSlotCount && slot < 32; ++slot) {
+        if (!VF2CollectTogetherChild(slot, dropped)) continue;
+        void *child = &VillagerManager.GetVillager(slot);
+        bool first = CollectableItem.Count((ECarrying)kind) == 0;
+        // the copy: the game's own drop of a carried collectible (CVillager::SetCarrying(-1)'s call)
+        ((VF2CollectTogetherDropFn)VF2CollectTogetherDropSymbol)(VF2CollectTogetherCollectable, 0, child, kind);
+        who |= 1u << slot;
+        if (first) firsts |= 1u << slot;
+        // the walk over and the bend: cosmetic, nothing carried
+        ((VF2CollectTogetherForgetPlansFn)VF2CollectTogetherForgetPlansSymbol)(child, 0, child, false);
+        VF2CollectTogetherLabel(child, kind, first);
+        bool slow = VF2ResidentState(*reinterpret_cast<CVillager *>(child))->IsSick()
+                 || VF2CollectTogetherField(child, 0x6B00) <= 0x19;
+        ldwPoint point = { item.x, item.y };
+        ((VF2CollectTogetherPlanToGoFn)VF2CollectTogetherPlanToGoSymbol)(child, 0, point, slow ? 0x8C : 0xF0, 0);
+        ((VF2CollectTogetherPlanToBendFn)VF2CollectTogetherPlanToBendSymbol)(child, 0, 1, 0);
+        ((VF2CollectTogetherPlanToPlaySoundFn)VF2CollectTogetherPlanToPlaySoundSymbol)(child, 0, 0x16, 1.0f, 2);
+    }
+    if (who) VF2CollectTogetherLog(droppedSlot, kind, who, firsts, (int)(Money.balance - before));
+    return who;
+}
+
+// The retargeted call: the game's own NewBehavior(0x174, kind) first, exactly as before, then the copies.
+extern "C" void __fastcall VF2CollectTogetherNewBehavior(void *villager, void *, int behavior, const int *data) {
+    int kind = data ? data[0] : -1;
+    ((VF2CollectTogetherNewBehaviorFn)VF2CollectTogetherNewBehaviorSymbol)(villager, 0, behavior, data);
+    if (behavior == kVF2CollectTogetherPickBehavior && data) VF2CollectTogetherHandOut(villager, kind);
+}
+
 // Re-purchasing an armed one-shot cancels it; purchasing a different row in
 // the same mutually-exclusive group switches to that row instead.
 //
@@ -26934,6 +27114,64 @@ def patch_pick_event_manifest(manifest):
     }
 
 
+def patch_collect_together(manifest):
+    """All Children Collect Together: ProcessNearbyCollectables' one NewBehavior(0x174 PickCollectable) call -> the
+    fastcall VF2CollectTogetherNewBehavior (special upgrade helper C++), which pops what the native pops (8 bytes) and
+    makes the game's own call first."""
+    obj_path = PATCHED / "Collectable.obj"
+    obj = CoffObject(obj_path)
+    sec = _check_function_layout(
+        obj, COLLECT_TOGETHER_FUNCTION, COLLECT_TOGETHER_SIZE,
+        {
+            # a hit: ForgetPlans, then the kind in esi: below 4Fh PlanToCarry; 73h..85h the mess behaviors
+            0x6C: bytes.fromhex("8B5D08" "8BCB" "6A00" "53" "E800000000" "8B75F8" "83FE4F" "0F8CFC000000"
+                                "8D468D" "83F812" "777D"),
+            # a fossil (67h..72h, 86h..91h) without upgrade 10Ah: behavior 171h and "Special training"
+            0x10A: bytes.fromhex("83FE67" "7C05" "83FE72" "7E0B" "8D867AFFFFFF" "83F80B" "7744" "680A010000"),
+            # every other collectible: lea eax, [ebp+8]; mov [ebp+8], esi; push eax; push 174h; mov ecx, ebx;
+            # call NewBehavior; ... ret 4
+            0x163: bytes.fromhex("8D4508" "897508" "50" "6874010000" "8BCB" "E800000000" "5F5EB0015B8BE55DC20400"),
+        },
+        {
+            0x75: ("?ForgetPlans@CVillagerPlans@@QAEXAAVCVillager@@_N@Z", IMAGE_REL_I386_REL32),
+            0x12A: ("?HaveUpgrade@CInventoryManager@@QAE_NW4EInventoryItem@@@Z", IMAGE_REL_I386_REL32),
+            0x145: (COLLECT_TOGETHER_NEW_BEHAVIOR, IMAGE_REL_I386_REL32),
+            COLLECT_TOGETHER_CALL + 1: (COLLECT_TOGETHER_NEW_BEHAVIOR, IMAGE_REL_I386_REL32),
+        },
+    )
+    helper = obj.append_undefined_symbol(COLLECT_TOGETHER_HELPER)
+    obj.retarget_relocation(sec.index, COLLECT_TOGETHER_CALL + 1, helper, IMAGE_REL_I386_REL32)
+    obj.write(obj_path)
+    manifest["AllChildrenCollectTogether"] = {
+        "status": "dormant hook installed in every executable",
+        "offline_patcher_setting": COLLECT_TOGETHER_SETTING,
+        "label": "All Children Collect Together",
+        "category": "optional",
+        "default": False,
+        "runtime_flag": {
+            "symbol": COLLECT_TOGETHER_FLAG_SYMBOL,
+            "source_section": COLLECT_TOGETHER_FLAG_SECTION,
+            "size": 1,
+            "default": "00",
+            "enabled": "01",
+            "linked_location_status": "pending_link_metadata",
+        },
+        "function": COLLECT_TOGETHER_FUNCTION,
+        "call": hex(COLLECT_TOGETHER_CALL),
+        "hook": f"{COLLECT_TOGETHER_NEW_BEHAVIOR} -> {COLLECT_TOGETHER_HELPER}",
+        "rule": (
+            "after the game's own NewBehavior(0x174, kind) for the dropped person: when that person is a child (age "
+            "below 0x118) and the claimed yard item was not handed out before, every other child the player could "
+            "drag (at home, alive, not in the hand, +0x1BB50 clear) gets one copy through CCollectable::Drop (the "
+            "Collection branch), then ForgetPlans, PlanToGo to the item, PlanToBend and PickCollectable's sound "
+            "(no PlanToCarry: nothing is carried or removed)"
+        ),
+        "family_history": "vf2history_b200.dll B200History_CollectTogether: a Collected Together record per drop",
+        "save_format": "unchanged",
+        "flag_off": "only the game's own NewBehavior call is made",
+    }
+
+
 def patch_more_events_callsites(manifest):
     """More Events: theMainScene::UpdateScene's one FireEvent call (the natural popup) and its one FireEmailEvent call
     (an opened e-mail) are retargeted to VF2MoreEventsFireEvent / VF2MoreEventsFireEmailEvent, and its one
@@ -30477,6 +30715,79 @@ def patch_adoption_save(manifest):
         ),
     }
 
+# Exact pickups (the owner, 2026-12-07, the Virtual Villagers 5 patcher's "mushroom pixel fix" for every game). Dropping
+# a family member on a yard collectible claims the first unclaimed one within 30 pixels of the drop
+# (CCollectableItem::GetNearbyCollectable: distance squared below 0x384) and the pickup's CCollectableItem::Carry then
+# removes the nearest yard slot of the same kind to the same feet point -- but stock Carry searches up to
+# 0xF4240 (1,000 pixels). The pickup's Carry runs only after the person has bent down for it, so when the item under
+# the drop is already gone by then (it expired, or another pickup took it), stock Carry takes another one of the same
+# kind from anywhere within 1,000 pixels: a second item vanishes for one pickup. Carry's search bound is the 5-byte `mov eax, 0F4240h` at +0x08 (stored into
+# [ebp-4], the best distance so far): with the byte set it is 0x384, the drop's own 30-pixel reach, so only the item
+# under the drop can go. A single pickup is unchanged (its item is within 30 pixels: it was claimed there, and
+# theMainScene::DropVillager hands ProcessNearbyCollectables and the later Carry the same legal feet point). The only
+# other Carry callers (CCollectableItem::Find's autonomous junk pickups) carry junk kinds, which Carry never removes.
+EXACT_PICKUPS_FUNCTION = "?Carry@CCollectableItem@@UAE?B_NAAVCVillager@@W4ECarrying@@@Z"
+EXACT_PICKUPS_SIZE = 0x94
+EXACT_PICKUPS_BOUND_AT = 0x08          # mov eax, 0F4240h (5 bytes)
+EXACT_PICKUPS_STOCK_BOUND = 0xF4240    # 1,000 pixels, squared
+EXACT_PICKUPS_FIXED_BOUND = 0x384      # 30 pixels, squared: GetNearbyCollectable's own reach
+EXACT_PICKUPS_STUB_SIZE = 0x18
+
+
+def exact_pickups_stub(stub_off):
+    stub = bytearray()
+    stub += b"\xB8" + struct.pack("<I", EXACT_PICKUPS_STOCK_BOUND)           # +00 mov eax, 0F4240h (stock)
+    stub += b"\x80\x3D\0\0\0\0\x00"                                          # +05 cmp byte [flag], 0
+    stub += b"\x74\x05"                                                      # +0C je +13
+    stub += b"\xB8" + struct.pack("<I", EXACT_PICKUPS_FIXED_BOUND)           # +0E mov eax, 384h
+    stub += b"\xE9" + struct.pack("<i", (EXACT_PICKUPS_BOUND_AT + 5) - (stub_off + 0x13 + 5))  # +13 jmp back to +0D
+    assert len(stub) == EXACT_PICKUPS_STUB_SIZE
+    return stub
+
+
+def patch_exact_pickups(manifest):
+    obj_path = PATCHED / "CollectableItem.obj"
+    obj = CoffObject(obj_path)
+    sec = _check_function_layout(
+        obj, EXACT_PICKUPS_FUNCTION, EXACT_PICKUPS_SIZE,
+        {
+            # mov edx, ecx; mov eax, 0F4240h; push ebx; push esi; or ecx, -1; mov [ebp-0Ch], edx; push edi;
+            # mov [ebp-4], eax
+            0x06: bytes.fromhex("8BD1" "B840420F00" "53" "56" "83C9FF" "8955F4" "57" "8945FC"),
+            # the nearest test: cmp eax, [ebp-4]; jge (signed) -- a farther slot never replaces a nearer one
+            0x5B: bytes.fromhex("3B45FC" "7D0A"),
+            # only a yard slot (index < 2) is removed
+            0x79: bytes.fromhex("83F9FF" "740E" "83F902" "7D09" "51" "8B4DF4" "E800000000" "B001"),
+        },
+        {
+            0x44: ("?FeetPos@CVillager@@QBE?BUldwPoint@@XZ", IMAGE_REL_I386_REL32),
+            0x88: ("?Remove@CCollectableItem@@QAEXH@Z", IMAGE_REL_I386_REL32),
+        },
+    )
+    stub_off = sec.raw_size
+    _install_detour(
+        obj, sec.index, EXACT_PICKUPS_BOUND_AT, 5, stub_off, exact_pickups_stub(stub_off),
+        ((0x07, VANILLA_BUGS_FLAG_SYMBOL, IMAGE_REL_I386_DIR32),),
+    )
+    obj.write(obj_path)
+    manifest["ExactPickups"] = {
+        "status": "installed",
+        "offline_patcher_setting": VANILLA_BUGS_SETTING,
+        "function": EXACT_PICKUPS_FUNCTION,
+        "branch": hex(EXACT_PICKUPS_BOUND_AT),
+        "stub_offset": hex(stub_off),
+        "rule": (
+            "the yard slot a pickup removes must be within 0x384 (30 pixels, squared) of the feet point the person "
+            "was dropped at -- GetNearbyCollectable's own reach -- instead of 0xF4240 (1,000 pixels)"
+        ),
+        "flag_off": "the stock 0xF4240 bound",
+        "stock_defect": (
+            "when the item under the drop was gone by the time the person picked it up, the pickup removed another "
+            "collectible of the same kind up to 1,000 pixels away"
+        ),
+    }
+
+
 def patch_fix_vanilla_game_bugs(manifest):
     """Every stock-game menu fix, behind the one .vf2bugs byte."""
     patch_title_menu_start_over_confirms(manifest)
@@ -30488,6 +30799,7 @@ def patch_fix_vanilla_game_bugs(manifest):
     patch_zero_length_line_guard(manifest)
     patch_pet_points_single_close(manifest)
     patch_adoption_save(manifest)
+    patch_exact_pickups(manifest)
     manifest["FixVanillaGameBugs"] = {
         "status": "dormant native hooks installed in every executable",
         "offline_patcher_setting": VANILLA_BUGS_SETTING,
@@ -30511,6 +30823,7 @@ def patch_fix_vanilla_game_bugs(manifest):
             "ZeroLengthLineGuard",
             "PetPointsSingleClose",
             "AdoptionSave",
+            "ExactPickups",
         ],
         "flag_off": "every site runs the stock instructions it displaced",
     }
@@ -47302,6 +47615,8 @@ def main():
     patch_revive_manifest(manifest)
     # Pick an Event (.vf2pkev; its Special Upgrades row, no DLL of its own).
     patch_pick_event_manifest(manifest)
+    # All Children Collect Together (.vf2coll; ProcessNearbyCollectables' PickCollectable call).
+    patch_collect_together(manifest)
     # Custom Events and Content Filters (.vf2cuev; the same loader, and its Special Upgrades row).
     patch_custom_events_manifest(manifest)
     # More Events (no byte: the natural popup and e-mail calls ask Custom Events' DLL first).
