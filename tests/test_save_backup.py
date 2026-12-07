@@ -378,5 +378,83 @@ class Restoring(TempSaves):
         self.assertTrue((self.folder / "Virtual Families 21.ldw").is_file())
 
 
+class RestoreIsLogged(TempSaves):
+    LOG = Path(sb.PATCHER_FOLDER) / "Save 5" / "Logs" / "Family History" / "Family History 1.txt"
+    OLD = b"[2026-10-20 08:00:00] Death 1\r\n  Name: Ann\r\n\r\n"
+
+    def backup_then_play(self):
+        self.populate()
+        self.write(self.LOG, self.OLD)
+        backup = sb.copy_save_folder(self.folder, self.clock).backup_folder
+        self.write("Virtual Families 21.ldw", b"family one CHANGED")
+        self.write("Virtual Families 25.ldw", b"family five CHANGED")
+        self.write(self.LOG, self.OLD + b"[2026-10-21 08:00:00] Death 2\r\n  Name: Bob\r\n\r\n")
+        return backup
+
+    def record(self, number, backup, restored, before):
+        return (f"[{self.clock:%Y-%m-%d %H:%M:%S}] Backup restored {number}\r\n  Restored from: {backup.name}\r\n"
+                f"  Restored: {restored}\r\n  The saves before the restore: {before.name}\r\n"
+                "  How: Restore Saves\r\n\r\n").encode()
+
+    def test_a_slot_restore_adds_one_record_to_the_backups_log(self):
+        backup = self.backup_then_play()
+        result = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        self.assertEqual((self.folder / self.LOG).read_bytes(),
+                         self.OLD + self.record(1, backup, "Save 5", result.before_restore.backup_folder))
+        self.assertEqual((backup / self.LOG).read_bytes(), self.OLD)                # the backup is untouched
+        self.assertFalse(list((self.folder / self.LOG).parent.glob("*.tmp")))
+
+    def test_a_whole_restore_logs_each_changed_slot_that_has_a_log_and_starts_none(self):
+        backup = self.backup_then_play()
+        result = sb.restore_backup(self.folder, backup, None, FakeProcesses(), self.tick())
+        self.assertEqual((self.folder / self.LOG).read_bytes(), self.OLD + self.record(
+            1, backup, "the whole save folder", result.before_restore.backup_folder))
+        self.assertFalse((self.folder / sb.PATCHER_FOLDER / "Save 1").exists())    # slot 1 changed but has no log
+
+    def test_a_just_restored_backup_already_matches_and_numbers_go_on(self):
+        backup = self.backup_then_play()
+        first = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        plan = sb.plan_restore(self.folder, backup, 5)
+        self.assertEqual(plan.changes, 0)
+        self.assertIn(self.LOG, plan.unchanged)
+        self.assertEqual(sb.plan_restore(self.folder, backup).changes, 1)        # slot 1 still differs
+        again = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        self.assertIsNone(again.before_restore)                                    # nothing done, nothing logged
+        self.write("Virtual Families 25.ldw", b"family five again")
+        third = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        log = (self.folder / self.LOG).read_bytes()
+        self.assertTrue(log.startswith(self.OLD + b"[2026-10-24 12:00:05] Backup restored 1\r\n"))
+        self.assertTrue(log.endswith(self.record(2, backup, "Save 5", third.before_restore.backup_folder)))
+        self.assertIn(first.before_restore.backup_folder.name.encode(), log)
+
+    def test_only_trailing_restore_records_are_ignored(self):
+        backup = self.backup_then_play()
+        sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        log = self.folder / self.LOG
+        restored = log.read_bytes()
+        for extra in (b"[2026-10-25 08:00:00] Death 2\r\n  Name: Bob\r\n\r\n",       # a family event after it
+                      b"[2026-10-25 08:00:00] Backup restored 2\r\n  How: Restore Saves\r\n",   # cut short
+                      b"stray text\r\n"):
+            with self.subTest(extra=extra):
+                log.write_bytes(restored + extra)
+                self.assertIn(self.LOG, sb.plan_restore(self.folder, backup, 5).replace)
+        log.write_bytes(b"[2026-10-19 08:00:00] Backup restored 1\r\n  How: Restore Saves\r\n\r\n" + self.OLD)
+        self.assertIn(self.LOG, sb.plan_restore(self.folder, backup, 5).replace)   # not after the backup's own
+
+    def test_a_log_that_cannot_be_written_leaves_the_restore_done(self):
+        self.populate()
+        self.write(self.LOG, self.OLD)
+        backup = sb.copy_save_folder(self.folder, self.clock).backup_folder
+        self.write("Virtual Families 25.ldw", b"family five CHANGED")
+        log = self.folder / self.LOG
+        log.chmod(0o444)                                     # the log cannot be replaced
+        self.addCleanup(log.chmod, 0o666)
+        result = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
+        self.assertEqual([p.name for p in result.plan.replace], ["Virtual Families 25.ldw"])
+        self.assertEqual((self.folder / "Virtual Families 25.ldw").read_bytes(), b"family five")
+        self.assertEqual(log.read_bytes(), self.OLD)
+        self.assertFalse(list(log.parent.glob("*.tmp")))
+
+
 if __name__ == "__main__":
     unittest.main()

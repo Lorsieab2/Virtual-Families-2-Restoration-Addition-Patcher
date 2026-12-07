@@ -790,6 +790,49 @@ class Result:
     notes: list[str] = field(default_factory=list)
 
 
+def renamed_fields(family: Family, renames: dict[Key, str]) -> list[tuple[str, str, object, str, int, int]]:
+    """(old name, new name, age in years or None, sex, head, body) of each renamed family member, oldest first."""
+    return [(m.name, renames[m.key], m.age_years, m.sex, m.head, m.body) for m in family.members if m.key in renames]
+
+
+def renamed_records(folder: Path, slot: int, renamed: list[tuple[str, str, object, str, int, int]], how: str,
+                    generations: int | None = None) -> list[tuple[str, list[tuple[str, object]]]]:
+    """The "Renamed" records (family_history.appended_records' (kind, fields)) for ``renamed``: Old name, New name,
+    Age ("(unknown)" when the save keeps none), Sex, Head, Body, How, and the save's generation when it can be read."""
+    if generations is None:
+        try:
+            generations = reader.parse_family_save(rename.save_path(folder, slot).read_bytes()).family_tree.num_generations
+        except (OSError, reader.SaveFormatError, ValueError, struct.error):
+            generations = None
+    records = []
+    for old, new, age, sex, head, body in renamed:
+        fields = [("Old name", old), ("New name", new), ("Age", age if age is not None else "(unknown)"),
+                  ("Sex", sex), ("Head", head), ("Body", body), ("How", how)]
+        if generations is not None:
+            fields.append(("Generation", generations))
+        records.append(("Renamed", fields))
+    return records
+
+
+def with_renamed_records(changes: list[rename.FileChange], folder: Path, slot: int,
+                         renamed: list[tuple[str, str, object, str, int, int]], how: str, when: datetime,
+                         generations: int | None = None) -> list[rename.FileChange]:
+    """``changes`` with one "Renamed" record per renamed person added to the slot's newest Family History file (the
+    owner, 2026-12-06: "everything is important and must be logged for everything"), in the layout the Family History
+    DLL gives a rename in the Details box (Old name, New name, Age, Sex, Head, Body, Generation), with How: ``how``.
+    An age the save does not keep reads "(unknown)". Nothing when no one is renamed or the slot has no log."""
+    if not renamed:
+        return changes
+    planned = {c.path: c.updated for c in changes}
+    records = renamed_records(folder, slot, renamed, how, generations)
+    add = family_history.appended_records(folder, slot, records, when, planned)
+    if add is None:
+        return changes
+    path, before, after = add
+    kept = [c for c in changes if c.path != path]
+    return kept + [rename.FileChange(path, before, after)]
+
+
 def write_record(folder: Path, slot: int, record: Record) -> rename.FileChange:
     """The record's change (nothing is written here): its "used" lines are only ever added to."""
     path = record_path(folder, slot)
@@ -826,7 +869,8 @@ def give_last_names(folder: Path, slot: int, chosen: dict[Key, str], record: Rec
             raise LastNamesError(f"Two family members are called {key[0]} and look the same, so neither can have a "
                                  "rule of their own.")
     work = plan(family, chosen, record)
-    changes = list(work.changes)
+    changes = with_renamed_records(list(work.changes), folder, slot, renamed_fields(family, work.renames),
+                                   "Last Names window", when)
     record_change = write_record(folder, slot, work.record)
     if record_change.updated != record_change.original or record_change.created:
         changes.append(record_change)

@@ -6,6 +6,7 @@ Every save here is a temp copy of a real save fixture (tests/fixtures/vf2_saves)
 from __future__ import annotations
 
 import gzip
+import stat
 import struct
 import sys
 import tempfile
@@ -208,6 +209,42 @@ class WriteTests(unittest.TestCase):
             gs.set_speed(self.folder, 5, gs.PAUSED, NoGame(), WHEN)
         with self.assertRaises(gs.SpeedError):
             gs.set_speed(self.folder, 1, "Fast", NoGame(), WHEN)
+
+    def history(self, slot: int) -> Path:
+        return self.folder / "Virtual Families 2 Patcher" / f"Save {slot}" / "Logs" / "Family History"
+
+    def test_a_speed_change_is_logged_once_in_the_family_history(self):
+        logs = self.history(2)
+        logs.mkdir(parents=True)
+        first = b"[2026-10-01 09:00:00] Game speed changed 1\r\n  Old speed: Normal\r\n\r\n"
+        (logs / "Family History 1.txt").write_bytes(first)
+        (logs / "Family History 2.txt").write_bytes(b"[2026-10-02 09:00:00] Death 1\r\n  Name: Ann")
+        result = gs.set_speed(self.folder, 2, gs.PAUSED, NoGame(), WHEN)
+        self.assertEqual((logs / "Family History 1.txt").read_bytes(), first)
+        generation = r.parse_family_save(fixture(NORMAL)).family_tree.num_generations
+        self.assertEqual(
+            (logs / "Family History 2.txt").read_bytes().decode("utf-8"),
+            "[2026-10-02 09:00:00] Death 1\r\n  Name: Ann\r\n"
+            "[2026-10-25 12:00:00] Game speed changed 2\r\n  Old speed: Normal\r\n  New speed: Paused\r\n"
+            f"  How: Game Speed window\r\n  Backup: {result.backup.backup_folder.name}\r\n"
+            f"  Generation: {generation}\r\n\r\n")
+        self.assertFalse(list(logs.glob("*.tmp")))
+
+    def test_no_log_means_no_record_and_an_unwritable_log_keeps_the_new_speed(self):
+        gs.set_speed(self.folder, 2, gs.PAUSED, NoGame(), WHEN)
+        self.assertFalse((self.folder / "Virtual Families 2 Patcher").exists())    # no log is ever started
+        logs = self.history(1)
+        logs.mkdir(parents=True)
+        log = logs / "Family History 1.txt"
+        log.write_bytes(b"")
+        log.chmod(stat.S_IREAD)                         # the log cannot be replaced
+        self.addCleanup(log.chmod, stat.S_IREAD | stat.S_IWRITE)
+        data = (self.folder / r.save_file_name(1)).read_bytes()
+        result = gs.set_speed(self.folder, 1, gs.NORMAL_NAME, NoGame(), WHEN, unix_after(data, 60))
+        self.assertEqual(result.after, "Normal")
+        self.assertEqual(gs.read_state((self.folder / r.save_file_name(1)).read_bytes()).label, "Normal")
+        self.assertEqual((logs / "Family History 1.txt").read_bytes(), b"")
+        self.assertFalse(list(logs.glob("*.tmp")))
 
 
 if __name__ == "__main__":

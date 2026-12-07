@@ -379,7 +379,10 @@ class OneSlotRestoreTests(Base):
             for kind in cs.SIDECAR_FOLDERS:
                 self.assertEqual(now[self.rel(kind, number)], old[self.rel(kind, number)], (kind, number))
                 self.assertTrue(self.matches(kind, number))
-        self.assertEqual(now[Path(logs1)], old[Path(logs1)])
+        # The backup's log, then the restore's own "Backup restored" record (vf2_save_backup.note_restore).
+        self.assertTrue(now[Path(logs1)].startswith(old[Path(logs1)] + b"[2026-10-31 13:00:00] Backup restored 1\r\n"))
+        self.assertIn(b"  How: Restore Saves\r\n  Generation: ", now[Path(logs1)])
+        self.assertEqual(sb.plan_restore(self.folder, backup, 1).changes, 0)    # it still matches the backup
         self.assertNotIn(Path(f"{PATCHER}/Save 1/Data/Family Tree/new.tree"), now)
         self.assertEqual(now[Path(logs2)], b"Family: test (Save 2)\r\n[later] Birth 1\r\n")   # another slot
         self.assertEqual(simulated_load(self.folder, 1), EVERYONE)

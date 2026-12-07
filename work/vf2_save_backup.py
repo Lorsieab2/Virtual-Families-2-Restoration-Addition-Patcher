@@ -44,6 +44,8 @@ Restore
     while the game is closed, only after the exact changes were shown and
     confirmed by the player, and only after the current saves were backed up as
     "Backup <date> (before restore)". A backup is never modified by a restore.
+    Afterwards each restored slot's Family History log, when it has one, gets a
+    "Backup restored" record (note_restore).
 
 Nothing here touches Tk, so the GUI runs it on a worker thread and the tests
 drive it with a temp Documents folder and a fake process controller.
@@ -879,6 +881,34 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
+RESTORED = "Backup restored"     # the Family History record a restore adds (note_restore)
+_RESTORED_RECORDS = re.compile(rb"(?:\[[^\]\r\n]*\] Backup restored \d+\r\n(?:  [^\r\n]*\r\n)*\r\n)+")
+
+
+def _is_family_history(relative: Path) -> bool:
+    parts = [p.casefold() for p in relative.parts]
+    return (len(parts) == 5 and parts[0] == PATCHER_FOLDER.casefold() and re.fullmatch(r"save [1-5]", parts[1])
+            is not None and parts[2:4] == ["logs", "family history"]
+            and re.fullmatch(r"family history \d+\.txt", parts[4]) is not None)
+
+
+def _only_restores_added(current: Path, backup: Path) -> bool:
+    """A Family History file that is the backup's own followed only by "Backup restored" records: a restore of this
+    backup (or another) added them after the backup's last record, so it still matches the backup."""
+    try:
+        now, then = current.read_bytes(), backup.read_bytes()
+    except OSError:
+        return False
+    if len(now) <= len(then) or not now.startswith(then):
+        return False
+    rest = now[len(then):]
+    if then and not then.endswith(b"\n"):
+        if not rest.startswith(b"\r\n"):
+            return False
+        rest = rest[2:]
+    return _RESTORED_RECORDS.fullmatch(rest) is not None
+
+
 def _require_backup_of(save_folder: Path, backup: Path) -> None:
     backups = (save_folder / BACKUPS_FOLDER).resolve()
     if (
@@ -898,6 +928,8 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
     One slot: only that family's files (its save and previous save, their Children and Outfits files, and its
     "Virtual Families 2 Patcher\\Save <N>" folder) are touched; files that belong to another slot, or to none,
     are left exactly as they are.
+    A Family History file that is the backup's own followed only by "Backup restored" records (note_restore) still
+    matches the backup, so a backup just restored reads as already matching.
     """
     _require_backup_of(save_folder, backup)
     in_backup = set(files_to_back_up(backup))
@@ -911,7 +943,8 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
             continue
         here, there = relative in in_folder, relative in in_backup
         if here and there:
-            if _same_file(save_folder / relative, backup / relative):
+            if _same_file(save_folder / relative, backup / relative) or (
+                    _is_family_history(relative) and _only_restores_added(save_folder / relative, backup / relative)):
                 plan.unchanged.append(relative)
             else:
                 plan.replace.append(relative)
@@ -1051,7 +1084,34 @@ def restore_backup(
                 f"{before.backup_folder if before else '(no files)'}."
             ) from exc
         raise BackupError(f"The restore failed ({exc}). Every file was put back as it was; nothing changed.") from exc
+    note_restore(plan, before, now or datetime.now())
     return RestoreResult(plan, before)
+
+
+def note_restore(plan: RestorePlan, before: BackupResult | None, when: datetime) -> list[Path]:
+    """One "Backup restored" record in the Family History log of each slot the restore changed (the owner, 2026-12-06:
+    "everything is important and must be logged"), at the end of the log as it is after the restore (the backup's own,
+    when the backup holds one), so the log says the family went back. A slot with no log gets none (no log is ever
+    started); a log that cannot be written is left as it is. Returns the files written."""
+    import vf2_family_history as family_history     # only a finished restore needs it
+    changed = plan.replace + plan.add + plan.remove
+    slots = [plan.slot] if plan.slot is not None else sorted(
+        {owner for owner in (file_slot(p) for p in changed) if isinstance(owner, int) and 1 <= owner <= 5})
+    written: list[Path] = []
+    for slot in slots:
+        fields: list[tuple[str, object]] = [
+            ("Restored from", plan.backup.name),
+            ("Restored", f"Save {slot}" if plan.slot is not None else "the whole save folder")]
+        if before is not None:
+            fields.append(("The saves before the restore", before.backup_folder.name))
+        fields.append(("How", "Restore Saves"))
+        try:
+            path = family_history.append_record(plan.save_folder, slot, RESTORED, fields, when)
+        except OSError:
+            continue
+        if path is not None:
+            written.append(path)
+    return written
 
 
 # ---------------------------------------------------------------------------

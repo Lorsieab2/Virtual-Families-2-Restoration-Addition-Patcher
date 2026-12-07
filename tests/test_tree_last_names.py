@@ -138,7 +138,14 @@ def test_repair_renames_everyone_in_the_save_the_logs_and_every_file(folder):
         assert names.Book(folder).full(1, new) in renamed_now or new in renamed_now, new
     assert new_jess in renamed_now and "Jessiana" not in renamed_now, "the dead founder too"
     text = log.read_bytes().decode("utf-8")
-    assert f"  Name: {new_jess}\r\n" in text and text.count("\r\n\r\n") == 1, "renamed; no record dropped"
+    # the log's own record renamed, none dropped; then (the owner, 2026-12-06: "everything is important and must be
+    # logged for everything") one Renamed record per person given a last name, after it
+    earlier, added = text.split("[2026-12-04 12:00:00] Renamed 1\r\n", 1)
+    assert f"  Name: {new_jess}\r\n" in earlier and earlier.count("\r\n\r\n") == 1, "renamed; no record dropped"
+    assert added.count("] Renamed ") == len(found.renamed) - 1 and text.count("\r\n\r\n") == 1 + len(found.renamed)
+    how = "  How: Repair Saves & Logs (Give last names to everyone in the family tree)\r\n"
+    assert text.count(how) == len(found.renamed)
+    assert f"  Old name: {jess.name}\r\n  New name: {new_jess}\r\n  Age: (unknown)\r\n" in text   # died: no age now
     snap = revive.read_file(revive.sidecar_path(folder, 1).read_bytes())
     assert snap is not None and snap.entries[0].name_text == new_jess
     tree = json.loads(tm.tree_file(folder, 1).read_text("utf-8"))

@@ -2698,6 +2698,30 @@ CHEAT_UPGRADE_ITEMS = [
         "details_only": True,
     },
 ]
+# The names the Family History records give the store rows (the executable's VF2CheatLogName; the owner, 2026-12-06:
+# "everything is important and must be logged for everything"): every Cheat Upgrades row above but Divorce Spouse
+# (the Family History DLL's own Divorce record covers it), the four Special Upgrades, and the one-time upgrades the
+# Story page's Owned Upgrades can change, by the store's own names (runtime/native/b200story/owned_upgrades.inc).
+CHEAT_LOG_EXTRA_NAMES = {
+    0x117: "Brokerage Account", 0x118: "Food Club", 0x119: "Health Plan", 0x11A: "Lucky Rock",
+    0x115: "On Call Maid Service", 0x116: "On Call Gardening Service",
+    0xE1: "Deck Expansion", 0xE2: "West Auxiliary Room", 0xE3: "West Room Renovation", 0xE4: "Bedroom 1",
+    0xE5: "Bedroom 2", 0xE6: "2nd Bathroom", 0xE7: "Small Central Room", 0xE8: "Large Central Room",
+    0xE9: "Large North Room", 0xEA: "Rear Deck Expansion",
+}
+
+
+def cheat_log_names_cpp() -> str:
+    names = {item["item_id"]: item["name"] for item in CHEAT_UPGRADE_ITEMS if item["item_id"] != DIVORCE_SPOUSE_ITEM_ID}
+    names.update(CHEAT_LOG_EXTRA_NAMES)
+    lines = []
+    for item_id in sorted(names):
+        name = names[item_id]
+        assert '"' not in name and "\\" not in name and name.isascii(), name
+        lines.append(f'    {{ {item_id:#x}, L"{name}" }},')
+    return "\n".join(lines)
+
+
 CHEAT_UPGRADE_LEGACY_COUNT = 19
 CHEAT_UPGRADE_STRING_COUNT = CHEAT_UPGRADE_LEGACY_COUNT * 2
 # Keep the established post-legacy string slots keyed by item id rather than
@@ -21560,20 +21584,29 @@ static int __cdecl VF2StoryOwned(int item) {
     return VF2StoryOwnedState(item);
 }
 
+// The Family History records (with the store rows' own, below VF2ResetAntPuzzle): while quiet, the store rows write
+// none; one "Owned Upgrades" Cheat record per upgrade changed here.
+static void VF2HistoryQuiet(bool quiet);
+static void VF2HistoryOwnedChange(int item, int was, int now);
+
 // Turns `item` on (owned) or off; answers whether it is owned afterwards (-1: not in this executable).
 static int __cdecl VF2StorySetOwned(int item, int on) {
     int owned = VF2StoryOwnedState(item);
     if (owned < 0 || (owned == 1) == (on != 0)) return owned;
     if (item >= 0x117 && item <= 0x11A) {
+        VF2HistoryQuiet(true);                       // one record for the change, below, not one per purchase
         for (int i = 0; i < 6 && (VF2StoryOwnedState(item) == 1) != (on != 0); ++i)
             VF2ApplyVisibleSpecialUpgrade(item);
+        VF2HistoryQuiet(false);
     } else if (on) {
         VF2StoryTakeUpgrade(item);
     } else {
         VF2RemoveOwnedUpgrade(item);
     }
     theGameState::Get()->SaveCurrentGame();
-    return VF2StoryOwnedState(item);
+    int now = VF2StoryOwnedState(item);
+    VF2HistoryOwnedChange(item, owned, now);
+    return now;
 }
 
 static VF2StoryHost gVF2StoryHost = {
@@ -21688,6 +21721,116 @@ extern "C" int __cdecl VF2GetVisibleSpecialUpgradePrice(int itemId) {
     }
 }
 
+// Family History records for the patcher's own changes (the owner, 2026-12-06: "everything is important and must be
+// logged for everything"), written by vf2history_b200.dll when it is loaded: B200History_Cheat, a "Cheat" record (what
+// was done, the family member it was done to or -1, and what changed), and B200History_Values (a member's age in
+// years, health, happiness, energy and fed, before and after). Without the DLL, or with one too old to have the
+// export, nothing is written and nothing else changes. While gVF2HistoryQuiet is set (Owned Upgrades buying a Special
+// Upgrade until it is owned), the store rows write nothing: the caller writes the one record for the whole change.
+static bool gVF2HistoryQuiet = false;
+
+static void *VF2HistoryExport(const char *name) {
+    static const unsigned short dll[] = {'v','f','2','h','i','s','t','o','r','y','_','b','2','0','0','.','d','l','l',0};
+    void *history = GetModuleHandleW(dll);
+    return history ? GetProcAddress(history, name) : 0;
+}
+
+static void VF2HistoryCheat(int slot, const wchar_t *what, const wchar_t *detail) {
+    typedef void (__cdecl *VF2HistoryCheatFn)(int, const wchar_t *, const wchar_t *);
+    VF2HistoryCheatFn cheat = (VF2HistoryCheatFn)VF2HistoryExport("B200History_Cheat");
+    if (cheat && what) cheat(slot, what, detail ? detail : L"");
+}
+
+static void VF2HistoryValues(int slot, const wchar_t *how, const int oldValues[5], const int newValues[5]) {
+    typedef void (__cdecl *VF2HistoryValuesFn)(int, const wchar_t *, const int *, const int *);
+    VF2HistoryValuesFn values = (VF2HistoryValuesFn)VF2HistoryExport("B200History_Values");
+    if (values && how) values(slot, how, oldValues, newValues);
+}
+
+// A record's detail line, built here (no wide printf in this executable's helpers).
+struct VF2HistoryText {
+    wchar_t s[1024];
+    int n;
+    void Init() { n = 0; s[0] = 0; }
+    VF2HistoryText &W(const wchar_t *text) {
+        while (text && *text && n < 1023) s[n++] = *text++;
+        s[n] = 0;
+        return *this;
+    }
+    VF2HistoryText &I(long long value) {
+        wchar_t digits[24];
+        int count = 0;
+        bool negative = value < 0;
+        unsigned long long rest = negative ? 0ull - (unsigned long long)value : (unsigned long long)value;
+        do { digits[count++] = (wchar_t)(L'0' + (int)(rest % 10)); rest /= 10; } while (rest && count < 24);
+        if (negative && n < 1023) s[n++] = L'-';
+        while (count > 0 && n < 1023) s[n++] = digits[--count];
+        s[n] = 0;
+        return *this;
+    }
+    // A stored name (the bio's 25 bytes) as the log writes it: the whole name the Family History DLL keeps for a short
+    // form (B200History_LogName, UTF-8), else the stored bytes themselves.
+    VF2HistoryText &Name(const char *stored) {
+        if (!stored) return *this;
+        typedef int (__cdecl *VF2HistoryLogNameFn)(const char *, char *, int);
+        VF2HistoryLogNameFn logName = (VF2HistoryLogNameFn)VF2HistoryExport("B200History_LogName");
+        char whole[256];
+        int length = logName ? logName(stored, whole, (int)sizeof whole) : 0;
+        if (length <= 0) {
+            for (int i = 0; i < 25 && stored[i] && n < 1023; ++i) s[n++] = (wchar_t)(unsigned char)stored[i];
+            s[n] = 0;
+            return *this;
+        }
+        for (int i = 0; i < length && whole[i] && n < 1023;) {
+            unsigned c = (unsigned char)whole[i++];
+            unsigned more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+            c &= more == 3 ? 0x07 : more == 2 ? 0x0F : more == 1 ? 0x1F : 0x7F;
+            for (; more && i < length && ((unsigned char)whole[i] & 0xC0) == 0x80; --more)
+                c = (c << 6) | ((unsigned char)whole[i++] & 0x3F);
+            if (c >= 0x10000 && n < 1022) {
+                c -= 0x10000;
+                s[n++] = (wchar_t)(0xD800 + (c >> 10));
+                s[n++] = (wchar_t)(0xDC00 + (c & 0x3FF));
+            } else if (c < 0x10000) {
+                s[n++] = (wchar_t)c;
+            }
+        }
+        s[n] = 0;
+        return *this;
+    }
+};
+
+// The English name of a store row the records name (the log is English by design), or 0 for one never logged here.
+// A table, not a switch: the store's own effect switches are the only "case <item>:" lines in this file.
+struct VF2CheatLogNameRow {
+    int item;
+    const wchar_t *name;
+};
+static const VF2CheatLogNameRow kVF2CheatLogNames[] = {
+__VF2_CHEAT_LOG_NAMES__
+};
+
+static const wchar_t *VF2CheatLogName(int itemId) {
+    for (size_t i = 0; i < sizeof(kVF2CheatLogNames) / sizeof(kVF2CheatLogNames[0]); ++i)
+        if (kVF2CheatLogNames[i].item == itemId) return kVF2CheatLogNames[i].name;
+    return 0;
+}
+
+static void VF2HistoryQuiet(bool quiet) {
+    gVF2HistoryQuiet = quiet;
+}
+
+// Owned Upgrades (VF2StorySetOwned): one Cheat record per upgrade it changed, "Owned Upgrades", the upgrade, owned or
+// not owned before and after. Nothing when the upgrade did not change.
+static void VF2HistoryOwnedChange(int item, int was, int now) {
+    const wchar_t *name = VF2CheatLogName(item);
+    if (was < 0 || now < 0 || now == was || !name) return;
+    static VF2HistoryText t;
+    t.Init();
+    t.W(name).W(was == 1 ? L": owned -> not owned" : L": not owned -> owned");
+    VF2HistoryCheat(-1, L"Owned Upgrades", t.s);
+}
+
 // Re-purchasing an armed one-shot cancels it; purchasing a different row in
 // the same mutually-exclusive group switches to that row instead.
 //
@@ -21709,8 +21852,198 @@ static void VF2ToggleOneShotUpgrade(unsigned int bit, unsigned int group) {
 // theGameState are both fully visible.
 static void VF2ToggleStockOwnership(int cheatItemId);
 
+// The Cheat record of a store row (VF2ApplyVisibleSpecialUpgrade): one per click that changed something, naming the row,
+// the family member it acted on (the Details screen's villager) or -1, and the value it changed, old -> new, where the
+// game keeps one. Set Age to 18 writes a Values record instead (age, health, happiness, energy, fed). Divorce Spouse
+// writes none here: the Family History DLL's own Divorce record covers it. The Prices row reads the price of $100.00
+// in the store (every price cheat and the Prices slider), so "100% -> 200%" is what the family pays.
+enum { kVF2CheatLogNone, kVF2CheatLogMoney, kVF2CheatLogFood, kVF2CheatLogOwned, kVF2CheatLogOn, kVF2CheatLogRate,
+       kVF2CheatLogCollected, kVF2CheatLogPrices, kVF2CheatLogSocks, kVF2CheatLogArmed, kVF2CheatLogBar };
+
+struct VF2CheatLogState {
+    int kind;
+    long long value;
+    int bars[30];
+};
+
+static int VF2CheatLogSelectedSlot() {
+    unsigned char *state = (unsigned char *)theGameState::Get();
+    int index = state ? *(int *)(state + 0x25CC4) : -1;
+    return index >= 0 && index < kVF2ResidentSlotCount ? index : -1;
+}
+
+// What a house-wide wellbeing row reads for a member at home: the bar as the Story page shows it (fed = 100 - hunger),
+// or for Clear All Illnesses 1 while any symptom or infection is set. -1: not a member at home.
+static int VF2CheatLogBarValue(int itemId, int slot) {
+    CVillager *villager = VF2CustomEventsMember(slot);
+    if (!villager) return -1;
+    unsigned char *state = reinterpret_cast<unsigned char *>(VF2ResidentState(*villager));
+    // Ifs, not a switch: the store's own effect switches are the only "case <item>:" lines in this file.
+    if (itemId == 0x153) {
+        for (int symptom = 0; symptom < 7; ++symptom) if (state[0x5C + symptom]) return 1;
+        return state[0x80] || state[0x81] ? 1 : 0;
+    }
+    if (itemId == 0x154) return *reinterpret_cast<int *>(state + 0x38);
+    if (itemId == 0x155) return *reinterpret_cast<int *>(state + 0x34);
+    if (itemId == 0x156) return 100 - *reinterpret_cast<int *>(state + 0x40);
+    if (itemId == 0x157) return *reinterpret_cast<int *>(state + 0x0C);
+    return -1;
+}
+
+// What each row changes, by item id. A table, not a switch: the store's own effect switches are the only
+// "case <item>:" lines in this file.
+struct VF2CheatLogKindRow {
+    int item;
+    int kind;
+};
+static const VF2CheatLogKindRow kVF2CheatLogKinds[] = {
+    {0x117, kVF2CheatLogRate},
+    {0x118, kVF2CheatLogOwned}, {0x119, kVF2CheatLogOwned}, {0x11A, kVF2CheatLogOwned},
+    {0x158, kVF2CheatLogOwned}, {0x159, kVF2CheatLogOwned},
+    {0x11B, kVF2CheatLogMoney}, {0x11D, kVF2CheatLogMoney}, {0x11E, kVF2CheatLogMoney}, {0x11F, kVF2CheatLogMoney},
+    {0x11C, kVF2CheatLogFood}, {0x120, kVF2CheatLogFood}, {0x121, kVF2CheatLogFood}, {0x122, kVF2CheatLogFood},
+    {0x123, kVF2CheatLogOn}, {0x14C, kVF2CheatLogOn}, {0x152, kVF2CheatLogOn},
+    {0x126, kVF2CheatLogCollected}, {0x127, kVF2CheatLogCollected},
+    {0x128, kVF2CheatLogPrices}, {0x129, kVF2CheatLogPrices}, {0x12A, kVF2CheatLogPrices}, {0x12C, kVF2CheatLogPrices},
+    {0x133, kVF2CheatLogSocks}, {0x134, kVF2CheatLogSocks},
+    {0x136, kVF2CheatLogArmed}, {0x137, kVF2CheatLogArmed}, {0x138, kVF2CheatLogArmed},
+    {0x139, kVF2CheatLogArmed}, {0x13A, kVF2CheatLogArmed}, {0x13B, kVF2CheatLogArmed},
+    {0x153, kVF2CheatLogBar}, {0x154, kVF2CheatLogBar}, {0x155, kVF2CheatLogBar},
+    {0x156, kVF2CheatLogBar}, {0x157, kVF2CheatLogBar},
+};
+
+static void VF2CheatLogRead(int itemId, VF2CheatLogState &out) {
+    out.kind = kVF2CheatLogNone;
+    out.value = 0;
+    for (size_t i = 0; i < sizeof(kVF2CheatLogKinds) / sizeof(kVF2CheatLogKinds[0]); ++i)
+        if (kVF2CheatLogKinds[i].item == itemId) out.kind = kVF2CheatLogKinds[i].kind;
+    switch (out.kind) {
+    case kVF2CheatLogRate:
+        out.value = (long long)(Money.bankingInterest * 100.0f + 0.5f);
+        return;
+    case kVF2CheatLogOwned:
+        out.value = VF2StoryOwnedState(itemId);
+        return;
+    case kVF2CheatLogMoney:
+        out.value = Money.balance <= 0.0 ? 0 : (long long)Money.balance;
+        return;
+    case kVF2CheatLogFood:
+        out.value = FoodStore.food;
+        return;
+    case kVF2CheatLogOn:
+        if (itemId == 0x123) out.value = VF2UnlockEverythingInStoreSaved() ? 1 : 0;
+        else if (itemId == 0x14C) out.value = VF2SameSexMarriageToggleActive() ? 1 : 0;
+        else out.value = *VF2CheatToggleActiveByte(itemId) != 0 ? 1 : 0;
+        return;
+    case kVF2CheatLogCollected: {
+        int pages = kVF2IncludeHolidayOrnamentCollection ? 6 : 5;
+        for (int page = 0; page < pages; ++page) out.value += VF2CollectionPageCount(page);
+        return;
+    }
+    case kVF2CheatLogPrices:
+        out.value = VF2ApplyPriceMultiplier(10000);
+        return;
+    case kVF2CheatLogSocks:
+        out.value = *(int *)((unsigned char *)theGameState::Get() + 0x148);
+        return;
+    case kVF2CheatLogArmed:
+        out.value = VF2PersistentCheatAndPurchaseMask() & 0xFCu;
+        return;
+    case kVF2CheatLogBar:
+        for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot) out.bars[slot] = VF2CheatLogBarValue(itemId, slot);
+        return;
+    default:
+        return;
+    }
+}
+
+static void VF2CheatLogArmedNames(VF2HistoryText &t, long long mask) {
+    static const int rows[6] = {0x136, 0x137, 0x138, 0x139, 0x13A, 0x13B};
+    bool any = false;
+    for (int i = 0; i < 6; ++i) {
+        if (!(mask & (0x4ll << i)) || !VF2CheatLogName(rows[i])) continue;
+        if (any) t.W(L", ");
+        t.W(VF2CheatLogName(rows[i]));
+        any = true;
+    }
+    if (!any) t.W(L"none");
+}
+
+static void VF2CheatLogValue(VF2HistoryText &t, int kind, long long value) {
+    switch (kind) {
+    case kVF2CheatLogMoney: t.W(L"$").I(value); return;
+    case kVF2CheatLogOwned: t.W(value == 1 ? L"owned" : L"not owned"); return;
+    case kVF2CheatLogOn: t.W(value ? L"on" : L"off"); return;
+    case kVF2CheatLogRate: t.I(value).W(L"%"); return;
+    case kVF2CheatLogPrices: t.I(value / 100).W(L"%"); return;
+    case kVF2CheatLogArmed: VF2CheatLogArmedNames(t, value); return;
+    default: t.I(value); return;
+    }
+}
+
+// Writes the record after the row changed the game (before: what VF2CheatLogRead read first). Nothing when the row
+// changed nothing the game keeps (the same money, food, setting or bars as before).
+static void VF2CheatLogWrite(int itemId, const VF2CheatLogState &before, int slot) {
+    const wchar_t *what = VF2CheatLogName(itemId);
+    if (!what || gVF2HistoryQuiet) return;
+    VF2CheatLogState after;
+    VF2CheatLogRead(itemId, after);
+    static VF2HistoryText t;
+    t.Init();
+    if (before.kind == kVF2CheatLogBar) {
+        static const wchar_t *const bars[5] = {L"Illness", L"Happiness", L"Energy", L"Fed", L"Health"};
+        bool any = false;
+        for (int s = 0; s < kVF2ResidentSlotCount; ++s) {
+            if (before.bars[s] < 0 || after.bars[s] < 0 || before.bars[s] == after.bars[s]) continue;
+            CVillager *villager = VF2CustomEventsMember(s);
+            if (!villager) continue;
+            t.W(any ? L"; " : L"").Name(reinterpret_cast<const char *>(villager) + 0x6A54 + 0x10).W(L": ");
+            if (itemId == 0x153) t.W(L"cured");
+            else t.W(bars[itemId - 0x153]).W(L" ").I(before.bars[s]).W(L" -> ").I(after.bars[s]);
+            any = true;
+        }
+        if (!any) return;
+    } else if (itemId == 0x15B) {
+        t.W(L"Likes: running added");
+    } else if (before.kind != kVF2CheatLogNone) {
+        if (before.value == after.value) return;
+        static const wchar_t *const labels[11] = {
+            L"", L"Money", L"Food", L"Owned", L"Setting", L"Bank interest rate", L"Collected items", L"Store prices",
+            L"Sock pile", L"Armed", L"",
+        };
+        t.W(labels[before.kind]).W(L": ");
+        VF2CheatLogValue(t, before.kind, before.value);
+        t.W(L" -> ");
+        VF2CheatLogValue(t, before.kind, after.value);
+    }
+    VF2HistoryCheat(slot, what, t.s);
+}
+
+// Set Age to 18's Values record: the member's five values before and after (only the age changes).
+static void VF2CheatLogReadValues(int slot, int out[5]) {
+    CVillager *villager = VF2CustomEventsMember(slot);
+    for (int i = 0; i < 5; ++i) out[i] = -1;
+    if (!villager) return;
+    unsigned char *raw = reinterpret_cast<unsigned char *>(villager);
+    int *state = reinterpret_cast<int *>(VF2ResidentState(*villager));
+    out[0] = *reinterpret_cast<int *>(raw + 0x6A54) / 20;
+    out[1] = state[0x0C / 4];
+    out[2] = state[0x38 / 4];
+    out[3] = state[0x34 / 4];
+    out[4] = 100 - state[0x40 / 4];
+}
+
 extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     if (VF2ApplyMobileRenovationStyle(itemId)) return;
+    // What the row changes, read before it runs (the Cheat record says old -> new), and who it acts on.
+    static VF2CheatLogState logBefore;
+    VF2CheatLogRead(itemId, logBefore);
+    int logSlot = itemId == 0x15A || itemId == 0x15B ? VF2CheatLogSelectedSlot() : -1;
+    int oldValues[5];
+    VF2CheatLogReadValues(logSlot, oldValues);
+    CVillager *logMember = VF2CustomEventsMember(logSlot);
+    int oldAgeUnits = logMember ? *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(logMember) + 0x6A54) : -1;
+    bool logged = true;
     switch (itemId) {
     case 0x117: {
         if (Money.bankingInterest > 0.1001f) {
@@ -21863,6 +22196,7 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         break;
     case 0x132:
         if (VF2MarriageEmailUnavailable()) {
+            logged = false;
             break;
         }
         VF2QueueMarriageProposal();
@@ -21937,6 +22271,14 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     }
 
     theGameState::Get()->SaveCurrentGame();
+    if (itemId == 0x15A) {
+        int newValues[5];
+        VF2CheatLogReadValues(logSlot, newValues);
+        if (!gVF2HistoryQuiet && oldValues[0] >= 0 && newValues[0] >= 0 && oldAgeUnits != 360)
+            VF2HistoryValues(logSlot, VF2CheatLogName(0x15A), oldValues, newValues);
+    } else if (logged) {
+        VF2CheatLogWrite(itemId, logBefore, logSlot);
+    }
 }
 """.lstrip()
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -22023,6 +22365,7 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, value)
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_CHEAT_LOG_NAMES__", cheat_log_names_cpp())
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_GAME_LOG_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + GAME_LOG_DLL_NAME,

@@ -123,6 +123,35 @@ FireEvent / FireEmailEvent) is followed by a `Pick an Event <n>` record (`Cost: 
 Virtual Families 1's Roll the Dice, Spawn Child, Adopt Outside Child, Adopt New Person and "Left the house" come from
 vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart.
 
+Everything the patcher changes is recorded too (the owner, 2026-12-06: "everything is important and must be logged
+for everything"), one record per action and none when nothing changed:
+
+- **Cheat Upgrades** (the executable's VF2ApplyVisibleSpecialUpgrade, through `B200History_Cheat`): a `Cheat <n>`
+  record per store row clicked: the row's name, the family member it acted on (Add Running Like) and the value it
+  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned", the bars of
+  everyone at home whose bar changed). Divorce Spouse writes the `Divorce` record above instead. **Set Age to 18**
+  writes a Values record (`B200History_Values`: age, health, happiness, energy, fed, before and after), as the Story
+  page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
+  record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
+  Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+- **Last Names** (the Tools tab's window) and **Repair Saves & Logs**' "Give last names to everyone in the family
+  tree" add a `Renamed <n>` record per person renamed, as the Details box's, with `How: Last Names window` or
+  `How: Repair Saves & Logs (...)`, after renaming them in the earlier records (src/vf2_last_names.py); an age the
+  save does not keep (someone who died) reads `(unknown)`.
+- **Repair Saves & Logs** adds a `Repaired <n>` record per repair done (`What`, a `Done` line per thing it did,
+  `How: Repair Saves & Logs`), after the repairs (src/vf2_log_tools.py).
+- **Game Speed** adds one `Game speed changed <n>` record after a speed change (`Old speed`, `New speed`,
+  `How: Game Speed window`, `Backup: <the backup folder's name>`, `Generation`) (src/vf2_game_speed.py).
+- **Restore Saves** puts the logs back with the save, byte for byte, then adds one `Backup restored <n>` record to
+  the log of each slot the restore changed (`Restored from: <backup>`, `Restored: Save <N>` or `the whole save
+  folder`, `The saves before the restore: <the before-restore backup>`, `How: Restore Saves`, `Generation`)
+  (src/vf2_save_backup.py). A Family History file that is the backup's own followed only by `Backup restored`
+  records still matches that backup, so a backup just restored reads as already matching.
+
+The Game Speed and Restore Saves records are written only when the slot already has a log (none is ever started),
+with the save's `Generation` when the save can be read; a log that cannot be written is left as it is, and the change
+stands.
+
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
   everything in `Save <N>\` except a `Backups` folder in it; the new family's log opens with `Start Over 1` (after a
   Start Over) and `Generation 1`.

@@ -22,12 +22,18 @@ record before it; a child who arrives or leaves with a Random Event is recorded 
 family's Generation 1. "Appearance changed <n>" (the patcher's Skin Tones window, src/vf2_skin_tones.py, as Virtual
 Families 1's) records a family member's new skin tone (Name, Age, Sex, Head, Body, Old skin tone, New skin tone, How,
 Generation): kept for the record; it changes nobody's place in the tree.
+The patcher's own tools add records too (appended_records): a "Renamed <n>" with "How:" for last names given by the
+Last Names window or Repair Saves & Logs, "Repaired <n>" (What, Done, How) for each repair Repair Saves & Logs did,
+"Game speed changed <n>" (Old speed, New speed, How, Backup, Generation) from the Game Speed window and "Backup
+restored <n>" (Restored from, Restored, The saves before the restore, How, Generation) from Restore Saves (append_record).
 """
 from __future__ import annotations
 
 import dataclasses
 
+import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -265,6 +271,76 @@ def log_bytes(text: str) -> bytes:
     """The bytes of a record the patcher adds to a Family History file: UTF-8, as the DLL writes it, so log_text
     reads it back exactly."""
     return text.encode("utf-8", "surrogatepass")
+
+
+def record_text(kind: str, number: int, when, fields: list[tuple[str, object]]) -> str:
+    """One record in the log's own layout: the heading, a "  Label: value" line per field, then a blank line."""
+    lines = [f"[{when:%Y-%m-%d %H:%M:%S}] {kind} {number}"]
+    lines += [f"  {label}: " + " ".join(str(value).split("\n")).replace("\r", "") for label, value in fields]
+    return "\r\n".join(lines) + "\r\n\r\n"
+
+
+def appended_records(folder: Path, slot: int, records: list[tuple[str, list[tuple[str, object]]]], when,
+                     planned: dict[Path, bytes] | None = None) -> tuple[Path, bytes, bytes] | None:
+    """The patcher's own records (the owner, 2026-12-06: "everything is important and must be logged for
+    everything"), each (kind, fields), added to the end of the slot's newest Family History file, each numbered after
+    every earlier record of its kind in all of the log's files: (that file, its bytes now, its bytes with the records).
+    ``planned`` holds a file's new bytes when the caller is already changing it. None when the slot has no log (the
+    Family History patch never wrote one) or there is nothing to add. Nothing is written here."""
+    if not records:
+        return None
+    logs = files(folder, slot)
+    if not logs:
+        return None
+    planned = planned or {}
+    texts = [log_text(planned[p] if p in planned else p.read_bytes()) for p in logs]
+    numbers: dict[str, int] = {}
+    out = []
+    for kind, fields in records:
+        if kind not in numbers:
+            heading = re.compile(rf"^\[[^\]]*\] {re.escape(kind)} (\d+)\r?$", re.MULTILINE)
+            numbers[kind] = max([0] + [int(n) for t in texts for n in heading.findall(t)])
+        numbers[kind] += 1
+        out.append(record_text(kind, numbers[kind], when, fields))
+    newest = logs[-1]
+    before = newest.read_bytes()
+    current = planned.get(newest, before)
+    prefix = b"" if not current or current.endswith(b"\n") else b"\r\n"
+    return newest, before, current + prefix + log_bytes("".join(out))
+
+
+def save_generation(folder: Path, slot: int) -> int | None:
+    """The generation the slot's save is at (its Family Tree's), or None when the save cannot be read."""
+    import struct
+    try:
+        save = gen.reader.parse_family_save((folder / gen.reader.save_file_name(slot)).read_bytes())
+        return save.family_tree.num_generations
+    except (OSError, gen.reader.SaveFormatError, ValueError, struct.error, AttributeError):
+        return None
+
+
+def append_record(folder: Path, slot: int, kind: str, fields: list[tuple[str, object]], when) -> Path | None:
+    """Add one of the patcher's own records (the owner, 2026-12-06: "everything is important and must be logged") to
+    the end of the slot's newest Family History file, with the save's Generation when it can be read: the file
+    written, or None when the slot has no log (no log is ever started here). An OSError is the caller's to handle."""
+    generation = save_generation(folder, slot)
+    if generation is not None:
+        fields = list(fields) + [("Generation", generation)]
+    change = appended_records(folder, slot, [(kind, fields)], when)
+    if change is None:
+        return None
+    path, before, after = change
+    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex[:12]}.tmp")
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(after)
+        if path.read_bytes() != before:
+            raise OSError(f"{path.name} changed while a record was added to it.")
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    return path
 
 
 def whole_names(h: History, book, slot: int) -> None:
