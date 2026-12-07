@@ -73,6 +73,7 @@ import vf2_save_reader as reader
 
 SLOTS = tuple(reader.FAMILY_SLOTS)
 BACKUP_LABEL = save_backup.BEFORE_SPEED_CHANGE
+SPEED_CHANGED = "Game speed changed"     # its Family History record (vf2_family_history.append_record)
 NORMAL = 10
 PAUSE_ADD = 999
 CLOCK_PAUSED = 0
@@ -377,5 +378,13 @@ def set_speed(
         raise SpeedError(
             f"The speed change failed ({exc}); the save was put back as it was. A backup is in {backup.backup_folder}."
         ) from exc
+    import vf2_family_history as family_history
+    try:
+        # The owner (2026-12-06): "everything is important and must be logged".
+        family_history.append_record(folder, slot, SPEED_CHANGED, [
+            ("Old speed", before.label if before else "(not known)"), ("New speed", target),
+            ("How", "Game Speed window"), ("Backup", backup.backup_folder.name)], when)
+    except OSError:
+        pass            # the speed is set; a log the patcher cannot write is left as it is
     return SpeedResult(folder, slot, before.label if before else "?", target, backup, path,
                        [sidecar for sidecar, _old, _new in sidecars])

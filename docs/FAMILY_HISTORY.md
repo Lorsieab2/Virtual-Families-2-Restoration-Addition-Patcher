@@ -140,8 +140,17 @@ for everything"), one record per action and none when nothing changed:
   save does not keep (someone who died) reads `(unknown)`.
 - **Repair Saves & Logs** adds a `Repaired <n>` record per repair done (`What`, a `Done` line per thing it did,
   `How: Repair Saves & Logs`), after the repairs (src/vf2_log_tools.py).
+- **Game Speed** adds one `Game speed changed <n>` record after a speed change (`Old speed`, `New speed`,
+  `How: Game Speed window`, `Backup: <the backup folder's name>`, `Generation`) (src/vf2_game_speed.py).
+- **Restore Saves** puts the logs back with the save, byte for byte, then adds one `Backup restored <n>` record to
+  the log of each slot the restore changed (`Restored from: <backup>`, `Restored: Save <N>` or `the whole save
+  folder`, `The saves before the restore: <the before-restore backup>`, `How: Restore Saves`, `Generation`)
+  (src/vf2_save_backup.py). A Family History file that is the backup's own followed only by `Backup restored`
+  records still matches that backup, so a backup just restored reads as already matching.
 
-Restore Saves writes no record: it puts the logs back with the save, byte for byte, so they match the save again.
+The Game Speed and Restore Saves records are written only when the slot already has a log (none is ever started),
+with the save's `Generation` when the save can be read; a log that cannot be written is left as it is, and the change
+stands.
 
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
   everything in `Save <N>\` except a `Backups` folder in it; the new family's log opens with `Start Over 1` (after a
