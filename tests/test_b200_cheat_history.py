@@ -66,6 +66,15 @@ def test_every_cheat_row_has_its_store_name_but_divorce():
     assert '.replace("__VF2_CHEAT_LOG_NAMES__", cheat_log_names_cpp())' in gen_text()
 
 
+def test_no_logging_helper_has_a_case_line_of_a_store_item():
+    # work/test_special_upgrades_release_parity.py finds a row's effect by the first "case 0x<item>:" in the file, so
+    # the logging helpers that come before VF2ApplyVisibleSpecialUpgrade read their rows from tables and ifs.
+    gen = gen_text()
+    start = gen.index("// Family History records for the patcher's own changes")
+    end = gen.index('extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {', start)
+    assert "case 0x" not in gen[start:end]
+
+
 def test_the_store_row_reads_first_and_writes_after_the_save():
     apply = function(gen_text(), 'extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {')
     assert apply.index("VF2CheatLogRead(itemId, logBefore);") < apply.index("switch (itemId) {")

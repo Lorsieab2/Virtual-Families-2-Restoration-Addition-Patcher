@@ -21878,71 +21878,81 @@ static int VF2CheatLogBarValue(int itemId, int slot) {
     CVillager *villager = VF2CustomEventsMember(slot);
     if (!villager) return -1;
     unsigned char *state = reinterpret_cast<unsigned char *>(VF2ResidentState(*villager));
-    switch (itemId) {
-    case 0x153:
+    // Ifs, not a switch: the store's own effect switches are the only "case <item>:" lines in this file.
+    if (itemId == 0x153) {
         for (int symptom = 0; symptom < 7; ++symptom) if (state[0x5C + symptom]) return 1;
         return state[0x80] || state[0x81] ? 1 : 0;
-    case 0x154: return *reinterpret_cast<int *>(state + 0x38);
-    case 0x155: return *reinterpret_cast<int *>(state + 0x34);
-    case 0x156: return 100 - *reinterpret_cast<int *>(state + 0x40);
-    case 0x157: return *reinterpret_cast<int *>(state + 0x0C);
     }
+    if (itemId == 0x154) return *reinterpret_cast<int *>(state + 0x38);
+    if (itemId == 0x155) return *reinterpret_cast<int *>(state + 0x34);
+    if (itemId == 0x156) return 100 - *reinterpret_cast<int *>(state + 0x40);
+    if (itemId == 0x157) return *reinterpret_cast<int *>(state + 0x0C);
     return -1;
 }
+
+// What each row changes, by item id. A table, not a switch: the store's own effect switches are the only
+// "case <item>:" lines in this file.
+struct VF2CheatLogKindRow {
+    int item;
+    int kind;
+};
+static const VF2CheatLogKindRow kVF2CheatLogKinds[] = {
+    {0x117, kVF2CheatLogRate},
+    {0x118, kVF2CheatLogOwned}, {0x119, kVF2CheatLogOwned}, {0x11A, kVF2CheatLogOwned},
+    {0x158, kVF2CheatLogOwned}, {0x159, kVF2CheatLogOwned},
+    {0x11B, kVF2CheatLogMoney}, {0x11D, kVF2CheatLogMoney}, {0x11E, kVF2CheatLogMoney}, {0x11F, kVF2CheatLogMoney},
+    {0x11C, kVF2CheatLogFood}, {0x120, kVF2CheatLogFood}, {0x121, kVF2CheatLogFood}, {0x122, kVF2CheatLogFood},
+    {0x123, kVF2CheatLogOn}, {0x14C, kVF2CheatLogOn}, {0x152, kVF2CheatLogOn},
+    {0x126, kVF2CheatLogCollected}, {0x127, kVF2CheatLogCollected},
+    {0x128, kVF2CheatLogPrices}, {0x129, kVF2CheatLogPrices}, {0x12A, kVF2CheatLogPrices}, {0x12C, kVF2CheatLogPrices},
+    {0x133, kVF2CheatLogSocks}, {0x134, kVF2CheatLogSocks},
+    {0x136, kVF2CheatLogArmed}, {0x137, kVF2CheatLogArmed}, {0x138, kVF2CheatLogArmed},
+    {0x139, kVF2CheatLogArmed}, {0x13A, kVF2CheatLogArmed}, {0x13B, kVF2CheatLogArmed},
+    {0x153, kVF2CheatLogBar}, {0x154, kVF2CheatLogBar}, {0x155, kVF2CheatLogBar},
+    {0x156, kVF2CheatLogBar}, {0x157, kVF2CheatLogBar},
+};
 
 static void VF2CheatLogRead(int itemId, VF2CheatLogState &out) {
     out.kind = kVF2CheatLogNone;
     out.value = 0;
-    switch (itemId) {
-    case 0x117:
-        out.kind = kVF2CheatLogRate;
+    for (size_t i = 0; i < sizeof(kVF2CheatLogKinds) / sizeof(kVF2CheatLogKinds[0]); ++i)
+        if (kVF2CheatLogKinds[i].item == itemId) out.kind = kVF2CheatLogKinds[i].kind;
+    switch (out.kind) {
+    case kVF2CheatLogRate:
         out.value = (long long)(Money.bankingInterest * 100.0f + 0.5f);
         return;
-    case 0x118: case 0x119: case 0x11A: case 0x158: case 0x159:
-        out.kind = kVF2CheatLogOwned;
+    case kVF2CheatLogOwned:
         out.value = VF2StoryOwnedState(itemId);
         return;
-    case 0x11B: case 0x11D: case 0x11E: case 0x11F:
-        out.kind = kVF2CheatLogMoney;
+    case kVF2CheatLogMoney:
         out.value = Money.balance <= 0.0 ? 0 : (long long)Money.balance;
         return;
-    case 0x11C: case 0x120: case 0x121: case 0x122:
-        out.kind = kVF2CheatLogFood;
+    case kVF2CheatLogFood:
         out.value = FoodStore.food;
         return;
-    case 0x123:
-        out.kind = kVF2CheatLogOn;
-        out.value = VF2UnlockEverythingInStoreSaved() ? 1 : 0;
+    case kVF2CheatLogOn:
+        if (itemId == 0x123) out.value = VF2UnlockEverythingInStoreSaved() ? 1 : 0;
+        else if (itemId == 0x14C) out.value = VF2SameSexMarriageToggleActive() ? 1 : 0;
+        else out.value = *VF2CheatToggleActiveByte(itemId) != 0 ? 1 : 0;
         return;
-    case 0x126: case 0x127: {
-        out.kind = kVF2CheatLogCollected;
+    case kVF2CheatLogCollected: {
         int pages = kVF2IncludeHolidayOrnamentCollection ? 6 : 5;
         for (int page = 0; page < pages; ++page) out.value += VF2CollectionPageCount(page);
         return;
     }
-    case 0x128: case 0x129: case 0x12A: case 0x12C:
-        out.kind = kVF2CheatLogPrices;
+    case kVF2CheatLogPrices:
         out.value = VF2ApplyPriceMultiplier(10000);
         return;
-    case 0x133: case 0x134:
-        out.kind = kVF2CheatLogSocks;
+    case kVF2CheatLogSocks:
         out.value = *(int *)((unsigned char *)theGameState::Get() + 0x148);
         return;
-    case 0x136: case 0x137: case 0x138: case 0x139: case 0x13A: case 0x13B:
-        out.kind = kVF2CheatLogArmed;
+    case kVF2CheatLogArmed:
         out.value = VF2PersistentCheatAndPurchaseMask() & 0xFCu;
         return;
-    case 0x14C:
-        out.kind = kVF2CheatLogOn;
-        out.value = VF2SameSexMarriageToggleActive() ? 1 : 0;
-        return;
-    case 0x152:
-        out.kind = kVF2CheatLogOn;
-        out.value = *VF2CheatToggleActiveByte(0x152) != 0 ? 1 : 0;
-        return;
-    case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
-        out.kind = kVF2CheatLogBar;
+    case kVF2CheatLogBar:
         for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot) out.bars[slot] = VF2CheatLogBarValue(itemId, slot);
+        return;
+    default:
         return;
     }
 }
