@@ -186,6 +186,8 @@ class Repair:
     changes: list[Change] = field(default_factory=list)
     default: bool = True          # ticked when the checklist opens (the kind's default, KINDS)
     addition: bool = False        # adds what older records lack (not a repair of something wrong)
+    # the people it renames, for their Renamed records: (old name, new name, age or None, sex, head, body)
+    renamed: list[tuple] = field(default_factory=list)
 
 
 @dataclass
@@ -832,7 +834,14 @@ def _kind_tree_last_names(ctx: Context) -> Repair | None:
     lines = list(found.lines) + [f"Left as they are: {s}." for s in found.skipped]
     lines.append("The new names go into the save, every data file, the Family History log, the Family Tree Maker's "
                  "files, the Names file and the Last Names file, so the logs keep matching the save.")
-    return Repair(tree_names.KIND_ID, tree_names.LABEL, lines, changes)
+    # each one's Renamed record (written by repair()): the age only of someone at home the save keeps one for
+    book = names.Book(ctx.folder)
+    ages = {}
+    for v in ctx.save.household():
+        sex = "Female" if v.gender == 1 else "Male"
+        ages.setdefault((book.full(ctx.slot, v.name), v.head, v.body, sex), v.age_years)
+    renamed = [(key[0], new, ages.get(key[:4]), key[3], key[1], key[2]) for key, new in found.renamed.items()]
+    return Repair(tree_names.KIND_ID, tree_names.LABEL, lines, changes, renamed=renamed)
 
 
 KINDS: tuple[Kind, ...] = (
@@ -964,7 +973,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
     done: list[Change] = []
     try:
         additions = {fix.id for fix in planned if fix.addition}
+        applied: list[Repair] = []
         for fix in _ordered(planned, additions, folder, slot):
+            applied.append(fix)
             for change in fix.changes:
                 now_bytes = _read(change.path)
                 if now_bytes != change.original:
@@ -978,6 +989,13 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                         raise LogToolError(f"{change.moved_to.name} did not read back as it was.")
                 else:
                     _write(change.path, change.updated)
+        # The Family History log's record of what was done (the owner, 2026-12-06: "everything is important and must
+        # be logged for everything"): one Repaired record per repair, one Renamed record per person given a last name.
+        add = history.appended_records(folder, slot, history_records(folder, slot, applied), when)
+        if add is not None:
+            path, before, after = add
+            done.append(Change(path, before, after))
+            _write(path, after)
         # Read the result back through the checker: what was repaired is not offered again.
         left = {r.id for r in check(folder, slot).repairs}
         still = [fix.title for fix in planned if fix.id in left]
@@ -992,6 +1010,22 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
         raise LogToolError(f"The repair failed ({exc}); every file was put back as it was. The backup is kept: "
                            f"{backup.backup_folder}") from exc
     return RepairResult(folder, slot, backup, planned, [c.path for c in done])
+
+
+REPAIR_HOW = "Repair Saves & Logs"
+
+
+def history_records(folder: Path, slot: int, applied: list[Repair]) -> list[tuple[str, list[tuple[str, object]]]]:
+    """The Family History records of the repairs done (family_history.appended_records' (kind, fields)): a "Repaired"
+    record per repair (What, and each thing it did), and for the last names given, a "Renamed" record per person."""
+    records: list[tuple[str, list[tuple[str, object]]]] = []
+    for fix in applied:
+        if fix.renamed:
+            records += last_names.renamed_records(folder, slot, fix.renamed, f"{REPAIR_HOW} ({fix.title})")
+        else:
+            records.append(("Repaired", [("What", fix.title)] + [("Done", line) for line in fix.lines]
+                            + [("How", REPAIR_HOW)]))
+    return records
 
 
 def _ordered(planned: list[Repair], additions: set[str], folder: Path, slot: int):

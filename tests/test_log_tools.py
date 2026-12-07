@@ -377,7 +377,14 @@ def test_repair_backs_up_first_and_does_only_what_was_ticked(folder, monkeypatch
     monkeypatch.setattr(sb, "copy_save_folder", spy)
     result = lt.repair(folder, 1, {"end_cut_records"}, processes=Processes(), now=NOW)
     assert seen["at backup"] == cut and seen["suffix"] == sb.BEFORE_REPAIR    # the backup was made before the write
-    assert log.read_bytes() == cut + b"\r\n\r\n"                        # the line ended, nothing else changed
+    repaired = log.read_bytes()
+    assert repaired.startswith(cut + b"\r\n\r\n")                       # the line ended, nothing else changed
+    # then the repair's own record (the owner, 2026-12-06: "everything is important and must be logged for
+    # everything"): one Repaired record, after everything the log held
+    record = repaired[len(cut) + 4:].decode("utf-8")
+    assert record.startswith("[2026-12-04 12:00:00] Repaired 1\r\n  What: End cut-off records in the Family History "
+                             "log\r\n  Done: ") and record.endswith("  How: Repair Saves & Logs\r\n\r\n")
+    assert record.count("[") == 1                                       # one record
     assert (folder / SAVE1).read_bytes() == data                        # not ticked: left as it is
     backups = sb.list_backups(folder)
     assert len(backups) == 1 and backups[0].before_repair and backups[0].label.endswith("(before repair)")

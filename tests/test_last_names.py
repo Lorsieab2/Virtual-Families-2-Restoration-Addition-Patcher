@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import random
+import re
 import sys
 from collections import Counter
 from datetime import datetime
@@ -510,7 +511,24 @@ def test_every_log_record_of_a_renamed_member_follows_them(folder):
     assert "  Name: Lola\r\n  Age at death: 3\r\n" in text
     assert "  Family members: Elsa Lee, Paulolo Bo, Merlino\r\n" in text
     assert "  Old name: Snappy\r\n  New name: Snap Bo\r\n" in text            # the earlier name stays history
-    assert text.count("\r\n") == LOG.count("\r\n")                          # no line added or removed
+    # no line of the earlier records added or removed; then (the owner, 2026-12-06: "everything is important and must
+    # be logged for everything") one Renamed record per person renamed, numbered after the log's own Renamed 1
+    earlier, added = text[:text.index("] Renamed 2\r\n")], text[text.index("] Renamed 2\r\n"):]
+    assert earlier.count("\r\n") == LOG.count("\r\n")
+    assert [int(n) for n in re.findall(r"\] Renamed (\d+)\r\n", added)] == [2, 3, 4, 5]
+    assert added.count("  How: Last Names window\r\n") == 4
+    assert re.search(r"  Old name: Elsa\r\n  New name: Elsa Lee\r\n  Age: \d+\r\n  Sex: Female\r\n  Head: 26\r\n"
+                     r"  Body: 35\r\n", added)
+    assert "  Old name: Snap\r\n  New name: Snap Bo\r\n" in added and added.endswith("  Generation: 1\r\n\r\n")
+
+
+def test_no_log_no_record_and_nothing_renamed_no_record(folder):
+    """Without a Family History log nothing is made up; a rule kept with no rename writes no record."""
+    give(folder, {ELSA: "Lee"})
+    assert not (gen.slot_root(folder, 1) / "Logs").exists()
+    fam = L.read_family(folder, 1)
+    changes = L.with_renamed_records([], folder, 1, L.renamed_fields(fam, {}), "Last Names window", datetime.now())
+    assert changes == []
 
 
 def test_a_name_two_people_share_is_renamed_only_where_the_looks_tell(folder):

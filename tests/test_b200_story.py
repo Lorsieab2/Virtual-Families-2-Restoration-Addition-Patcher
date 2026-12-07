@@ -564,7 +564,8 @@ def test_owned_upgrades_is_a_button_on_the_page_and_uses_the_stores_own_calls():
     text = block()
     set_owned = function(text, "static int __cdecl VF2StorySetOwned(int item, int on) {")
     for call in ("VF2ApplyVisibleSpecialUpgrade(item);", "VF2StoryTakeUpgrade(item);", "VF2RemoveOwnedUpgrade(item);",
-                 "SaveCurrentGame();"):
+                 "SaveCurrentGame();", "VF2HistoryQuiet(true);", "VF2HistoryQuiet(false);",
+                 "VF2HistoryOwnedChange(item, owned, now);"):
         assert call in set_owned, call
     gen = GEN.read_text(encoding="utf-8")
     state = gen.split('extern "C" int __cdecl VF2StoryOwnedState(int item) {{', 1)[1].split("\n}}\n", 1)[0]
@@ -665,8 +666,13 @@ extern "C" int __cdecl VF2StoryOwnedState(int item) {
     if (item == 0x117) return gRate > 0.1001f ? 1 : 0;
     return item >= 0 && item < 0x200 ? gStock[item] : -1;
 }
+// the Family History calls (defined with the store rows' records): quiet while a Special Upgrade is bought until owned
+static bool gQuiet; static int gQuietApplied, gRecords, gRecordItem, gRecordWas, gRecordNow;
+static void VF2HistoryQuiet(bool quiet);
+static void VF2HistoryOwnedChange(int item, int was, int now);
 extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int item) {
     ++gApplied;
+    if (gQuiet) ++gQuietApplied;
     if (item != 0x117) { gStock[item] = !gStock[item]; return; }
     if (gRate > 0.1001f) { gRate = 0.01f; return; }
     gRate += 0.02f; if (gRate > 0.11f) gRate = 0.11f;
@@ -679,6 +685,10 @@ extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int item) { gRemoved = item; gStoc
 '''
 
 EXE_MAIN = r'''
+static void VF2HistoryQuiet(bool quiet) { gQuiet = quiet; }
+static void VF2HistoryOwnedChange(int item, int was, int now) {
+    ++gRecords; gRecordItem = item; gRecordWas = was; gRecordNow = now;
+}
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s\n", #x); ++failures; } } while (0)
 static int *Field(int slot, int off) { return reinterpret_cast<int *>(gVillagers[slot].raw + off); }
@@ -769,13 +779,17 @@ int main() {
     for (int item : { 0xE4, 0x158, 0x115, 0x118 }) gStock[item] = 0;
     CHECK(h.version == 2 && h.owned == VF2StoryOwned && h.setOwned == VF2StorySetOwned);
     CHECK(h.owned(0x117) == 0 && h.setOwned(0x117, 1) == 1 && gApplied == 5 && gRate > 0.1001f);   // 1% to 11%
-    CHECK(h.setOwned(0x117, 1) == 1 && gApplied == 5);                     // already owned: nothing
+    // the Family History (the owner, 2026-12-06): the five purchases quiet, then one record for the change
+    CHECK(gQuietApplied == 5 && !gQuiet && gRecords == 1 && gRecordItem == 0x117 && gRecordWas == 0 && gRecordNow == 1);
+    CHECK(h.setOwned(0x117, 1) == 1 && gApplied == 5 && gRecords == 1);    // already owned: nothing, no record
     CHECK(h.setOwned(0x117, 0) == 0 && gApplied == 6 && gRate < 0.0101f);  // removed to 1%
+    CHECK(gRecords == 2 && gRecordWas == 1 && gRecordNow == 0);
     CHECK(h.setOwned(0x118, 1) == 1 && gApplied == 7 && gTaken == 0);      // a Special Upgrade by its own purchase
     CHECK(h.setOwned(0xE4, 1) == 1 && gTaken == 0xE4 && gRemoved == 0);
     CHECK(h.setOwned(0xE4, 0) == 0 && gRemoved == 0xE4);
     CHECK(h.setOwned(0x158, 1) == 1 && gTaken == 0x158);
-    CHECK(h.setOwned(0x115, 0) == 0 && gRemoved == 0xE4);                  // already off: nothing
+    CHECK(gRecords == 6 && gRecordItem == 0x158 && gRecordNow == 1 && gQuietApplied == 7);   // one record a change
+    CHECK(h.setOwned(0x115, 0) == 0 && gRemoved == 0xE4 && gRecords == 6);  // already off: nothing, no record
     CHECK(h.setOwned(0x300, 1) == -1 && h.owned(0x300) == -1 && gTaken == 0x158);   // not in this executable
     CHECK(theGameState::Get()->saves == savesBefore + 6);                            // one save a change (six)
     printf("== %d failure(s) ==\n", failures);
