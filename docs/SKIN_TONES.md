@@ -157,6 +157,14 @@ Free.
 - Tools > Skin Tones... (the game closed): one row per family member at home with Default/Base Game, S1 Porcelain
   ... S10 Ebony, and Reset to birth tone. The save folder is backed up first ("(before skin tones)"); each change appends an
   "Appearance changed" record ("Old skin tone" / "New skin tone", "How: Skin Tones window") to the slot's Family History.
+- Its By generation section (the owner, 2026-12-07, as the Virtual Families 1 patcher's): everyone the family tree knows
+  (vf2_tree_last_names.read_tree), generation 1 to 30. Set one tone for the whole generation, or each person's own, or
+  Random. Their born (not adopted) children and grandchildren follow by the inheritance rule's middle
+  (`vf2_skin_tones.inherited_tone`: the parents' average place on the scale, no random rolls); a tone set by hand, or by
+  Set or Random, is never changed. The dead and gone are set on the file's slot -1 entry that matches their sex, head,
+  body and whole name (and every copy with its person number); anyone the file keeps no tone for is grayed out with the
+  reason. Changed tones show in red bold until Apply. Those records say "How: Skin Tones window, By generation" and
+  leave out "Age" when it is not known.
 
 ## Who gets which tone
 
