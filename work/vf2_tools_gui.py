@@ -35,6 +35,7 @@ import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
 import vf2_skin_tones
+from vf2_scrollbars import scrolled_listbox
 from vf2_tree_editor_tools import scrollable_frame
 
 TOOLS_TITLE = "Virtual Families 2 Restoration/Addition Patcher"
@@ -201,11 +202,13 @@ class ToolsTabMixin:
         if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
             self._link(language, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
             self._help_button(language, "skin_tones_window").pack(side="left", padx=(3, 0))
-        # The Virtual Villagers patcher's Check Saves & Logs... and Repair Saves & Logs... links, on a row of their
-        # own (as the Virtual Families 1 patcher's), and its "Check logs automatically" under them.
+        # The Virtual Villagers patcher's Backups..., Check Saves & Logs... and Repair Saves & Logs..., in its order, on
+        # a row of their own (as the Virtual Families 1 patcher's), and its "Check logs automatically" under them.
         checks = ttk.Frame(box)
         checks.grid(row=4, column=0, sticky="w", pady=(6, 0))
-        self._link(checks, "Check Saves & Logs...", self.check_saves_and_logs).pack(side="left")
+        self._link(checks, "Backups...", self.backups).pack(side="left")
+        self._help_button(checks, "backups").pack(side="left", padx=(3, 0))
+        self._link(checks, "Check Saves & Logs...", self.check_saves_and_logs).pack(side="left", padx=(18, 0))
         self._help_button(checks, "check_logs").pack(side="left", padx=(3, 0))
         self._link(checks, "Repair Saves & Logs...", self.repair_saves_and_logs).pack(side="left", padx=(18, 0))
         self._help_button(checks, "repair_logs").pack(side="left", padx=(3, 0))
@@ -431,8 +434,8 @@ class ToolsTabMixin:
         window.rowconfigure(0, weight=1)
         keys = [key for key in vf2_how_to_use.keys()
                 if not (key in SKIN_TONE_GUIDES and vf2_skin_tones.HELD_FOR_NEXT_RELEASE)]
-        topics = tk.Listbox(window, width=30, exportselection=False)
-        topics.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
+        topics_box, topics = scrolled_listbox(window, width=30, exportselection=False)
+        topics_box.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
         last_section = None
         index_of: dict[int, str] = {}
         for key in keys:
@@ -622,6 +625,15 @@ class ToolsTabMixin:
         folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
         return vf2_backup_details_window.show_backup_details(parent, folders, folder, backup)
 
+    def backups(self) -> tk.Toplevel | None:
+        """Backups... (the Tools tab; the Virtual Villagers patcher's Backups... button,
+        vv_backup_details_window.show_backup_details(app, None)): every backup of the save folders found, at the first
+        folder and its newest backup.  Read-only."""
+        import vf2_backup_details_window
+        documents = vf2_save_backup.documents_folder()
+        folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
+        return vf2_backup_details_window.show_backup_details(self.root, folders)
+
     def _open_folder(self, path: Path) -> None:
         """Open a folder (a file's own folder) in Explorer, or say it is not there."""
         target = Path(path).expanduser()
@@ -667,8 +679,8 @@ class ToolsTabMixin:
             ),
             wraplength=700, justify="left",
         ).pack(anchor="w", pady=(4, 8))
-        listbox = tk.Listbox(frame, width=110, height=12, exportselection=False)
-        listbox.pack(fill="both", expand=True)
+        backups_box, listbox = scrolled_listbox(frame, width=110, height=12, exportselection=False)
+        backups_box.pack(fill="both", expand=True)
         details = ttk.Label(frame, text="", wraplength=700, justify="left")
         details.pack(anchor="w", pady=(6, 0))
         scope = tk.StringVar(value="whole")
@@ -995,8 +1007,8 @@ class ToolsTabMixin:
                         value="delete", variable=mode_var).pack(anchor="w")
         from_label = ttk.Label(frame, text="Family to copy:")
         from_label.grid(row=3, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=3, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=3, column=1, columnspan=2, sticky="we", pady=(4, 2))
         to_label = ttk.Label(frame, text="Into slot:")
         to_label.grid(row=4, column=0, sticky="w", pady=(8, 0))
         target_box = ttk.Combobox(frame, textvariable=target_var, state="readonly", width=30)
@@ -1283,8 +1295,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, text="New name:").grid(row=3, column=0, sticky="w", pady=(8, 0))
         name_entry = ttk.Entry(frame, textvariable=name_var, width=36)
         name_entry.grid(row=3, column=1, sticky="w", pady=(8, 0))
@@ -1454,8 +1466,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
             row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
@@ -2603,8 +2615,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, text="New speed:").grid(row=3, column=0, sticky="w", pady=(8, 0))
         targets = ttk.Frame(frame)
         targets.grid(row=3, column=1, columnspan=2, sticky="w", pady=(8, 0))

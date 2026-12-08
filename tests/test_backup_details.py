@@ -152,6 +152,34 @@ class ReaderTests(Case):
                     self.assertIn(words, text)
                 self.assertNotIn("None", text)
 
+    def test_real_hours_played_run_from_family_began_to_last_played(self):
+        """The Virtual Villagers patcher's Real Hours Played (real time since the village was founded, time the game
+        was closed included), as it stood when the save was written: the game's own "real game hours" statistic
+        (GetStatRealGameHoursThisGame), whole hours from the save's start stamp to its own time."""
+        data = fixture("ten_generations_slot4")
+        self.backup("2026-11-01 10-00-00", {4: data})
+        [slot] = bd.read_backup(sb.list_backups(self.save_folder)[0]).slots
+        save = sr.parse_family_save(data)
+        self.assertIsNotNone(slot.began)
+        self.assertEqual(slot.hours_played, (save.clock.real_seconds_at_save - save.stats.real_start_stamp) // 3600)
+        self.assertEqual(slot.hours_played, 3_524)
+        lines = bd.slot_lines(slot)
+        line = "  Real hours played: 3,524 (real time since the family began, to when the save was written)"
+        self.assertIn(line, lines)
+        self.assertTrue(lines[lines.index(line) - 1].startswith("  Last saved:"))
+
+    def test_real_hours_played_are_left_out_when_a_time_is_unknown(self):
+        """Nothing is shown (never a guess) when the save cannot be read or the start stamp is unknown."""
+        self.backup("2026-11-01 10-00-00", {1: fixture("pending_birth_slot1"), 2: b"ldwg" + b"\0" * 64})
+        with mock.patch.object(sr.GameStats, "real_start_stamp", property(lambda self: 0)):
+            good, bad = bd.read_backup(sb.list_backups(self.save_folder)[0]).slots
+        self.assertIsNone(good.began)
+        self.assertIsNotNone(good.last_played)
+        for slot in (good, bad):
+            with self.subTest(slot=slot.slot):
+                self.assertIsNone(slot.hours_played)
+                self.assertFalse(any("Real hours played" in line for line in bd.slot_lines(slot)))
+
     def test_a_missing_save_says_it_could_not_be_read(self):
         got = bd.read_slot(Path(self._tmp.name) / "no such folder", 4)
         self.assertIsNone(got.saved)

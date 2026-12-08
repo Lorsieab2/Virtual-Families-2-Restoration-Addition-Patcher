@@ -119,7 +119,7 @@ class ToolsTabTests(unittest.TestCase):
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
                                  "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
-                                 "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
+                                 "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
@@ -268,6 +268,63 @@ class ToolsTabTests(unittest.TestCase):
             self.assertEqual(window._vf2_listbox.size(), 1)
         finally:
             window.destroy()
+
+    def test_the_tool_windows_lists_have_scroll_bars(self):
+        """The owner, 2026-11-11: scroll bars everywhere (the Virtual Villagers patcher's scrolled_listbox)."""
+        import tkinter as tk
+        import vf2_scrollbars as bars
+        self._real_saves()
+        self._backed_up()
+        folders = [self.folder]
+        windows = [self.app._show_restore_window(folders), self.app._show_speed_dialog(folders),
+                   self.app._show_rename_dialog(folders), self.app._show_log_tool_dialog(folders, repair=False),
+                   self.app._show_copy_dialog(folders), self.app.show_how_to_use_guide()]
+
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+
+        try:
+            for window in windows:
+                lists = [w for w in walk(window) if isinstance(w, tk.Listbox)]
+                self.assertTrue(lists, window.title())
+                for listbox in lists:
+                    orients = sorted(str(w.cget("orient")) for w in listbox.master.winfo_children()
+                                     if isinstance(w, bars.AutoScrollbar))
+                    self.assertEqual(orients, ["horizontal", "vertical"], window.title())
+        finally:
+            for window in windows:
+                window.destroy()
+
+    def test_backups_on_the_tools_tab_opens_the_window_at_the_first_folder_and_newest_backup(self):
+        """The Virtual Villagers patcher's Backups... button: vv_backup_details_window.show_backup_details(app, None)."""
+        self._real_saves()
+        sb.copy_save_folder(self.folder, datetime(2026, 10, 24, 12, 0, 0))
+        sb.copy_save_folder(self.folder, datetime(2026, 10, 25, 12, 0, 0))
+        before = self._snapshot()
+        self.assertIn("backups", self.app.help_keys)
+        window = self.app.backups()
+        try:
+            window.withdraw()
+            self.assertEqual(window.title(), "Backups")
+            self.assertEqual(window.backups_folder.get(), str(self.folder))
+            self.assertEqual(window.backups_list.size(), 2)
+            self.assertEqual(window.backups_list.curselection(), (0,))
+            self.assertIn("Backup: 25 October 2026, 12:00:00 PM", window.backups_text.get("1.0", "end"))
+        finally:
+            window.backups_close()
+        self.assertEqual(self._snapshot(), before)                     # it only reads
+
+    def test_backups_with_no_save_folder_says_so(self):
+        with mock.patch.object(sb, "documents_folder", return_value=self.docs / "empty"):
+            window = self.app.backups()
+        try:
+            window.withdraw()
+            self.assertEqual(window.backups_list.size(), 0)
+            self.assertIn("No save folder of this game was found", window.backups_text.get("1.0", "end"))
+        finally:
+            window.backups_close()
 
     def test_the_busy_state_logic_of_the_patch_buttons_is_unchanged(self):
         # The patch buttons are still registered as busy controls (disabled during a run).

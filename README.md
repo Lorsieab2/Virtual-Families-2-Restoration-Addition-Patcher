@@ -95,7 +95,9 @@ Note that VF2 derives its save folder from the executable's own filename: saves 
 ### Patches tab and Tools tab
 
 The window has two tabs. **Patches** is patch selection and the Dry Run / Enable-Disable / Restore Backup
-actions, as before. **Tools** holds:
+actions, as before. **Tools** holds the tools below. Every list in the tools' windows (backups, families, slots, the How to Use
+topics) has a vertical and a sideways scroll bar, each shown only while the list is taller or wider than its box (the
+Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everywhere; `src/vf2_scrollbars.py`).
 
 - **Back Up Saves...** lists every `Documents\LDW\Virtual Families 2...` save folder (the patcher's own
   `- Modded` folders are ticked, the stock and copied folders are listed unticked) and copies each ticked one
@@ -118,15 +120,20 @@ actions, as before. **Tools** holds:
   shows exactly which files will be replaced, added and removed, restores only after the player says yes, and
   first backs up the current saves as `Backup <date> (before restore)`, so a restore can be undone. It rolls
   back if a file fails. **Delete Backup...** removes one backup.
-- **Details...** (in Restore Saves, for the backup chosen there, and under each backup Back Up Saves made): the
-  Backups window, as the Virtual Villagers Fun Patcher's and the Virtual Families 1 patcher's. Pick the save
+- **Backups...** (Tools tab, beside Check Saves & Logs, as the Virtual Villagers Fun Patcher's Backups... button)
+  and **Details...** (in Restore Saves, for the backup chosen there, and under each backup Back Up Saves made): the
+  Backups window, as the Virtual Villagers Fun Patcher's and the Virtual Families 1 patcher's. Backups... opens at the
+  first save folder found and its newest backup. Pick the save
   folder; its backups are listed newest first, each with its date and time, the name in each slot, its file count
   and size. Choose one to see its folder, size, the save slots it holds and whether the game's own log is in it,
   and for each family save: the player name the slot is shown under (the whole name, from the backup's Names
   file), the slot menu's name when it differs, the family members (living, at home and away from home; anyone who
   died whose body is still in the house; babies on the way), the generation, money, food, the game speed (or
   Paused), the family's game clock, when the family began, **last played** (the save's own time, when the game
-  wrote it), **last saved** (the save file's own time) and the patcher logs kept for that save. The values are
+  wrote it), **last saved** (the save file's own time), **real hours played** (the Virtual Villagers patcher's Real
+  Hours Played: the real time from when the family began to when the save was written, time the game was closed
+  included; the game's own "real game hours" statistic as it stood at that save, read from the save, as Family
+  Statistics has no such row, and left out when either time is unknown) and the patcher logs kept for that save. The values are
   read by the same code as Game Mechanics, Game Speed and Restore Saves. A value that cannot be read says
   "unknown", never a guess, and a save that cannot be read says why while the rest of the backup is still shown.
   The window only reads: no save, backup or setting is changed. Code: `src/vf2_backup_details.py`,
