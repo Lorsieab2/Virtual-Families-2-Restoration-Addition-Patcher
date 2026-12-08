@@ -107,6 +107,9 @@ class Person:
     namesake_rank: int = 0
     marker: str = ""
     edit_suffix: str = ""
+    # The skin tone the Skin Tones patch draws them in (vf2_skin_tones): 1..10, or 0 for none kept or the game's own
+    # (Default/Base Game).  Read from the save's Skin Tones file as vf2skin_b200.dll finds them; never guessed.
+    skin_tone: int = 0
 
     @property
     def key(self) -> Key:
@@ -473,7 +476,30 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
         vf2_family_history.whole_names(history, book, slot)
         vf2_family_history.apply(family, history)
     finish(family)
+    read_skin_tones(folder, slot, data, save, family, first)
     return family
+
+
+def read_skin_tones(folder: Path, slot: int, data: bytes, save, village: Village, first_generation: int = 1) -> None:
+    """Each member's skin tone (Person.skin_tone, 1..10) from the Skin Tones file the game uses for this save, found
+    as vf2skin_b200.dll finds the person it draws (vf2_picture_maker.kept_tones and tree_tones): someone living in
+    the house by their villager slot, sex and stored name (SlotPerson); anyone else by their place in the save's
+    Family Tree (TreePerson).  No file, no entry, or Default/Base Game: none (0).  Only read."""
+    import vf2_picture_maker as maker
+    try:
+        living, _babies = maker.kept_tones(folder, slot, data, save)
+        places = maker.tree_tones(folder, slot, data, save)
+    except (OSError, ValueError, IndexError, struct.error):
+        return
+    offset = max(0, first_generation - 1)
+    for p in village.people.values():
+        if p.upcoming:
+            continue
+        tone = living.get(p.slot, 0) if p.alive and p.slot is not None else 0
+        seat = re.fullmatch(r"g(\d+)\.(p1|p2|c\d+)", p.seat or "")
+        if not tone and seat:
+            tone = places.get(f"g{int(seat[1]) - offset}.{seat[2]}", 0)
+        p.skin_tone = tone
 
 
 def _sidecar(folder: Path, slot: int) -> ChildrenSidecar | None:
@@ -919,6 +945,9 @@ def describe_person(village: Village, p: Person) -> str:
     for words in (event_words(p), career_words(p)):
         if words:
             bits.append(words)
+    if p.skin_tone:
+        import vf2_skin_tones
+        bits.append(f"skin tone: {vf2_skin_tones.tone_name(p.skin_tone)}")
     return ", ".join(bits)
 
 

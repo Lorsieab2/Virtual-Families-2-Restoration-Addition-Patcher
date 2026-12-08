@@ -35,10 +35,10 @@ static CePage gMeP6[] = { { (wchar_t *)TRN(L"Subject: Good News from the Library
 static CeEffect gMeX7_0_0[] = { { 2, 50, 50, 0 } };
 static CeOutcome gMeO7_0[] = { { 1, -1, 1, (wchar_t *)L"", gMeX7_0_0 } };
 static CeChoice gMeC7[] = { { (wchar_t *)L"", 1, gMeO7_0 } };
-static CePage gMeP7[] = { { (wchar_t *)TRN(L"Subject: Oops! Our Mistake\n\nDear shopper, our coupon printer printed \"99% off\" instead of \"9% off.\" We have honoured it for exactly one customer before anyone noticed. That customer was you."), 1, gMeC7 } };
+static CePage gMeP7[] = { { (wchar_t *)TRN(L"Subject: Oops! Our Mistake\n\nDear shopper, our coupon printer printed \"99% off\" instead of \"9% off.\" We have honored it for exactly one customer before anyone noticed. That customer was you."), 1, gMeC7 } };
 static CeEffect gMeX8_0_0[] = { { 4, 20, 0, 0 } };
 static CeEffect gMeX8_0_1[] = { { 4, 10, 0, 1 } };
-static CeOutcome gMeO8_0[] = { { 1, -1, 1, (wchar_t *)TRN(L"a whistling act nobody expected"), gMeX8_0_0 }, { 1, -1, 1, (wchar_t *)L"", gMeX8_0_1 } };
+static CeOutcome gMeO8_0[] = { { 1, -1, 1, (wchar_t *)TRN(L"A whistling act nobody expected."), gMeX8_0_0 }, { 1, -1, 1, (wchar_t *)L"", gMeX8_0_1 } };
 static CeEffect gMeX8_1_0[] = { { 4, -10, 0, 0 } };
 static CeOutcome gMeO8_1[] = { { 1, -1, 1, (wchar_t *)L"", gMeX8_1_0 } };
 static CeChoice gMeC8[] = { { (wchar_t *)TRN(L"Go and Cheer"), 2, gMeO8_0 }, { (wchar_t *)TRN(L"Too Busy Tonight"), 1, gMeO8_1 } };
@@ -56,7 +56,7 @@ static CeEffect gMeX11_0_0[] = { { 6, -20, 0, 0 }, { 4, 15, 0, 0 } };
 static CeOutcome gMeO11_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX11_0_0 } };
 static CeOutcome gMeO11_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"(no effect)"), 0 } };
 static CeChoice gMeC11[] = { { (wchar_t *)TRN(L"Run It"), 1, gMeO11_0 }, { (wchar_t *)TRN(L"Cheer From the Side"), 1, gMeO11_1 } };
-static CePage gMeP11[] = { { (wchar_t *)TRN(L"Subject: Charity Fun Run\n\n{name}, the town fun run is this weekend. Every runner gets a T-shirt in a colour we are calling \"bold.\""), 2, gMeC11 } };
+static CePage gMeP11[] = { { (wchar_t *)TRN(L"Subject: Charity Fun Run\n\n{name}, the town fun run is this weekend. Every runner gets a T-shirt in a color we are calling \"bold.\""), 2, gMeC11 } };
 static CeEffect gMeX12_0_0[] = { { 4, 5, 0, 1 } };
 static CeOutcome gMeO12_0[] = { { 1, -1, 1, (wchar_t *)L"", gMeX12_0_0 } };
 static CeChoice gMeC12[] = { { (wchar_t *)L"", 1, gMeO12_0 } };
@@ -76,7 +76,7 @@ static CePage gMeP15[] = { { (wchar_t *)TRN(L"Subject: Judges Needed\n\nWe need 
 static CeEffect gMeX16_0_0[] = { { 16, 1, 0, 0 } };
 static CeOutcome gMeO16_0[] = { { 1, -1, 1, (wchar_t *)L"", gMeX16_0_0 } };
 static CeChoice gMeC16[] = { { (wchar_t *)L"", 1, gMeO16_0 } };
-static CePage gMeP16[] = { { (wchar_t *)TRN(L"Subject: About the Box\n\nHi, a box for you was left at our house. It was labelled \"fragile\" and also \"this side up\" on every side. We brought it over."), 1, gMeC16 } };
+static CePage gMeP16[] = { { (wchar_t *)TRN(L"Subject: About the Box\n\nHi, a box for you was left at our house. It was labeled \"fragile\" and also \"this side up\" on every side. We brought it over."), 1, gMeC16 } };
 static CeEffect gMeX17_0_0[] = { { 2, -40, -40, 0 }, { 4, 10, 0, 1 } };
 static CeOutcome gMeO17_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX17_0_0 } };
 static CeOutcome gMeO17_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"(no effect)"), 0 } };
@@ -121,8 +121,8 @@ static CeEffect gMeX26_0_0[] = { { 4, 20, 0, 0 }, { 6, -5, 0, 2 } };
 static CeOutcome gMeO26_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX26_0_0 } };
 static CeEffect gMeX26_1_0[] = { { 4, -10, 0, 0 } };
 static CeOutcome gMeO26_1[] = { { 1, -1, 1, (wchar_t *)L"", gMeX26_1_0 } };
-static CeChoice gMeC26[] = { { (wchar_t *)TRN(L"Let Them Play"), 1, gMeO26_0 }, { (wchar_t *)TRN(L"Ask Them to Practise Elsewhere"), 1, gMeO26_1 } };
-static CePage gMeP26[] = { { (wchar_t *)TRN(L"{name} and some friends want to practise their band in the garage. They know three songs. Two of them are the same song."), 2, gMeC26 } };
+static CeChoice gMeC26[] = { { (wchar_t *)TRN(L"Let Them Play"), 1, gMeO26_0 }, { (wchar_t *)TRN(L"Ask Them to Practice Elsewhere"), 1, gMeO26_1 } };
+static CePage gMeP26[] = { { (wchar_t *)TRN(L"{name} and some friends want to practice their band in the garage. They know three songs. Two of them are the same song."), 2, gMeC26 } };
 static CeEffect gMeX27_0_0[] = { { 6, -15, 0, 1 }, { 13, 0, 0, 0 } };
 static CeOutcome gMeO27_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX27_0_0 } };
 static CeOutcome gMeO27_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"(no effect)"), 0 } };
@@ -152,9 +152,9 @@ static CeChoice gMeC32[] = { { (wchar_t *)L"", 1, gMeO32_0 } };
 static CePage gMeP32[] = { { (wchar_t *)TRN(L"On the way in, the bottom of the grocery bag gives out. Oranges roll down the whole street. A few neighbors help chase them. One orange is never seen again."), 1, gMeC32 } };
 static CeEffect gMeX33_0_0[] = { { 2, -5, -5, 0 } };
 static CeEffect gMeX33_0_1[] = { { 15, 0, 0, 0 } };
-static CeOutcome gMeO33_0[] = { { 1, -1, 1, (wchar_t *)TRN(L"a forgotten sandwich behind the fridge"), gMeX33_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"it was coming from outside"), gMeX33_0_1 } };
+static CeOutcome gMeO33_0[] = { { 1, -1, 1, (wchar_t *)TRN(L"A forgotten sandwich behind the fridge."), gMeX33_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"It was coming from outside."), gMeX33_0_1 } };
 static CeEffect gMeX33_1_1[] = { { 8, 2, 0, 0 } };
-static CeOutcome gMeO33_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"the smell goes away\n\n(no effect)"), 0 }, { 1, -1, 1, (wchar_t *)L"", gMeX33_1_1 } };
+static CeOutcome gMeO33_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"The smell goes away.\n\n(no effect)"), 0 }, { 1, -1, 1, (wchar_t *)L"", gMeX33_1_1 } };
 static CeChoice gMeC33[] = { { (wchar_t *)TRN(L"Search the Kitchen"), 2, gMeO33_0 }, { (wchar_t *)TRN(L"Open a Window and Hope"), 2, gMeO33_1 } };
 static CePage gMeP33[] = { { (wchar_t *)TRN(L"There is a strange smell in the kitchen. Nobody knows what it is. Everyone has a theory. The dog, if there is one, has an alibi."), 2, gMeC33 } };
 static CeEffect gMeX34_0_0[] = { { 8, 6, 0, 0 } };
@@ -180,7 +180,7 @@ static CeChoice gMeC38[] = { { (wchar_t *)L"", 1, gMeO38_0 } };
 static CePage gMeP38[] = { { (wchar_t *)TRN(L"{name} has lost a tooth and is showing everybody the gap. By morning there is a coin under the pillow and a very small thank-you note."), 1, gMeC38 } };
 static CeEffect gMeX39_0_0[] = { { 4, 10, 0, 0 } };
 static CeEffect gMeX39_0_1[] = { { 4, -5, 0, 0 } };
-static CeOutcome gMeO39_0[] = { { 7, -1, 1, (wchar_t *)TRN(L"the door stops squeaking"), gMeX39_0_0 }, { 3, -1, 1, (wchar_t *)TRN(L"it squeaks louder"), gMeX39_0_1 } };
+static CeOutcome gMeO39_0[] = { { 7, -1, 1, (wchar_t *)TRN(L"The door stops squeaking."), gMeX39_0_0 }, { 3, -1, 1, (wchar_t *)TRN(L"It squeaks louder."), gMeX39_0_1 } };
 static CeEffect gMeX39_1_0[] = { { 1, -20, -20, 0 } };
 static CeOutcome gMeO39_1[] = { { 1, -1, 1, (wchar_t *)L"", gMeX39_1_0 } };
 static CeChoice gMeC39[] = { { (wchar_t *)TRN(L"Let {Him} Try"), 2, gMeO39_0 }, { (wchar_t *)TRN(L"Call Somebody ($20)"), 1, gMeO39_1 } };
@@ -235,9 +235,9 @@ static CeChoice gMeC50[] = { { (wchar_t *)L"", 1, gMeO50_0 } };
 static CePage gMeP50[] = { { (wchar_t *)TRN(L"{name} turned sixteen this week. The cake had sixteen candles and one \"for luck,\" and it took three breaths to blow them all out. {name} says {he} feels \"basically the same.\" {He} is standing a little taller."), 1, gMeC50 } };
 static CeEffect gMeX51_0_0[] = { { 4, 25, 0, 0 } };
 static CeEffect gMeX51_0_1[] = { { 4, -5, 0, 0 } };
-static CeOutcome gMeO51_0[] = { { 3, -1, 1, (wchar_t *)TRN(L"passed!"), gMeX51_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"not this time, but the examiner said \"very close\""), gMeX51_0_1 } };
+static CeOutcome gMeO51_0[] = { { 3, -1, 1, (wchar_t *)TRN(L"Passed!"), gMeX51_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"Not this time, but the examiner said \"very close.\""), gMeX51_0_1 } };
 static CeChoice gMeC51[] = { { (wchar_t *)L"", 2, gMeO51_0 } };
-static CePage gMeP51[] = { { (wchar_t *)TRN(L"Subject: Driving Test Results\n\nDear {name}, thank you for taking your driving test today. The examiner has asked us to pass on that you signalled at every turn, and also at two places where there was no turn."), 1, gMeC51 } };
+static CePage gMeP51[] = { { (wchar_t *)TRN(L"Subject: Driving Test Results\n\nDear {name}, thank you for taking your driving test today. The examiner has asked us to pass on that you signaled at every turn, and also at two places where there was no turn."), 1, gMeC51 } };
 static CeEffect gMeX52_0_0[] = { { 4, 20, 0, 0 }, { 4, 10, 0, 1 } };
 static CeOutcome gMeO52_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX52_0_0 } };
 static CeChoice gMeC52[] = { { (wchar_t *)L"", 1, gMeO52_0 } };
@@ -245,7 +245,7 @@ static CePage gMeP52[] = { { (wchar_t *)TRN(L"{name} graduated! {His} name was r
 static CeEffect gMeX53_0_0[] = { { 2, -15, -15, 0 }, { 4, 10, 0, 1 } };
 static CeOutcome gMeO53_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX53_0_0 } };
 static CeChoice gMeC53[] = { { (wchar_t *)L"", 1, gMeO53_0 } };
-static CePage gMeP53[] = { { (wchar_t *)TRN(L"{name} has started talking about \"someday getting my own place.\" Someday is far away. Still, the family made {his} favourite dinner tonight, just because."), 1, gMeC53 } };
+static CePage gMeP53[] = { { (wchar_t *)TRN(L"{name} has started talking about \"someday getting my own place.\" Someday is far away. Still, the family made {his} favorite dinner tonight, just because."), 1, gMeC53 } };
 static CeEffect gMeX54_0_0[] = { { 1, -40, -40, 0 }, { 4, 20, 0, 1 } };
 static CeOutcome gMeO54_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX54_0_0 } };
 static CeEffect gMeX54_1_0[] = { { 2, -25, -25, 0 }, { 4, 15, 0, 1 } };
@@ -258,12 +258,12 @@ static CeChoice gMeC55[] = { { (wchar_t *)L"", 1, gMeO55_0 } };
 static CePage gMeP55[] = { { (wchar_t *)TRN(L"{name} packed up {his} old stuffed animals for younger kids at the shelter. All except one, the one with one ear, who \"just stays.\""), 1, gMeC55 } };
 static CeEffect gMeX56_0_0[] = { { 4, 20, 0, 0 } };
 static CeEffect gMeX56_0_1[] = { { 4, 10, 0, 0 } };
-static CeOutcome gMeO56_0[] = { { 2, -1, 1, (wchar_t *)TRN(L"straight A's!"), gMeX56_0_0 }, { 2, -1, 1, (wchar_t *)TRN(L"good grades, and a big jump in maths"), gMeX56_0_1 } };
+static CeOutcome gMeO56_0[] = { { 2, -1, 1, (wchar_t *)TRN(L"Straight A's!"), gMeX56_0_0 }, { 2, -1, 1, (wchar_t *)TRN(L"Good grades, and a big jump in math."), gMeX56_0_1 } };
 static CeChoice gMeC56[] = { { (wchar_t *)L"", 2, gMeO56_0 } };
 static CePage gMeP56[] = { { (wchar_t *)TRN(L"Subject: Report Card\n\nDear {family} family, {name}'s report card is attached. The teacher's note says: \"a joy to have in class, asks excellent questions, sometimes several at once.\""), 1, gMeC56 } };
 static CeEffect gMeX57_0_0[] = { { 4, 25, 0, 0 }, { 4, 5, 0, 1 } };
 static CeEffect gMeX57_0_1[] = { { 4, 10, 0, 0 } };
-static CeOutcome gMeO57_0[] = { { 1, -1, 2, (wchar_t *)TRN(L"spelled it right and won!"), gMeX57_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"second place, and a very shiny ribbon"), gMeX57_0_1 } };
+static CeOutcome gMeO57_0[] = { { 1, -1, 2, (wchar_t *)TRN(L"Spelled it right and won!"), gMeX57_0_0 }, { 1, -1, 1, (wchar_t *)TRN(L"Second place, and a very shiny ribbon."), gMeX57_0_1 } };
 static CeChoice gMeC57[] = { { (wchar_t *)L"", 2, gMeO57_0 } };
 static CePage gMeP57[] = { { (wchar_t *)TRN(L"{name} made it to the final round of the school spelling bee. The last word was \"rhythm.\""), 1, gMeC57 } };
 static CeEffect gMeX58_0_0[] = { { 4, 20, 0, 0 } };
@@ -272,7 +272,7 @@ static CeChoice gMeC58[] = { { (wchar_t *)L"", 1, gMeO58_0 } };
 static CePage gMeP58[] = { { (wchar_t *)TRN(L"Subject: Science Fair Results\n\nCongratulations! {name}'s project, \"Which Snack Do Ants Like Best?\", won a ribbon. The judges were impressed by the research. The ants were impressed by the snacks. It was, for once, not a volcano."), 1, gMeC58 } };
 static CeEffect gMeX59_0_0[] = { { 4, 20, 0, 0 }, { 4, 10, 0, 1 } };
 static CeEffect gMeX59_0_1[] = { { 4, 5, 0, 1 }, { 1, -10, -10, 0 } };
-static CeOutcome gMeO59_0[] = { { 1, -1, 2, (wchar_t *)TRN(L"they won!"), gMeX59_0_0 }, { 1, -1, 2, (wchar_t *)TRN(L"they lost by one point, and went out for ice cream anyway"), gMeX59_0_1 } };
+static CeOutcome gMeO59_0[] = { { 1, -1, 2, (wchar_t *)TRN(L"They won!"), gMeX59_0_0 }, { 1, -1, 2, (wchar_t *)TRN(L"They lost by one point, and went out for ice cream anyway."), gMeX59_0_1 } };
 static CeChoice gMeC59[] = { { (wchar_t *)L"", 2, gMeO59_0 } };
 static CePage gMeP59[] = { { (wchar_t *)TRN(L"{name}'s team played in the big game today. The whole family came and brought a sign. The sign had a typo."), 1, gMeC59 } };
 static CeEffect gMeX60_0_0[] = { { 4, 15, 0, 0 }, { 4, 5, 0, 1 } };
@@ -282,18 +282,18 @@ static CePage gMeP60[] = { { (wchar_t *)TRN(L"{name} played \"Tree Number Three\
 static CeEffect gMeX61_0_0[] = { { 4, 20, 0, 0 } };
 static CeOutcome gMeO61_0[] = { { 1, -1, 1, (wchar_t *)L"", gMeX61_0_0 } };
 static CeChoice gMeC61[] = { { (wchar_t *)L"", 1, gMeO61_0 } };
-static CePage gMeP61[] = { { (wchar_t *)TRN(L"Subject: Honor Roll\n\nDear {family} family, we're proud to tell you that {name} made the honor roll. {His} favourite teacher, Mr. Alvarez, is retiring at the end of the year, and he asked us to say this was \"the best way to send me off.\""), 1, gMeC61 } };
+static CePage gMeP61[] = { { (wchar_t *)TRN(L"Subject: Honor Roll\n\nDear {family} family, we're proud to tell you that {name} made the honor roll. {His} favorite teacher, Mr. Alvarez, is retiring at the end of the year, and he asked us to say this was \"the best way to send me off.\""), 1, gMeC61 } };
 static CeEffect gMeX62_0_0[] = { { 1, 50, 50, 0 }, { 4, 15, 0, 0 } };
 static CeOutcome gMeO62_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX62_0_0 } };
 static CeChoice gMeC62[] = { { (wchar_t *)L"", 1, gMeO62_0 } };
 static CePage gMeP62[] = { { (wchar_t *)TRN(L"Subject: Employee of the Month!\n\nCongratulations, {name}! You are this month's Employee of the Month. Your photo is now on the wall by the break room, next to the sign about cleaning the microwave."), 1, gMeC62 } };
 static CeEffect gMeX63_0_0[] = { { 4, 15, 0, 0 }, { 1, 25, 25, 0 } };
 static CeEffect gMeX63_0_1[] = { { 10, 0, 0, 0 }, { 4, 20, 0, 0 } };
-static CeOutcome gMeO63_0[] = { { 2, -1, 2, (wchar_t *)TRN(L"the presentation went great"), gMeX63_0_0 }, { 1, -1, 2, (wchar_t *)TRN(L"the boss loved it so much there's talk of a promotion"), gMeX63_0_1 } };
+static CeOutcome gMeO63_0[] = { { 2, -1, 2, (wchar_t *)TRN(L"The presentation went great."), gMeX63_0_0 }, { 1, -1, 2, (wchar_t *)TRN(L"The boss loved it so much there's talk of a promotion."), gMeX63_0_1 } };
 static CeEffect gMeX63_1_0[] = { { 6, 15, 0, 0 } };
 static CeOutcome gMeO63_1[] = { { 1, -1, 1, (wchar_t *)L"", gMeX63_1_0 } };
 static CeChoice gMeC63[] = { { (wchar_t *)TRN(L"Cheer {Him} On"), 2, gMeO63_0 }, { (wchar_t *)TRN(L"Let {Him} Rest Instead"), 1, gMeO63_1 } };
-static CePage gMeP63[] = { { (wchar_t *)TRN(L"{name} has a big presentation at work tomorrow and practised it on the family at dinner. Twice. The kids can now give it too."), 2, gMeC63 } };
+static CePage gMeP63[] = { { (wchar_t *)TRN(L"{name} has a big presentation at work tomorrow and practiced it on the family at dinner. Twice. The kids can now give it too."), 2, gMeC63 } };
 static CeEffect gMeX64_0_0[] = { { 4, 10, 0, 0 }, { 6, -5, 0, 0 } };
 static CeOutcome gMeO64_0[] = { { 1, -1, 2, (wchar_t *)L"", gMeX64_0_0 } };
 static CeOutcome gMeO64_1[] = { { 1, -1, 0, (wchar_t *)TRN(L"(no effect)"), 0 } };
@@ -405,7 +405,7 @@ static const MxLine gMxTripOpenings[] = {
     { TRN(L"Somebody brought half of {DESTINATION} home in their shoes, which is how you know it was a good trip."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxTripActs0[] = {
-    { TRN(L"They snorkelled over a reef full of fish the colour of crayons."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"They snorkeled over a reef full of fish the color of crayons."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They swung in hammocks until nobody remembered what day it was."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They took a little boat out and saw dolphins jumping right beside it."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They learned to crack a coconut, eventually."), -1, -1, 0x00000000u, 0 },
@@ -473,7 +473,7 @@ static const MxLine gMxTripActs12[] = {
 static const MxLine gMxTripActs13[] = {
     { TRN(L"They climbed a spiral staircase all the way to the top of a tower."), -1, -1, 0x00000000u, 0 },
     { TRN(L"They walked along the old stone walls and looked out over the hills."), -1, -1, 0x00000000u, 0 },
-    { TRN(L"They watched knights in armour put on a show."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"They watched knights in armor put on a show."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxTripActs14[] = {
     { TRN(L"They watched the sun set over the ocean from the top deck."), -1, -1, 0x00000000u, 0 },
@@ -492,7 +492,7 @@ static const MxPlace gMxTripPlaces[MX_TRIP_PLACES] = {
       { TRN(L"{name} tried to bring a coconut home in a carry-on bag. Airport security had questions."), 100, -1, 0x00000000u, 0 },
       TRN(L"seashell that still smells like the sea") },
     { TRN(L"a water park"), 150, 0x00200000u, 3, gMxTripActs1,
-      { TRN(L"{name} lost a flip-flop on the wave pool. The wave pool kept it."), 100, -1, 0x00000000u, 0 },
+      { TRN(L"{name} lost a flip-flop in the wave pool. The wave pool kept it."), 100, -1, 0x00000000u, 0 },
       TRN(L"photo of everyone mid-scream on the big slide") },
     { TRN(L"a mountain ski resort"), 400, 0x00000000u, 3, gMxTripActs2,
       { TRN(L"{name} spent the first hour sitting down in the snow more than skiing. By the last day, {he} was the one teaching."), 100, -1, 0x00000000u, 0 },
@@ -510,7 +510,7 @@ static const MxPlace gMxTripPlaces[MX_TRIP_PLACES] = {
       { TRN(L"{name} swears {he} saw a moose. Nobody else did. The moose has been getting bigger in every retelling."), 100, -1, 0x00000000u, 0 },
       TRN(L"smooth flat stone for skipping \"next time\"") },
     { TRN(L"the big city"), 300, 0x00000000u, 3, gMxTripActs7,
-      { TRN(L"{name} waved at a statue for a full minute before realising it was a statue."), 100, -1, 0x00000000u, 0 },
+      { TRN(L"{name} waved at a statue for a full minute before realizing it was a statue."), 100, -1, 0x00000000u, 0 },
       TRN(L"snow globe of a city where it never snows") },
     { TRN(L"a national park"), 150, 0x00000000u, 3, gMxTripActs8,
       { TRN(L"{name} put the tent up backwards. It still worked."), 200, -1, 0x00000000u, 0 },
@@ -535,7 +535,7 @@ static const MxPlace gMxTripPlaces[MX_TRIP_PLACES] = {
       TRN(L"photo with the captain, who was very patient") },
     { TRN(L"the desert canyon"), 250, 0x00000000u, 3, gMxTripActs15,
       { TRN(L"{name} shouted into the canyon. The canyon shouted back. {name} shouted back at the canyon for a while."), 100, -1, 0x00000000u, 0 },
-      TRN(L"little bottle of coloured sand") },
+      TRN(L"little bottle of colored sand") },
 };
 static const MxLine gMxTripNice[] = {
     { TRN(L"Everyone agrees it was the best trip ever, at least until the next one."), -1, -1, 0x00000000u, 0 },
@@ -545,7 +545,7 @@ static const MxLine gMxTripNice[] = {
 static const MxLine gMxTripBitter[] = {
     { TRN(L"On the last night, {name} said {he} wished they could stay forever. The {SOUVENIR} will have to do."), 100, -1, 0x00000000u, 0 },
     { TRN(L"It went by too fast, the way the best trips do."), -1, -1, 0x00000000u, 0 },
-    { TRN(L"{name} fell asleep in the car on the way home, smiling.  Ordinary life was waiting, and that's all right too."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"{name} fell asleep in the car on the way home, smiling. Ordinary life was waiting, and that's all right too."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxMsLines[] = {
     { TRN(L"tied {his} shoes all by {himself}"), 100, 220, 0x00000000u, 0 },
@@ -563,13 +563,13 @@ static const MxLine gMxMsOpenings[] = {
     { TRN(L"Everyone stop what you're doing:"), -1, -1, 0x00000000u, 1 },
 };
 static const MxLine gMxMsReactions[] = {
-    { TRN(L"The family cheered loud enough to scare the neighbour's cat."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"The family cheered loud enough to scare the neighbor's cat."), -1, -1, 0x00000000u, 0 },
     { TRN(L"There was a small parade down the hallway."), -1, -1, 0x00000000u, 0 },
     { TRN(L"{name} has been asked to show everyone how {he} did it, three times."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxMsNice[] = {
     { TRN(L"It went on the calendar in red."), -1, -1, 0x00000000u, 0 },
-    { TRN(L"Tonight's dessert is in {name}'s honour."), -1, -1, 0x00000000u, 0 },
+    { TRN(L"Tonight's dessert is in {name}'s honor."), -1, -1, 0x00000000u, 0 },
 };
 static const MxLine gMxMsBitter[] = {
     { TRN(L"It feels like yesterday {he} couldn't do it at all."), -1, -1, 0x00000000u, 0 },

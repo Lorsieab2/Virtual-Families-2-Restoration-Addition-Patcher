@@ -1,7 +1,9 @@
 """The eleven 0.1x-10x Difficulty Sliders (the owner, 2026-11-29; the Virtual Villagers patcher's sliders, for VF2;
 2026-12-03: Event and Collectible Frequency split in two, Event Frequency and Collectible Frequency).
 
-Each slider is its own Optional patch row: off for players, ticked by Owner's Defaults (never by Select All), and
+Each slider is its own Optional patch row: off for players, ticked by Owner's Defaults (Select All ticks only Sickness
+Speed and Food Eaten, as the Virtual Villagers patcher's Select All ticks its 0.1-10x Sickness and Hungrier
+Villagers), and
 its number (0.1x to 10x in tenths, 1x the normal game) is chosen in the row's own Settings... window: a track and a
 number box, with a "?" guide.  The number is written into the executable when the patch is applied: the
 executable's ".vf2sldr" section holds one little-endian 32-bit word per slider, the multiplier in TENTHS (10 = 1x),

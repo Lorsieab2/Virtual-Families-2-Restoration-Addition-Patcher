@@ -25,7 +25,11 @@
 //      builds Evict: same art, y, font and colour.
 //   2. theOptionsDialog's HandleMessage vtable slot 3 is replaced. A
 //      click on that button opens the dialog; every other message goes to the
-//      game's own handler unchanged.
+//      game's own handler unchanged. Its Draw (slot 13) and mouse handler (slot 1)
+//      are wrapped for the Pause Game row: the stock Draw draws the row's boxes only
+//      at the stock speeds (paused, or exactly normal), so at a Time Controls speed
+//      it is drawn as running; the stock No resumes at normal, so it resumes at the
+//      speed the game ran at before (as Space does) and keeps a running speed.
 //   3. Speed and pause use the game's own CGameTime::SetSpeed and the speed field
 //      in theGameState, exactly as the Space key does. Slow, Normal and Fast are
 //      the engine's own 20, 10 and 5 (AllVillagersTimeflowUpkeep compares the

@@ -95,7 +95,9 @@ Note that VF2 derives its save folder from the executable's own filename: saves 
 ### Patches tab and Tools tab
 
 The window has two tabs. **Patches** is patch selection and the Dry Run / Enable-Disable / Restore Backup
-actions, as before. **Tools** holds:
+actions, as before. **Tools** holds the tools below. Every list in the tools' windows (backups, families, slots, the How to Use
+topics) has a vertical and a sideways scroll bar, each shown only while the list is taller or wider than its box (the
+Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everywhere; `src/vf2_scrollbars.py`).
 
 - **Back Up Saves...** lists every `Documents\LDW\Virtual Families 2...` save folder (the patcher's own
   `- Modded` folders are ticked, the stock and copied folders are listed unticked) and copies each ticked one
@@ -118,15 +120,20 @@ actions, as before. **Tools** holds:
   shows exactly which files will be replaced, added and removed, restores only after the player says yes, and
   first backs up the current saves as `Backup <date> (before restore)`, so a restore can be undone. It rolls
   back if a file fails. **Delete Backup...** removes one backup.
-- **Details...** (in Restore Saves, for the backup chosen there, and under each backup Back Up Saves made): the
-  Backups window, as the Virtual Villagers Fun Patcher's and the Virtual Families 1 patcher's. Pick the save
+- **Backups...** (Tools tab, beside Check Saves & Logs, as the Virtual Villagers Fun Patcher's Backups... button)
+  and **Details...** (in Restore Saves, for the backup chosen there, and under each backup Back Up Saves made): the
+  Backups window, as the Virtual Villagers Fun Patcher's and the Virtual Families 1 patcher's. Backups... opens at the
+  first save folder found and its newest backup. Pick the save
   folder; its backups are listed newest first, each with its date and time, the name in each slot, its file count
   and size. Choose one to see its folder, size, the save slots it holds and whether the game's own log is in it,
   and for each family save: the player name the slot is shown under (the whole name, from the backup's Names
   file), the slot menu's name when it differs, the family members (living, at home and away from home; anyone who
   died whose body is still in the house; babies on the way), the generation, money, food, the game speed (or
   Paused), the family's game clock, when the family began, **last played** (the save's own time, when the game
-  wrote it), **last saved** (the save file's own time) and the patcher logs kept for that save. The values are
+  wrote it), **last saved** (the save file's own time), **real hours played** (the Virtual Villagers patcher's Real
+  Hours Played: the real time from when the family began to when the save was written, time the game was closed
+  included; the game's own "real game hours" statistic as it stood at that save, read from the save, as Family
+  Statistics has no such row, and left out when either time is unknown) and the patcher logs kept for that save. The values are
   read by the same code as Game Mechanics, Game Speed and Restore Saves. A value that cannot be read says
   "unknown", never a guess, and a save that cannot be read says why while the rest of the backup is still shown.
   The window only reads: no save, backup or setting is changed. Code: `src/vf2_backup_details.py`,
@@ -188,6 +195,24 @@ actions, as before. **Tools** holds:
   History log, the Family Tree Maker's tree and edits files, the Names file (a long name's whole name; the save keeps
   its short form), the Last Names file and, once Original Looks (`vf2_looks_files`, PR #592) is in, its files (`carry_renames`). Anyone whose looks are not known, whose family the save does not record,
   or whose name would not fit is left as they are and listed. The close-time check never asks about it.
+  Two more additions, each ticked when it finds something (the Virtual Villagers patcher's missing Death records and
+  the revival backfill it runs inside Repair; the owner, 2026-12-06: every death is logged): **Add death records of
+  family members the Family Tree shows dead with none written** adds a `[backfilled, no date] Death <n>` record (name,
+  sex, head, body, family role and generation from the save's Family Tree, marked "Recorded afterwards";
+  `docs/FAMILY_HISTORY.md`) for each one the save proves dead with no Death record, never guessing between namesakes;
+  **Add revive records of family members who died with none made** runs Add Earlier Deaths to Revive's planning
+  (`vf2_revive.plan` / `settle`) for this family's two saves only (Check says "N who died have no Revive record"); the
+  separate tool still covers every folder and its backups. The checklist always opens: every kind is a row with its
+  count ("Add ...: N decided", "...: N found"), a row with nothing to do is disabled with a gray note, a row shows at
+  most 8 lines then "... and N more" and **Show the list...**, and **Backups...** (the Backups window) and **Game
+  speed...** (the Game Speed window, at this family) are rows too. Tests: `tests/test_repair_backfills.py`.
+  **Add renamed records for family members renamed between two saves with none written** (ticked when found; the
+  Virtual Villagers patcher's retro "Name changed" records, `vv_log_retro_records.plan_renames`): a family member the
+  previous save (`<N+20>`) or a backup holds under another whole name, with the same sex, head, body and parents' looks
+  and nobody else in either copy it could be, gets a `[backfilled, no date] Renamed <n>` record in the Details box's
+  layout (old and new name, the age "(unknown)", and a Note naming the two copies; `docs/FAMILY_HISTORY.md`), one per
+  change of name, oldest first. A rename a `Renamed` or `Repaired` record already names is never added again; saves
+  and backups are only read (`src/vf2_retro_renames.py`). Tests: `tests/test_retro_renames.py`.
 - **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
   When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that
   runs the patcher and the patcher's folder; removed when the Family History log is off). When the game starts, the
@@ -198,18 +223,25 @@ actions, as before. **Tools** holds:
   Unlike Virtual Villagers, the check runs after the game has closed, not in a hook in the game's quit, so it never
   holds up the quit and needs no executable change. Not yet tested in a running game. Tests:
   `tests/test_close_check.py`, `tests/test_b200_family_history.py -k test_startup`.
-- **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
-  patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
+- **Last Names...** keeps a family's last-name rules and gives everyone the family tree knows last names: the
+  living at home and every earlier generation, the dead included (the Virtual Villagers patcher's "Rename in game +
+  logs" and Random last names; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
-  each member's own rule for their children (the same, or Random from the list), which always beats the family's.
-  **Suggest by the rules** fills in each member's last name (a founder or spouse keeps theirs or gets a draw from the
-  pool of 151 names; a child born into the family its parents'; an adopted child the family's); any can be picked or typed. A last
-  name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
-  up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
-  save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
-  every Family History record of them and the Family Tree Maker's files; every sidecar is re-keyed; any failure puts
-  everything back. The rules are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up /
-  Restore Saves and Copy / Move / Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
+  each living member's own rule for their children (the same, or Random from the list), which always beats the
+  family's. Every person is listed with their generation; set one last name and every box the rules derive from it
+  fills in down the generations (a box typed by hand is never filled over). **By generation** (1-30) lists one
+  generation, each person with their own box and Random button, and sets or draws one name for all of it.
+  **Random last names...** draws from the pool of 151 names for those with none or for everyone, per person or one
+  per family (children follow their parents' new names by the rules; adopted children the family's), with a seed
+  and Reroll; an earlier record's last name for a living person is asked about, never overridden. **Suggest by the
+  rules** fills in the living members' names. Changed names show in red bold; nothing is written until **Apply**,
+  which refuses while the game runs, backs up first as `Backup <date> (before last names)` and renames everyone
+  whose name changes through Repair Saves & Logs' machinery (the save's records, the Children, Revive and Skin
+  Tones files, every Family History record of them, the Family Tree Maker's files, the Names file and the Last
+  Names file), adds a `Renamed` record per person and a `Last names given` record, and puts everything back on any
+  failure. A living member at home keeps the 18 bytes a name keeps; anyone else may have a longer name. The rules
+  are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up / Restore Saves and Copy / Move /
+  Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
   `src/vf2_last_names.py`; tests: `tests/test_last_names.py`.
 - **Game Speed...** shows each family's saved speed (Paused, Normal, or any other value raw) and sets it to
   **Paused** or **Normal** in a closed game's save, writing what the game's own Pause / Unpause write (traced in
@@ -224,7 +256,17 @@ actions, as before. **Tools** holds:
   byte changed and puts it back on failure; no log. The slot's Children and Outfits files that matched the save
   are re-keyed to it (as Copy Player Slot does), so the game keeps every extra child and the outfit pictures;
   one that did not match is left as it is. Slow and Fast are not offered: the game sets
-  no speed but 10 and the +999 pause. Code: `src/vf2_game_speed.py`; tests: `tests/test_game_speed.py`.
+  no speed but 10 and the +999 pause. Setting Normal asks first and says the game will catch up the time from then
+  until the family is next played (time away, up to 24 hours of it), as when you quit without pausing. Below, as
+  in the Virtual Villagers patcher's Repair Saves & Logs: **Set the speed in a backup...** picks one of the
+  folder's backups, a save in it and Paused or Normal, asks Yes/No and changes only that backup's copy
+  (`set_backup_speed`: the same bytes as above, written through a temporary file, read back, its file time kept,
+  and the backup's sidecars for it re-keyed; anything that fails is put back); a tick box pauses the backed-up
+  saves still at Normal (backups made before the patcher paused its backups, `unpaused_backup_saves`), and
+  **Choose saves...** picks others, then **Set the saves to Paused** (Yes/No) pauses them (`pause_saves`: only a
+  family's save in one of a save folder's backups; any other file, a family's own save included, is listed and
+  left as it is). The live saves are never written by these. Code: `src/vf2_game_speed.py`; tests:
+  `tests/test_game_speed.py`, `tests/test_backup_game_speed.py`.
 - **Add Earlier Deaths to Revive...** (new, 2026-11-26; called Revive Records in B210) records each family member of the current generation who died, for the
   in-game Revive purchase (the **Revive** setting, below; `docs/revive.md`). It is the backfill for people who died before
   the patch: read-only sources in the owner's order (their own dead record still in the save, the game's previous
@@ -252,7 +294,13 @@ actions, as before. **Tools** holds:
   of the family chosen at the top of the window, as the save holds them: age, health, symptoms and infections, the
   Details screen's bars and the hidden needs, food groups, career, level, progress and salary, likes and dislikes,
   "Wants kids?" and fertility, spouse, parents, children, a pregnancy and the whole name from the patcher's Names
-  file (`src/vf2_game_mechanics_family.py`, tests `tests/test_game_mechanics_family.py`). It writes nothing.
+  file (`src/vf2_game_mechanics_family.py`, tests `tests/test_game_mechanics_family.py`). As in the Virtual
+  Villagers patcher, a running symptom's or food group's end shows a **live countdown** after its date ("(in 12 min
+  03 s)", one timer, no file read; only real-time timers the save keeps count down, not ageing, a pregnancy or a
+  career). The line under the family says when the save was last written and, in red, when the game is running.
+  **Refresh** reads the families and the save again; **Auto-refresh every 30 seconds** is off by default;
+  **Browse...** picks the game's exe for the save folder, kept in the patcher's settings file
+  (`docs/game-mechanics/spec.md` section 26, tests `tests/test_game_mechanics_live.py`). It never writes a save.
   `python scripts/export_game_mechanics_claims.py <folder>` writes every line with its label and evidence.
   Code: `src/vf2_game_mechanics.py` (the lines) and `src/vf2_game_mechanics_window.py`; the window:
   `docs/game-mechanics-window.md`; tests: `tests/test_game_mechanics.py`.
@@ -303,11 +351,20 @@ actions, as before. **Tools** holds:
 - **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
-  in the Family Tree) and the Male and Female Outfits in the tool tray. A family member at home can be drawn in
-  the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any of the 12 head
-  turns; the shadow; an expecting mother's 1-3 babies in her arms), on the Details screen (the big body and big
-  head, 3 head turns), on an event screen (head turned or facing you) or in the Family Tree; anyone else only in
-  the Family Tree, as the game does. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
+  in the Family Tree) and the Male and Female Outfits in the tool tray. Every family member, at home or not, can be
+  drawn every way the game draws people (the owner, 2026-12-07: "we should always be able to choose all the
+  posings"): in the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any
+  of the 12 head turns; the shadow; an expecting mother's 1-3 babies in her arms; the main menu's family too), on
+  the Details screen (the big body and big head, 3 head turns; Adoption and the marriage proposal too), on an event
+  screen (head turned or facing you), as the main screen's portrait (`theMainScene::DrawUI`: the event draw at 1.2,
+  facing you, scaled up by the blitter's nearest-pixel path), in the Family Tree as a parent (`DrawParent`, full
+  size) or as a child (`DrawChild`, 60%), and their outfit as the tool tray shows it. A way the game never draws
+  them in this save (someone who left home or died is drawn only in the Family Tree) is marked "not drawn so for
+  them in this save" and the preview says what it is drawn from; a way that cannot be drawn (a person's way for a
+  tray outfit) is marked "not available" with the reason, never drawn some other way; every grayed-out choice is
+  named under the choices with its reason. Every age has art for every way (the game draws every age from the same
+  cells). `CVillager::DrawDetailVillagerParents` (the parents' small pictures) is not offered: nothing in the game
+  calls it. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
   70%), with its own picture when the patcher's Outfit Pictures file is there for that very save, else the last
   one of its sex bought, as the original game shows them. **Make your own** offers both sexes, every age (the body
   drawn at age / 700 + 0.5 and the head at (age / 14 + 80) / 100 below 14 years, the old head from 45 years), all
@@ -445,11 +502,11 @@ Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, *
 Children Collect Together**.
 
 That number is not simply the count of settings the patcher defines, which is
-79 for B212 (72 for B211). The settings list drops any optional setting that has no packaged source
+80 now (79 for B212, before **Details Screen Upgrades**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 79 defined, less 2
-without packaged assets, plus 1 generated, is the 78 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 80 defined, less 2
+without packaged assets, plus 1 generated, is the 79 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -533,14 +590,16 @@ verified against the shipped `manifest.json`.
   - **The mouse in full screen** (after B210; the same port): in full screen and in any window bigger than the game's 1024x768 picture (maximized or dragged larger) the mouse acts where the pointer is. The game's event pump asks `SDL_GetMouseState`, which SDL 2.0.3 answers in the window's pixels, not the picture's, so the game's pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things. `vf2fsmouse_b200.dll` replaces the game's two import table entries `SDL_GetMouseState` (converted exactly as SDL converts its own mouse events, kept inside the picture) and `SDL_WarpMouseInWindow` (the reverse); no byte of the game or of `SDL2.dll` is written. An import table entry serves every caller, so it installs only when the executable's calls are exactly the ten `SDL_GetMouseState` calls and the one warp of the engine's own functions (`runtime/b200_fsmouse_sites.py`: the pump, `GetCursorPos`, the frame's pointer picture, the four that keep the pointer for the warp, the button test); each wants the picture's pixels and none converts the answer itself, so nothing is converted twice. Proved on all 32 B210 matrix executables; `tests/test_b200_fullscreen_mouse.py` runs the core executable's own event pump and `GetCursorPos` against a real window with the game's `SDL2.dll`, stock (window pixels) and fixed (the picture's pixel every time), and a changed `SDL2.dll` or one more caller installs nothing; **not yet tested in a running game.** Both DLLs are started by `vf2outfits_b200.dll` (no executable change: the matrix needs no rebuild for them) and are shipped in the Virtual Families 2 Patcher Files folder only while Fix Vanilla Game Bugs is on.
   - **The e-mail hint names the person** (after B212; the Virtual Families 1 Fun Patcher's #165 fixes the same bug): clicking the envelope that floats at the top right when an e-mail is waiting showed "Drag {him/her} to the computer to read message!" with its braces. That click (theMainScene::HandleMouseDown, nobody under the mouse, the envelope's `CFloatingAnim::PointOnAnimation(point, 1Eh)`) shows the line `eString_DropPeepForEmail` (71Fh) through `CDealerSay::Say(StringId, int)`, which copies it as it is; the game's own `CDealerSay::Say(StringId, name, EGender, name2)` fills such a line for a person, but this call does not use it. Now it says "Drag him to the computer to read message!", or her, for the family member you had selected before the click (the click itself clears the selection, so it is kept from the start of the click), else for the only family member at home (active, not gone to college or boarding school or moved out, alive, and not kept from a click by the byte +1BB50h: exactly the people `CheckForVillagerClick` lets the player click; a selected visitor never counts); with more than one at home and nobody selected it says "him/her" without the braces. With a person the game's own `Say(id, name, EGender, "")` shows the line, so a translation's own word ("Glissez-{le/la}") is filled by the game the same way; with nobody, each "{a/b}" in the line becomes "a/b" and any other brace is kept. `vf2mailhint_b200.dll` (`runtime/native/b200mailhint`; its pins `runtime/b200_mailhint_sites.py`, proved by `runtime/tools/gen_b200_mailhint_sites.py` and resolved on all 32 matrix executables of a current build and on the B201 and B210 cores) retargets two calls of that click: the `CheckForVillagerClick` call (a two-instruction thunk keeps the selection the click is about to clear) and the hint's `Say` call. `vf2outfits_b200.dll` starts it like the two SDL fixes; it is shipped only while Fix Vanilla Game Bugs is on. `tests/test_b200_mail_hint.py` runs the game's own click code, `CheckForVillagerClick`, `SetNoFocus`, both `Say` overloads and the game's string filler with the real DLL, and the shipped DLL's own install (`B200MailHint_Startup`), its roll back when a write fails and its refusal when a pin is missing. **Not yet tested in a running game.**
   - **A pickup takes only the item under the drop** (after B212; the owner, 2026-12-07, the Virtual Villagers 5 patcher's "mushroom pixel fix" for every game): a family member dropped on a yard collectible claims the first unclaimed one within 30 pixels (`CCollectableItem::GetNearbyCollectable`, distance squared below 0x384) and bends down for it, and only then does the pickup's `CCollectableItem::Carry` remove an item: the nearest of the same kind to the same feet point, searched up to 0xF4240 (1,000 pixels). So when the item under the drop was gone by then (it had just vanished, or someone else took it), another one of the same kind up to 1,000 pixels away vanished instead. Now Carry's bound (the `mov eax, 0F4240h` at +0x08, stock exe 0x41457B) is 0x384 while the `.vf2bugs` byte is 1: only an item within the drop's own reach can go, and a normal pickup is unchanged (its item was claimed within that reach, from the same point). The game's own autonomous pickups (`CCollectableItem::Find`) take only messes, which Carry never removes. `tests/test_exact_pickups.py` runs the real `Carry` (stock and patched object) under emulation: a twin within 1,000 pixels is taken by the stock code and survives the patched one, and a single pickup removes the same slot both ways. Needs the executables rebuilt; **not yet tested in a running game.**
-- **Full Names on the Details Screen** (on; needs Fix Vanilla Game Bugs; after B210; Virtual Families 1's patcher and the Virtual Villagers patcher fix the same bug): just opening a family member's Details screen could cut their name for good. Its name box ([scene+130h], made for 21 spaces of the window's Segoe32Bold: 147 pixels) is filled with the member's name (theVillagerScene::Activate, UpdateSelection), its draw (ldwTextControlImpl::Draw) deletes bytes from the end of an editable box's own text until it fits, and the screen copies the box back into the member when it closes and before another member is picked (GetText(local, 13h): 18 bytes, then CFamilyTree::ChangeName and strncpy 19h). So "Bartholomew Christopher" (275 pixels) lost its end and any name longer than 18 bytes was cut to 18. `vf2details_b200.dll` (`runtime/native/b200details`; its pins `runtime/b200_details_sites.py`, proved by `runtime/tools/gen_b200_details_sites.py` and resolved on all 32 B207 matrix executables) retargets those four calls: the box is made 228 pixels wide (the name plate of `VD_BG_2.jpg`, x 47..286), and, with no Unicode setting installed, its draw draws a fitted copy (the start with "...", as the game's fonts have no ellipsis glyph; the end while it is typed into), a fill puts the typing limit back to 18 bytes, and the copy back gives "" while the box holds the name it was given (the game then skips both copies). With a Unicode setting on, the Unicode text DLL already keeps and fits the whole name (it hooks the box draw first), so only the box is made wider. `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) starts it like the two SDL fixes; the patcher ships it only with both settings on. `tests/test_b200_details_names.py` runs the game's own scene and text box code with the real DLL. **Not live tested yet.**
+- **Full Names on the Details Screen** (on; needs Fix Vanilla Game Bugs; after B210; Virtual Families 1's patcher and the Virtual Villagers patcher fix the same bug): just opening a family member's Details screen could cut their name for good. Its name box ([scene+130h], made for 21 spaces of the window's Segoe32Bold: 147 pixels) is filled with the member's name (theVillagerScene::Activate, UpdateSelection), its draw (ldwTextControlImpl::Draw) deletes bytes from the end of an editable box's own text until it fits, and the screen copies the box back into the member when it closes and before another member is picked (GetText(local, 13h): 18 bytes, then CFamilyTree::ChangeName and strncpy 19h). So "Bartholomew Christopher" (275 pixels) lost its end and any name longer than 18 bytes was cut to 18. `vf2details_b200.dll` (`runtime/native/b200details`; its pins `runtime/b200_details_sites.py`, proved by `runtime/tools/gen_b200_details_sites.py` and resolved on all 32 B207 matrix executables) retargets those four calls: the box is made 228 pixels wide (the name plate of `VD_BG_2.jpg`, x 47..286), and, with no Unicode setting installed, its draw draws the whole name (centered as before when it fits, else from the box's left edge past its right edge, never with "..."; owner, 2026-12-07: "put the whole name in the details screen. i dont care if it overflows visually"), a fill puts the typing limit back to 18 bytes, and the copy back gives "" while the box holds the name it was given (the game then skips both copies). With a Unicode setting on, the Unicode text DLL already keeps the whole name (it hooks the box draw first); the box is made wider and the Unicode DLL is told it is the Details box (`B200Unicode_DrawWholeName`), so it draws the name whole too. The same DLL also retargets the Family Tree screen's three name draws (CFamilyTreeScene::DrawFamily: both parents' DrawString, each child's DrawStringCentered; owner, 2026-12-08: the last name on a new line below the first name): the first word and the rest of the name are drawn on two lines with the game's own draw, half a line (Segoe24Bold, 19 pixels) above and below where the one line was, so a child's second line stays above the next row's portrait; a short form is drawn as its whole name (`B200Unicode_WholeName`); a name with no space stays one line. `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) starts it like the two SDL fixes; the patcher ships it only with both settings on. `tests/test_b200_details_names.py` runs the game's own scene and text box code with the real DLL. **Not live tested yet.**
 - **Add visible mobile version purchases** - Brokerage Account, Food Club, Health Plan, and Lucky Rock rows under Special Upgrades.
 
 ### Optional patches
 
 **Choosing a set.** Above the list are the Virtual Villagers patcher's four buttons, each with a **?**:
-**Select All Patches** (everything but Experimental, the Difficulty Sliders and Learning Skills Never Fails),
-**Default Patches** (the defaults below), **Owner's Defaults** (everything except Up to 28 Children, Content
+**Select All Patches** (as the Virtual Villagers patcher's Select All: everything but Experimental, Skin Tones, Change
+Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
+and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
+**Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
 Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
@@ -751,7 +810,9 @@ release bundle, like almost everything else)
   **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login, validated as
   data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
-- **Revive** (`.vf2rviv`, an Optional patch, **on by default** and in Owner's Defaults; new after B209, **needs the
+- **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
+  Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
+  on by default until then); new after B209, **needs the
   executable rebuilt**) - the Special Upgrades row **Revive a Family Member** ($25,000; free with Free and Guaranteed
   Cheats; the price cheats apply) brings back a family member of the current generation who died, as the same
   person: name (and the Names file's whole name), sex, looks, parents, likes and dislikes, fertility and "Wants
@@ -771,11 +832,19 @@ release bundle, like almost everything else)
   **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's Pick an Event (#108, itself the
   Virtual Villagers patcher's Pick Island Event). The Special Upgrades row **Pick an Event** (item 0x15D, $2,000,
   Roll the Dice's price; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply; the Lucky
-  Rock's icon) is listed only while the byte is 1. Buying it shows every Random Event of `CIslandEvents::mEventList`
-  (events 1..0x60, and the added mobile events in an Island Events build) one at a time in the game's own two-button
-  box (**Pick This Event** / **Next**, the same box and button order as Revive's, #546), by the game's own title
-  (`GetTitle`, vtable +08h) as the Family History log names it: `Popup Event: <title>` or `Email Event: <title>`
-  (vtable +14h), a repeated title with ` (2)`. The picked event happens at once from the store, as Roll the Dice's
+  Rock's icon) is listed only while the byte is 1. Buying it lists every Random Event of `CIslandEvents::mEventList`
+  (events 1..0x60, and the added mobile events in an Island Events build), then More Events' added events, in one
+  Windows dialog (the owner, 2026-12-07: "use vv's approach with the windows dialog!!!" and "put a cancel button for
+  those too!!!!"; VV's Pick Island Event, VF1's PickEventProc): a list box on the left (both scroll bars; a letter
+  typed jumps to the next title starting with it), the selected event's whole line and what happens when it is picked
+  on the right, **Pick This Event** (OK; a double click too) and **Cancel**. Cancel, Esc or the window's X pick
+  nothing: the money is given back exactly as when nothing was picked before. The dialog is built in memory by the
+  executable (`VF2PickEventDialog`), modal over the game's window (the game leaves fullscreen while it is open, as the
+  Story / Cheat Upgrades page does); its Windows calls are looked up by name in user32 / gdi32 / kernel32, so the
+  executable imports nothing new. Its words are string table records (translated with the game's text: the title,
+  the prompt, the two buttons, the notes), read as UTF-8 while the Unicode text DLL says so, else Windows-1252. The
+  entries are the game's own title (`GetTitle`, vtable +08h) as the Family History log names it: `Popup Event: <title>`
+  or `Email Event: <title>` (vtable +14h), a repeated title with ` (2)`. The picked event happens at once from the store, as Roll the Dice's
   does: `CIslandEvents::FireEvent(scene, false)` for a Popup Event, `FireEmailEvent(scene)` for an Email Event, so
   its dialog, choices, effects and the game's two event achievements are a natural event's. For that one call every
   other entry of `mEventList` is emptied and then put back, so FireEvent's own scan still asks the event's own
@@ -810,7 +879,8 @@ release bundle, like almost everything else)
   own object, the helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets
   two, a second drop on the same item adds none) and the emulated Family History record; **not live tested**.
 - **Custom Events**, **Content Filters** and **Content Notes** (`.vf2cuev`, three Optional patches: Custom Events **on
-  by default**, Content Filters **off** (also in Owner's Defaults), Content Notes **on in Owner's Defaults only**; new
+  by default**, Content Filters **off** (also in Owner's Defaults and Select All), Content Notes **on in Owner's
+  Defaults only** (off in Select All), as in the Virtual Villagers patcher; new
   after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's (#113), itself the
   Virtual Villagers patcher's Custom Island Events, content filters and notes, and Scrolling Popups. Players write
   events in plain text files in the patcher's **Custom Events** folder (in "Virtual Families 2 Fun Patcher Files"; the
@@ -824,7 +894,14 @@ release bundle, like almost everything else)
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
   cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
   Lucky Rock's icon) shows the DLL's list; the picked event plays at once in the DLL's popups, whose text scrolls.
-  Playing none gives the money back. As in Virtual Villagers, a custom event happens only when picked, so the game's
+  Playing none gives the money back. As in Virtual Villagers' Custom Island Event window, events can also be written
+  in the game: the list window (a read-only scrolling description of the selected event; Write a New Event...,
+  Edit..., Delete, Play This Event and Cancel) opens a writer (title with a live counter, text, 0-4 answers), an
+  answer window (1-8 weighted outcomes) and an outcome window (result text, 0-16 effects), each with OK and Cancel,
+  checked by exactly `vf2_custom_events.py`'s rules. Written events have one page and are saved in the compiled line
+  format to `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside
+  the folder patching rewrites; a temporary file then a replace). As in Virtual Villagers, a custom event happens
+  only when picked, so the game's
   own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
   Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
   game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
@@ -896,7 +973,8 @@ release bundle, like almost everything else)
 
   Tests: `tests/test_difficulty_presets.py`.
 - **Learning Skills Never Fails** (`learning_skills_never_fails`, an Optional patch, **off by default** and off in
-  Select All Patches, Default Patches and Owner's Defaults, as in the Virtual Villagers patcher; owner 2026-12-03) -
+  Default Patches and Owner's Defaults, ticked by Select All Patches, as in the Virtual Villagers patcher; owner
+  2026-12-03 and 2026-12-08) -
   every piece of career work succeeds: `ChanceOfCareerSuccess`'s rand(160) < 10 x (level + 9) always passes. No new
   game code: while it is ticked the patcher writes the Skill/Career Practice Success slider's `.vf2sldr` word as 10x
   (100 tenths; (10 x 159 + 9) / 100 = 16, below the lowest threshold, 90), even with that slider's row unticked, so
@@ -960,6 +1038,18 @@ release bundle, like almost everything else)
   DLL's two functions run against stand-ins in `runtime\native\b200ball\ball_harness.c`, and
   `runtime/tools/gen_b200_ball_sites.py` proves the bytes in all 32 B211 executables
   (`tests/test_b200_red_ball.py`).
+- **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
+  B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
+  **Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
+  **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
+  presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
+  Original Looks), and **Upgrade Me! (the store)**, the game's own page as before. Each row asks first and is paid
+  only when OK changes something; every change goes to the Family History log. A companion DLL
+  (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
+  `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound
+  call). No executable, save or game data file changes. Details and the open decisions: `docs/DETAILS_UPGRADES.md`.
+  **Not live tested yet** (`tests/test_b200_details_upgrades.py` runs the real DLL in a harness).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
@@ -969,7 +1059,12 @@ release bundle, like almost everything else)
   pays it the way a store purchase pays. A family with less money is told so and nothing changes (no money, no ageing); nothing is paid if
   nobody at home can age. With **Free and Guaranteed Cheats** ticked (the executable's 1-byte `.vf2free`
   section holds 1) it is free; an executable without that section charges. Pause and the speeds are
-  unchanged. **Not live tested**: proved by emulating the built executables with the real DLL and the
+  unchanged. The Settings screen's own Pause Game Yes/No boxes (owner, 2026-12-07: "why is the pause button
+  blank when i change time controls"): the stock draw (theOptionsDialog slot 13) ticks a box only at normal
+  speed (10) or paused (999 and up), so at Slow, Fast, 5x or 10x both boxes were blank. The DLL wraps that
+  draw so it sees normal speed for the frame (No is ticked: the game is not paused), and wraps the mouse
+  handler (slot 1) so clicking No at a Time Controls speed resumes that speed instead of dropping to normal.
+  **Not live tested**: proved by emulating the built executables with the real DLL and the
   game's own price and money code (see `tests/test_b200_time_controls.py`).
 - **Up to 28 Children** (`.vf2kids`, in the patcher's own **Experimental** section (red heading, under Optional Patches, with the warning "Experimental: not yet tested in a running game. Back up your saves before using it."), off by default; Enable All and `--enable-all` leave it off, so it is only ever ticked deliberately; added after B201, not yet in a release) - one
   generation may have up to 28 children instead of 6. Only the first 6 appear in the Family Tree, as
@@ -982,8 +1077,8 @@ release bundle, like almost everything else)
   (`vf2kids_b200.dll`) in the Virtual Families 2 Patcher Files folder does the work; with the setting
   off it is not installed and the executable never loads it. **Not live tested yet** -- see
   `docs/b200-up-to-28-children.md` for the evidence and what is not covered.
-- **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players, ticked by Select All and Owner's
-  Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
+- **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players and in Select All, ticked by Owner's
+  Defaults (owner, 2026-11-28 and 2026-12-08, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
   again): every family member has one of eleven skin tones, Default/Base Game (the game's own skin) first, then S1
   Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9
   Dark and S10 Ebony (the Virtual Villagers patcher's eleven, 2026-12-04), drawn on all bare skin in the
@@ -1027,6 +1122,41 @@ release bundle, like almost everything else)
   `vf2slots_b200.dll` (`runtime\native\build_b200slots.bat`; every game address is proved by
   `runtime\tools\gen_b200_slots_sites.py`, on all 33 B200 matrix variants and both B210 executables). No executable
   byte changes. Not yet seen in a running game.
+- **Furniture Layering** (an Optional patch, **on by default** and in Owner's Defaults; new after B212; needs Fix
+  Vanilla Game Bugs, whose vf2outfits_b200.dll starts it). The owner, 2026-12-07: "and allow layering of furniture in
+  vf2!!! (i want to be able to show things above/below other furniture!!!)" and "both these patches default on in
+  owners defaults and defaults". The stock game draws every piece in the order of the key `(priority << 16) + y`
+  (`CFurnitureManager::Draw(bool)` gives it to `CSceneManager::AddElement`), so the piece lower on the screen is always
+  in front. While a piece is in the hand or selected in the Decorate tab, **Page Up** puts it in front of the next
+  piece whose picture it overlaps, **Page Down** behind the next one, **Home** in front of all of them, **End** behind
+  all of them and **Insert** back to the game's own order (only while the game's window is in front). Each key adds
+  the smallest step to that piece's key that does it; a piece with no step keeps the game's own key exactly. The
+  game's own hint line (`CDealerSay`, in the game's font) names the keys when a piece is picked up or selected (never
+  over a line of the game's own) and says what each key did; each hint is asked of the Translations DLL by its English
+  (`TRA`, like the other companions' game-drawn text), the key names stay as they are. The steps are kept in
+  `Virtual Families 2 Patcher Data\Furniture Layers\Virtual Families<N>.ldw.dat` beside the save (checksummed, tied to that save; each
+  record used only for the piece it describes exactly: its place in the list, item, x, y and orientation); the game's
+  backup save (slot + 20) gets the previous file; a missing or damaged file means the game's own order; Copy, Move,
+  Rename and Delete Player Slot and Back Up Saves carry it. The save itself is unchanged, so it loads in the unpatched
+  game with every piece in its own order. Its own DLL, `vf2layers_b200.dll` (`runtime\native\build_b200layers.bat`;
+  every game address is proved by `runtime\tools\gen_b200_layers_sites.py` on all 32 B212 matrix executables). No
+  executable byte changes. Not yet seen in a running game.
+- **Free Placement** (an Optional patch, **on by default** and in Owner's Defaults; new after B212; needs Fix Vanilla
+  Game Bugs, whose vf2outfits_b200.dll starts it). The owner, 2026-12-07: "and free placement of everything!!! (both
+  these patches default on in owners defaults and defaults)". The stock `CFurnitureManager::IsLegalSpot` refuses a
+  place where the piece's content block meets another object or a cell its rule does not allow, so pieces never
+  overlap. The two calls to it (moving the piece in the hand, and the rotate buttons) go to the DLL: the game's own
+  yes is kept; a no is allowed when the piece stays usable: not a pet; its y at least 74h and its picture's middle at
+  7Eh or lower (the game's own limits; LoadState keeps such a place exactly); every cell of its block on the map and
+  not on a wall (material 5); never over an object of the house itself, only over other furniture; never making
+  another thing's hotspot unwalkable; and the guard: every walkable region of 16 cells or more stays in one piece
+  (no doorway or hallway closed, nobody walled in) and the piece touches a walkable region of at least 256 cells (it
+  can be reached). The game's own DropFurniture then keeps the place to the pixel and writes the block, and the
+  game's own save keeps it. The unpatched game loads such a save and shows every piece where it was put (overlapping
+  blocks are written in the list's order by the game's own LoadState); it just will not let a piece be put down in
+  such a place again. Its own DLL, `vf2freeplace_b200.dll` (`runtime\native\build_b200freeplace.bat`; every game
+  address is proved by `runtime\tools\gen_b200_freeplace_sites.py` on all 32 B212 matrix executables). No executable
+  byte changes. Not yet seen in a running game.
 - **Family History log** (`.vf2hist`, an Optional patch, **on by default**, and Enable All and
   `--enable-all` tick it; it was Experimental and off until the 26 October 2026 update of B204;
   new in B204, whose executables carry its loader) - one Family History log per family, in the
@@ -1059,16 +1189,23 @@ release bundle, like almost everything else)
   names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
   by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
   has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
-  for each child); an adopted child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of
-  the current couple would (the founder's when that gives none); a married-in spouse and the founder of a family
-  arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games' names). From the father and From the mother never give the other parent's last name; a father the game does not
+  for each child; an own rule stays with the person when a new outfit or hairstyle changes their looks); an adopted
+  child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of the current couple would
+  (the founder's when that gives none); a married-in spouse and the founder of a family arrive with a random last name
+  from a pool of 151 (the owner's list and the Virtual Villagers games' names), one the family has not used while any
+  is left. From the father and From the mother never give the other parent's last name; a father the game does not
   know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
   18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
   History DLL) retargets eight calls (Impregnate's three AddOffspring calls, the marriage, the new family and the
   three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
-  numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
-  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
+  numbers (never the game's). The visiting **Maid and Gardener** get a random last name too (the owner, 2026-12-07),
+  from the same pool and one the family has not used while any is left: drawn the first time each visits, kept in the
+  slot's Last Names record so it is the same on every visit and after every save and load, logged once as a `Staff
+  last name` record, and shown with their whole name wherever the game names them (the save stays stock; a ninth
+  call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
+  Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
+  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's
@@ -1085,8 +1222,8 @@ release bundle, like almost everything else)
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
-- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default**, Select All
-  and Owner's Defaults tick it, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
+- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default** and in Select
+  All, Owner's Defaults ticks it, as in the Virtual Villagers patcher, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
   the Virtual Villagers patcher's Change sex and Gender presentation on the Story / Cheat Upgrades page. Change sex
   (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
   (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
@@ -1138,9 +1275,10 @@ Children**, which is Experimental and which **Select All Patches** leaves off to
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
-(on in Owner's Defaults). The new rows **Full Names on the
-Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
-are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 82 settings, 54 on and 28 off), as the Virtual
+Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the
+Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
+**Furniture Layering** and **Free Placement** are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
@@ -1285,7 +1423,7 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | Part | Effect |
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
-| Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 0-100 (the game's own setters keep them at 1 or more, so 0 asks OK / Cancel first and is written into the field directly; the game raises it again at its next change, and nothing the game does divides by them), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
 | Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default), listing every change and that the Brokerage Account's rate drops to 1% when it is turned off, then makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 

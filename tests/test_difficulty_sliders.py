@@ -410,8 +410,15 @@ def test_the_gui_keeps_the_numbers_and_passes_them(tmp_path):
     assert args.slider_values["prices_slider"] == 2 and args.slider_values["salary_slider"] == 1
     assert args.slider_values["bank_interest_rate"] == 10
     assert patcher.slider_tenths_for(args, "prices_slider") == 20
-    # the eleven sliders, and Learning Skills Never Fails (tests/test_difficulty_presets.py)
-    assert gui.SELECT_ALL_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS) | {ds.NEVER_FAILS_SETTING_ID}
+    # As the Virtual Villagers patcher's Select All (the owner, 2026-12-08: "use the same defaults as vv"): every slider
+    # but Sickness Speed and Food Eaten (VV's 0.1-10x Sickness and Hungrier Villagers), and the Owner's-Defaults-only
+    # rows; Learning Skills Never Fails is ticked (tests/test_difficulty_presets.py)
+    assert gui.SELECT_ALL_SLIDER_SETTING_IDS == {"sickness_slider", "food_eaten_slider"}
+    assert gui.SELECT_ALL_OFF_SETTING_IDS == (frozenset(ds.SETTING_IDS) - {"sickness_slider", "food_eaten_slider"}) | {
+        "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
+    assert ds.NEVER_FAILS_SETTING_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
+    # Enable all Optional Content keeps its rule: no slider, no Never Fails
+    assert gui.CATEGORY_SELECT_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS) | {ds.NEVER_FAILS_SETTING_ID}
 
 
 def test_the_gui_window_presets_and_box(tmp_path, monkeypatch):
@@ -434,9 +441,14 @@ def test_the_gui_window_presets_and_box(tmp_path, monkeypatch):
         app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
         assert app.load_manifest_settings()
         app.select_all_settings()
-        assert not any(app.setting_vars[s].get() for s in ds.SETTING_IDS) and app.setting_vars["revive"].get()
+        # Select All ticks only Sickness Speed and Food Eaten of the sliders (VV's), and changes no number
+        assert {s for s in ds.SETTING_IDS if app.setting_vars[s].get()} == {"sickness_slider", "food_eaten_slider"}
+        assert app.setting_vars["revive"].get()
+        assert app.slider_values == {s.key: s.default_number for s in ds.SLIDERS}
         app.select_owners_default_settings()
         assert all(app.setting_vars[s].get() for s in ds.SETTING_IDS)
+        assert app.slider_values == {s.key: s.number(s.owners_default) for s in ds.SLIDERS}
+        app.select_all_settings()                                   # the owner's numbers stay
         assert app.slider_values == {s.key: s.number(s.owners_default) for s in ds.SLIDERS}
         saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["difficulty_sliders"]
         assert saved["salary_multiplier"] == 0.5 and saved["interest_rate_percent"] == 1 and saved["prices_multiplier"] == 2

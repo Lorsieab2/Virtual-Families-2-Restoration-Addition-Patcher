@@ -69,7 +69,9 @@
       "section": "Patching",
       "title": "Select All Patches",
       "guide": [
-        "Ticks every patch except the Experimental ones (shown in red), the Difficulty Sliders and Learning Skills Never Fails, which you tick yourself.",
+        "Ticks every patch except the Experimental ones (shown in red) and these, which you tick yourself:",
+        "Skin Tones, Change Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders.",
+        "Of the sliders it ticks only 0.1-10x Sickness Speed and 0.1-10x Food Eaten, and leaves their numbers as they are (1x unless you moved them). Learning Skills Never Fails is ticked.",
         "That includes the cheats: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale.",
         "Of the two text patches it keeps Render Unicode with In-Game Fonts; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
@@ -82,7 +84,9 @@
         "Ticks the recommended set, the same as a first start: every content patch and fix is on.",
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
         "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (4K Filter).",
-        "Also off: Skin Tones, Use Unicode Font, Learning Skills Never Fails, Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
+        "Also off: Skin Tones, Change Sex and Gender Presentation, Revive, Use Unicode Font and Learning Skills Never Fails.",
+        "So are Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
+        "Every Difficulty Slider's number goes back to 1x (the bank to the game's 10%), the normal game.",
         "No AI Icons stays waiting: it changes Cheat Upgrades icons, so it comes back on when you tick Cheat Upgrades."
       ]
     },
@@ -177,7 +181,7 @@
         "Change sex asks Yes / No first, then changes the sex the game keeps; press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
         "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
         "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
-        "Needs Cheat Upgrades. Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game, so back up your saves first."
+        "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first."
       ]
     },
     "original_looks": {
@@ -249,7 +253,7 @@
         "Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary.",
         "Only the dead: never a divorced spouse, a child away from home or an evicted family. A remarried partner's late spouse lives at home, shown under the current spouse on the Family Tree.",
         "Choosing no one, or a full house, gives the money back. Use Add Earlier Deaths to Revive on the Tools tab for people who died before this patch.",
-        "On by default."
+        "Off by default; Owner's Defaults and Select All tick it."
       ]
     },
     "skin_tones": {
@@ -262,7 +266,7 @@
         "Founders, newcomers and your family the first time get a random tone, or mostly your Preferred skin tone (in Settings... beside the patch).",
         "A baby's tone comes from its parents; about 1 baby in 20 is quite different from both, as in real life. Random inheritance (same window) gives more babies any tone.",
         "Change anyone's tone, free, with Tools > Skin Tones... while the game is closed.",
-        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file is never changed.",
+        "Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game; your save file is never changed.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -312,16 +316,41 @@
         "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
       ]
     },
+    "furniture_layering": {
+      "section": "Patching",
+      "title": "Furniture Layering",
+      "setting": true,
+      "guide": [
+        "Pick up a piece of furniture or decor, or select one in the Decorate tab, then press a key:",
+        "Page Up: in front of the next piece it overlaps. Page Down: behind the next one.",
+        "Home: in front of everything it overlaps. End: behind everything it overlaps. Insert: back to the game's own order.",
+        "The game's message line names the keys when you pick up a piece and says what each key did. A piece keeps its layer when you move it.",
+        "The layers are kept in a file beside each save (Patcher Data\\Furniture Layers). The save is not changed: the unpatched game loads it and shows every piece in its own order.",
+        "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
+    "free_placement": {
+      "section": "Patching",
+      "title": "Free Placement",
+      "setting": true,
+      "guide": [
+        "Put furniture and decor down anywhere in the room, even overlapping other pieces or off the game's usual spots.",
+        "A spot is still refused when the family could not use it: outside the room, or over the spot where someone stands to use a piece or a door.",
+        "A piece that would cut off part of the floor (seal a doorway) is refused too. Pets follow the game's own rules.",
+        "The game saves each piece where it stands. The unpatched game loads such a save and shows the pieces where they are; it just will not let you put one down in such a spot again.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
     "pick_an_event": {
       "section": "Patching",
       "title": "Pick an Event",
       "setting": true,
       "guide": [
         "Adds Pick an Event to the store's Special Upgrades: $2,000 (Roll the Dice's price), or free with Free and Guaranteed Cheats.",
-        "Buying it shows every Random Event of the game, one at a time, by its own title. Pick This Event picks that one; Next shows the next.",
+        "Buying it opens a window listing every Random Event by its title (scroll, or type a letter to jump). Pick This Event (or a double click) picks the selected one; Cancel picks nothing.",
         "Nothing shows while the store is open: a Popup Event appears in the game's own popup once you close the store.",
         "A picked Email Event arrives as the game's own e-mail and plays when you drop a family member on the computer. The game's own rules still decide whether it can happen.",
-        "If it can't happen now, or you pick none, nothing happens and the money is given back.",
+        "If it can't happen now, or you pick none (Cancel, Esc or closing the window), nothing happens and the money is given back.",
         "A Family History log gets a Pick an Event record after the event's own. On by default."
       ]
     },
@@ -332,6 +361,8 @@
       "guide": [
         "Adds Custom Events to the store's Special Upgrades: events you write yourself, played when you pick one.",
         "Write them in plain text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
+        "Or write them in the game: the Custom Events window has Write a New Event..., Edit... and Delete. Those have one page and are kept with your saves.",
+        "Every window has Cancel: the list's Cancel (or Esc, or its X) plays nothing and gives the money back.",
         "An event has its text, up to 4 choices, random outcomes and pages that branch, with money, food, happiness, health, sickness and the other effects the game's own events have.",
         "$2,000 each, like Pick an Event (free with Free and Guaranteed Cheats). Long text scrolls, never cut; playing none gives the money back.",
         "The game's own Random Events keep their odds: a custom event happens only when you pick it. On by default."
@@ -345,7 +376,7 @@
         "Keeps kinds of content you choose out of the events: tick them in Settings... (28 filters, such as Fires or Serious disasters).",
         "A game event that touches a ticked filter no longer happens; Settings... names the ones each filter keeps out.",
         "A custom event that touches one is left out; an outcome that alone touches one is dropped.",
-        "Needs Custom Events, which takes the game's events out. Off by default."
+        "Needs Custom Events, which takes the game's events out. Off everywhere, Owner's Defaults too; Select All does not tick it."
       ]
     },
     "content_notes": {
@@ -355,7 +386,7 @@
       "guide": [
         "A custom event that may show a sensitive subject starts with a short note, such as \"Content note: Bereavement\".",
         "It never says which outcome will come. Needs Custom Events.",
-        "On in Owner's Defaults only."
+        "Off by default and in Select All; on in Owner's Defaults only."
       ]
     },
     "more_events": {
@@ -417,7 +448,7 @@
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
         "A healthy family member catches a symptom or an infection this many times as often.",
         "The game's own chances stay as they are (a sick housemate, food groups); this multiplies on top. At 10x, about 1 check in 10 makes someone ill.",
-        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+        "Owner's Defaults ticks it at 2x; Select All ticks it too and leaves its number as it is. Apply the patches again after changing the number."
       ]
     },
     "food_eaten_slider": {
@@ -428,7 +459,7 @@
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
         "Each meal and each bit of wasted food takes this many times the food from the pantry.",
         "Hunger is filled exactly as before: only the food used changes. 0.5x of 3 food is 1 or 2, 1.5 on average.",
-        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+        "Owner's Defaults ticks it at 2x; Select All ticks it too and leaves its number as it is. Apply the patches again after changing the number."
       ]
     },
     "career_progress_slider": {
@@ -539,7 +570,7 @@
         "Nothing to click: tick it, patch, and play as usual.",
         "How much a success brings stays the game's own; the Career Progress Speed and Salary sliders still apply.",
         "It wins over the 0.1-10x Skill/Career Practice Success slider: while it is ticked that slider's number is not used.",
-        "Off in Select All Patches, Default Patches and Owner's Defaults: tick it yourself if you want it. Not yet tested in a running game."
+        "Off in Default Patches and Owner's Defaults; Select All Patches ticks it. Not yet tested in a running game."
       ]
     },
     "title_screen_player_name_box": {
@@ -604,6 +635,19 @@
         "A name you did not change is never written back. A name you type is kept as before, up to 18 letters.",
         "With a Unicode setting on, that setting already keeps the whole name; this one then only makes the box wider.",
         "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
+      ]
+    },
+    "details_upgrades": {
+      "section": "Patching",
+      "title": "Details Screen Upgrades",
+      "setting": true,
+      "guide": [
+        "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, like the one in our other patchers.",
+        "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
+        "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young or Old per person; only the pictures change, never the age.",
+        "The prices start at the other patchers' ($50,000, $40,000, $50,000 and $5,000) and follow the Prices slider and the price cheats, as the store does. With Free and Guaranteed Cheats they are free.",
+        "Every change goes to the Family History log. The head looks are kept in a small file beside your saves; the save file itself is not changed by it.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
       ]
     },
     "behavior_patches": {
@@ -752,6 +796,7 @@
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
         "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",
+        "Its Set exact values takes health, happiness and energy from 0 to 100. Happiness or energy 0 asks first (the game raises them again later); health 0 asks Yes / No first.",
         "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
       ]
     },
@@ -828,6 +873,19 @@
         "Details... (here, and under each backup Back Up Saves makes) shows what each family save in a backup holds: its members, money, food, game speed, logs, last played and saved. It only reads."
       ]
     },
+    "backups": {
+      "section": "Tools",
+      "title": "Backups",
+      "guide": [
+        "Shows every backup of one save folder, newest first, with its date and time, size and the save slots it holds.",
+        "Choose a backup to see each family in it: its family members, generation, money, food, game speed and the patcher logs kept with it.",
+        "Last saved is the save file's own time; last played is the save's own time, when the game last wrote it.",
+        "Real hours played is the real time since the family began, up to when the save was written, time the game was closed included.",
+        "Family members counts the living (at home and away from home); babies on the way and anyone who died in the house are shown apart.",
+        "A value that cannot be read says unknown. It only reads: nothing is changed.",
+        "Restore Saves has Details... for the chosen backup, and Back Up Saves' results Details... for the backup just made."
+      ]
+    },
     "copy_player_slot": {
       "section": "Tools",
       "title": "Copy Player Slot",
@@ -869,11 +927,11 @@
       "guide": [
         "Quit the game first, then pick the save folder and the family; the logs are checked.",
         "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
-        "End cut-off records: a Family History record the game stopped writing gets its line ended, so the next one starts on its own line.",
-        "Set damaged data files aside: a Children, outfit pictures, Revive or Skin Tones file the game cannot read is moved beside itself, never deleted.",
-        "Restore whole names from the logs: a long name the Names file lost comes back when the log proves it.",
-        "Reset values the game cannot hold: health, energy, happiness, hunger or \"Wants kids?\" outside the game's own range go to the nearest end of it.",
+        "Repairs: end cut-off records, set damaged data files aside (never deleted), restore long names the logs prove, and put values the game cannot hold back in its range.",
         "Give last names to everyone in the family tree (off until ticked): anyone with no last name, alive or dead, gets one by the Last Names rules, everywhere.",
+        "Add renamed records: someone a backup or the previous save proves was renamed (same looks and parents; nobody else it could be) gets a record, marked as recorded afterwards.",
+        "Add death and revive records: someone the Family Tree shows dead with no Death record gets one, marked as recorded afterwards; those who died with no Revive record get one (this family only).",
+        "Every kind is listed; one with nothing to do is grayed out. A long list shows 8 lines; Show the list... shows it all. Backups... and Game speed... open those windows.",
         "Only what can be put right safely is offered; Check Saves & Logs lists everything else."
       ]
     },
@@ -892,10 +950,11 @@
       "section": "Tools",
       "title": "Last Names",
       "guide": [
-        "Gives your family members last names. Virtual Families 2 has none of its own: with the Last Names patch on, babies get the family's last name and new family members arrive with one.",
+        "Gives your family last names. Virtual Families 2 has none of its own: with the Last Names patch on, babies get the family's last name and new family members arrive with one.",
         "Quit the game first. Click Last Names..., pick the family, choose how babies get their last name (from the father, the default; from the mother; 50:50; or random from the names the family has used).",
-        "Each person can have their own rule for their children, which always wins over the family's. Suggest by the rules fills in the last names; you can pick or type others, then Apply.",
-        "A last name is added only when the whole name fits the room a name has (18 plain letters). Only living family members at home are renamed, in the save and in the Family History log.",
+        "Everyone your family tree knows is listed, living or dead, with their generation. Set one last name and the rest of the family fills in by the rules; a box you typed is kept.",
+        "By generation (1 to 30) shows one generation: set one name for all of it, or give each person their own. Random last names... draws names for those with none or for everyone.",
+        "Changed names show in red bold and you can still edit them. Nothing is written until Apply. A living family member at home keeps 18 plain letters; anyone else may have a longer name.",
         "Your saves are backed up first, as \"Backup <date> (before last names)\", so Restore Saves can undo it."
       ]
     },
@@ -908,7 +967,8 @@
         "Paused works as if you paused just before the game last saved. Normal works as if you unpaused it right now, so the time it spent paused never counts.",
         "Set Normal just before you play: like any family at normal speed, it catches up on the time the game is closed after that.",
         "Your saves are backed up first, as \"Backup <date> (before speed change)\". Like every backup, its families are Paused, so restoring it brings a family back Paused.",
-        "A family at any other speed is shown but not changed here; change it in the game instead."
+        "A family at any other speed is shown but not changed here; change it in the game instead.",
+        "Set the speed in a backup... sets one save in a backup, never your own. Set the saves to Paused pauses backed-up saves still at Normal (the tick box) and those Choose saves... picks."
       ]
     },
     "revive_records": {
@@ -931,7 +991,10 @@
         "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony. Free, as every skin tone change is.",
         "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
         "Reset to birth tone gives someone back the tone they were born with or first given.",
-        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",
+        "By generation: pick a generation (1 is the founders) and set one tone for all of it, or each person's own, or press Random.",
+        "Their children and grandchildren follow by the inheritance rule. A tone you set yourself is never changed.",
+        "Everyone is included, the dead too, even those with no tone yet; anyone who cannot be matched safely is grayed out, with why. Changes show in red bold; nothing is written until Apply.",
+        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone with no tone yet shows \"(not set yet)\" until the game or you give them one.",
         "Your saves are backed up first, as \"Backup <date> (before skin tones)\", and the Family History log notes each change."
       ]
     },
@@ -944,6 +1007,8 @@
         "Each line is marked VERIFIED-E (the game's own code was run and counted), VERIFIED-C (read from the game's own code) or UNCONFIRMED (not yet shown either way).",
         "Click a topic's button at the top to jump to it.",
         "Choose a family at the top: Family members lists each person as its save holds them (age, health, sickness, needs, career, likes, spouse, parents, children, pregnancy).",
+        "A running symptom or food group shows a live countdown after its date. Under the family: when the save was last written, and in red when the game is running.",
+        "Refresh reads the saves again; Auto-refresh every 30 seconds does it on its own (off by default). Browse... picks the game's exe, so the window knows when it is running.",
         "It only shows text: it reads the chosen family's save and changes nothing, so the game may be running."
       ]
     },
@@ -964,9 +1029,9 @@
       "title": "Picture Studio",
       "guide": [
         "Draws the game's pictures exactly as the game does, saved as PNGs with a clear background.",
-        "From my save: pick the save folder and family. Everyone at home can be drawn in the house, on the Details screen, an event screen or the Family Tree; others in the Family Tree.",
+        "From my save: pick the save and family. Everyone, every way: house, Details, event, main screen, Family Tree (parent or child), outfit. Not drawn so in the save: marked.",
         "Make your own: pick the sex, age, head, outfit and how it is drawn. Children are smaller and heads turn old at 45, as in the game.",
-        "House: carry any item (unused marked), direction, body position, ghost. Any skin tone.",
+        "House: carry any item (unused marked), direction, body position, ghost. Any skin tone. Grayed-out choices say why.",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
         "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
         "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",

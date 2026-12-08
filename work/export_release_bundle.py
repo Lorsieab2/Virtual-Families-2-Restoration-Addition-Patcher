@@ -99,6 +99,10 @@ def main() -> int:
     parser.add_argument("--red-ball-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2ball_b200.dll"),
                         help="Built vf2ball_b200.dll shipped behind the red_ball setting")
+    # Details Screen Upgrades: vf2outfits_b200.dll starts it (build_b200upgrades.bat); no executable byte of its own.
+    parser.add_argument("--details-upgrades-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2upgrades_b200.dll"),
+                        help="Built vf2upgrades_b200.dll shipped behind the details_upgrades setting")
     # Skin Tones: the .vf2skin loader loads it (build_b200skin.bat).
     parser.add_argument("--skin-tones-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2skin_b200.dll"),
@@ -164,6 +168,14 @@ def main() -> int:
     parser.add_argument("--scrollable-slots-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2slots_b200.dll"),
                         help="Built vf2slots_b200.dll shipped behind the scrollable_item_slots setting")
+    # Furniture Layering and Free Placement: vf2outfits_b200.dll starts each when it is there (build_b200layers.bat,
+    # build_b200freeplace.bat); no executable byte of their own.
+    parser.add_argument("--furniture-layering-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2layers_b200.dll"),
+                        help="Built vf2layers_b200.dll shipped behind the furniture_layering setting")
+    parser.add_argument("--free-placement-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2freeplace_b200.dll"),
+                        help="Built vf2freeplace_b200.dll shipped behind the free_placement setting")
     # Unicode text: one DLL for both exclusive settings (the exporter ships it under two names) and the
     # patcher-made letters, made at export from work/vanilla_runtime_payload/Images (build_b200unicode.bat).
     parser.add_argument("--unicode-text-dll",
@@ -272,8 +284,11 @@ def main() -> int:
                         ("--details-names-dll", args.details_names_dll),
                         ("--mail-hint-dll", args.mail_hint_dll),
                         ("--red-ball-dll", args.red_ball_dll),
+                        ("--details-upgrades-dll", args.details_upgrades_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--scrollable-slots-dll", args.scrollable_slots_dll),
+                        ("--furniture-layering-dll", args.furniture_layering_dll),
+                        ("--free-placement-dll", args.free_placement_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),

@@ -31,13 +31,30 @@ executable (every patcher option byte 0). It is modelled on the Virtual Villager
   1582d9e8...), compared routine by routine (spec section 22). Two rules differ: the Flea Market and the Special
   Upgrades page. Everything else on the page is the same unpatched, and adds nothing.
 
+## Live: countdowns, Refresh, Auto-refresh, Browse... (2026-12-08)
+
+Ported from the Virtual Villagers patcher's window, with its labels (spec section 26):
+
+- A running symptom's or food group's end on the Family members page shows a live countdown right after its date,
+  e.g. "8 December 2026, 14:05 (in 12 min 03 s)"; at zero ", due now (refresh to see the new state)". One timer
+  (1 second) ticks every countdown and reads no file. Only real-time stamps the save keeps count down; the age
+  clock's timers (a birthday, a pregnancy, career progress) and the autosave get none, since the save cannot say
+  when they are due.
+- Under the family: when the save was last written; in red, when the game is running, that the values are from
+  that last save (the game saves on a clean quit and every 2 real-life minutes by its autosave).
+- **Browse...** beside the family picks the game's exe for its save folder, kept in the patcher's settings file
+  (`game_mechanics_exes`), never in the save.
+- At the bottom: **Refresh** (reads the families and the save again, keeping the family and the scroll position),
+  **Auto-refresh every 30 seconds** (off by default) and **Close**. Closing cancels the timer and every callback
+  the window scheduled. Tests: `tests/test_game_mechanics_live.py`.
+
 ## What it does not do
 
-It writes nothing: no save, install, log, data or settings file. The rules are the same page for every family; the
-only file it reads is the save of the family chosen at the top, for the Family members group
-(`src/vf2_game_mechanics_family.py`: every person with the values their villager record holds, read with
-`vf2_save_reader`, and the whole names from the patcher's Names file). Closing it destroys only the window; the
-Tools tab opens one at a time.
+It writes no save, install, log or data file; the only file it writes is the patcher's own settings file, when
+Browse... picks an exe. The rules are the same page for every family; the only save it reads is the one of the
+family chosen at the top, for the Family members group (`src/vf2_game_mechanics_family.py`: every person with the
+values their villager record holds, read with `vf2_save_reader`, and the whole names from the patcher's Names
+file). The Tools tab opens one at a time.
 
 ## Words
 

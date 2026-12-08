@@ -1063,10 +1063,18 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // Add the Red Ball: beside this DLL only while its own setting is on (and this one's, Fix Vanilla Game Bugs). It
     // needs no SDL and no other companion; it installs only while its own vf2ball.ini says RedBall=1.
     StartFixCompanion(L"vf2ball_b200.dll", "B200Ball_Startup");
+    // Details Screen Upgrades: beside this DLL only while its own setting is on (and this one's); it installs only
+    // while its own vf2upgrades.ini says DetailsUpgrades=1.
+    StartFixCompanion(L"vf2upgrades_b200.dll", "B200Upgrades_Startup");
     // Scrollable Item Slots (like the Decorate tab): beside this DLL only while its own setting is on (and this
     // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
     // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.
     StartFixCompanion(L"vf2slots_b200.dll", "B200Slots_Startup");
+    // Furniture Layering and Free Placement: each beside this DLL only while its own setting is on (and this one's,
+    // Fix Vanilla Game Bugs). Furniture Layering chains to the save and load handlers before it (Scrollable Item
+    // Slots' when that is on).
+    StartFixCompanion(L"vf2layers_b200.dll", "B200Layers_Startup");
+    StartFixCompanion(L"vf2freeplace_b200.dll", "B200FreePlace_Startup");
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

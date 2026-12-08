@@ -114,14 +114,43 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Current spouse of Ann: Bob     (the newest generation, both alive)
   Generation: 1
   Note: Recorded afterwards (from the save's Family Tree: no dates, ages, causes, twins or earlier spouses)
+
+[backfilled, no date] Death 3            (Repair Saves & Logs: a family member the save's Family Tree shows dead,
+  Name: Fay                               slot -1, with no Death record in the family's part of the log; numbered
+  Sex: Female                             on from the log's highest Death record)
+  Head: 9
+  Body: 9
+  Family role: Child             (their place in that generation's Family Tree record: Parent, Parent (married in)
+  Generation: 1                   or Child; the generation is the record's)
+  Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
+
+[backfilled, no date] Renamed 2          (Repair Saves & Logs: a rename the previous save or a backup proves, with no
+  Old name: Cid                           record; the Details box's record, recorded afterwards;
+  New name: Zed                           src/vf2_retro_renames.py)
+  Age: (unknown)
+  Sex: Male
+  Head: 3                        (the head and body in the newer of the two copies)
+  Body: 4
+  Generation: 1                  (only when both copies are at the same generation)
+  Note: Recorded afterwards (Cid in Backups\Backup 2026-12-01 10-00-00\Virtual Families 21.ldw, saved
+        2026-12-01 09:58:12, aged 4; Zed in Virtual Families 21.ldw, saved 2026-12-06 20:14:03, aged 5: the same
+        sex, head, body and parents' looks; when the name changed is not known, so the age is unknown)
 ```
+
+A rename is backfilled only when the two copies prove it: the same sex, head, body and parents' looks under two whole
+names, nobody else in either copy with that identity, the old name nobody's in the newer copy and the new name
+nobody's in the older one, someone of the family under the same name in both, the older copy saved first, and no
+dated record after the newer copy naming anyone by the old name (a Renamed record renames the records before it). A
+`Renamed` record or a `Repaired` record's `Done: <old> -> <new>` line naming the same two names (or the old name and
+a name the new one later became) means it is already written. (The Note is one line in the file.)
 
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
 A Random Event picked with the store's **Pick an Event** (the executable's VF2PurchasePickEvent, through the game's own
 FireEvent / FireEmailEvent) is followed by a `Pick an Event <n>` record (`Cost: $2000`, `Popup Event: <title>` or
 `Email Event: <title>`, `Generation`), written by `B200History_PickedEvent`, as Virtual Families 1's kind 9.
 Virtual Families 1's Roll the Dice, Spawn Child, Adopt Outside Child, Adopt New Person and "Left the house" come from
-vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart.
+vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart in
+the game (Virtual Families 1's Repair Saves & Logs backfills it in the same layout).
 
 Everything the patcher changes is recorded too (the owner, 2026-12-06: "everything is important and must be logged
 for everything"), one record per action and none when nothing changed:
@@ -134,6 +163,9 @@ for everything"), one record per action and none when nothing changed:
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
   Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+- **Last Names** (the game's DLL) adds a `Staff last name <n>` record (`Staff: Maid` or `Gardener`, `Name: <whole
+  name>`, `Last name from: The list of last names`, `Generation`) the first time the visiting Maid or Gardener gets
+  their last name, written by `B200History_StaffLastName`.
 - **Last Names** (the Tools tab's window) and **Repair Saves & Logs**' "Give last names to everyone in the family
   tree" add a `Renamed <n>` record per person renamed, as the Details box's, with `How: Last Names window` or
   `How: Repair Saves & Logs (...)`, after renaming them in the earlier records (src/vf2_last_names.py); an age the
@@ -195,7 +227,7 @@ two women marry, divorce and one remarries.
 |---|---|---|---|
 | Conception, babies expected | `CVillager::Impregnate` 0x4BB920 | entry (6 bytes) | its two callers (theMainScene's try-for-a-baby 0x4A2425 and the plans' jmp 0x4B8570, from ProcessCurrentPlan 0x4CA5D9) push the father's head +6A80h and body +6A84h and the name "Joey"; babies expected +6B1Ch. Emulated: the real Impregnate, single / twins / triplets |
 | Births | 0x4A7D05, theRealtimeManager::UpdateAll's only call of the physiology pass 0x4C4410 | call | the only delivery (0x4C4886..0x4C4A8F) and the only write of 0 to the pregnancy field are inside it. The father: the one seen at conception this session, else the record's other parent whose head and body equal the mother's +6AF0h / +6AECh (Impregnate stores the head and body it is given there), else "(unknown)". Emulated: UpdateAll's call, then the pass's own delivery code; single, twins, triplets, after a load, and with other looks |
-| Deaths and causes | 0x4C4CCC (timeflow) and 0x4CAD92 (death behaviour), the only calls of `CFamilyTree::ReportDeath` | calls | the cause is CVillagerState+10h, written only by SetHealth / AdjustHealth (causes -1, 0, 1, 2 in the B200 code). Emulated: the whole timeflow upkeep and the behaviour's tail, with the real ReportDeath (it erases a childless spouse, and moves the spouse into parent 1 when the head dies childless) |
+| Deaths and causes | 0x4C4CCC (timeflow) and 0x4CAD92 (death behavior), the only calls of `CFamilyTree::ReportDeath` | calls | the cause is CVillagerState+10h, written only by SetHealth / AdjustHealth (causes -1, 0, 1, 2 in the B200 code). Emulated: the whole timeflow upkeep and the behavior's tail, with the real ReportDeath (it erases a childless spouse, and moves the spouse into parent 1 when the head dies childless) |
 | Marriage, remarriage | 0x4531F3, `CFamilyTree::UpdateParents`'s only call (the dating scene's accept) | call | UpdateParents writes the one not yet in the tree into parent 2, over whoever was there. Emulated |
 | Divorce | the generated Divorce Spouse block's `CVillager::DetachAll` call (0x4B9570 in the core variant) | call | the only block that zeroes the record's parent 2 after resetting the spouse; found in every variant. Emulated: the generated block from its first instruction |
 | A new family, Next Generation (the heir) | 0x403A66 and 0x403A8C, CAdoptionScene::HandleMessage's Accept | calls | StartFamilyTree's other caller is theGameState::Load (a save without a tree), not logged. Emulated |

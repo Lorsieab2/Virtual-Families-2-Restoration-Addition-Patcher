@@ -7283,12 +7283,13 @@ PATCH_TEXT_ROWS = (
     ("eString_ReviveNone", "No family member of this generation can be brought back. Nothing was charged."),
     ("eString_ReviveNoRoom", "There is no room for another family member. Nothing was charged."),
     ("eString_ReviveDone", "has come back to the family!"),
-    # Pick an Event (VF2PurchasePickEvent): the Special Upgrades row and its boxes ("Next" is Revive's)
+    # Pick an Event (VF2PurchasePickEvent): the Special Upgrades row and its Windows dialog (the title is the row's; the
+    # dialog's Cancel and its notes are the rows added last, below Set Age to 18's, so no other row's id moves)
     ("eString_PickEventTitle", "Pick an Event"),
-    ("eString_PickEventDescription", "Pick the next Random Event from all of the game's own events, one at a time. "
+    ("eString_PickEventDescription", "Pick the next Random Event from a list of all of the game's own events. "
      "It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money "
      "is given back."),
-    ("eString_PickEventQuestion", "Pick this event?"),
+    ("eString_PickEventQuestion", "Choose the event to happen next:"),
     ("eString_PickEventButton", "Pick This Event"),
     ("eString_PickEventPopup", "Popup Event"),
     ("eString_PickEventEmail", "Email Event"),
@@ -7296,8 +7297,9 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Nothing was charged."),
     # Custom Events (VF2PurchaseCustomEvent): the Special Upgrades row and its message (the list is the DLL's window)
     ("eString_CustomEventsTitle", "Custom Events"),
-    ("eString_CustomEventsDescription", "Play an event you wrote yourself, from the patcher's Custom Events folder. "
-     "It pops up in the game once the store is closed; if you play none, your money is given back."),
+    ("eString_CustomEventsDescription", "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in "
+     "this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, "
+     "your money is given back."),
     ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
     # Story / Cheat Upgrades (VF2PurchaseStory): the Special Upgrades row (the page is the DLL's window)
     ("eString_StoryTitle", "Story / Cheat Upgrades"),
@@ -7308,6 +7310,13 @@ PATCH_TEXT_ROWS = (
     ("eString_SetAge18Question", "Set {name}'s age to 18? This changes their age from {age} to 18."),
     ("eString_SetAge18Yes", "Yes"),
     ("eString_SetAge18No", "No"),
+    # Pick an Event's Windows dialog (VF2PickEventDialog): its Cancel button and the notes beside the list
+    ("eString_PickEventCancel", "Cancel"),
+    ("eString_PickEventPopupNote", "A Popup Event shows in the game's own popup as soon as the store is closed."),
+    ("eString_PickEventEmailNote", "An Email Event arrives as an e-mail on the computer: drop a family member on the "
+     "computer to read it."),
+    ("eString_PickEventRefundNote", "If the event can't happen right now, nothing happens and your money is given "
+     "back. Cancel picks nothing and gives your money back."),
 )
 
 
@@ -17313,9 +17322,9 @@ extern "C" void __cdecl VF2PurchaseRevive() {
 
 // Pick an Event (see PICK_EVENT_* in the generator; a port of the Virtual Families 1 Fun Patcher's, itself the Virtual
 // Villagers patcher's Pick Island Event). One dormant byte (.vf2pkev): the Special Upgrades row is listed only while
-// it is 1. Buying the row offers every Random Event of CIslandEvents::mEventList, one at a time in the game's own
-// two-button box, by the game's own title ("Popup Event: <title>" / "Email Event: <title>", as the Family History log
-// names them). The picked one waits (VF2PendingAddPick: a Popup Event until the store is closed, an Email Event until
+// it is 1. Buying the row lists every Random Event of CIslandEvents::mEventList in one Windows dialog (VV's way,
+// VF2PickEventDialog), by the game's own title ("Popup Event: <title>" / "Email Event: <title>", as the Family History
+// log names them). The picked one waits (VF2PendingAddPick: a Popup Event until the store is closed, an Email Event until
 // it is read at the computer) and then plays through the game's own path:
 // CIslandEvents::FireEvent(scene, false) for a Popup Event, FireEmailEvent(scene) for an Email Event, so its dialog,
 // choices, effects, the two event achievements and the Family History record are a natural event's. For that one
@@ -17443,18 +17452,366 @@ static int VF2MoreEventsLabel(int n, char *out, int cap);
 // The pick is kept until it can show (VF2PendingAddPick, below with the Custom Events loader): false when it can't
 // happen now.
 static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid);
-// "Pick This Event" never overflows its green button (below with the tall buttons): the blank lines the message needs
-// for it, then its DoModal with the button grown to fit.
-static int VF2TallBoxRoom(const char *label);
-static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene);
+
+// ---- Pick an Event's Windows dialog. The owner (2026-12-07), of the in-game Special Upgrades windows: "use vv's
+// approach with the windows dialog!!! for both games!!!" and "put a cancel button for those too!!!!". A port of the
+// Virtual Villagers patcher's Pick Island Event (dialog 301: the list left, the description right, OK and Cancel) and
+// the Virtual Families 1 Fun Patcher's PickEventProc: every event in one Windows list box (scrolled; a letter typed
+// jumps to the next event whose title starts with it), the selected event's whole line and notes beside it, Pick This
+// Event (OK) and Cancel. Cancel, Esc and the window's X pick nothing. The template is built in memory, the dialog is
+// modal over the game's window (its owner is the game's active window; the game leaves fullscreen while it is open, as
+// the Story / Cheat Upgrades page does). Every Windows call is looked up by name in user32.dll, gdi32.dll and
+// kernel32.dll (the game has them loaded), so the executable imports nothing new. Its words are string table records
+// (translated with the rest of the game's text), read in the game's encoding: UTF-8 while the Unicode text DLL says so
+// (Custom Events' MeUnicodeText), else Windows-1252.
+typedef int (__stdcall *VF2PickDlgProc)(void *dlg, unsigned msg, unsigned wp, long lp);
+typedef long (__stdcall *VF2PickWndProc)(void *window, unsigned msg, unsigned wp, long lp);
+struct VF2PickWin {
+    // user32.dll
+    int (__stdcall *DialogBoxIndirectParamW)(void *instance, const void *dlgTemplate, void *owner, VF2PickDlgProc proc,
+                                             long param);
+    int (__stdcall *EndDialog)(void *dlg, int result);
+    void *(__stdcall *GetDlgItem)(void *dlg, int id);
+    long (__stdcall *SendMessageW)(void *window, unsigned msg, unsigned wp, long lp);
+    int (__stdcall *SetWindowTextW)(void *window, const unsigned short *text);
+    void *(__stdcall *GetActiveWindow)();
+    long (__stdcall *SetWindowLongW)(void *window, int index, long value);
+    long (__stdcall *CallWindowProcW)(void *proc, void *window, unsigned msg, unsigned wp, long lp);
+    void *(__stdcall *CharUpperW)(void *character);
+    void *(__stdcall *GetDC)(void *window);
+    int (__stdcall *ReleaseDC)(void *window, void *dc);
+    // gdi32.dll
+    void *(__stdcall *SelectObject)(void *dc, void *object);
+    int (__stdcall *GetTextExtentPoint32W)(void *dc, const unsigned short *text, int length, int *size);
+    // kernel32.dll
+    int (__stdcall *MultiByteToWideChar)(unsigned codePage, unsigned long flags, const char *text, int length,
+                                         unsigned short *out, int cap);
+};
+static const int kVF2PickWinUser32 = 11, kVF2PickWinGdi32 = 2, kVF2PickWinCalls = 14;
+static VF2PickWin gVF2PickWin;
+
+static bool VF2PickWinLoad(VF2PickWin &win) {
+    static const char *const names[kVF2PickWinCalls] = {
+        "DialogBoxIndirectParamW", "EndDialog", "GetDlgItem", "SendMessageW", "SetWindowTextW", "GetActiveWindow",
+        "SetWindowLongW", "CallWindowProcW", "CharUpperW", "GetDC", "ReleaseDC",
+        "SelectObject", "GetTextExtentPoint32W",
+        "MultiByteToWideChar",
+    };
+    static const unsigned short user32[] = {'u','s','e','r','3','2','.','d','l','l',0};
+    static const unsigned short gdi32[] = {'g','d','i','3','2','.','d','l','l',0};
+    static const unsigned short kernel32[] = {'k','e','r','n','e','l','3','2','.','d','l','l',0};
+    void *modules[3] = { LoadLibraryW(user32), LoadLibraryW(gdi32), GetModuleHandleW(kernel32) };
+    void **slot = reinterpret_cast<void **>(&win);
+    for (int k = 0; k < kVF2PickWinCalls; ++k) {
+        void *module = modules[k < kVF2PickWinUser32 ? 0 : k < kVF2PickWinUser32 + kVF2PickWinGdi32 ? 1 : 2];
+        slot[k] = module ? GetProcAddress(module, names[k]) : 0;
+        if (!slot[k]) return false;
+    }
+    return true;
+}
+
+// Whether the game draws UTF-8 now: the Unicode text DLL's own answer (Custom Events' MeUnicodeText), else
+// Windows-1252.
+static bool VF2PickUtf8Text() {
+    static const unsigned short text[] = {'v','f','2','u','n','i','c','o','d','e','_','b','2','0','0','.','d','l','l',0};
+    static const unsigned short font[] = {'v','f','2','u','n','i','c','o','d','e','f','o','n','t','_','b','2','0','0',
+                                          '.','d','l','l',0};
+    const unsigned short *names[2] = { text, font };
+    for (int k = 0; k < 2; ++k) {
+        void *module = GetModuleHandleW(names[k]);
+        int (__stdcall *active)() = module
+            ? (int (__stdcall *)())GetProcAddress(module, "B200Unicode_UnicodeTextActive") : 0;
+        if (active && active() != 0) return true;
+    }
+    return false;
+}
+
+// A game text as wide characters: UTF-8 when the game draws UTF-8 (a text that is not UTF-8 is read as
+// Windows-1252), else Windows-1252, cut to cap - 1 characters.
+static void VF2PickWide(const VF2PickWin &win, bool utf8, const char *text, unsigned short *out, int cap) {
+    out[0] = 0;
+    if (!text || cap < 2) return;
+    int n = utf8 ? win.MultiByteToWideChar(65001, 8, text, -1, out, cap) : 0;    // CP_UTF8, MB_ERR_INVALID_CHARS
+    if (n <= 0) {
+        int bytes = 0;
+        while (text[bytes] && bytes < cap - 1) ++bytes;
+        n = bytes ? win.MultiByteToWideChar(1252, 0, text, bytes, out, cap - 1) : 0;
+        out[n > 0 ? n : 0] = 0;
+    }
+    out[cap - 1] = 0;
+}
+
+static void VF2PickAppendWide(unsigned short *out, int cap, const unsigned short *text) {
+    int n = 0;
+    while (out[n] && n < cap - 1) ++n;
+    while (text && *text && n < cap - 1) out[n++] = *text++;
+    out[n] = 0;
+}
+
+// The listed events: the purchase's own loop fills it (the loop's index i: the game's own events 1..stockEnd - 1,
+// More Events' from stockEnd), the dialog shows it.
+static const int kVF2PickDialogMax = 1024;
+static const int kVF2PickLabelChars = 260;
+struct VF2PickDialogList {
+    int count;
+    int index[kVF2PickDialogMax];
+    signed char kind[kVF2PickDialogMax];                  // 0 a Popup Event, 1 an Email Event, -1 not known
+    unsigned short label[kVF2PickDialogMax][kVF2PickLabelChars];
+};
+static VF2PickDialogList gVF2PickDialogList;
+static unsigned short gVF2PickNotes[3][1024];            // the Popup Event's note, the Email Event's, the money's
+static void *gVF2PickDialogWindow;
+static void *gVF2PickListProc;                           // the list box's own window procedure
+enum { kVF2PickIdList = 3001, kVF2PickIdNote = 3002 };
+
+// The list's selected entry (its place in gVF2PickDialogList), -1 for none.
+static int VF2PickSelected(void *dlg) {
+    const VF2PickWin &w = gVF2PickWin;
+    void *box = w.GetDlgItem(dlg, kVF2PickIdList);
+    int row = box ? (int)w.SendMessageW(box, 0x0188, 0, 0) : -1;                  // LB_GETCURSEL
+    int k = row >= 0 ? (int)w.SendMessageW(box, 0x0199, (unsigned)row, 0) : -1;    // LB_GETITEMDATA
+    return k >= 0 && k < gVF2PickDialogList.count ? k : -1;
+}
+
+// Beside the list: the selected event's whole line, what happens when it is picked, and the money's note.
+static void VF2PickShowSelected(void *dlg) {
+    static const unsigned short gap[] = {13, 10, 13, 10, 0};
+    static unsigned short text[kVF2PickLabelChars + 3 * 1024 + 16];
+    const int cap = (int)(sizeof(text) / sizeof(text[0]));
+    text[0] = 0;
+    int k = VF2PickSelected(dlg);
+    if (k >= 0) {
+        int kind = gVF2PickDialogList.kind[k];
+        VF2PickAppendWide(text, cap, gVF2PickDialogList.label[k]);
+        VF2PickAppendWide(text, cap, gap);
+        if (kind != 1) VF2PickAppendWide(text, cap, gVF2PickNotes[0]);
+        if (kind < 0) VF2PickAppendWide(text, cap, gap);
+        if (kind != 0) VF2PickAppendWide(text, cap, gVF2PickNotes[1]);
+        VF2PickAppendWide(text, cap, gap);
+        VF2PickAppendWide(text, cap, gVF2PickNotes[2]);
+    }
+    gVF2PickWin.SetWindowTextW(gVF2PickWin.GetDlgItem(dlg, kVF2PickIdNote), text);
+}
+
+// The title in an entry's line: after "Popup Event: " / "Email Event: ", else the whole line.
+static const unsigned short *VF2PickTitleOf(const unsigned short *label) {
+    for (const unsigned short *c = label; *c; ++c)
+        if (c[0] == ':' && c[1] == ' ') return c + 2;
+    return label;
+}
+
+static unsigned VF2PickUpper(unsigned c) {
+    return (unsigned)(unsigned long)gVF2PickWin.CharUpperW((void *)(unsigned long)(c & 0xFFFF)) & 0xFFFF;
+}
+
+// The list box's keys: a letter (or any other character but a space) jumps to the next event whose title starts with
+// it, wrapping around; every other message is the list box's own.
+static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long lp) {
+    const VF2PickWin &w = gVF2PickWin;
+    if (msg == 0x0102 && wp > 32) {                                             // WM_CHAR
+        int rows = (int)w.SendMessageW(box, 0x018B, 0, 0);                      // LB_GETCOUNT
+        int at = (int)w.SendMessageW(box, 0x0188, 0, 0);                        // LB_GETCURSEL
+        unsigned want = VF2PickUpper(wp);
+        for (int step = 1; step <= rows; ++step) {
+            int row = (at + step) % rows;
+            int k = (int)w.SendMessageW(box, 0x0199, (unsigned)row, 0);         // LB_GETITEMDATA
+            if (k < 0 || k >= gVF2PickDialogList.count) continue;
+            const unsigned short *title = VF2PickTitleOf(gVF2PickDialogList.label[k]);
+            if (*title && VF2PickUpper(*title) == want) {
+                w.SendMessageW(box, 0x0186, (unsigned)row, 0);                  // LB_SETCURSEL
+                VF2PickShowSelected(gVF2PickDialogWindow);
+                break;
+            }
+        }
+        return 0;
+    }
+    return w.CallWindowProcW(gVF2PickListProc, box, msg, wp, lp);
+}
+
+static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, long) {
+    const VF2PickWin &w = gVF2PickWin;
+    VF2PickDialogList &list = gVF2PickDialogList;
+    if (msg == 0x0110) {                                                        // WM_INITDIALOG
+        gVF2PickDialogWindow = dlg;
+        void *box = w.GetDlgItem(dlg, kVF2PickIdList);
+        if (!box) return 1;
+        // the list's widest line sets its horizontal scroll bar (a line wider than the list scrolls, never cut)
+        void *dc = w.GetDC(box);
+        void *font = (void *)w.SendMessageW(box, 0x0031, 0, 0);                 // WM_GETFONT
+        void *was = dc && font ? w.SelectObject(dc, font) : 0;
+        int widest = 0;
+        for (int k = 0; k < list.count; ++k) {
+            int row = (int)w.SendMessageW(box, 0x0180, 0, (long)list.label[k]);   // LB_ADDSTRING
+            if (row < 0) continue;
+            w.SendMessageW(box, 0x019A, (unsigned)row, k);                      // LB_SETITEMDATA
+            int size[2] = { 0, 0 };
+            int n = 0;
+            while (list.label[k][n]) ++n;
+            if (dc && w.GetTextExtentPoint32W(dc, list.label[k], n, size) && size[0] > widest) widest = size[0];
+        }
+        if (was) w.SelectObject(dc, was);
+        if (dc) w.ReleaseDC(box, dc);
+        w.SendMessageW(box, 0x0194, (unsigned)(widest + 8), 0);                 // LB_SETHORIZONTALEXTENT
+        w.SendMessageW(box, 0x0186, 0, 0);                                      // LB_SETCURSEL: the first
+        gVF2PickListProc = (void *)w.SetWindowLongW(box, -4, (long)(void *)&VF2PickListKeys);   // GWL_WNDPROC
+        VF2PickShowSelected(dlg);
+        return 1;                                                               // the list has the focus
+    }
+    if (msg == 0x0111) {                                                        // WM_COMMAND
+        int id = (int)(wp & 0xFFFF), code = (int)(wp >> 16);
+        if (id == 1 || (id == kVF2PickIdList && code == 2)) {                   // IDOK, or a double click (LBN_DBLCLK)
+            int k = VF2PickSelected(dlg);
+            if (k >= 0) w.EndDialog(dlg, list.index[k]);
+            return 1;
+        }
+        if (id == 2) {                                                          // IDCANCEL: Cancel, Esc
+            w.EndDialog(dlg, 0);
+            return 1;
+        }
+        if (id == kVF2PickIdList && code == 1) {                                // LBN_SELCHANGE
+            VF2PickShowSelected(dlg);
+            return 1;
+        }
+        return 0;
+    }
+    if (msg == 0x0010) {                                                        // WM_CLOSE: the window's X
+        w.EndDialog(dlg, 0);
+        return 1;
+    }
+    return 0;
+}
+
+// The dialog's template, in memory (DLGTEMPLATE, then each DLGITEMTEMPLATE on a 4-byte boundary), in dialog units:
+// 400 x 236 at Segoe UI 9, so it grows with the font at every display scale. The list on the left with both scroll
+// bars, the notes on the right (a read-only box that scrolls when a translation is long), the buttons under them.
+static __declspec(align(4)) unsigned short gVF2PickTemplate[2048];
+static int gVF2PickTemplateWords;
+static const int kVF2PickDialogWidth = 400, kVF2PickDialogHeight = 236;
+
+static void VF2PickTemplateWord(unsigned value) {
+    if (gVF2PickTemplateWords < (int)(sizeof(gVF2PickTemplate) / sizeof(gVF2PickTemplate[0])))
+        gVF2PickTemplate[gVF2PickTemplateWords] = (unsigned short)value;
+    ++gVF2PickTemplateWords;
+}
+
+static void VF2PickTemplateLong(unsigned long value) {
+    VF2PickTemplateWord((unsigned)(value & 0xFFFF));
+    VF2PickTemplateWord((unsigned)(value >> 16));
+}
+
+static void VF2PickTemplateText(const unsigned short *text) {
+    for (; text && *text; ++text) VF2PickTemplateWord(*text);
+    VF2PickTemplateWord(0);
+}
+
+static void VF2PickTemplateItem(unsigned atom, unsigned long style, int x, int y, int cx, int cy, int id,
+                                const unsigned short *text) {
+    ++gVF2PickTemplate[4];                                                      // cdit
+    if (gVF2PickTemplateWords % 2) VF2PickTemplateWord(0);
+    VF2PickTemplateLong(style | 0x50000000);                                    // WS_CHILD | WS_VISIBLE
+    VF2PickTemplateLong(0);
+    VF2PickTemplateWord((unsigned)x); VF2PickTemplateWord((unsigned)y);
+    VF2PickTemplateWord((unsigned)cx); VF2PickTemplateWord((unsigned)cy);
+    VF2PickTemplateWord((unsigned)id & 0xFFFF);
+    VF2PickTemplateWord(0xFFFF); VF2PickTemplateWord(atom);
+    VF2PickTemplateText(text);
+    VF2PickTemplateWord(0);                                                     // no creation data
+}
+
+// False when the words do not fit the buffer (the purchase then picks nothing and gives the money back).
+static bool VF2PickBuildTemplate(const unsigned short *title, const unsigned short *prompt,
+                                 const unsigned short *pick, const unsigned short *cancel) {
+    static const unsigned short face[] = {'S','e','g','o','e',' ','U','I',0};
+    static const unsigned short none[] = {0};
+    gVF2PickTemplateWords = 0;
+    // DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+    VF2PickTemplateLong(0x80 | 0x40 | 0x800 | 0x80000000UL | 0x00C00000UL | 0x00080000UL);
+    VF2PickTemplateLong(0);
+    VF2PickTemplateWord(0);                                                     // cdit, counted by each item
+    VF2PickTemplateWord(0); VF2PickTemplateWord(0);
+    VF2PickTemplateWord(kVF2PickDialogWidth); VF2PickTemplateWord(kVF2PickDialogHeight);
+    VF2PickTemplateWord(0); VF2PickTemplateWord(0);                             // no menu, the dialog class
+    VF2PickTemplateText(title);
+    VF2PickTemplateWord(9);                                                     // 9 points
+    VF2PickTemplateText(face);
+    const unsigned long tab = 0x00010000UL, vscroll = 0x00200000UL, hscroll = 0x00100000UL, border = 0x00800000UL;
+    VF2PickTemplateItem(0x82, 0, 8, 6, 232, 10, -1, prompt);                    // STATIC, SS_LEFT
+    // LISTBOX: LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, both scroll bars
+    VF2PickTemplateItem(0x83, 0x0001 | 0x0100 | vscroll | hscroll | border | tab, 8, 18, 232, 190, kVF2PickIdList, none);
+    // EDIT: ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY, a scroll bar
+    VF2PickTemplateItem(0x81, 0x0004 | 0x0040 | 0x0800 | vscroll, 248, 18, 144, 190, kVF2PickIdNote, none);
+    VF2PickTemplateItem(0x80, 0x0001 | tab, 236, 214, 76, 16, 1, pick);         // BUTTON, BS_DEFPUSHBUTTON: IDOK
+    VF2PickTemplateItem(0x80, 0x0000 | tab, 316, 214, 76, 16, 2, cancel);       // BUTTON, BS_PUSHBUTTON: IDCANCEL
+    return gVF2PickTemplateWords <= (int)(sizeof(gVF2PickTemplate) / sizeof(gVF2PickTemplate[0]));
+}
+
+// While the dialog is open the game leaves fullscreen, so it cannot be hidden behind it; the exact fullscreen mode
+// comes back afterwards (the Story / Cheat Upgrades page's LeaveFullscreen, through the game's own SDL2.dll).
+struct VF2PickWindowed {
+    void *window;
+    unsigned mode;
+    int (__cdecl *setFullscreen)(void *, unsigned);
+    VF2PickWindowed() : window(0), mode(0), setFullscreen(0) {
+        static const unsigned short sdl[] = {'S','D','L','2','.','d','l','l',0};
+        void *module = GetModuleHandleW(sdl);
+        if (!module) return;
+        void *(__cdecl *focus)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GetKeyboardFocus");
+        void *(__cdecl *current)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GL_GetCurrentWindow");
+        unsigned (__cdecl *flags)(void *) = (unsigned (__cdecl *)(void *))GetProcAddress(module, "SDL_GetWindowFlags");
+        setFullscreen = (int (__cdecl *)(void *, unsigned))GetProcAddress(module, "SDL_SetWindowFullscreen");
+        if (!flags || !setFullscreen) return;
+        void *w = focus ? focus() : 0;
+        if (!w && current) w = current();
+        if (!w) return;
+        unsigned f = flags(w);
+        if (f & 0x1) {                                                          // SDL_WINDOW_FULLSCREEN
+            mode = f & 0x1001;                                                  // ... or _DESKTOP
+            if (setFullscreen(w, 0) == 0) window = w;
+        }
+    }
+    ~VF2PickWindowed() {
+        if (window) setFullscreen(window, mode);
+    }
+};
+
+// The dialog over the listed events: the picked entry's index (the loop's i), or 0 (Cancel, Esc, the X, nothing
+// listed, or a dialog Windows could not show).
+static int VF2PickEventDialog(bool utf8) {
+    VF2PickDialogList &list = gVF2PickDialogList;
+    if (list.count <= 0) return 0;
+    const VF2PickWin &w = gVF2PickWin;
+    theStringManager *strings = theStringManager::Get();
+    unsigned short title[200], prompt[400], pick[200], cancel[200];
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_TITLE_STRING_ID__), title, 200);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_QUESTION_STRING_ID__), prompt, 400);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_BUTTON_STRING_ID__), pick, 200);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_CANCEL_STRING_ID__), cancel, 200);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__), gVF2PickNotes[0], 1024);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__), gVF2PickNotes[1], 1024);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__), gVF2PickNotes[2], 1024);
+    if (!VF2PickBuildTemplate(title, prompt, pick, cancel)) return 0;
+    VF2PickWindowed windowed;
+    int answer = w.DialogBoxIndirectParamW(GetModuleHandleW(0), gVF2PickTemplate, w.GetActiveWindow(),
+                                           VF2PickDialogProc, 0);
+    for (int k = 0; k < list.count; ++k)
+        if (answer > 0 && list.index[k] == answer) return answer;
+    return 0;
+}
+
+// Whether a line starts with `kind` and ": " (an added event's line names its kind as the game's own do).
+static bool VF2PickStartsWithKind(const char *label, const char *kind) {
+    if (!label || !kind || !*kind) return false;
+    while (*kind && *label == *kind) { ++label; ++kind; }
+    return !*kind && label[0] == ':' && label[1] == ' ';
+}
 
 // The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
 // price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider).
-// Offer each event, one at a time ("Pick This Event" / "Next"), the game's own and then More Events' (with More
-// Events on); nothing picked, or an event that can't happen now, gives the money back. Nothing shows while the store
-// is open (the owner: "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the
-// game's own popup as soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read
-// when a family member is dropped on the computer (VF2Pending* below).
+// List every event in the dialog, the game's own and then More Events' (with More Events on); nothing picked
+// (Cancel), or an event that can't happen now, gives the money back. Nothing shows while the store is open (the
+// owner: "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the game's own popup
+// as soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read when a family member
+// is dropped on the computer (VF2Pending* below).
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
@@ -17462,42 +17819,32 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
     // calls before the first Random Event is drawn: until then every entry is empty and only More Events' were
     // offered. Get builds it now if it is not built yet (the game's own path, once).
     VF2PickEventIslandEvents();
-    int total = 0;
-    for (int i = 1; i < kVF2PickEventListEnd; ++i)
-        if (VF2PickEventList[i]) ++total;
     int stockEnd = kVF2PickEventListEnd;
     int added = VF2MoreEventsCount();
-    total += added;
-    int picked = 0, shown = 0;
-    for (int i = 1; i < stockEnd + added && !picked; ++i) {
-        if (i < stockEnd && !VF2PickEventList[i]) continue;
-        ++shown;
-        char text[640];
-        text[0] = '\0';
-        VF2ReviveAppend(text, sizeof(text), theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_QUESTION_STRING_ID__));
-        VF2ReviveAppend(text, sizeof(text), "\n\n");
-        char label[256];
-        if (i < stockEnd) VF2PickEventLabel(i, label, sizeof(label));
-        else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));   // an added event (More Events)
-        VF2ReviveAppend(text, sizeof(text), label);
-        VF2ReviveAppend(text, sizeof(text), "\n\n(");
-        VF2ReviveAppendNumber(text, sizeof(text), shown);
-        VF2ReviveAppend(text, sizeof(text), " / ");
-        VF2ReviveAppendNumber(text, sizeof(text), total);
-        VF2ReviveAppend(text, sizeof(text), ")");
-        char pickButton[64];
-        char nextButton[64];
-        strncpy(pickButton, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_BUTTON_STRING_ID__), 63);
-        pickButton[63] = '\0';
-        strncpy(nextButton, theStringManager::Get()->GetString((StringId)__VF2_REVIVE_NEXT_STRING_ID__), 63);
-        nextButton[63] = '\0';
-        // As Revive's picker (#546): theMessageBoxDlg(text, image, two, a, b) makes b its first button (the game's
-        // own Yes place, green, on the left; DoModal answers 0) and a the second (red, right). "Pick This Event" goes
-        // last and its 0 picks; "Next" is the other button. A "Pick This Event" wider than its button (the live check,
-        // 12-05) wraps in it and the button grows up to fit, into blank lines added under the message for it.
-        for (int room = VF2TallBoxRoom(pickButton); room > 0; --room) VF2ReviveAppend(text, sizeof(text), "\n ");
-        theMessageBoxDlg choice(text, 0, true, nextButton, pickButton);
-        if (VF2TallBoxModal(choice, scene) == 0) picked = i;
+    int picked = 0;
+    VF2PickDialogList &list = gVF2PickDialogList;
+    list.count = 0;
+    if (VF2PickWinLoad(gVF2PickWin)) {
+        bool utf8 = VF2PickUtf8Text();
+        const char *email = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_EMAIL_STRING_ID__);
+        const char *popup = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_POPUP_STRING_ID__);
+        for (int i = 1; i < stockEnd + added && list.count < kVF2PickDialogMax; ++i) {
+            if (i < stockEnd && !VF2PickEventList[i]) continue;
+            char label[256];
+            int kind = -1;
+            if (i < stockEnd) {
+                VF2PickEventLabel(i, label, sizeof(label));
+                kind = VF2PickEventIsEmail(VF2PickEventList[i]) ? 1 : 0;
+            } else {
+                VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));   // an added event (More Events)
+                kind = VF2PickStartsWithKind(label, email) ? 1 : VF2PickStartsWithKind(label, popup) ? 0 : -1;
+            }
+            list.index[list.count] = i;
+            list.kind[list.count] = (signed char)kind;
+            VF2PickWide(gVF2PickWin, utf8, label, list.label[list.count], kVF2PickLabelChars);
+            ++list.count;
+        }
+        picked = VF2PickEventDialog(utf8);
     }
     if (!picked) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
@@ -19230,10 +19577,7 @@ public:
         ldwFont *font
     );
     void SetClipping(ldwRect rect);
-    // Events in the game's own popup (VF2EventPopupShow): the island-event dialog's own text call (measure = true
-    // only measures: the text's height) and the screen's height.
-    int DrawStringJustified(const char *text, int x, int y, int width, ldwColor color, ldwFont *font, bool measure,
-                            bool centered, int spacing);
+    // Events in the game's own popup (VF2EventPopupShow): the screen's height.
     int GetHeight();
 };
 
@@ -20281,7 +20625,8 @@ static int VF2MoreEventsCall(const char *name, int value, int missing) {
 // ---- Tall buttons: the pure part (no game calls; tests/test_vf2_tall_buttons.py builds it alone). The coordinator
 // (12-06): "A long answer must wrap inside its button, and the button art grows to fit it. VF1 #163 did this: the middle
 // row of the game's own button image is repeated, the rounded top and bottom are kept, and the click area grows." A port
-// of VF1's ingame_wrap.h (IgWrapText, IgAnswerSlot, IgArtSlices, IgAnswerTops).
+// of VF1's ingame_wrap.h (IgWrapText, IgAnswerSlot, IgArtSlices). The answers' places are the event popup's
+// (VF2PopupAnswerTops, below).
 typedef int (*VF2TallMeasureFn)(void *ctx, const char *s, int n);
 
 // The bytes of one character at s (n left): a whole UTF-8 sequence, else one byte (a Windows-1252 letter).
@@ -20356,17 +20701,114 @@ static void VF2TallSlices(int cellH, int artH, int *top, int *mid, int *bottom) 
     *bottom = cellH - *top - 1;
     *mid = artH - *top - *bottom;
 }
-
-// Each answer's top (from the panel's top), laid out from the bottom up as the island-event dialog places its two: the
-// last a button above the bottom, half a button between them.
-static void VF2TallTops(const int *slots, int n, int bh, int panelHeight, int *tops) {
-    int cursor = panelHeight - bh;
-    for (int k = n - 1; k >= 0; --k) {
-        tops[k] = cursor - slots[k];
-        cursor = tops[k] - bh / 2;
-    }
-}
 // ---- end of the pure tall-button part
+
+// ---- Event popup: the pure part (no game call: tests/test_vf2_event_popup_layout.py builds it alone). The owner
+// (12-08): "all this should be in a single popup, with scrollbars ... use vvs approach"; "fix the giant white space
+// too". A port of VF1's ingame_wrap.h (IgWrapText, IgGluedAt) and its layout: the event's lines are drawn left-aligned,
+// never justified (no stretched spaces); a closing quote or stop never starts a line alone; the box is as tall as the
+// first page; the answers sit right under the text.
+typedef int (*VF2PopupMeasureFn)(void *font, const char *s, int n);
+
+// A byte that closes a quote, a bracket or a sentence (Windows-1252's right quotes and ellipsis too).
+static bool VF2PopupClosing(unsigned char c) {
+    return c == '"' || c == '\'' || c == ')' || c == ']' || c == '.' || c == ',' || c == ';' || c == ':' || c == '!' ||
+           c == '?' || c == 0x92 || c == 0x94 || c == 0x85;
+}
+
+// The word at `at` (up to a space or `end`) is only closing marks (UTF-8's right quotes and ellipsis too): it stays
+// on the line of the word before it.
+static bool VF2PopupGlued(const char *s, int at, int end) {
+    int i = at;
+    if (i >= end || s[i] == ' ') return false;
+    while (i < end && s[i] != ' ') {
+        unsigned char c = (unsigned char)s[i];
+        if (c == 0xE2 && i + 2 < end && (unsigned char)s[i + 1] == 0x80 &&
+            ((unsigned char)s[i + 2] == 0x99 || (unsigned char)s[i + 2] == 0x9D || (unsigned char)s[i + 2] == 0xA6)) {
+            i += 3;
+            continue;
+        }
+        if (!VF2PopupClosing(c)) return false;
+        ++i;
+    }
+    return true;
+}
+
+// The text's lines in a box `width` wide: a line ends at "\n" or before the word that would not fit, and a word of
+// only closing marks goes with the word before it. Each line's start and length (at most `max` kept); returns the
+// number of lines.
+static int VF2PopupWrap(const char *s, int width, VF2PopupMeasureFn measure, void *font, int *starts, int *lens,
+                        int max) {
+    int count = 0;
+    int i = 0;
+    for (;;) {
+        int end = i;
+        while (s[end] && s[end] != '\n') ++end;
+        int start = i;
+        while (start < end && s[start] == ' ') ++start;
+        if (start >= end) {
+            if (count < max) { starts[count] = i; lens[count] = 0; }
+            ++count;
+        }
+        while (start < end) {
+            int lineEnd = start;
+            int p = start;
+            while (p < end) {
+                int wordStart = p;
+                while (wordStart < end && s[wordStart] == ' ') ++wordStart;
+                if (wordStart >= end) break;
+                int wordEnd = wordStart;
+                while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                for (;;) {                                    // closing marks after a space stay with this word
+                    int next = wordEnd;
+                    while (next < end && s[next] == ' ') ++next;
+                    if (next >= end || !VF2PopupGlued(s, next, end)) break;
+                    wordEnd = next;
+                    while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                }
+                if (lineEnd > start && measure(font, s + start, wordEnd - start) > width) break;
+                lineEnd = wordEnd;
+                p = wordEnd;
+            }
+            if (count < max) { starts[count] = start; lens[count] = lineEnd - start; }
+            ++count;
+            start = lineEnd;
+            while (start < end && s[start] == ' ') ++start;
+        }
+        if (!s[end]) break;
+        i = end + 1;
+    }
+    return count;
+}
+
+// The text box's lines: the first page's own (the popup is sized for it, as VF1's IgRun); when a choice's result is
+// longer, at least `minimum`, so it scrolls with room for its arrows.
+static int VF2PopupBoxLines(int first, int tallestResult, int minimum) {
+    int lines = first > 0 ? first : 1;
+    if (tallestResult > lines && lines < minimum) lines = tallestResult < minimum ? tallestResult : minimum;
+    return lines;
+}
+
+// The answers' tops (from the panel's top) right under the text, which ends at `textBottom`: half a button below it,
+// then half a button between them (the island-event dialog's own gap). Returns where the last one ends.
+static int VF2PopupAnswerTops(int textBottom, const int *slots, int n, int bh, int *tops) {
+    int cursor = textBottom + bh / 2;
+    for (int k = 0; k < n; ++k) {
+        tops[k] = cursor;
+        cursor += slots[k] + bh / 2;
+    }
+    return n > 0 ? cursor - bh / 2 : textBottom;
+}
+
+// The blank lines the answers need under the text box. The dialog is built the way it builds an event with only OK:
+// under its text it keeps OK's height, OK and 14h; the answers (VF2PopupAnswerTops) take that room and these lines.
+static int VF2PopupAnswerLines(const int *slots, int n, int bh, int okHeight, int lineHeight) {
+    if (n <= 0 || lineHeight <= 0) return 0;
+    int need = n * (bh / 2) - 2 * okHeight;
+    for (int k = 0; k < n; ++k) need += slots[k];
+    return need > 0 ? (need + lineHeight - 1) / lineHeight : 0;
+}
+// ---- end of the pure event-popup part
 
 // ---- Tall buttons in the game: a wrapped label's button (ldwButton, its look at +10h: +10h..+1Ch its box from the
 // scene's top left, the click and the draw both use it; +30h the state, 0 up, 1 over, 2 down, the image's frame; +3Ch
@@ -20377,15 +20819,12 @@ static void VF2TallTops(const int *slots, int n, int bh, int panelHeight, int *t
 #pragma comment(linker, "/alternatename:_VF2TallFontWidthSymbol=?GetWidth@ldwFont@@QAEHPBDM@Z")
 #pragma comment(linker, "/alternatename:_VF2TallFontHeightSymbol=?GetHeight@ldwFont@@QAEHPBD@Z")
 #pragma comment(linker, "/alternatename:_VF2TallSceneBoundsSymbol=?GetBounds@ldwScene@@QAEXAAUldwRect@@@Z")
-#pragma comment(linker, "/alternatename:_VF2TallButtonVtable=??_7ldwButton@@6B@")
 extern "C" void __cdecl VF2TallFontWidthSymbol();
 extern "C" void __cdecl VF2TallFontHeightSymbol();
 extern "C" void __cdecl VF2TallSceneBoundsSymbol();
-extern "C" char VF2TallButtonVtable[];
 typedef int (__fastcall *VF2TallFontWidthFn)(void *font, void *, const char *text, float scale);
 typedef int (__fastcall *VF2TallFontHeightFn)(void *font, void *, const char *text);
 typedef void (__fastcall *VF2TallBoundsFn)(void *scene, void *, ldwRect *rect);
-typedef void (__fastcall *VF2TallSceneDrawFn)(void *dialog, void *);
 
 enum { kVF2TallLines = 48, kVF2TallBytes = 2048, kVF2TallPad = 12 };   // VF1's IG_LABEL_PAD: the room each side
 
@@ -20442,15 +20881,14 @@ static bool VF2TallMeasureLabel(VF2TallButton &t, ldwImageGrid *grid, const char
 }
 
 // Makes the placed `button` (its image still set) the tall one `t` measured: no label of its own, its box t.slot tall
-// down from its top (`up`: up from its bottom), its image kept aside.
-static void VF2TallApply(VF2TallButton &t, void *button, bool up) {
+// down from its top, its image kept aside.
+static void VF2TallApply(VF2TallButton &t, void *button) {
     unsigned char *look = VF2TallLook(button);
     if (!look || t.lines <= 1 || !*(ldwImageGrid **)(look + 0x3C)) return;
     ldwColor white = { 0xFFFFFFFFu };                         // the game's cLdwWhite, as its labels
     ((ldwButton *)button)->SetText("", white, white, white, t.font);
     int *box = (int *)(look + 0x10);
-    if (up) box[1] = box[3] - t.slot;
-    else box[3] = box[1] + t.slot;
+    box[3] = box[1] + t.slot;
     t.grid = *(ldwImageGrid **)(look + 0x3C);
     *(ldwImageGrid **)(look + 0x3C) = 0;
     t.button = button;
@@ -20507,66 +20945,6 @@ static void VF2TallDraw(VF2TallButton &t, void *scene) {
     }
 }
 
-// The scene's button `id` (its control list: scene +4, then +18h the first node { control, next }).
-static void *VF2TallFindButton(void *scene, int id) {
-    unsigned char *inner = *(unsigned char **)((unsigned char *)scene + 4);
-    void **node = inner ? *(void ***)(inner + 0x18) : 0;
-    for (int guard = 0; node && guard < 256; node = (void **)node[1], ++guard) {
-        void *control = node[0];
-        if (control && *(void **)control == (void *)VF2TallButtonVtable && *(int *)((unsigned char *)control + 4) == id)
-            return control;
-    }
-    return 0;
-}
-
-// theMessageBoxDlg with two buttons (Pick an Event's "Pick This Event" / "Next"): its first button (id 1, the green
-// Yes place, image 128h, font 3) wraps and grows up from its place when its label does not fit. The panel is the
-// message's height, so VF2TallBoxRoom says how many blank lines (font 1, the message's) the message needs first.
-static VF2TallButton gVF2TallBox;
-static void **gVF2TallBoxNative;
-static void *gVF2TallBoxVtable[15];                           // theMessageBoxDlg's 15 virtual calls (+34h DrawNoFadeScene)
-
-static int VF2TallBoxRoom(const char *label) {
-    VF2TallButton &t = gVF2TallBox;
-    theStringManager *strings = theStringManager::Get();
-    ldwFont *font = strings ? strings->GetFont((FontId)3) : 0;
-    ldwFont *words = strings ? strings->GetFont((FontId)1) : 0;
-    theGraphicsManager *graphics = theGraphicsManager::Get();
-    if (!words || !graphics || !VF2TallMeasureLabel(t, graphics->GetImageGrid((EImage)0x128), label, font)) {
-        t.lines = 1;
-        return 0;
-    }
-    int lineHeight = ((VF2TallFontHeightFn)(void *)&VF2TallFontHeightSymbol)(words, 0, 0);
-    if (lineHeight <= 0) {
-        t.lines = 1;
-        return 0;
-    }
-    return (t.slot - t.cellHeight + lineHeight - 1) / lineHeight;
-}
-
-static void __fastcall VF2TallBoxDraw(void *dialog, void *) {
-    ((VF2TallSceneDrawFn)gVF2TallBoxNative[0x34 / 4])(dialog, 0);
-    VF2TallDraw(gVF2TallBox, dialog);
-}
-
-// DoModal with the first button made tall (when VF2TallBoxRoom found it does not fit); everything put back after.
-static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) {
-    VF2TallButton &t = gVF2TallBox;
-    void **native = *(void ***)&box;
-    void *button = t.lines > 1 ? VF2TallFindButton(&box, 1) : 0;
-    if (button) {
-        VF2TallApply(t, button, true);                        // its bottom stays; the blank lines above take the rest
-        for (int i = 0; i < 15; ++i) gVF2TallBoxVtable[i] = native[i];
-        gVF2TallBoxVtable[0x34 / 4] = (void *)&VF2TallBoxDraw;
-        gVF2TallBoxNative = native;
-        *(void ***)&box = gVF2TallBoxVtable;
-    }
-    int answer = box.DoModal((ldwScene *)scene, false);
-    *(void ***)&box = native;
-    VF2TallRestore(t);
-    return answer;
-}
-
 // ---- Events in the game's own popup (host version 3). The owner: "why are the new events in a windows dialog rather
 // than in-game emails/popups??? They should act like VV!!!". A port of the Virtual Villagers patcher's approach
 // (VVFP-ref: native/shared/one_popup.h, native/vvfp_multi_answer.h, native/vvfp_scrolling_popups.c, adv_vv345.inc): the
@@ -20576,24 +20954,28 @@ static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) {
 //
 //   * The words: the stand-in's string calls answer two string rows of the patcher's own (EVENT_POPUP_SLOT_ROWS, the
 //     title's and the words'), whose text is a writable 2,048-byte buffer the words are copied into for that call (the
-//     game's GetString must return exactly those buffers, or nothing is shown). The dialog measures and lays out a run of empty
-//     lines as tall as the tallest text (the text or any choice's result), then the real text goes in its own buffer
-//     (+58h), so no word passes through the game's name/gender template.
-//   * Up to four choices (VV's Multi Answer): the dialog's two choice buttons (ids 2, 3) and, for a third and a
-//     fourth, two more of the same ldwButton (ids 4, 5, the same ultra-wide button art and label font), every one
-//     placed the dialog's own way (1.5 button heights apart, the last 2 above the bottom); the empty lines leave the
-//     room. A label wider than its button wraps inside it and the button grows to fit (VF2TallButton, above; VF1
-//     #163): its art the game's own image with the middle row repeated, its click area the whole answer; the answers
-//     are then laid out from the bottom up the dialog's own way, half a button apart, and the empty lines leave room
-//     for the taller ones too. A click (this file's HandleMessage, in a copy of the dialog's vtable) takes every choice button away (the
-//     game's own way: RemoveControl, never deleted inside a click), shows that choice's result in the same popup and
-//     puts the game's OK button back, as the dialog does for its own two choices.
-//   * Never cut (VV's Scrolling Popups): a text longer than the dialog's own 2,000-byte buffer, or a popup taller than
-//     the screen, is shown in a text box as tall as fits (at least 3 lines), its lines drawn by the game
-//     (ldwGameWindow::DrawString, the dialog's own font and color) under the game's own up/down arrow buttons
-//     (arrowup / arrowdown, the art the Family Tree's lists use), 3 lines a click or a mouse-wheel notch. The arrows
-//     show only while the text shown (the event's, then the answer's result) is longer than the box.
-//   * A word wider than the text box is broken first (the game's line breaker never ends on one: VV's pitfall).
+//     game's GetString must return exactly those buffers, or nothing is shown). The dialog measures and lays out a run
+//     of empty lines (its own buffer, +58h, keeps them), so no word passes through the game's name/gender template.
+//   * The text (the owner, 12-08: "fix the giant white space too"): its lines are drawn by the game
+//     (ldwGameWindow::DrawString, the dialog's own font and color), left-aligned, never through the dialog's justified
+//     call (which spread a short line's words far apart); a closing quote or stop stays with its word (VF2PopupWrap,
+//     VF1's IgWrapText). The text box is as tall as the event's first page (VF1's IgRun), not the tallest result.
+//   * The dialog is always built the way it builds an event with only OK (the stand-in has no choices): with choices
+//     it would put the text under a family member's picture even for an e-mail, which draws none (the big gap above
+//     an e-mail's "Subject:"), and an event about nobody needed a stand-in picture.
+//   * Up to four choices (VV's Multi Answer): ldwButtons of this file's (ids 2..5, the dialog's own choice-button art,
+//     ultra_wide_button, and label font), right under the text, half a button apart (VF2PopupAnswerTops); OK waits
+//     until one is clicked. A label wider than its button wraps inside it and the button grows to fit (VF2TallButton,
+//     above; VF1 #163): its art the game's own image with the middle row repeated, its click area the whole answer;
+//     the empty lines leave room for the taller ones too. A click (this file's HandleMessage, in a copy of the
+//     dialog's vtable) takes every choice button away (the game's own way: RemoveControl, never deleted inside a
+//     click), shows that choice's result in the same popup and puts the game's OK button back, as the dialog does for
+//     its own two choices.
+//   * Never cut (VV's Scrolling Popups): a result longer than the first page, or a popup taller than the screen,
+//     scrolls in the text box (at least 3 lines) under the game's own up/down arrow buttons (arrowup / arrowdown, the
+//     art the Family Tree's lists use), 3 lines a click or a mouse-wheel notch. The arrows show only while the text
+//     shown (the event's, then the answer's result) is longer than the box.
+//   * A word wider than the text box is broken first (a line breaker never ends on one: VV's pitfall).
 //   * Nothing is ever shown nested or without the game's scene: then the DLL is told -1 and makes no effect at all,
 //     so no event is ever drawn in a Windows font.
 #pragma comment(linker, "/alternatename:_VF2EventPopupDialogCtorSymbol=??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
@@ -20677,7 +21059,7 @@ struct VF2EventPopupState {
     ldwFont *font;
     void **nativeVtable;
     void *vtable[kVF2EventPopupDialogVtableEntries];
-    void *buttons[4];                 // the choice buttons: the dialog's two, then this file's
+    void *buttons[4];                 // the choice buttons (this file's, ids 2..5)
     bool buttonShown[4];
     VF2TallButton tall[4];            // a choice whose label wraps (its button grown to fit)
     void *arrows[2];
@@ -20759,19 +21141,13 @@ public:
     virtual bool CanFire() { return true; }
     virtual int GetTitle() { return VF2EventPopupTitleRowFor(gVF2EventPopup.popup->title); }
     virtual int GetDescription() { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
-    virtual bool HasChoices() { return gVF2EventPopup.choices > 0; }
+    // Always built the way the dialog builds an event with only OK; the choices are this file's buttons.
+    virtual bool HasChoices() { return false; }
     virtual bool IsEmailEvent() { return gVF2EventPopup.popup->email != 0; }
     virtual int GetChoiceAText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
     virtual int GetChoiceBText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
-    // The family member it is about; a popup with choices needs one (the dialog is built only then), so one about
-    // nobody gets the first family member at home and the picture is taken away again after (VF2EventPopupShow).
-    virtual CVillager *GetTargetVillager() {
-        CVillager *villager = VF2CustomEventsMember(gVF2EventPopup.popup->person);
-        if (villager || gVF2EventPopup.choices == 0) return villager;
-        for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot)
-            if ((villager = VF2CustomEventsMember(slot)) != 0) return villager;
-        return 0;
-    }
+    // The family member it is about (the picture a Popup Event shows above its text), or nobody.
+    virtual CVillager *GetTargetVillager() { return VF2CustomEventsMember(gVF2EventPopup.popup->person); }
     virtual CVillager *GetTargetVillager2() { return 0; }
     virtual int GetVillagerPose() { return 0; }
     virtual int GetResultDescription(int) { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
@@ -20832,45 +21208,19 @@ static char *VF2EventPopupBreakWords(const char *text, ldwFont *font, int width)
     return out;
 }
 
-// Scrolling: the text's lines as the box shows them (a line ends at "\n" or before the word that would not fit).
+static int VF2EventPopupMeasure(void *font, const char *start, int length) {
+    return VF2EventPopupWidth((ldwFont *)font, start, length);
+}
+
+// The text's lines as the box shows them (VF2PopupWrap; every line is drawn by VF2EventPopupDraw). A line takes at
+// least one byte or one "\n", so the text's length + 2 is always room enough.
 static void VF2EventPopupWrap(VF2EventPopupText &text, ldwFont *font, int width) {
     if (text.lineStart) return;
-    const char *s = text.words;
-    int n = VF2EventPopupLength(s);
+    int n = VF2EventPopupLength(text.words);
     text.lineStart = new int[n + 2];
     text.lineLength = new int[n + 2];
-    text.lineCount = 0;
-    int i = 0;
-    for (;;) {
-        int end = i;
-        while (s[end] && s[end] != '\n') ++end;
-        int start = i;
-        while (start < end && s[start] == ' ') ++start;
-        if (start >= end) {
-            text.lineStart[text.lineCount] = i;
-            text.lineLength[text.lineCount++] = 0;
-        }
-        while (start < end) {
-            int lineEnd = start;
-            int p = start;
-            while (p < end) {
-                int wordStart = p;
-                while (wordStart < end && s[wordStart] == ' ') ++wordStart;
-                if (wordStart >= end) break;
-                int wordEnd = wordStart;
-                while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
-                if (lineEnd > start && VF2EventPopupWidth(font, s + start, wordEnd - start) > width) break;
-                lineEnd = wordEnd;
-                p = wordEnd;
-            }
-            text.lineStart[text.lineCount] = start;
-            text.lineLength[text.lineCount++] = lineEnd - start;
-            start = lineEnd;
-            while (start < end && s[start] == ' ') ++start;
-        }
-        if (!s[end]) break;
-        i = end + 1;
-    }
+    text.lineCount = VF2PopupWrap(text.words, width, &VF2EventPopupMeasure, font, text.lineStart, text.lineLength,
+                                  n + 2);
 }
 
 static void VF2EventPopupFreeTexts() {
@@ -20913,17 +21263,12 @@ static void VF2EventPopupDeleteButton(void *&button, bool shown) {
     button = 0;
 }
 
-// Shows text `index` (0 the text, 1.. a choice's result) from its first line.
+// Shows text `index` (0 the text, 1.. a choice's result) from its first line (drawn by VF2EventPopupDraw; the
+// dialog's own buffer, +58h, keeps the empty lines).
 static void VF2EventPopupShowText(int index) {
     VF2EventPopupState &s = gVF2EventPopup;
     s.current = index;
     s.firstLine = 0;
-    if (s.scroll) return;                                 // drawn by VF2EventPopupDraw; +58h keeps the empty lines
-    char *buffer = (char *)gVF2EventPopupDialog + 0x58;
-    const char *words = s.texts[index].words;
-    int n = 0;
-    while (words[n] && n < kVF2EventPopupTextBytes - 1) { buffer[n] = words[n]; ++n; }
-    buffer[n] = '\0';
 }
 
 // The arrows show only while the text shown (the event's, then the answer's result) is longer than its box (the
@@ -20939,17 +21284,18 @@ static void VF2EventPopupSyncArrows() {
     }
 }
 
-// DrawNoFadeScene (dialog vtable +34h; drawn before the controls): the game's own (picture, title, +58h), the tall
-// answers' art and lines, then, scrolling, the shown lines.
+// DrawNoFadeScene (dialog vtable +34h; drawn before the controls): the game's own (picture, title, +58h's empty
+// lines), the tall answers' art and lines, then the shown lines, left-aligned (scrolled when the box scrolls).
 static void __fastcall VF2EventPopupDraw(void *dialog, void *) {
     VF2EventPopupState &s = gVF2EventPopup;
     ((VF2EventPopupDrawFn)s.nativeVtable[0x34 / 4])(dialog, 0);
     for (int k = 0; k < s.choices; ++k)
         if (s.buttonShown[k] && s.tall[k].button) VF2TallDraw(s.tall[k], dialog);
     VF2EventPopupSyncArrows();
-    if (!s.scroll) return;
-    int wheel = (int)_InterlockedExchange(&gVF2EventPopupWheel, 0);
-    if (wheel) VF2EventPopupScrollBy(-wheel * kVF2EventPopupScrollLines);   // a notch away from the player: up
+    if (s.scroll) {
+        int wheel = (int)_InterlockedExchange(&gVF2EventPopupWheel, 0);
+        if (wheel) VF2EventPopupScrollBy(-wheel * kVF2EventPopupScrollLines);   // a notch away from the player: up
+    }
     VF2EventPopupText &text = s.texts[s.current];
     ldwColor color;
     color.value = (unsigned int)VF2EventPopupField(0x834);
@@ -21028,40 +21374,31 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     }
     s.arrows[0] = s.arrows[1] = 0;
     s.arrowShown[0] = s.arrowShown[1] = false;
+    // Every page's lines (the text, then each choice's result), as VF2EventPopupDraw draws them.
     int tallest = 0;
     for (int i = 0; i < 1 + s.choices; ++i) {
         const char *words = i == 0 ? popup->text : popup->results[i - 1] ? popup->results[i - 1] : "";
         s.texts[i].words = VF2EventPopupBreakWords(words, font, kVF2EventPopupTextWidth - 8);
-        if (VF2EventPopupLength(s.texts[i].words) >= kVF2EventPopupTextBytes) s.scroll = true;
-    }
-    for (int i = 0; i < 1 + s.choices; ++i) {
-        if (s.scroll) {
-            VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
-            if (s.texts[i].lineCount * lineHeight > tallest) tallest = s.texts[i].lineCount * lineHeight;
-        } else {
-            int height = window->DrawStringJustified(s.texts[i].words, 0, 0, kVF2EventPopupTextWidth,
-                                                     kVF2EventPopupWhite, font, true, false, 0);
-            if (height > tallest) tallest = height;
-        }
+        VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
+        if (i > 0 && s.texts[i].lineCount > tallest) tallest = s.texts[i].lineCount;
     }
 
-    ldwImageGrid *buttonGrid = theGraphicsManager::Get()->GetImageGrid((EImage)0x125);   // ultra_wide_button
+    theGraphicsManager *graphics = theGraphicsManager::Get();
+    ldwImageGrid *buttonGrid = graphics->GetImageGrid((EImage)0x125);   // ultra_wide_button, the choices' art
+    ldwImageGrid *okGrid = graphics->GetImageGrid((EImage)0x128);       // the dialog's OK
     ldwRect cell = { 0, 0, 0, 0 };
-    if (buttonGrid) buttonGrid->GetCellRect(0, 0, cell);
+    if (buttonGrid) buttonGrid->GetCellRect(0, cell);
     int buttonHeight = cell.bottom - cell.top > 0 ? cell.bottom - cell.top : 2 * lineHeight;
+    ldwRect okCell = { 0, 0, 0, 0 };
+    if (okGrid) okGrid->GetCellRect(0, okCell);
+    int okHeight = okCell.bottom - okCell.top > 0 ? okCell.bottom - okCell.top : buttonHeight;
     // Each answer's height: the button's own, or, for a label that wraps, its lines (VF2TallButton).
     int slots[4] = { buttonHeight, buttonHeight, buttonHeight, buttonHeight };
-    bool anyTall = false;
-    int grown = 0;
-    for (int k = 0; k < s.choices; ++k) {
-        if (!VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : "", labelFont)) continue;
-        slots[k] = s.tall[k].slot;
-        grown += slots[k] - buttonHeight;
-        anyTall = true;
-    }
-    int extraLines = ((s.choices > 2 ? (s.choices - 2) * buttonHeight * 3 / 2 : 0) + grown + lineHeight - 1) / lineHeight;
-    int textLines = (tallest + lineHeight - 1) / lineHeight;
-    if (textLines < 1) textLines = 1;
+    for (int k = 0; k < s.choices; ++k)
+        if (VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : "", labelFont))
+            slots[k] = s.tall[k].slot;
+    int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);
+    int textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);
     int limit = window->GetHeight() - 24;
 
     bool built = false;
@@ -21077,78 +21414,65 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
             built = true;
             break;
         }
-        // Taller than the screen: a scrolling text box that fits.
+        // Taller than the screen: a shorter text box, which scrolls.
         ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
         textLines -= (height - limit + lineHeight - 1) / lineHeight;
         if (textLines < kVF2EventPopupMinimumLines) textLines = kVF2EventPopupMinimumLines;
-        if (!s.scroll) {
-            s.scroll = true;
-            for (int i = 0; i < 1 + s.choices; ++i) VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
-        }
     }
     if (!built) {
         VF2EventPopupFreeTexts();
         return -1;
     }
     s.visibleLines = textLines;
+    for (int i = 0; i < 1 + s.choices; ++i)
+        if (s.texts[i].lineCount > s.visibleLines) s.scroll = true;
     VF2EventPopupField(0x830) = 0;
-    if (!VF2CustomEventsMember(popup->person)) {           // about nobody: no picture
-        VF2EventPopupPointer(0x838) = 0;
-        VF2EventPopupPointer(0x83C) = 0;
-    }
 
-    // The choices: the dialog's two buttons, then this file's for a third and a fourth.
+    // The choices: this file's buttons right under the text; OK comes back once one is clicked.
     int panelWidth = VF2EventPopupField(0x1C) - VF2EventPopupField(0x14);
-    int panelHeight = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
+    int textTop = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);
     if (s.choices > 0) {
         ldwColor white = kVF2EventPopupWhite;
-        s.buttons[0] = VF2EventPopupPointer(0x860);
-        s.buttons[1] = VF2EventPopupPointer(0x864);
-        s.buttonShown[0] = s.buttons[0] != 0;
-        s.buttonShown[1] = s.buttons[1] != 0;
-        for (int k = 2; k < s.choices; ++k) {
+        bool made = true;
+        for (int k = 0; k < s.choices; ++k) {
             s.buttons[k] = VF2EventPopupNewButton(2 + k, buttonGrid);
-            if (s.buttons[k]) {
-                VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
-                s.buttonShown[k] = true;
+            if (!s.buttons[k]) {
+                made = false;
+                continue;
             }
+            VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
+            s.buttonShown[k] = true;
+            ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
+                                                 labelFont);
         }
-        for (int k = 0; k < s.choices; ++k)
-            if (s.buttons[k])
-                ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
-                                                     labelFont);
-        if (s.choices == 1 && s.buttonShown[1]) {          // one choice: the second button goes
-            VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, s.buttons[1]);
-            s.buttonShown[1] = false;
+        if (!made) {                                      // an answer that can't be clicked: nothing is shown
+            for (int k = 0; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
+            ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
+            VF2EventPopupFreeTexts();
+            return -1;
         }
-        if (s.choices != 2 || anyTall) {                   // the dialog's own places, for this many and these heights
-            int tops[4];
-            VF2TallTops(slots, s.choices, buttonHeight, panelHeight, tops);
-            for (int k = 0; k < s.choices; ++k) {
-                if (!s.buttons[k]) continue;
-                int width = VF2EventPopupButtonSize(s.buttons[k], 0x0C);
-                VF2EventPopupButtonPlace(s.buttons[k], (panelWidth - width) / 2, tops[k]);
-            }
+        VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, VF2EventPopupPointer(0x868));
+        int tops[4];
+        VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);
+        for (int k = 0; k < s.choices; ++k) {
+            int width = VF2EventPopupButtonSize(s.buttons[k], 0x0C);
+            VF2EventPopupButtonPlace(s.buttons[k], (panelWidth - width) / 2, tops[k]);
         }
         for (int k = 0; k < s.choices; ++k)                // a wrapped label: its button grown down to its height
-            if (s.buttons[k] && s.tall[k].lines > 1) VF2TallApply(s.tall[k], s.buttons[k], false);
+            if (s.tall[k].lines > 1) VF2TallApply(s.tall[k], s.buttons[k]);
     }
 
     // Scrolling: the game's own up and down arrows beside the text box.
     if (s.scroll) {
-        bool longer = false;
-        for (int i = 0; i < 1 + s.choices; ++i)
-            if (s.texts[i].lineCount > s.visibleLines) longer = true;
-        for (int a = 0; a < 2 && longer; ++a) {
-            void *arrow = VF2EventPopupNewButton(10 + a, theGraphicsManager::Get()->GetImageGrid((EImage)(622 + a)));
+        for (int a = 0; a < 2; ++a) {
+            void *arrow = VF2EventPopupNewButton(10 + a, graphics->GetImageGrid((EImage)(622 + a)));
             if (!arrow) continue;
             int width = VF2EventPopupButtonSize(arrow, 0x0C);
             int height = VF2EventPopupButtonSize(arrow, 0x10);
             int textX = VF2EventPopupField(0x854) - VF2EventPopupField(0x14);
-            int textY = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);
             int x = textX + VF2EventPopupField(0x85C) + 4;
             if (x + width > panelWidth - 4) x = panelWidth - 4 - width;
-            int y = a == 0 ? textY : textY + s.visibleLines * lineHeight - height;
+            int y = a == 0 ? textTop : textTop + s.visibleLines * lineHeight - height;
             VF2EventPopupButtonPlace(arrow, x, y);
             s.arrows[a] = arrow;                          // shown by VF2EventPopupSyncArrows while the text needs them
         }
@@ -21171,9 +21495,9 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
 
     *(void ***)gVF2EventPopupDialog = s.nativeVtable;
     for (int k = 0; k < 4; ++k) VF2TallRestore(s.tall[k]);   // every button its image back before any goes
-    for (int k = 2; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
+    for (int k = 0; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
     for (int a = 0; a < 2; ++a) VF2EventPopupDeleteButton(s.arrows[a], s.arrowShown[a]);
-    ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);   // its own 3 buttons
+    ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);   // its own OK
     VF2EventPopupFreeTexts();
     s.popup = 0;
     if (!s.choices) return 0;
@@ -21536,7 +21860,10 @@ static int __cdecl VF2StoryValue(int slot, int field) {
 // Sets one value of a member at home (the DLL checked it first: StoryCheck). The age is written as Set Age to 18
 // writes it; the bars go through the game's own setters, kept from 1 to 100 here as the cheats keep them. Health may
 // also be 0 (the owner, 2026-12-03; the DLL asked Yes / No first): the game's own mark of a death, handed to SetHealth
-// with cause -1 ("Unknown", the cause the game's own health damage passes) and nothing more.
+// with cause -1 ("Unknown", the cause the game's own health damage passes) and nothing more. Happiness and energy may
+// be 0 too (the owner, 2026-12-07; the DLL asked OK / Cancel first): the setters keep 1 or more, so a 0 is written into
+// the state's field itself (+0x38, +0x34, as the cheats know them); the game's setters raise it again at its next change.
+// No reader of either divides by it (the audit: docs/discoveries.md).
 static void __cdecl VF2StorySet(int slot, int field, int value) {
     CVillager *villager = VF2CustomEventsMember(slot);
     if (!villager) return;
@@ -21549,8 +21876,14 @@ static void __cdecl VF2StorySet(int slot, int field, int value) {
         if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));
         else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);
         return;
-    case 2: state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
-    case 3: state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum)); return;
+    case 2:
+        if (value == 0) reinterpret_cast<int *>(state)[0x38 / 4] = 0;
+        else state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));
+        return;
+    case 3:
+        if (value == 0) reinterpret_cast<int *>(state)[0x34 / 4] = 0;
+        else state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));
+        return;
     case 4: state->SetHunger(VF2CustomEventsClamp(value, 1, 100)); return;
     }
 }
@@ -22812,6 +23145,11 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_EVENT_EMAIL_STRING_ID__", "eString_PickEventEmail"),
         ("__VF2_PICK_EVENT_NONE_STRING_ID__", "eString_PickEventNone"),
         ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "eString_PickEventCannot"),
+        ("__VF2_PICK_EVENT_TITLE_STRING_ID__", "eString_PickEventTitle"),
+        ("__VF2_PICK_EVENT_CANCEL_STRING_ID__", "eString_PickEventCancel"),
+        ("__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__", "eString_PickEventPopupNote"),
+        ("__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__", "eString_PickEventEmailNote"),
+        ("__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__", "eString_PickEventRefundNote"),
         ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),
         ("__VF2_SET_AGE_18_QUESTION_STRING_ID__", "eString_SetAge18Question"),
         ("__VF2_SET_AGE_18_YES_STRING_ID__", "eString_SetAge18Yes"),
@@ -27313,8 +27651,10 @@ def patch_story_manifest(manifest):
             "age": "CVillager +0x6A54 in age units (20 a year), as Set Age to 18 writes it",
             "health": "CVillagerState::SetHealth, 0-100 (0 is the game's mark of a death: asks Yes / No first, "
                       "then SetHealth(0, -1 Unknown))",
-            "happiness": "CVillagerState::SetHappiness, 1-100",
-            "energy": "CVillagerState::SetEnergy, 1-100",
+            "happiness": "CVillagerState::SetHappiness, 1-100; 0 asks OK / Cancel first, then is written to the "
+                         "state's +0x38 directly (the game raises it again at its next change)",
+            "energy": "CVillagerState::SetEnergy, 1-100; 0 asks OK / Cancel first, then is written to the state's "
+                      "+0x34 directly (the game raises it again at its next change)",
             "fed": "CVillagerState::SetHunger(100 - Fed), Fed 0-99",
         },
         "save_format": "unchanged",

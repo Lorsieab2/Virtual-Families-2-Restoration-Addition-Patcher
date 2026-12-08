@@ -4,13 +4,18 @@ A port of the Virtual Families 1 Fun Patcher's Pick an Event (#108, native/vf1fu
 Villagers patcher's Pick Island Event. Layers (nothing here starts the game; there is no live test):
 
 * always: the generator's constants, the row (gServicesList, its record, icon, price, listing), the purchase's code
-  (the game's own two-button box with the picked button last, #546; every other mEventList entry emptied for one
+  (one Windows dialog with the whole list, VV's Pick Island Event: the owner, 2026-12-07, "use vv's approach with the
+  windows dialog!!!" and "put a cancel button for those too!!!!"; every other mEventList entry emptied for one
   FireEvent / FireEmailEvent call and every entry put back on every path; no code or vtable write; the money back
   when nothing is picked or the event can't happen; the Family History record), the strings, the exporter row and the
   Family History DLL's export agree;
 * with Visual Studio (VF2_VCVARS32): the purchase's own C++ (cut from the generator) is compiled against stand-ins
-  of the game (/W4 /WX) and run: an event list of stand-in events and a stand-in FireEvent that runs the game's own
-  scan rule; the pick fires only the picked event, the list is the same afterwards, a refused event refunds;
+  of the game and of Windows' dialog calls (/W4 /WX) and run: an event list of stand-in events and a stand-in
+  FireEvent that runs the game's own scan rule; the dialog's template (its five controls, inside the window), its
+  list (every event, in the loop's order, the game's encoding read right), OK / a double click / a letter typed pick,
+  Cancel / Esc / the X pick nothing and refund; the pick fires only the picked event, the list is the same
+  afterwards, a refused event refunds; and the template is built for real Windows (CreateDialogIndirectParamW, hidden)
+  at 9, 11 and 14 points (100, 125 and 150% display scale): every label fits its control;
 * with the B200 desktop objects (work/desktop_obj_files or VF2_DESKTOP_OBJ_DIR): the private FireEvent scans
   mEventList[1..0x60] asking CanFire (+04h) and the e-mail flag (+14h); every one of the 96 events' GetTitle (+08h) is
   `mov eax, id; ret` and every e-mail flag a plain return, so the picker may read them before CanFire; Roll the
@@ -97,16 +102,64 @@ def test_every_placeholder_of_the_block_is_replaced():
         assert f'"{placeholder}"' in rest, placeholder
 
 
-def test_the_box_puts_the_pick_last_and_the_dialog_has_its_virtual_destructor():
+def test_the_dialog_is_a_windows_list_with_ok_and_cancel():
+    """VV's Pick Island Event (dialog 301: the list left, the description right, OK and Cancel), built in memory by the
+    executable and modal over the game's window; no game message box and no Next any more."""
     text = block()
-    # #546: theMessageBoxDlg(text, image, two, a, b): b is the green first button and answers 0
-    assert "theMessageBoxDlg choice(text, 0, true, nextButton, pickButton);" in text
-    # its DoModal (VF2TallBoxModal) with a "Pick This Event" too wide for its button wrapped in it (12-06)
-    assert "if (VF2TallBoxModal(choice, scene) == 0) picked = i;" in text
-    assert "for (int room = VF2TallBoxRoom(pickButton); room > 0; --room) VF2ReviveAppend(text, sizeof(text), \"\\n \");" in text
+    purchase = function(text, 'extern "C" void __cdecl VF2PurchasePickEvent() {')
+    assert "theMessageBoxDlg" not in purchase and "VF2TallBox" not in gen_text() and "Next" not in purchase
+    assert "picked = VF2PickEventDialog(utf8);" in purchase
+    dialog = function(text, "static int VF2PickEventDialog(bool utf8) {")
+    assert ("int answer = w.DialogBoxIndirectParamW(GetModuleHandleW(0), gVF2PickTemplate, w.GetActiveWindow(),\n"
+            "                                           VF2PickDialogProc, 0);") in dialog
+    assert dialog.index("VF2PickWindowed windowed;") < dialog.index("DialogBoxIndirectParamW")   # out of fullscreen
+    # the answer is one of the listed entries, or nothing
+    assert "if (answer > 0 && list.index[k] == answer) return answer;" in dialog and dialog.rstrip().endswith("return 0;\n}")
+    build = function(text, "static bool VF2PickBuildTemplate(")
+    assert build.count("VF2PickTemplateItem(") == 5
+    for item in ("VF2PickTemplateItem(0x83, ", "VF2PickTemplateItem(0x81, ", "kVF2PickIdList, none);",
+                 "kVF2PickIdNote, none);", "1, pick);", "2, cancel);"):
+        assert item in build, item
+    proc = function(text, "static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, long) {")
+    assert "if (id == 2) {" in proc and "if (msg == 0x0010) {" in proc and proc.count("w.EndDialog(dlg, 0);") == 2
+    assert "if (k >= 0) w.EndDialog(dlg, list.index[k]);" in proc
+    # every Windows call by name, from the DLLs the game has loaded: the executable imports nothing new
+    load = function(text, "static bool VF2PickWinLoad(VF2PickWin &win) {")
+    assert '"DialogBoxIndirectParamW"' in load and '"MultiByteToWideChar"' in load
+    assert "__declspec(dllimport)" not in text.replace(
+        'extern "C" __declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *name);', "")
     gen = gen_text()
     ldw = gen[gen.index("class ldwDialog {"):]
     assert ldw[:ldw.index("};")].count("virtual ~ldwDialog();") == 1             # #543
+
+
+def test_the_dialogs_words_are_string_table_records():
+    """Translated with the game's text (the Translations window's rows), read in the game's encoding: UTF-8 while the
+    Unicode text DLL says so (Custom Events' MeUnicodeText), else Windows-1252."""
+    import patch_mobile_furniture_pack as G
+    text = block()
+    dialog = function(text, "static int VF2PickEventDialog(bool utf8) {")
+    for placeholder in ("__VF2_PICK_EVENT_TITLE_STRING_ID__", "__VF2_PICK_EVENT_QUESTION_STRING_ID__",
+                        "__VF2_PICK_EVENT_BUTTON_STRING_ID__", "__VF2_PICK_EVENT_CANCEL_STRING_ID__",
+                        "__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__", "__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__",
+                        "__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__"):
+        assert placeholder in dialog, placeholder
+    utf8 = function(text, "static bool VF2PickUtf8Text() {")
+    assert '"B200Unicode_UnicodeTextActive"' in utf8
+    wide = function(text, "static void VF2PickWide(")
+    assert "win.MultiByteToWideChar(65001, 8, text, -1, out, cap)" in wide and "MultiByteToWideChar(1252, 0," in wide
+    rows = dict(G.PATCH_TEXT_ROWS)
+    assert rows["eString_PickEventQuestion"] == "Choose the event to happen next:"
+    assert rows["eString_PickEventCancel"] == "Cancel"
+    keys = [k for k, _t in G.PATCH_TEXT_ROWS]
+    # the new rows come last, so no earlier row's id moves (the translations and the B212 tables keep theirs)
+    assert keys[-4:] == ["eString_PickEventCancel", "eString_PickEventPopupNote", "eString_PickEventEmailNote",
+                         "eString_PickEventRefundNote"]
+    import json
+    data = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))
+    by_key = {r["key"]: r for r in data["table"]}
+    for key in keys[-4:] + ["eString_PickEventQuestion", "eString_PickEventDescription"]:
+        assert by_key[key]["id"] == G.patch_text_string_id(key) and by_key[key]["english"] == rows[key], key
 
 
 def test_only_the_list_is_written_and_every_entry_is_put_back():
@@ -163,7 +216,9 @@ def test_the_money_comes_back_when_nothing_happens():
     assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in purchase
     for word in ("VF2PickEventFire(", "VF2PickEventLog(", "MorePlay"):
         assert word not in purchase, word
-    assert "total += added;" in purchase and "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in purchase
+    assert "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in purchase
+    # nothing listed or Windows' calls missing: no dialog, the money back (the same path as Cancel)
+    assert purchase.index("if (VF2PickWinLoad(gVF2PickWin)) {") < purchase.index("if (!picked) {")
     assert purchase.rstrip().endswith("theGameState::Get()->SaveCurrentGame();\n}")
 
 
@@ -186,7 +241,7 @@ def test_the_setting_row():
     import export_offline_patch_bundle as X
     row = next(r for r in X.SETTINGS if r["id"] == SETTING)
     assert row["label"] == "Pick an Event" and row["default"] is True and row["category"] == "optional"
-    for needle in ("$2,000", "Free and Guaranteed Cheats", "Pick This Event", "Next", "given back",
+    for needle in ("$2,000", "Free and Guaranteed Cheats", "Pick This Event", "Cancel", "Windows dialog", "given back",
                    "**Needs Patch game executable (always on).**", "On by default", "Family History"):
         assert needle in row["description"], needle
     assert SETTING in X.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS and SETTING in X.SOURCE_BACKED_OPTIONAL_SETTINGS
@@ -215,6 +270,7 @@ def test_the_generator_manifest():
 HARNESS = r'''
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 enum StringId { eStringDummy = 0 };
 class ldwScene;
 static const char *gStrings[0x2000];
@@ -230,7 +286,7 @@ extern "C" volatile unsigned char gVF2FreeGuaranteedCheats = 0;
 extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) { return price; }
 static void *gStoreScene = (void *)0x1234;
 extern "C" void *__cdecl VF2ReviveStoreScene() { return gStoreScene; }
-static int gBoxes, gPickAt, gMessages;
+static int gMessages;
 static char gLast[512];
 class ldwDialog { public: virtual ~ldwDialog() {} int DoModal(ldwScene *, bool); };
 class theMessageBoxDlg : public ldwDialog {
@@ -242,9 +298,8 @@ public:
 int ldwDialog::DoModal(ldwScene *, bool) {
     theMessageBoxDlg *box = static_cast<theMessageBoxDlg *>(this);
     strncpy(gLast, box->text, sizeof gLast - 1);
-    if (!box->two) { ++gMessages; return 0; }
-    ++gBoxes;
-    return gBoxes == gPickAt ? 0 : -1;          // the green first button (b) answers 0
+    ++gMessages;
+    return 0;
 }
 extern "C" void *VF2PickEventList[0x80];
 void *VF2PickEventList[0x80];
@@ -254,14 +309,12 @@ static bool __fastcall CanFire(Ev *e, void *) { return e->can; }
 static int __fastcall Title(Ev *e, void *) { return e->title; }
 static bool __fastcall Email(Ev *e, void *) { return e->email; }
 static void *gVt[6] = { 0, (void *)CanFire, (void *)Title, 0, 0, (void *)Email };
-static int gEntriesSeen;
 // the game's private FireEvent's scan: entries 1..end-1 that can fire and whose e-mail flag equals the argument
 static bool Scan(void *, bool email, bool fire) {
     Ev *found = 0; int n = 0;
     for (int i = 1; i < 0x61; ++i) {
         Ev *e = (Ev *)VF2PickEventList[i];
         if (!e) continue;
-        ++gEntriesSeen;
         if (e->can && e->email == email) { found = e; ++n; }
     }
     if (n != 1) return false;
@@ -288,13 +341,160 @@ extern "C" void *__cdecl VF2PickEventIslandEvents() {
     return (void *)0x5678;
 }
 static int gLogged = -1;
-extern "C" void *__stdcall GetModuleHandleW_(const unsigned short *) { return (void *)1; }
 static void __cdecl Picked(int cost) { gLogged = cost; }
-extern "C" void *__stdcall GetProcAddress_(void *, const char *name) {
-    return strcmp(name, "B200History_PickedEvent") == 0 ? (void *)Picked : 0;
+
+// ---- Windows, stood in: the modules by name, the dialog calls a model of a dialog with a list box and a note box
+extern "C" __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned, unsigned long, const char *, int,
+                                                                  wchar_t *, int);
+static bool gUnicodeActive, gNoUser32;
+static int __stdcall UnicodeActive() { return gUnicodeActive ? 1 : 0; }
+static bool Named(const unsigned short *name, const char *want) {
+    if (!name) return false;
+    int i = 0;
+    for (; want[i]; ++i) if (name[i] != (unsigned short)(unsigned char)want[i]) return false;
+    return name[i] == 0;
+}
+extern "C" void *__stdcall GetModuleHandleW_(const unsigned short *name) {
+    if (!name) return (void *)0x400000;
+    if (Named(name, "kernel32.dll")) return (void *)0x7001;
+    if (Named(name, "vf2history_b200.dll")) return (void *)0x7002;
+    if (Named(name, "vf2unicode_b200.dll")) return (void *)0x7003;
+    return 0;                                     // SDL2.dll, the Unicode Font DLL: not loaded here
+}
+static int gLibraries;
+extern "C" void *__stdcall LoadLibraryW_(const unsigned short *name) {
+    ++gLibraries;
+    if (gNoUser32) return 0;
+    if (Named(name, "user32.dll")) return (void *)0x7010;
+    if (Named(name, "gdi32.dll")) return (void *)0x7011;
+    return 0;
+}
+// the dialog
+enum { kList = 0x1001, kNote = 0x1002, kDlg = 0x2000 };
+static int gDialogs, gEnded, gEndResult, gCursel, gRows, gData[2048], gExtent, gWidest;
+static wchar_t gRow[2048][300], gNote[8192];
+static void *gOwner, *gInstance;
+static void *gListProc;                           // the subclass the dialog sets on its list
+static int gDefaultChars;                         // characters the list box's own procedure got
+static const void *gTemplate;
+static int __stdcall FakeEndDialog(void *dlg, int result) {
+    if (dlg != (void *)kDlg || gEnded) return 0;
+    gEnded = 1; gEndResult = result; return 1;
+}
+static void *__stdcall FakeGetDlgItem(void *, int id) {
+    return id == 3001 ? (void *)kList : id == 3002 ? (void *)kNote : 0;
+}
+static long __stdcall FakeSendMessageW(void *window, unsigned msg, unsigned wp, long lp) {
+    if (window != (void *)kList) return 0;
+    switch (msg) {
+    case 0x0180: wcsncpy(gRow[gRows], (const wchar_t *)lp, 299); gData[gRows] = -1; return gRows++;   // LB_ADDSTRING
+    case 0x019A: gData[wp] = (int)lp; return 0;                                                   // LB_SETITEMDATA
+    case 0x0199: return (int)wp < gRows ? gData[wp] : -1;                                          // LB_GETITEMDATA
+    case 0x0188: return gCursel;                                                                   // LB_GETCURSEL
+    case 0x0186: gCursel = (int)wp < gRows ? (int)wp : -1; return gCursel;                         // LB_SETCURSEL
+    case 0x018B: return gRows;                                                                     // LB_GETCOUNT
+    case 0x0194: gExtent = (int)wp; return 0;                                                      // LB_SETHORIZONTALEXTENT
+    case 0x0031: return 0x99;                                                                      // WM_GETFONT
+    }
+    return 0;
+}
+static int __stdcall FakeSetWindowTextW(void *window, const unsigned short *text) {
+    if (window == (void *)kNote) wcsncpy(gNote, (const wchar_t *)text, 8191);
+    return 1;
+}
+static void *__stdcall FakeGetActiveWindow() { return (void *)0x6000; }
+static long __stdcall ListOwnProc(void *, unsigned msg, unsigned, long) { if (msg == 0x0102) ++gDefaultChars; return 0; }
+static long __stdcall FakeSetWindowLongW(void *window, int index, long value) {
+    if (window != (void *)kList || index != -4) return 0;
+    gListProc = (void *)value; return (long)(void *)&ListOwnProc;
+}
+static long __stdcall FakeCallWindowProcW(void *proc, void *window, unsigned msg, unsigned wp, long lp) {
+    return ((long (__stdcall *)(void *, unsigned, unsigned, long))proc)(window, msg, wp, lp);
+}
+static void *__stdcall FakeCharUpperW(void *c) {
+    unsigned long v = (unsigned long)c;
+    if (v >= 'a' && v <= 'z') v -= 32;
+    if (v == 0xE9) v = 0xC9;
+    return (void *)v;
+}
+static void *__stdcall FakeGetDC(void *) { return (void *)0x55; }
+static int __stdcall FakeReleaseDC(void *, void *) { return 1; }
+static void *__stdcall FakeSelectObject(void *, void *o) { return o == (void *)0x99 ? (void *)0x66 : (void *)0x99; }
+static int __stdcall FakeTextExtent(void *, const unsigned short *, int n, int *size) {
+    size[0] = n * 6; size[1] = 15; if (size[0] > gWidest) gWidest = size[0]; return 1;
+}
+// what the player does in the dialog
+enum { DO_OK, DO_DOUBLE, DO_CANCEL, DO_CLOSE, DO_TYPE };
+static int gDo = DO_CANCEL, gDoRow, gDoChar, gDoSecondChar;
+struct Item { unsigned long style; short x, y, cx, cy; unsigned short id, cls; wchar_t text[200]; };
+static Item gItems[16];
+static int gItemCount, gCx, gCy, gPoint;
+static wchar_t gTitle[200], gFace[40];
+static const unsigned short *Words(const unsigned short *q, wchar_t *out, int cap) {
+    int n = 0;
+    while (*q) { if (n < cap - 1) out[n++] = *q; ++q; }
+    out[n] = 0;
+    return q + 1;
+}
+static void ReadTemplate(const void *t) {
+    const unsigned short *q = (const unsigned short *)t;
+    gItemCount = q[4]; gCx = (short)q[7]; gCy = (short)q[8];
+    q += 9;
+    q += 2;                                       // no menu, the dialog class
+    q = Words(q, gTitle, 200);
+    gPoint = *q++;
+    q = Words(q, gFace, 40);
+    for (int i = 0; i < gItemCount && i < 16; ++i) {
+        if (((const unsigned char *)q - (const unsigned char *)t) % 4) ++q;
+        Item &it = gItems[i];
+        it.style = q[0] | ((unsigned long)q[1] << 16);
+        it.x = (short)q[4]; it.y = (short)q[5]; it.cx = (short)q[6]; it.cy = (short)q[7]; it.id = q[8];
+        it.cls = q[10];
+        q = Words(q + 11, it.text, 200);
+        ++q;                                      // creation data
+    }
+}
+typedef int (__stdcall *Proc)(void *, unsigned, unsigned, long);
+static int __stdcall FakeDialogBox(void *instance, const void *t, void *owner, Proc proc, long) {
+    ++gDialogs; gInstance = instance; gOwner = owner; gTemplate = t; gEnded = 0; gEndResult = -1;
+    gRows = 0; gCursel = -1; gExtent = 0; gWidest = 0; gListProc = 0; gNote[0] = 0; gDefaultChars = 0;
+    ReadTemplate(t);
+    proc((void *)kDlg, 0x0110, 0, 0);             // WM_INITDIALOG
+    if (gDo == DO_TYPE) {
+        typedef long (__stdcall *Keys)(void *, unsigned, unsigned, long);
+        ((Keys)gListProc)((void *)kList, 0x0102, (unsigned)gDoChar, 0);
+        if (gDoSecondChar) ((Keys)gListProc)((void *)kList, 0x0102, (unsigned)gDoSecondChar, 0);
+        ((Keys)gListProc)((void *)kList, 0x0100, 0x28, 0);      // any other message: the list box's own
+        proc((void *)kDlg, 0x0111, 1, 0);
+    } else if (gDo == DO_OK || gDo == DO_DOUBLE) {
+        gCursel = gDoRow;
+        proc((void *)kDlg, 0x0111, 3001 | (1u << 16), 0);       // LBN_SELCHANGE
+        proc((void *)kDlg, 0x0111, gDo == DO_OK ? 1 : (3001 | (2u << 16)), 0);
+    } else if (gDo == DO_CANCEL) {
+        proc((void *)kDlg, 0x0111, 2, 0);
+    } else {
+        proc((void *)kDlg, 0x0010, 0, 0);         // WM_CLOSE
+    }
+    return gEnded ? gEndResult : -1;
+}
+extern "C" void *__stdcall GetProcAddress_(void *module, const char *name) {
+    if (!strcmp(name, "B200History_PickedEvent")) return (void *)Picked;
+    if (!strcmp(name, "B200Unicode_UnicodeTextActive")) return module == (void *)0x7003 ? (void *)UnicodeActive : 0;
+    static const struct { const char *name; void *fn; } calls[] = {
+        { "DialogBoxIndirectParamW", (void *)FakeDialogBox }, { "EndDialog", (void *)FakeEndDialog },
+        { "GetDlgItem", (void *)FakeGetDlgItem }, { "SendMessageW", (void *)FakeSendMessageW },
+        { "SetWindowTextW", (void *)FakeSetWindowTextW }, { "GetActiveWindow", (void *)FakeGetActiveWindow },
+        { "SetWindowLongW", (void *)FakeSetWindowLongW }, { "CallWindowProcW", (void *)FakeCallWindowProcW },
+        { "CharUpperW", (void *)FakeCharUpperW }, { "GetDC", (void *)FakeGetDC }, { "ReleaseDC", (void *)FakeReleaseDC },
+        { "SelectObject", (void *)FakeSelectObject }, { "GetTextExtentPoint32W", (void *)FakeTextExtent },
+        { "MultiByteToWideChar", (void *)MultiByteToWideChar },
+    };
+    for (const auto &c : calls) if (!strcmp(name, c.name)) return c.fn;
+    return 0;
 }
 #define GetModuleHandleW GetModuleHandleW_
 #define GetProcAddress GetProcAddress_
+#define LoadLibraryW LoadLibraryW_
 static void VF2ReviveMessage(void *scene, const char *text) {
     char ok[4] = "OK";
     theMessageBoxDlg box(text, 0, false, ok, 0);
@@ -317,7 +517,7 @@ static void fill() {
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
     for (int k = 0; k < 8; ++k) VF2PickEventList[1 + k * 3] = &events[k];
 }
-static void reset(int pickAt) {
+static void reset(int what, int row) {
     const int titles[8] = { 10, 11, 12, 10, 13, 14, 15, 16 };
     for (int k = 0; k < 8; ++k) {
         events[k].vt = gVt; events[k].title = titles[k]; events[k].email = (k == 4); events[k].can = true;
@@ -325,11 +525,12 @@ static void reset(int pickAt) {
     }
     fill();
     events[6].can = false;                       // an event that can't happen now
-    gBoxes = 0; gPickAt = pickAt; gMessages = 0; gLogged = -1; Money.total = 0; gKept = 0; gKeptPaid = -1;
+    gDo = what; gDoRow = row; gDoChar = 0; gDoSecondChar = 0;
+    gDialogs = 0; gMessages = 0; gLogged = -1; Money.total = 0; gKept = 0; gKeptPaid = -1; gLast[0] = 0;
 }
 // the store is closed: the kept pick plays over the main scene and is logged (VF2PendingPlay's stock path)
 static void close_store() {
-    if (gKept && VF2PickEventFire(gMainScene, gKept)) VF2PickEventLog(gKeptPaid);
+    if (gKept > 0 && gKept < 0x61 && VF2PickEventFire(gMainScene, gKept)) VF2PickEventLog(gKeptPaid);
     gKept = 0;
 }
 static int same_list() {
@@ -339,19 +540,46 @@ static int same_list() {
     }
     return 1;
 }
+static bool layout_ok() {
+    if (gItemCount != 5 || gCx != 400 || gCy != 236 || gPoint != 9 || wcscmp(gFace, L"Segoe UI")) return false;
+    for (int i = 0; i < gItemCount; ++i) {
+        const Item &a = gItems[i];
+        if (a.x < 0 || a.y < 0 || a.x + a.cx > gCx || a.y + a.cy > gCy) return false;
+        if (!(a.style & 0x40000000) || !(a.style & 0x10000000)) return false;            // WS_CHILD | WS_VISIBLE
+        for (int j = i + 1; j < gItemCount; ++j) {
+            const Item &b = gItems[j];
+            bool apart = a.x + a.cx <= b.x || b.x + b.cx <= a.x || a.y + a.cy <= b.y || b.y + b.cy <= a.y;
+            if (!apart) return false;
+        }
+    }
+    return gItems[0].cls == 0x82 && gItems[1].cls == 0x83 && gItems[1].id == 3001 && gItems[2].cls == 0x81
+        && gItems[2].id == 3002 && gItems[3].cls == 0x80 && gItems[3].id == 1 && (gItems[3].style & 0xF) == 1
+        && gItems[4].cls == 0x80 && gItems[4].id == 2 && (gItems[4].style & 0xF) == 0
+        && (gItems[1].style & 0x00300000) == 0x00300000 && (gItems[2].style & 0x0800)          // both scroll bars; read-only
+        && !wcscmp(gTitle, L"Pick an Event") && !wcscmp(gItems[0].text, L"Choose the event to happen next:")
+        && !wcscmp(gItems[3].text, L"Pick This Event") && !wcscmp(gItems[4].text, L"Cancel");
+}
 int main() {
     int failures = 0;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s\n", #x); ++failures; } else printf("ok %s\n", #x); } while (0)
     gStrings[10] = "The Earthquake"; gStrings[11] = "The Bake Sale"; gStrings[12] = "The Kite Contest";
     gStrings[13] = "Subject: Tax Audit"; gStrings[14] = "The Craft Fair"; gStrings[15] = "The RSVP";
     gStrings[16] = "The NCA";
-    gStrings[__Q__] = "Pick this event?"; gStrings[__B__] = "Pick This Event"; gStrings[__N__] = "Next";
+    gStrings[__Q__] = "Choose the event to happen next:"; gStrings[__B__] = "Pick This Event";
     gStrings[__P__] = "Popup Event"; gStrings[__E__] = "Email Event"; gStrings[__X__] = "No event was picked.";
-    gStrings[__C__] = "That event can't happen right now.";
-    // the third event (pop-up), picked at the third box: kept while the store is open, played once it is closed
-    reset(3);
+    gStrings[__C__] = "That event can't happen right now."; gStrings[__T__] = "Pick an Event";
+    gStrings[__K__] = "Cancel"; gStrings[__PN__] = "POPUP NOTE"; gStrings[__EN__] = "EMAIL NOTE";
+    gStrings[__RN__] = "REFUND NOTE";
+    // the third event (pop-up), picked with OK on the third row: kept while the store is open, played once closed
+    reset(DO_OK, 2);
     Money.total = -2000;                          // the store took the price
     VF2PurchasePickEvent();
+    CHECK(gDialogs == 1 && layout_ok());
+    CHECK(gOwner == (void *)0x6000 && gInstance == (void *)0x400000);   // modal over the game's own window
+    CHECK(gRows == 8 && gData[0] == 0 && gData[7] == 7 && gExtent == gWidest + 8 && gWidest > 0);
+    CHECK(!wcscmp(gRow[0], L"Popup Event: The Earthquake") && !wcscmp(gRow[3], L"Popup Event: The Earthquake (2)"));
+    CHECK(!wcscmp(gRow[4], L"Email Event: Subject: Tax Audit"));
+    CHECK(!wcscmp(gNote, L"Popup Event: The Kite Contest\r\n\r\nPOPUP NOTE\r\n\r\nREFUND NOTE"));
     CHECK(events[2].fired == 0 && gKept == 7 && gKeptPaid == 2000 && gLogged == -1);   // nothing in the store
     CHECK(same_list());
     CHECK(Money.total == -2000 && gMessages == 0);
@@ -359,59 +587,104 @@ int main() {
     close_store();
     CHECK(events[2].fired == 1 && events[0].fired == 0 && events[1].fired == 0 && gLogged == 2000);
     CHECK(same_list());
-    // the box's text: the question, the label as the Family History names it, the place
-    reset(4);
-    Money.total = -2000;
+    // an Email Event, by a double click: kept too (it waits for the computer); its note is the e-mail's
+    reset(DO_DOUBLE, 4);
     VF2PurchasePickEvent();
-    CHECK(strstr(gLast, "Popup Event: The Earthquake (2)") != 0);   // the fourth event repeats the first's title
-    CHECK(strstr(gLast, "(4 / 8)") != 0 && strncmp(gLast, "Pick this event?", 16) == 0);
-    close_store();
-    CHECK(events[3].fired == 1 && same_list());
-    // a "Pick This Event" too wide for its button: the blank lines its taller button needs, under the message
-    reset(4);
-    gRoom = 2;
-    VF2PurchasePickEvent();
-    size_t n = strlen(gLast);
-    CHECK(n > 11 && strcmp(gLast + n - 11, "(4 / 8)\n \n ") == 0);
-    gRoom = 0;
-    close_store();
-    // an Email Event is kept too (it waits for the computer) and then fires through FireEmailEvent
-    reset(5);
-    VF2PurchasePickEvent();
-    CHECK(events[4].fired == 0 && gKept == 13 && strstr(gLast, "Email Event: Subject: Tax Audit"));
+    CHECK(events[4].fired == 0 && gKept == 13 && !wcscmp(gNote, L"Email Event: Subject: Tax Audit\r\n\r\nEMAIL NOTE"
+                                                              L"\r\n\r\nREFUND NOTE"));
     close_store();
     CHECK(events[4].fired == 1 && same_list());
+    // a letter typed jumps to the next event whose title starts with it: "s" to Subject: Tax Audit (row 4), OK picks it
+    reset(DO_TYPE, 0);
+    gDoChar = 's';
+    VF2PurchasePickEvent();
+    CHECK(gCursel == 4 && gKept == 13 && gDefaultChars == 0);          // the list box's own search never saw it
+    close_store();
+    // "t" from the first row: The Bake Sale (the next "T" after The Earthquake), then "t" again: The Kite Contest
+    reset(DO_TYPE, 0);
+    gDoChar = 't'; gDoSecondChar = 't';
+    VF2PurchasePickEvent();
+    CHECK(gCursel == 2 && gKept == 7);
+    close_store();
+    // a letter no title starts with: the selection stays
+    reset(DO_TYPE, 0);
+    gDoChar = 'z';
+    VF2PurchasePickEvent();
+    CHECK(gCursel == 0 && gKept == 1);
+    close_store();
     // an event that can't happen now: nothing is kept, the money comes back, the list is the same
-    reset(7);
+    reset(DO_OK, 6);
     Money.total = -2000;
     VF2PurchasePickEvent();
     CHECK(events[6].fired == 0 && gKept == 0 && Money.total == 0 && gMessages == 1 && gLogged == -1);
     CHECK(strcmp(gLast, "That event can't happen right now.") == 0 && same_list());
-    // nothing picked: every event offered once, the money back
-    reset(99);
+    // Cancel (or Esc): nothing picked, the money back, nothing kept
+    reset(DO_CANCEL, 0);
     Money.total = -2000;
     VF2PurchasePickEvent();
-    CHECK(gBoxes == 8 && Money.total == 0 && gMessages == 1 && strcmp(gLast, "No event was picked.") == 0);
+    CHECK(gDialogs == 1 && gKept == 0 && Money.total == 0 && gMessages == 1 && strcmp(gLast, "No event was picked.") == 0);
     CHECK(same_list());
-    // a fresh session: the list is empty until the game's own Get builds it; every event is still offered
-    reset(99);
+    // the window's X: the same
+    reset(DO_CLOSE, 0);
+    Money.total = -2000;
+    VF2PurchasePickEvent();
+    CHECK(gKept == 0 && Money.total == 0 && strcmp(gLast, "No event was picked.") == 0);
+    // a fresh session: the list is empty until the game's own Get builds it; every event is still listed
+    reset(DO_CANCEL, 0);
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
     gBuildList = fill;
     Money.total = -2000;
     VF2PurchasePickEvent();
-    CHECK(gBuildList == 0 && gBoxes == 8 && same_list());
+    CHECK(gBuildList == 0 && gRows == 8 && same_list());
     CHECK(strstr(gLast, "No event was picked.") != 0 && Money.total == 0);
     // ... and a pick in a fresh session fires that event
-    reset(2);
+    reset(DO_OK, 1);
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
     gBuildList = fill;
     VF2PurchasePickEvent();
-    CHECK(gBuildList == 0 && events[1].fired == 0 && gKept != 0 && same_list());   // kept while the store is open
+    CHECK(gBuildList == 0 && events[1].fired == 0 && gKept == 4 && same_list());   // kept while the store is open
     close_store();
     CHECK(events[1].fired == 1 && same_list());
+    // More Events' added events come after the game's own; their kind from their line
+    reset(DO_OK, 9);
+    gAdded = 2;
+    VF2PurchasePickEvent();
+    CHECK(gRows == 10 && !wcscmp(gRow[8], L"Popup Event: The Sea Shell") && !wcscmp(gRow[9], L"Email Event: The Letter"));
+    CHECK(gKept == 0x61 + 1 && !wcscmp(gNote, L"Email Event: The Letter\r\n\r\nEMAIL NOTE\r\n\r\nREFUND NOTE"));
+    gAdded = 0; gKept = 0;
+    // the game's encoding: UTF-8 while the Unicode text DLL says so, else Windows-1252
+    gStrings[11] = "Caf\xc3\xa9 Day";
+    gUnicodeActive = true;
+    reset(DO_CANCEL, 0);
+    VF2PurchasePickEvent();
+    CHECK(!wcscmp(gRow[1], L"Popup Event: Caf\x00e9 Day"));
+    gUnicodeActive = false;
+    reset(DO_CANCEL, 0);
+    VF2PurchasePickEvent();
+    CHECK(!wcscmp(gRow[1], L"Popup Event: Caf\x00c3\x00a9 Day"));      // the same bytes as Windows-1252 letters
+    gStrings[11] = "Caf\xe9 Day";
+    gUnicodeActive = true;
+    reset(DO_CANCEL, 0);
+    VF2PurchasePickEvent();
+    CHECK(!wcscmp(gRow[1], L"Popup Event: Caf\x00e9 Day"));            // not UTF-8: read as Windows-1252
+    gUnicodeActive = false;
+    gStrings[11] = "The Bake Sale";
+    // Windows' dialog calls not there: no dialog, nothing picked, the money back
+    reset(DO_OK, 2);
+    gNoUser32 = true;
+    Money.total = -2000;
+    VF2PurchasePickEvent();
+    CHECK(gDialogs == 0 && gKept == 0 && Money.total == 0 && strcmp(gLast, "No event was picked.") == 0);
+    gNoUser32 = false;
+    // nothing to list: no dialog
+    reset(DO_OK, 0);
+    memset(VF2PickEventList, 0, sizeof VF2PickEventList);
+    Money.total = -2000;
+    VF2PurchasePickEvent();
+    CHECK(gDialogs == 0 && Money.total == 0 && strcmp(gLast, "No event was picked.") == 0);
     // free: nothing to give back
     gVF2FreeGuaranteedCheats = 1;
-    reset(99);
+    reset(DO_CANCEL, 0);
     VF2PurchasePickEvent();
     CHECK(Money.total == 0);
     gVF2FreeGuaranteedCheats = 0;
@@ -430,26 +703,22 @@ def harness(tmp_path_factory):
     # the generated block, with the game's symbols given to the stand-ins
     text = text.replace('#pragma comment(linker, "/alternatename:', "// (alternatename) ")
     text = text.replace("extern \"C\" void *VF2PickEventList[];", "")
-    # More Events' DLL calls: no added events here (tests/test_b200_more_events.py plays them)
-    text = text.replace("static int VF2MoreEventsCount();", "static int VF2MoreEventsCount() { return 0; }")
+    # More Events' DLL calls: two added events when the run asks for them (tests/test_b200_more_events.py plays them)
+    text = text.replace("static int VF2MoreEventsCount();",
+                        "static int gAdded;\nstatic int VF2MoreEventsCount() { return gAdded; }")
     text = text.replace("static int VF2MoreEventsLabel(int n, char *out, int cap);",
-                        "static int VF2MoreEventsLabel(int, char *out, int) { *out = 0; return 0; }")
+                        "static int VF2MoreEventsLabel(int n, char *out, int cap) {\n"
+                        "    strncpy(out, n == 0 ? \"Popup Event: The Sea Shell\" : \"Email Event: The Letter\", cap - 1);\n"
+                        "    out[cap - 1] = 0; return (int)strlen(out);\n}")
     # the kept pick (VF2PendingAddPick is with the Custom Events loader): a stand-in that keeps a stock pick that can
     # happen now, as the real one does before writing it to Pending Events.dat
     keep = "static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid);"
     assert keep in text
     text = text.replace(keep, "static int gKept, gKeptPaid;\n"
                               "static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {\n"
-                              "    if (picked >= stockEnd || !VF2PickEventCall(scene, picked, true)) return false;\n"
+                              "    if (picked >= stockEnd) { gKept = picked; gKeptPaid = paid; return true; }\n"
+                              "    if (!VF2PickEventCall(scene, picked, true)) return false;\n"
                               "    gKept = picked; gKeptPaid = paid; return true;\n}")
-    # the tall "Pick This Event" (its button made tall in the game's dialog: the in-game wrap is the generator's own
-    # test, tests/test_vf2_tall_buttons.py): here only the blank lines it asks for and the DoModal it wraps
-    room = "static int VF2TallBoxRoom(const char *label);"
-    modal = "static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene);"
-    assert room in text and modal in text
-    text = text.replace(room, "static int gRoom;\nstatic int VF2TallBoxRoom(const char *) { return gRoom; }")
-    text = text.replace(modal, "static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) "
-                               "{ return box.DoModal((ldwScene *)scene, false); }")
     text = text.replace("extern \"C\" void *__cdecl VF2PickEventIslandEvents();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEventSymbol();", "")
     text = text.replace("extern \"C\" void __cdecl VF2PickEventFireEmailEventSymbol();", "")
@@ -458,11 +727,16 @@ def harness(tmp_path_factory):
     text = text.replace("extern \"C\" __declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *name);", "")
     text = text.replace("(void *)&VF2PickEventFireEmailEventSymbol", "(void *)&VF2PickEventFireEmailEventSymbolImpl")
     text = text.replace("(void *)&VF2PickEventFireEventSymbol", "(void *)&VF2PickEventFireEventSymbolImpl")
-    ids = dict(Q=0x1001, B=0x1002, N=0x1003, P=0x1004, E=0x1005, X=0x1006, C=0x1007)
+    ids = dict(Q=0x1001, B=0x1002, T=0x1003, P=0x1004, E=0x1005, X=0x1006, C=0x1007, K=0x1008, PN=0x1009,
+               EN=0x100A, RN=0x100B)
     for key, value in (("__VF2_PICK_EVENT_LIST_END__", "0x61"), ("__VF2_PICK_EVENT_PRICE__", "2000"),
                        ("__VF2_PICK_EVENT_QUESTION_STRING_ID__", hex(ids["Q"])),
                        ("__VF2_PICK_EVENT_BUTTON_STRING_ID__", hex(ids["B"])),
-                       ("__VF2_REVIVE_NEXT_STRING_ID__", hex(ids["N"])),
+                       ("__VF2_PICK_EVENT_TITLE_STRING_ID__", hex(ids["T"])),
+                       ("__VF2_PICK_EVENT_CANCEL_STRING_ID__", hex(ids["K"])),
+                       ("__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__", hex(ids["PN"])),
+                       ("__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__", hex(ids["EN"])),
+                       ("__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__", hex(ids["RN"])),
                        ("__VF2_PICK_EVENT_POPUP_STRING_ID__", hex(ids["P"])),
                        ("__VF2_PICK_EVENT_EMAIL_STRING_ID__", hex(ids["E"])),
                        ("__VF2_PICK_EVENT_NONE_STRING_ID__", hex(ids["X"])),
@@ -470,10 +744,11 @@ def harness(tmp_path_factory):
         text = text.replace(key, value)
     assert not re.findall(r"__VF2_[A-Z0-9_]+__", text)
     main = MAIN
-    for k, v in ids.items():
+    for k, v in sorted(ids.items(), key=lambda kv: -len(kv[0])):
         main = main.replace(f"__{k}__", hex(v))
     (out / "pick.cpp").write_text(HARNESS + text + main, encoding="utf-8")
-    run = subprocess.run(f'"{VCVARS}" >nul && cl /nologo /EHsc /W4 /WX /wd4100 /wd4505 /D_CRT_SECURE_NO_WARNINGS pick.cpp /Fe:pick.exe',
+    run = subprocess.run(f'"{VCVARS}" >nul && cl /nologo /EHsc /W4 /WX /wd4100 /wd4505 /D_CRT_SECURE_NO_WARNINGS pick.cpp '
+                         f'/Fe:pick.exe /link kernel32.lib',
                          shell=True, cwd=out, capture_output=True, text=True)
     assert run.returncode == 0 and (out / "pick.exe").is_file(), run.stdout + run.stderr
     return out / "pick.exe"
@@ -483,6 +758,88 @@ def test_the_purchase_runs(harness):
     r = subprocess.run([str(harness)], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "FAIL" not in r.stdout and "== 0 failure(s) ==" in r.stdout
+
+
+FIT = r'''
+#include <windows.h>
+#include <stdio.h>
+enum { kVF2PickIdList = 3001, kVF2PickIdNote = 3002 };
+@TEMPLATE@
+static INT_PTR CALLBACK Quiet(HWND, UINT msg, WPARAM, LPARAM) { return msg == WM_INITDIALOG; }
+// Every label fits its control, measured with the dialog's own font (DrawTextW, as the control draws it): one line for
+// the prompt and the buttons (a button keeps 4 pixels each side for its frame), the wrapped notes in their box.
+static int Check(int point) {
+    int failures = 0;
+    static const wchar_t title[] = L"Pick an Event", prompt[] = L"Choose the event to happen next:",
+                         pick[] = L"Pick This Event", cancel[] = L"Cancel";
+    VF2PickBuildTemplate((const unsigned short *)title, (const unsigned short *)prompt,
+                         (const unsigned short *)pick, (const unsigned short *)cancel);
+    unsigned short *t = gVF2PickTemplate;
+    int at = 9 + 2 + (int)wcslen(title) + 1;
+    t[at] = (unsigned short)point;                         // the display scale, as the font's size
+    HWND dlg = CreateDialogIndirectParamW(GetModuleHandleW(0), (LPCDLGTEMPLATEW)t, 0, Quiet, 0);
+    if (!dlg) { printf("FAIL no dialog at %d points\n", point); return 1; }
+    static const wchar_t notes[] = L"Popup Event: The Earthquake (2)\r\n\r\nA Popup Event shows in the game's own "
+        L"popup as soon as the store is closed.\r\n\r\nIf the event can't happen right now, nothing happens and your "
+        L"money is given back. Cancel picks nothing and gives your money back.";
+    SetDlgItemTextW(dlg, 3002, notes);
+    int ids[4] = { -1, 1, 2, 3002 };
+    HWND children[4] = { 0, GetDlgItem(dlg, 1), GetDlgItem(dlg, 2), GetDlgItem(dlg, 3002) };
+    for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+        if (GetDlgCtrlID(c) == 0xFFFF || GetDlgCtrlID(c) == -1) children[0] = c;
+    for (int i = 0; i < 4; ++i) {
+        HWND c = children[i];
+        if (!c) { printf("FAIL control %d missing\n", ids[i]); ++failures; continue; }
+        wchar_t text[600];
+        GetWindowTextW(c, text, 600);
+        RECT box; GetClientRect(c, &box);
+        HDC dc = GetDC(c);
+        HGDIOBJ was = SelectObject(dc, (HFONT)SendMessageW(c, WM_GETFONT, 0, 0));
+        RECT need = { 0, 0, box.right - (ids[i] == 3002 ? 0 : 0), 0 };
+        if (ids[i] == 3002) {
+            // the notes wrap in the box (less its scroll bar); a longer text scrolls, this English must not need to
+            need.right = box.right;
+            DrawTextW(dc, text, -1, &need, DT_CALCRECT | DT_WORDBREAK | DT_EDITCONTROL);
+            if (need.bottom > box.bottom) { printf("FAIL the notes need %d of %d pixels at %d points\n", (int)need.bottom, (int)box.bottom, point); ++failures; }
+        } else {
+            DrawTextW(dc, text, -1, &need, DT_CALCRECT | DT_SINGLELINE);
+            int room = box.right - (ids[i] == -1 ? 0 : 8);
+            if (need.right > room || need.bottom > box.bottom) {
+                printf("FAIL %ls needs %dx%d of %dx%d at %d points\n", text, (int)need.right, (int)need.bottom, room, (int)box.bottom, point);
+                ++failures;
+            }
+        }
+        SelectObject(dc, was);
+        ReleaseDC(c, dc);
+    }
+    DestroyWindow(dlg);
+    printf("%d points: %d failure(s)\n", point, failures);
+    return failures;
+}
+int main() {
+    int failures = 0;
+    static const int points[3] = { 9, 11, 14 };
+    for (int point : points) failures += Check(point);   // 100%, 125% and 150% of the display scale
+    return failures;
+}
+'''
+
+
+def test_every_label_fits_its_control_at_every_display_scale(tmp_path):
+    """The template, built for real Windows (CreateDialogIndirectParamW, never shown): the prompt, Pick This Event,
+    Cancel and an event's notes fit their controls at 9, 11 and 14 points. A dialog's size is in dialog units, which
+    grow with its font, so the font's size stands for the display scale (100, 125, 150%)."""
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
+    text = block()
+    start = text.index("static __declspec(align(4)) unsigned short gVF2PickTemplate[2048];")
+    end = text.index("// While the dialog is open the game leaves fullscreen")
+    (tmp_path / "fit.cpp").write_text(FIT.replace("@TEMPLATE@", text[start:end]), encoding="utf-8")
+    run = subprocess.run(f'"{VCVARS}" >nul && cl /nologo /EHsc /W4 /WX fit.cpp /Fe:fit.exe /link user32.lib gdi32.lib',
+                         shell=True, cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    r = subprocess.run([str(tmp_path / "fit.exe")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "14 points: 0 failure(s)" in r.stdout, r.stdout + r.stderr
 
 
 # ===================================================================== the game's objects

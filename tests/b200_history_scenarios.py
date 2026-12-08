@@ -1316,6 +1316,40 @@ def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
     ]
 
 
+def scenario_staff_last_name_is_logged(w: HistoryWorld):
+    """Last Names (vf2lastnames_b200.dll) calls B200History_StaffLastName the first time the visiting Maid or Gardener
+    gets a last name: a "Staff last name" record names who and their whole name."""
+    founded(w)
+    e = w.e
+    role, whole = e.alloc(16), e.alloc(32)
+    e.write(role, b"Maid\0")
+    e.write(whole, b"Mia Calloway\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    e.write(role, b"Gardener\0")
+    e.write(whole, b"Zoe Hu\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    rec = w.records()
+    assert rec[-2:] == [
+        ("Staff last name 1", ["  Staff: Maid", "  Name: Mia Calloway", "  Last name from: The list of last names",
+                               "  Generation: 1"]),
+        ("Staff last name 2", ["  Staff: Gardener", "  Name: Zoe Hu", "  Last name from: The list of last names",
+                               "  Generation: 1"]),
+    ]
+    # with Skin Tones: the tone this visit's worker was given (the Maid in villager slot 23h, the Gardener 24h)
+    _skin_tones(w, {0x23: "Copper", 0x24: "Ivory"})
+    e.write(role, b"Gardener\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    e.write(role, b"Maid\0")
+    e.write(whole, b"Mia Calloway\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    assert [lines for _, lines in w.records()[-2:]] == [
+        ["  Staff: Gardener", "  Name: Zoe Hu", "  Skin tone (this visit): Ivory",
+         "  Last name from: The list of last names", "  Generation: 1"],
+        ["  Staff: Maid", "  Name: Mia Calloway", "  Skin tone (this visit): Copper",
+         "  Last name from: The list of last names", "  Generation: 1"],
+    ]
+
+
 def scenario_random_event_title_is_the_dialogs(w: HistoryWorld):
     """CIslandEventDialog's real constructor head stores the event and the title the dialog draws."""
     e = w.e
@@ -1948,6 +1982,38 @@ def _skin_tones(w: HistoryWorld, tones: dict):
     w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
 
 
+def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
+    """Twins with Skin Tones: the Conception record names the Twins and triplets outcome Skin Tones rolled for it (asked
+    for the mother while it is under way), and each twin's Birth record names the outcome that gave their tone, under
+    their Skin tone line; a single birth names none."""
+    founded(w)
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    asked = []
+
+    def conception_twins(emu):
+        asked.append(("conception", emu.arg(0)))
+        return 3, 0
+
+    def twins_outcome(emu):
+        asked.append(("birth", emu.arg(0)))
+        return 2, 0
+    w.e.dyn_procs["B200Skin_ConceptionTwins"] = conception_twins
+    w.e.dyn_procs["B200Skin_TwinsOutcome"] = twins_outcome
+    assert w.impregnate(0, 1, (0, 99)) == 1
+    w.deliver(0)
+    rec = w.records()
+    head, lines = rec[-3]
+    assert head == "Conception 1"
+    assert lines[lines.index("  Babies Nursing: 2") + 1] == "  Twins and triplets skin tone: Each random", lines
+    for _, lines in rec[-2:]:
+        assert lines.count("    Twins and triplets skin tone: Each inherits from the parents") == 1, lines
+    assert ("conception", 0) in asked and sorted(s for k, s in asked if k == "birth") == sorted(w.spawned)
+    asked.clear()
+    w.impregnate(0, 1, (99,))
+    w.deliver(0)
+    assert asked == [] and not any("Twins and triplets" in x for _, ls in w.records()[-2:] for x in ls)
+
+
 def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
     """With Skin Tones, a marriage and a new generation write each person's skin tone (as a birth does); a last name
     Last Names gave is written once, in that person's next record, with where it came from."""
@@ -2016,14 +2082,15 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
        scenario_the_log_is_read_for_the_other_companions,
-       scenario_pick_an_event_names_the_event_it_fired,scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
+       scenario_pick_an_event_names_the_event_it_fired, scenario_staff_last_name_is_logged,
+       scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
        scenario_a_missing_names_file_logs_the_stored_name,
        scenario_a_names_record_with_a_wrong_checksum_is_skipped,
        scenario_rename_in_the_details_box, scenario_same_sex_marriage, scenario_a_loss_the_log_never_saw_is_not_guessed,
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_child_dies, scenario_spouse_dies_and_remarriage,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,
        scenario_a_grandparent_who_dies_is_a_grandparent,

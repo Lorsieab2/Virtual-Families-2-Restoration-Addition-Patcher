@@ -258,8 +258,8 @@ def scaled_link(value: int, scale: float) -> int:
 
 
 def game_scaled_cell(sheet: Image, rect: tuple, percent: int) -> Image:
-    """A cell drawn the way ldwGameWindowImpl::BlitRectWithAlpha draws it at `percent` (below 100; 100 is
-    the cell itself): trunc(w * s) by trunc(h * s) pixels, s = percent / 100 as a float; each pixel the
+    """A cell drawn the way ldwGameWindowImpl::BlitRectWithAlpha draws it at `percent` (100 is the cell itself;
+    above 100 see below): trunc(w * s) by trunc(h * s) pixels, s = percent / 100 as a float; each pixel the
     average (every channel, alpha too, each sum divided with C's truncation) of the source block under it.
     The block edges come from a double that starts half a step before the cell and grows by w / width
     (h / height) one pixel at a time; a block ends at trunc(edge) + 1 (never past the cell) and the next
@@ -267,10 +267,31 @@ def game_scaled_cell(sheet: Image, rect: tuple, percent: int) -> Image:
     on a clear picture the pixel is kept as (colour, a)."""
     left, top, right, bottom = rect
     w, h = right - left, bottom - top
-    if percent >= 100:
-        if percent > 100:
-            raise PictureError("the game's people are never drawn above their own size")
+    if percent == 100:
         return sheet.sub(left, top, w, h)
+    if percent > 100:
+        # Bigger (the main screen's portrait at 120%): BlitRectWithAlpha's scale >= 1 path takes, for each pixel,
+        # the one source pixel at trunc(x), trunc(y) of two doubles that start at the cell's left and top and
+        # grow by w / width and h / height a pixel at a time.
+        s = f32(percent / 100.0)
+        dw, dh = int(f32(w * s)), int(f32(h * s))
+        out = Image(max(0, dw), max(0, dh))
+        if dw <= 0 or dh <= 0:
+            return out
+        rx, ry = w / dw, h / dh
+        xs, acc = [], float(left)
+        for _ in range(dw):
+            xs.append(int(acc))
+            acc += rx
+        src, sw, dst = sheet.data, sheet.width, out.data
+        acc_y = float(top)
+        for j in range(dh):
+            row = int(acc_y) * sw
+            for i, x in enumerate(xs):
+                at, to = (row + x) * 4, (j * dw + i) * 4
+                dst[to:to + 4] = src[at:at + 4]
+            acc_y += ry
+        return out
     s = f32(percent / 100.0)
     dw, dh = int(f32(w * s)), int(f32(h * s))
     out = Image(max(0, dw), max(0, dh))

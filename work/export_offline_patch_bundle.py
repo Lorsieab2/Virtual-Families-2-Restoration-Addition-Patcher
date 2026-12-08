@@ -40,6 +40,7 @@ GUI_TOOL_FILES = (
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
+    "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
@@ -87,6 +88,7 @@ GUI_TOOL_FILES = (
     "vf2_relationships.py",
     "vf2_line_colours.py",
     "vf2_tree_editor_tools.py",
+    "vf2_scrollbars.py",          # the scroll bars on every list in the Tools tab's windows
     "vf2_gdiplus.py",
     # The Picture Maker (the Tools tab's link): the window, the people drawn as the game draws them, the link
     # points from the game's own CAnimManager tables, and the pictures (no game art: it is read from the game).
@@ -168,12 +170,13 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "copy_paste_text_boxes",
     "title_screen_player_name_box",
     "translations",
-    "revive",
     "pick_an_event",
     "custom_events",
     "keep_game_log",
     "original_looks",
 })
+# revive left this set on 8 December 2026, when its table default became OFF (the Virtual Villagers patcher's
+# Revive is off by default; the owner: "use the same defaults as vv").
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
 # exported with this profile, so listing them shipped both ON although the SETTINGS table had them OFF
 # (the owner's rule: cheats off by default). The profile may only turn on what the table turns on;
@@ -458,11 +461,17 @@ OUTPUT_ONLY_REMOVABLE_ASSET_SETTINGS = (
 )
 
 def difficulty_slider_settings() -> list[dict[str, Any]]:
-    """The eleven slider rows: Optional, off for players, ticked by Owner's Defaults (never by Select All)."""
+    """The eleven slider rows: Optional, off for players, ticked by Owner's Defaults; Select All ticks only Sickness
+    Speed and Food Eaten, as the Virtual Villagers patcher's Select All ticks its 0.1-10x Sickness and Hungrier
+    Villagers (0.1-10x Meals)."""
+    select_all_vv_rows = {"sickness_slider": "0.1-10x Sickness", "food_eaten_slider": "Hungrier Villagers (0.1-10x Meals)"}
     rows = []
     for slider in difficulty_sliders.SLIDERS:
         meaning = slider.meaning[0].upper() + slider.meaning[1:]
         od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
+        vv_row = select_all_vv_rows.get(slider.setting_id)
+        select_all = (f" Select All ticks it too and leaves its number as it is, as the Virtual Villagers patcher's "
+                      f"Select All ticks its {vv_row}." if vv_row else "")
         if slider.percent:
             pick = ("Pick the rate in Settings... beside this row: 1% to 11% a day, 10% is the game's own. A family "
                     "that has bought the Brokerage Account keeps the rate it bought, and the saved rate is never "
@@ -475,7 +484,7 @@ def difficulty_slider_settings() -> list[dict[str, Any]]:
             "label": slider.label,
             "description": (
                 f"{meaning}. {pick}**Needs Patch game executable (always on).** Off by default; Owner's Defaults "
-                f"ticks it at {od}. Unticked, the game is the normal game again."
+                f"ticks it at {od}.{select_all} Unticked, the game is the normal game again."
             ),
             "default": False,
             "category": "optional",
@@ -594,7 +603,7 @@ SETTINGS = [
     {
         "id": "full_names_on_details_screen",
         "label": "Full Names on the Details Screen",
-        "description": "In the original game just opening a family member's Details screen could cut their name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18. Now the box is as wide as the name plate, a name that still does not fit shows its start with \"...\" (while you type, the end of what you typed), and a name you did not change is never written back. A name you type is kept as before, up to 18 letters. With a Unicode setting on, that setting already keeps the whole name, and this patch only makes the box wider. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2details_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        "description": "In the original game just opening a family member's Details screen could cut their name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18. Now the box is as wide as the name plate, a name that still does not fit is shown whole, starting at the box's left edge and running past it (never cut short with \"...\", also while you type), and a name you did not change is never written back. A name you type is kept as before, up to 18 letters. With a Unicode setting on, that setting already keeps the whole name, and this patch makes the box wider and has it draw the whole name too. On the Family Tree screen each person's last name is drawn on a second line below the first name, both whole. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2details_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
         # On by default, like Virtual Families 1's FullNamesOnDetailsScreen (owner, 2026-12-04: the two match).
         "default": True,
         "category": "main",
@@ -705,9 +714,9 @@ SETTINGS = [
     {
         "id": "change_sex_and_gender",
         "label": "Change Sex and Gender Presentation",
-        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
-        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only there; the
-        # Virtual Families patchers' Select All ticks every optional row). DLL only: vf2story_b200.dll loads
+        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only, there and
+        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2story_b200.dll loads
         # vf2gender_b200.dll, so no executable byte changes (runtime/native/b200gender).
         "default": False,
         "category": "optional",
@@ -724,8 +733,8 @@ SETTINGS = [
     {
         "id": "skin_tones",
         "label": "Skin Tones",
-        "description": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone. The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin); Select All and Owner's Defaults tick it. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any of the eleven tones and half take theirs from their parents. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
-        # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-28, the same as the
+        "description": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone. The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin) and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any of the eleven tones and half take theirs from their parents. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
+        # Off by default for players and in Select All, on in Owner's Defaults (owner, 2026-11-28 and 2026-12-08, the same as the
         # Virtual Villagers patcher). Offered again from the release after B210 (owner, 2026-11-30: a "(PREVIEW)"
         # release). Setting vf2_skin_tones.HELD_FOR_NEXT_RELEASE to True would leave the row out (skin_tones_held()).
         "default": False,
@@ -801,6 +810,24 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "furniture_layering",
+        "label": "Furniture Layering",
+        "description": "Choose which furniture and decor shows in front of or behind the pieces it overlaps. The game always draws the piece lower on the screen in front; with this patch, while a piece is in your hand or selected in the Decorate tab, Page Up puts it in front of the next piece it overlaps, Page Down behind the next one, Home in front of everything it overlaps, End behind everything it overlaps, and Insert gives it back the game's own order. The game's own message line, in the game's own font, names the keys when you pick up or select a piece and says what each key did (in the chosen translation when it has the line; the key names stay as they are). A piece keeps its layer when you move it. The layers are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Furniture Layers folder in the save folder); the save file itself is not changed, so the save still loads in the unpatched game, which shows every piece in its own order. A missing or damaged file means the game's own order. Copy, Move and Delete Player Slot and Back Up Saves carry that file. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2layers_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        # The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to be able to show things
+        # above/below other furniture!!!)" and "both these patches default on in owners defaults and defaults".
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "free_placement",
+        "label": "Free Placement",
+        "description": "Place any furniture or decor anywhere in the room, even overlapping other pieces or off the game's grid of free spots. Where the game would refuse a spot, this patch still allows it as long as the family can use it: the piece stays inside the room and above the floor line the game itself keeps, it never covers the spot where someone stands to use another piece (or a door, sink or other fixed spot), and it never cuts off part of the floor the family can walk on (a piece that would seal a doorway or wall someone in is still refused). Pets still follow the game's own rules. A piece placed this way is saved by the game itself, where it stands; the unpatched game loads such a save normally and shows the piece where it was put, though it will not let a piece be put down again in such a spot. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2freeplace_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game's own placement rules are back.",
+        # The owner, 2026-12-07: "and free placement of everything!!! (both these patches default on in owners
+        # defaults and defaults)". Kept safe: never off the map, never blocking a use spot, never splitting the floor.
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "expanded_flea_market",
         "label": "All 36 Flea Market goods",
         "description": "The store's Flea Market lists all 36 of its goods at all times (as every earlier patched build did). Unticked, the Flea Market is the original game's: 5 of the 36 goods, picked at random and picked again 6 hours of real time later, one of each to a pick. While it is ticked all 36 goods are always in stock, even one bought while it was unticked and the 3 the game stocks only one of (the Towelette, the Anti-spam Software and the Rockhound Certificate): buying one of those again adds another to the tray, or leaves the certificate owned, and an owned one keeps its checkmark. The saved stock counts are not changed. Off by default (owner 2026-11-01).",
@@ -814,6 +841,17 @@ SETTINGS = [
         # The owner, 2026-12-04: "Can you readd the red ball item from vf1 into vf2?". DLL only (owner, 2026-12-04:
         # "use dlls and outside files unless necessary!!!"): vf2outfits_b200.dll starts vf2ball_b200.dll, so no
         # executable byte changes; its records require fix_vanilla_game_bugs too (setting_dependencies).
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "details_upgrades",
+        "label": "Details Screen Upgrades",
+        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
+        # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
+        # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
+        # default, and Owner's Defaults ticks it. DLL only (vf2outfits_b200.dll starts vf2upgrades_b200.dll).
         "default": True,
         "category": "optional",
     },
@@ -843,36 +881,38 @@ SETTINGS = [
         "id": "revive",
         "label": "Revive",
         "description": (
-            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1). Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
+            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1). Off by default; Owner's Defaults and Select All tick it, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers. Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
         ),
-        "default": True,
+        # Off by default, on in Owner's Defaults and Select All, as the Virtual Villagers patcher's Revive
+        # Buried/Disappeared Villagers (the owner, 2026-12-08: "use the same defaults as vv").
+        "default": False,
         "category": "optional",
     },
     {
         "id": "pick_an_event",
         "label": "Pick an Event",
-        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it shows every Random Event the game has, one at a time in the game's own box, by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them): Pick This Event picks that one, Next shows the next. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). The game's own rules still decide whether it can happen (an event that needs a child needs a child): when an event can't happen when it is due, or no event is picked, the money is given back. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it opens a Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). The game's own rules still decide whether it can happen (an event that needs a child needs a child): when an event can't happen when it is due, or no event is picked (Cancel), the money is given back. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
         "default": True,
         "category": "optional",
     },
     {
         "id": "custom_events",
         "label": "Custom Events",
-        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
         "default": True,
         "category": "optional",
     },
     {
         "id": "content_filters",
         "label": "Content Filters",
-        "description": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too. A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default. Not yet tested in a running game.",
+        "description": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too. A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default, in Select All and in Owner's Defaults, as in the Virtual Villagers patcher. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
     {
         "id": "content_notes",
         "label": "Content Notes",
-        "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** On in Owner's Defaults only.",
+        "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** Off by default and in Select All; on in Owner's Defaults only, as in the Virtual Villagers patcher.",
         "default": False,
         "category": "optional",
     },
@@ -986,7 +1026,7 @@ SETTINGS = [
     {
         "id": "cheat_upgrades",
         "label": "Cheat Upgrades",
-        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well. Also adds the free Story / Cheat Upgrades row (the Virtual Families 1 patcher's page): set one family member's exact age (0 to 100,000,000 years), health, happiness and energy (1-100) and Fed (0-99), and buttons that buy Revive a Family Member, Pick an Event and Custom Events at their own prices (greyed out while their settings are off). A grown-up made a child, a child made older than 18 or an age past the game's oldest asks \"do this at your own risk\" first (Cancel is the default). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it. Not yet tested in a running game.",
+        "description": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices. Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen). Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well. Also adds the free Story / Cheat Upgrades row (the Virtual Families 1 patcher's page): set one family member's exact age (0 to 100,000,000 years), health, happiness and energy (0-100; 0 asks first) and Fed (0-99), and buttons that buy Revive a Family Member, Pick an Event and Custom Events at their own prices (greyed out while their settings are off). A grown-up made a child, a child made older than 18 or an age past the game's oldest asks \"do this at your own risk\" first (Cancel is the default). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -1015,8 +1055,8 @@ SETTINGS = [
             "every time. How much a success brings stays the game's own (the "
             "Career Progress Speed and Salary sliders still apply). It wins over the 0.1-10x Skill/Career Practice "
             "Success slider: while this is ticked that slider's number is not used. Nothing in a save is changed. "
-            "**Needs Patch game executable (always on).** Off by default, and Select All Patches, Default Patches "
-            "and Owner's Defaults leave it off, as in the Virtual Villagers patcher: tick it yourself if you want it. "
+            "**Needs Patch game executable (always on).** Off by default and in Owner's Defaults; Select All "
+            "Patches ticks it, as in the Virtual Villagers patcher. "
             "Unticked, work succeeds as often as the game (and the slider) says. Not yet tested in a running game."
         ),
         "default": False,
@@ -3235,6 +3275,75 @@ def red_ball_asset_patches(
     return records
 
 
+DETAILS_UPGRADES_DLL_NAME = "vf2upgrades_b200.dll"
+DETAILS_UPGRADES_INI_NAME = "vf2upgrades.ini"
+DETAILS_UPGRADES_INI_TEXT = "[Patches]\r\nDetailsUpgrades=1\r\n"
+# Head Look (Change Appearance's Auto / Young / Old head): built beside vf2upgrades_b200.dll by the same
+# build_b200upgrades.bat, started by it, shipped with it (runtime/b200_headlook_sites.py).
+HEAD_LOOK_DLL_NAME = "vf2headlook_b200.dll"
+
+
+def details_upgrades_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Details Screen Upgrades: vf2upgrades_b200.dll and its one-line switch beside the game only while its own setting
+    and Fix Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader
+    starts while the .vf2bugs byte is 1, starts it when the file is there (runtime/b200_upgrades_sites.py). A build
+    without the Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --details-upgrades-dll with the built "
+            f"{DETAILS_UPGRADES_DLL_NAME} (runtime\\native\\build_b200upgrades.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != DETAILS_UPGRADES_DLL_NAME:
+        raise ValueError(f"--details-upgrades-dll must be an existing {DETAILS_UPGRADES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=DETAILS_UPGRADES_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Upgrades_Startup" not in data or b"B200Upgrades_TestSetup" in data:
+        raise ValueError(f"{DETAILS_UPGRADES_DLL_NAME} must be the shipped build (exports B200Upgrades_Startup, no "
+                         "test entry points).")
+    head_look = dll_path.parent / HEAD_LOOK_DLL_NAME
+    if not head_look.is_file():
+        raise ValueError(f"{HEAD_LOOK_DLL_NAME} must be beside {dll_path} (runtime\\native\\build_b200upgrades.bat "
+                         "builds both).")
+    require_vf2_pe32_x86(head_look, label=HEAD_LOOK_DLL_NAME)
+    head_data = head_look.read_bytes()
+    if b"B200HeadLook_Startup" not in head_data:
+        raise ValueError(f"{HEAD_LOOK_DLL_NAME} does not export B200HeadLook_Startup.")
+    payload_dir = bundle_dir / "payload" / "DetailsUpgrades"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / DETAILS_UPGRADES_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_head = payload_dir / HEAD_LOOK_DLL_NAME
+    staged_head.write_bytes(head_data)
+    staged_ini = payload_dir / DETAILS_UPGRADES_INI_NAME
+    staged_ini.write_bytes(DETAILS_UPGRADES_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Details Screen Upgrades: the Upgrade Me! button opens the Upgrades window; started by "
+                     "vf2outfits_b200.dll."),
+        (staged_head, "Head Look: Change Appearance's Auto / Young / Old head, kept per person beside the save; "
+                      "started by vf2upgrades_b200.dll."),
+        (staged_ini, "Details Screen Upgrades switch (DetailsUpgrades=1) read by vf2upgrades_b200.dll."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "fix_vanilla_game_bugs", "details_upgrades"],
+            "note": note + " Disabling Details Screen Upgrades or Fix Vanilla Game Bugs removes only this exact file.",
+        })
+    return records
+
+
 DETAILS_NAMES_DLL_NAME = "vf2details_b200.dll"
 
 
@@ -3371,6 +3480,92 @@ def scrollable_slots_asset_patches(
                 "that scrolls; started by vf2outfits_b200.dll. Disabling Scrollable Item Slots or Fix Vanilla Game "
                 "Bugs removes only this exact file.",
     }]
+
+
+FURNITURE_LAYERING_DLL_NAME = "vf2layers_b200.dll"
+FREE_PLACEMENT_DLL_NAME = "vf2freeplace_b200.dll"
+
+
+def _companion_dll_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+    *,
+    name: str,
+    flag: str,
+    bat: str,
+    startup: bytes,
+    test_export: bytes,
+    payload: str,
+    setting: str,
+    note: str,
+) -> list[dict[str, Any]]:
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            f"This build has the Outfit Pictures loader; pass {flag} with the built "
+            f"{name} (runtime\\native\\{bat}) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != name:
+        raise ValueError(f"{flag} must be an existing {name}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=name)
+    data = dll_path.read_bytes()
+    if startup not in data or test_export in data:
+        raise ValueError(f"{name} must be the shipped build (exports {startup.decode()}, no test entry points).")
+    payload_dir = bundle_dir / "payload" / payload
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / name
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", setting],
+        "note": note,
+    }]
+
+
+def furniture_layering_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Furniture Layering: vf2layers_b200.dll beside the game only while its own setting and Fix Vanilla Game Bugs are
+    on. The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to be able to show things
+    above/below other furniture!!!)". No executable byte of its own: vf2outfits_b200.dll starts it when the file is
+    there, and the layers live in a file beside the save. A build without the Outfit Pictures loader gets no records."""
+    return _companion_dll_asset_patches(
+        bundle_dir, dll_path, build_manifest_data,
+        name=FURNITURE_LAYERING_DLL_NAME, flag="--furniture-layering-dll", bat="build_b200layers.bat",
+        startup=b"B200Layers_Startup", test_export=b"B200Layers_TestPlan", payload="FurnitureLayering",
+        setting="furniture_layering",
+        note="Furniture Layering: a piece of furniture in front of or behind the pieces it overlaps (Page Up, Page "
+             "Down, Home, End, Insert); started by vf2outfits_b200.dll. Disabling Furniture Layering or Fix Vanilla "
+             "Game Bugs removes only this exact file.",
+    )
+
+
+def free_placement_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Free Placement: vf2freeplace_b200.dll beside the game only while its own setting and Fix Vanilla Game Bugs are
+    on. The owner, 2026-12-07: "and free placement of everything!!!". No executable byte of its own:
+    vf2outfits_b200.dll starts it when the file is there. A build without the Outfit Pictures loader gets no records."""
+    return _companion_dll_asset_patches(
+        bundle_dir, dll_path, build_manifest_data,
+        name=FREE_PLACEMENT_DLL_NAME, flag="--free-placement-dll", bat="build_b200freeplace.bat",
+        startup=b"B200FreePlace_Startup", test_export=b"B200FreePlace_TestPlan", payload="FreePlacement",
+        setting="free_placement",
+        note="Free Placement: furniture and decor go anywhere the family can still use them; started by "
+             "vf2outfits_b200.dll. Disabling Free Placement or Fix Vanilla Game Bugs removes only this exact file.",
+    )
 
 
 def same_sex_marriage_post_asset_patches(
@@ -6542,7 +6737,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "- Allow Older Pregnancies is an exact-SHA post-asset toggle of the dormant .vf2preg byte; age-50+ failed attempts skip the stock cooldown deadline write. The same byte permits the native Next Generation flow when the oldest active living non-departed villager reaches age 60 while still requiring a surviving child. Native StartNextGeneration and its 30-record MakeRoomInTree rollover remain unchanged. The setting does not add another executable overlay dimension.",
         "- Same-sex marriage support is linked behind the default-zero .vf2same byte. When enabled, only the post-spawn marriage candidate gender field is flipped; the proposal scene keeps native Accept, Reject, close, proposal-state, parent-storage, and selector behavior. Same-sex spouse drops use the native private-romantic-time sequence, TryToMakeBaby returns before pregnancy, and refusal/argument routes are not used for the established same-sex spouse pair.",
         "- Older Villager Mortality Curve is an exact-SHA post-asset toggle of the dormant .vf2mort byte; flag-off resumes the stock old-age block and it does not add another executable overlay dimension.",
-        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture) and vf2mailhint_b200.dll (the e-mail hint names the person instead of showing \"{him/her}\"), and, with Full Names on the Details Screen also on, vf2details_b200.dll (the Details screen's name box no longer cuts a name just by showing it), with Add the Red Ball also on, vf2ball_b200.dll (the Flea Market lists the Ball), and, with Scrollable Item Slots also on, vf2slots_b200.dll (the seven item slots scroll through a list of 512 items kept in a file beside the save). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
+        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture) and vf2mailhint_b200.dll (the e-mail hint names the person instead of showing \"{him/her}\"), and, with Full Names on the Details Screen also on, vf2details_b200.dll (the Details screen's name box no longer cuts a name just by showing it), with Add the Red Ball also on, vf2ball_b200.dll (the Flea Market lists the Ball), and, with Scrollable Item Slots also on, vf2slots_b200.dll (the seven item slots scroll through a list of 512 items kept in a file beside the save), with Furniture Layering also on, vf2layers_b200.dll (Page Up, Page Down, Home, End and Insert put the piece in the hand or selected in front of or behind the pieces it overlaps, kept in a file beside the save), and, with Free Placement also on, vf2freeplace_b200.dll (furniture goes down anywhere the family can still use it). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
         "- F5 enables and toggles the native debugger overlay; Up/Down change pages, F6 selects Waypoint Editor, F7 selects Light Source Editor, and F4 exits an editor. B153 recognizes VF2's internal key codes as well as Win32/SDL fallbacks.",
     ]
     )
@@ -7080,6 +7275,16 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.scrollable_slots_dll).resolve() if getattr(args, "scrollable_slots_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(furniture_layering_asset_patches(
+            bundle_dir,
+            Path(args.furniture_layering_dll).resolve() if getattr(args, "furniture_layering_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(free_placement_asset_patches(
+            bundle_dir,
+            Path(args.free_placement_dll).resolve() if getattr(args, "free_placement_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(details_names_asset_patches(
             bundle_dir,
             Path(args.details_names_dll).resolve() if getattr(args, "details_names_dll", None) else None,
@@ -7093,6 +7298,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         asset_patches.extend(red_ball_asset_patches(
             bundle_dir,
             Path(args.red_ball_dll).resolve() if getattr(args, "red_ball_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(details_upgrades_asset_patches(
+            bundle_dir,
+            Path(args.details_upgrades_dll).resolve() if getattr(args, "details_upgrades_dll", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(store_refresh_asset_patches(
@@ -7739,10 +7949,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
-    parser.add_argument("--red-ball-dll", help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--details-upgrades-dll", help="The built vf2upgrades_b200.dll (runtime\\native\\build_b200upgrades.bat) to ship behind the details_upgrades setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--red-ball-dll",help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--mail-hint-dll", help="The built vf2mailhint_b200.dll (runtime\\native\\build_b200mailhint.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--furniture-layering-dll", help="The built vf2layers_b200.dll (runtime\\native\\build_b200layers.bat) to ship behind the furniture_layering setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")

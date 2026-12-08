@@ -136,17 +136,20 @@ def test_the_host_struct_and_the_numbers_agree():
 
 def test_the_page_writes_only_the_cheats_own_fields():
     """Set exact values writes the age as Set Age to 18 writes it and the bars through the game's own setters, kept
-    within 1..100, health 0..100 (0, the game's own mark of a death, through SetHealth with cause -1), and nothing
-    else."""
+    within 1..100, health 0..100 (0, the game's own mark of a death, through SetHealth with cause -1), happiness and
+    energy 0 into their own fields (the setters keep 1 or more; the owner, 2026-12-07), and nothing else."""
     sets = function(block(), "static void __cdecl VF2StorySet(int slot, int field, int value) {")
     assert "*reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(villager) + 0x6A54) = value;" in sets
     assert "if (value == 0) state->SetHealth(0, static_cast<ECauseOfDeath>(-1));" in sets
     assert "else state->SetHealth(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum), eCauseOfDeathNone);" in sets
-    assert "state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
-    assert "state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
+    assert "else state->SetHappiness(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
+    assert "else state->SetEnergy(VF2CustomEventsClamp(value, 1, kVF2VillagerStatMaximum));" in sets
     assert "state->SetHunger(VF2CustomEventsClamp(value, 1, 100));" in sets
-    # the age is the only field written directly (the other two are the villager and its state)
-    assert len(re.findall(r"[^=<>!]=[^=]", sets)) == 3 and ") = value;" in sets
+    # a happiness or energy of 0 is written into the state's own field (+0x38, +0x34, as the cheats know them)
+    assert "if (value == 0) reinterpret_cast<int *>(state)[0x38 / 4] = 0;" in sets
+    assert "if (value == 0) reinterpret_cast<int *>(state)[0x34 / 4] = 0;" in sets
+    # the age and those two zeros are the only fields written directly (the other two are the villager and its state)
+    assert len(re.findall(r"[^=<>!]=[^=]", sets)) == 5 and ") = value;" in sets
     # Set Age to 18 writes the same field, in the same units
     assert "*(int *)((unsigned char *)villager + 0x6A54) = timeUnits;" in gen_text()
     # health last: the host never writes to someone at health 0, so the other values go first (Codex, #584)
@@ -318,10 +321,12 @@ static int Story() {
         { SF_HEALTH, 0, &adult, STORY_RISK, "health 0 (the game's mark of a death: asks Yes / No first)" },
         { SF_HEALTH, 1, &adult, STORY_OK, "health 1" }, { SF_HEALTH, 100, &adult, STORY_OK, "health 100" },
         { SF_HEALTH, 101, &adult, STORY_REFUSE, "health 101" }, { SF_HEALTH, -1, &adult, STORY_REFUSE, "health -1" },
-        { SF_HAPPY, 0, &adult, STORY_REFUSE, "happiness 0 (SetHappiness keeps 1 or more)" },
+        { SF_HAPPY, 0, &adult, STORY_RISK, "happiness 0 (the game keeps 1 or more: asks first)" },
+        { SF_HAPPY, -1, &adult, STORY_REFUSE, "happiness -1" },
         { SF_HAPPY, 1, &adult, STORY_OK, "happiness 1" }, { SF_HAPPY, 100, &adult, STORY_OK, "happiness 100" },
         { SF_HAPPY, 101, &adult, STORY_REFUSE, "happiness 101" },
-        { SF_ENERGY, 0, &adult, STORY_REFUSE, "energy 0 (SetEnergy keeps 1 or more)" },
+        { SF_ENERGY, 0, &adult, STORY_RISK, "energy 0 (the game keeps 1 or more: asks first)" },
+        { SF_ENERGY, 100, &adult, STORY_OK, "energy 100" }, { SF_ENERGY, -1, &adult, STORY_REFUSE, "energy -1" },
         { SF_ENERGY, 1, &adult, STORY_OK, "energy 1" }, { SF_ENERGY, 101, &adult, STORY_REFUSE, "energy 101" },
         { SF_FED, 0, &adult, STORY_OK, "Fed 0 (hunger 100)" }, { SF_FED, 99, &adult, STORY_OK, "Fed 99 (hunger 1)" },
         { SF_FED, 100, &adult, STORY_REFUSE, "Fed 100 (hunger 0, under SetHunger's minimum)" },
@@ -358,6 +363,17 @@ static int Story() {
           "health 0's warning is not the owner's words");
     StoryCheck(SF_HEALTH, 101, adult, &why);
     CHECK(why && !wcscmp(why, L"Health is a number from 0 to 100."), "health 101's reason is not the 0-100 range");
+    // happiness and energy 0 ask first with the reason (the owner, 2026-12-07); 101 is refused with the 0-100 range
+    StoryCheck(SF_HAPPY, 0, adult, &why);
+    CHECK(why && !wcscmp(why, L"The game itself keeps happiness at 1 or more; 0 is allowed, and the game raises it "
+                              L"again the next time it changes it."), "happiness 0's reason");
+    StoryCheck(SF_ENERGY, 0, adult, &why);
+    CHECK(why && !wcscmp(why, L"The game itself keeps energy at 1 or more; 0 is allowed, and the game raises it again "
+                              L"the next time it changes it."), "energy 0's reason");
+    StoryCheck(SF_HAPPY, 101, adult, &why);
+    CHECK(why && !wcscmp(why, L"Happiness is a number from 0 to 100."), "happiness 101's reason");
+    StoryCheck(SF_ENERGY, 101, adult, &why);
+    CHECK(why && !wcscmp(why, L"Energy is a number from 0 to 100."), "energy 101's reason");
     // the record's reason, not the curve's, past 3,276
     StoryCheck(SF_AGE, 3277, curve, &why);
     CHECK(why && wcsstr(why, L"3,276"), "past 3,276: the Oldest Villager record's reason");
@@ -550,8 +566,8 @@ def dll_harness(tmp_path_factory):
 
 
 def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
-    """Health 0-100 (0, the game's mark of a death, asks Yes / No first), happiness and energy 1-100 (the setters
-    keep them at 1 or more), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
+    """Health 0-100 (0, the game's mark of a death, asks Yes / No first), happiness and energy 0-100 (0, which the
+    setters never keep, asks OK / Cancel first), Fed 0-99 (hunger 1-100), age 0 to 100,000,000 years; a grown-up made a child, a child made older than
     18, an age past 70 (the game's own old age), past 150 with the Mortality Curve or past the Oldest Villager
     record's 3,276 years ask "at your own risk" first."""
     r = subprocess.run([str(dll_harness), "story"], capture_output=True, text=True, timeout=60)
@@ -741,7 +757,11 @@ int main() {
     h.set(0, 1, 50); CHECK(*Field(0, 0x6B00) == 0);                         // the dead are never touched
     *Field(0, 0x6B00) = 50; *Field(0, 0x6AF4 + 0x10) = -1;                  // back, for the cases below
     h.set(0, 1, 77); CHECK(*Field(0, 0x6B00) == 77 && *Field(0, 0x6AF4 + 0x10) == -1);
-    h.set(0, 2, 0); CHECK(*Field(0, 0x6AF4 + 0x38) == 1);
+    // happiness and energy 0 (the owner, 2026-12-07; the DLL asked OK / Cancel): written into the fields themselves
+    h.set(0, 2, 0); CHECK(*Field(0, 0x6AF4 + 0x38) == 0 && h.value(0, 2) == 0);
+    h.set(0, 3, 0); CHECK(*Field(0, 0x6AF4 + 0x34) == 0 && h.value(0, 3) == 0);
+    h.set(0, 2, 1); CHECK(*Field(0, 0x6AF4 + 0x38) == 1);                    // 1 and up: the setters, as before
+    h.set(0, 2, -3); CHECK(*Field(0, 0x6AF4 + 0x38) == 1);                   // never below 0
     h.set(0, 2, 150); CHECK(*Field(0, 0x6AF4 + 0x38) == 100);
     h.set(0, 3, 42); CHECK(*Field(0, 0x6AF4 + 0x34) == 42);
     h.set(0, 4, 1); CHECK(*Field(0, 0x6AF4 + 0x40) == 1);
@@ -844,3 +864,19 @@ def test_the_executables_story_code_runs(exe_harness):
         # (the harness's checks pass but the three that expect a row bought)
         fails = [line for line in r.stdout.splitlines() if line.startswith("FAIL")]
         assert r.returncode == 3 and len(fails) == 3 and all(" gBought == 0x15" in f for f in fails), r.stdout
+
+
+def test_happiness_and_energy_zero_ask_first_and_the_page_says_what_zero_does():
+    """The owner (2026-12-07): "allow us to set these values to 0 for both games. and use vv's dialog etc". 0 asks with
+    StoryRisk (OK / Cancel, Cancel the default) before anything is written; the boxes say 0-100; a warning line under
+    the boxes (VV's Custom Island Event dialog has one under its Health box) says what 0 does."""
+    text = joined(DLL)
+    assert "{ 0, 100 },            // happiness" in DLL and "{ 0, 100 },            // energy" in DLL
+    assert 'TRW(L"Happiness (0-100):")' in text and 'TRW(L"Energy (0-100):")' in text
+    assert "(1-100)" not in DLL
+    assert ('TRW(L"Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 '
+            'asks first; the game raises them again.")') in text
+    setter = function(DLL, "static void SetStoryValues(HWND dlg) {")
+    # only health asks Yes / No; happiness and energy go through StoryRisk's OK / Cancel
+    assert ("if (verdict == STORY_RISK && !(f == SF_HEALTH ? StoryHealthZero(dlg, why) : StoryRisk(dlg, why))) "
+            "return;") in setter

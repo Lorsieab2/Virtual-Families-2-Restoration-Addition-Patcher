@@ -210,9 +210,11 @@ def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own()
 
 def test_pick_an_event_offers_the_added_events_after_the_games_own():
     pick = func(gen_block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
-    assert "int added = VF2MoreEventsCount();" in pick and "total += added;" in pick
-    assert "for (int i = 1; i < stockEnd + added && !picked; ++i) {" in pick
-    assert "else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    # one Windows dialog lists them all (2026-12-08): the game's own first, then More Events'
+    assert "int added = VF2MoreEventsCount();" in pick
+    assert "for (int i = 1; i < stockEnd + added && list.count < kVF2PickDialogMax; ++i) {" in pick
+    assert "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    assert "picked = VF2PickEventDialog(utf8);" in pick
     # the pick is kept and plays once the store is closed (VF2PendingPlay), or the money comes back now
     assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in pick
     assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick
@@ -403,8 +405,16 @@ static void PutEscaped(const wchar_t *s) {   // one line: a line break written a
 }
 static int gWindows;          // this DLL's own (Windows-font) window: never with the game's popup (host version 3)
 static int gGamePopups, gGameAnswer, gGameEmail, gGameBad;
+static char gLastText[1 << 16], gLastResults[4][1 << 13];   // the last popup's words, its choices and their results
+static int gLastChoices;
 static int __cdecl TestGamePopup(const VF2CustomEventsPopup *p) {   // the executable's in-game popup, stood in
     ++gGamePopups;
+    if (p && p->text) {
+        strncpy_s(gLastText, p->text, _TRUNCATE);
+        gLastChoices = p->choices;
+        for (int k = 0; k < 4; ++k)
+            strncpy_s(gLastResults[k], k < p->choices && p->results[k] ? p->results[k] : "", _TRUNCATE);
+    }
     if (!p || p->size != (int)sizeof(VF2CustomEventsPopup) || !p->title || !p->title[0] || !p->text || !p->text[0] ||
         p->choices < 0 || p->choices > 4) ++gGameBad;
     for (int k = 0; p && k < p->choices; ++k) if (!p->labels[k] || !p->results[k]) ++gGameBad;
@@ -839,6 +849,45 @@ int wmain(int argc, wchar_t **argv) {
                mixersRefused == mixers, mixerEffects, gWindows);
         return 0;
     }
+    if (!wcscmp(what, L"onepopup")) {             // the owner (12-08): every event ONE popup, e-mail or popup
+        static VF2CustomEventsHost v3 = { 3, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily, TestGamePopup };
+        gHost = &v3;
+        gMoreOn = true;
+        gTv = 1; gNight = 1; gWeeds = 8; gTrash = 1; gMoney = 100000;
+        int split = 0, okOnly = 0, okJoined = 0;
+        for (int k = 0; k < ME_COUNT; ++k) {
+            const CePage &pg = gMoreEvents[k].page[0];
+            bool labelled = pg.choiceCount > 0 && pg.choices[0].label[0];
+            for (int c = 0; c < (pg.choiceCount ? pg.choiceCount : 1); ++c) {
+                gGameAnswer = c;
+                int before = gGamePopups;
+                if (MePlay(k, 5) == CE_NOT_SHOWN) continue;
+                if (gGamePopups - before != 1) ++split;
+                if (labelled) continue;
+                ++okOnly;
+                okJoined += gLastChoices == 0 && strstr(gLastText, "\n\n") != 0;
+            }
+        }
+        printf("split %d okonly %d joined %d\n", split, okOnly > 0, okJoined == okOnly);
+        // Report Card Day (an e-mail with only OK): the letter, then its result and effect line, in one popup
+        gGameAnswer = 0;
+        int before = gGamePopups;
+        MePlay(Find(L"Report Card Day"), 3);
+        const char *after = strstr(gLastText, "several at once.\"\n\n");
+        printf("report %d %d %d\n", gGamePopups - before, gLastChoices,
+               after && (strstr(after, "Straight A's!") || strstr(after, "Good grades")) && strstr(after, "happiness"));
+        // The Family Trip: the offer, then the story or "(no effect)" in that same popup
+        for (int choice = 0; choice < 2; ++choice) {
+            gGameAnswer = choice; gEffectCount = 0;
+            before = gGamePopups;
+            int r = MxPlay(MX_TRIP, 5);
+            printf("trip %d popups %d choices %d story %d none %d effects %d\n", r, gGamePopups - before, gLastChoices,
+                   strstr(gLastResults[0], "\n\n") != 0 && strlen(gLastResults[0]) > 40,
+                   strcmp(gLastResults[1], "(no effect)") == 0, gEffectCount);
+        }
+        printf("windows %d\n", gWindows);
+        return 0;
+    }
     if (!wcscmp(what, L"speed")) {                // the owner (2026-12-05): "the games freeze or get slow"
         // Pick an Event's list: the executable asks for the count and every line, then the pick's own calls; the
         // list is made once for the filters, never again for each line (it was 70 x 70 checks for one list)
@@ -955,7 +1004,7 @@ def test_who_and_needs_pick_the_right_person(harness):
 
 def test_every_placeholder_is_filled_in_the_text_and_the_choices(harness):
     out = run(harness, "fill")
-    talent = out[out.index("T|The Talent Show|"):out.index("T|The Talent Show|a ")]    # the text keeps its line breaks
+    talent = out[out.index("T|The Talent Show|"):out.index("T|The Talent Show|A ")]    # the text keeps its line breaks
     assert "Dear Lorna family, Zoë Smith has signed up for the talent show. She has not told us" in talent
     assert "{" not in talent
     fix = next(line for line in out.splitlines() if line.startswith("T|Fix-It Afternoon|"))
@@ -1231,6 +1280,25 @@ def test_with_the_games_popup_no_event_ever_gets_a_windows_window(harness):
     assert int(mixers[1]) == 3 and mixers[2:] == ["shown", "1", "refused", "1", "effects", "0", "windows", "0"], lines[4]
 
 
+
+def test_every_event_is_one_popup_its_result_in_the_same_popup(harness):
+    """The owner (2026-12-08): "all this should be in a single popup, with scrollbars ... no matter if email or popup
+    event ... use vvs approach". Every More Events event is one call to the game's popup: with choices each result
+    follows the click in it; with only OK the result and its effect lines are under the text (Report Card Day was a
+    letter, then a second popup "straight A's!"); The Family Trip's story or "(no effect)" follows its offer there."""
+    lines = run(harness, "onepopup").splitlines()
+    assert lines[0] == "split 0 okonly 1 joined 1"
+    assert lines[1] == "report 1 0 1"
+    go, not_now = lines[2].split(), lines[3].split()
+    assert go[:10] == ["trip", "0", "popups", "1", "choices", "2", "story", "1", "none", "1"], lines[2]
+    assert int(go[11]) > 0                                                      # the price, happiness, tiredness
+    assert not_now == ["trip", "1", "popups", "1", "choices", "2", "story", "1", "none", "1", "effects", "0"]
+    assert lines[4] == "windows 0"
+    for words in ("if (!labelled && results[pick][0]) CeAsk(title, results[pick]",
+                  "MxShow(MX_TRIP, gMixers[MX_TRIP].title, none, person, 0)"):
+        assert words not in DLL                                                 # no second popup left
+
+
 # ===================================================================== translated where shown
 STUB_TR = r"""
 #include <windows.h>
@@ -1345,6 +1413,12 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
     assert "gContentFilters = ReadContentFilters();" in startup and "ReadMoreEvents();" in startup
     assert "gEveryEventCanHappen = MeEveryEventCanHappen(path);" in func(DLL, "static void ReadMoreEvents() {")
     assert DLL.count("CreateFileW(") == 1
+    # the events written in the game (b200customevents_writer.inc): read by that same one read, and written only when
+    # the player clicks OK in Write an Event or deletes one (CeSaveWritten through CeCommit), never on a game path
+    writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8")
+    assert writer.count("CreateFileW(") == 1 and "CreateFileW(" in func(writer, "static bool CeSaveWritten(")
+    assert writer.count("CeSaveWritten(") == 2 and writer.count("CeCommit(") == 2 and DLL.count("CeCommit(") == 1
+    assert "GetPrivateProfile" not in writer
     load = func(DLL, "static void LoadCustomEvents() {")
     assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")
     for name in ('extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {',

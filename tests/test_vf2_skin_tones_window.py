@@ -147,7 +147,11 @@ class SkinTonesWindowTests(unittest.TestCase):
             self.assertEqual(rows["Merlino"].get(), "Default/Base Game")
             self.assertEqual(list(rows["Elsa"].cget("values")), list(sk.PRESETS) + ["Reset to birth tone"])
             self.assertEqual(list(rows["Paulolo"].cget("values")), list(sk.PRESETS))     # no birth tone
-            self.assertIsNone(rows["Zigo"])                                              # no entry: not editable
+            # No entry yet: a box all the same (By generation, 2026-12-08: everyone can be given a tone), showing
+            # "(not set yet)"; Apply adds the entry the DLL finds them by (tests/test_vf2_skin_tones_by_generation.py).
+            self.assertEqual(rows["Zigo"].get(), "(not set yet)")
+            zigo = next(r for r in dialog._vf2_state["tree_rows"] if r.person.name == "Zigo")
+            self.assertTrue(zigo.creatable and zigo.household)
             self.assertEqual(str(dialog._vf2_apply_button.cget("state")), "disabled")    # nothing chosen yet
             self.assertEqual(dialog._vf2_problem_var.get(), "")
             dialog._vf2_pick(0, "S3 Light golden")                                       # the same tone

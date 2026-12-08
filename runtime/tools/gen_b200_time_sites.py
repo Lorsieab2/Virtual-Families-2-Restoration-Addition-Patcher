@@ -283,6 +283,12 @@ def _cross_checks():
         "options_ctor_head": (set(), {S.OPTIONS_DIALOG_VTABLE}),
         "options_ctor_tail": (set(), {0x25B0A, 0x80}),
         "options_handle_head": (set(), {S.MESSAGE_BUTTON_CLICKED, 0x74}),
+        "options_draw_head": (set(), {S.OPTIONS_GAME_STATE_FIELD, S.OPTIONS_STRING_MANAGER_FIELD}),
+        "options_draw_pause_boxes": (set(), {S.OPTIONS_GAME_STATE_FIELD, S.GAME_STATE_SPEED_FIELD, S.PAUSED_OFFSET,
+                                             S.SPEED_NORMAL}),
+        "options_mouse_head": (set(), {0x80, 0x84, 0x8C}),
+        "options_mouse_resume": ({S.SET_SPEED}, {S.GAME_TIME, S.OPTIONS_GAME_STATE_FIELD, S.GAME_STATE_SPEED_FIELD,
+                                                 S.SPEED_NORMAL}),
         "set_speed": (set(), {S.PAUSED_OFFSET, 0x20, 0x24, 0x28, 0x2C}),
         "space_toggle": ({S.SET_SPEED}, {S.GAME_TIME, S.GAME_STATE_SPEED_FIELD, S.PAUSED_OFFSET, S.SPEED_NORMAL}),
         "increment_age": (set(), set()),
@@ -356,11 +362,14 @@ def validate(exe_bytes: bytes) -> Model:
          S.GAME_STATE_SLOT_LOAD == S.GAME_STATE_VTABLE + 13 * 4
          and S.GAME_STATE_SLOT_SAVE == S.GAME_STATE_VTABLE + 14 * 4),
         ("the dialog slot is 3 of its vtable", S.OPTIONS_SLOT_HANDLE_MESSAGE == S.OPTIONS_DIALOG_VTABLE + 12),
+        ("the dialog's Draw is slot 13 and its mouse handler slot 1",
+         S.OPTIONS_SLOT_DRAW == S.OPTIONS_DIALOG_VTABLE + 13 * 4 and S.OPTIONS_SLOT_MOUSE == S.OPTIONS_DIALOG_VTABLE + 4),
     )
     for what, ok in derived:
         if not ok:
             raise SiteError(f"derived constant wrong: {what}")
-    entries = (("options_handle_head", S.OPTIONS_HANDLE_MESSAGE), ("set_speed", S.SET_SPEED),
+    entries = (("options_handle_head", S.OPTIONS_HANDLE_MESSAGE), ("options_draw_head", S.OPTIONS_DRAW),
+               ("options_mouse_head", S.OPTIONS_MOUSE), ("set_speed", S.SET_SPEED),
                ("increment_age", S.INCREMENT_AGE), ("game_state_get", 0x499620),
                ("game_state_load_head", S.GAME_STATE_LOAD), ("game_state_save_head", S.GAME_STATE_SAVE),
                ("button_ctor_head", S.BUTTON_CTOR), ("set_text", S.BUTTON_SET_TEXT),
@@ -371,6 +380,11 @@ def validate(exe_bytes: bytes) -> Model:
     for pin_name, va in entries:
         if by_name[pin_name].va != va:
             raise SiteError(f"{pin_name} is not the entry {va:#x}")
+    # The two Options handlers the DLL wraps: Draw ends in a plain ret, the mouse handler in ret 0Ch.
+    for va, ret in ((S.OPTIONS_DRAW, ""), (S.OPTIONS_MOUSE, "0xc")):
+        exits = [i for i in _md().disasm(core.read(va, 0x700), va) if i.mnemonic == "ret"]
+        if not exits or exits[0].op_str != ret:
+            raise SiteError(f"{va:#x}: its first exit is not ret {ret or '(plain)'}")
     # Return conventions the stubs assume.
     for name, tail in (("button_ctor_ret", b"\xC2\x18\x00"), ("add_control_ret", b"\xC2\x04\x00")):
         if by_name[name].bytes != tail:
