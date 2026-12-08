@@ -755,6 +755,30 @@ def scenario_warp_button(w: World):
         assert w.dlg(msg, wp, 0) == 1
 
 
+def scenario_warp_pressed_twice_charges_once(w: World):
+    """A second Time Warp press while the first is still on its way is refused and charges nothing (before the fix
+    it charged the price again and the family still got only one warp); once the warp has been given, the next press
+    is a new warp at its price."""
+    for k in range(30):
+        w.set_villager(k, active=0)
+    for k in (0, 1, 2):
+        w.set_villager(k)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    w.e.messagebox_answer = 6      # IDYES
+    assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
+    assert w.money() == 8_000.0
+    shown = len(w.messages())
+    assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
+    assert w.money() == 8_000.0, "the second press charges nothing"
+    new = w.messages()[shown:]
+    assert len(new) == 1 and new[0][1].startswith("A time warp is already on its way."), new
+    w.run_timeflow()
+    assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162], "one warp: 100 + 2 native ticks + 60"
+    assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
+    assert w.money() == 6_000.0, "after it was given, a new warp is sold again"
+
+
 def _three_at_home(w: World):
     for k in range(30):
         w.set_villager(k, active=0)
@@ -788,6 +812,7 @@ def scenario_warp_costs_the_store_price(w: World):
         w.set_villager(k)
     assert w.press(ID_WARP) == "Running. Speed: normal. A time warp is under way."
     assert w.money() == 500.5 and "It costs $2,500," in w.messages()[-1][1]
+    w.run_timeflow()                                           # that warp is given before the next is sold
     # exactly enough is enough, and leaves 0
     w.e.w32(row, 2_000)
     w.set_money(2_000.0)
@@ -1154,6 +1179,7 @@ ALL = [
     scenario_time_warp,
     scenario_time_warp_skips_the_unlucky,
     scenario_warp_button,
+    scenario_warp_pressed_twice_charges_once,
     scenario_warp_costs_the_store_price,
     scenario_warp_costs_what_the_store_charges,
     scenario_warp_refused_when_short,

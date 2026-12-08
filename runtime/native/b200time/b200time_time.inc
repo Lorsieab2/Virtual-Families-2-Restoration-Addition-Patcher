@@ -416,13 +416,20 @@ static void LogTimeWarp(unsigned who, int ticks, int cost, bool free) {
 
 // The Time Warp button: refused (nothing changes) when the family cannot pay the store's price; else
 // asked, then everyone at home is queued and the price is paid. Free with Free and Guaranteed Cheats.
-// Nothing is paid when nobody at home can age.
+// Nothing is paid when nobody at home can age. While a warp is still on its way (someone has not been given its
+// years yet) a second press is refused and nothing is paid: StartTimeWarp would queue the same family again, so the
+// second price bought nothing (a bug found while porting Choose Time Skip Amount, 2026-12-08).
 static void TimeWarpClicked(HWND dlg) {
+    const wchar_t *title = TRW(L"Time Warp");
+    if (WarpUnderWay()) {
+        MessageBoxW(dlg, TRW(L"A time warp is already on its way. Keep the game running until it is done. Nothing "
+                             L"was charged."), title, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     bool free = FreeAndGuaranteedCheats();
     int price = TimeWarpPrice();
     wchar_t text[800];
     wchar_t cost[24], have[24];
-    const wchar_t *title = TRW(L"Time Warp");
     if (!free && price < 0) {
         MessageBoxW(dlg, TRW(L"The game does not know the store's Time Warp, so its price cannot be read. Nothing "
                              L"was changed."), title, MB_OK | MB_ICONINFORMATION);
