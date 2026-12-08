@@ -7297,8 +7297,9 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Nothing was charged."),
     # Custom Events (VF2PurchaseCustomEvent): the Special Upgrades row and its message (the list is the DLL's window)
     ("eString_CustomEventsTitle", "Custom Events"),
-    ("eString_CustomEventsDescription", "Play an event you wrote yourself, from the patcher's Custom Events folder. "
-     "It pops up in the game once the store is closed; if you play none, your money is given back."),
+    ("eString_CustomEventsDescription", "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in "
+     "this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, "
+     "your money is given back."),
     ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
     # Story / Cheat Upgrades (VF2PurchaseStory): the Special Upgrades row (the page is the DLL's window)
     ("eString_StoryTitle", "Story / Cheat Upgrades"),

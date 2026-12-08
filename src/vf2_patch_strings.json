@@ -8722,7 +8722,7 @@
   {
    "id": 4109,
    "key": "eString_CustomEventsDescription",
-   "english": "Play an event you wrote yourself, from the patcher's Custom Events folder. It pops up in the game once the store is closed; if you play none, your money is given back.",
+   "english": "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, your money is given back.",
    "source": "Custom Events"
   },
   {
