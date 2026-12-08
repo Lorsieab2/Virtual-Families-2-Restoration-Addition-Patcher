@@ -45,9 +45,10 @@ Villagers patcher's goes with Start Over.
 
 The game reads the same record: vf2lastnames_b200.dll (runtime/native/b200lastnames) gives each baby, spouse, founder
 and adopted child their last name as the game makes them, by the rules above (birth_last_name and adopted_last_name
-are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the rules and gives the family members already in a save their
-last names: with the game closed, each LIVING family member at home the player chooses gets " <last name>" after
-their name in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
+are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the rules and gives everyone the family
+tree knows, living or dead, their last names (vf2_tree_last_names: autofill, By generation, Random last names, and
+give_everyone, which writes through Repair Saves & Logs' plan_everyone); give_last_names below renames only living
+members at home, with the game closed, in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
 be closed; the whole save folder is backed up first ("(before last names)"); every file is written through a
 temporary file, swapped in and read back; any failure puts every changed file back.
 

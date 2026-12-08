@@ -198,18 +198,25 @@ actions, as before. **Tools** holds:
   Unlike Virtual Villagers, the check runs after the game has closed, not in a hook in the game's quit, so it never
   holds up the quit and needs no executable change. Not yet tested in a running game. Tests:
   `tests/test_close_check.py`, `tests/test_b200_family_history.py -k test_startup`.
-- **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
-  patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
+- **Last Names...** keeps a family's last-name rules and gives everyone the family tree knows last names: the
+  living at home and every earlier generation, the dead included (the Virtual Villagers patcher's "Rename in game +
+  logs" and Random last names; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
-  each member's own rule for their children (the same, or Random from the list), which always beats the family's.
-  **Suggest by the rules** fills in each member's last name (a founder or spouse keeps theirs or gets a draw from the
-  pool of 151 names; a child born into the family its parents'; an adopted child the family's); any can be picked or typed. A last
-  name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
-  up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
-  save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
-  every Family History record of them and the Family Tree Maker's files; every sidecar is re-keyed; any failure puts
-  everything back. The rules are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up /
-  Restore Saves and Copy / Move / Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
+  each living member's own rule for their children (the same, or Random from the list), which always beats the
+  family's. Every person is listed with their generation; set one last name and every box the rules derive from it
+  fills in down the generations (a box typed by hand is never filled over). **By generation** (1-30) lists one
+  generation, each person with their own box and Random button, and sets or draws one name for all of it.
+  **Random last names...** draws from the pool of 151 names for those with none or for everyone, per person or one
+  per family (children follow their parents' new names by the rules; adopted children the family's), with a seed
+  and Reroll; an earlier record's last name for a living person is asked about, never overridden. **Suggest by the
+  rules** fills in the living members' names. Changed names show in red bold; nothing is written until **Apply**,
+  which refuses while the game runs, backs up first as `Backup <date> (before last names)` and renames everyone
+  whose name changes through Repair Saves & Logs' machinery (the save's records, the Children, Revive and Skin
+  Tones files, every Family History record of them, the Family Tree Maker's files, the Names file and the Last
+  Names file), adds a `Renamed` record per person and a `Last names given` record, and puts everything back on any
+  failure. A living member at home keeps the 18 bytes a name keeps; anyone else may have a longer name. The rules
+  are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up / Restore Saves and Copy / Move /
+  Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
   `src/vf2_last_names.py`; tests: `tests/test_last_names.py`.
 - **Game Speed...** shows each family's saved speed (Paused, Normal, or any other value raw) and sets it to
   **Paused** or **Normal** in a closed game's save, writing what the game's own Pause / Unpause write (traced in

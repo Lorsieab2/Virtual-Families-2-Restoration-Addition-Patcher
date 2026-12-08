@@ -60,28 +60,79 @@ log (as the Virtual Villagers patcher's record goes with Start Over).
 
 ## The Last Names window (Tools tab)
 
-The Virtual Villagers patcher's "Rename in game + logs" (Repair Saves & Logs) as a window of its own: Virtual
-Families 2 has no Repair window. Pick the family; choose the family rule; each living member at home gets a row with
-their own rule and their last name (a list: none, a custom name, the pool). **Suggest by the rules** fills in the
-last names the rules give (a founder or spouse keeps the last name they carry, or gets a draw; a child born into the
-family its parents'; an adopted child the one its adoptive parents' rules give, else the founder's last name). **Apply** keeps the rules and renames, with the game closed and after a backup
-(`Backup <date> (before last names)`), each member whose name changes:
+The Virtual Villagers patcher's last-names window (Repair Saves & Logs' "Rename in game + logs", with its Random
+last names) as a window of its own: Virtual Families 2 has no Repair window. Pick the family; choose the family rule.
+**Everyone the family tree knows** gets a row (the owner, 2026-12-07: "everyone in the house and previous
+generations ... retroactively give the entire family tree last names too"): the living at home, those who left, the
+dead and the relatives only the Family Tree Maker remembers, oldest generation first, each with their age (or "died
+at"), their generation and how they joined. Each row has their last name (a list: none, a custom name, the pool) and
+a **Random** button; a living member at home also has their own rule for their children. Someone who cannot be given
+a last name (their looks are not known, only a short form of their name is known, or the save keeps their long name
+as a short form) is greyed out and listed under the rows, never skipped silently.
 
-- the save: their villager record, every Family Tree record of them (name, sex, head and body), and the father's /
-  mother's name fields of every villager record that name them by name and looks (the game's own "Joey" stand-in
-  for every born child's father is left alone);
-- every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`), and an extra child's name
-  (Up to 28 Children) follows in the Children file;
+- **Autofill** (the owner: "if i set one last name. everyone else's autofills"; the Virtual Villagers window's
+  `by_rule` / `fill` / `mine`): a box the player sets is theirs and is never filled over. Every other box whose
+  parent's box changed gets the last name the rules give from the parents' names in the boxes -- the parents' own
+  rules, else the family's (From the father, From the mother, 50:50); an adopted child the family's
+  (`adopted_last_name`) -- and so on down the generations. A founder's or married-in spouse's box is never derived
+  (a spouse is not given the founder's name); a "Random from the list" or "Random from the names the family has used"
+  rule takes nothing from the parents, so it fills nothing in.
+- **By generation** (the owner: "i would also like to pick last names per generation, 1-30", "and for every
+  individual in that generation"): pick a generation (1 to 30; only the generations the family has are offered) to
+  list only its people, each with their own box and Random button; **Set for the whole generation** (a name typed or
+  picked, then **Set**) or **Random** (one name from the list that fits them all) sets every one of them, and their
+  descendants follow by autofill. Generation 1 is the founders (no recorded parents); a child is one more than its
+  parents -- **when the two parents are of different generations, one more than the higher**; someone who married in
+  is their spouse's generation; an adopted child one more than the couple that adopted them; anyone the records do
+  not place keeps the Family Tree's own generation (`vf2_tree_last_names.generation_numbers`).
+- **Random last names...** (the Virtual Villagers patcher's `random_dialog` / `random_last_names`): **Who**: only
+  people with no last name, or everyone (replacing what they have; asked again before it is used); **Families**:
+  fully random per person, or each family shares one random name (founders, married-in spouses and anyone whose family
+  is not recorded draw one; children take a parent's by the parents' own rules, else the family's, from the parents'
+  NEW names; adopted children the family's); a **Seed** (the same seed always gives the same names) and **Reroll**.
+  Names come from the pool, preferring one that fits the 18 bytes a name keeps and one nobody else has. A box the
+  player typed is kept. Those none fits are listed. The contradiction rule: when an earlier record (a dead person of
+  the same first name and looks) gives a living person with no last name one, the player is asked (Yes: the random
+  name; No: left as they are), never overridden. **Cancel** puts every box back.
+- **Suggest by the rules** fills in the living members' last names by the rules (`vf2_last_names.proposed`).
+
+Changed names show in **red bold** and stay editable; **nothing is written until Apply**. A living member at home is
+limited to the 18 bytes a name keeps (the game's own boxes); anyone else may have a longer name, kept whole in the
+Names file with its short form in the save (as Repair's "Give last names to everyone in the family tree"). **Apply**
+keeps the rules and renames, with the game closed and after a backup (`Backup <date> (before last names)`), everyone
+whose name changes, through `vf2_tree_last_names.give_everyone` (Repair Saves & Logs' machinery, `plan_everyone`):
+
+- the save: every villager record of them (the dead's kept records too), every Family Tree record of them (an heir's
+  child entry and parent-1 entry both, whichever look each holds), and the father's / mother's name fields of every
+  villager record that name them by name and looks (the game's own "Joey" stand-in for every born child's father is
+  left alone);
+- every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`); the Children, Revive and Skin
+  Tones files follow; the Original Looks and Gender Presentation files follow;
 - every Family History record of them: a line naming them with their sex, head and body (one step in, or beside the
   name in a record about them alone), and a line that names them by name alone (`Current spouse of`, `Earlier
   spouse`, `Family members`) only when nobody else the family knows has that name; the earlier name of a `Renamed`
-  record stays history;
-- the Family Tree Maker's tree file and edits (`vf2_family_tree.renamed_keys`);
-- the record: each renamed person's own-rule line follows them.
+  record stays history. Then one `Renamed` record per person and one `Last names given` record (People, each
+  `Renamed: Old -> New`, and `How: Last Names window`, or `How: Last Names window (Random last names)` when Random
+  last names chose them);
+- the Family Tree Maker's tree file (its memory of every member) and edits;
+- the Names file (a long name's whole name) and the record: each renamed person's own-rule line follows them, every
+  new last name joins the used ones.
 
-Only living members at home are renamed; the dead keep their names. The game's previous save `<N+20>` is left as it
-is (the game never loads it). Every file is written through a temporary file and read back; any failure puts every
-file back.
+The game's previous save `<N+20>` is left as it is (the game never loads it). Every file is written through a
+temporary file and read back; any failure puts every file back.
+
+### An heir's two Family Tree records (fixed 2026-12-07)
+
+An heir has two Family Tree records: their entry among the children of the generation before, and the parent-1 entry
+of the generation they head. The game writes the parent-1 entry with their grown-up look (in the owner's 30-generation
+family, Katia's child entry has body 11 and her parent-1 entry body 53; Lola's 3 and 50), and the genealogy reads the
+two as one person named by the parent-1 entry. Repair Saves & Logs' "Give last names to everyone in the family tree"
+renamed only the record whose look the person's key names (the child entry), so after the repair the heir was read
+with the old name again, the check still found them, and every file was put back ("After repairing, the check still
+finds: Give last names to everyone in the family tree."). `vf2_tree_last_names.heir_records` now ties the two records
+together and `plan_everyone` renames both (and the log lines and tree-file entries with either look).
+`tests/test_random_last_names.py` repairs that family (`tests/fixtures/vf2_saves/pending_birth_slot1`) and checks
+again.
 
 ## The game: vf2lastnames_b200.dll
 

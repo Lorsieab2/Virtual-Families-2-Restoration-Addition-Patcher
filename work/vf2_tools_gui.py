@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import random
 import subprocess
 import threading
 import tkinter as tk
@@ -89,6 +90,9 @@ def _who(info) -> str:
 def _has_save(folder: Path, info) -> bool:
     """Check Saves & Logs / Repair Saves & Logs: the slot has a save file (whatever is wrong with it)."""
     return vf2_rename_family.save_path(folder, info.slot).is_file()
+
+
+ALL_GENERATIONS = "All generations"      # the Last Names window's By generation box: everyone
 
 
 class ToolsTabMixin:
@@ -1699,25 +1703,39 @@ class ToolsTabMixin:
         return self._show_last_names_dialog(folders)
 
     def _show_last_names_dialog(self, folders: list[Path]) -> tk.Toplevel:
-        L = vf2_last_names
+        import tkinter.font as tkfont
+        import vf2_genealogy
+        import vf2_tree_last_names
+        L, T = vf2_last_names, vf2_tree_last_names
         dialog, frame = self._scrolling_dialog("Last Names")
         ttk.Label(
             frame,
             text=(
                 "Virtual Families 2 has no last names of its own. With the Last Names patch on, every baby gets the "
                 "family name by the rule below, an adopted child takes the family's last name, and a married-in "
-                "spouse and a founder arrive with a random last name. Here you choose the rules, and give the family members already in your save "
-                "their last names. A last name is added only when the whole name fits the 18 bytes a name keeps. "
-                "The game must be closed. The save folder is backed up first, into <save folder>\\Backups\\Backup "
-                "<date and time> (before last names); the save and every Family History record of each renamed "
-                "person get the new name. Only living family members at home are renamed."
+                "spouse and a founder arrive with a random last name. Here you choose the rules and give everyone "
+                "your family tree knows, in the house and in earlier generations, living or dead, their last names. "
+                "Set one last name and every box the rules take from it fills in: the children, the grandchildren "
+                "and on down (a box you typed yourself is never changed). Changed names show in red bold; nothing is "
+                "written until Apply. A living family member at home keeps the 18 bytes a name keeps; anyone else "
+                "may get a longer name, kept whole in the Names file. The game must be closed. The save folder is "
+                "backed up first, into <save folder>\\Backups\\Backup <date and time> (before last names); the "
+                "save, the data files, the Family Tree Maker's files and every Family History record of each renamed "
+                "person get the new name."
             ),
             wraplength=640, justify="left",
         ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         folder_var = tk.StringVar()
         rule_var = tk.StringVar(value=L.DEFAULT_RULE)
         problem_var = tk.StringVar()
-        state: dict = {"slots": [], "family": None, "rows": []}
+        cannot_var = tk.StringVar()
+        generation_var = tk.StringVar(value=ALL_GENERATIONS)
+        generation_last_var = tk.StringVar()
+        # rows: (row, own rule var or None, last name var); start: the names on disk; base: the names before the
+        # player's own changes (Random last names and Suggest by the rules set it); typed: the boxes the player set
+        state: dict = {"slots": [], "family": None, "tree": None, "rows": [], "error": None, "start": {}, "base": {},
+                       "typed": {}, "filling": False, "random_used": False, "widgets": {},
+                       "random": {"who": "missing", "families": False, "seed": T.random_seed()}}
 
         ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
         folder_box = ttk.Combobox(frame, textvariable=folder_var, values=[folder.name for folder in folders],
@@ -1731,19 +1749,47 @@ class ToolsTabMixin:
         for n, (key, label) in enumerate(L.RULES.items()):
             ttk.Radiobutton(rules, text=label + (" (the default)" if key == L.DEFAULT_RULE else ""), value=key,
                             variable=rule_var).grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 18))
-        people = ttk.LabelFrame(frame, text="The living family members", padding=6)
-        people.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        by_generation = ttk.LabelFrame(frame, text="By generation", padding=6)
+        by_generation.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        ttk.Label(by_generation, text="Show generation:").grid(row=0, column=0, sticky="w")
+        generation_box = ttk.Combobox(by_generation, textvariable=generation_var, state="readonly", width=16,
+                                      values=[ALL_GENERATIONS])
+        generation_box.grid(row=0, column=1, sticky="w", padx=(6, 0))
+        ttk.Label(by_generation, text="Set for the whole generation:").grid(row=0, column=2, sticky="w", padx=(18, 0))
+        generation_last_box = ttk.Combobox(by_generation, textvariable=generation_last_var, width=22,
+                                           values=[L.NO_LAST_NAME, *L.POOL])
+        generation_last_box.grid(row=0, column=3, sticky="w", padx=(6, 0))
+        set_generation_button = ttk.Button(by_generation, text="Set")
+        set_generation_button.grid(row=0, column=4, sticky="w", padx=(6, 0))
+        random_generation_button = ttk.Button(by_generation, text="Random")
+        random_generation_button.grid(row=0, column=5, sticky="w", padx=(6, 0))
+        ttk.Label(by_generation, wraplength=640, justify="left", foreground="#555555",
+                  text=(f"Generations 1 to {T.MAX_GENERATION}: generation 1 is the founders; a child is one more than "
+                        "its parents (the higher parent's when they differ); someone who married in is their "
+                        "spouse's generation. Pick one to list only its people; each has a box and a Random button "
+                        "of their own. Set or Random above sets everyone of the generation shown, and their "
+                        "descendants follow by the rules.")).grid(row=1, column=0, columnspan=6, sticky="w",
+                                                                    pady=(4, 0))
+        people = ttk.LabelFrame(frame, text="Everyone in the family tree", padding=6)
+        people.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        ttk.Label(frame, textvariable=cannot_var, foreground="#a01010", wraplength=640, justify="left").grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+            row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons.grid(row=8, column=0, columnspan=3, sticky="w", pady=(12, 0))
         suggest_button = ttk.Button(buttons, text="Suggest by the rules")
         suggest_button.pack(side="left")
+        random_button = ttk.Button(buttons, text="Random last names...")
+        random_button.pack(side="left", padx=(8, 0))
         apply_button = ttk.Button(buttons, text="Apply...")
         apply_button.pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
+        normal_font = tkfont.nametofont("TkDefaultFont")
+        bold_font = normal_font.copy()
+        bold_font.configure(weight="bold")
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1754,96 +1800,233 @@ class ToolsTabMixin:
             return state["slots"][picked[0]] if picked else None
 
         def record() -> "vf2_last_names.Record":
-            family = state["family"]
-            base = L.read_record(family.folder, family.slot) if family else L.Record()
+            tree = state["tree"]
+            base = tree.record if tree is not None else L.Record()
             own = {}
-            for member, own_var, _last_var in state["rows"]:
+            for row, own_var, _last_var in state["rows"]:
+                if own_var is None:
+                    continue
                 label = own_var.get()
                 key = own_keys[own_labels.index(label)] if label in own_labels else ""
                 if key:
-                    own[member.key] = key
+                    own[row.key] = key
             return L.Record(rule_var.get(), own, base.whole, base.used, base.other)
 
-        def chosen() -> dict:
-            out = {}
+        def last_in(text: str) -> str:
+            text = text.strip()
+            return "" if text in (L.NO_LAST_NAME, L.CUSTOM) else text
+
+        def values() -> dict:
+            """id -> the last name in each box now."""
+            return {row.id: last_in(last_var.get()) for row, _own_var, last_var in state["rows"]}
+
+        def show(last: str) -> str:
+            return last or L.NO_LAST_NAME
+
+        def restyle() -> None:
+            """Red bold for each person whose last name the boxes would change (the Virtual Villagers patcher's)."""
+            now = values()
+            for row, _own_var, _last_var in state["rows"]:
+                label = state["widgets"][row.id][0]
+                changing = now[row.id] != state["start"][row.id]
+                label.configure(font=bold_font if changing else normal_font,
+                                foreground="#c00000" if changing else "")
+
+        def refill() -> None:
+            """Every box the player did not set: the rules' name from the names in the boxes (autofill)."""
+            tree = state["tree"]
+            if tree is None:
+                return
+            got = T.autofill(tree, state["base"], state["typed"], record())
+            state["filling"] = True
+            try:
+                for row, _own_var, last_var in state["rows"]:
+                    if row.id not in state["typed"] and last_in(last_var.get()) != got[row.id]:
+                        last_var.set(show(got[row.id]))
+            finally:
+                state["filling"] = False
+            restyle()
+            refresh_check()
+
+        def set_typed(row_id: int, last: str) -> None:
+            state["typed"][row_id] = last
+            var = next(v for r, _o, v in state["rows"] if r.id == row_id)
+            if last_in(var.get()) != last:
+                state["filling"] = True
+                try:
+                    var.set(show(last))
+                finally:
+                    state["filling"] = False
+
+        def on_box(row_id: int) -> None:
+            if state["filling"]:
+                return
+            var = next(v for r, _o, v in state["rows"] if r.id == row_id)
+            if var.get() == L.CUSTOM:
+                return
+            state["typed"][row_id] = last_in(var.get())          # the player's: never filled over
+            refill()
+
+        def problems_now() -> list[str]:
+            tree = state["tree"]
+            if tree is None:
+                return []
             whole = record().whole
-            for member, _own_var, last_var in state["rows"]:
-                last = last_var.get().strip()
-                if last == L.NO_LAST_NAME:
-                    last = ""
-                if last == L.CUSTOM:
-                    continue
-                if L.with_last(member.name, last, whole) != member.name:
-                    out[member.key] = last
+            now = values()
+            out = []
+            seen: dict = {}
+            for row, _own_var, _last_var in state["rows"]:
+                last = now[row.id]
+                if last != state["start"][row.id]:
+                    found = T.last_problem(row, last, whole)
+                    if found:
+                        out.append(f"{row.name}: {found}")
+                if row.key is not None and not row.problem:
+                    other = seen.setdefault(row.key, (row, last))
+                    if other[1] != last:
+                        out.append(f"{row.name}: two people of this name and look would get different last names "
+                                   f"({other[1] or 'none'} and {last or 'none'}), so they cannot be told apart in "
+                                   "the logs; give them the same one")
             return out
 
         def refresh_check(*_args) -> None:
             problem = None
-            family = state["family"]
+            tree = state["tree"]
             if folder() is None:
                 problem = "No save folder was found for this game."
             elif chosen_slot() is None:
                 problem = "Choose a family."
-            elif family is None:
+            elif tree is None:
                 problem = state.get("error") or "This family could not be read."
             else:
-                whole = record().whole
-                for member, _own_var, last_var in state["rows"]:
-                    last = last_var.get().strip()
-                    if last in (L.NO_LAST_NAME, L.CUSTOM, ""):
-                        continue
-                    found = L.name_problem(member, last, whole)
-                    if found and L.with_last(member.name, last, whole) != member.name:
-                        problem = f"{member.name}: {found}"
-                        break
+                found = problems_now()
+                if found:
+                    problem = found[0]
             problem_var.set(problem or "")
             apply_button.configure(state="normal" if problem is None else "disabled")
-            suggest_button.configure(state="normal" if family is not None else "disabled")
+            for button in (suggest_button, random_button, set_generation_button, random_generation_button):
+                button.configure(state="normal" if tree is not None else "disabled")
+
+        def shown_generation() -> int | None:
+            text = generation_var.get()
+            return int(text.split()[-1]) if text.startswith("Generation ") else None
+
+        def filter_rows(*_args) -> None:
+            """Only the generation picked (or everyone); the boxes keep what is in them."""
+            picked = shown_generation()
+            for row, _own_var, _last_var in state["rows"]:
+                for widget in state["widgets"][row.id]:
+                    if widget is None:
+                        continue
+                    if picked is None or row.generation == picked:
+                        widget.grid()
+                    else:
+                        widget.grid_remove()
+
+        def generation_rows() -> list:
+            picked = shown_generation()
+            return [row for row, _o, _v in state["rows"]
+                    if not row.problem and (picked is None or row.generation == picked)]
+
+        def set_generation(last: str | None = None) -> None:
+            """Every person of the generation shown gets ``last`` (the box above when None): theirs, as typed."""
+            text = generation_last_var.get() if last is None else last
+            if text == L.CUSTOM:
+                return
+            last = last_in(text)
+            for row in generation_rows():
+                set_typed(row.id, last)
+            refill()
+
+        def draw_for(rows_now: list, avoid: set) -> str:
+            whole = record().whole
+            fitting = [n for n in L.POOL if all(T.last_problem(r, n, whole) is None for r in rows_now)]
+            options = [n for n in fitting if n not in avoid] or fitting
+            return random.SystemRandom().choice(options) if options else ""
+
+        def random_generation() -> None:
+            rows_now = generation_rows()
+            last = draw_for(rows_now, set(values().values()))
+            if not last:
+                problem_var.set("No last name from the list fits everyone of this generation.")
+                return
+            generation_last_var.set(last)
+            set_generation(last)
+
+        def random_row(row_id: int) -> None:
+            row = state["tree"].by_id[row_id]
+            last = draw_for([row], {values()[row_id]} | set(values().values()))
+            if last:
+                set_typed(row_id, last)
+                refill()
 
         def load_family(*_args) -> None:
             for child in people.winfo_children():
                 child.destroy()
-            state["family"], state["rows"], state["error"] = None, [], None
+            state.update(family=None, tree=None, rows=[], error=None, start={}, base={}, typed={}, widgets={},
+                         random_used=False)
+            cannot_var.set("")
             info, where = chosen_slot(), folder()
             if info is not None and where is not None and not info.problem:
                 try:
-                    state["family"] = L.read_family(where, info.slot)
-                except L.LastNamesError as exc:
-                    state["error"] = str(exc)
-            family = state["family"]
-            if family is not None:
-                rec = L.read_record(where, info.slot)
+                    state["tree"] = T.read_tree(where, info.slot)
+                    state["family"] = state["tree"].family
+                    if state["family"] is None:
+                        L.read_family(where, info.slot)          # the reason it cannot be read
+                except (L.LastNamesError, vf2_genealogy.GenealogyError, OSError, ValueError) as exc:
+                    state["tree"], state["error"] = None, str(exc)
+            tree = state["tree"]
+            generation_box.configure(values=[ALL_GENERATIONS])
+            if tree is not None:
+                rec = tree.record
                 rule_var.set(rec.family_rule)
-                clash = L.indistinguishable(family.members)
-                ttk.Label(people, text="Family member", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
-                ttk.Label(people, text="Their children's last name", font=("Segoe UI", 9, "bold")).grid(
-                    row=0, column=1, sticky="w", padx=(10, 0))
-                ttk.Label(people, text="Last name", font=("Segoe UI", 9, "bold")).grid(row=0, column=2, sticky="w",
-                                                                                     padx=(10, 0))
-                for n, member in enumerate(family.members, start=1):
-                    ttk.Label(people, text=f"{member.label}, {member.how}", wraplength=260, justify="left").grid(
-                        row=n, column=0, sticky="w", pady=1)
-                    own_var = tk.StringVar(value=L.OWN_RULES[rec.own.get(member.key, "")])
-                    own_box = ttk.Combobox(people, textvariable=own_var, values=own_labels, state="readonly", width=40)
-                    if member.key in clash or member.stored != member.name:   # the game could not tell them
-                        own_box.configure(state="disabled")
-                    own_box.grid(row=n, column=1, sticky="w", padx=(10, 0), pady=1)
-                    last_var = tk.StringVar(value=L.last_of(member.name, rec.whole) or L.NO_LAST_NAME)
+                clash = L.indistinguishable(state["family"].members)
+                generation_box.configure(values=[ALL_GENERATIONS] + [f"Generation {g}" for g in tree.generations()])
+                for column, title in enumerate(("Person", "Their children's last name", "Last name")):
+                    ttk.Label(people, text=title, font=("Segoe UI", 9, "bold")).grid(
+                        row=0, column=column, sticky="w", padx=(10 if column else 0, 0))
+                for n, row in enumerate(tree.rows, start=1):
+                    label = ttk.Label(people, text=row.label + ("" if row.alive else ", dead"), wraplength=300,
+                                      justify="left")
+                    label.grid(row=n, column=0, sticky="w", pady=1)
+                    own_var = own_box = None
+                    if row.member is not None:
+                        own_var = tk.StringVar(value=L.OWN_RULES[rec.own.get(row.key, "")])
+                        own_box = ttk.Combobox(people, textvariable=own_var, values=own_labels, state="readonly",
+                                               width=40)
+                        if row.key in clash or row.member.stored != row.member.name:   # the game could not tell them
+                            own_box.configure(state="disabled")
+                        own_box.grid(row=n, column=1, sticky="w", padx=(10, 0), pady=1)
+                        own_var.trace_add("write", lambda *_a: refill())
+                    state["start"][row.id] = state["base"][row.id] = row.last
+                    last_var = tk.StringVar(value=show(row.last))
                     last_box = ttk.Combobox(people, textvariable=last_var, width=22,
                                             values=[L.NO_LAST_NAME, L.CUSTOM, *L.POOL])
-                    if member.stored != member.name:
+                    if row.problem:
                         last_box.configure(state="disabled")
                     last_box.grid(row=n, column=2, sticky="w", padx=(10, 0), pady=1)
+                    random_one = ttk.Button(people, text="Random", command=lambda i=row.id: random_row(i))
+                    if row.problem:
+                        random_one.configure(state="disabled")
+                    random_one.grid(row=n, column=3, sticky="w", padx=(6, 0), pady=1)
 
                     def custom(_event=None, var=last_var):
                         if var.get() == L.CUSTOM:
                             var.set("")
                     last_box.bind("<<ComboboxSelected>>", custom)
-                    last_var.trace_add("write", refresh_check)
-                    own_var.trace_add("write", refresh_check)
-                    state["rows"].append((member, own_var, last_var))
-                if not family.members:
-                    ttk.Label(people, text="No living family member is at home.").grid(row=1, column=0, sticky="w")
+                    last_var.trace_add("write", lambda *_a, i=row.id: on_box(i))
+                    state["rows"].append((row, own_var, last_var))
+                    state["widgets"][row.id] = (label, own_box, last_box, random_one)
+                if not tree.rows:
+                    ttk.Label(people, text="The family tree knows no one yet.").grid(row=1, column=0, sticky="w")
+                cannot = [f"{row.name} ({row.problem})" for row in tree.rows if row.problem]
+                if cannot:
+                    cannot_var.set(f"Cannot be given a last name ({len(cannot)}): " + "; ".join(cannot) + ".")
+            if generation_var.get() not in generation_box.cget("values"):
+                generation_var.set(ALL_GENERATIONS)
+            filter_rows()
+            if tree is not None:
+                restyle()
             refresh_check()
 
         def load_slots(*_args) -> None:
@@ -1860,31 +2043,184 @@ class ToolsTabMixin:
             load_family()
 
         def suggest() -> None:
+            """The living members' last names by the rules (vf2_last_names.proposed); a box you typed is kept."""
             family = state["family"]
             if family is None:
                 return
             got = L.proposed(family, record())
-            for member, _own_var, last_var in state["rows"]:
-                if member.stored == member.name:
-                    last_var.set(got.get(member.key) or L.NO_LAST_NAME)
-            refresh_check()
+            for row, _own_var, _last_var in state["rows"]:
+                if row.member is not None and not row.problem and row.id not in state["typed"]:
+                    state["base"][row.id] = got.get(row.key) or ""
+            refill()
+
+        def random_dialog() -> tk.Toplevel | None:
+            """Random last names (the Virtual Villagers patcher's, for everyone the tree knows): from the list, for
+            people with none or for everyone, each their own or one a family shares. The boxes show the names at
+            once (red bold), Reroll draws others, any box can still be edited; nothing is written until Apply."""
+            tree = state["tree"]
+            if tree is None:
+                return None
+            snapshot = {"base": dict(state["base"]), "typed": dict(state["typed"]),
+                        "random_used": state["random_used"]}
+            shown_before = values()
+            settings = state["random"]
+            sub = tk.Toplevel(dialog)
+            sub.title("Random last names")
+            sub.transient(dialog)
+            sub_frame = scrollable_frame(sub, padding=12)
+            who_var = tk.StringVar(value=settings["who"])
+            families_var = tk.StringVar(value="family" if settings["families"] else "each")
+            seed_var = tk.StringVar(value=str(settings["seed"]))
+            summary = tk.StringVar()
+            ttk.Label(sub_frame, wraplength=520, justify="left",
+                      text="Random last names for everyone your family tree knows, in the house and in earlier "
+                           "generations, living or dead, drawn from the list. The names show in the Last Names "
+                           "window in red bold; change any of them, or press Reroll for others. A box you typed "
+                           "yourself is kept. Nothing is written until you press Apply in the Last Names window."
+                      ).pack(anchor="w")
+            who_box = ttk.LabelFrame(sub_frame, text="Who", padding=8)
+            who_box.pack(fill="x", pady=(8, 0))
+            ttk.Radiobutton(who_box, text="Only people who have no last name", variable=who_var,
+                            value="missing").pack(anchor="w")
+            ttk.Radiobutton(who_box, text="Everyone (replaces the last names they have now)", variable=who_var,
+                            value="everyone").pack(anchor="w")
+            family_box = ttk.LabelFrame(sub_frame, text="Families", padding=8)
+            family_box.pack(fill="x", pady=(8, 0))
+            ttk.Radiobutton(family_box, text="Fully random per person", variable=families_var,
+                            value="each").pack(anchor="w")
+            ttk.Radiobutton(family_box, text="Each family shares one random name (children follow their parents by "
+                            "the parents' own rules, else the family's; adopted children take the family's)",
+                            variable=families_var, value="family").pack(anchor="w")
+            seed_row = ttk.Frame(sub_frame, padding=(0, 8, 0, 0))
+            seed_row.pack(anchor="w")
+            ttk.Label(seed_row, text="Seed:").pack(side="left")
+            ttk.Entry(seed_row, textvariable=seed_var, width=10).pack(side="left", padx=(6, 0))
+            ttk.Label(sub_frame, textvariable=summary, padding=(0, 8, 0, 0), wraplength=520, justify="left"
+                      ).pack(anchor="w")
+
+            def restore() -> None:
+                state["base"] = dict(snapshot["base"])
+                state["typed"] = dict(snapshot["typed"])
+                state["random_used"] = snapshot["random_used"]
+                refill()
+
+            def seed() -> int | None:
+                try:
+                    return int(seed_var.get().strip())
+                except ValueError:
+                    return None
+
+            def preview(*_args) -> None:
+                restore()
+                number = seed()
+                if number is None:
+                    summary.set("The seed is a whole number.")
+                    return
+                changed, unfit = T.random_last_names(tree, number, who_var.get(), families_var.get() == "family",
+                                                     shown_before, record(), set(state["typed"]))
+                state["base"].update(changed)
+                refill()
+                by_id = tree.by_id
+                text = f"{len(changed)} people get a new last name."
+                if unfit:
+                    text += (f" {len(unfit)} could not be given one that fits: "
+                             + "; ".join(by_id[i].name for i in unfit) + ".")
+                cannot = [row.name for row in tree.rows if row.problem]
+                if cannot:
+                    text += f" {len(cannot)} cannot be given a last name (listed in the Last Names window)."
+                summary.set(text)
+
+            def reroll() -> None:
+                seed_var.set(str(T.random_seed()))
+
+            def use_these() -> None:
+                if seed() is None:
+                    return
+                now = values()
+                by_id = tree.by_id
+                changed_now = [i for i in now if now[i] != shown_before[i]]
+                replaced = [i for i in changed_now if shown_before[i]]
+                if who_var.get() == "everyone" and replaced and not messagebox.askokcancel(
+                        "Random last names",
+                        f"This changes the last name of {len(replaced)} people who have one now, in the save and in "
+                        "every log. A backup of the save folder is made first, and nothing is written until you "
+                        "press Apply in the Last Names window.\n\nReplace their last names?", icon="warning",
+                        parent=sub):
+                    return
+                asked = [i for i in changed_now if i in tree.earlier and not shown_before[i]]
+                if asked:
+                    lines = "\n".join(f"{by_id[i].name}: an earlier record calls them "
+                                      f"{' or '.join(tree.earlier[i])}" for i in asked[:12])
+                    answer = messagebox.askyesnocancel(
+                        "Random last names",
+                        f"Earlier records give these people a last name:\n\n{lines}"
+                        f"{chr(10) + 'and more' if len(asked) > 12 else ''}\n\n"
+                        "Yes: give them the random names anyway.\nNo: leave them as they are (no change).\n"
+                        "Cancel: go back.", icon="warning", parent=sub)
+                    if answer is None:
+                        return
+                    if not answer:
+                        for i in asked:
+                            state["base"][i] = snapshot["base"].get(i, by_id[i].last)
+                        refill()
+                state["random_used"] = True
+                settings.update(who=who_var.get(), families=families_var.get() == "family", seed=seed())
+                close()
+
+            def cancel() -> None:
+                restore()
+                close()
+
+            def close() -> None:
+                sub.destroy()
+                if dialog.winfo_exists():
+                    self._hold(dialog)
+
+            for variable in (who_var, families_var, seed_var):
+                variable.trace_add("write", preview)
+            row_buttons = ttk.Frame(sub_frame, padding=(0, 12, 0, 0))
+            row_buttons.pack(anchor="w")
+            ttk.Button(row_buttons, text="Reroll", command=reroll).pack(side="left")
+            ttk.Button(row_buttons, text="Use these", command=use_these).pack(side="left", padx=(16, 0))
+            ttk.Button(row_buttons, text="Cancel", command=cancel).pack(side="left", padx=8)
+            sub.protocol("WM_DELETE_WINDOW", cancel)
+            preview()
+            sub._vf2_who_var, sub._vf2_families_var, sub._vf2_seed_var = who_var, families_var, seed_var
+            sub._vf2_summary, sub._vf2_reroll, sub._vf2_use, sub._vf2_cancel = summary, reroll, use_these, cancel
+            self._hold(sub)
+            return sub
 
         def start() -> None:
-            family, info, where = state["family"], chosen_slot(), folder()
-            if family is None or info is None or where is None:
+            tree, info, where = state["tree"], chosen_slot(), folder()
+            if tree is None or info is None or where is None:
                 return
-            picks, rules_now = chosen(), record()
-            lines = [f"{m.name} -> {L.with_last(m.name, picks[m.key], rules_now.whole)}"
-                     for m in family.members if m.key in picks]
+            found = problems_now()
+            if found:
+                messagebox.showerror("Last Names", "These cannot be given the last name in their box:\n\n"
+                                     + "\n".join(found[:20]) + ("\n..." if len(found) > 20 else ""), parent=dialog)
+                return
+            rules_now = record()
+            now = values()
+            picks: dict = {}
+            lines = []
+            for row, _own_var, _last_var in state["rows"]:
+                if now[row.id] != state["start"][row.id] and row.key is not None and row.key not in picks:
+                    picks[row.key] = now[row.id]
+                    lines.append(f"{row.name} -> {L.with_last(row.name, now[row.id], rules_now.whole)}")
             text = (f"Keep the rules (babies' last names: {L.RULES[rules_now.family_rule]}) for Save {info.slot} in "
                     f"{where.name}")
-            text += ", and rename:\n\n" + "\n".join(lines) + "\n\nThe save folder is backed up first." if lines else "?"
+            if lines:
+                shown = lines[:30] + ([f"...and {len(lines) - 30} more"] if len(lines) > 30 else [])
+                text += f", and rename {len(lines)} people:\n\n" + "\n".join(shown) + "\n\nThe save folder is backed up first."
+            else:
+                text += "?"
             if not messagebox.askyesno("Last Names", text, parent=dialog):
                 return
+            how = T.WINDOW_HOW + (f" ({T.RANDOM_HOW})" if state["random_used"] else "")
             try:
                 result = self._run_with_wait(
                     "Giving last names…\n\nThe save folder is backed up first.",
-                    lambda: L.give_last_names(where, info.slot, picks, rules_now),
+                    lambda: T.give_everyone(where, info.slot, picks, rules_now, how),
                 )
             except L.NothingToDo as exc:
                 messagebox.showinfo("Last Names", str(exc), parent=dialog)
@@ -1909,10 +2245,14 @@ class ToolsTabMixin:
             load_family()
 
         suggest_button.configure(command=suggest)
+        random_button.configure(command=random_dialog)
         apply_button.configure(command=start)
+        set_generation_button.configure(command=set_generation)
+        random_generation_button.configure(command=random_generation)
         folder_box.bind("<<ComboboxSelected>>", load_slots)
         slot_list.bind("<<ListboxSelect>>", load_family)
-        rule_var.trace_add("write", refresh_check)
+        rule_var.trace_add("write", lambda *_a: refill())
+        generation_var.trace_add("write", filter_rows)
         frame.columnconfigure(1, weight=1)
         folder_box.current(0)
         load_slots()
@@ -1922,10 +2262,21 @@ class ToolsTabMixin:
         dialog._vf2_rule_var = rule_var
         dialog._vf2_state = state
         dialog._vf2_problem_var = problem_var
+        dialog._vf2_cannot_var = cannot_var
         dialog._vf2_apply_button = apply_button
         dialog._vf2_suggest = suggest
         dialog._vf2_start = start
         dialog._vf2_choose = choose
+        dialog._vf2_values = values
+        dialog._vf2_random_dialog = random_dialog
+        dialog._vf2_generation_var = generation_var
+        dialog._vf2_generation_box = generation_box
+        dialog._vf2_generation_last_var = generation_last_var
+        dialog._vf2_set_generation = set_generation
+        dialog._vf2_random_generation = random_generation
+        dialog._vf2_random_row = random_row
+        dialog._vf2_rows_shown = lambda: [row for row, _o, _v in state["rows"]
+                                          if state["widgets"][row.id][0].winfo_manager()]
         self._hold(dialog)
         return dialog
 
