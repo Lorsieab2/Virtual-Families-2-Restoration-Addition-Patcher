@@ -19230,10 +19230,7 @@ public:
         ldwFont *font
     );
     void SetClipping(ldwRect rect);
-    // Events in the game's own popup (VF2EventPopupShow): the island-event dialog's own text call (measure = true
-    // only measures: the text's height) and the screen's height.
-    int DrawStringJustified(const char *text, int x, int y, int width, ldwColor color, ldwFont *font, bool measure,
-                            bool centered, int spacing);
+    // Events in the game's own popup (VF2EventPopupShow): the screen's height.
     int GetHeight();
 };
 
@@ -20281,7 +20278,8 @@ static int VF2MoreEventsCall(const char *name, int value, int missing) {
 // ---- Tall buttons: the pure part (no game calls; tests/test_vf2_tall_buttons.py builds it alone). The coordinator
 // (12-06): "A long answer must wrap inside its button, and the button art grows to fit it. VF1 #163 did this: the middle
 // row of the game's own button image is repeated, the rounded top and bottom are kept, and the click area grows." A port
-// of VF1's ingame_wrap.h (IgWrapText, IgAnswerSlot, IgArtSlices, IgAnswerTops).
+// of VF1's ingame_wrap.h (IgWrapText, IgAnswerSlot, IgArtSlices). The answers' places are the event popup's
+// (VF2PopupAnswerTops, below).
 typedef int (*VF2TallMeasureFn)(void *ctx, const char *s, int n);
 
 // The bytes of one character at s (n left): a whole UTF-8 sequence, else one byte (a Windows-1252 letter).
@@ -20356,17 +20354,114 @@ static void VF2TallSlices(int cellH, int artH, int *top, int *mid, int *bottom) 
     *bottom = cellH - *top - 1;
     *mid = artH - *top - *bottom;
 }
-
-// Each answer's top (from the panel's top), laid out from the bottom up as the island-event dialog places its two: the
-// last a button above the bottom, half a button between them.
-static void VF2TallTops(const int *slots, int n, int bh, int panelHeight, int *tops) {
-    int cursor = panelHeight - bh;
-    for (int k = n - 1; k >= 0; --k) {
-        tops[k] = cursor - slots[k];
-        cursor = tops[k] - bh / 2;
-    }
-}
 // ---- end of the pure tall-button part
+
+// ---- Event popup: the pure part (no game call: tests/test_vf2_event_popup_layout.py builds it alone). The owner
+// (12-08): "all this should be in a single popup, with scrollbars ... use vvs approach"; "fix the giant white space
+// too". A port of VF1's ingame_wrap.h (IgWrapText, IgGluedAt) and its layout: the event's lines are drawn left-aligned,
+// never justified (no stretched spaces); a closing quote or stop never starts a line alone; the box is as tall as the
+// first page; the answers sit right under the text.
+typedef int (*VF2PopupMeasureFn)(void *font, const char *s, int n);
+
+// A byte that closes a quote, a bracket or a sentence (Windows-1252's right quotes and ellipsis too).
+static bool VF2PopupClosing(unsigned char c) {
+    return c == '"' || c == '\'' || c == ')' || c == ']' || c == '.' || c == ',' || c == ';' || c == ':' || c == '!' ||
+           c == '?' || c == 0x92 || c == 0x94 || c == 0x85;
+}
+
+// The word at `at` (up to a space or `end`) is only closing marks (UTF-8's right quotes and ellipsis too): it stays
+// on the line of the word before it.
+static bool VF2PopupGlued(const char *s, int at, int end) {
+    int i = at;
+    if (i >= end || s[i] == ' ') return false;
+    while (i < end && s[i] != ' ') {
+        unsigned char c = (unsigned char)s[i];
+        if (c == 0xE2 && i + 2 < end && (unsigned char)s[i + 1] == 0x80 &&
+            ((unsigned char)s[i + 2] == 0x99 || (unsigned char)s[i + 2] == 0x9D || (unsigned char)s[i + 2] == 0xA6)) {
+            i += 3;
+            continue;
+        }
+        if (!VF2PopupClosing(c)) return false;
+        ++i;
+    }
+    return true;
+}
+
+// The text's lines in a box `width` wide: a line ends at "\n" or before the word that would not fit, and a word of
+// only closing marks goes with the word before it. Each line's start and length (at most `max` kept); returns the
+// number of lines.
+static int VF2PopupWrap(const char *s, int width, VF2PopupMeasureFn measure, void *font, int *starts, int *lens,
+                        int max) {
+    int count = 0;
+    int i = 0;
+    for (;;) {
+        int end = i;
+        while (s[end] && s[end] != '\n') ++end;
+        int start = i;
+        while (start < end && s[start] == ' ') ++start;
+        if (start >= end) {
+            if (count < max) { starts[count] = i; lens[count] = 0; }
+            ++count;
+        }
+        while (start < end) {
+            int lineEnd = start;
+            int p = start;
+            while (p < end) {
+                int wordStart = p;
+                while (wordStart < end && s[wordStart] == ' ') ++wordStart;
+                if (wordStart >= end) break;
+                int wordEnd = wordStart;
+                while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                for (;;) {                                    // closing marks after a space stay with this word
+                    int next = wordEnd;
+                    while (next < end && s[next] == ' ') ++next;
+                    if (next >= end || !VF2PopupGlued(s, next, end)) break;
+                    wordEnd = next;
+                    while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                }
+                if (lineEnd > start && measure(font, s + start, wordEnd - start) > width) break;
+                lineEnd = wordEnd;
+                p = wordEnd;
+            }
+            if (count < max) { starts[count] = start; lens[count] = lineEnd - start; }
+            ++count;
+            start = lineEnd;
+            while (start < end && s[start] == ' ') ++start;
+        }
+        if (!s[end]) break;
+        i = end + 1;
+    }
+    return count;
+}
+
+// The text box's lines: the first page's own (the popup is sized for it, as VF1's IgRun); when a choice's result is
+// longer, at least `minimum`, so it scrolls with room for its arrows.
+static int VF2PopupBoxLines(int first, int tallestResult, int minimum) {
+    int lines = first > 0 ? first : 1;
+    if (tallestResult > lines && lines < minimum) lines = tallestResult < minimum ? tallestResult : minimum;
+    return lines;
+}
+
+// The answers' tops (from the panel's top) right under the text, which ends at `textBottom`: half a button below it,
+// then half a button between them (the island-event dialog's own gap). Returns where the last one ends.
+static int VF2PopupAnswerTops(int textBottom, const int *slots, int n, int bh, int *tops) {
+    int cursor = textBottom + bh / 2;
+    for (int k = 0; k < n; ++k) {
+        tops[k] = cursor;
+        cursor += slots[k] + bh / 2;
+    }
+    return n > 0 ? cursor - bh / 2 : textBottom;
+}
+
+// The blank lines the answers need under the text box. The dialog is built the way it builds an event with only OK:
+// under its text it keeps OK's height, OK and 14h; the answers (VF2PopupAnswerTops) take that room and these lines.
+static int VF2PopupAnswerLines(const int *slots, int n, int bh, int okHeight, int lineHeight) {
+    if (n <= 0 || lineHeight <= 0) return 0;
+    int need = n * (bh / 2) - 2 * okHeight;
+    for (int k = 0; k < n; ++k) need += slots[k];
+    return need > 0 ? (need + lineHeight - 1) / lineHeight : 0;
+}
+// ---- end of the pure event-popup part
 
 // ---- Tall buttons in the game: a wrapped label's button (ldwButton, its look at +10h: +10h..+1Ch its box from the
 // scene's top left, the click and the draw both use it; +30h the state, 0 up, 1 over, 2 down, the image's frame; +3Ch
@@ -20576,24 +20671,28 @@ static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) {
 //
 //   * The words: the stand-in's string calls answer two string rows of the patcher's own (EVENT_POPUP_SLOT_ROWS, the
 //     title's and the words'), whose text is a writable 2,048-byte buffer the words are copied into for that call (the
-//     game's GetString must return exactly those buffers, or nothing is shown). The dialog measures and lays out a run of empty
-//     lines as tall as the tallest text (the text or any choice's result), then the real text goes in its own buffer
-//     (+58h), so no word passes through the game's name/gender template.
-//   * Up to four choices (VV's Multi Answer): the dialog's two choice buttons (ids 2, 3) and, for a third and a
-//     fourth, two more of the same ldwButton (ids 4, 5, the same ultra-wide button art and label font), every one
-//     placed the dialog's own way (1.5 button heights apart, the last 2 above the bottom); the empty lines leave the
-//     room. A label wider than its button wraps inside it and the button grows to fit (VF2TallButton, above; VF1
-//     #163): its art the game's own image with the middle row repeated, its click area the whole answer; the answers
-//     are then laid out from the bottom up the dialog's own way, half a button apart, and the empty lines leave room
-//     for the taller ones too. A click (this file's HandleMessage, in a copy of the dialog's vtable) takes every choice button away (the
-//     game's own way: RemoveControl, never deleted inside a click), shows that choice's result in the same popup and
-//     puts the game's OK button back, as the dialog does for its own two choices.
-//   * Never cut (VV's Scrolling Popups): a text longer than the dialog's own 2,000-byte buffer, or a popup taller than
-//     the screen, is shown in a text box as tall as fits (at least 3 lines), its lines drawn by the game
-//     (ldwGameWindow::DrawString, the dialog's own font and color) under the game's own up/down arrow buttons
-//     (arrowup / arrowdown, the art the Family Tree's lists use), 3 lines a click or a mouse-wheel notch. The arrows
-//     show only while the text shown (the event's, then the answer's result) is longer than the box.
-//   * A word wider than the text box is broken first (the game's line breaker never ends on one: VV's pitfall).
+//     game's GetString must return exactly those buffers, or nothing is shown). The dialog measures and lays out a run
+//     of empty lines (its own buffer, +58h, keeps them), so no word passes through the game's name/gender template.
+//   * The text (the owner, 12-08: "fix the giant white space too"): its lines are drawn by the game
+//     (ldwGameWindow::DrawString, the dialog's own font and color), left-aligned, never through the dialog's justified
+//     call (which spread a short line's words far apart); a closing quote or stop stays with its word (VF2PopupWrap,
+//     VF1's IgWrapText). The text box is as tall as the event's first page (VF1's IgRun), not the tallest result.
+//   * The dialog is always built the way it builds an event with only OK (the stand-in has no choices): with choices
+//     it would put the text under a family member's picture even for an e-mail, which draws none (the big gap above
+//     an e-mail's "Subject:"), and an event about nobody needed a stand-in picture.
+//   * Up to four choices (VV's Multi Answer): ldwButtons of this file's (ids 2..5, the dialog's own choice-button art,
+//     ultra_wide_button, and label font), right under the text, half a button apart (VF2PopupAnswerTops); OK waits
+//     until one is clicked. A label wider than its button wraps inside it and the button grows to fit (VF2TallButton,
+//     above; VF1 #163): its art the game's own image with the middle row repeated, its click area the whole answer;
+//     the empty lines leave room for the taller ones too. A click (this file's HandleMessage, in a copy of the
+//     dialog's vtable) takes every choice button away (the game's own way: RemoveControl, never deleted inside a
+//     click), shows that choice's result in the same popup and puts the game's OK button back, as the dialog does for
+//     its own two choices.
+//   * Never cut (VV's Scrolling Popups): a result longer than the first page, or a popup taller than the screen,
+//     scrolls in the text box (at least 3 lines) under the game's own up/down arrow buttons (arrowup / arrowdown, the
+//     art the Family Tree's lists use), 3 lines a click or a mouse-wheel notch. The arrows show only while the text
+//     shown (the event's, then the answer's result) is longer than the box.
+//   * A word wider than the text box is broken first (a line breaker never ends on one: VV's pitfall).
 //   * Nothing is ever shown nested or without the game's scene: then the DLL is told -1 and makes no effect at all,
 //     so no event is ever drawn in a Windows font.
 #pragma comment(linker, "/alternatename:_VF2EventPopupDialogCtorSymbol=??0CIslandEventDialog@@QAE@PAVCIslandEvent@@@Z")
@@ -20677,7 +20776,7 @@ struct VF2EventPopupState {
     ldwFont *font;
     void **nativeVtable;
     void *vtable[kVF2EventPopupDialogVtableEntries];
-    void *buttons[4];                 // the choice buttons: the dialog's two, then this file's
+    void *buttons[4];                 // the choice buttons (this file's, ids 2..5)
     bool buttonShown[4];
     VF2TallButton tall[4];            // a choice whose label wraps (its button grown to fit)
     void *arrows[2];
@@ -20759,19 +20858,13 @@ public:
     virtual bool CanFire() { return true; }
     virtual int GetTitle() { return VF2EventPopupTitleRowFor(gVF2EventPopup.popup->title); }
     virtual int GetDescription() { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
-    virtual bool HasChoices() { return gVF2EventPopup.choices > 0; }
+    // Always built the way the dialog builds an event with only OK; the choices are this file's buttons.
+    virtual bool HasChoices() { return false; }
     virtual bool IsEmailEvent() { return gVF2EventPopup.popup->email != 0; }
     virtual int GetChoiceAText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
     virtual int GetChoiceBText() { return VF2EventPopupRowFor(kVF2EventPopupBlank); }
-    // The family member it is about; a popup with choices needs one (the dialog is built only then), so one about
-    // nobody gets the first family member at home and the picture is taken away again after (VF2EventPopupShow).
-    virtual CVillager *GetTargetVillager() {
-        CVillager *villager = VF2CustomEventsMember(gVF2EventPopup.popup->person);
-        if (villager || gVF2EventPopup.choices == 0) return villager;
-        for (int slot = 0; slot < kVF2ResidentSlotCount; ++slot)
-            if ((villager = VF2CustomEventsMember(slot)) != 0) return villager;
-        return 0;
-    }
+    // The family member it is about (the picture a Popup Event shows above its text), or nobody.
+    virtual CVillager *GetTargetVillager() { return VF2CustomEventsMember(gVF2EventPopup.popup->person); }
     virtual CVillager *GetTargetVillager2() { return 0; }
     virtual int GetVillagerPose() { return 0; }
     virtual int GetResultDescription(int) { return VF2EventPopupRowFor(gVF2EventPopup.placeholder); }
@@ -20832,45 +20925,19 @@ static char *VF2EventPopupBreakWords(const char *text, ldwFont *font, int width)
     return out;
 }
 
-// Scrolling: the text's lines as the box shows them (a line ends at "\n" or before the word that would not fit).
+static int VF2EventPopupMeasure(void *font, const char *start, int length) {
+    return VF2EventPopupWidth((ldwFont *)font, start, length);
+}
+
+// The text's lines as the box shows them (VF2PopupWrap; every line is drawn by VF2EventPopupDraw). A line takes at
+// least one byte or one "\n", so the text's length + 2 is always room enough.
 static void VF2EventPopupWrap(VF2EventPopupText &text, ldwFont *font, int width) {
     if (text.lineStart) return;
-    const char *s = text.words;
-    int n = VF2EventPopupLength(s);
+    int n = VF2EventPopupLength(text.words);
     text.lineStart = new int[n + 2];
     text.lineLength = new int[n + 2];
-    text.lineCount = 0;
-    int i = 0;
-    for (;;) {
-        int end = i;
-        while (s[end] && s[end] != '\n') ++end;
-        int start = i;
-        while (start < end && s[start] == ' ') ++start;
-        if (start >= end) {
-            text.lineStart[text.lineCount] = i;
-            text.lineLength[text.lineCount++] = 0;
-        }
-        while (start < end) {
-            int lineEnd = start;
-            int p = start;
-            while (p < end) {
-                int wordStart = p;
-                while (wordStart < end && s[wordStart] == ' ') ++wordStart;
-                if (wordStart >= end) break;
-                int wordEnd = wordStart;
-                while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
-                if (lineEnd > start && VF2EventPopupWidth(font, s + start, wordEnd - start) > width) break;
-                lineEnd = wordEnd;
-                p = wordEnd;
-            }
-            text.lineStart[text.lineCount] = start;
-            text.lineLength[text.lineCount++] = lineEnd - start;
-            start = lineEnd;
-            while (start < end && s[start] == ' ') ++start;
-        }
-        if (!s[end]) break;
-        i = end + 1;
-    }
+    text.lineCount = VF2PopupWrap(text.words, width, &VF2EventPopupMeasure, font, text.lineStart, text.lineLength,
+                                  n + 2);
 }
 
 static void VF2EventPopupFreeTexts() {
@@ -20913,17 +20980,12 @@ static void VF2EventPopupDeleteButton(void *&button, bool shown) {
     button = 0;
 }
 
-// Shows text `index` (0 the text, 1.. a choice's result) from its first line.
+// Shows text `index` (0 the text, 1.. a choice's result) from its first line (drawn by VF2EventPopupDraw; the
+// dialog's own buffer, +58h, keeps the empty lines).
 static void VF2EventPopupShowText(int index) {
     VF2EventPopupState &s = gVF2EventPopup;
     s.current = index;
     s.firstLine = 0;
-    if (s.scroll) return;                                 // drawn by VF2EventPopupDraw; +58h keeps the empty lines
-    char *buffer = (char *)gVF2EventPopupDialog + 0x58;
-    const char *words = s.texts[index].words;
-    int n = 0;
-    while (words[n] && n < kVF2EventPopupTextBytes - 1) { buffer[n] = words[n]; ++n; }
-    buffer[n] = '\0';
 }
 
 // The arrows show only while the text shown (the event's, then the answer's result) is longer than its box (the
@@ -20939,17 +21001,18 @@ static void VF2EventPopupSyncArrows() {
     }
 }
 
-// DrawNoFadeScene (dialog vtable +34h; drawn before the controls): the game's own (picture, title, +58h), the tall
-// answers' art and lines, then, scrolling, the shown lines.
+// DrawNoFadeScene (dialog vtable +34h; drawn before the controls): the game's own (picture, title, +58h's empty
+// lines), the tall answers' art and lines, then the shown lines, left-aligned (scrolled when the box scrolls).
 static void __fastcall VF2EventPopupDraw(void *dialog, void *) {
     VF2EventPopupState &s = gVF2EventPopup;
     ((VF2EventPopupDrawFn)s.nativeVtable[0x34 / 4])(dialog, 0);
     for (int k = 0; k < s.choices; ++k)
         if (s.buttonShown[k] && s.tall[k].button) VF2TallDraw(s.tall[k], dialog);
     VF2EventPopupSyncArrows();
-    if (!s.scroll) return;
-    int wheel = (int)_InterlockedExchange(&gVF2EventPopupWheel, 0);
-    if (wheel) VF2EventPopupScrollBy(-wheel * kVF2EventPopupScrollLines);   // a notch away from the player: up
+    if (s.scroll) {
+        int wheel = (int)_InterlockedExchange(&gVF2EventPopupWheel, 0);
+        if (wheel) VF2EventPopupScrollBy(-wheel * kVF2EventPopupScrollLines);   // a notch away from the player: up
+    }
     VF2EventPopupText &text = s.texts[s.current];
     ldwColor color;
     color.value = (unsigned int)VF2EventPopupField(0x834);
@@ -21028,40 +21091,31 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     }
     s.arrows[0] = s.arrows[1] = 0;
     s.arrowShown[0] = s.arrowShown[1] = false;
+    // Every page's lines (the text, then each choice's result), as VF2EventPopupDraw draws them.
     int tallest = 0;
     for (int i = 0; i < 1 + s.choices; ++i) {
         const char *words = i == 0 ? popup->text : popup->results[i - 1] ? popup->results[i - 1] : "";
         s.texts[i].words = VF2EventPopupBreakWords(words, font, kVF2EventPopupTextWidth - 8);
-        if (VF2EventPopupLength(s.texts[i].words) >= kVF2EventPopupTextBytes) s.scroll = true;
-    }
-    for (int i = 0; i < 1 + s.choices; ++i) {
-        if (s.scroll) {
-            VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
-            if (s.texts[i].lineCount * lineHeight > tallest) tallest = s.texts[i].lineCount * lineHeight;
-        } else {
-            int height = window->DrawStringJustified(s.texts[i].words, 0, 0, kVF2EventPopupTextWidth,
-                                                     kVF2EventPopupWhite, font, true, false, 0);
-            if (height > tallest) tallest = height;
-        }
+        VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
+        if (i > 0 && s.texts[i].lineCount > tallest) tallest = s.texts[i].lineCount;
     }
 
-    ldwImageGrid *buttonGrid = theGraphicsManager::Get()->GetImageGrid((EImage)0x125);   // ultra_wide_button
+    theGraphicsManager *graphics = theGraphicsManager::Get();
+    ldwImageGrid *buttonGrid = graphics->GetImageGrid((EImage)0x125);   // ultra_wide_button, the choices' art
+    ldwImageGrid *okGrid = graphics->GetImageGrid((EImage)0x128);       // the dialog's OK
     ldwRect cell = { 0, 0, 0, 0 };
-    if (buttonGrid) buttonGrid->GetCellRect(0, 0, cell);
+    if (buttonGrid) buttonGrid->GetCellRect(0, cell);
     int buttonHeight = cell.bottom - cell.top > 0 ? cell.bottom - cell.top : 2 * lineHeight;
+    ldwRect okCell = { 0, 0, 0, 0 };
+    if (okGrid) okGrid->GetCellRect(0, okCell);
+    int okHeight = okCell.bottom - okCell.top > 0 ? okCell.bottom - okCell.top : buttonHeight;
     // Each answer's height: the button's own, or, for a label that wraps, its lines (VF2TallButton).
     int slots[4] = { buttonHeight, buttonHeight, buttonHeight, buttonHeight };
-    bool anyTall = false;
-    int grown = 0;
-    for (int k = 0; k < s.choices; ++k) {
-        if (!VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : "", labelFont)) continue;
-        slots[k] = s.tall[k].slot;
-        grown += slots[k] - buttonHeight;
-        anyTall = true;
-    }
-    int extraLines = ((s.choices > 2 ? (s.choices - 2) * buttonHeight * 3 / 2 : 0) + grown + lineHeight - 1) / lineHeight;
-    int textLines = (tallest + lineHeight - 1) / lineHeight;
-    if (textLines < 1) textLines = 1;
+    for (int k = 0; k < s.choices; ++k)
+        if (VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : "", labelFont))
+            slots[k] = s.tall[k].slot;
+    int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);
+    int textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);
     int limit = window->GetHeight() - 24;
 
     bool built = false;
@@ -21077,78 +21131,65 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
             built = true;
             break;
         }
-        // Taller than the screen: a scrolling text box that fits.
+        // Taller than the screen: a shorter text box, which scrolls.
         ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
         textLines -= (height - limit + lineHeight - 1) / lineHeight;
         if (textLines < kVF2EventPopupMinimumLines) textLines = kVF2EventPopupMinimumLines;
-        if (!s.scroll) {
-            s.scroll = true;
-            for (int i = 0; i < 1 + s.choices; ++i) VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
-        }
     }
     if (!built) {
         VF2EventPopupFreeTexts();
         return -1;
     }
     s.visibleLines = textLines;
+    for (int i = 0; i < 1 + s.choices; ++i)
+        if (s.texts[i].lineCount > s.visibleLines) s.scroll = true;
     VF2EventPopupField(0x830) = 0;
-    if (!VF2CustomEventsMember(popup->person)) {           // about nobody: no picture
-        VF2EventPopupPointer(0x838) = 0;
-        VF2EventPopupPointer(0x83C) = 0;
-    }
 
-    // The choices: the dialog's two buttons, then this file's for a third and a fourth.
+    // The choices: this file's buttons right under the text; OK comes back once one is clicked.
     int panelWidth = VF2EventPopupField(0x1C) - VF2EventPopupField(0x14);
-    int panelHeight = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
+    int textTop = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);
     if (s.choices > 0) {
         ldwColor white = kVF2EventPopupWhite;
-        s.buttons[0] = VF2EventPopupPointer(0x860);
-        s.buttons[1] = VF2EventPopupPointer(0x864);
-        s.buttonShown[0] = s.buttons[0] != 0;
-        s.buttonShown[1] = s.buttons[1] != 0;
-        for (int k = 2; k < s.choices; ++k) {
+        bool made = true;
+        for (int k = 0; k < s.choices; ++k) {
             s.buttons[k] = VF2EventPopupNewButton(2 + k, buttonGrid);
-            if (s.buttons[k]) {
-                VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
-                s.buttonShown[k] = true;
+            if (!s.buttons[k]) {
+                made = false;
+                continue;
             }
+            VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
+            s.buttonShown[k] = true;
+            ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
+                                                 labelFont);
         }
-        for (int k = 0; k < s.choices; ++k)
-            if (s.buttons[k])
-                ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
-                                                     labelFont);
-        if (s.choices == 1 && s.buttonShown[1]) {          // one choice: the second button goes
-            VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, s.buttons[1]);
-            s.buttonShown[1] = false;
+        if (!made) {                                      // an answer that can't be clicked: nothing is shown
+            for (int k = 0; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
+            ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
+            VF2EventPopupFreeTexts();
+            return -1;
         }
-        if (s.choices != 2 || anyTall) {                   // the dialog's own places, for this many and these heights
-            int tops[4];
-            VF2TallTops(slots, s.choices, buttonHeight, panelHeight, tops);
-            for (int k = 0; k < s.choices; ++k) {
-                if (!s.buttons[k]) continue;
-                int width = VF2EventPopupButtonSize(s.buttons[k], 0x0C);
-                VF2EventPopupButtonPlace(s.buttons[k], (panelWidth - width) / 2, tops[k]);
-            }
+        VF2EventPopupControl((void *)&VF2EventPopupRemoveControlSymbol, VF2EventPopupPointer(0x868));
+        int tops[4];
+        VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);
+        for (int k = 0; k < s.choices; ++k) {
+            int width = VF2EventPopupButtonSize(s.buttons[k], 0x0C);
+            VF2EventPopupButtonPlace(s.buttons[k], (panelWidth - width) / 2, tops[k]);
         }
         for (int k = 0; k < s.choices; ++k)                // a wrapped label: its button grown down to its height
-            if (s.buttons[k] && s.tall[k].lines > 1) VF2TallApply(s.tall[k], s.buttons[k], false);
+            if (s.tall[k].lines > 1) VF2TallApply(s.tall[k], s.buttons[k], false);
     }
 
     // Scrolling: the game's own up and down arrows beside the text box.
     if (s.scroll) {
-        bool longer = false;
-        for (int i = 0; i < 1 + s.choices; ++i)
-            if (s.texts[i].lineCount > s.visibleLines) longer = true;
-        for (int a = 0; a < 2 && longer; ++a) {
-            void *arrow = VF2EventPopupNewButton(10 + a, theGraphicsManager::Get()->GetImageGrid((EImage)(622 + a)));
+        for (int a = 0; a < 2; ++a) {
+            void *arrow = VF2EventPopupNewButton(10 + a, graphics->GetImageGrid((EImage)(622 + a)));
             if (!arrow) continue;
             int width = VF2EventPopupButtonSize(arrow, 0x0C);
             int height = VF2EventPopupButtonSize(arrow, 0x10);
             int textX = VF2EventPopupField(0x854) - VF2EventPopupField(0x14);
-            int textY = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);
             int x = textX + VF2EventPopupField(0x85C) + 4;
             if (x + width > panelWidth - 4) x = panelWidth - 4 - width;
-            int y = a == 0 ? textY : textY + s.visibleLines * lineHeight - height;
+            int y = a == 0 ? textTop : textTop + s.visibleLines * lineHeight - height;
             VF2EventPopupButtonPlace(arrow, x, y);
             s.arrows[a] = arrow;                          // shown by VF2EventPopupSyncArrows while the text needs them
         }
@@ -21171,9 +21212,9 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
 
     *(void ***)gVF2EventPopupDialog = s.nativeVtable;
     for (int k = 0; k < 4; ++k) VF2TallRestore(s.tall[k]);   // every button its image back before any goes
-    for (int k = 2; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
+    for (int k = 0; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
     for (int a = 0; a < 2; ++a) VF2EventPopupDeleteButton(s.arrows[a], s.arrowShown[a]);
-    ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);   // its own 3 buttons
+    ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);   // its own OK
     VF2EventPopupFreeTexts();
     s.popup = 0;
     if (!s.choices) return 0;

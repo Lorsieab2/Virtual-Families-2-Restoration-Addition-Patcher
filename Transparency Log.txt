@@ -985,10 +985,18 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   words fixed (results that started lowercase, a double space, British
   spellings), with a test that scans every added event's words so these
   typos can't come back. Only the Custom Events DLL and the events' words
-  change; tested with its own tests; never tested in a running game. The
-  popup's layout (the gap above an e-mail's text, the spread-out spaces, the
-  answers far below the text, a closing quote alone on a line) is drawn by
-  the executable and is not changed here.
+  change; tested with its own tests; never tested in a running game.
+
+- Next release (the added events' popup laid out like Virtual Families 1's;
+  part of Custom Events and More Events, no new setting; the owner,
+  2026-12-08: "fix the giant white space too"): no gap above an e-mail's
+  "Subject:", every line drawn left-aligned by the game (no spread-out
+  spaces), a closing quote or stop kept with its word, the popup as tall as
+  its first page (a longer result scrolls with the game's arrows), and the
+  answers right under the text. The popup is the patcher's own code in the
+  executable, so the executables are rebuilt; the DLL only gives it the
+  words and has no way to measure or draw a line. Tested with its own tests
+  and the game's own dialog code; never tested in a running game.
 
 Have fun! -Lorsieab2 :)
 

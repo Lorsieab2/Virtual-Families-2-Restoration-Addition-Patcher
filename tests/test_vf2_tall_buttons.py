@@ -4,8 +4,9 @@ of the game's own button image is repeated, the rounded top and bottom are kept,
 in VF2, with a test."). Also: the scroll arrows only while the text shown is longer than its box ("Hide them on an
 outcome page that fits"), and "Pick This Event" never overflows its green button ("grow the button or wrap").
 
-* the pure part of the generated helper (VF2TallWrap / VF2TallSlot / VF2TallSlices / VF2TallTops, a port of VF1's
-  ingame_wrap.h) is built alone and run: lines, heights, the art's three parts and the answers' places;
+* the pure part of the generated helper (VF2TallWrap / VF2TallSlot / VF2TallSlices, a port of VF1's ingame_wrap.h) is
+  built alone and run: lines, heights and the art's three parts (the answers' places:
+  tests/test_vf2_event_popup_layout.py);
 * the game's own objects (with VF2_DESKTOP_OBJ_DIR): every call and field the in-game part uses is the game's;
 * the generator's C++: where the popup and the Pick an Event chooser use it.
 """
@@ -72,15 +73,6 @@ int main(int argc, char **argv) {
         VF2TallSlices(cases[c][0], cases[c][1], &top, &mid, &bottom);
         printf("A|%d|%d|%d|%d|%d\n", cases[c][0], cases[c][1], top, mid, bottom);
     }
-    int one[4] = { 50, 50, 50, 50 }, tall[4] = { 50, 102, 50, 76 }, tops[4];
-    for (int n = 1; n <= 4; ++n) {
-        VF2TallTops(one, n, 50, 600, tops);
-        printf("T|one|%d", n);
-        for (int k = 0; k < n; ++k) printf("|%d", tops[k]);
-        printf("\n");
-    }
-    VF2TallTops(tall, 4, 50, 600, tops);
-    printf("T|tall|4|%d|%d|%d|%d\n", tops[0], tops[1], tops[2], tops[3]);
     return 0;
 }
 '''
@@ -134,20 +126,6 @@ def test_a_wrapped_answer_keeps_the_room_one_line_has_and_its_art_is_the_buttons
             continue
         assert top == cell // 2 and bottom == cell - top - 1    # the rounded top and bottom kept whole
         assert top + mid + bottom == art                        # the middle row repeated to the answer's height
-
-
-def test_the_answers_are_placed_the_island_event_dialogs_own_way_from_the_bottom_up(pure):
-    one = {int(r[1]): [int(v) for v in r[2:]] for r in pure["T"] if r[0] == "one"}
-    # the game's constructor for two answers: the second 2 buttons above the bottom, the first 3.5 (bh 50, panel 600)
-    assert one[2] == [600 - 3 * 50 - 50 // 2, 600 - 2 * 50]
-    # the popup's earlier places for 1, 3 and 4 (the last 2 above the bottom, 1.5 buttons apart)
-    for n in (1, 3, 4):
-        assert one[n] == [600 - 2 * 50 - (n - 1 - k) * 75 for k in range(n)]
-    tall = [int(v) for v in next(r for r in pure["T"] if r[0] == "tall")[2:]]
-    slots = [50, 102, 50, 76]
-    assert tall[3] + slots[3] == 600 - 50                     # the last ends a button above the bottom
-    for k in range(3):
-        assert tall[k] + slots[k] + 25 == tall[k + 1]         # half a button between the answers, any height
 
 
 # ===================================================================== the game's own objects
@@ -230,17 +208,16 @@ def test_the_popup_measures_every_answer_and_leaves_room_for_the_taller_ones():
     cpp = helper_cpp()
     show = code_only(func(cpp, "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {"))
     measure = show.index("VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : \"\", labelFont)")
-    room = show.index("int extraLines = ((s.choices > 2 ? (s.choices - 2) * buttonHeight * 3 / 2 : 0) + grown")
+    room = show.index("int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);")
     build = show.index("VF2EventPopupPlaceholder(textLines + extraLines);")
     assert measure < room < build                              # measured before the dialog is sized
-    assert "grown += slots[k] - buttonHeight;" in show
-    place = show.index("VF2TallTops(slots, s.choices, buttonHeight, panelHeight, tops);")
-    assert "if (s.choices != 2 || anyTall) {" in show
+    assert "slots[k] = s.tall[k].slot;" in show
+    place = show.index("VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);")
     apply = show.index("VF2TallApply(s.tall[k], s.buttons[k], false);")
     assert place < apply                                       # grown down from its place, the image still set
     restore = show.index("for (int k = 0; k < 4; ++k) VF2TallRestore(s.tall[k]);")
     modal = show.index("VF2EventPopupDoModalSymbol")
-    assert modal < restore < show.index("VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);")
+    assert modal < restore < show.rindex("VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);")
     assert restore < show.rindex("VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);")   # its own buttons go
 
 
@@ -264,7 +241,7 @@ def test_the_arrows_show_only_while_the_shown_text_is_longer_than_its_box():
     sync = code_only(func(cpp, "static void VF2EventPopupSyncArrows() {"))
     assert "bool want = s.scroll && s.texts[s.current].lineCount > s.visibleLines;" in sync
     draw = code_only(func(cpp, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {"))
-    assert draw.index("VF2EventPopupSyncArrows();") < draw.index("if (!s.scroll) return;")
+    assert draw.index("VF2EventPopupSyncArrows();") < draw.index("if (s.scroll) {")
     show = code_only(func(cpp, "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {"))
     assert "VF2EventPopupAddControlSymbol, arrow)" not in show    # never added up front, only by the draw
     assert "VF2EventPopupDeleteButton(s.arrows[a], s.arrowShown[a]);" in show
