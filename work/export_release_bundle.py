@@ -99,6 +99,10 @@ def main() -> int:
     parser.add_argument("--red-ball-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2ball_b200.dll"),
                         help="Built vf2ball_b200.dll shipped behind the red_ball setting")
+    # Details Screen Upgrades: vf2outfits_b200.dll starts it (build_b200upgrades.bat); no executable byte of its own.
+    parser.add_argument("--details-upgrades-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2upgrades_b200.dll"),
+                        help="Built vf2upgrades_b200.dll shipped behind the details_upgrades setting")
     # Skin Tones: the .vf2skin loader loads it (build_b200skin.bat).
     parser.add_argument("--skin-tones-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2skin_b200.dll"),
@@ -272,6 +276,7 @@ def main() -> int:
                         ("--details-names-dll", args.details_names_dll),
                         ("--mail-hint-dll", args.mail_hint_dll),
                         ("--red-ball-dll", args.red_ball_dll),
+                        ("--details-upgrades-dll", args.details_upgrades_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
                         ("--scrollable-slots-dll", args.scrollable_slots_dll),
                         ("--unicode-text-dll", args.unicode_text_dll),

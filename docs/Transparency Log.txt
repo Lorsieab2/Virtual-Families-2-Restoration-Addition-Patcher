@@ -5040,3 +5040,45 @@ After B212: exact pickups (Fix Vanilla Game Bugs) and All Children Collect Toget
   the game's object and runs the helper compiled against stand-ins; the
   Family History record is emulated (tests/b200_history_scenarios.py).
   Neither has been tested in a running game. Needs the executables rebuilt.
+
+Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
+-------------------------------------------------------------------------------
+- The owner asked (2026-12-07): "put the upgrades button that vv has in its
+  details screen (vf2 should use its Upgrade Me! button) to implement the
+  following: change appearance / set age to 18 / the upgrade that makes
+  people up to 35 years younger / grant running", and (2026-12-08) "use the
+  same defaults as vv". New setting details_upgrades, "Details Screen
+  Upgrades", an Optional patch, on by default (Owner's Defaults ticks it),
+  requires core_executable and fix_vanilla_game_bugs.
+- The model: the Virtual Villagers patcher's Upgrades window (dialog 212,
+  ConfirmVV2Upgrade, ShowVV2UpgradeResult) and its Change Appearance chooser
+  (dialog 218, ShowVV2AppearanceChooser): the same rows, prices (in dollars),
+  questions and results; Grant Full Mastery and the head look, masks and
+  hair-color buttons are left out (docs/DETAILS_UPGRADES.md, decisions).
+- The change (vf2upgrades_b200.dll only; no executable, save or game data
+  change): vf2outfits_b200.dll starts it. It finds theVillagerScene::
+  HandleMouse by its bytes (the whole function, the object file's
+  relocations masked; no address) and retargets its CSound::Play call (+5Eh)
+  of the Upgrade Me! button to a stub that plays the sound, opens the
+  Upgrades window, and goes on to the store page (+63h) for the row
+  "Upgrade Me! (the store)" or out through the function's own tail (+160h).
+  It pays through the store purchase's own money wrapper (the runs Time
+  Controls proves). Grant Youth: 700 age units younger, never under 100;
+  Set Age to 18: 360; Grant Running: like 1Dh in the first empty Likes place,
+  a Running dislike removed; Change Appearance: head 0-49, body 0-49 and the
+  installed Holiday outfits, with the game's own pictures, sex and gender
+  presentation through vf2gender_b200.dll, the tone through vf2skin_b200.dll,
+  Reset to original through vf2origlook_b200.dll; the Family Tree entries of
+  the current generation follow. Paid only on OK when something changes.
+- Logged: Values changed (Grant Youth, Set Age to 18), Cheat (Grant Running),
+  Appearance changed (Change Appearance; the tone, sex and presentation by
+  their own DLLs' records).
+- The exporter ships vf2upgrades_b200.dll (payload/DetailsUpgrades,
+  --details-upgrades-dll) and vf2upgrades.ini ([Patches] DetailsUpgrades=1),
+  only with the Outfit Pictures loader, remove_when_disabled.
+- Tests: tests/test_b200_details_upgrades.py (names, header, source, exporter
+  records, loader, translations; with an executable: every pin once; with
+  Visual Studio: the real test build in upgrades_harness.cpp: paid only on
+  OK, Cancel changes nothing, the Youth floor and the grown-up question,
+  Set Age to 18, Grant Running's like and dislike, the log lines). Not live
+  tested.
