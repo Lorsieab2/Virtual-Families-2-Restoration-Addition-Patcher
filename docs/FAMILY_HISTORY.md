@@ -123,14 +123,34 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Family role: Child             (their place in that generation's Family Tree record: Parent, Parent (married in)
   Generation: 1                   or Child; the generation is the record's)
   Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
+
+[backfilled, no date] Renamed 2          (Repair Saves & Logs: a rename the previous save or a backup proves, with no
+  Old name: Cid                           record; the Details box's record, recorded afterwards;
+  New name: Zed                           src/vf2_retro_renames.py)
+  Age: (unknown)
+  Sex: Male
+  Head: 3                        (the head and body in the newer of the two copies)
+  Body: 4
+  Generation: 1                  (only when both copies are at the same generation)
+  Note: Recorded afterwards (Cid in Backups\Backup 2026-12-01 10-00-00\Virtual Families 21.ldw, saved
+        2026-12-01 09:58:12, aged 4; Zed in Virtual Families 21.ldw, saved 2026-12-06 20:14:03, aged 5: the same
+        sex, head, body and parents' looks; when the name changed is not known, so the age is unknown)
 ```
+
+A rename is backfilled only when the two copies prove it: the same sex, head, body and parents' looks under two whole
+names, nobody else in either copy with that identity, the old name nobody's in the newer copy and the new name
+nobody's in the older one, someone of the family under the same name in both, the older copy saved first, and no
+dated record after the newer copy naming anyone by the old name (a Renamed record renames the records before it). A
+`Renamed` record or a `Repaired` record's `Done: <old> -> <new>` line naming the same two names (or the old name and
+a name the new one later became) means it is already written. (The Note is one line in the file.)
 
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
 A Random Event picked with the store's **Pick an Event** (the executable's VF2PurchasePickEvent, through the game's own
 FireEvent / FireEmailEvent) is followed by a `Pick an Event <n>` record (`Cost: $2000`, `Popup Event: <title>` or
 `Email Event: <title>`, `Generation`), written by `B200History_PickedEvent`, as Virtual Families 1's kind 9.
 Virtual Families 1's Roll the Dice, Spawn Child, Adopt Outside Child, Adopt New Person and "Left the house" come from
-vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart.
+vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart in
+the game (Virtual Families 1's Repair Saves & Logs backfills it in the same layout).
 
 Everything the patcher changes is recorded too (the owner, 2026-12-06: "everything is important and must be logged
 for everything"), one record per action and none when nothing changed:

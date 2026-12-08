@@ -103,7 +103,8 @@ REQUIRED_RUNNERS = {
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
-    "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
+    "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
+    "vf2_revive.py",        # Revive Records: the snapshots of the family members who died
     "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders (the patcher and the GUI)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",

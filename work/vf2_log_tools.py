@@ -49,6 +49,12 @@ repair)", listed by Restore Saves):
 What older records lack (the Virtual Villagers patcher's retroactive additions, src/vv_log_additions.py): Check Saves
 & Logs lists it, and Repair Saves & Logs offers each kind under "Add what older records lack", ticked or not as the
 kind's default says, after the repairs:
+    * Renamed records for family members renamed between two saves with none written (the Virtual Villagers
+      patcher's src/vv_log_retro_records.py plan_renames; the owner, 2026-12-06: "retroactively fill old logs when you
+      can too"): ticked when found. A family member the previous save (N+20) or a backup holds under another whole
+      name, with the same sex, head, body and parents' looks and nobody else who could be them, was renamed with no
+      record: a "[backfilled, no date] Renamed <n>" record is added, marked recorded afterwards and naming the two
+      copies (vf2_retro_renames, docs/FAMILY_HISTORY.md). Never guessed; never twice.
     * Give last names to everyone in the family tree (the owner, 2026-12-04; vf2_tree_last_names): unticked by
       default. Never asked about by the close-time check (vf2_close_check), which asks only about what is wrong.
     * Death records of family members the Family Tree shows dead with none written (the Virtual Villagers patcher's
@@ -1066,6 +1072,50 @@ def _kind_revive(ctx: Context) -> Repair | None:
     return Repair(REVIVE_ID, REVIVE_LABEL, lines, changes, count=people or len(changes))
 
 
+# ---------------------------------------------------------------------------
+# Renamed records (the Virtual Villagers patcher's src/vv_log_retro_records.py plan_renames): a rename the save's
+# previous save and backups prove, with none written (vf2_retro_renames)
+# ---------------------------------------------------------------------------
+
+RENAMED_ID = "logged_renames"
+RENAMED_LABEL = "Renamed records for family members renamed between two saves with none written"
+
+
+def _kind_renamed(ctx: Context) -> Repair | None:
+    import vf2_retro_renames as retro
+    label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Renamed records)"
+    if ctx.save is None:
+        ctx.notes[RENAMED_ID] = "not checked: the save could not be read."
+        return None
+    if ctx.log is None:
+        ctx.notes[RENAMED_ID] = "there is no Family History log to add them to."
+        return None
+    try:
+        found, all_copies = retro.find(ctx.folder, ctx.slot, ctx.log.entries)
+    except (OSError, ValueError, struct.error) as exc:
+        ctx.report.add(label, "UNCHECKED", f"the older copies of the save could not be read ({exc}).")
+        ctx.notes[RENAMED_ID] = f"not checked: a file could not be read ({exc})."
+        return None
+    if not found:
+        ctx.report.add(label, "OK", "every rename the save's previous save and backups prove has a record (or there is "
+                                    "none).")
+        return None
+    ctx.report.add(label, "NOTE", f"{len(found)} rename(s) the save's previous save and backups prove have no record: "
+                                  f"{_names(f'{c.before.name} -> {c.after.name}' for c in found)}. Repair Saves & Logs "
+                                  "can add them, marked as recorded afterwards.")
+    paths = history.files(ctx.folder, ctx.slot)
+    try:
+        texts = [history.log_text(p.read_bytes()) for p in paths]
+        data = paths[-1].read_bytes()
+    except OSError as exc:
+        ctx.notes[RENAMED_ID] = f"not added: the log could not be read ({exc})."
+        return None
+    prefix = b"" if not data or data.endswith(b"\n") else b"\r\n"
+    updated = data + prefix + history.log_bytes(retro.records(texts, found, all_copies))
+    return Repair(RENAMED_ID, RENAMED_LABEL, [retro.describe(c, all_copies) for c in found],
+                  [Change(paths[-1], data, updated)], count=len(found))
+
+
 KINDS: tuple[Kind, ...] = (
     Kind("reset_values", "Reset values the game cannot hold", _kind_ranges,
          none="every family member's values are within the game's ranges."),
@@ -1075,6 +1125,10 @@ KINDS: tuple[Kind, ...] = (
          none="no short name in the save lost a whole name the logs prove."),
     Kind("set_aside", "Set damaged data files aside", _kind_sidecars,
          none="every Up to 28 Children, outfit pictures, Revive and Skin Tones file can be read."),
+    # The owner (2026-12-06): "retroactively fill old logs when you can too". Ticked when found, as the Virtual
+    # Villagers patcher's kinds; before the last names, so it reads the names as they were before this repair.
+    Kind(RENAMED_ID, RENAMED_LABEL, _kind_renamed, addition=True, noun=True,
+         none="every rename the save's previous save and backups prove has a record."),
     # The owner (2026-12-04): "repair saves should retroactively give last names to everyone in the family tree".
     # Unticked when the checklist opens: it renames people, which the player chooses.
     Kind("tree_last_names", "Give last names to everyone in the family tree", _kind_tree_last_names,
