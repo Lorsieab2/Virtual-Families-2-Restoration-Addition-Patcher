@@ -93,6 +93,8 @@ YEAR = 20                                   # age units per year (theVillagerSce
 DETAIL_FRAME = 56                           # CVillager::DrawDetailVillager / CFamilyTreeScene::DrawPeep
 EVENT_FRAME = 0x2E                          # CVillager::DrawEventVillager
 TREE_HEAD = 13                              # CFamilyTreeScene::DrawPeep's head turn
+TREE_CHILD_SCALE = 0.6                      # CFamilyTreeScene::DrawFamily: DrawChild's scale (parents 1.0)
+MAIN_SCREEN_SCALE = 1.2                     # theMainScene::DrawUI: DrawEventVillager(.., 1.2, facing you)
 WALK_FRAMES = 32                            # frames 0-31: eight walking steps in each of four directions
 DIRECTIONS = 8                              # EDirection 0-7 (CVillager::StartWaiting keeps a direction below 8)
 FALLBACK_DIRECTION = 2                      # StartWaiting: a direction outside 0-7 becomes 2
@@ -378,17 +380,20 @@ def event_plan(person: Person, facing_you: bool = False, scale: float = 1.0, pat
     return layers
 
 
-def tree_plan(person: Person, at: tuple = (0, 0)) -> list[Layer]:
-    """CFamilyTreeScene::DrawPeep(at, sex, head, body, 1.0): the big body (frame 56) hanging from its neck at
-    `at` and the big head turned 13 on it, always the young head (no age is used), at full size. Nothing in the
-    Family Tree goes through the patcher's body redirect, so an expansion outfit draws row 49 there."""
+def tree_plan(person: Person, at: tuple = (0, 0), scale: float = 1.0) -> list[Layer]:
+    """CFamilyTreeScene::DrawPeep(at, sex, head, body, scale): the big body (frame 56) hanging from its neck at
+    `at` and the big head turned 13 on it, always the young head (no age is used), both at (int)(scale * 100)
+    percent with the link points scaled by `scale`. CFamilyTreeScene::DrawFamily draws the two parents of a
+    generation at 1.0 (DrawParent) and its children at 0.6 (DrawChild, TREE_CHILD_SCALE). Nothing in the Family
+    Tree goes through the patcher's body redirect, so an expansion outfit draws row 49 there."""
     px, py = at
-    vx, vy = link("body", "prev", DETAIL_FRAME, person.sex, person.body, 1.0)
+    pct = percent(scale)
+    vx, vy = link("body", "prev", DETAIL_FRAME, person.sex, person.body, scale)
     entry = link_entry("body", DETAIL_FRAME, person.sex)
-    body = Layer("body", px - vx, py - vy, 100, image=entry["image"], col=entry["cell"], row=person.body)
-    hx, hy = link("head", "next", TREE_HEAD, person.sex, person.head, 1.0)
+    body = Layer("body", px - vx, py - vy, pct, image=entry["image"], col=entry["cell"], row=person.body)
+    hx, hy = link("head", "next", TREE_HEAD, person.sex, person.head, scale)
     head_entry = link_entry("head", TREE_HEAD, person.sex)
-    head = Layer("head", px - hx, py - hy, 100, image=head_entry["image"], col=head_entry["cell"], row=person.head)
+    head = Layer("head", px - hx, py - hy, pct, image=head_entry["image"], col=head_entry["cell"], row=person.head)
     return [body, head]
 
 

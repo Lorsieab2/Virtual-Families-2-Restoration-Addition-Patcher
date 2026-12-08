@@ -90,7 +90,8 @@ def test_make_your_own_offers_every_head_outfit_and_view():
     assert [c.key for c in fields["body"].options] == list(range(50))
     assert not any(c.patcher for c in fields["body"].options)
     assert [c.key for c in fields["sex"].options] == [pp.FEMALE, pp.MALE]
-    assert [c.key for c in fields["view"].options] == [pm.HOUSE, pm.DETAILS, pm.EVENT, pm.TREE, pm.TRAY]
+    assert [c.key for c in fields["view"].options] == [pm.HOUSE, pm.DETAILS, pm.EVENT, pm.MAIN, pm.TREE,
+                                                       pm.TREE_CHILD, pm.TRAY]
     ages = [c.key // pp.YEAR for c in fields["age"].options]
     assert ages[:14] == list(range(14))                         # every year the game draws a little bigger
     assert [c.key for c in fields["frame"].options] == list(range(56))
@@ -373,14 +374,20 @@ def test_the_family_in_a_save(tmp_path):
     items = pm.saved_items(folder, 3)
     home = [it for it in items if it.group == "At home"]
     assert [it.label for it in home] == ["Elsa", "Paulolo", "Merlino", "Pierur", "Stephor", "Zigo", "Lola", "Snap"]
-    assert all(it.views == (pm.HOUSE, pm.DETAILS, pm.EVENT, pm.TREE) for it in home)
+    assert all(it.views == pm.ALL_VIEWS for it in home)                     # every way, always
+    assert all(it.drawn_in[:4] == (pm.HOUSE, pm.DETAILS, pm.EVENT, pm.MAIN) and it.drawn_in[4] in pm.TREE_VIEWS
+               for it in home)
     elsa = home[0].person
     assert (elsa.sex, elsa.head, elsa.body, elsa.age // 20) == (pp.FEMALE, 26, 35, 41)
     big = _save_folder(Path(tempfile.mkdtemp(dir=tmp_path)), "ten_generations_slot4.ldw.gz", 4)
     groups = [it.group for it in pm.saved_items(big, 4)]
     assert groups == sorted(groups, key=pm.GROUPS.index)              # at home first, then the rest
     assert "In the Family Tree" in groups and "At home" in groups
-    assert all(it.views == (pm.TREE,) for it in pm.saved_items(big, 4) if it.group != "At home")
+    away = [it for it in pm.saved_items(big, 4) if it.group != "At home"]
+    assert away and all(it.views == pm.ALL_VIEWS and len(it.drawn_in) == 1 and it.drawn_in[0] in pm.TREE_VIEWS
+                        for it in away)                         # every way offered; the game's own first
+    assert {it.drawn_in[0] for it in away} == {pm.TREE, pm.TREE_CHILD}     # parents and children both
+    assert not any(pm.why_not(it, view) for it in away for view in pm.ALL_VIEWS)
 
 
 def _tray_save(base: bytes, places: dict, male: int, female: int) -> bytes:
@@ -649,14 +656,15 @@ def test_carried_items_pixel_exact_against_an_independent_composite(rig, art):
 @needs_code
 def test_every_scaled_pixel_is_the_games(rig, art):
     """game_scaled_cell against BlitRectWithAlpha itself, blended onto an opaque screen as the game blends."""
-    cases = [((577, 9, 10), (50, 57, 64, 70, 76, 83, 89, 99)), ((580, 5, 3), (80, 84, 87, 93, 99)),
-             ((22, 1, 30), (50, 64, 89)), ((21, 4, 7), (80, 90, 99)), ((582, 14, 44), (70,))]
+    cases = [((577, 9, 10), (50, 57, 64, 70, 76, 83, 89, 99, 120)), ((580, 5, 3), (80, 84, 87, 93, 99, 120, 133)),
+             ((22, 1, 30), (50, 64, 89, 120)), ((21, 4, 7), (80, 90, 99, 120)), ((582, 14, 44), (70, 120, 150)),
+             ((578, 14, 2), (120,))]                 # above 100: the main screen's portrait (1.2), drawn unclipped
     for (image, col, row), percents in cases:
         sheet, rect = art.cell(image, col, row)
         cell = sheet.sub(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
         for pct in percents:
-            bg = (40 + pct, 90, 160)
-            sw, sh = cell.width + 12, cell.height + 12
+            bg = (pct % 200 + 40, 90, 160)
+            sw, sh = cell.width * max(100, pct) // 100 + 12, cell.height * max(100, pct) // 100 + 12
             out = rig.blit(bytes(cell.data), cell.width, cell.height, (0, 0, cell.width, cell.height), 5, 7, pct,
                            (sw, sh), bg)
             layer = pi.game_scaled_cell(cell, (0, 0, cell.width, cell.height), pct)
@@ -747,10 +755,96 @@ def test_gdiplus_reads_the_same_bytes_as_the_pure_reader(art):
 @needs_game
 def test_saved_items_render_in_every_view(tmp_path, art):
     folder = _save_folder(tmp_path, "one_generation_slot3.ldw.gz", 3)
-    for item in pm.saved_items(folder, 3):
+    big = _save_folder(Path(tempfile.mkdtemp(dir=tmp_path)), "ten_generations_slot4.ldw.gz", 4)
+    items = pm.saved_items(folder, 3) + pm.saved_items(big, 4)
+    assert {it.group for it in items} >= {"At home", "In the Family Tree"}
+    drawn = 0
+    for item in items:
+        assert item.views == pm.ALL_VIEWS
         for view in item.views:
+            if pm.why_not(item, view):
+                continue
             img = pm.render_item(art, item, view)
-            assert img.width > 10 and img.height > 10 and any(img.data[3::4])
+            assert img.width > 10 and img.height > 10 and any(img.data[3::4]), (item.label, view)
+            want = pp.render(art, pm.plan_for(item.person, view, patched=False,
+                                              tray=item.tray or (pm.tray_of(item.person) if view == pm.TRAY
+                                                                 else None)),
+                             tone=item.tone if view != pm.TRAY else 0)
+            assert img == want, (item.label, view)                  # the very draw of that view, no other
+            drawn += 1
+    assert drawn == sum(len(pm.ALL_VIEWS) for it in items if it.person is not None)
+
+
+@needs_game
+def test_every_pose_renders_for_every_age_and_sex(art):
+    """Every way the game draws a person, at every age Make your own offers, both sexes: a picture with pixels, of
+    the size the game's own scales give it (smaller below 14 in the house and on the screens, never in the Family
+    Tree; a Family Tree child 60% of a parent; the main screen 1.2 times the event portrait)."""
+    for sex in (pp.FEMALE, pp.MALE):
+        sizes: dict = {}
+        for age in (y * pp.YEAR for y in pm.AGES):
+            for view in pm.ALL_VIEWS:
+                spec = {"sex": sex, "age": age, "head": 17, "body": 31, "view": view}
+                img = pm.render_custom(art, spec, patched=False)
+                box = img.bbox()
+                assert box is not None and img.width > 10 and img.height > 10, (sex, age, view)
+                sizes[age, view] = (img.width, img.height)
+        ages = [y * pp.YEAR for y in pm.AGES]
+        for view in (pm.TREE, pm.TREE_CHILD, pm.TRAY):                 # no age is used there
+            assert len({sizes[a, view] for a in ages}) == 1, view
+        tw, th = sizes[ages[0], pm.TREE]
+        cw, ch = sizes[ages[0], pm.TREE_CHILD]
+        assert abs(cw - 0.6 * tw) <= 3 and abs(ch - 0.6 * th) <= 3
+        for age in ages:
+            ew, eh = sizes[age, pm.EVENT]
+            mw, mh = sizes[age, pm.MAIN]
+            assert abs(mw - 1.2 * ew) <= 4 and abs(mh - 1.2 * eh) <= 4, age
+        for view in (pm.HOUSE, pm.DETAILS, pm.EVENT, pm.MAIN):          # growing every year below 14
+            heights = [sizes[y * pp.YEAR, view][1] for y in range(14)]
+            assert heights == sorted(heights) and heights[0] < heights[-1] < sizes[30 * pp.YEAR, view][1] + 1, view
+
+
+def test_a_view_that_cannot_be_drawn_is_greyed_with_its_reason():
+    """Every view stays in the list; one that cannot be drawn for the entry (a person's way, for an outfit in the
+    tool tray) says why and is refused, never drawn some other way."""
+    outfit = pm.SavedItem("tray2", "Male Outfit, tray place 3", "Tool tray", pm.ALL_VIEWS,
+                          tray=pp.TrayOutfit(2, pp.MALE, 12, False), drawn_in=(pm.TRAY,))
+    for view in pm.PERSON_VIEWS:
+        reason = pm.why_not(outfit, view)
+        assert reason and "not a family member" in reason
+        assert pm.view_label(outfit, view) == f"{pm.VIEW_NAMES[view]} (not available)"
+        with pytest.raises(pi.PictureError, match="not available"):
+            pm.render_item(pp.GameArt(None), outfit, view)
+    assert pm.why_not(outfit, pm.TRAY) == "" and pm.view_label(outfit, pm.TRAY) == "Tool tray"
+    person = pm.SavedItem("tree1", "Jessiana", "In the Family Tree", pm.ALL_VIEWS,
+                          pp.Person(pp.FEMALE, 3, 12, 400), drawn_in=(pm.TREE,))
+    assert not any(pm.why_not(person, view) for view in pm.ALL_VIEWS)       # a person: every way
+    assert pm.away_note(person, pm.HOUSE) and not pm.away_note(person, pm.TREE)
+    assert "as a child" in pm.away_note(person, pm.TREE_CHILD)[0]               # marked, still drawn
+    assert pm.view_label(person, pm.TREE_CHILD).endswith(" - not drawn so for them in this save")
+    assert pm.view_label(person, pm.TREE) == "Family Tree, as a parent"
+    assert set(pm.gray_reasons(pm.HOUSE, {})) == {"big_turn", "facing"} and pm.grayed_text({}, {}) == ""
+    assert set(pm.gray_reasons(pm.HOUSE, {}, unavailable=True)) >= set(pm.HOUSE_ONLY)
+
+
+@needs_code
+def test_main_screen_portrait_and_family_tree_child_draws_are_the_games(rig):
+    """theMainScene::DrawUI's portrait (DrawEventVillager at 1.2, facing you) and CFamilyTreeScene::DrawFamily's
+    children (DrawPeep at 0.6) are the Picture Studio's MAIN and TREE_CHILD plans, draw for draw."""
+    for sex, head, body, age in PEOPLE[::3]:
+        at = (250, 330)
+        game = [_canon_draw(d) for d in rig.event(sex, head, body, age, True, pp.MAIN_SCREEN_SCALE, at)]
+        mine = [_canon_layer(layer) for layer in
+                pp.event_plan(pp.Person(sex, head, body, age), facing_you=True, scale=pp.MAIN_SCREEN_SCALE, at=at)]
+        assert mine == game, (sex, head, body, age)
+        person = pp.Person(sex, head, body, age)
+        assert pm.plan_for(person, pm.MAIN) == pp.event_plan(person, facing_you=True, scale=pp.MAIN_SCREEN_SCALE)
+        assert pm.plan_for(person, pm.TREE_CHILD) == pp.tree_plan(person, scale=pp.TREE_CHILD_SCALE)
+    for sex, head, body, _age in PEOPLE[::len(AGES)]:
+        game = [_canon_draw(d) for d in rig.peep(sex, head, body, at=(120, 90), scale=pp.TREE_CHILD_SCALE)]
+        mine = [_canon_layer(layer) for layer in
+                pp.tree_plan(pp.Person(sex, head, body), at=(120, 90), scale=pp.TREE_CHILD_SCALE)]
+        assert mine == game and all(d[-1] == 60 for d in mine), (sex, head, body)
 
 
 # ====================================================================== the window
@@ -795,10 +889,14 @@ def test_the_window_draws_and_saves(tk_root, tmp_path):
     node = next(n for n, it in maker.item_nodes.items() if it.label == "Elsa")
     maker.save_tree.selection_set(node)
     maker._picked_saved()
-    assert list(maker.save_controls["view"].cget("values")) == ["In the house", "Details screen", "Event screen",
-                                                               "Family Tree"]
-    shown = maker.shown["save"]
+    values = list(maker.save_controls["view"].cget("values"))
     elsa = next(it for it in maker.items if it.label == "Elsa")
+    assert values[:4] == ["In the house", "Details screen", "Event screen", "Main screen portrait"]
+    assert values[6] == "Tool tray - not drawn so for them in this save"
+    assert values[4:6] == [pm.VIEW_NAMES[v] + ("" if v in elsa.drawn_in else " - not drawn so for them in this save")
+                           for v in pm.TREE_VIEWS]
+    assert sum(" - not drawn so" in v for v in values[4:6]) == 1           # her own Family Tree place unmarked
+    shown = maker.shown["save"]
     assert shown == pm.render_item(maker.art, elsa, pm.HOUSE)
     maker.save_controls["view"].current(1)
     maker._show_saved()
@@ -837,6 +935,68 @@ def test_the_window_draws_and_saves(tk_root, tmp_path):
     assert maker.custom_spec()["carrying"] == "carrying:45"
     assert maker.shown["custom"] == pm.render_custom(maker.art, maker.custom_spec())
     assert "Unused in the game" in maker.custom_preview["info"].cget("text")
+    maker.close()
+
+
+@needs_game
+def test_the_window_offers_every_pose_and_greys_what_cannot_be_drawn(tk_root, tmp_path):
+    base = gzip.decompress((FIXTURES / "one_generation_slot3.ldw.gz").read_bytes())
+    (tmp_path / "Virtual Families 23.ldw").write_bytes(_tray_save(base, {2: pp.MALE_OUTFIT}, male=33, female=-1))
+    maker = pm.PictureMaker(tk_root, [tmp_path], str(GAME_DIR))
+    maker.quiet = True
+    elsa = next(it for it in maker.items if it.label == "Elsa")
+    node = next(n for n, it in maker.item_nodes.items() if it is elsa)
+    maker.save_tree.selection_set(node)
+    maker._picked_saved()
+    for index, view in enumerate(pm.ALL_VIEWS):                          # every pose, picked in the window
+        maker.save_controls["view"].current(index)
+        maker._show_saved()
+        assert maker.shown["save"] == pm.render_item(maker.art, elsa, view), view
+    assert "Their outfit 35" in maker.save_preview["info"].cget("text")      # the tool tray: her outfit
+    grayed = maker.save_grayed.cget("text")                                  # each grayed choice, named with why
+    assert grayed.startswith("Grayed out: ") and "Body frame (only the house draws it)" in grayed
+    assert "Head turn (the outfit picture is the outfit alone)" in grayed
+    assert all(maker.save_names[k].rstrip(":") in grayed for k, box in maker.save_controls.items()
+               if k != "view" and str(box.cget("state")) == "disabled")
+    maker.save_controls["view"].current(0)
+    maker._show_saved()
+    assert maker.save_grayed.cget("text") == "Grayed out: Big head turn (only the Details screen has it); " \
+                                             "Event head (only the event screen has it)."
+    maker.save_controls["view"].current(pm.ALL_VIEWS.index(pm.MAIN))
+    maker._show_saved()
+    assert "Event head (the main screen's portrait always faces you)" in maker.save_grayed.cget("text")
+    maker.custom_boxes["view"]["box"].current(pm.ALL_VIEWS.index(pm.TREE_CHILD))
+    maker._show_custom()
+    custom = maker.custom_grayed.cget("text")
+    assert "Age (the Family Tree draws no age (always the young head))" in custom
+    assert "Body frame (in the house) (only the house draws it)" in custom
+    outfit = next(it for it in maker.items if it.group == "Tool tray")
+    node = next(n for n, it in maker.item_nodes.items() if it is outfit)
+    maker.save_tree.selection_set(node)
+    maker._picked_saved()
+    values = list(maker.save_controls["view"].cget("values"))
+    assert values == [f"{pm.VIEW_NAMES[v]} (not available)" for v in pm.PERSON_VIEWS] + ["Tool tray"]
+    assert maker.save_controls["view"].current() == len(pm.PERSON_VIEWS) and maker.shown["save"] is not None
+    maker.save_controls["view"].current(0)                                  # a greyed one: the reason, no picture
+    maker._show_saved()
+    assert "save" not in maker.shown
+    text = maker.save_preview["info"].cget("text")
+    assert "In the house is not available" in text and "not a family member" in text
+    assert str(maker.save_controls["frame"].cget("state")) == "disabled"
+    assert str(maker.save_controls["view"].cget("state")) == "readonly"
+    away = pm.PictureMaker(tk_root, [_save_folder(Path(tempfile.mkdtemp(dir=tmp_path)),
+                                                  "ten_generations_slot4.ldw.gz", 4)], str(GAME_DIR))
+    away.quiet = True
+    gone = next(it for it in away.items if it.group == "In the Family Tree")
+    node = next(n for n, it in away.item_nodes.items() if it is gone)
+    away.save_tree.selection_set(node)
+    away._picked_saved()
+    assert away.saved_view(gone) == gone.drawn_in[0]                        # the game's own way first
+    away.save_controls["view"].current(0)
+    away._show_saved()
+    assert away.shown["save"] == pm.render_item(away.art, gone, pm.HOUSE)
+    assert "only in the Family Tree" in away.save_preview["info"].cget("text")
+    away.close()
     maker.close()
 
 
@@ -1123,7 +1283,7 @@ def test_the_window_offers_the_new_choices(tk_root, tmp_path):
     assert maker.custom_spec()["skin"] == 10 and maker.custom_spec()["ghost"] is True
     assert maker.shown["custom"] == pm.render_custom(maker.art, maker.custom_spec())
     assert "Ebony" in maker.picture_name("custom") and "ghost" in maker.picture_name("custom")
-    maker.custom_boxes["view"]["box"].current(4)                        # the tool tray
+    maker.custom_boxes["view"]["box"].current(pm.ALL_VIEWS.index(pm.TRAY))   # the tool tray
     maker._show_custom()
     assert maker.shown["custom"] == pp.render(maker.art, pp.tray_outfit_plan(maker.custom_spec()["sex"],
                                                                              maker.custom_spec()["body"]))

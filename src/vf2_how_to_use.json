@@ -964,9 +964,9 @@
       "title": "Picture Studio",
       "guide": [
         "Draws the game's pictures exactly as the game does, saved as PNGs with a clear background.",
-        "From my save: pick the save folder and family. Everyone at home can be drawn in the house, on the Details screen, an event screen or the Family Tree; others in the Family Tree.",
+        "From my save: pick the save and family. Everyone, every way: house, Details, event, main screen, Family Tree (parent or child), outfit. Not drawn so in the save: marked.",
         "Make your own: pick the sex, age, head, outfit and how it is drawn. Children are smaller and heads turn old at 45, as in the game.",
-        "House: carry any item (unused marked), direction, body position, ghost. Any skin tone.",
+        "House: carry any item (unused marked), direction, body position, ghost. Any skin tone. Grayed-out choices say why.",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
         "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
         "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",
