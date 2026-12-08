@@ -204,6 +204,12 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Enable/Disable Patches after each change. The picked event appears in the
    game's own event popup, in the game's own fonts, once you close the store;
    its text scrolls, so it is never cut. Playing none gives the money back.
+   You can also write events in the game: the Custom Events window has
+   Write a New Event..., Edit... and Delete (for those written in the game,
+   which have one page each and are kept with your saves, in Documents\LDW\
+   <the game>\Virtual Families 2 Patcher Data\Custom Events). Every window
+   there has OK and Cancel; Cancel keeps nothing, and the list's Cancel (or
+   Esc, or its X) plays nothing and gives the money back.
    Custom events never change how often the game's own events come.
 
    Content Filters (off everywhere, Owner's Defaults and Select All too;

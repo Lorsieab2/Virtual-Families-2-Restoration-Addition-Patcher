@@ -1413,6 +1413,12 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
     assert "gContentFilters = ReadContentFilters();" in startup and "ReadMoreEvents();" in startup
     assert "gEveryEventCanHappen = MeEveryEventCanHappen(path);" in func(DLL, "static void ReadMoreEvents() {")
     assert DLL.count("CreateFileW(") == 1
+    # the events written in the game (b200customevents_writer.inc): read by that same one read, and written only when
+    # the player clicks OK in Write an Event or deletes one (CeSaveWritten through CeCommit), never on a game path
+    writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8")
+    assert writer.count("CreateFileW(") == 1 and "CreateFileW(" in func(writer, "static bool CeSaveWritten(")
+    assert writer.count("CeSaveWritten(") == 2 and writer.count("CeCommit(") == 2 and DLL.count("CeCommit(") == 1
+    assert "GetPrivateProfile" not in writer
     load = func(DLL, "static void LoadCustomEvents() {")
     assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")
     for name in ('extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {',

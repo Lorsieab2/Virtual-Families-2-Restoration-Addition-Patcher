@@ -4583,6 +4583,57 @@ Pick an Event as a Windows dialog; happiness and energy 0 (next release)
   tests/test_vf2_translation_strings.py updated. Needs the executables
   rebuilt. Never tested in a running game.
 
+Custom Events written in the game (next release; after B212)
+-------------------------------------------------------------
+
+- Request: the owner (2026-12-07), of the in-game Custom Events window:
+  "i also want this to match vv!! it has the ability to write your own
+  event in the window etc!!!" and "and put a cancel button for those
+  too!!!!".
+- Ported from the Virtual Villagers patcher's Custom Island Event (dialogs
+  302 and 310): the list window (every event from the Custom Events folder,
+  then those written in the game, marked "(written in the game)"; a
+  read-only scrolling description of the selected one; Write a New
+  Event..., Edit..., Delete (written events only, asks first, No the
+  default), Play This Event (the risky question as before) and Cancel),
+  the writer (title with a live counter, text, 0-4 answers; none means the
+  game's one OK), the answer window (its words, 1-8 outcomes with weights)
+  and the outcome window (chance, result text, 0-16 effects), and an
+  effect window (the kind, From / To, the sickness, the person or
+  everyone). Every one has OK and Cancel; Cancel, Esc and the X keep
+  nothing. The list's Cancel plays nothing and gives the money back, as
+  before; it does not undo an event already saved with the writer's OK or a
+  Delete already confirmed.
+- Not ported: VV's draft kept between openings (it would keep what Cancel
+  discards), the Popup / Email kind (the custom events format has no
+  e-mail; every custom event shows in the game's popup), pages that branch
+  (written events have one page; the folder keeps them), the villager in
+  the picture and resizable windows.
+- The rules are exactly src/vf2_custom_events.py's (title and answers up to
+  60 characters, text up to 20,000, weights 1-1,000, money up to
+  1,000,000, food up to 100,000, mess up to 15, the others up to 100); a
+  value out of range is refused with a message naming the range. An effect
+  kept out by a ticked Content Filter (a sickness while F08 is ticked) is
+  refused; a written event the filters keep out is listed with " - kept
+  out by your Content Filters" and cannot be played.
+- Saved to Documents\LDW\<the game's name>\Virtual Families 2 Patcher Data\
+  Custom Events\Written Events.dat (the game's own save folder, outside
+  "Virtual Families 2 Patcher Files", which patching rewrites), in exactly
+  the compiler's lines (VF2CE 1, E/P/C/O/X), UTF-8: written to a .new file,
+  then MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH); a failed save keeps
+  the writer open. The DLL reads it after Custom Events.dat (up to 200 of
+  each). Divisions: the weight total and the money / food span are checked
+  before any division (no outcome, weights 0 or a span of 1 never divide).
+- Where: runtime/native/b200customevents (b200customevents.cpp and the new
+  b200customevents_writer.inc); no executable change. New words through
+  TRW / TRN (src/vf2_patch_strings.json, French test lines in
+  translations/fr.tsv). Twelve French lines double-encoded by earlier
+  merges (Pick an Event's notes, Story's 0-100 lines) were decoded back.
+- Tests: tests/test_b200_custom_events.py (a written event saved in exactly
+  the compiler's bytes and read back, every dialog fits with OK and Cancel,
+  Cancel keeps nothing, every rule checked, no division by zero),
+  tests/test_b200_more_events.py. Never tested in a running game.
+
 Events in the game's own popup and e-mail (next release; after B211)
 --------------------------------------------------------------------
 

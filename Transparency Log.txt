@@ -1023,5 +1023,23 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   what 0 does. Needs the executables rebuilt; tested with its own tests;
   never tested in a running game.
 
+- Next release (Custom Events written in the game; the owner, 2026-12-07:
+  "i also want this to match vv!! it has the ability to write your own
+  event in the window etc!!!" and "and put a cancel button for those
+  too!!!!"): the Custom Events window, as the Virtual Villagers patcher's
+  Custom Island Event window, lists the events from the Custom Events
+  folder and the ones written in the game (marked "(written in the game)"),
+  shows the selected one's words in a scrolling box beside the list, and
+  has Write a New Event..., Edit..., Delete (asks first), Play This Event
+  and Cancel. Writing one asks for a title, its text and up to 4 answers;
+  each answer has up to 8 outcomes and each outcome up to 16 effects, with
+  exactly the rules the patcher uses for the folder. Every window has OK
+  and Cancel; Cancel keeps nothing, and the list's Cancel (or Esc, or its
+  X) plays nothing and gives the money back. Events written in the game
+  have one page and are kept with your saves, in Documents\LDW\<the game>\
+  Virtual Families 2 Patcher Data\Custom Events\Written Events.dat, so
+  patching never removes them. Only the Custom Events DLL changes; tested
+  with its own tests; never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

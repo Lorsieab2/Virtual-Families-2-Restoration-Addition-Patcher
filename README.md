@@ -894,7 +894,14 @@ release bundle, like almost everything else)
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
   cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
   Lucky Rock's icon) shows the DLL's list; the picked event plays at once in the DLL's popups, whose text scrolls.
-  Playing none gives the money back. As in Virtual Villagers, a custom event happens only when picked, so the game's
+  Playing none gives the money back. As in Virtual Villagers' Custom Island Event window, events can also be written
+  in the game: the list window (a read-only scrolling description of the selected event; Write a New Event...,
+  Edit..., Delete, Play This Event and Cancel) opens a writer (title with a live counter, text, 0-4 answers), an
+  answer window (1-8 weighted outcomes) and an outcome window (result text, 0-16 effects), each with OK and Cancel,
+  checked by exactly `vf2_custom_events.py`'s rules. Written events have one page and are saved in the compiled line
+  format to `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside
+  the folder patching rewrites; a temporary file then a replace). As in Virtual Villagers, a custom event happens
+  only when picked, so the game's
   own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
   Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
   game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
