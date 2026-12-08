@@ -198,18 +198,25 @@ actions, as before. **Tools** holds:
   Unlike Virtual Villagers, the check runs after the game has closed, not in a hook in the game's quit, so it never
   holds up the quit and needs no executable change. Not yet tested in a running game. Tests:
   `tests/test_close_check.py`, `tests/test_b200_family_history.py -k test_startup`.
-- **Last Names...** keeps a family's last-name rules and gives its living members last names (the Virtual Villagers
-  patcher's "Rename in game + logs"; Virtual Families 2 has no Repair window, so it is a window of its own). The family
+- **Last Names...** keeps a family's last-name rules and gives everyone the family tree knows last names: the
+  living at home and every earlier generation, the dead included (the Virtual Villagers patcher's "Rename in game +
+  logs" and Random last names; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
-  each member's own rule for their children (the same, or Random from the list), which always beats the family's.
-  **Suggest by the rules** fills in each member's last name (a founder or spouse keeps theirs or gets a draw from the
-  pool of 151 names; a child born into the family its parents'; an adopted child the family's); any can be picked or typed. A last
-  name is added only when the whole name fits the 18 bytes a name keeps. **Apply** refuses while the game runs, backs
-  up first as `Backup <date> (before last names)` and renames each living member at home whose name changes in the
-  save (their record, every Family Tree record of them, the parents' name fields that name them), the Children file,
-  every Family History record of them and the Family Tree Maker's files; every sidecar is re-keyed; any failure puts
-  everything back. The rules are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up /
-  Restore Saves and Copy / Move / Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
+  each living member's own rule for their children (the same, or Random from the list), which always beats the
+  family's. Every person is listed with their generation; set one last name and every box the rules derive from it
+  fills in down the generations (a box typed by hand is never filled over). **By generation** (1-30) lists one
+  generation, each person with their own box and Random button, and sets or draws one name for all of it.
+  **Random last names...** draws from the pool of 151 names for those with none or for everyone, per person or one
+  per family (children follow their parents' new names by the rules; adopted children the family's), with a seed
+  and Reroll; an earlier record's last name for a living person is asked about, never overridden. **Suggest by the
+  rules** fills in the living members' names. Changed names show in red bold; nothing is written until **Apply**,
+  which refuses while the game runs, backs up first as `Backup <date> (before last names)` and renames everyone
+  whose name changes through Repair Saves & Logs' machinery (the save's records, the Children, Revive and Skin
+  Tones files, every Family History record of them, the Family Tree Maker's files, the Names file and the Last
+  Names file), adds a `Renamed` record per person and a `Last names given` record, and puts everything back on any
+  failure. A living member at home keeps the 18 bytes a name keeps; anyone else may have a longer name. The rules
+  are kept in `Virtual Families 2 Patcher\Save N\Data\Last Names`, which Back Up / Restore Saves and Copy / Move /
+  Delete Player Slot carry with the slot. See `docs/LAST_NAMES.md`. Code:
   `src/vf2_last_names.py`; tests: `tests/test_last_names.py`.
 - **Game Speed...** shows each family's saved speed (Paused, Normal, or any other value raw) and sets it to
   **Paused** or **Normal** in a closed game's save, writing what the game's own Pause / Unpause write (traced in
@@ -303,11 +310,20 @@ actions, as before. **Tools** holds:
 - **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
-  in the Family Tree) and the Male and Female Outfits in the tool tray. A family member at home can be drawn in
-  the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any of the 12 head
-  turns; the shadow; an expecting mother's 1-3 babies in her arms), on the Details screen (the big body and big
-  head, 3 head turns), on an event screen (head turned or facing you) or in the Family Tree; anyone else only in
-  the Family Tree, as the game does. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
+  in the Family Tree) and the Male and Female Outfits in the tool tray. Every family member, at home or not, can be
+  drawn every way the game draws people (the owner, 2026-12-07: "we should always be able to choose all the
+  posings"): in the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any
+  of the 12 head turns; the shadow; an expecting mother's 1-3 babies in her arms; the main menu's family too), on
+  the Details screen (the big body and big head, 3 head turns; Adoption and the marriage proposal too), on an event
+  screen (head turned or facing you), as the main screen's portrait (`theMainScene::DrawUI`: the event draw at 1.2,
+  facing you, scaled up by the blitter's nearest-pixel path), in the Family Tree as a parent (`DrawParent`, full
+  size) or as a child (`DrawChild`, 60%), and their outfit as the tool tray shows it. A way the game never draws
+  them in this save (someone who left home or died is drawn only in the Family Tree) is marked "not drawn so for
+  them in this save" and the preview says what it is drawn from; a way that cannot be drawn (a person's way for a
+  tray outfit) is marked "not available" with the reason, never drawn some other way; every grayed-out choice is
+  named under the choices with its reason. Every age has art for every way (the game draws every age from the same
+  cells). `CVillager::DrawDetailVillagerParents` (the parents' small pictures) is not offered: nothing in the game
+  calls it. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
   70%), with its own picture when the patcher's Outfit Pictures file is there for that very save, else the last
   one of its sex bought, as the original game shows them. **Make your own** offers both sexes, every age (the body
   drawn at age / 700 + 0.5 and the head at (age / 14 + 80) / 100 below 14 years, the old head from 45 years), all
@@ -1071,16 +1087,23 @@ release bundle, like almost everything else)
   names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
   by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
   has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
-  for each child); an adopted child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of
-  the current couple would (the founder's when that gives none); a married-in spouse and the founder of a family
-  arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games' names). From the father and From the mother never give the other parent's last name; a father the game does not
+  for each child; an own rule stays with the person when a new outfit or hairstyle changes their looks); an adopted
+  child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of the current couple would
+  (the founder's when that gives none); a married-in spouse and the founder of a family arrive with a random last name
+  from a pool of 151 (the owner's list and the Virtual Villagers games' names), one the family has not used while any
+  is left. From the father and From the mother never give the other parent's last name; a father the game does not
   know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
   18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
   History DLL) retargets eight calls (Impregnate's three AddOffspring calls, the marriage, the new family and the
   three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
-  numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
-  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
+  numbers (never the game's). The visiting **Maid and Gardener** get a random last name too (the owner, 2026-12-07),
+  from the same pool and one the family has not used while any is left: drawn the first time each visits, kept in the
+  slot's Last Names record so it is the same on every visit and after every save and load, logged once as a `Staff
+  last name` record, and shown with their whole name wherever the game names them (the save stays stock; a ninth
+  call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
+  Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
+  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's

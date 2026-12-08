@@ -2319,6 +2319,21 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) 
     Write(slot, "Pick an Event", Body);
 }
 
+// ---- for Last Names (vf2lastnames_b200.dll), the first time the visiting Maid or Gardener gets their last name
+// (runtime/b200_staff_sites.py): who they are ("Maid", "Gardener") and their whole name as it now shows.
+extern "C" __declspec(dllexport) void __cdecl B200History_StaffLastName(const char *role, const char *whole) {
+    if (!role || !whole || !whole[0] || gInLoad) return;
+    int slot = CurrentSlot();
+    if (!slot) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Staff: ").Name(role, 16).NL();
+    t.S("  Name: ").Whole(whole, 25).NL();
+    t.S("  Last name from: The list of last names").NL();
+    Generation(t, Generations());
+    Write(slot, "Staff last name", Body);
+}
+
 // ================================================================ the other companions' records
 // A family member at home in household slot `slot` (the game's own villager), or 0.
 static const unsigned char *AtHome(int slot) {

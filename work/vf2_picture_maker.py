@@ -4,10 +4,12 @@ drawn exactly as Virtual Families 2 draws them, saved as PNG pictures with a cle
 The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), made for this game:
 
 * "From my save": the save folder and the family (read only); everyone the save holds, by where they are (at
-  home, left home, gone: only in the Family Tree), and the outfits in the tool tray, each drawn as the game
-  draws them now. A family member at home can be shown in every way the game draws people (in the house in any
-  body frame and head turn, on the Details screen, on an event screen, in the Family Tree); one who has left home
-  or died is drawn only in the Family Tree, as the game does.
+  home, left home, gone: only in the Family Tree), and the outfits in the tool tray. Everyone can be shown in every
+  way the game draws people (ALL_VIEWS: in the house in any body frame and head turn, on the Details screen, on an
+  event screen, as the main screen's portrait, in the Family Tree as a parent or as a child, and their outfit as
+  the tool tray shows it), at home or not (the owner, 2026-12-07: "we should always be able to choose all the
+  posings"); the list says where the game draws them now, and that is the way first shown. A way that cannot be
+  drawn for an entry (a person's way for a tool-tray outfit) stays in the list, greyed with its reason (why_not).
 * "Make your own": any sex, age, head (hairstyle) and outfit, in any of those ways.
 * "Every picture": every picture the game has (vf2_game_pictures and the vf2_art_*.py modules), the same tab as the
   Virtual Families 1 patcher's: every picture file whole and every cell the game cuts from it, and the pictures the
@@ -54,14 +56,27 @@ PREVIEW = 300                          # the preview area's side, in pixels
 WIDTH, HEIGHT = 1100, 760
 MIN_WIDTH, MIN_HEIGHT = 760, 520
 
-HOUSE, DETAILS, EVENT, TREE, TRAY = "house", "details", "event", "tree", "tray"
+HOUSE, DETAILS, EVENT, MAIN, TREE, TREE_CHILD, TRAY = ("house", "details", "event", "main", "tree", "tree_child",
+                                                        "tray")
 VIEW_NAMES = {
     HOUSE: "In the house",
     DETAILS: "Details screen",
     EVENT: "Event screen",
-    TREE: "Family Tree",
+    MAIN: "Main screen portrait",
+    TREE: "Family Tree, as a parent",
+    TREE_CHILD: "Family Tree, as a child",
     TRAY: "Tool tray",
 }
+# Every way the game draws a person (every caller of its person draws, runtime/b200_skin_sites.py), offered for
+# everyone the save holds and in Make your own, as the Virtual Villagers patcher's Picture Studio offers every pose
+# for every villager: the house (CVillagerManager::DrawVillager; the main menu's family too), the Details screen
+# (CVillager::DrawDetailVillager; Adoption and the marriage proposal too), an event pop-up's portrait
+# (CVillager::DrawEventVillager at 1.0), the main screen's portrait (the same draw at 1.2, facing you), the Family
+# Tree's parents (CFamilyTreeScene::DrawPeep at 1.0) and children (at 0.6), and the tool tray's outfit picture.
+PERSON_VIEWS = (HOUSE, DETAILS, EVENT, MAIN, TREE, TREE_CHILD)
+ALL_VIEWS = PERSON_VIEWS + (TRAY,)
+TREE_VIEWS = (TREE, TREE_CHILD)
+UNAVAILABLE = "not available"           # added to a view's name in the list when it cannot be drawn for the pick
 DEFAULT_FRAME = pp.EVENT_FRAME          # standing, facing out (the event screens' own frame)
 DEFAULT_TURN = 5                        # the face looking straight out
 AGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 19, 20, 25, 30, 35, 40, 44, 45, 50, 55, 60,
@@ -76,6 +91,9 @@ SAME_TONE = "same"                      # the babies: the family member's own to
 
 @dataclass(frozen=True)
 class SavedItem:
+    """One entry of From my save. `views`: every way offered (ALL_VIEWS: always all of them, the ones that cannot
+    be drawn for this entry greyed with why_not's reason); `drawn_in`: the ways the game draws them now (the
+    list's "In the game" column, the first picked when they are clicked, and the way Save all draws them)."""
     id: str
     label: str
     group: str
@@ -85,6 +103,106 @@ class SavedItem:
     detail: str = ""
     tone: int = 0                       # the skin tone the Skin Tones file keeps for them (0: none, Default/Base Game)
     baby_tone: int = 0                  # the tone it keeps for the babies she is expecting (0: the game's own art)
+    drawn_in: tuple = ()
+
+
+def why_not(item: SavedItem, view: str) -> str:
+    """"" when `item` can be drawn `view`, else the short reason the choice is greyed out (never drawn some other
+    way instead). Every family member has every way: the game draws every age from the same cells (only smaller
+    below 14, the head old from 45). A tool-tray outfit is a picture of an outfit, not of a person."""
+    if view not in VIEW_NAMES:
+        return "the game draws no one this way"
+    if item.person is None and view != TRAY:
+        return ("an outfit in the tool tray is not a family member (no sex, age or head to draw); Make your own "
+                "draws any outfit on anyone")
+    if item.person is None and item.tray is None:
+        return "nothing to draw"
+    return ""
+
+
+def view_label(item: SavedItem | None, view: str) -> str:
+    """A view's name in the Drawn as list: greyed (marked not available) when why_not has a reason."""
+    if item is not None and why_not(item, view):
+        return f"{VIEW_NAMES[view]} ({UNAVAILABLE})"
+    if item is not None and item.drawn_in and view not in item.drawn_in:
+        return f"{VIEW_NAMES[view]} - {NOT_DRAWN_SO}"
+    return VIEW_NAMES[view]
+
+
+NOT_DRAWN_SO = "not drawn so for them in this save"
+
+
+def tray_of(person: pp.Person) -> pp.TrayOutfit:
+    """A family member's outfit as the tool tray shows an outfit (its picture: their body row)."""
+    return pp.TrayOutfit(0, person.sex, person.body, False)
+
+
+HOUSE_ONLY = ("frame", "turn", "babies", "carrying", "position", "direction", "shadow", "ghost", "baby_skin")
+
+
+def gray_reasons(view: str, options: dict, unavailable: bool = False, keys=None) -> dict:
+    """{choice key: why it is grayed out} for `view`: the house's choices only in the house; a body position with
+    a frame of its own sets the frame (and, unless the game picks a walking direction at random, the direction);
+    the Details screen's head turn and the event screen's head only there; no age in the Family Tree; the outfit
+    picture is the outfit alone. A view that cannot be drawn for the pick (`unavailable`) grays every choice but
+    the view. `keys`: only these choices (the window's)."""
+    out: dict = {}
+    every = set(keys) if keys is not None else set(HOUSE_ONLY) | {"age", "head", "big_turn", "facing", "skin",
+                                                                   "sex", "body"}
+    if unavailable:
+        return {k: "this view cannot be drawn for them" for k in every if k != "view"}
+
+    def put(key: str, why: str) -> None:
+        if key in every and key not in out:
+            out[key] = why
+
+    if view == TRAY:
+        for key in ("age", "head", "turn", "big_turn", "facing", "skin"):
+            put(key, "the outfit picture is the outfit alone")
+    if view in TREE_VIEWS:
+        put("age", "the Family Tree draws no age (always the young head)")
+    if view != HOUSE:
+        for key in HOUSE_ONLY:
+            put(key, "only the house draws it")
+    elif options.get("position") is not None:
+        anim, direction = pp.body_positions()[int(options["position"])]
+        if anim >= 0:
+            put("frame", "the body position sets it")
+        if direction != -2:
+            put("direction", "the body position sets it")
+    if view != DETAILS:
+        put("big_turn", "only the Details screen has it")
+    if view == MAIN:
+        put("facing", "the main screen's portrait always faces you")
+    elif view != EVENT:
+        put("facing", "only the event screen has it")
+    return out
+
+
+def grayed_text(reasons: dict, names: dict) -> str:
+    """The line under the choices naming each grayed-out choice with its reason."""
+    if not reasons:
+        return ""
+    order = [k for k in names if k in reasons] + [k for k in reasons if k not in names]
+    parts = [f"{names.get(k, k).rstrip(':')} ({reasons[k]})" for k in order]
+    return "Grayed out: " + "; ".join(parts) + "."
+
+
+def away_note(item: SavedItem, view: str) -> list[str]:
+    """What is said when someone is drawn a way the game no longer draws them (left home, died, earlier
+    generations: only in the Family Tree now)."""
+    if item.person is None or not item.drawn_in or view in item.drawn_in:
+        return []
+    if view == TRAY:
+        return ["Not drawn so for them in this save: their outfit, as the tool tray shows an outfit."]
+    if set(item.drawn_in) <= set(TREE_VIEWS) and view not in TREE_VIEWS:
+        return ["The game draws them now only in the Family Tree: drawn here as it draws a family member at home, "
+                "with the sex, head, outfit and age the save keeps."]
+    if view in TREE_VIEWS:
+        place = "a parent" if view == TREE else "a child"
+        return [f"Not drawn so for them in this save: the Family Tree as {place}, with the head and outfit the "
+                "save keeps."]
+    return []
 
 
 def describe(person: pp.Person) -> str:
@@ -131,11 +249,17 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
             out.append(f"Carrying: {item.name}. {item.reason}")
         else:
             out.append(f"Carrying {item.name}: not drawn here; the game draws carried items only in the house.")
-    if view == TREE:
+    if view == DETAILS and person is not None:
+        out.append("Adoption and the marriage proposal draw people the same way.")
+    if view == MAIN and person is not None:
+        out.append("The main screen's portrait: the event portrait drawn 1.2 times as big, facing you.")
+    if view == TREE_CHILD and person is not None:
+        out.append("The Family Tree draws a generation's children at 60% (its two parents at full size).")
+    if view in TREE_VIEWS:
         out.append("The Family Tree's own frame round the portrait is not drawn.")
     if view == HOUSE:
         out.append("Drawn as the house shows them at its normal zoom, standing on the floor.")
-    if person is not None and person.body in pp.EXPANSION_BODIES and patched and view != TREE:
+    if person is not None and person.body in pp.EXPANSION_BODIES and patched and view not in TREE_VIEWS:
         out.append("The patcher's expansion outfit is placed as the patcher's own code places it "
                    f"({NOT_CHECKED} while it runs).")
     if tray is not None and tray.picture >= pp.ROWS:
@@ -227,6 +351,15 @@ def tree_tones(folder: Path, slot: int, data: bytes, save) -> dict[str, int]:
     return out
 
 
+UNKNOWN_AGE = 400                       # 20 years: a Family Tree entry whose age the save does not keep
+
+
+def tree_view(seat: str) -> str:
+    """The Family Tree view the game draws someone in: a generation's child ("g<n>.c<k>") at 60%, else (a parent,
+    or a place not known) at full size."""
+    return TREE_CHILD if ".c" in (seat or "") else TREE
+
+
 def saved_items(folder: Path, slot: int) -> list[SavedItem]:
     """Everyone the save names, in family words, and the tool tray's outfits. Read only."""
     path = gen.save_path(folder, slot)
@@ -248,28 +381,31 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
             drawn = pp.Person(sex=1 if record.gender else 0, head=record.head, body=record.body,
                               age=max(0, record.age_units), babies=babies)
             name = record.name or person.name or "(no name)"
+            tree = tree_view(person.seat)
             if record.health > 0 and not record.left_home:
-                group, views = "At home", (HOUSE, DETAILS, EVENT, TREE)
+                group, drawn_in = "At home", (HOUSE, DETAILS, EVENT, MAIN, tree)
             elif record.left_home:
-                group, views = "Left home", (TREE,)
+                group, drawn_in = "Left home", (tree,)
             else:
-                group, views = "Died", (TREE,)
+                group, drawn_in = "Died", (tree,)
             tone = tones.get(person.slot, 0)
             detail = describe(drawn) + (f" Skin tone: {skin.tone_name(tone)} (the Skin Tones file)." if tone else "")
-            items.append(SavedItem(f"slot{person.slot}", name, group, views, drawn, detail=detail, tone=tone,
-                                   baby_tone=baby_tone if babies else 0))
+            items.append(SavedItem(f"slot{person.slot}", name, group, ALL_VIEWS, drawn, detail=detail, tone=tone,
+                                   baby_tone=baby_tone if babies else 0, drawn_in=drawn_in))
             continue
         if person.head is None or person.body is None or person.sex not in ("Male", "Female"):
             continue
         drawn = pp.Person(sex=pp.FEMALE if person.sex == "Female" else pp.MALE, head=person.head, body=person.body,
-                          age=person.age if person.age is not None else 400)
+                          age=person.age if person.age is not None else UNKNOWN_AGE)
         why = "died" if person.gone == "died" else ("left home" if person.gone == "left" or person.left_home
                                                     else "no longer in the house")
         tone = seats.get(person.seat, 0)
         kept = f" Skin tone: {skin.tone_name(tone)} (the Skin Tones file)." if tone else ""
-        items.append(SavedItem(f"tree{person.id}", person.name or "(no name)", "In the Family Tree", (TREE,), drawn,
-                               detail=f"{pp.SEXES[drawn.sex]}; {why}. The game draws them only in the Family "
-                                      f"Tree.{kept}", tone=tone))
+        age = (f" {drawn.age // pp.YEAR} years old ({pp.stage(drawn.age)})." if person.age is not None else
+               f" The save does not keep their age: drawn at {UNKNOWN_AGE // pp.YEAR} years outside the Family Tree.")
+        items.append(SavedItem(f"tree{person.id}", person.name or "(no name)", "In the Family Tree", ALL_VIEWS, drawn,
+                               detail=f"{pp.SEXES[drawn.sex]}; {why}. The game draws them now only in the Family "
+                                      f"Tree.{age}{kept}", tone=tone, drawn_in=(tree_view(person.seat),)))
     sidecar = None
     with contextlib.suppress(OSError):
         sidecar = pp.outfit_sidecar_path(folder, slot).read_bytes()
@@ -278,7 +414,7 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
         whose = ("its own picture (the patcher's Outfit Pictures)" if outfit.own
                  else f"the last {sex.lower()} outfit bought, as the original game shows every {sex.lower()} outfit")
         items.append(SavedItem(f"tray{outfit.place}", f"{sex} Outfit, tray place {outfit.place + 1}", "Tool tray",
-                               (TRAY,), tray=outfit,
+                               ALL_VIEWS, tray=outfit, drawn_in=(TRAY,),
                                detail=f"Outfit {outfit.picture:02d} ({pp.outfit_name(outfit.sex, outfit.picture)}): "
                                       f"{whose}."))
     order = {group: n for n, group in enumerate(GROUPS)}
@@ -291,16 +427,19 @@ def render_item(art: pp.GameArt, item: SavedItem, view: str, *, frame: int = DEF
                 direction: int | None = None, ghost: bool = False, skin_tone=SAVED_TONE, baby_skin=SAVED_TONE,
                 problems: list | None = None) -> pi.Image:
     """The picture of one saved item, in one of its views. `skin_tone` and `baby_skin`: a tone 1-10, 0 for the
-    game's own art, SAVED_TONE for the one the Skin Tones file keeps (the babies: as the game draws them)."""
-    if view not in item.views:
-        view = item.views[0]
+    game's own art, SAVED_TONE for the one the Skin Tones file keeps (the babies: as the game draws them). A view
+    `item` cannot be drawn in (why_not) is refused with its reason, never drawn some other way."""
+    reason = why_not(item, view)
+    if reason:
+        raise pi.PictureError(f"{VIEW_NAMES.get(view, view)} is not available: {reason}.")
     tone = item.tone if skin_tone == SAVED_TONE else int(skin_tone or 0)
     baby = item.baby_tone if baby_skin == SAVED_TONE else (tone if baby_skin == SAME_TONE else int(baby_skin or 0))
+    tray = item.tray if item.tray is not None or view != TRAY else tray_of(item.person)
     return pp.render(art, plan_for(item.person, view, frame=frame, turn=turn, big_turn=big_turn,
                                    facing_you=facing_you, shadow=shadow,
-                                   patched=art.patched if patched is None else patched, tray=item.tray,
+                                   patched=art.patched if patched is None else patched, tray=tray,
                                    carrying=carrying, position=position, direction=direction, ghost=ghost),
-                     tone=tone if item.person is not None else 0, baby_tone=baby, problems=problems)
+                     tone=tone if item.person is not None and view != TRAY else 0, baby_tone=baby, problems=problems)
 
 
 def plan_for(person: pp.Person | None, view: str, *, frame: int = DEFAULT_FRAME, turn: int = DEFAULT_TURN,
@@ -325,7 +464,13 @@ def plan_for(person: pp.Person | None, view: str, *, frame: int = DEFAULT_FRAME,
         return pp.details_plan(person, big_turn, patched=patched)
     if view == EVENT:
         return pp.event_plan(person, facing_you=facing_you, patched=patched)
-    return pp.tree_plan(person)
+    if view == MAIN:
+        return pp.event_plan(person, facing_you=True, scale=pp.MAIN_SCREEN_SCALE, patched=patched)
+    if view == TREE_CHILD:
+        return pp.tree_plan(person, scale=pp.TREE_CHILD_SCALE)
+    if view == TREE:
+        return pp.tree_plan(person)
+    raise pi.PictureError(f"The game draws no one as {view!r}.")
 
 
 # ------------------------------------------------------------------ Make your own
@@ -358,8 +503,7 @@ def custom_fields(patched: bool) -> list[Field]:
                                   for y in AGES), 25 * pp.YEAR),
         Field("head", "Head and hairstyle", tuple(Choice(h, f"Head {h:02d}") for h in range(pp.ROWS)), 0),
         Field("body", "Outfit", tuple(bodies), 0),
-        Field("view", "Drawn as", tuple(Choice(v, VIEW_NAMES[v]) for v in (HOUSE, DETAILS, EVENT, TREE, TRAY)),
-              HOUSE),
+        Field("view", "Drawn as", tuple(Choice(v, VIEW_NAMES[v]) for v in ALL_VIEWS), HOUSE),
         Field("frame", "Body frame (in the house)", tuple(Choice(f, pp.FRAME_NAMES[f]) for f in range(56)),
               DEFAULT_FRAME),
         Field("turn", "Head turn (in the house)", tuple(Choice(t, pp.HEAD_NAMES[t]) for t in range(12)),
@@ -714,7 +858,7 @@ class PictureMaker:
         left.pack(side="left", fill="both", expand=True)
         self.save_tree = ttk.Treeview(left, columns=("what",), show="tree headings", selectmode="browse")
         self.save_tree.heading("#0", text="In the save")
-        self.save_tree.heading("what", text="Drawn")
+        self.save_tree.heading("what", text="In the game")
         self.save_tree.column("#0", width=260)
         self.save_tree.column("what", width=150, stretch=False)
         yscroll = ttk.Scrollbar(left, orient="vertical", command=self.save_tree.yview)
@@ -757,10 +901,14 @@ class PictureMaker:
         self.save_controls["position"].current(0)
         for key in ("direction", "ghost", "skin", "baby_skin"):
             self.save_controls[key].current(0)
-        ttk.Label(ways, text="A save does not keep what anyone is carrying, their pose or a ghost: pick them here. "
-                             "The game draws carried items only in the house. Skin tone starts at the one the Skin "
-                             "Tones file keeps for them.", wraplength=320, justify="left", foreground="#555555").grid(
+        ttk.Label(ways, text="Everyone can be drawn every way the game draws people, whether they are at home, "
+                             "left home or died. A save does not keep what anyone is carrying, their pose or a "
+                             "ghost: pick them here. The game draws carried items only in the house. Skin tone "
+                             "starts at the one the Skin Tones file keeps for them.", wraplength=320, justify="left", foreground="#555555").grid(
             row=len(rows), column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.save_names = {key: label for key, label, _values in rows}
+        self.save_grayed = ttk.Label(ways, text="", wraplength=320, justify="left", foreground="#555555")
+        self.save_grayed.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(pane, padding=(0, 6))
         buttons.pack(fill="x")
         ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(anchor="w")
@@ -1183,8 +1331,8 @@ class PictureMaker:
                 parent = tree.insert("", "end", text=item.group, open=True)
                 self.group_nodes[item.group] = parent
             node = tree.insert(parent, "end", text=item.label,
-                               values=(", ".join(VIEW_NAMES[v] for v in item.views[:2])
-                                       + ("..." if len(item.views) > 2 else ""),))
+                               values=(", ".join(VIEW_NAMES[v] for v in item.drawn_in[:2])
+                                       + ("..." if len(item.drawn_in) > 2 else ""),))
             self.item_nodes[node] = item
         if not self.items:
             info.configure(text="Nobody is in this save yet.", foreground="")
@@ -1201,13 +1349,14 @@ class PictureMaker:
         if item is None:
             box.configure(values=[])
             return
-        box.configure(values=[VIEW_NAMES[v] for v in item.views])
-        box.current(0)
+        box.configure(values=[view_label(item, v) for v in item.views])
+        first = item.drawn_in[0] if item.drawn_in else next(v for v in item.views if not why_not(item, v))
+        box.current(item.views.index(first))
         self._show_saved()
 
     def saved_view(self, item: SavedItem) -> str:
         index = self.save_controls["view"].current()
-        return item.views[index] if 0 <= index < len(item.views) else item.views[0]
+        return item.views[index] if 0 <= index < len(item.views) else item.drawn_in[0]
 
     def saved_options(self) -> dict:
         c = self.save_controls
@@ -1231,25 +1380,22 @@ class PictureMaker:
         baby = item.baby_tone if o["baby_skin"] == SAVED_TONE else int(o["baby_skin"] or 0)
         return tone, baby
 
-    def _grey(self, boxes: dict, view: str, options: dict) -> None:
-        """The house's choices only in the house; a body position with a frame of its own sets the frame (and,
-        unless the game picks a walking direction at random, the direction), so those are greyed out."""
-        house = {"frame", "turn", "babies", "carrying", "position", "direction", "shadow", "ghost", "baby_skin"}
-        greys = set() if view == HOUSE else set(house)
-        position = options.get("position")
-        if view == HOUSE and position is not None:
-            anim, direction = pp.body_positions()[int(position)]
-            greys |= ({"frame"} if anim >= 0 else set()) | ({"direction"} if direction != -2 else set())
-        if view == TRAY:
-            greys |= {"age", "head", "turn", "big_turn", "facing", "skin"}
-        greys |= {"big_turn"} if view != DETAILS else set()
-        greys |= {"facing"} if view != EVENT else set()
+    def _grey(self, boxes: dict, view: str, options: dict, unavailable: bool = False) -> dict:
+        """Gray out what the picked view does not use, and name each grayed choice with why under the choices
+        (gray_reasons); returns {key: reason}."""
+        greys = gray_reasons(view, options, unavailable, keys=boxes)
         for key, box in boxes.items():
             widget = box["box"] if isinstance(box, dict) else box
             if key == "view":
                 continue
             with contextlib.suppress(tk.TclError):
                 widget.configure(state="disabled" if key in greys else "readonly")
+        line = self.save_grayed if boxes is self.save_controls else self.custom_grayed
+        names = self.save_names if boxes is self.save_controls else \
+            {k: b["field"].label for k, b in boxes.items() if isinstance(b, dict)}
+        with contextlib.suppress(tk.TclError, AttributeError):
+            line.configure(text=grayed_text(greys, names))
+        return greys
 
     def _show_saved(self) -> None:
         item = self.selected_item()
@@ -1259,7 +1405,13 @@ class PictureMaker:
             self._show(self.save_preview, None, "Choose the game folder first: the pictures come from it.")
             return
         options = self.saved_options()
-        self._grey(self.save_controls, self.saved_view(item), options)
+        view = self.saved_view(item)
+        reason = why_not(item, view)
+        self._grey(self.save_controls, view, options, unavailable=bool(reason))
+        if reason:
+            self.shown.pop("save", None)
+            self._show(self.save_preview, None, f"{item.label}: {VIEW_NAMES[view]} is not available: {reason}.")
+            return
         problems: list[str] = []
         try:
             image = self.render_saved(item, problems=problems)
@@ -1268,10 +1420,16 @@ class PictureMaker:
             self._show(self.save_preview, None, f"{item.label}: this cannot be drawn ({exc}).")
             return
         self.shown["save"] = image
-        said = notes(self.saved_view(item), item.person, self.look_patched(), item.tray,
-                     options["carrying"] if item.person is not None else None, options,
+        tray = item.tray if item.tray is not None or view != TRAY else tray_of(item.person)
+        person = item.person if view != TRAY else None
+        said = notes(view, person, self.look_patched(), tray,
+                     options["carrying"] if person is not None else None, options,
                      self.saved_tones(item), problems)
-        self._show(self.save_preview, image, " ".join([f"{item.label}: {item.detail}"] + said))
+        first = item.detail
+        if view == TRAY and item.person is not None:
+            first += (f" Their outfit {item.person.body:02d} ({pp.outfit_name(item.person.sex, item.person.body)}), "
+                      "as the tool tray shows it.")
+        self._show(self.save_preview, image, " ".join([f"{item.label}: {first}"] + away_note(item, view) + said))
 
     def _show(self, preview: dict, image: pi.Image | None, text: str) -> None:
         canvas = preview["canvas"]
@@ -1324,6 +1482,8 @@ class PictureMaker:
                               "not the patch is in the game).",
                   wraplength=520, justify="left", foreground="#555555").grid(
             row=len(self.custom_boxes), column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.custom_grayed = ttk.Label(frame, text="", wraplength=520, justify="left", foreground="#555555")
+        self.custom_grayed.grid(row=len(self.custom_boxes) + 1, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self._show_custom()
 
     def custom_spec(self) -> dict:
@@ -1430,7 +1590,10 @@ class PictureMaker:
         for each in self.items:
             if each.group != group:
                 continue
-            view = self.saved_view(each) if each is item else each.views[0]
+            view = self.saved_view(each) if each is item else each.drawn_in[0]
+            if why_not(each, view):
+                failed.append(f"{each.label}: {VIEW_NAMES[view]} is not available: {why_not(each, view)}")
+                continue
             try:
                 image = self.render_saved(each, view)
                 pi.save_png(image, pi.unique_path(target, pi.safe_file_name(f"{each.label} - {VIEW_NAMES[view]}")),

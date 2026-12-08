@@ -42,6 +42,7 @@
 
 #include "b200lastnames_sites.h"
 #include "b200lastnames_pool.h"
+#include "b200lastnames_staff.h"      // the Maid's and the Gardener's site (runtime/b200_staff_sites.py)
 #include "b200unicode_text.h"    // the stored form (Encode / Decode), as every B200 companion reads names
 
 // ---------------------------------------------------------------- status
@@ -134,7 +135,9 @@ struct Record {
     Person persons[kMaxPersons]; unsigned personCount;
     Name whole[kMaxWhole]; unsigned wholeCount;
     Name used[kMaxUsed]; unsigned usedCount;
+    Name staff[2]; bool staffHave[2];            // the Maid's (0) and the Gardener's (1) last name
 };
+static const char *const kStaffRoles[2] = { "maid", "gardener" };
 static Record Rec;
 static const unsigned kRecordMax = 65536;
 static unsigned char RecordText[kRecordMax + 1];
@@ -204,6 +207,19 @@ static void ParseRecord(Record &r) {
             unsigned s = tabs[0] + 1;
             if (stop > s && FromUtf8(RecordText + s, stop - s, n) && !HasSpace(n.b, n.n) && n.n <= kNameRoom - 2)
                 AddUsed(r, n);
+        } else if (tc == 2 && kind == 5 && Same(line, 5, (const unsigned char *)"staff", 5)) {
+            // staff<TAB>maid|gardener<TAB><last name>: the first line of a role counts
+            const unsigned char *role = RecordText + tabs[0] + 1;
+            unsigned rn = tabs[1] - tabs[0] - 1, s = tabs[1] + 1;
+            for (unsigned k = 0; k < 2; ++k) {
+                unsigned kn = Len(kStaffRoles[k], 16);
+                Name n;
+                if (rn == kn && Same(role, rn, (const unsigned char *)kStaffRoles[k], kn) && !r.staffHave[k] &&
+                    stop > s && FromUtf8(RecordText + s, stop - s, n) && !HasSpace(n.b, n.n) && n.n <= kNameRoom - 2) {
+                    r.staff[k] = n;
+                    r.staffHave[k] = true;
+                }
+            }
         } else if (tc == 5 && kind == 6 && Same(line, 6, (const unsigned char *)"person", 6)) {
             Person p;
             Zero(&p, sizeof(p));
@@ -234,12 +250,25 @@ static void ParseRecord(Record &r) {
     r.personCount = k;
 }
 
-// A person's own rule (0 none): name, head, body and sex all match.
+// A person's own rule (0 none; src/vf2_last_names.own_rule): the line whose name, head, body and sex all match; else,
+// as a person's looks change and they stay the same person (a new outfit changes the body, a new hairstyle the head,
+// and the Family Tree keeps the look a person had when it recorded them), the lines with their name and sex: the rule
+// they all give, else the one their lines with the same head give, else the one those with the same body give.
 static char OwnRule(const Record &r, const unsigned char *name, unsigned n, int head, int body, int gender) {
+    char any = 0, byHead = 0, byBody = 0;
+    bool anyMixed = false, headMixed = false, bodyMixed = false;
     for (unsigned i = 0; i < r.personCount; ++i) {
         const Person &p = r.persons[i];
-        if (Same(p.name.b, p.name.n, name, n) && p.head == head && p.body == body && p.gender == gender) return p.rule;
+        if (!Same(p.name.b, p.name.n, name, n) || p.gender != gender) continue;
+        if (p.head == head && p.body == body) return p.rule;
+        if (any && any != p.rule) anyMixed = true;
+        any = any ? any : p.rule;
+        if (p.head == head) { if (byHead && byHead != p.rule) headMixed = true; byHead = byHead ? byHead : p.rule; }
+        if (p.body == body) { if (byBody && byBody != p.rule) bodyMixed = true; byBody = byBody ? byBody : p.rule; }
     }
+    if (!anyMixed) return any;
+    if (byHead && !headMixed) return byHead;
+    if (byBody && !bodyMixed) return byBody;
     return 0;
 }
 
@@ -443,10 +472,16 @@ static void SetAsideRecord(int slot) {
 // The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
 // written through "<file>.tmp" and MoveFileEx; the folders are made when there is no record yet.
 static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
+static bool AppendRecordLine(int slot, const char *prefix, const Name &last);
 static void RememberUsed(int slot, const Name &last) {
     for (unsigned i = 0; i < Rec.usedCount; ++i) if (Same(Rec.used[i].b, Rec.used[i].n, last.b, last.n)) return;
+    if (AppendRecordLine(slot, "used\t", last)) AddUsed(Rec, last);
+}
+
+// The record with one more line, `prefix` + `last` (UTF-8), at its end (a new record when there is none).
+static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
     char path[MAX_PATH + 128];
-    if (!slot || !RecordPath(slot, path, sizeof(path))) return;
+    if (!slot || !RecordPath(slot, path, sizeof(path))) return false;
     static unsigned char out[kRecordMax + 256];
     unsigned n = 0;
     if (Rec.present) {
@@ -466,14 +501,15 @@ static void RememberUsed(int slot, const Name &last) {
     }
     unsigned cps[64];
     unsigned count = ut::Decode(last.b, last.n, cps, 64);
-    if (n + 8 + count * 4 > sizeof(out)) return;
-    Copy(out + n, "used\t", 5);
-    n += 5;
+    unsigned pn = Len(prefix, 32);
+    if (n + pn + 4 + count * 4 > sizeof(out)) return false;
+    Copy(out + n, prefix, pn);
+    n += pn;
     for (unsigned i = 0; i < count; ++i) n += ut::PutUtf8(cps[i], out + n);
     out[n++] = '\n';
-    if (!StoreRecord(path, out, n)) return;
-    AddUsed(Rec, last);
+    if (!StoreRecord(path, out, n)) return false;
     Rec.present = true;
+    return true;
 }
 
 // The record's new text, written through "<file>.tmp" and MoveFileEx; RecordText follows. False: nothing changed.
@@ -621,6 +657,8 @@ static void AddUsedNow(const Name &n) {
 static void CollectUsed() {
     UsedNowCount = 0;
     for (unsigned i = 0; i < Rec.usedCount; ++i) AddUsedNow(Rec.used[i]);
+    for (unsigned k = 0; k < 2; ++k)                // the Maid's and the Gardener's: nobody new shares theirs
+        if (Rec.staffHave[k]) AddUsedNow(Rec.staff[k]);
     int gens = Generations();
     for (int g = 1; g <= gens && g <= (int)LN_TREE_GENERATIONS; ++g) {
         unsigned char *rec = RecordOf(g);
@@ -665,6 +703,28 @@ static void Give(unsigned char *villager, const Name &last, int slot, const char
     }
 }
 
+static bool UsedNowHas(const Name &n) {
+    for (unsigned i = 0; i < UsedNowCount; ++i) if (Same(UsedNow[i].b, UsedNow[i].n, n.b, n.n)) return true;
+    return false;
+}
+
+// A newcomer's draw (src/vf2_last_names.arrival_last_name): from the pool names that fit, those the family has not
+// used (the record's, the Family Tree's, the log's) while any is left -- a spouse or a founder brings a last name of
+// their own, as the Virtual Villagers patcher's unique last names.
+static bool DrawFresh(const unsigned char *first, unsigned fn, Name &out) {
+    CollectUsed();
+    unsigned fit = 0;
+    Name n;
+    for (unsigned i = 0; i < kPoolCount; ++i) { PoolName(i, n); if (Fits(first, fn, n) && !UsedNowHas(n)) ++fit; }
+    if (!fit) return DrawPool(first, fn, out);
+    unsigned pick = Below(fit);
+    for (unsigned i = 0; i < kPoolCount; ++i) {
+        PoolName(i, n);
+        if (Fits(first, fn, n) && !UsedNowHas(n) && pick-- == 0) { out = n; return true; }
+    }
+    return false;
+}
+
 static void OnArrival(unsigned char *villager) {
     if (!villager) return;
     ++B200LastNames_Status.arrivals;
@@ -674,7 +734,7 @@ static void OnArrival(unsigned char *villager) {
     int slot = CurrentSlot();
     LoadRecord(slot);
     Name last;
-    if (DrawPool(field, n, last)) Give(villager, last, slot, kFromList);
+    if (DrawFresh(field, n, last)) Give(villager, last, slot, kFromList);
 }
 
 // An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple
@@ -822,6 +882,58 @@ static bool __fastcall Arrival1(void *tree, void *, void *v) { OnAdopted((unsign
 static bool __fastcall Arrival2(void *tree, void *, void *v) { OnAdopted((unsigned char *)v); return NextArrival[1](tree, v); }
 static bool __fastcall Arrival3(void *tree, void *, void *v) { OnAdopted((unsigned char *)v); return NextArrival[2](tree, v); }
 
+// ================================================================ the Maid and the Gardener (runtime/b200_staff_sites.py)
+// SpawnTempWorkersDoing's CVillager::Init call (+9Ah): ecx the worker, esi their villager slot (23h the Maid, 24h the
+// Gardener); Init rolls a first name. Then the worker gets their last name: the one the slot's record keeps for them,
+// else a fresh draw from the pool (one the family has not used while any is left), kept there as a "staff" line and
+// logged once (the Family History's "Staff last name" record).
+typedef void (__thiscall *StaffInitFn)(void *v, int, int, int, const char *, const char *, int, int, int, int, int,
+                                       int, int);
+typedef void (__cdecl *HistoryStaffFn)(const char *role, const char *whole);
+static StaffInitFn NextStaffInit;
+static int gStaffSlot;
+
+static void OnStaff(unsigned char *villager, int vslot) {
+    int role = vslot == LN_STAFF_MAID_SLOT ? 0 : vslot == LN_STAFF_GARDENER_SLOT ? 1 : -1;
+    if (role < 0 || !villager) return;
+    unsigned char *field = villager + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    int slot = CurrentSlot();
+    if (!slot) return;
+    LoadRecord(slot);
+    Name last;
+    bool fresh = false;
+    if (Rec.staffHave[role]) {
+        last = Rec.staff[role];
+    } else {
+        if (!DrawFresh(field, n, last)) return;
+        char prefix[24];
+        unsigned k = Append(prefix, 0, sizeof(prefix), "staff\t");
+        k = Append(prefix, k, sizeof(prefix), kStaffRoles[role]);
+        Append(prefix, k, sizeof(prefix), "\t");
+        if (!AppendRecordLine(slot, prefix, last)) return;     // not kept: not given (it would change each visit)
+        Rec.staff[role] = last;
+        Rec.staffHave[role] = true;
+        fresh = true;
+    }
+    if (!AppendLastName(field, last)) return;              // a first name too long for it: their first name alone
+    ++B200LastNames_Status.given;
+    if (fresh) {
+        HistoryStaffFn logged = (HistoryStaffFn)History("B200History_StaffLastName");
+        if (logged) logged(role ? "Gardener" : "Maid", (const char *)field);
+    }
+}
+
+static void __fastcall StaffInit(void *v, void *, int a1, int a2, int a3, const char *a4, const char *a5, int a6,
+                                 int a7, int a8, int a9, int a10, int a11, int a12) {
+    int vslot = gStaffSlot;
+    NextStaffInit(v, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
+    OnStaff((unsigned char *)v, vslot);
+}
+static void *StaffHandler = (void *)&StaffInit;
+__declspec(naked) static void StaffStub() { __asm { mov gStaffSlot, esi } __asm { jmp dword ptr [StaffHandler] } }
+
 // ================================================================ resolver
 struct ImageRange { unsigned base, size; };
 static const unsigned kMaxRanges = 24;
@@ -963,6 +1075,36 @@ static bool Apply(Plan &plan) {
     return true;
 }
 
+// The Maid's and the Gardener's hook: SpawnTempWorkersDoing found exactly once, its Init call a call to a function
+// that starts as CVillager::Init does, or to another companion's handler outside the executable. 0: none.
+extern "C" __declspec(dllexport) volatile unsigned B200LastNames_StaffInstalled = 0;
+static bool PlanStaff(HookWrite &w) {
+    static ImageRange code[kMaxRanges];
+    unsigned codeCount = 0;
+    if (!ExecutableSections(code, &codeCount) || !codeCount) return false;
+    unsigned hits = 0, at = 0;
+    for (unsigned r = 0; r < codeCount && hits < 2; ++r) {
+        unsigned h = 0;
+        unsigned found = ScanPattern((const unsigned char *)code[r].base, code[r].size, kStaffPin, kStaffMask,
+                                     LN_STAFF_PIN_LEN, &h);
+        if (h) { if (!hits) at = found; hits += h; }
+    }
+    if (hits != 1) return false;
+    unsigned site = at + LN_STAFF_CALL_INIT;
+    if (*(const unsigned char *)site != 0xE8) return false;
+    unsigned target = site + 5 + *(const unsigned *)(site + 1);
+    if (InImage(target)) {
+        if (target - ImageBase + LN_STAFF_INIT_HEAD_LEN > ImageSize) return false;
+        for (unsigned i = 0; i < LN_STAFF_INIT_HEAD_LEN; ++i)
+            if (((const unsigned char *)target)[i] != kStaffInitHead[i]) return false;
+    }
+    NextStaffInit = (StaffInitFn)target;
+    w.va = site;
+    w.bytes[0] = 0xE8;
+    *(int *)(w.bytes + 1) = (int)((unsigned)&StaffStub - (site + 5));
+    return true;
+}
+
 static int BuildPlan(bool enabled, Plan &plan) {
     plan.count = 0;
     if (!enabled) return 0;
@@ -1049,7 +1191,14 @@ extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     static Plan plan;
     if (BuildPlan(on, plan) <= 0) return;
     B200LastNames_Status.resolved = 1;
-    if (Apply(plan)) B200LastNames_Status.installed = 1;
+    if (!Apply(plan)) return;
+    B200LastNames_Status.installed = 1;
+    // the Maid and the Gardener: on their own, so a game without the site still gets the family's last names
+    static HookWrite staff;
+    if (PlanStaff(staff)) {
+        for (unsigned j = 0; j < 5; ++j) staff.original[j] = ((const unsigned char *)staff.va)[j];
+        if (WriteCode(staff.va, staff.bytes)) B200LastNames_StaffInstalled = 1;
+    }
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {

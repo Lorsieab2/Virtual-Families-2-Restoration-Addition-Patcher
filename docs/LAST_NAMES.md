@@ -13,8 +13,8 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 | Who | Their last name |
 | --- | --- |
 | A baby (a birth: Impregnate's three AddOffspring calls) | the family name, by the parents' rule (below) |
-| A married-in spouse (CDatingScene's UpdateParents call) | a random name from the pool |
-| A founder (CAdoptionScene's StartFamilyTree call; also after Evict Family) | a random name from the pool |
+| A married-in spouse (CDatingScene's UpdateParents call) | a random name from the pool that the family has not used (the record's, the Family Tree's, the log's), while any is left; then any (as the Virtual Villagers patcher's unique last names) |
+| A founder (CAdoptionScene's StartFamilyTree call; also after Evict Family) | the same: a random name from the pool, one the family has not used while any is left |
 | An adopted child (The Little Visitor 1 and 2, Adoption Services) | the family's last name (the owner, 2026-12-03): the one a baby of the current generation's couple (the current Family Tree record's two parents, living or not) would get by the same rules; when that gives none (the parent the rule names has none, or no couple), the founder's last name, else the current head of the family's |
 | A revived family member (Revive) | the name they died with (nothing is hooked) |
 | The heir of Next Generation | their own name (a child of the family: nothing is hooked) |
@@ -27,6 +27,17 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
   person's own rule ALWAYS beats the family rule; both parents with the same: that one; disagreeing: a fair coin
   for each child picks the father's or the mother's own rule. Two living members who share name, head, body and sex
   cannot have a rule of their own.
+- **An own rule follows the person when their looks change** (fixed 2026-12-08, the owner: "make sure vf follows the
+  last name rules i set!!! it still inherits from the father even when its set otherwise"). A rule is kept with the
+  person's name, head, body and sex, and a person's looks change while they stay the same person: a new outfit
+  changes the body, a new hairstyle the head, and the Family Tree keeps the look a person had
+  when it recorded them (a father's record holds the look he married with, while the window keeps his rule with the
+  look he has now). The DLL found a parent's rule only when all four matched, so after any change of looks the rule
+  was lost and the family's rule -- From the father unless set -- named the baby. Now (the DLL's `OwnRule`,
+  `vf2_last_names.own_rule`, the same rule): the line with all four; else the lines with the person's name and sex:
+  the rule they all give, else the one of those with the same head, else the one of those with the same body; none
+  when they still disagree. The window shows the rule the same way and Apply keeps it with the looks the person has
+  now. People who share a name and a sex and whose looks do not tell them apart share a rule line.
 - **From the father / From the mother never fall back** to the other parent: a named parent with no last name gives
   none. A father the game does not know (no second parent in the record with the looks Impregnate stored on the
   mother) leaves the mother's.
@@ -48,8 +59,11 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 UTF-8 lines: `VF2 LAST NAMES v1`, then `rule<TAB>father|mother|random|village`,
 `person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB>father|mother|random|list|village` (one person's own rule; their
 key is name, head, body and sex: identity keys, not slots), `whole<TAB><name>` (a name that is one first name),
-`used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives).
-Any other line is kept as it is. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
+`used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives),
+`staff<TAB>maid|gardener<TAB><last name>` (the visiting Maid's and Gardener's last name, added by the DLL the first
+time each visits; the first line of a role counts; the window keeps it as it is). Any other line is kept as it is.
+The Maid's and Gardener's names go with the family: a new family's record starts without them, so its workers draw
+new ones. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
 the earlier family's record aside to `... - Save <N> (earlier family).dat` (never deleted; the DLL does it at the new
 family's StartFamilyTree call, so it does not rely on the Family History DLL), and the new family starts with the
 defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
@@ -60,28 +74,79 @@ log (as the Virtual Villagers patcher's record goes with Start Over).
 
 ## The Last Names window (Tools tab)
 
-The Virtual Villagers patcher's "Rename in game + logs" (Repair Saves & Logs) as a window of its own: Virtual
-Families 2 has no Repair window. Pick the family; choose the family rule; each living member at home gets a row with
-their own rule and their last name (a list: none, a custom name, the pool). **Suggest by the rules** fills in the
-last names the rules give (a founder or spouse keeps the last name they carry, or gets a draw; a child born into the
-family its parents'; an adopted child the one its adoptive parents' rules give, else the founder's last name). **Apply** keeps the rules and renames, with the game closed and after a backup
-(`Backup <date> (before last names)`), each member whose name changes:
+The Virtual Villagers patcher's last-names window (Repair Saves & Logs' "Rename in game + logs", with its Random
+last names) as a window of its own: Virtual Families 2 has no Repair window. Pick the family; choose the family rule.
+**Everyone the family tree knows** gets a row (the owner, 2026-12-07: "everyone in the house and previous
+generations ... retroactively give the entire family tree last names too"): the living at home, those who left, the
+dead and the relatives only the Family Tree Maker remembers, oldest generation first, each with their age (or "died
+at"), their generation and how they joined. Each row has their last name (a list: none, a custom name, the pool) and
+a **Random** button; a living member at home also has their own rule for their children. Someone who cannot be given
+a last name (their looks are not known, only a short form of their name is known, or the save keeps their long name
+as a short form) is greyed out and listed under the rows, never skipped silently.
 
-- the save: their villager record, every Family Tree record of them (name, sex, head and body), and the father's /
-  mother's name fields of every villager record that name them by name and looks (the game's own "Joey" stand-in
-  for every born child's father is left alone);
-- every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`), and an extra child's name
-  (Up to 28 Children) follows in the Children file;
+- **Autofill** (the owner: "if i set one last name. everyone else's autofills"; the Virtual Villagers window's
+  `by_rule` / `fill` / `mine`): a box the player sets is theirs and is never filled over. Every other box whose
+  parent's box changed gets the last name the rules give from the parents' names in the boxes -- the parents' own
+  rules, else the family's (From the father, From the mother, 50:50); an adopted child the family's
+  (`adopted_last_name`) -- and so on down the generations. A founder's or married-in spouse's box is never derived
+  (a spouse is not given the founder's name); a "Random from the list" or "Random from the names the family has used"
+  rule takes nothing from the parents, so it fills nothing in.
+- **By generation** (the owner: "i would also like to pick last names per generation, 1-30", "and for every
+  individual in that generation"): pick a generation (1 to 30; only the generations the family has are offered) to
+  list only its people, each with their own box and Random button; **Set for the whole generation** (a name typed or
+  picked, then **Set**) or **Random** (one name from the list that fits them all) sets every one of them, and their
+  descendants follow by autofill. Generation 1 is the founders (no recorded parents); a child is one more than its
+  parents -- **when the two parents are of different generations, one more than the higher**; someone who married in
+  is their spouse's generation; an adopted child one more than the couple that adopted them; anyone the records do
+  not place keeps the Family Tree's own generation (`vf2_tree_last_names.generation_numbers`).
+- **Random last names...** (the Virtual Villagers patcher's `random_dialog` / `random_last_names`): **Who**: only
+  people with no last name, or everyone (replacing what they have; asked again before it is used); **Families**:
+  fully random per person, or each family shares one random name (founders, married-in spouses and anyone whose family
+  is not recorded draw one; children take a parent's by the parents' own rules, else the family's, from the parents'
+  NEW names; adopted children the family's); a **Seed** (the same seed always gives the same names) and **Reroll**.
+  Names come from the pool, preferring one that fits the 18 bytes a name keeps and one nobody else has. A box the
+  player typed is kept. Those none fits are listed. The contradiction rule: when an earlier record (a dead person of
+  the same first name and looks) gives a living person with no last name one, the player is asked (Yes: the random
+  name; No: left as they are), never overridden. **Cancel** puts every box back.
+- **Suggest by the rules** fills in the living members' last names by the rules (`vf2_last_names.proposed`).
+
+Changed names show in **red bold** and stay editable; **nothing is written until Apply**. A living member at home is
+limited to the 18 bytes a name keeps (the game's own boxes); anyone else may have a longer name, kept whole in the
+Names file with its short form in the save (as Repair's "Give last names to everyone in the family tree"). **Apply**
+keeps the rules and renames, with the game closed and after a backup (`Backup <date> (before last names)`), everyone
+whose name changes, through `vf2_tree_last_names.give_everyone` (Repair Saves & Logs' machinery, `plan_everyone`):
+
+- the save: every villager record of them (the dead's kept records too), every Family Tree record of them (an heir's
+  child entry and parent-1 entry both, whichever look each holds), and the father's / mother's name fields of every
+  villager record that name them by name and looks (the game's own "Joey" stand-in for every born child's father is
+  left alone);
+- every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`); the Children, Revive and Skin
+  Tones files follow; the Original Looks and Gender Presentation files follow;
 - every Family History record of them: a line naming them with their sex, head and body (one step in, or beside the
   name in a record about them alone), and a line that names them by name alone (`Current spouse of`, `Earlier
   spouse`, `Family members`) only when nobody else the family knows has that name; the earlier name of a `Renamed`
-  record stays history;
-- the Family Tree Maker's tree file and edits (`vf2_family_tree.renamed_keys`);
-- the record: each renamed person's own-rule line follows them.
+  record stays history. Then one `Renamed` record per person and one `Last names given` record (People, each
+  `Renamed: Old -> New`, and `How: Last Names window`, or `How: Last Names window (Random last names)` when Random
+  last names chose them);
+- the Family Tree Maker's tree file (its memory of every member) and edits;
+- the Names file (a long name's whole name) and the record: each renamed person's own-rule line follows them, every
+  new last name joins the used ones.
 
-Only living members at home are renamed; the dead keep their names. The game's previous save `<N+20>` is left as it
-is (the game never loads it). Every file is written through a temporary file and read back; any failure puts every
-file back.
+The game's previous save `<N+20>` is left as it is (the game never loads it). Every file is written through a
+temporary file and read back; any failure puts every file back.
+
+### An heir's two Family Tree records (fixed 2026-12-07)
+
+An heir has two Family Tree records: their entry among the children of the generation before, and the parent-1 entry
+of the generation they head. The game writes the parent-1 entry with their grown-up look (in the owner's 30-generation
+family, Katia's child entry has body 11 and her parent-1 entry body 53; Lola's 3 and 50), and the genealogy reads the
+two as one person named by the parent-1 entry. Repair Saves & Logs' "Give last names to everyone in the family tree"
+renamed only the record whose look the person's key names (the child entry), so after the repair the heir was read
+with the old name again, the check still found them, and every file was put back ("After repairing, the check still
+finds: Give last names to everyone in the family tree."). `vf2_tree_last_names.heir_records` now ties the two records
+together and `plan_everyone` renames both (and the log lines and tree-file entries with either look).
+`tests/test_random_last_names.py` repairs that family (`tests/fixtures/vf2_saves/pending_birth_slot1`) and checks
+again.
 
 ## The game: vf2lastnames_b200.dll
 
@@ -106,6 +171,29 @@ call another companion may have retargeted; AddOffspring's pin skips the 5 bytes
 entry. Proved by `runtime/tools/gen_b200_lastnames_sites.py` on the B200 core executable and all 32 B210 matrix
 executables.
 
+### The Maid and the Gardener (owner, 2026-12-07: "and the maid and gardener should have last names too (random)")
+
+The On Call Maid and the Gardening Service visit as temporary villagers the family never holds:
+`CVillagerManager::SpawnTempWorkersDoing(behavior)` fills villager slot 23h for the Maid (behavior 191h) and 24h for
+the Gardener (192h), calling `CVillager::Init` (which rolls a first name) with esi = the slot. The DLL retargets that
+one Init call (a ninth hook, installed on its own: without it the family's last names work as before). After Init
+the worker gets the last name the slot's record keeps for their role, else a fresh draw from the pool (one that
+fits, that the family has not used and the other worker does not have, while any is left), kept as a `staff` line
+and logged once in the Family History log:
+
+    Staff last name <n>
+      Staff: Maid
+      Name: Mia Calloway
+      Last name from: The list of last names
+      Generation: 1
+
+The name is the game's own name field, so the label over the worker, the selected-person panel and any event or
+email naming them show the whole name; the save's family is unchanged. A first name too long for the last name to fit
+(18 bytes) keeps the first name alone that visit. The site is `runtime/b200_staff_sites.py`: SpawnTempWorkersDoing
+whole (F8h bytes, byte for byte the desktop object's function), its seven call rel32s wildcards, found exactly once;
+Init's call must reach a function that starts as Init does, or another companion's handler outside the executable.
+No executable byte changes for it (no rebuild beyond the Last Names loader).
+
 ## Proved (tests)
 
 - `tests/test_last_names.py`: the pool; names (split, numerals, whole names, the 18-byte fit counted in the stored
@@ -123,6 +211,11 @@ executables.
   chaining to another companion's handler, refusing a call into the executable; and with the game's own
   AddOffspring and UpdateParents run through the handlers, babies by the rules, a spouse from the pool and an adopted
   child with the family's last name (also when the rule gives none: the founder's), with the Family Tree records holding the whole name.
+- `tests/test_b200_staff_last_names.py`: the staff header, the pin (only the calls wildcarded), the site once in
+  every executable given; with Visual Studio the game's own SpawnTempWorkersDoing run over the installed DLL: the Maid
+  and the Gardener get different pool names the family has not used, the same on every visit, kept as `staff` lines
+  the patcher reads back; a kept name is used; a first name too long for it stays alone; the five other temporary
+  workers get none.
 
 ## Not done / needs the owner
 

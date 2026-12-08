@@ -1316,6 +1316,27 @@ def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
     ]
 
 
+def scenario_staff_last_name_is_logged(w: HistoryWorld):
+    """Last Names (vf2lastnames_b200.dll) calls B200History_StaffLastName the first time the visiting Maid or Gardener
+    gets a last name: a "Staff last name" record names who and their whole name."""
+    founded(w)
+    e = w.e
+    role, whole = e.alloc(16), e.alloc(32)
+    e.write(role, b"Maid\0")
+    e.write(whole, b"Mia Calloway\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    e.write(role, b"Gardener\0")
+    e.write(whole, b"Zoe Hu\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    rec = w.records()
+    assert rec[-2:] == [
+        ("Staff last name 1", ["  Staff: Maid", "  Name: Mia Calloway", "  Last name from: The list of last names",
+                               "  Generation: 1"]),
+        ("Staff last name 2", ["  Staff: Gardener", "  Name: Zoe Hu", "  Last name from: The list of last names",
+                               "  Generation: 1"]),
+    ]
+
+
 def scenario_random_event_title_is_the_dialogs(w: HistoryWorld):
     """CIslandEventDialog's real constructor head stores the event and the title the dialog draws."""
     e = w.e
@@ -2016,7 +2037,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
        scenario_the_log_is_read_for_the_other_companions,
-       scenario_pick_an_event_names_the_event_it_fired,scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
+       scenario_pick_an_event_names_the_event_it_fired, scenario_staff_last_name_is_logged,
+       scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
        scenario_a_missing_names_file_logs_the_stored_name,
        scenario_a_names_record_with_a_wrong_checksum_is_skipped,
        scenario_rename_in_the_details_box, scenario_same_sex_marriage, scenario_a_loss_the_log_never_saw_is_not_guessed,
