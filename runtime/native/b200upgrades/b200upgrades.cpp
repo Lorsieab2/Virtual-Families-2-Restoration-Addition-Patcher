@@ -33,6 +33,7 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+#include <new>
 #include <objidl.h>
 #pragma warning(push, 3)
 #include <gdiplus.h>
@@ -63,6 +64,31 @@ static unsigned char *gMoney;                            // the CMoney static: i
 typedef void (__thiscall *SpendFn)(void *money, float amount, bool flag);
 static SpendFn gSpend;                                   // the money wrapper (CMoney::Adjust, then the goals)
 static unsigned gPlay, gStoreResume, gClickTail;         // CSound::Play; HandleMouse +63h and +160h
+
+// The prices go through the store's own VF2ApplyPriceMultiplier (the price cheats and the Difficulty Sliders' 0.1-10x
+// Prices: the number the store shows and charges) and are $0 with the patcher's Free and Guaranteed Cheats, as Virtual
+// Families 1's Upgrades rows (vf1fun DuPrice) and Time Controls' Time Warp.
+typedef int (__cdecl *PriceFn)(int price);
+static PriceFn gPriceMultiplier;                         // VF2ApplyPriceMultiplier (from CalcPrice's stub)
+static bool gFreeCheats;
+
+// Free and Guaranteed Cheats: the running executable's own 1-byte ".vf2free" section holds 1 (Time Controls' test).
+// No such section, an empty one, or any other byte: not free.
+static bool FreeAndGuaranteedCheats() {
+    const unsigned char *exe = (const unsigned char *)GetModuleHandleW(0);
+    if (!exe) return false;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    static const char kName[IMAGE_SIZEOF_SHORT_NAME] = { '.', 'v', 'f', '2', 'f', 'r', 'e', 'e' };
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        unsigned k = 0;
+        while (k < IMAGE_SIZEOF_SHORT_NAME && s[i].Name[k] == (BYTE)kName[k]) ++k;
+        if (k != IMAGE_SIZEOF_SHORT_NAME) continue;
+        unsigned size = s[i].Misc.VirtualSize ? s[i].Misc.VirtualSize : s[i].SizeOfRawData;
+        return size >= 1 && exe[s[i].VirtualAddress] == 1;
+    }
+    return false;
+}
 
 static bool Match(const unsigned char *at, unsigned len, const unsigned char *bytes, const unsigned char *mask,
                   unsigned spliceAt, unsigned spliceLen) {
@@ -106,12 +132,28 @@ static bool InExe(unsigned va) {
     return va >= (unsigned)exe && va - (unsigned)exe < nt->OptionalHeader.SizeOfImage;
 }
 
-// Every pin found exactly once and every derivation proved: true. Nothing is written. The family's two pins are
-// matched with their splice range as a wildcard (another companion may have spliced it).
+// The patcher's generated price code (CalcPrice's two returns jump to its stub, whose call is VF2ApplyPriceMultiplier),
+// or 0: then the rows charge the base prices.
+static PriceFn PriceMultiplier(unsigned price) {
+    if (!price) return 0;
+    const unsigned jumps[2] = { UP_PRICE_JUMP0, UP_PRICE_JUMP1 };
+    for (unsigned j : jumps)
+        if (*(const unsigned char *)(price + j) != 0xE9
+            || price + j + 5 + *(const unsigned *)(price + j + 1) != price + UP_PRICE_STUB) return 0;
+    const unsigned multiplier = price + UP_PRICE_CALL + 5 + *(const unsigned *)(price + UP_PRICE_CALL + 1);
+    return InExe(multiplier) ? (PriceFn)multiplier : 0;
+}
+
+// Every stock pin found exactly once and every derivation proved: true. Nothing is written. The family's two pins are
+// matched with their splice range as a wildcard (another companion may have spliced it). A generated pin not found
+// once is left at 0 (an executable without the patcher's price code: the base prices).
 static bool Resolve() {
     for (unsigned k = 0; k < UP_PIN_COUNT; ++k) {
         unsigned at = 0;
-        if (Count(kUpPins[k].len, kUpPins[k].bytes, kUpPins[k].mask, 0, 0, &at) != 1) return false;
+        if (Count(kUpPins[k].len, kUpPins[k].bytes, kUpPins[k].mask, 0, 0, &at) != 1) {
+            if (!kUpPins[k].generated) return false;
+            at = 0;
+        }
         gUpPin[k] = at;
     }
     unsigned family[2] = { 0, 0 };
@@ -132,6 +174,8 @@ static bool Resolve() {
     if (!InExe(gPlay)) return false;                     // another DLL already took this call: leave it alone
     gStoreResume = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_STORE_RESUME;
     gClickTail = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_CLICK_TAIL;
+    gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);
+    gFreeCheats = FreeAndGuaranteedCheats();
     return gTreeBase && gManagerBase;
 }
 
@@ -212,7 +256,15 @@ typedef int (__cdecl *LastLookFn)(const unsigned char *villager, int oldHead, in
 
 // ---------------------------------------------------------------- money
 static double Balance() { return gMoney ? *(const double *)gMoney : 0.0; }
-static void Pay(int dollars) { gSpend(gMoney, -(float)dollars, false); }
+static void Pay(int dollars) { if (dollars > 0) gSpend(gMoney, -(float)dollars, false); }
+
+// A base price as the store would charge it now (never below 0): the Virtual Villagers patcher's base prices (the owner:
+// "use the same defaults as vv") through the store's own multiplier, or $0 with Free and Guaranteed Cheats.
+static int Priced(int base) {
+    if (gFreeCheats) return 0;
+    const int p = gPriceMultiplier ? gPriceMultiplier(base) : base;
+    return p < 0 ? 0 : p;
+}
 
 // ---------------------------------------------------------------- Translations (vf2tr_b200.dll)
 typedef const wchar_t *(__cdecl *TrTextWFn)(const wchar_t *);
@@ -320,6 +372,15 @@ static int RowCost(int row) {
     default: return UP_COST_APPEARANCE;
     }
 }
+static int RowPrice(int row) { return Priced(RowCost(row)); }
+
+// "Paid: $1,234" for the Family History's records.
+static void PaidLine(wchar_t *out, int cap, int price) {
+    wchar_t dollars[32];
+    PutDollars(dollars, price);
+    const wchar_t *arg = dollars;
+    FormatW(out, cap, LogLine(L"Paid: %s"), &arg, 1);
+}
 
 // VV's ShowVV2UpgradeResult, in dollars and about a family member.
 static void ShowResult(HWND owner, int row, int result) {
@@ -360,7 +421,7 @@ static void ShowResult(HWND owner, int row, int result) {
 // VV's ConfirmVV2Upgrade: OK / Cancel.
 static bool ConfirmBuy(HWND owner, int row) {
     wchar_t price[32], text[512];
-    PutDollars(price, RowCost(row));
+    PutDollars(price, RowPrice(row));
     const wchar_t *args[2] = { RowName(row), price };
     FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
     return Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
@@ -411,10 +472,11 @@ static int BuyAge(HWND owner, int slot, int row) {
         && !AtOwnRisk(owner, TRW(L"They are a grown-up (18 or older, or with a career or a baby on the way). The game "
                                  L"never makes a grown-up young again, so a child with a career or a pregnancy is "
                                  L"something the game itself never has."))) return RES_CANCELLED;
-    if (Balance() < (double)RowCost(row)) return RES_INSUFFICIENT;
+    const int price = RowPrice(row);
+    if (Balance() < (double)price) return RES_INSUFFICIENT;
     int before[5], after[5];
     ReadValues(v, before);
-    Pay(RowCost(row));
+    Pay(price);
     *P32(v, UP_VILLAGER_AGE) = want;
     ReadValues(v, after);
     if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
@@ -441,17 +503,22 @@ static int BuyRunning(int slot) {
         if (dislikes[i] == UP_RUNNING_LIKE) disliked = 1;
     }
     const bool add = !has && freePlace >= 0;
-    if (add && Balance() < (double)UP_COST_RUNNING) return RES_INSUFFICIENT;
+    const int price = RowPrice(ROW_RUNNING);
+    if (add && Balance() < (double)price) return RES_INSUFFICIENT;
     for (int i = 0; i < 3; ++i)
         if (dislikes[i] == UP_RUNNING_LIKE) dislikes[i] = -1;
     if (add) {
-        Pay(UP_COST_RUNNING);
+        Pay(price);
         likes[freePlace] = UP_RUNNING_LIKE;
     }
     if (add || disliked) {
-        wchar_t detail[256];
+        wchar_t detail[256], paid[64];
         detail[0] = 0;
-        if (add) lstrcatW(detail, LogLine(L"Likes Running: no -> yes\nPaid: $40,000"));
+        if (add) {
+            PaidLine(paid, 64, price);
+            lstrcatW(detail, LogLine(L"Likes Running: no -> yes\n"));
+            lstrcatW(detail, paid);
+        }
         if (disliked) lstrcatW(detail, LogLine(add ? L"\nRunning dislike removed" : L"Running dislike removed\nPaid: $0"));
         if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat"))
             cheat(slot, LogLine(L"Grant Running (Upgrades)"), detail);
@@ -473,7 +540,9 @@ static int BuyRow(HWND owner, int slot, int row) {
 }
 
 // ---------------------------------------------------------------- Change Appearance: the choice
-struct Look { int sex, head, body, presentation, tone; };   // presentation / tone -1: not available
+// presentation / tone / headLook -1: not available (its DLL is not loaded)
+struct Look { int sex, head, body, presentation, tone, headLook; };
+enum { LOOK_AUTO, LOOK_YOUNG, LOOK_OLD };
 
 static bool HolidayBody(int body) { return body >= UP_HOLIDAY_FIRST && body < UP_HOLIDAY_FIRST + UP_HOLIDAY_COUNT; }
 static bool BodyValid(int body) { return (body >= 0 && body < UP_BODY_COUNT) || HolidayBody(body); }
@@ -523,7 +592,11 @@ static int StepHead(int head, int step) { return ((head + step) % UP_HEAD_COUNT 
 
 static Look Current(int slot) {
     const unsigned char *v = Villager(slot);
-    Look l = { I32(v, LOOKS_VILLAGER_GENDER), I32(v, LOOKS_VILLAGER_HEAD), I32(v, LOOKS_VILLAGER_BODY), -1, -1 };
+    Look l = { I32(v, LOOKS_VILLAGER_GENDER), I32(v, LOOKS_VILLAGER_HEAD), I32(v, LOOKS_VILLAGER_BODY), -1, -1, -1 };
+    if (SlotFn headLook = (SlotFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Get")) {
+        int h = headLook(slot);
+        l.headLook = h >= LOOK_AUTO && h <= LOOK_OLD ? h : -1;
+    }
     if (SlotFn pres = (SlotFn)Export(L"vf2gender_b200.dll", "B200Gender_Presentation")) {
         int p = pres(slot);
         l.presentation = p < 0 ? -1 : p ? 1 : 0;
@@ -540,10 +613,15 @@ static int BirthTone(int slot) {
     return t < 0 ? 0 : (t >> 8) & 0xFF;
 }
 
+static const char *LookWord(int look) {
+    return look == LOOK_YOUNG ? LogLine("Young") : look == LOOK_OLD ? LogLine("Old") : LogLine("Auto");
+}
+
 // OK in the chooser: VV's ShowVV2AppearanceChooser. Nothing changed: "unchanged", nothing written or paid. A new
-// head: the genetics warning first (Cancel: nothing written or paid). The price is paid only for a new head or body
-// (the sex, the gender presentation and the skin tone are free, the owner 2026-12-04); not enough money: nothing is
-// written. Only free changes: they are made with no message (as VV). The chooser closes whatever OK did.
+// head: the genetics warning first (Cancel: nothing written or paid). The price is paid once for a new head, body or
+// head look (VV and Virtual Families 1: the head look is part of the looks; the sex, the gender presentation and the
+// skin tone are free, the owner 2026-12-04); not enough money: nothing is written. Only free changes: they are made
+// with no message (as VV). The chooser closes whatever OK did.
 static int CommitLook(HWND owner, int slot, const Look &want) {
     unsigned char *v = Villager(slot);
     if (!Living(v)) { ShowResult(owner, ROW_APPEARANCE, RES_INVALID); return RES_INVALID; }
@@ -551,18 +629,20 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
     const bool sex = want.sex != was.sex, head = want.head != was.head, body = want.body != was.body;
     const bool pres = want.presentation >= 0 && was.presentation >= 0 && want.presentation != was.presentation;
     const bool tone = want.tone > 0 && was.tone > 0 && want.tone != was.tone;
-    if (!sex && !head && !body && !pres && !tone) {
+    bool look = want.headLook >= 0 && was.headLook >= 0 && want.headLook != was.headLook;
+    if (!sex && !head && !body && !pres && !tone && !look) {
         ShowResult(owner, ROW_APPEARANCE, RES_NO_CHANGE);
         return RES_NO_CHANGE;
     }
-    if ((want.head < 0 || want.head >= UP_HEAD_COUNT) || !BodyValid(want.body) || (want.sex != 0 && want.sex != 1)) {
+    if ((want.head < 0 || want.head >= UP_HEAD_COUNT) || !BodyValid(want.body) || (want.sex != 0 && want.sex != 1)
+        || (look && want.headLook > LOOK_OLD)) {
         ShowResult(owner, ROW_APPEARANCE, RES_BAD_RECORD);
         return RES_BAD_RECORD;
     }
-    const bool paid = head || body;
     if (head && Box(owner, TRW(L"Warning: This will change the family member's head genetics."),
                     MB_OKCANCEL | MB_ICONWARNING) != IDOK) return RES_CANCELLED;
-    if (paid && Balance() < (double)UP_COST_APPEARANCE) {
+    const int price = RowPrice(ROW_APPEARANCE);
+    if ((head || body || look) && Balance() < (double)price) {
         ShowResult(owner, ROW_APPEARANCE, RES_INSUFFICIENT);
         return RES_INSUFFICIENT;
     }
@@ -575,20 +655,52 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         if (SlotIntFn set = (SlotIntFn)Export(L"vf2gender_b200.dll", "B200Gender_SetPresentation"))
             set(slot, want.presentation);
     }
+    // The head look: Head Look's file is written at once; a file that cannot be written leaves the look (and its price)
+    // out.
+    if (look) {
+        SlotIntFn setLook = (SlotIntFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Set");
+        if (!setLook || setLook(slot, want.headLook) != 1) {
+            look = false;
+            if (!sex && !head && !body && !pres && !tone) {
+                ShowResult(owner, ROW_APPEARANCE, RES_BAD_RECORD);
+                return RES_BAD_RECORD;
+            }
+        }
+    }
+    const bool paid = head || body || look;
+    char how[192];
+    {
+        wchar_t dollars[32];
+        PutDollars(dollars, price);
+        char money[32];
+        if (WideCharToMultiByte(CP_UTF8, 0, dollars, -1, money, 32, 0, 0) <= 0) money[0] = 0;
+        lstrcpynA(how, LogLine("Change Appearance ("), 192);
+        lstrcatA(how, money);
+        lstrcatA(how, ")");
+        if (look) {
+            lstrcatA(how, LogLine("; Head look: "));
+            lstrcatA(how, LookWord(was.headLook));
+            lstrcatA(how, LogLine(" -> "));
+            lstrcatA(how, LookWord(want.headLook));
+        }
+    }
     if (paid) {
-        if (SlotFn announce = (SlotFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_PatcherChange")) announce(slot);
         const int oldHead = I32(v, LOOKS_VILLAGER_HEAD), oldBody = I32(v, LOOKS_VILLAGER_BODY);
         const int sexNow = I32(v, LOOKS_VILLAGER_GENDER);
-        Pay(UP_COST_APPEARANCE);
-        *P32(v, LOOKS_VILLAGER_HEAD) = want.head;
-        *P32(v, LOOKS_VILLAGER_BODY) = want.body;
-        SyncTree(slot, v, want.head, want.body);
-        if (ReviveLookFn revive = (ReviveLookFn)Export(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
-            revive(slot, oldHead, oldBody);
-        if (LastLookFn last = (LastLookFn)Export(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
-            last(v, oldHead, oldBody);
+        Pay(price);
+        if (head || body) {
+            if (SlotFn announce = (SlotFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_PatcherChange")) announce(slot);
+            *P32(v, LOOKS_VILLAGER_HEAD) = want.head;
+            *P32(v, LOOKS_VILLAGER_BODY) = want.body;
+            SyncTree(slot, v, want.head, want.body);
+            if (ReviveLookFn revive = (ReviveLookFn)Export(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
+                revive(slot, oldHead, oldBody);
+            if (LastLookFn last = (LastLookFn)Export(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
+                last(v, oldHead, oldBody);
+        }
+        const int newHead = I32(v, LOOKS_VILLAGER_HEAD), newBody = I32(v, LOOKS_VILLAGER_BODY);
         if (HistLookFn changed = (HistLookFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
-            changed(slot, oldHead, oldBody, want.head, want.body, sexNow, sexNow, LogLine("Change Appearance ($5,000)"));
+            changed(slot, oldHead, oldBody, newHead, newBody, sexNow, sexNow, how);
     }
     if (tone) {
         const int birth = BirthTone(slot);
@@ -617,7 +729,13 @@ struct Picker {
     void Body(int step) { now.body = StepBody(now.body, step, DrawnSex()); }
     void Undo() { now = start; }
     void ToggleSex() { now.sex = now.sex ? 0 : 1; }
-    // Reset to original: Original Looks' look (sex, head, body), gender presentation off, the birth tone.
+    void HeadLook(int look) { if (now.headLook >= 0 && look >= LOOK_AUTO && look <= LOOK_OLD) now.headLook = look; }
+    // The head the pictures show: Old, or Auto from 45 (900 age units); without Head Look the game's own rule.
+    bool ShowsOld(int ageUnits) const {
+        return now.headLook == LOOK_OLD || (now.headLook != LOOK_YOUNG && ageUnits >= UP_OLD_HEAD_AGE);
+    }
+    // Reset to original: Original Looks' look (sex, head, body), the Auto head look, gender presentation off, the birth
+    // tone.
     bool Original() {
         OrigGetFn get = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
         int sex = 0, head = 0, body = 0;
@@ -628,6 +746,7 @@ struct Picker {
             now.body = body;
         }
         if (now.presentation >= 0) now.presentation = 0;
+        if (now.headLook >= 0) now.headLook = LOOK_AUTO;
         int birth = BirthTone(slot);
         if (now.tone > 0 && birth > 0) now.tone = birth;
         return true;
@@ -733,7 +852,7 @@ static int ShowUpgrades(HWND owner, int slot) {
     wchar_t price[4][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
-        PutDollars(price[i], RowCost(kRows[i]));
+        PutDollars(price[i], RowPrice(kRows[i]));
         t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5)")
                                                     : i == 1 ? TRW(L"Grant Running")
                                                     : i == 2 ? TRW(L"Set Age to 18") : TRW(L"Change Appearance"));
@@ -752,8 +871,20 @@ static int ShowUpgrades(HWND owner, int slot) {
 enum { ID_CA_BODY = 3101, ID_CA_HEAD = 3102, ID_CA_BODY_PREV = 3103, ID_CA_BODY_NEXT = 3104, ID_CA_HEAD_PREV = 3105,
        ID_CA_HEAD_NEXT = 3106, ID_CA_BODY_TEXT = 3110, ID_CA_HEAD_TEXT = 3111, ID_CA_UNDO = 3500, ID_CA_ORIGINAL = 3501,
        ID_CA_RANDOM_HEAD = 3502, ID_CA_RANDOM_BODY = 3503, ID_CA_RANDOM = 3505, ID_CA_SEX = 3506,
-       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_BIRTH_TONE = 3515 };
+       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_BIRTH_TONE = 3515,
+       ID_CA_LOOK_AUTO = 3520, ID_CA_LOOK_YOUNG = 3521, ID_CA_LOOK_OLD = 3522, ID_CA_PRICE_NOTE = 3530 };
 static const int kTones[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15 };
+static const wchar_t kYoungHeads[] = L"bigheads00.png", kOldHeads[] = L"bigheads10.png",
+                     kBodies[] = L"highrez_bodies_final2.png";      // in the game's Images folder
+
+// One person's pictures of one row of a sheet, recoloured in a skin tone by Skin Tones (vf2skin_b200.dll's
+// B200Skin_TonePicture: the game's own recolour and masks, never changed), kept until the pick changes.
+struct TonedRow {
+    Gdiplus::Bitmap *bitmap;
+    unsigned char *pixels;
+    const wchar_t *sheet;
+    int row, person, tone;
+};
 
 struct Chooser {
     Picker pick;
@@ -761,7 +892,67 @@ struct Chooser {
     ULONG_PTR gdiplus;
     Gdiplus::Bitmap *bodies, *young, *old, *holiday;
     int holidaySex, holidayBody;
+    TonedRow tonedHead, tonedBody;
 };
+
+static void DropToned(TonedRow &t) {
+    delete t.bitmap;
+    delete[] t.pixels;
+    t.bitmap = 0;
+    t.pixels = 0;
+    t.sheet = 0;
+}
+
+typedef int (__cdecl *TonePictureFn)(const wchar_t *sheet, int left, int top, int width, int height, void *pixels,
+                                     int pitch, unsigned rMask, unsigned gMask, unsigned bMask, unsigned aMask, int tone);
+
+// Person `person` (of `people` across) of row `row` of `sheet` (`file`, `rows` rows), in `tone` (1..10): the cached
+// picture, or 0 (drawn as the sheet has it) when Skin Tones is not loaded, the tone is Default/Base Game, or it could not
+// be recoloured.
+static Gdiplus::Bitmap *Toned(TonedRow &cache, Gdiplus::Bitmap *sheet, const wchar_t *file, int people, int rows,
+                              int row, int person, int tone) {
+    if (!sheet || tone < 1 || tone > 10 || people <= 0 || rows <= 0) return 0;
+    if (cache.bitmap && cache.sheet == file && cache.row == row && cache.person == person && cache.tone == tone)
+        return cache.bitmap;
+    DropToned(cache);
+    TonePictureFn tonePicture = (TonePictureFn)Export(L"vf2skin_b200.dll", "B200Skin_TonePicture");
+    const int pw = (int)sheet->GetWidth() / people, ph = (int)sheet->GetHeight() / rows;
+    if (!tonePicture || pw <= 0 || ph <= 0 || row < 0 || row >= rows || person < 0 || person >= people) return 0;
+    const int stride = pw * 4;
+    unsigned char *pixels = new (std::nothrow) unsigned char[(size_t)stride * (size_t)ph];
+    if (!pixels) return 0;
+    Gdiplus::BitmapData data = {};
+    data.Width = (UINT)pw;
+    data.Height = (UINT)ph;
+    data.Stride = stride;
+    data.PixelFormat = PixelFormat32bppARGB;
+    data.Scan0 = pixels;
+    Gdiplus::Rect rect(person * pw, row * ph, pw, ph);
+    if (sheet->LockBits(&rect, Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeUserInputBuf, PixelFormat32bppARGB,
+                        &data) != Gdiplus::Ok) {
+        delete[] pixels;
+        return 0;
+    }
+    sheet->UnlockBits(&data);
+    if (tonePicture(file, person * pw, row * ph, pw, ph, pixels, stride, 0xFF0000u, 0xFF00u, 0xFFu, 0xFF000000u,
+                    tone) != 1) {
+        delete[] pixels;
+        return 0;
+    }
+    Gdiplus::Bitmap *made = new Gdiplus::Bitmap(pw, ph, stride, PixelFormat32bppARGB, pixels);   // GdipAlloc: 0, never a throw
+    if (!made || made->GetLastStatus() != Gdiplus::Ok) {
+        delete made;
+        delete[] pixels;
+        return 0;
+    }
+    cache.bitmap = made;
+    cache.pixels = pixels;
+    cache.sheet = file;
+    cache.row = row;
+    cache.person = person;
+    cache.tone = tone;
+    return made;
+}
 
 static Gdiplus::Bitmap *LoadPicture(const wchar_t *relative) {
     wchar_t path[MAX_PATH];
@@ -778,6 +969,7 @@ static void DrawCell(HDC dc, const RECT &box, Gdiplus::Bitmap *sheet, int cols, 
     const int cw = (int)sheet->GetWidth() / cols, ch = (int)sheet->GetHeight() / rows;
     if (cw <= 0 || ch <= 0) return;
     const int bw = box.right - box.left, bh = box.bottom - box.top;
+    if (bw <= 0 || bh <= 0) return;
     int w = bw, h = ch * bw / cw;
     if (h > bh) { h = bh; w = cw * bh / ch; }
     Gdiplus::Graphics g(dc);
@@ -794,8 +986,10 @@ static void ShowChoice(HWND dlg, Chooser &c) {
     FormatW(text, 128, HolidayBody(c.pick.now.body) ? TRW(L"Body %s (Holiday)") : TRW(L"Body %s"), &a1, 1);
     SetDlgItemTextW(dlg, ID_CA_BODY_TEXT, text);
     PutInt(num, c.pick.now.head);
-    FormatW(text, 128, c.ageUnits >= UP_OLD_HEAD_AGE ? TRW(L"Head %s (old: 45 or older)") : TRW(L"Head %s"), &a1, 1);
+    FormatW(text, 128, c.pick.ShowsOld(c.ageUnits) ? TRW(L"Head %s (old)") : TRW(L"Head %s"), &a1, 1);
     SetDlgItemTextW(dlg, ID_CA_HEAD_TEXT, text);
+    if (c.pick.now.headLook >= 0)
+        CheckRadioButton(dlg, ID_CA_LOOK_AUTO, ID_CA_LOOK_OLD, ID_CA_LOOK_AUTO + c.pick.now.headLook);
     if (c.pick.now.presentation >= 0)
         CheckDlgButton(dlg, ID_CA_PRESENTATION, c.pick.now.presentation == 1 ? BST_CHECKED : BST_UNCHECKED);
     if (c.pick.now.tone > 0)
@@ -807,10 +1001,18 @@ static void ShowChoice(HWND dlg, Chooser &c) {
 
 static void DrawChoice(Chooser &c, const DRAWITEMSTRUCT *di) {
     const int sex = c.pick.DrawnSex();
+    const int tone = c.pick.now.tone;
     if (di->CtlID == ID_CA_HEAD) {
-        // bigheads00 (young) / bigheads10 (old): 6 columns (0-2 male, 3-5 female, turned), one row per head.
-        DrawCell(di->hDC, di->rcItem, c.ageUnits >= UP_OLD_HEAD_AGE ? c.old : c.young, 6, UP_HEAD_COUNT, sex ? 3 : 0,
-                 c.pick.now.head);
+        // bigheads00 (young) / bigheads10 (old): 6 columns (0-2 male, 3-5 female, turned), one row per head; a person
+        // is 3 columns (Skin Tones' own table).
+        const bool old = c.pick.ShowsOld(c.ageUnits);
+        Gdiplus::Bitmap *sheet = old ? c.old : c.young;
+        if (Gdiplus::Bitmap *toned = Toned(c.tonedHead, sheet, old ? kOldHeads : kYoungHeads, 2, UP_HEAD_COUNT,
+                                           c.pick.now.head, sex ? 1 : 0, tone)) {
+            DrawCell(di->hDC, di->rcItem, toned, 3, 1, 0, 0);
+            return;
+        }
+        DrawCell(di->hDC, di->rcItem, sheet, 6, UP_HEAD_COUNT, sex ? 3 : 0, c.pick.now.head);
         return;
     }
     const int body = c.pick.now.body;
@@ -830,6 +1032,10 @@ static void DrawChoice(Chooser &c, const DRAWITEMSTRUCT *di) {
         return;
     }
     // highrez_bodies_final2.png: 2 columns (male, female), one row per body.
+    if (Gdiplus::Bitmap *toned = Toned(c.tonedBody, c.bodies, kBodies, 2, UP_BODY_COUNT, body, sex, tone)) {
+        DrawCell(di->hDC, di->rcItem, toned, 1, 1, 0, 0);
+        return;
+    }
     DrawCell(di->hDC, di->rcItem, c.bodies, 2, UP_BODY_COUNT, sex, body);
 }
 
@@ -854,6 +1060,14 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         EnableWindow(GetDlgItem(dlg, ID_CA_TONE), tones);
         EnableWindow(GetDlgItem(dlg, ID_CA_TONE_LABEL), tones);
         EnableWindow(GetDlgItem(dlg, ID_CA_BIRTH_TONE), tones && BirthTone(c->pick.slot) > 0);
+        for (int look = ID_CA_LOOK_AUTO; look <= ID_CA_LOOK_OLD; ++look)
+            EnableWindow(GetDlgItem(dlg, look), c->pick.now.headLook >= 0);
+        wchar_t note[320], dollars[32];
+        PutDollars(dollars, RowPrice(ROW_APPEARANCE));
+        const wchar_t *price = dollars;
+        FormatW(note, 320, TRW(L"OK pays %s when the head, body or head look changes. The sex, gender presentation and "
+                               L"skin tone are free. Cancel changes nothing."), &price, 1);
+        SetDlgItemTextW(dlg, ID_CA_PRICE_NOTE, note);
         ShowChoice(dlg, *c);
         SetForegroundWindow(dlg);
         return TRUE;
@@ -867,10 +1081,14 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_CA_TONE && HIWORD(wp) == CBN_SELCHANGE) {
             LRESULT i = SendDlgItemMessageW(dlg, ID_CA_TONE, CB_GETCURSEL, 0, 0);
             if (i >= 0 && i < (LRESULT)(sizeof(kTones) / sizeof(kTones[0]))) c->pick.now.tone = kTones[i];
+            ShowChoice(dlg, *c);                         // the preview in the new tone
             return TRUE;
         }
         if (HIWORD(wp) != BN_CLICKED) break;
         switch (id) {
+        case ID_CA_LOOK_AUTO: c->pick.HeadLook(LOOK_AUTO); break;
+        case ID_CA_LOOK_YOUNG: c->pick.HeadLook(LOOK_YOUNG); break;
+        case ID_CA_LOOK_OLD: c->pick.HeadLook(LOOK_OLD); break;
         case ID_CA_BODY_PREV: c->pick.Body(-1); break;
         case ID_CA_BODY_NEXT: c->pick.Body(1); break;
         case ID_CA_HEAD_PREV: c->pick.Head(-1); break;
@@ -931,7 +1149,7 @@ static void ShowChooser(HWND owner, int slot) {
     NameW(Villager(slot), name, 128);
     const wchar_t *who = name;
     FormatW(caption, 256, TRW(L"Change Appearance: %s"), &who, 1);
-    t.Begin(caption, 330, 290);
+    t.Begin(caption, 330, 306);
     t.Item(STATIC, SS_CENTER, 50, 8, 100, 9, ID_CA_BODY_TEXT, L"");
     t.Item(STATIC, SS_OWNERDRAW, 65, 20, 70, 118, ID_CA_BODY, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 45, 72, 16, 16, ID_CA_BODY_PREV, L"<");
@@ -940,26 +1158,29 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(STATIC, SS_OWNERDRAW, 195, 20, 70, 118, ID_CA_HEAD, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 175, 72, 16, 16, ID_CA_HEAD_PREV, L"<");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 269, 72, 16, 16, ID_CA_HEAD_NEXT, L">");
-    t.Item(STATIC, SS_CENTER, 16, 142, 298, 9, -1,
-           TRW(L"The head is shown young or old by age, as the game draws it (old from 45)."));
-    t.Item(BUTTON, BS_GROUPBOX, 16, 156, 298, 28, -1, TRW(L"Randomize"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 167, 80, 13, ID_CA_RANDOM_HEAD, TRW(L"Random head"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 114, 167, 80, 13, ID_CA_RANDOM_BODY, TRW(L"Random body"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 202, 167, 80, 13, ID_CA_RANDOM, TRW(L"Random"));
-    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 190, 290, 10, ID_CA_PRESENTATION,
+    t.Item(BUTTON, BS_GROUPBOX, 16, 140, 298, 26, -1, TRW(L"Head look"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 26, 151, 110, 10, ID_CA_LOOK_AUTO,
+           TRW(L"Auto (old from 45)"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 146, 151, 70, 10, ID_CA_LOOK_YOUNG, TRW(L"Young"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 226, 151, 70, 10, ID_CA_LOOK_OLD, TRW(L"Old"));
+    t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 28, -1, TRW(L"Randomize"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 183, 80, 13, ID_CA_RANDOM_HEAD, TRW(L"Random head"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 114, 183, 80, 13, ID_CA_RANDOM_BODY, TRW(L"Random body"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 202, 183, 80, 13, ID_CA_RANDOM, TRW(L"Random"));
+    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 206, 290, 10, ID_CA_PRESENTATION,
            TRW(L"Gender presentation: use the other sex's look"));
-    t.Item(STATIC, SS_LEFT, 20, 207, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
-    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 205, 110, 160, ID_CA_TONE, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 204, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
-    t.Item(STATIC, SS_CENTER, 16, 224, 298, 18, -1,
-           TRW(L"OK pays $5,000 when the head or body changes. The sex, gender presentation and skin tone are free. "
-               L"Cancel changes nothing."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 248, 64, 16, ID_CA_UNDO, TRW(L"Undo changes"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 84, 248, 78, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 166, 248, 64, 16, ID_CA_SEX, TRW(L"Change sex..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 268, 54, 16, IDOK, TRW(L"OK"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 268, 54, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_LEFT, 20, 223, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 221, 110, 160, ID_CA_TONE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 220, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
+    t.Item(STATIC, SS_CENTER, 16, 240, 298, 18, ID_CA_PRICE_NOTE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 64, 16, ID_CA_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 84, 264, 78, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 166, 264, 64, 16, ID_CA_SEX, TRW(L"Change sex..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 284, 54, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 284, 54, 16, IDCANCEL, TRW(L"Cancel"));
     DialogBoxIndirectParamW(gModule, t.Get(), owner, ChooserProc, (LPARAM)&c);
+    DropToned(c.tonedHead);
+    DropToned(c.tonedBody);
     delete c.bodies; delete c.young; delete c.old; delete c.holiday;
     c.bodies = c.young = c.old = c.holiday = 0;
     if (gdi) Gdiplus::GdiplusShutdown(c.gdiplus);
@@ -1025,6 +1246,23 @@ static bool SettingOn() {
     return GetPrivateProfileIntW(L"Patches", L"DetailsUpgrades", 0, path) == 1;
 }
 
+// Head Look (vf2headlook_b200.dll, beside this DLL): Change Appearance's head look, installed with this setting. Not
+// there, or it installs nothing: the chooser's head look is greyed out and the game's own rule draws.
+static void StartHeadLook() {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(gModule, path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    while (n && path[n - 1] != L'\\') --n;
+    static const wchar_t dll[] = L"vf2headlook_b200.dll";
+    if (!n || n + sizeof(dll) / sizeof(dll[0]) > MAX_PATH) return;
+    lstrcpyW(path + n, dll);
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return;
+    HMODULE m = LoadLibraryW(path);
+    typedef int (__cdecl *StartupFn)();
+    StartupFn start = m ? (StartupFn)GetProcAddress(m, "B200HeadLook_Startup") : 0;
+    if (start) start();
+}
+
 // Called once by vf2outfits_b200.dll's startup (from the executable's loader), before the game loop starts.
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_Startup() {
     static bool started = false;
@@ -1034,6 +1272,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_Startup() {
     B200Upgrades_Status.requested = 1;
     if (!Resolve() || !Install()) return 0;
     B200Upgrades_Status.installed = 1;
+    StartHeadLook();
     return 1;
 }
 
@@ -1055,8 +1294,15 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuy(int slot, int 
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits) {
     return NewAge(row, ageUnits);
 }
+// The store's multiplier (0: none) and Free and Guaranteed Cheats, as Resolve finds them in the game.
+extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *multiplier, int freeCheats) {
+    gPriceMultiplier = (PriceFn)multiplier;
+    gFreeCheats = freeCheats != 0;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestPrice(int row) { return RowPrice(row); }
 // The chooser, by its buttons: h / H next / previous head, b / B body, s change sex, p gender presentation,
-// u Undo changes, o OK (the chooser stays open unless OK closes it), c Cancel. The result of the last OK, or -1.
+// a / y / O the head look Auto / Young / Old, u Undo changes, o OK (the chooser stays open unless OK closes it),
+// c Cancel. The result of the last OK, or -1.
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, const char *keys) {
     if (!Living(Villager(slot))) return RES_INVALID;
     Picker p;
@@ -1069,6 +1315,9 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, 
         case 'B': p.Body(-1); break;
         case 's': p.ToggleSex(); break;
         case 'p': if (p.now.presentation >= 0) p.now.presentation = 1 - p.now.presentation; break;
+        case 'a': p.HeadLook(LOOK_AUTO); break;
+        case 'y': p.HeadLook(LOOK_YOUNG); break;
+        case 'O': p.HeadLook(LOOK_OLD); break;
         case 'u': p.Undo(); break;
         case 'o': return CommitLook(0, slot, p.now);    // OK closes the chooser, whatever it did
         case 'c': return RES_CANCELLED;
