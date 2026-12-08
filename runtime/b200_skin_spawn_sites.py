@@ -21,8 +21,8 @@ each executable):
 A birth is never made here: CVillager::Impregnate calls the twelve-argument function itself and twins and triplets
 are copies (SpawnSpecificPeep(CVillager &) -> CVillager::InitTwin). The visiting Maid, Gardener and other temporary
 workers are made by CVillagerManager::SpawnTempWorkersDoing in slots 1Eh..24h, outside the household; the DLL hooks
-their CVillager::Init call separately (the Last Names visiting-workers pin, b200_staff_sites) and rolls each worker a
-random tone every visit, kept in memory only.
+their CVillager::Init call separately (the Last Names visiting-workers pin, b200_staff_sites) and counts each visit;
+each worker's random tone is rolled from the visit's own record (slot, sex, whole name), so it survives a save and load.
 
 THE HOOK.  The DLL retargets the wrapper's one call (+1Eh): its handler makes the same call (the stock function, or
 another companion's handler outside the executable) and then gives the new person in the returned slot a tone by the

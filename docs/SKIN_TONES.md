@@ -168,7 +168,7 @@ Free.
 | A baby | rolled once at the conception (Impregnate makes the babies' records hidden in theGameState +25AB0h): with Random inheritance, its chance of any of the eleven; else, on ranks, 95% `(father + mother) / 2 + rand(3) - 1` held to 1..11, 5% any of the eleven; a parent with no tone counts as the other | `BabiesMade` -> `Newborn`, from the two conception calls |
 | Twins and triplets | by the birth's one Twins and triplets outcome: the first baby's tone for the others (Same), each its own baby rule (Each inherits), or every baby, the first too, any of the eleven (Each random) | `BabiesMade` -> `Newborn` / `ExtraBaby` (outcome rolled in `Conceive`, kept in the file by `MarkTwins`) |
 | A copy the game makes of someone (Next Generation's adult heir) | theirs | `Newcomer` |
-| The visiting Maid (slot 23h), Gardener (24h) and the other temporary workers (1Eh..22h) | random (Preferred 4 in 5), rolled every visit as their first name is; in memory only (never in the family, the tree or the file); one already there after a load gets one when first drawn | `StaffStub` -> `StaffMade`, on SpawnTempWorkersDoing's `CVillager::Init` call; `WorkerToneOf` |
+| The visiting Maid (slot 23h), Gardener (24h) and the other temporary workers (1Eh..22h) | random (Preferred 4 in 5), rolled from the visit's own record (slot, sex, whole name), so the same visit keeps it after a save and load and a new visit rolls again; never in the family, the tree or the file | `WorkerToneOf`; visits counted by `StaffStub` -> `StaffMade`, on SpawnTempWorkersDoing's `CVillager::Init` call |
 
 *Superseded (2026-12-08):* the last row said the visiting workers kept the game's own skin. The owner's rule (every
 randomly made new person gets a random tone) covers them.
@@ -180,10 +180,19 @@ and, for other behaviors, five workers (1Eh..22h); `DrawVillagers` adds all 37 s
 through `DrawVillager` with their slot like the family. The DLL finds the function with the Last Names DLL's own pin
 (`runtime/b200_staff_sites.py`, `b200lastnames_staff.h`: F8h bytes, seven call rel32s wildcarded) exactly once and
 retargets its `CVillager::Init` call (+9Ah) to `StaffStub`. The Last Names DLL loads first and has already retargeted
-the same call (its handler reads the slot from esi), so the stub keeps every register as the game set it: it rolls
-the worker's tone (`StaffMade`, from ecx), then makes the call with the game's arguments in place. The Family History's
+the same call (its handler reads the slot from esi), so the stub keeps every register as the game set it: it counts
+the visit (`StaffMade`, from ecx), then makes the call with the game's arguments in place. The Family History's
 "Staff last name" record (written inside that call by Last Names, the first time a family's Maid or Gardener gets a
 last name) has a "Skin tone (this visit)" line.
+
+The tone (`WorkerToneOf`) is a random tone (Preferred 4 in 5) rolled from a seed made of what the save keeps for the
+visit: the slot, the sex and the whole name (the random first name `Init` gives each visit, plus the Last Names DLL's
+last name). Nothing is stored; it is worked out the same way every time it is drawn. So a worker in the middle of a
+visit keeps the same tone across a save and load. A new visit has a new first name and rolls again. Two visits whose
+worker gets the same first name have the same tone.
+
+*Superseded (2026-12-08, later the same day):* the tone was first rolled at the visit and kept in memory only, so a
+worker re-rolled on the first draw after a load and visibly changed color.
 
 ## Random new people (the spawn site, from 2026-12-08)
 

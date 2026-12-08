@@ -378,8 +378,10 @@ def test_a_visiting_worker_gets_a_random_tone_every_visit(built, slot):
         assert is_tone(t), t
         tones.append(t)
     assert w.status()["staffPeople"] == 30 and len(set(tones)) >= 7
+    k = 0
     while not 1 <= w.tone_of(slot) <= 10:                                # a tone drawn over the game's skin
-        w.worker(slot, "Pat", 0)
+        k += 1
+        w.worker(slot, f"Lee{k}", 0)
     body_grid = 0x241 if w.e.r32(w.villager(slot) + S.VILLAGER_GENDER) == 1 else 0x245
     assert swapped(w.house(slot, body_grid=body_grid), w), "the worker is drawn in their tone"
     assert swapped(w.detail(slot), w), "and in the selected-person portrait"
@@ -413,6 +415,29 @@ def test_a_worker_there_after_a_load_gets_a_tone_when_drawn(built):
     w = family(world(built))
     w.set_villager(0x23, "Pat", 1)                                      # made before this session
     assert is_tone(w.tone_of(0x23)) and w.status()["staffPeople"] == 0
+
+
+@pytest.mark.parametrize("preferred", [None, b"7\n"], ids=["no_preference", "preferred_7"])
+def test_a_worker_mid_visit_keeps_the_tone_across_a_save_and_load(built, preferred):
+    """A worker in the middle of a visit when the family is saved and loaded (a new session: the DLL's memory is
+    gone, the save gives the villager record back) is drawn in the same tone as before: no visible change of skin.
+    Each visit still rolls fresh, the same one the same way every time it is drawn."""
+    kw = {} if preferred is None else {"preferred": preferred}
+    for slot in (0x23, 0x24, 0x1E):
+        for k in range(4):
+            w = family(world(built, **kw))
+            w.worker(slot, f"Robin{k} Vale", 1 if slot == 0x23 else 0, head=k % 5, body=k % 7)
+            before = w.tone_of(slot)
+            assert is_tone(before) and w.tone_of(slot) == before
+            record = w.e.read(w.villager(slot), S.VILLAGER_STRIDE)
+            for other in range(3):                                      # the DLL's own random numbers move on
+                w.spawn(6 + other, f"Rnd{other}", other % 2, args=(-1, None, 1))
+            assert w.tone_of(slot) == before
+            w2 = family(world(built, **kw))                             # the next session
+            for other in range(k + 1):                                  # its random numbers elsewhere by now
+                w2.spawn(6 + other, f"New{other}", other % 2, args=(-1, None, 1))
+            w2.e.write(w2.villager(slot), record)
+            assert w2.tone_of(slot) == before, (slot, k)
 
 
 def test_skin_tones_off_leaves_the_workers_alone(built):

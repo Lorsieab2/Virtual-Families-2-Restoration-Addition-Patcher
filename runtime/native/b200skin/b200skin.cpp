@@ -39,8 +39,9 @@
 // so the certificate and the proposal show it, every re-roll rolls again, and the tone stays theirs through Accept's
 // typed name, a last name and a suitor's flipped sex. The visiting workers (the Maid, the Gardener and the others
 // CVillagerManager::SpawnTempWorkersDoing makes, slots 1Eh..24h) are random new people too: SpawnTempWorkersDoing's
-// CVillager::Init call (runtime/b200_staff_sites.py, the Last Names DLL's site, chained) gives each one a random tone
-// every visit, kept in memory only (they are never in the family or the file).
+// CVillager::Init call (runtime/b200_staff_sites.py, the Last Names DLL's site, chained) counts each visit, and each
+// one gets a random tone rolled from the visit's own record (WorkerToneOf: slot, sex, whole name), the same after a
+// save and load, new each visit (they are never in the family or the file).
 //
 // THE FILE. The tones are never in the save. They live beside each save FILE, in the Up to 28 Children file's layout
 // (b200kids.cpp), written right after theGameState::Save (temp file, then replace), rotated with the save (N ->
@@ -115,7 +116,7 @@ struct SkinStatus {
     unsigned twins[3];       // the Twins and triplets weights: Same tone, Each inherits, Each random (0..100)
     unsigned twinBirths;     // multiple births given their tones this session
     unsigned staffHooked;    // 1 when the visiting workers' call is hooked (the Maid, the Gardener ...)
-    unsigned staffPeople;    // visiting workers given a tone this session
+    unsigned staffPeople;    // visiting workers made this session (each toned from their record)
 };
 extern "C" __declspec(dllexport) volatile SkinStatus B200Skin_Status = { SKIN_STATUS_MAGIC, 4u, 0, 0, 0, 0, 0, 0, 0,
                                                                           0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -549,12 +550,7 @@ static bool Spawned[SKIN_HOUSEHOLD_SLOTS];
 // for the Family History DLL's Birth record (B200Skin_TwinsOutcome).
 static unsigned char BabyOutcome[SKIN_HOUSEHOLD_SLOTS];
 
-// Each visiting worker's tone (0: none yet), rolled when the game makes them (StaffMade) -- a new random person every
-// visit, as their random first name is -- or, for one already there after a load, the first time they are drawn.
-static unsigned char WorkerTone[SKIN_WORKER_COUNT];
-
 static void ClearEntries() {
-    for (unsigned k = 0; k < SKIN_WORKER_COUNT; ++k) WorkerTone[k] = 0;
     EntryCount = 0;
     for (unsigned s = 0; s < SKIN_HOUSEHOLD_SLOTS; ++s) { SlotEntry[s] = 0; Spawned[s] = false; BabyOutcome[s] = 0; }
     B200Skin_Status.entries = 0;
@@ -820,12 +816,23 @@ static int DrawnSexOf(int slot, int gender) {
 }
 
 // DrawVillager, DrawDetailVillager and the Random Event picture: the person in the slot, with the drawn sex.
-// A visiting worker's tone (WorkerTone; one there with none yet gets a random one now), 0 for nobody there.
+// A visiting worker's tone, 0 for nobody there. A random tone (RandomTone: the Preferred skin tone 4 in 5) rolled from
+// a seed made of what the save keeps for this visit -- the slot, the sex and the whole name (the random first name
+// Init gives each visit, with the Last Names DLL's last name) -- so the same visit has the same tone after a save and
+// load, and a new visit (a new first name) rolls again. Nothing is kept: it is worked out the same way each time.
 static int WorkerToneOf(int slot) {
     const unsigned char *v = Worker(slot);
     if (Suspended || !v || !v[SKIN_VILLAGER_NAME]) return 0;
-    unsigned char &tone = WorkerTone[slot - SKIN_WORKER_FIRST];
-    if (!tone) tone = (unsigned char)RandomTone();
+    unsigned h = 2166136261u;                                       // FNV-1a
+    const unsigned char head[2] = { (unsigned char)slot, (unsigned char)I32(v, SKIN_VILLAGER_GENDER) };
+    for (unsigned i = 0; i < 2; ++i) h = (h ^ head[i]) * 16777619u;
+    for (unsigned i = 0; i < SKIN_VILLAGER_NAME_LEN && v[SKIN_VILLAGER_NAME + i]; ++i)
+        h = (h ^ v[SKIN_VILLAGER_NAME + i]) * 16777619u;
+    h ^= h >> 16; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;   // spread every bit
+    const unsigned kept = RandomState;
+    RandomState = h ? h : 0x2545F491u;
+    const int tone = RandomTone();
+    RandomState = kept;
     return tone;
 }
 
@@ -1981,15 +1988,14 @@ static int __fastcall SpawnHook(void *manager, void *, int a1, int a2, int a3, i
 
 // ---- a visiting worker (runtime/b200_staff_sites.py, the Last Names DLL's site too): CVillagerManager::
 // SpawnTempWorkersDoing's call of CVillager::Init (ecx the villager, esi the slot, twelve arguments, ret 30h). The
-// worker is given a random tone before the call goes on (so the Family History's Staff record, written inside it by
-// the Last Names DLL, names it). The stub keeps every register as the game set it -- the Last Names DLL's handler,
-// loaded before this one and so called by it, reads the slot from esi -- and makes the call with the game's own
-// arguments in place.
+// visit is counted (staffPeople); the worker's tone itself comes from the visit's record (WorkerToneOf), so it is the
+// same before and after a save and load. The stub keeps every register as the game set it -- the Last Names DLL's
+// handler, loaded before this one and so called by it, reads the slot from esi -- and makes the call with the game's
+// own arguments in place.
 static unsigned StaffSite, StaffNext, StaffReturn;
 static void __cdecl StaffMade(const void *villager) {
     const int slot = WorkerSlotOf(villager);
     if (Suspended || slot < 0) return;
-    WorkerTone[slot - SKIN_WORKER_FIRST] = (unsigned char)RandomTone();
     ++B200Skin_Status.staffPeople;
 }
 static __declspec(naked) void StaffStub() {
