@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""Skin Tones by generation (vf2_skin_tones.tree_tones, inherited_tone, set_tones(entries=...); the Skin Tones window's
-By generation section) -- the Virtual Families 1 patcher's tests/test_skin_tones_by_generation.py on Virtual Families
-2's files.
+"""Skin Tones by generation (vf2_skin_tones.tree_tones, inherited_tone, set_tones(entries=..., created=...); the Skin
+Tones window's By generation section) -- the Virtual Families 1 patcher's tests/test_skin_tones_by_generation.py on
+Virtual Families 2's files.
 
 The owner (2026-12-07): "and allow changing skin tones in the family tree. per generation like how last names will
-work". Everyone the family tree knows is listed by generation (1 to 30); a whole generation, or each person in it, is set
-(or Random); their born children and grandchildren follow by the inheritance rule's middle; a tone set by hand is never
-changed; the dead and gone are set where the skin tones file keeps them (slot -1 entries), and anyone it keeps no tone
-for is grayed out with the reason. Every save is a temp copy of the ten-generation fixture save
+work"; the VF chat for the owner (2026-12-08): a whole generation means EVERYONE in it, as last names do, so someone the
+skin tones file keeps no tone for yet is given an entry made exactly the way the Skin Tones DLL finds people (the living
+by villager slot, sex and stored name; anyone else by their Family Tree places, sex and stored name). Their born
+children and grandchildren follow by the inheritance rule's middle; a tone set by hand is never changed; anyone who
+cannot be matched safely is listed with the reason. Every save is a temp copy of the ten-generation fixture save
 (tests/fixtures/vf2_saves/ten_generations_slot4) with a tones file built byte by byte; no real save, game or process is
-touched.
+touched. That the DLL itself finds the entries made here is tests/test_b200_skin_by_generation.py (emulated).
 """
 from __future__ import annotations
 
 import gzip
 import sys
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -31,21 +33,21 @@ import vf2_skin_tones as sk  # noqa: E402
 import vf2_tools_gui  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
-FOLDER = "Virtual Families 2 - Modded B209"
+FOLDER = "Virtual Families 2 - Fixture Copy"
 LOGS = "Virtual Families 2 Patcher/Save 1/Logs/Family History"
 
-# The household (Jessie, generation 10; her husband Marcino; their sons Doc and Marcetto, generation 11) and, not in the
-# house (slot -1), Jessie's parents Nero and Geometry (generation 9), her sister Cocoa (generation 10) and the founders
-# Jessiana and Crimson (generation 1): as the game keeps the departed it has seen. Nobody else has a tone in the file.
+# The household's first four (Jessie, generation 10; her husband Marcino; their sons Doc and Marcetto) and, not in the
+# house (slot -1), at their Family Tree places as the DLL keeps them: Jessie's parents Nero (9.1) and Geometry (8.6, the
+# heir: 9.0), her sister Cocoa (9.3) and the founders Jessiana (1.0) and Crimson (1.1). Nobody else has a tone yet.
 TONES = [tst.person(0, 1, "Jessie", 3, 3, 1, head=48, body=49),
          tst.person(1, 0, "Marcino", 4, 4, 2, head=38, body=28),
          tst.person(2, 0, "Doc", 3, 3, 3, head=6, body=29),
          tst.person(3, 0, "Marcetto", 15, 3, 4, head=25, body=18),
-         tst.person(-1, 0, "Nero", 2, 2, 5, head=25, body=45, gen=(0, 0)),
-         tst.person(-1, 1, "Geometry", 6, 6, 6, head=3, body=3, gen=(0, 0)),
-         tst.person(-1, 1, "Cocoa", 5, 5, 7, head=47, body=33, gen=(0, 0)),
-         tst.person(-1, 1, "Jessiana", 7, 7, 8, head=10, body=7, gen=(0, 0)),
-         tst.person(-1, 0, "Crimson", 1, 1, 9, head=24, body=9, gen=(0, 0))]
+         tst.person(-1, 0, "Nero", 2, 2, 5, head=25, body=45, gen=(9, 0), place=(1, 0)),
+         tst.person(-1, 1, "Geometry", 6, 6, 6, head=3, body=3, gen=(8, 9), place=(6, 0)),
+         tst.person(-1, 1, "Cocoa", 5, 5, 7, head=47, body=33, gen=(9, 0), place=(3, 0)),
+         tst.person(-1, 1, "Jessiana", 7, 7, 8, head=10, body=7, gen=(1, 0), place=(0, 0)),
+         tst.person(-1, 0, "Crimson", 1, 1, 9, head=24, body=9, gen=(1, 0), place=(1, 0))]
 
 
 class NoGame:
@@ -59,8 +61,7 @@ class NoGame:
         pass
 
 
-@pytest.fixture
-def save(tmp_path):
+def make_save(tmp_path, people=TONES):
     folder = tmp_path / "Documents" / "LDW" / FOLDER
     folder.mkdir(parents=True)
     (folder / r.save_file_name(0)).write_bytes(gzip.decompress((FIX / "settings_slot0.ldw.gz").read_bytes()))
@@ -68,11 +69,16 @@ def save(tmp_path):
     (folder / r.save_file_name(1)).write_bytes(data)
     tones = sk.sidecar_path(folder, 1)
     tones.parent.mkdir(parents=True)
-    tones.write_bytes(tst.build(data, TONES, generations=10))
+    tones.write_bytes(tst.build(data, people, generations=10))
     logs = folder / LOGS
     logs.mkdir(parents=True)
     (logs / "Family History 1.txt").write_bytes(b"Family: Test (Save 1)\r\n")
     return folder
+
+
+@pytest.fixture
+def save(tmp_path):
+    return make_save(tmp_path)
 
 
 @pytest.fixture
@@ -113,6 +119,28 @@ def by_name(rows):
     return out
 
 
+def dll_finds(folder, row) -> int | None:
+    """The tone the Skin Tones DLL's own lookups (SlotPerson for the living at home, TreePerson for each Family Tree
+    place) find for ``row``'s person in the files on disk now, or None. Every place must agree."""
+    data = (folder / r.save_file_name(1)).read_bytes()
+    save = r.parse_family_save(data)
+    entries = sk.read_file(sk.sidecar_path(folder, 1).read_bytes()).entries
+    family = sk.read_family(folder, 1)
+    living = {m.slot: (m.gender, sk._stored_name(data, m.slot)) for m in family.members}
+    if row.household:
+        gender, stored = living[row.member.slot]
+        k = sk.slot_entry(entries, row.member.slot, gender, stored)
+        return None if k is None else entries[k].tone
+    source = row.new if row.new is not None else entries[row.entry]
+    wanted = {(g, p) for g, p in zip(source.gen, source.place) if g}
+    places = [at for at in sk.tree_places(data, save) if (at.gen, at.place) in wanted]
+    assert places, row.person.name
+    found = {sk.tree_entry(entries, at, living) for at in places}
+    assert len(found) == 1, (row.person.name, found)
+    k = found.pop()
+    return None if k is None else entries[k].tone
+
+
 def test_inherited_tone_is_the_head_rules_middle():
     assert sk.inherited_tone(3, 0) == 3 and sk.inherited_tone(0, 3) == 3, "one known parent: theirs"
     assert sk.inherited_tone(0, 0) is None, "neither known: the game would draw any tone"
@@ -123,15 +151,40 @@ def test_inherited_tone_is_the_head_rules_middle():
             assert sk.inherited_tone(f, m) == sk.inherit(f, m, 99, 1, 0)
 
 
-def test_everyone_in_the_tree_is_listed_and_the_ones_with_no_tone_say_why(save):
+def test_everyone_is_listed_with_their_entry_or_the_one_the_dll_would_find(save):
     family, tree, rows = sk.tree_tones(save, 1)
     named = by_name(rows)
     assert len(rows) == len(tree.rows) and max(r.person.generation for r in rows) >= 11
     assert named["Nero"].entry == 4 and named["Nero"].tone == 2 and not named["Nero"].household
+    assert named["Geometry"].entry == 5, "the heir's two places (8.6 and 9.0) are one person"
     assert named["Nero"].person.generation == 9 and named["Jessiana"].person.generation == 1
     assert named["Jessie"].household and named["Jessie"].entry == 0 and named["Jessie"].problem is None
-    assert named["Prisma"].problem == sk.NO_TONE_YET, "a household member the file has no tone for yet"
-    assert named["Trishella"].problem == sk.NO_ENTRY, "the dead the file never saw: grayed, with why"
+    assert all(row.problem is None for row in rows), [(r.person.name, r.problem) for r in rows if r.problem]
+    prisma = named["Prisma"]                    # at home, no tone yet: her villager slot, sex and stored name
+    assert prisma.household and prisma.creatable and prisma.member.tone == sk.NONE
+    assert (prisma.new.slot, prisma.new.gender, prisma.new.stored_name, prisma.new.gen) == (4, 1, b"Prisma", (0, 0))
+    trishella = named["Trishella"]              # dead, no tone yet: slot -1 and her Family Tree place
+    assert trishella.creatable and not trishella.household
+    assert (trishella.new.slot, trishella.new.gender, trishella.new.stored_name) == (-1, 1, b"Trishella")
+    assert (trishella.new.gen, trishella.new.place) == ((8, 0), (7, 0))
+    assert (trishella.new.head, trishella.new.body) == (36, 32)
+    brenina = named["Brenina"]                  # an heir: both places
+    assert (brenina.new.gen, brenina.new.place) == ((1, 2), (3, 0))
+
+
+def test_anyone_who_cannot_be_matched_safely_says_why(tmp_path, monkeypatch):
+    # Geometry's two places held by two different people in the file: they cannot be told apart.
+    split = [p for p in TONES if p["name"] != "Geometry"] + [
+        tst.person(-1, 1, "Geometry", 6, 6, 20, head=3, body=3, gen=(8, 0), place=(6, 0)),
+        tst.person(-1, 1, "Geometry", 9, 9, 21, head=3, body=3, gen=(9, 0), place=(0, 0))]
+    folder = make_save(tmp_path, split)
+    rows = by_name(sk.tree_tones(folder, 1)[2])
+    assert rows["Geometry"].problem == sk.TWO_ENTRIES and not rows["Geometry"].creatable
+    # Someone only the patcher's own records remember: the game never looks them up.
+    real = sk.tree_places
+    monkeypatch.setattr(sk, "tree_places", lambda data, save: [at for at in real(data, save) if at.name != b"Trishella"])
+    rows = by_name(sk.tree_tones(folder, 1)[2])
+    assert rows["Trishella"].problem == sk.NOT_IN_TREE and rows["Trishella"].new is None
 
 
 def test_no_tones_file_grays_everyone_out(save):
@@ -152,6 +205,40 @@ def test_set_tones_sets_the_departed_by_entry_and_logs_it(save):
     assert "  Age:" not in text, "the departed's age is not known: the line is left out"
     assert "  How: Skin Tones window, By generation\r\n" in text
     assert sb.list_backups(save)[0].before_skin_tones
+
+
+def test_created_entries_are_found_by_the_dlls_own_lookups(save):
+    _family, _tree, rows = sk.tree_tones(save, 1)
+    named = by_name(rows)
+    picks = [(named["Trishella"], 9), (named["Prisma"], 2), (named["Brenina"], 15)]
+    before = sk.read_file(sk.sidecar_path(save, 1).read_bytes())
+    result = sk.set_tones(save, 1, {}, processes=NoGame(), how=sk.BY_GENERATION_HOW,
+                          created=[(row.new, row.member, tone) for row, tone in picks])
+    assert [(c.member.name, c.old, c.new) for c in result.changes] == [
+        ("Trishella", sk.NONE, 9), ("Prisma", sk.NONE, 2), ("Brenina", sk.NONE, 15)]
+    after = sk.read_file(sk.sidecar_path(save, 1).read_bytes())
+    assert after.entries[:len(before.entries)] == before.entries, "every entry there before is left as it was"
+    added = after.entries[len(before.entries):]
+    assert [(e.tone, e.birth) for e in added] == [(9, 9), (2, 2), (15, 15)], "first given: the birth tone too"
+    assert len({e.person for e in after.entries}) == len(after.entries), "each new person has their own number"
+    assert (after.save_hash, after.save_size) == (before.save_hash, before.save_size), "the save is not changed"
+    for row, tone in picks:
+        assert dll_finds(save, row) == tone, row.person.name
+    text = (save / LOGS / "Family History 1.txt").read_bytes().decode("utf-8")
+    assert "  Name: Trishella\r\n" in text and "  Old skin tone: Default/Base Game\r\n" in text
+    # the same people again: the file has an entry for them now, so nothing is added twice
+    with pytest.raises(sk.SkinToneError, match="since the window was opened"):
+        sk.set_tones(save, 1, {}, processes=NoGame(), created=[(picks[0][0].new, picks[0][0].member, 3)])
+    assert sk.read_file(sk.sidecar_path(save, 1).read_bytes()) == after
+
+
+def test_a_full_file_adds_nobody(save):
+    family, _tree, rows = sk.tree_tones(save, 1)
+    row = by_name(rows)["Trishella"]
+    full = replace(family.tones, entries=family.tones.entries + tuple(
+        replace(family.tones.entries[0], slot=-1, person=100 + k) for k in range(sk.MAX_ENTRIES - 9)))
+    with pytest.raises(sk.SkinToneError, match="full"):
+        sk.edited(full, family, {}, None, [(row.new, row.member, 4)])
 
 
 def test_the_window_alone_still_logs_as_before(save):
@@ -177,39 +264,56 @@ def is_red_bold(dialog, name):
                                 and str(w.cget("foreground")) == "#c00000" for w in labels)
 
 
-def test_a_generation_set_flows_down_and_apply_writes_the_dead_too(app, save, monkeypatch):
+def test_a_generation_set_covers_everyone_flows_down_and_apply_writes_them_all(app, save, monkeypatch):
     dialog = app.skin_tones()
     try:
         boxes = [w for w in walk(dialog) if w.winfo_class() == "TCombobox"]
         assert any(list(w.cget("values")) == [str(n) for n in range(1, 31)] for w in boxes), "generations 1 to 30"
         dialog._vf2_generation_var.set("9")
         dialog._vf2_show_generation()
-        assert {"Nero", "Geometry", "Trishella"} <= {r.person.name for r in dialog._vf2_generation_rows()}
-        texts = [str(w.cget("text")) for w in walk(dialog) if w.winfo_class() == "TLabel"]
-        assert sk.NO_ENTRY in texts, "a grayed-out row says why (Trishella: the file keeps no tone for her)"
+        nine = dialog._vf2_generation_rows()
+        assert {"Nero", "Geometry", "Trishella", "Veronica", "Cyber"} <= {r.person.name for r in nine}
+        assert tone_texts(dialog)["Trishella"] == sk.NOT_SET_LABEL, "no tone kept yet: shown as not set"
         dialog._vf2_whole_var.set("S9 Dark")
         dialog._vf2_set_generation()
         t = tone_texts(dialog)
-        assert t["Nero"] == t["Geometry"] == "S9 Dark"
-        assert t["Jessie"] == t["Cocoa"] == "S9 Dark", "their daughters follow by the inheritance rule"
+        assert all(t[r.person.name] == "S9 Dark" for r in nine), "everyone in the generation, kept tone or not"
+        state = dialog._vf2_state
+        nero, geometry = by_name(nine)["Nero"].person.id, by_name(nine)["Geometry"].person.id
+        kids = [row for row in state["tree_rows"] if {row.person.father, row.person.mother} == {nero, geometry}
+                and row.person.how != "adopted"]
+        assert {"Jessie", "Cocoa", "Droopy", "Franila"} <= {k.person.name for k in kids}
+        assert all(t[k.person.name] == "S9 Dark" for k in kids), "their children follow, with a tone kept or not"
+        jessie = by_name(state["tree_rows"])["Jessie"].person.id
         son = sk.tone_label(sk.inherited_tone(4, 9))
-        assert t["Doc"] == t["Marcetto"] == son, "and Jessie's sons, from Marcino's S4 and her S9"
+        grandkids = [row for row in state["tree_rows"] if row.person.mother == jessie and row.person.how != "adopted"]
+        assert {"Doc", "Marcetto", "Prisma"} <= {g.person.name for g in grandkids}
+        assert t["Star"] == sk.NOT_SET_LABEL, "an adopted child inherits nothing"
+        assert [(g.person.name, t[g.person.name]) for g in grandkids if t[g.person.name] != son] == [], \
+            "and Jessie's children, from Marcino's S4 and her S9"
         assert t["Marcino"] == "S4 Light olive", "a married-in spouse is not touched"
         assert t["Jessiana"] == "S7 Medium brown", "another generation is not touched"
-        assert is_red_bold(dialog, "Nero") and is_red_bold(dialog, "Doc")
-        rows = {m.name: box for m, box in dialog._vf2_state["rows"]}
+        assert is_red_bold(dialog, "Nero") and is_red_bold(dialog, "Trishella") and is_red_bold(dialog, "Doc")
+        rows = {m.name: box for m, box in state["rows"]}
         assert rows["Jessie"].get() == "S9 Dark", "the household list shows the same box"
+        assert rows["Prisma"] is not None and rows["Prisma"].get() == son, "at home with no tone yet: a box too"
         assert str(dialog._vf2_apply_button.cget("state")) == "normal"
         asked = []
         monkeypatch.setattr(vf2_tools_gui.messagebox, "askyesno", lambda *a, **k: asked.append(a) or True)
+        shown = {row.person.id: tone_texts(dialog)[row.person.name] for row in state["tree_rows"]
+                 if not row.problem}
+        changed = [row for row in state["tree_rows"] if not row.problem
+                   and sk.choice_value(shown[row.person.id], sk.NONE) not in (None, row.member.tone)]
         dialog._vf2_start()
         assert "Nero (not in the house): S2 Fair -> S9 Dark" in asked[0][1]
         assert "Jessie: S3 Light golden -> S9 Dark" in asked[0][1]
-        tones = sk.read_file(sk.sidecar_path(save, 1).read_bytes())
-        s = sk.inherited_tone(4, 9)
-        assert [e.tone for e in tones.entries] == [9, 4, s, s, 9, 9, 9, 7, 1]
+        assert "Trishella (not in the house, no tone kept yet): S9 Dark" in asked[0][1]
+        assert f"Prisma (no tone kept yet): {son}" in asked[0][1]
+        assert "Star" not in asked[0][1]
+        for row in changed:
+            assert dll_finds(save, row) == sk.choice_value(shown[row.person.id], sk.NONE), row.person.name
         text = (save / LOGS / "Family History 1.txt").read_bytes().decode("utf-8")
-        assert text.count("] Appearance changed") == 6 and "How: Skin Tones window, By generation" in text
+        assert text.count("] Appearance changed") == len(changed) and "How: Skin Tones window, By generation" in text
         assert sb.list_backups(save)[0].before_skin_tones
     finally:
         dialog.destroy()
@@ -221,18 +325,21 @@ def test_a_tone_set_by_hand_is_never_overwritten_and_each_person_has_their_own(a
         dialog._vf2_generation_var.set("10")
         dialog._vf2_show_generation()
         dialog._vf2_generation_pick("Cocoa", "S1 Porcelain")           # by hand
+        dialog._vf2_generation_pick("Droopy", "S3 Light golden")       # by hand, no tone kept yet
         dialog._vf2_generation_var.set("9")
         dialog._vf2_show_generation()
         dialog._vf2_generation_pick("Nero", "S10 Ebony")               # one person of generation 9 on his own
         t = tone_texts(dialog)
         assert t["Nero"] == "S10 Ebony" and t["Geometry"] == "S6 Warm brown"
-        assert t["Cocoa"] == "S1 Porcelain", "set by hand: autofill leaves it"
+        assert t["Cocoa"] == "S1 Porcelain" and t["Droopy"] == "S3 Light golden", "set by hand: autofill leaves it"
         assert t["Jessie"] == sk.tone_label(sk.inherited_tone(10, 6)), "her sister follows"
+        assert t["Franila"] == t["Jessie"], "and so does a sister the file keeps no tone for"
         dialog._vf2_whole_var.set("S2 Fair")
         dialog._vf2_set_generation()
-        assert tone_texts(dialog)["Nero"] == "S10 Ebony", "a whole-generation Set keeps a hand-set tone"
-        assert tone_texts(dialog)["Geometry"] == "S2 Fair"
-        assert tone_texts(dialog)["Cocoa"] == "S1 Porcelain"
+        t = tone_texts(dialog)
+        assert t["Nero"] == "S10 Ebony", "a whole-generation Set keeps a hand-set tone"
+        assert t["Geometry"] == t["Veronica"] == "S2 Fair"
+        assert t["Cocoa"] == "S1 Porcelain" and t["Droopy"] == "S3 Light golden"
         row = next(r for r in dialog._vf2_generation_rows() if r.person.name == "Geometry")
         dialog._vf2_random_one(row)
         assert tone_texts(dialog)["Geometry"] != "S2 Fair"
