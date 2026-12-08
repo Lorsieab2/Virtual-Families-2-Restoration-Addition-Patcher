@@ -174,8 +174,10 @@ def random_percent_from(value) -> int:
 # OUTCOMES", then "OH AND PUT A SLIDER SO WE CAN ADJUST THE CHANCE OF EACH OUTCOME!!!!! 0-100", "use the same defaults as
 # vv"; the Virtual Villagers patcher's skin_tone_twins.h and twins_outcome). Three sliders in the Settings window, 0..100
 # in steps of TWINS_STEP. Each multiple birth rolls ONE outcome at the conception for all its extra babies, each
-# outcome's chance its slider over the sum of the three; all three 0: Same tone. The first baby always rolls by the
-# baby rule. The patcher writes the three beside the DLL as TWINS_FILE ("<same> <inherit> <random>"; missing: 100 0 0).
+# outcome's chance its slider over the sum of the three; all three 0: Same tone. Each random makes EVERY baby random,
+# the first one too (first_baby); otherwise the first baby rolls by the baby rule. The DLL keeps the outcome in the file
+# with each baby from the conception (the second tree place's place number while its generation is 0: twins_mark
+# below), so the birth is logged with it after a load. The patcher writes the three beside the DLL as TWINS_FILE ("<same> <inherit> <random>"; missing: 100 0 0).
 TWINS_FILE = "vf2skin_twins.txt"
 TWINS_SAME, TWINS_INHERIT, TWINS_RANDOM = 1, 2, 3
 TWINS_NAMES = ("Same tone", "Each inherits from the parents", "Each random")
@@ -223,6 +225,21 @@ def extra_baby(outcome: int, first: int, father: int, mother: int, random_percen
     if outcome == TWINS_RANDOM:
         return tone_at(rn % SCALE + 1)
     return first
+
+
+def first_baby(outcome: int, babies: int, father: int, mother: int, random_percent: int, rr: int, r100: int, r3: int,
+               rn: int) -> int:
+    """The first baby's tone (the DLL's BabiesMade): the baby rule, except Each random at a multiple birth, where every
+    baby is random, the first one too (the owner's rule, as Virtual Families 1)."""
+    if babies > 1 and outcome == TWINS_RANDOM:
+        return tone_at(rn % SCALE + 1)
+    return newborn(father, mother, random_percent, rr, r100, r3, rn)
+
+
+def twins_mark(entry) -> int:
+    """A file entry's kept Twins and triplets outcome (the DLL's TwinsMark): its second tree place's place number while
+    that place's generation is 0 (no place), 1..3; else 0."""
+    return entry.place[1] if entry.gen[1] == 0 and TWINS_SAME <= entry.place[1] <= TWINS_RANDOM else 0
 
 
 def twins_text(weights) -> str:

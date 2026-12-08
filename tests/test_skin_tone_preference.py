@@ -129,6 +129,13 @@ def test_the_twins_rule_is_the_virtual_villagers_patchers():
     assert tones.extra_baby(tones.TWINS_SAME, 7, 2, 6, 0, 0, 50, 1, 0) == 7
     assert tones.extra_baby(tones.TWINS_INHERIT, 7, 2, 6, 0, 0, 50, 1, 0) == tones.newborn(2, 6, 0, 0, 50, 1, 0)
     assert {tones.extra_baby(tones.TWINS_RANDOM, 7, 2, 6, 0, 0, 0, 0, rn) for rn in range(11)} == set(range(1, 11)) | {15}
+    # Each random: every baby random, the first one too (as Virtual Families 1); otherwise the first by the baby rule
+    assert {tones.first_baby(tones.TWINS_RANDOM, 2, 2, 6, 0, 0, 50, 1, rn) for rn in range(11)} == set(range(1, 11)) | {15}
+    for outcome, babies in ((tones.TWINS_SAME, 2), (tones.TWINS_INHERIT, 3), (tones.TWINS_RANDOM, 1)):
+        assert tones.first_baby(outcome, babies, 2, 6, 0, 0, 50, 1, 4) == tones.newborn(2, 6, 0, 0, 50, 1, 4)
+    assert tones.twins_mark(Namespace(gen=(0, 0), place=(0, 3))) == 3
+    assert tones.twins_mark(Namespace(gen=(2, 3), place=(2, 3))) == 0
+    assert tones.twins_mark(Namespace(gen=(0, 0), place=(0, 0))) == 0
     assert tones.twins_text((20, 30, 50)) == "20 30 50\n"
     for bad in ((101, 0, 0), (3, 0, 0), (-5, 0, 0), (100, 0), (True, 0, 0), "100 0 0"):
         with pytest.raises(ValueError):

@@ -1335,6 +1335,19 @@ def scenario_staff_last_name_is_logged(w: HistoryWorld):
         ("Staff last name 2", ["  Staff: Gardener", "  Name: Zoe Hu", "  Last name from: The list of last names",
                                "  Generation: 1"]),
     ]
+    # with Skin Tones: the tone this visit's worker was given (the Maid in villager slot 23h, the Gardener 24h)
+    _skin_tones(w, {0x23: "Copper", 0x24: "Ivory"})
+    e.write(role, b"Gardener\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    e.write(role, b"Maid\0")
+    e.write(whole, b"Mia Calloway\0")
+    e.call(e.dll_export("B200History_StaffLastName"), (role, whole))
+    assert [lines for _, lines in w.records()[-2:]] == [
+        ["  Staff: Gardener", "  Name: Zoe Hu", "  Skin tone (this visit): Ivory",
+         "  Last name from: The list of last names", "  Generation: 1"],
+        ["  Staff: Maid", "  Name: Mia Calloway", "  Skin tone (this visit): Copper",
+         "  Last name from: The list of last names", "  Generation: 1"],
+    ]
 
 
 def scenario_random_event_title_is_the_dialogs(w: HistoryWorld):

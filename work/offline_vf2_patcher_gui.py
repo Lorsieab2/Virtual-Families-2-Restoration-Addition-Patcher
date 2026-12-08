@@ -103,8 +103,8 @@ SKIN_TONE_TWINS_KEYS = ("skin_tone_twins_same", "skin_tone_twins_inherit", "skin
 SKIN_TONE_TWINS_CHANCES = "Chance of each: {0}% / {1}% / {2}%"
 SKIN_TONE_TWINS_ALL_ZERO = "All three are at 0, so every extra baby gets the first baby's tone (Same tone)."
 SKIN_TONE_TWINS_NOTE = ("Each set of twins or triplets gets one of these: the same tone for all of them, each baby's own "
-                        "tone from the parents, or each baby a random tone. The first baby always takes after the "
-                        "parents. Default Patches: 100 / 0 / 0; Owner's Defaults: 100 / 100 / 100.")
+                        "tone from the parents, or every baby a random tone. Default Patches: 100 / 0 / 0; Owner's "
+                        "Defaults: 100 / 100 / 100.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:

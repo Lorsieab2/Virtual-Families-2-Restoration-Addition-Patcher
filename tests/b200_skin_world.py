@@ -348,7 +348,8 @@ class SkinWorld:
     def status(self) -> dict:
         names = ("magic", "version", "requested", "resolved", "installed", "entries", "sheets", "refused", "rows",
                  "bytes", "swapped", "made", "lastLoad", "lastSave", "babies", "writeMask", "preferred", "randomPercent",
-                 "spawnHooked", "randomPeople", "twinsSame", "twinsInherit", "twinsRandom", "twinBirths")
+                 "spawnHooked", "randomPeople", "twinsSame", "twinsInherit", "twinsRandom", "twinBirths",
+                 "staffHooked", "staffPeople")
         raw = self.e.read(self.e.dll_export("B200Skin_Status"), 4 * len(names))
         return dict(zip(names, struct.unpack(f"<{len(names)}I", raw)))
 
@@ -926,6 +927,40 @@ class SkinWorld:
     def deactivate(self, slot):
         """The scene's Try Again / Reject: the candidate put away (mov byte [v+1BB84h], 0)."""
         self.e.write(self.villager(slot) + S.VILLAGER_ACTIVE, b"\0")
+
+    def staff_site(self) -> int:
+        """SpawnTempWorkersDoing's CVillager::Init call (runtime/b200_staff_sites.py), in the image as it was before
+        the install."""
+        import b200_staff_sites as ST
+        found = [base + at for base, was in self.code_before for at in ST.find_all(was)]
+        assert len(found) == 1, found
+        return found[0] + ST.CALL_INIT
+
+    def staff_init_target(self) -> int:
+        site = self.staff_site()
+        rel = struct.unpack("<i", self._original(site + 1, 4))[0]
+        return (site + 5 + rel) & 0xFFFFFFFF
+
+    def worker(self, slot, name, gender, *, head=3, body=4, init_at=None):
+        """SpawnTempWorkersDoing making the visiting worker in `slot`: its Init call instruction run for real with
+        ecx = the villager and esi = the slot, as the game makes it; Init itself a seam (at `init_at`, else the stock
+        Init) that fills the record as Init does. Returns the esi each Init seam saw."""
+        seen = []
+
+        def init(emu):
+            seen.append(emu.reg(UC_X86_REG_ESI))
+            v = emu.ecx
+            emu.write(v, bytes(STRIDE))
+            emu.write(v + S.VILLAGER_NAME, name.encode("latin-1")[:24].ljust(25, b"\0"))
+            for off, val in ((S.VILLAGER_GENDER, gender), (S.VILLAGER_HEAD, head), (S.VILLAGER_BODY, body),
+                             (S.VILLAGER_AGE, 600), (S.VILLAGER_HEALTH, 100), (0x1CBFC, self.window)):
+                emu.w32(v + off, val)
+            emu.write(v + S.VILLAGER_ACTIVE, b"\x01")
+            return None, 0x30
+        self.seam(self.staff_init_target() if init_at is None else init_at, init)
+        site = self.staff_site()
+        self._run_to(site, site + 5, {UC_X86_REG_ECX: self.villager(slot), UC_X86_REG_ESI: slot}, [0] * 12)
+        return seen
 
     def twins_now(self, mother_slot) -> int:
         return self.e.call(self.e.dll_export("B200Skin_ConceptionTwins"), (mother_slot,))

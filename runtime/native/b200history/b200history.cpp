@@ -2350,6 +2350,9 @@ extern "C" __declspec(dllexport) void __cdecl B200History_StaffLastName(const ch
     if (!Begin(t)) return;
     t.S("  Staff: ").Name(role, 16).NL();
     t.S("  Name: ").Whole(whole, 25).NL();
+    // Skin Tones gives each visiting worker a random tone every visit (the Maid in villager slot 23h, the Gardener 24h)
+    const bool gardener = role[0] == 'G';
+    if (const char *tone = SkinToneOfSlot(gardener ? 0x24 : 0x23)) t.S("  Skin tone (this visit): ").S(tone).NL();
     t.S("  Last name from: The list of last names").NL();
     Generation(t, Generations());
     Write(slot, "Staff last name", Body);

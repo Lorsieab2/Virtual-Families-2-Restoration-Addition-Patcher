@@ -91,13 +91,19 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
   and "Each random", each with its chance now beside it ("100 (33%)") and a "Chance of each" line; written as
   `vf2skin_twins.txt` ("<same> <inherit> <random>", `--skin-tone-twins SAME INHERIT RANDOM`; missing: 100 0 0). Each
   multiple birth rolls ONE outcome at the conception, each one's chance its slider over the sum of the three; all three
-  at 0 is Same tone (a note under the sliders says so). The first baby always gets the baby rule; Same tone copies the
-  first baby's tone to the others, Each inherits gives each other baby its own roll of the baby rule (Random
-  inheritance included), Each random gives each other baby any of the eleven (`twins_outcome`, `extra_baby`; the DLL's
-  `TwinsOutcome`, `ExtraBaby`). Default Patches: 100 / 0 / 0 (as before); Owner's Defaults: 100 / 100 / 100 (the Virtual
-  Villagers patcher's values). Status version 4 adds `spawnHooked`, `randomPeople`, the three weights and `twinBirths`.
-  The Family History log names the outcome: "Twins and triplets skin tone: Each random" in the Conception record and
-  under each twin's "Skin tone" line in their Birth record.
+  at 0 is Same tone (a note under the sliders says so). Same tone: the first baby by the baby rule, the others its
+  tone. Each inherits: every baby its own roll of the baby rule (Random inheritance included). Each random: EVERY baby
+  any of the eleven, the first one too (the owner's rule, as Virtual Families 1 #196) (`twins_outcome`, `first_baby`,
+  `extra_baby`; the DLL's `TwinsOutcome`, `BabiesMade`, `ExtraBaby`). Default Patches: 100 / 0 / 0 (as before);
+  Owner's Defaults: 100 / 100 / 100 (the Virtual Villagers patcher's values). Status version 4 adds `spawnHooked`,
+  `randomPeople`, the three weights, `twinBirths`, `staffHooked` and `staffPeople`. The Family History log names the
+  outcome: "Twins and triplets skin tone: Each random" in the Conception record and under each twin's "Skin tone" line
+  in their Birth record -- after a load too: the DLL keeps each twin's outcome in the tones file from the conception,
+  in the entry's second tree place's place number while that place's generation is 0 ("no place"; `MarkTwins` /
+  `twins_mark`). That is a valid entry for every reader, an older DLL included, so the file format and version stay
+  as they were; the baby's second real tree place (long after the birth) replaces it.
+  *Superseded (same day):* "the first baby always gets the baby rule" and "the Birth record names it only within the
+  session" were this PR's first version.
 - **Random inheritance**: a tick and a "Chance of random skin tone" slider (1-100) in the Settings window, written as
   `vf2skin_random_inheritance.txt` ("0" off, "1".."100", `--skin-tone-random-inheritance`); that share of babies get any
   of the eleven, rolled once at the conception (`newborn`, `Newborn`). Status version 3 adds `randomPercent`.
@@ -160,9 +166,24 @@ Free.
 | Revive's revived person | their kept tone (`B200Skin_ToneGive` right after the same spawn) | `SpawnHook`, then Revive |
 | Anyone else in the house with no entry yet (an executable without the spawn site; a person from before the patch) | random | `Newcomer` |
 | A baby | rolled once at the conception (Impregnate makes the babies' records hidden in theGameState +25AB0h): with Random inheritance, its chance of any of the eleven; else, on ranks, 95% `(father + mother) / 2 + rand(3) - 1` held to 1..11, 5% any of the eleven; a parent with no tone counts as the other | `BabiesMade` -> `Newborn`, from the two conception calls |
-| A twin's or triplet's other babies | by the birth's one Twins and triplets outcome: the first baby's tone, each its own baby rule, or each any of the eleven | `BabiesMade` -> `ExtraBaby` (outcome rolled in `Conceive`) |
+| Twins and triplets | by the birth's one Twins and triplets outcome: the first baby's tone for the others (Same), each its own baby rule (Each inherits), or every baby, the first too, any of the eleven (Each random) | `BabiesMade` -> `Newborn` / `ExtraBaby` (outcome rolled in `Conceive`, kept in the file by `MarkTwins`) |
 | A copy the game makes of someone (Next Generation's adult heir) | theirs | `Newcomer` |
-| The visiting Maid, Gardener and other temporary workers | none (the game's own skin): they are made in slots 1Eh..24h, outside the household this DLL tones | - |
+| The visiting Maid (slot 23h), Gardener (24h) and the other temporary workers (1Eh..22h) | random (Preferred 4 in 5), rolled every visit as their first name is; in memory only (never in the family, the tree or the file); one already there after a load gets one when first drawn | `StaffStub` -> `StaffMade`, on SpawnTempWorkersDoing's `CVillager::Init` call; `WorkerToneOf` |
+
+*Superseded (2026-12-08):* the last row said the visiting workers kept the game's own skin. The owner's rule (every
+randomly made new person gets a random tone) covers them.
+
+## The visiting workers (from 2026-12-08)
+
+`CVillagerManager::SpawnTempWorkersDoing` makes the On Call Maid (slot 23h), the Gardening Service's Gardener (24h)
+and, for other behaviors, five workers (1Eh..22h); `DrawVillagers` adds all 37 slots to the scene, so they are drawn
+through `DrawVillager` with their slot like the family. The DLL finds the function with the Last Names DLL's own pin
+(`runtime/b200_staff_sites.py`, `b200lastnames_staff.h`: F8h bytes, seven call rel32s wildcarded) exactly once and
+retargets its `CVillager::Init` call (+9Ah) to `StaffStub`. The Last Names DLL loads first and has already retargeted
+the same call (its handler reads the slot from esi), so the stub keeps every register as the game set it: it rolls
+the worker's tone (`StaffMade`, from ecx), then makes the call with the game's arguments in place. The Family History's
+"Staff last name" record (written inside that call by Last Names, the first time a family's Maid or Gardener gets a
+last name) has a "Skin tone (this visit)" line.
 
 ## Random new people (the spawn site, from 2026-12-08)
 
@@ -190,7 +211,7 @@ given a tone in the house (a re-roll never rolled a tone).
 | 0x452E46 `CDatingScene::GeneratePeepCandidate` | the marriage proposal's suitor; Reject |
 | 0x471964 / 0x4719B4 `CIslandEvents` | The Little Visitor 1 and 2 (the adoption events) |
 | 0x48C9A5 `CScrollingStoreScene::HandleUpgrade` | Adoption Services (the store; the cheat menu, Special Upgrades and Upgrade Me! buy through it) |
-| 0x4BCD8B Revive (generated, B210 on) | the revived person (then given their kept tone) |
+| 0x4BCD8B Revive (generated `VF2ReviveBringBack`, B210 on) | the revived person: `SpawnSpecificPeep(1, sex, age)`, the snapshot written over them, then `B200Revive_Done` -> `B200Skin_ToneGive(slot, tone, birth)` gives back the tone they died with, which replaces the spawn's random one (`Bind` detaches the slot); proved in the emulation (`test_a_revived_person_keeps_their_own_tone`) |
 
 The same six callers are in every one of the 32 B212 matrix executables (the B209 core has the first five);
 `tests/test_b200_skin_random_people.py` checks each executable.
@@ -309,6 +330,10 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 7. Random new people in the running game: the callers were run in the emulation from their own call instructions with
    the twelve-argument function stood in for; that each scene then shows its candidate through DrawDetailVillager while
    inactive, and that Accept keeps the slot, head and body, is read from the disassembly, not seen on screen.
-8. A twin's Birth record names the Twins and triplets outcome only when the conception was in the same session (the
-   outcome is not kept in the tones file); the Conception record always names it.
-9. The Maid, Gardener and other temporary workers are not toned (outside the household slots).
+8. *Superseded (2026-12-08):* "a twin's Birth record names the outcome only within the session" -- the outcome is now
+   kept in the tones file (MarkTwins) and the birth after a load names it (emulated).
+9. *Superseded (2026-12-08):* "the visiting workers are not toned" -- they are (StaffStub). Not seen on screen: the
+   visiting workers' portraits and that the real Last Names handler then adds its last name with the tone in place
+   (the chain is emulated with a stand-in handler outside the image that checks esi).
+10. Revive: the revived person's spawn, snapshot and ToneGive were emulated in that order; the generated
+    VF2ReviveBringBack itself was not run (its call order is read from `work/patch_mobile_furniture_pack.py`).

@@ -30,6 +30,7 @@ sys.path.insert(0, str(RUNTIME))
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import b200_skin_sites as S  # noqa: E402
 import b200_skin_spawn_sites as SP  # noqa: E402
 from test_b200_skin_tones import built, core_exe, family, is_tone, swapped, world  # noqa: E402,F401
 
@@ -102,6 +103,40 @@ def test_every_b212_matrix_executable_has_the_site_once_and_the_six_callers():
         assert len(callers) == len(SP.B212_CALLERS), (exe, [hex(c) for c in callers])
         if "matrix-core" in exe:
             assert wrapper == SP.B212_VA and set(callers) == set(SP.B212_CALLERS)
+
+
+def _staff_site(path):
+    """The visiting workers' site (runtime/b200_staff_sites.py) in an executable: found exactly once, its Init call a
+    call to a function that starts as Init does. Returns the function's address."""
+    import b200_staff_sites as ST
+    data, pe, base = _pe_view(path)
+    hits = ST.find_all(data)
+    assert len(hits) == 1, (path, hits)
+    site = hits[0] + ST.CALL_INIT
+    assert data[site] == 0xE8
+    function = pe.get_rva_from_offset(hits[0]) + base
+    target = (function + ST.CALL_INIT + 5 + struct.unpack_from("<i", data, site + 1)[0]) & 0xFFFFFFFF
+    assert data[pe.get_offset_from_rva(target - base):][:len(ST.INIT_HEAD)] == ST.INIT_HEAD, path
+    return function
+
+
+def test_the_visiting_workers_site_is_in_every_executable():
+    """The Maid, the Gardener and the other visiting workers (SpawnTempWorkersDoing's Init call, the Last Names DLL's
+    pin): once in the B209 core, the B200 core (VF2_B200_CORE_EXE) and every one of the 32 B212 matrix executables."""
+    import b200_staff_sites as ST
+    _staff_site(core_exe())
+    b200 = os.environ.get("VF2_B200_CORE_EXE")
+    if b200 and Path(b200).is_file():
+        _staff_site(b200)
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    exes = [e for e in sorted(glob.glob(pattern)) if "B212" in Path(e).name] if pattern else []
+    if not exes:
+        pytest.skip("VF2_B200_MATRIX_GLOB names no B212 executable")
+    assert len(exes) == 32
+    for exe in exes:
+        function = _staff_site(exe)
+        if "matrix-core" in exe:
+            assert function == ST.B212_VA
 
 
 # ===================================================================== the DLL, emulated
@@ -258,8 +293,155 @@ def test_triplets_each_random_and_a_single_birth_has_no_outcome(built):
     assert w.twins_outcome(10) == 0 and w.twins_now(1) == 0          # no conception under way now
 
 
-def test_the_first_baby_is_never_changed_by_the_outcome(built):
-    """Each random at 100 changes only the second and third babies: the first one is still the parents' child."""
+def test_each_random_makes_every_baby_random_the_first_too(built):
+    """The owner's rule (as Virtual Families 1 #196): Each random gives EVERY baby of twins or triplets a random tone,
+    the first one included; Same tone and Each inherits leave the first baby to the baby rule."""
     w = family(world(built, twins=b"0 0 100\n"), tones={0: 2, 1: 6})
-    firsts = [ts[0] for _, ts in _births(w, 60)]
-    assert sum(1 for t in firsts if t in (3, 4, 5)) >= 48, firsts
+    firsts = [ts[0] for _, ts in _births(w, 66)]
+    assert len(set(firsts)) >= 9 and 15 in firsts, firsts               # any of the eleven
+    assert sum(1 for t in firsts if t in (3, 4, 5)) < 40, firsts        # not the parents' (3 in 11 by chance)
+    for weights in (b"100 0 0\n", b"0 100 0\n"):
+        w = family(world(built, twins=weights), tones={0: 2, 1: 6})
+        firsts = [ts[0] for _, ts in _births(w, 60)]
+        assert sum(1 for t in firsts if t in (3, 4, 5)) >= 48, (weights, firsts)
+    w = family(world(built, twins=b"0 0 100\n"), tones={0: 2, 1: 6})
+    singles = []
+    for _ in range(60):                                                 # a single birth: the baby rule always
+        w.conceive(1, 0, [10])
+        singles.append(_tone(w, 10))
+    assert sum(1 for t in singles if t in (3, 4, 5)) >= 48, singles
+
+
+def _reload(w, built, babies, **kw):
+    """The family saved and loaded in a new session (a new process: the DLL's memory is gone), the unborn babies
+    still hidden in their reserved slots."""
+    import b200_skin_world as Wd
+    assert w.save() == 1
+    w2 = world(built, **kw)
+    w2.fs.files, w2.fs.dirs = dict(w.fs.files), set(w.fs.dirs)
+    w2.set_generations(1)
+    for slot, (name, sex, head, body) in enumerate((("Adam", 0, 5, 6), ("Eve", 1, 7, 8))):
+        w2.set_villager(slot, name, sex, head=head, body=body)
+        w2.set_peep(1, slot, name, sex, head, body, slot=slot)
+    for k, slot in enumerate(babies):
+        w2.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1, body=2)
+    w2.reserve_babies(*babies)
+    w2.save_bytes = w.save_bytes
+    assert w2.load(1) == 1 and w2.status()["lastLoad"] == 1
+    del Wd
+    return w2
+
+
+@pytest.mark.parametrize("weights,outcome", [(b"100 0 0\n", 1), (b"0 100 0\n", 2), (b"0 0 100\n", 3)])
+def test_the_twins_outcome_is_kept_in_the_file_for_a_birth_after_a_load(built, weights, outcome):
+    """Conceived in one session, born in the next: the outcome is kept in the tones file with each baby from the
+    conception, so the Birth record names it (B200Skin_TwinsOutcome) and the babies keep their tones."""
+    w = family(world(built, twins=weights), tones={0: 2, 1: 6})
+    w.conceive(1, 0, [10, 11, 12])
+    tones = [w.tone_of(s) for s in (10, 11, 12)]
+    assert all(w.twins_outcome(s) == outcome for s in (10, 11, 12))
+    import vf2_skin_tones as V
+    w.save()
+    kept = V.read_file(w.fs.read(w.tones_path(1)))
+    assert kept is not None
+    marks = sorted(V.twins_mark(e) for e in kept.entries if e.slot in (10, 11, 12))
+    assert marks == [outcome] * 3
+    w2 = _reload(w, built, (10, 11, 12), twins=weights)
+    assert [w2.twins_outcome(s) for s in (10, 11, 12)] == [outcome] * 3
+    assert [w2.tone_of(s) for s in (10, 11, 12)] == tones
+    for s in (10, 11, 12):                                              # born: still named in the Birth record
+        w2.e.write(w2.villager(s) + S.VILLAGER_ACTIVE, b"\x01")
+    w2.reserve_babies()
+    assert [w2.twins_outcome(s) for s in (10, 11, 12)] == [outcome] * 3
+    assert w2.save() == 1                                               # and the file stays readable
+    assert V.read_file(w2.fs.read(w2.tones_path(1))) is not None
+
+
+def test_a_single_birth_keeps_no_outcome(built):
+    w = family(world(built, twins=b"0 0 100\n"), tones={0: 2, 1: 6})
+    w.conceive(1, 0, [10])
+    w2 = _reload(w, built, (10,), twins=b"0 0 100\n")
+    assert w2.twins_outcome(10) == 0
+
+
+# ---------------------------------------------------------------------- the visiting workers
+@pytest.mark.parametrize("slot", [0x23, 0x24, 0x1E])
+def test_a_visiting_worker_gets_a_random_tone_every_visit(built, slot):
+    """The Maid (23h), the Gardener (24h) and the other visiting workers (1Eh..22h): SpawnTempWorkersDoing's Init
+    call run for real gives each one a random tone, drawn in the house, and every visit rolls again."""
+    w = family(world(built))
+    assert w.status()["staffHooked"] == 1
+    tones = []
+    for k in range(30):
+        assert w.worker(slot, f"Pat{k}", 1 if slot == 0x23 else 0) == [slot]     # Init ran, esi the slot
+        t = w.tone_of(slot)
+        assert is_tone(t), t
+        tones.append(t)
+    assert w.status()["staffPeople"] == 30 and len(set(tones)) >= 7
+    while not 1 <= w.tone_of(slot) <= 10:                                # a tone drawn over the game's skin
+        w.worker(slot, "Pat", 0)
+    body_grid = 0x241 if w.e.r32(w.villager(slot) + S.VILLAGER_GENDER) == 1 else 0x245
+    assert swapped(w.house(slot, body_grid=body_grid), w), "the worker is drawn in their tone"
+    assert swapped(w.detail(slot), w), "and in the selected-person portrait"
+    assert w.status()["entries"] == 2, "never in the family's entries (or the file)"
+
+
+def test_a_worker_follows_the_preferred_tone(built):
+    w = family(world(built, preferred=b"7\n"))
+    seen = []
+    for k in range(200):
+        w.worker(0x23, f"Pat{k}", 1)
+        seen.append(w.tone_of(0x23))
+    assert 140 <= seen.count(7) <= 180, seen.count(7)
+
+
+def test_the_workers_call_chains_to_the_last_names_handler_with_the_slot_in_esi(built):
+    """The Last Names DLL loads first and has already retargeted the same Init call (its handler reads the slot from
+    esi): Skin Tones chains to it, every register as the game set it."""
+    w = world(built, install=False)
+    handler = w.e.fake_code(b"\xC2\x30\x00")                            # another companion's handler, outside the image
+    site = w.staff_site()
+    w.e.write(site + 1, struct.pack("<i", handler - (site + 5)))
+    w.code_before = w._code()
+    assert w.install() == 1 and w.status()["staffHooked"] == 1
+    family(w)
+    assert w.worker(0x24, "Sam", 0, init_at=handler) == [0x24]          # it ran, and saw esi = the slot
+    assert is_tone(w.tone_of(0x24))
+
+
+def test_a_worker_there_after_a_load_gets_a_tone_when_drawn(built):
+    w = family(world(built))
+    w.set_villager(0x23, "Pat", 1)                                      # made before this session
+    assert is_tone(w.tone_of(0x23)) and w.status()["staffPeople"] == 0
+
+
+def test_skin_tones_off_leaves_the_workers_alone(built):
+    w = world(built, setting=0, install=False)
+    assert w.install() == 0 and w.changed_code() == set()
+    assert w.worker(0x23, "Pat", 1) == [0x23]
+    assert w.status()["staffPeople"] == 0
+
+
+# ---------------------------------------------------------------------- Revive
+def test_a_revived_person_keeps_their_own_tone(built):
+    """Revive (VF2ReviveBringBack, B210 on): the game's SpawnSpecificPeep(1, sex, age) makes a new person (the spawn
+    hook rolls a random tone), Revive writes the snapshot over them (name, head, body) and gives back the tone they
+    died with (B200Revive_Done -> B200Skin_ToneGive). They keep THEIR tone, never the random one, after a save and
+    load too."""
+    for kept in (3, 9, 15):
+        w = family(world(built, preferred=b"5\n"))
+        assert w.spawn(8, "Rnd", 1, head=9, body=11, args=(1, None, 300)) == 8
+        assert w.status()["randomPeople"] == 1
+        w.activate(8, name="Ada")                                       # the snapshot over the new person
+        w.e.w32(w.villager(8) + S.VILLAGER_HEAD, 4)
+        w.e.w32(w.villager(8) + S.VILLAGER_BODY, 12)
+        assert w.tone_give(8, kept, kept) == 1
+        assert w.tone_of(8) == kept | (kept << 8)
+        for _ in range(3):
+            w.house(8, body_grid=0x241)
+            assert w.tone_of(8) == kept | (kept << 8)
+        assert w.save() == 1
+        import vf2_skin_tones as V
+        kept_file = V.read_file(w.fs.read(w.tones_path(1)))
+        ada = [e for e in kept_file.entries if e.slot == 8]
+        assert len(ada) == 1 and (ada[0].tone, ada[0].birth) == (kept, kept)

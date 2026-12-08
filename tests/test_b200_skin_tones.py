@@ -365,8 +365,9 @@ def test_every_matrix_executable_resolves():
 
 def skin_written(data: bytes) -> bytes:
     """The executable as it is in memory after this DLL's install: its 6 entry jmps, 6 call retargets and the random
-    new people's call retarget (each to an address outside the image)."""
+    new people's and the visiting workers' call retargets (each to an address outside the image)."""
     import b200_skin_spawn_sites as SP
+    import b200_staff_sites as ST
     import gen_b200_skin_sites as G
     import pefile
     model = G.validate(core_exe().read_bytes())
@@ -376,11 +377,11 @@ def skin_written(data: bytes) -> bytes:
     for name, op in [(n, 0xE9) for n in S.ENTRY_HOOKS] + [(n, 0xE8) for n in S.CALL_HOOKS]:
         off = pe.get_offset_from_rva(v[name] - pe.OPTIONAL_HEADER.ImageBase)
         out[off:off + 5] = bytes([op]) + struct.pack("<i", 0x30001000 - (v[name] + 5))
-    spawn = SP.find_all(data)
-    assert len(spawn) == 1
-    off = spawn[0] + SP.CALL
-    va = pe.get_rva_from_offset(off) + pe.OPTIONAL_HEADER.ImageBase
-    out[off:off + 5] = b"\xE8" + struct.pack("<i", 0x30001000 - (va + 5))
+    for found, call in ((SP.find_all(data), SP.CALL), (ST.find_all(data), ST.CALL_INIT)):
+        assert len(found) == 1
+        off = found[0] + call
+        va = pe.get_rva_from_offset(off) + pe.OPTIONAL_HEADER.ImageBase
+        out[off:off + 5] = b"\xE8" + struct.pack("<i", 0x30001000 - (va + 5))
     return bytes(out)
 
 
@@ -475,12 +476,13 @@ def test_install_writes_exactly_the_hooks_and_every_code_page_is_execute_readwri
     w = world(built, delta)
     st = w.status()
     assert (st["requested"], st["resolved"], st["installed"]) == (1, 1, 1)
-    # the entry jmps, the call retargets, the random new people's call (runtime/b200_skin_spawn_sites.py) and the
-    # two vtable slots
-    assert st["writeMask"] == (1 << (len(S.ENTRY_HOOKS) + len(S.CALL_HOOKS) + 1 + 2)) - 1
-    assert st["spawnHooked"] == 1
+    # the entry jmps, the call retargets, the random new people's call (runtime/b200_skin_spawn_sites.py), the
+    # visiting workers' Init call (runtime/b200_staff_sites.py) and the two vtable slots
+    assert st["writeMask"] == (1 << (len(S.ENTRY_HOOKS) + len(S.CALL_HOOKS) + 2 + 2)) - 1
+    assert st["spawnHooked"] == 1 and st["staffHooked"] == 1
     import b200_skin_spawn_sites as SP
-    sites = [w.s(n) for n in S.ENTRY_HOOKS] + [w.s(n) for n in S.CALL_HOOKS] + [w.spawn_wrapper() + SP.CALL]
+    sites = ([w.s(n) for n in S.ENTRY_HOOKS] + [w.s(n) for n in S.CALL_HOOKS]
+             + [w.spawn_wrapper() + SP.CALL, w.staff_site()])
     changed = w.changed_code()
     assert changed <= {a + k for a in sites for k in range(5)}, "nothing but the planned jmps and calls"
     assert all(any(a + k in changed for k in range(5)) for a in sites)
