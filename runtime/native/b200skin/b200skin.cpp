@@ -3026,7 +3026,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TonePicture(const wchar_t 
         format.r = rMask; format.g = gMask; format.b = bMask; format.a = aMask;
         SdlSurface from = { 0, &format, width, height, pitch, pixels };
         SdlSurface *made = MakeRow(Pictures[i], (unsigned)left, (unsigned)top, &from, 0, height, cellWidth,
-                                   personWidth, (unsigned)tone);
+                                   personWidth, (unsigned)tone, SkinColumns[i].lips);
         if (!made) return 0;
         for (int y = 0; y < height; ++y)
             CopyMemory((unsigned char *)pixels + y * pitch, (const unsigned char *)made->pixels + y * made->pitch,
