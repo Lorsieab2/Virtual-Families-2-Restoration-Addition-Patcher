@@ -238,7 +238,17 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   byte changed and puts it back on failure; no log. The slot's Children and Outfits files that matched the save
   are re-keyed to it (as Copy Player Slot does), so the game keeps every extra child and the outfit pictures;
   one that did not match is left as it is. Slow and Fast are not offered: the game sets
-  no speed but 10 and the +999 pause. Code: `src/vf2_game_speed.py`; tests: `tests/test_game_speed.py`.
+  no speed but 10 and the +999 pause. Setting Normal asks first and says the game will catch up the time from then
+  until the family is next played (time away, up to 24 hours of it), as when you quit without pausing. Below, as
+  in the Virtual Villagers patcher's Repair Saves & Logs: **Set the speed in a backup...** picks one of the
+  folder's backups, a save in it and Paused or Normal, asks Yes/No and changes only that backup's copy
+  (`set_backup_speed`: the same bytes as above, written through a temporary file, read back, its file time kept,
+  and the backup's sidecars for it re-keyed; anything that fails is put back); a tick box pauses the backed-up
+  saves still at Normal (backups made before the patcher paused its backups, `unpaused_backup_saves`), and
+  **Choose saves...** picks others, then **Set the saves to Paused** (Yes/No) pauses them (`pause_saves`: only a
+  family's save in one of a save folder's backups; any other file, a family's own save included, is listed and
+  left as it is). The live saves are never written by these. Code: `src/vf2_game_speed.py`; tests:
+  `tests/test_game_speed.py`, `tests/test_backup_game_speed.py`.
 - **Add Earlier Deaths to Revive...** (new, 2026-11-26; called Revive Records in B210) records each family member of the current generation who died, for the
   in-game Revive purchase (the **Revive** setting, below; `docs/revive.md`). It is the backfill for people who died before
   the patch: read-only sources in the owner's order (their own dead record still in the save, the game's previous
