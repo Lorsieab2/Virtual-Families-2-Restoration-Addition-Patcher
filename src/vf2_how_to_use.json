@@ -322,7 +322,7 @@
       "setting": true,
       "guide": [
         "Adds Pick an Event to the store's Special Upgrades: $2,000 (Roll the Dice's price), or free with Free and Guaranteed Cheats.",
-        "Buying it opens a window listing every Random Event of the game by its own title (scroll, or type a letter to jump to a title). Pick This Event (or a double click) picks the selected one; Cancel picks nothing.",
+        "Buying it opens a window listing every Random Event by its title (scroll, or type a letter to jump). Pick This Event (or a double click) picks the selected one; Cancel picks nothing.",
         "Nothing shows while the store is open: a Popup Event appears in the game's own popup once you close the store.",
         "A picked Email Event arrives as the game's own e-mail and plays when you drop a family member on the computer. The game's own rules still decide whether it can happen.",
         "If it can't happen now, or you pick none (Cancel, Esc or closing the window), nothing happens and the money is given back.",
@@ -756,7 +756,7 @@
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
         "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",
-        "Its Set exact values takes health, happiness and energy from 0 to 100. The game itself keeps happiness and energy at 1 or more, so 0 asks first (OK / Cancel), and the game raises them again the next time it changes them; health 0 asks Yes / No first.",
+        "Its Set exact values takes health, happiness and energy from 0 to 100. Happiness or energy 0 asks first (the game raises them again later); health 0 asks Yes / No first.",
         "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
       ]
     },
