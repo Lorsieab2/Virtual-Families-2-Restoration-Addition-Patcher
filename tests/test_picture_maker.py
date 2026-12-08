@@ -1011,8 +1011,8 @@ def _independent_row(sheet: str, row: int, tone: int) -> bytes:
                 members[y * picture.width + x] = share
     out = bytearray(band)
     cell = picture.width // skin_art.COLUMNS[sheet.lower()]          # each person shaded on their own skin
-    for i, rgb in skin_art.Band(band, members, picture.width, cell,
-                                skin_art.PEOPLE_ACROSS[sheet.lower()]).toned(tone).items():
+    for i, rgb in skin_art.Band(band, members, picture.width, cell, skin_art.PEOPLE_ACROSS[sheet.lower()],
+                                sheet.lower() in skin_art.HEAD_SHEETS).toned(tone).items():
         out[4 * i:4 * i + 3] = bytes(rgb)
     return bytes(out)
 

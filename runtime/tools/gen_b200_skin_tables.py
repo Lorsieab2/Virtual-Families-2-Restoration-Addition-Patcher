@@ -45,6 +45,9 @@ def table() -> str:
            f"SkinSheenChroma = {d(art.SHEEN_CHROMA)};",
            f"static const double SkinShadowShading = {d(art.SHADOW_SHADING)}, SkinShadowFloor = {d(art.SHADOW_FLOOR)}, "
            f"SkinFeatureGive = {d(art.FEATURE_GIVE)};",
+           f"static const double SkinLipHueFrom = {d(art.LIP_HUES[0])}, SkinLipHueTo = {d(art.LIP_HUES[1])}, "
+           f"SkinLipChroma = {d(art.LIP_C)}, SkinLipLow = {d(art.LIP_LOW)}, SkinLipReach = {d(art.LIP_REACH)};",
+           f"static const unsigned SkinLipSteps = {art.LIP_STEPS}, SkinHeadMin = {art.HEAD_MIN};",
            f"static const unsigned SkinPercentiles[3] = {{ {', '.join(str(q) for q in art.PERCENTILES)} }};",
            f"static const unsigned SkinSolid = {art.SOLID};",
            f"static const unsigned SkinAnchorSteps = {art.ANCHOR_STEPS}, SkinFrameFull = {art.FRAME_FULL};", "",

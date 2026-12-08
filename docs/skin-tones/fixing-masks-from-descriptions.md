@@ -271,7 +271,10 @@ under the bangs, and the Family Tree's Bonzo, Zodiac and Papiri). `forehead_and_
 kinds of pixels to a head's skin, never an eye, brow, lip, iris or eye white (`head_features`, `eye_whites`):
 FOREHEAD: an untoned pixel that keeps its hue and lightness in the head's old drawing (so it is not hair, which
 grays; HAIR PAIR's 95% overlap rule), is within 2 times the hue reach and OKLab 0.2 of the inner skin and no darker
-than the features' line, reached from the face across at most 6 pixels (a glasses frame or a bridge strip between).
+than the features' line, reached from the face across at most 6 pixels (a glasses frame or a bridge strip between);
+a jump crosses only what both drawings share, never hair (a pixel more than FH_WALL_DE 0.06 OKLab from itself in
+the other drawing) thicker than a two-pixel strand, so a hair flower above the bangs (big head row 18's yellow
+blossom, the same in both drawings) is never reached.
 BLEND: up to two rings around the skin of pixels that lie between a skin pixel and a darker pixel (hair, a frame)
 within 2 pixels, at least 30% of the way toward the skin: a hairline's mixed pixels, toned for their skin share (the
 mask is 1-bit; alpha is never changed). A blend is told from hair texture by the old (or young) drawing: it grows
@@ -290,6 +293,31 @@ every tone keeps the art's whole shading (SHADOW_SHADING 1.0) down to SHADOW_FLO
 tone has less room, and a light tone whose lit side the ceiling stops shades deeper by FEATURE_GIVE (0.6) of what it
 lost. The middle skin and the lit side are as before (SHADING 0.65), and the chroma floor follows the darker shadows.
 A gray or white hairline's mixed pixels (lighter hair, no hue) are BLEND pixels too.
+
+BROWS AND HAIR, LAST (every head sheet; the owner's rule, relayed 2026-12-08: inside a face only the eyes, brows, lips
+and hair stay untoned, so brows and hair are never skin). After FOREHEAD AND HAIRLINE, `brows` takes out of each head's
+skin, even where the paired drawing matches: (1) a brow arc, in the band above each eye (as tall as the eye, at least
+BROW_ZONE_MIN 3 px, the eye's columns and BROW_SIDE 2 px either side): a piece of at least BROW_PIECE 15 px, any hue,
+BROW_C 1.4 times the skin's median chroma or more and not more than BROW_DL 0.15 darker than the skin, grown into its
+rims at BROW_EDGE_C 1.1 (row 1's woman and Zodiac: orange arcs; row 41's men: blond); (2) a grayed brow, a pixel in
+that band that the other drawing shows darker and no longer on the skin's hue (male head 32 old). Zodiac's eyelid
+crease, under the brow band, stays skin. Then HAIR LAST: a toned pixel colourful in both drawings (HAIR_LAST_C 0.07)
+whose hue turns between them by more than PAIR_HUE 45 degrees is hair (HAIR PAIR now also counts a hue turn: the big
+heads' old hair is lavender, not gray), so the blond and orange bangs of big head rows 26, 37, 38 and 41 to 45 stay
+untoned. The cream line under the old man 32's silver hair is hair-gray (chroma under GROW_MIN_C) and stays untoned.
+The report counts "brow pixels no longer toned" and "hair whose hue turns, no longer toned (last)". Pinned in
+`tests/test_skin_face_features_hairline.py` (brows, bangs, the crease, the cream line).
+
+THE LIPS (the recolour, not the mask; the owner, 2026-12-07: "Make sure the lips in porcelain are visible like the base
+skin tone!!! Across all skin tones!!!"). The Virtual Villagers patcher's `lip_pixels` / `lip_colour` / `_lip_steps`
+(`src/vf2_skin_art.py`, the DLL's `ToneLips` / `LipColour`, number for number): on a head sheet a lip is an unmasked,
+opaque pixel of OKLCh hue 330 to 45 degrees and chroma 0.06 or more, below 0.55 of the head's height, with skin left
+and right of it in its row and below it in its column. It keeps its hue and chroma and takes the lightness a skin pixel
+that far below the middle takes; it must stand off the toned cheek (the median OKLab of the mask within 2 px) at least
+as far as on the art, stepping darker (8 steps to SHADOW_FLOOR) and then lighter (16 steps up to the toned cheek plus
+the art's lightness gap) until it does, else the farthest step. VF2's own guard, LIP_REACH 0.3: a lip's piece of
+lip-coloured pixels (diagonals too) must not reach above 0.3 of the head's height, because VF2's red hair drawn past
+the ear and red glasses frames pass every other test and came out light pink on the dark tones.
 
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 

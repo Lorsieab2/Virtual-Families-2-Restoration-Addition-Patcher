@@ -538,6 +538,12 @@ def made_rgba(w, surf):
 RECOLOUR_CHECKED = {"rows": 0, "pixels": 0}      # for the report: how much the DLL was held to vf2_skin_art
 
 
+def _head_sheets():
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_skin_art as A
+    return A.HEAD_SHEETS
+
+
 def art_row(a, mask, tone, name):
     """vf2_skin_art's recolour of one row of sheet `name` (numpy RGBA `a`, its mask values 0..255 `mask`), each cell
     on its own skin: the Virtual Villagers patcher's shading, a soft mask's share against the sprite's own alpha."""
@@ -554,23 +560,27 @@ def art_row(a, mask, tone, name):
     toned = out.reshape(-1, 4)
     width = a.shape[1]
     for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name],
-                         A.PEOPLE_ACROSS[name]).toned(tone).items():
+                         A.PEOPLE_ACROSS[name], name in A.HEAD_SHEETS).toned(tone).items():
         toned[i, :3] = rgb
     return out
 
 
 def check_recolour(w, blit, name, row, cell_h, tone):
-    """The kept row is the sheet's row with exactly its skin recoloured: every other pixel and every alpha the game's
-    own; every skin pixel exactly vf2_skin_art's colour (the Virtual Villagers patcher's method), worst difference 0."""
+    """The kept row is the sheet's row with exactly its skin (and on a head sheet its lips) recoloured: every other
+    pixel and every alpha the game's own; every skin and lip pixel exactly vf2_skin_art's colour (the Virtual Villagers
+    patcher's method), worst difference 0."""
     np = pytest.importorskip("numpy")
     a, mask = sheet_row(name, row, cell_h)
     made = made_rgba(w, blit["surface"])
     assert made.shape == a.shape
+    want = art_row(a, mask, tone, name)
     skin = (mask > 0) & (a[..., 3] > 0)
-    assert (made[~skin] == a[~skin]).all(), "a pixel that is not skin changed"
+    lips = ~skin & (want[..., :3] != a[..., :3]).any(2)          # vf2_skin_art's lips (head sheets only)
+    assert not lips.any() or name in _head_sheets()
+    skin = skin | lips
+    assert (made[~skin] == a[~skin]).all(), "a pixel that is neither skin nor lips changed"
     assert (made[..., 3] == a[..., 3]).all(), "an alpha changed"
     assert skin.any()
-    want = art_row(a, mask, tone, name)
     off = np.abs(made[skin][:, :3].astype(int) - want[skin][:, :3].astype(int))
     assert off.max() == 0, f"{name} row {row} tone {tone}: worst difference {off.max()} on {int((off > 0).any(1).sum())}"
     RECOLOUR_CHECKED["rows"] += 1
@@ -677,7 +687,7 @@ def test_a_face_is_the_same_tone_as_the_body():
     assert all(v % A.PEOPLE_ACROSS[k] == 0 and v // A.PEOPLE_ACROSS[k] <= 32 for k, v in A.COLUMNS.items())
     assert [f for f, _c, _p in found] == \
         re.findall(r'\{ 0x[0-9A-F]+u, \du, L"([^"]+)"', (SRC / "skin_masks.h").read_text(encoding="utf-8"))
-    assert "const double mid = Middle(SkinTones[tone], lo, hi, frames);" in cpp
+    assert "mid = Middle(SkinTones[tone], lo, hi, frames);" in cpp
 
 
 def test_shade_is_the_virtual_villagers_patchers_own():
