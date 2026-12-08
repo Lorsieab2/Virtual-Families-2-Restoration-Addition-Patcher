@@ -210,9 +210,11 @@ def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own()
 
 def test_pick_an_event_offers_the_added_events_after_the_games_own():
     pick = func(gen_block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
-    assert "int added = VF2MoreEventsCount();" in pick and "total += added;" in pick
-    assert "for (int i = 1; i < stockEnd + added && !picked; ++i) {" in pick
-    assert "else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    # one Windows dialog lists them all (2026-12-08): the game's own first, then More Events'
+    assert "int added = VF2MoreEventsCount();" in pick
+    assert "for (int i = 1; i < stockEnd + added && list.count < kVF2PickDialogMax; ++i) {" in pick
+    assert "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    assert "picked = VF2PickEventDialog(utf8);" in pick
     # the pick is kept and plays once the store is closed (VF2PendingPlay), or the money comes back now
     assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in pick
     assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick
