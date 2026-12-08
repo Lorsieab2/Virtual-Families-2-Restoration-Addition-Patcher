@@ -20,9 +20,9 @@ store's own Upgrade Me! page for that member.
 
 ## What the setting changes
 
-Only `vf2upgrades_b200.dll` and its switch `vf2upgrades.ini` (`[Patches] DetailsUpgrades=1`). No executable,
-save or game data file changes, so no executable matrix rebuild is needed. Fix Vanilla Game Bugs'
-`vf2outfits_b200.dll` starts it (StartFixCompanion).
+Only `vf2upgrades_b200.dll`, `vf2headlook_b200.dll` (Head Look, started by the first) and the switch
+`vf2upgrades.ini` (`[Patches] DetailsUpgrades=1`). No executable, save or game data file changes, so no
+executable matrix rebuild is needed. Fix Vanilla Game Bugs' `vf2outfits_b200.dll` starts it (StartFixCompanion).
 
 - The DLL finds `HandleMouse` by its bytes (the whole function, 361 bytes, relocations masked) and retargets its
   one `CSound::Play` call to a stub. The stub plays the sound exactly as before, then opens the Upgrades window
@@ -39,7 +39,12 @@ save or game data file changes, so no executable matrix rebuild is needed. Fix V
 `runtime/native/b200upgrades/b200upgrades_sites.h` and, given an executable, proves every pin is found once and
 every derivation.
 
-## The rows (VV's, in dollars)
+## The rows (VV's base prices, in dollars)
+
+The prices below are the base prices. Each goes through the game's own price function
+(`VF2ApplyPriceMultiplier`, the call every store price takes at the end of `CalcPrice`; found from the CalcPrice
+pin, 156 bytes), so the Prices slider and the price cheats apply as they do in the store. With Free and
+Guaranteed Cheats (the executable's `.vf2free` section byte is 1) every row is free, as in VF1 #183.
 
 | Row | Price | What it does |
 | --- | --- | --- |
@@ -70,6 +75,10 @@ VV's dialog 218, without what Virtual Families 2 does not have (masks, hair-colo
   (`Images\highrez_bodies_final2.png`: one column per sex; `Images\bigheads00.png` / `bigheads10.png`: the
   young and old big heads, columns 0-2 male, 3-5 female). Bodies 0-49, then the Holiday outfits 50-53 whose
   Details pictures (`Images\VillagerDetailBodies\<Sex>\Body_NN\Frame00.png`) are installed. Heads 0-49.
+  With Skin Tones on, the head and body pictures are shown in the chosen tone (it starts as the person's
+  current tone) through Skin Tones' own recolor (`B200Skin_TonePicture`, the same masks and rows as in the game;
+  the masks are never changed). The Holiday bodies are shown untoned.
+- **Head look**: Auto (old from 45), Young, Old (below).
 - Random head, Random body, Random.
 - **Gender presentation** and **Change sex...** through Change Sex and Gender Presentation
   (`vf2gender_b200.dll`: `B200Gender_SetPresentation`, `B200Gender_ChangeSex`, each writing its own record);
@@ -84,6 +93,26 @@ the family member's head genetics." (Cancel: nothing written or paid); a new hea
 enough money", nothing written. Otherwise the sex and gender presentation (free), then the $5,000 and the head
 and body (Original Looks is told first, `B200OrigLook_PatcherChange`, so it is not folded into the original; the
 current generation's own Family Tree entries follow; Revive and Last Names are told), then the skin tone (free).
+A head look change is priced like a head or body change (as VV and VF1 do).
+
+## Head Look (`vf2headlook_b200.dll`)
+
+Like VV's head look and VF1's `vf1headlook`. The game picks the old head by three inline compares of the age with
+900 (`cmp age,384h`): in DrawVillager, DrawDetailVillager and DrawEventVillager. The DLL replaces each compare
+(only the compare: 10 or 11 bytes) with a jump to a stub that compares the drawn age instead (Auto: the real age;
+Young: 0; Old: 900) and goes back to the stock flag reader (`cmovge` / `jl` / `cmovge`). The age itself is never
+written.
+
+- Pins: `runtime/b200_headlook_sites.py`; `runtime/tools/gen_b200_headlook_sites.py` proves with capstone that each
+  splice is whole instructions, a compare, then the flag reader, and writes
+  `runtime/native/b200headlook/b200headlook_sites.h`. Found exactly once in all 32 B212 matrix executables.
+- **Change Sex:** the DrawVillager compare lies inside the shared `dv_sex` pin (`runtime/b200_looks_sites.py`,
+  +2Bh, 11 bytes). Change Sex's own splices (+0Fh, 7 bytes, and the detail/event ones) never overlap the head look
+  sites. The shared pin now wildcards the head look bytes, and Head Look matches the shared pins with their splice
+  ranges wildcarded, so the two DLLs start in either order. Each writes only after checking its own site holds the
+  stock bytes; all three splices are installed or none.
+- The looks are kept per person in a sidecar beside the save (`looks_common.h`'s store, "VFP HEAD LOOK 1"), and
+  follow renames like Original Looks.
 
 ## The log
 
@@ -92,25 +121,22 @@ current generation's own Family Tree entries follow; Revive and Last Names are t
 - Grant Running: a "Cheat" record (`B200History_Cheat`, "Grant Running (Upgrades)"; Likes Running: no -> yes,
   Paid: $40,000, Running dislike removed).
 - Change Appearance: an "Appearance changed" record (`B200History_AppearanceChanged`, How: "Change Appearance
-  ($5,000)"); a skin tone change its own (`B200History_ToneChanged`, or Skin Tones' reset record); a sex or
+  ($5,000)", plus "; Head look: Auto -> Old" when it changed); a skin tone change its own (`B200History_ToneChanged`, or Skin Tones' reset record); a sex or
   gender presentation change Change Sex's own.
 
 ## Decisions needed (owner)
 
-1. **Prices in dollars** at VV's numbers ($50,000 / $40,000 / $50,000 / $5,000). The Prices slider and Free and
-   Guaranteed Cheats do not apply to them (the DLL's switch file holds only on/off).
-2. **Grant Full Mastery** (VV's second row) is left out: it was not asked for.
-3. **Head look Auto / Young / Old** is left out. VF2 picks the old head by inline compares of the age with 900 at
-   three draw sites; one lies inside the run Change Sex already patches, so a Head Look needs its own coordinated
-   pins and file. The chooser says the head is shown young or old by age, as the game draws it.
-4. **The pictures are not skin-toned** in the chooser (the tone is chosen from the list by name).
-5. **A grown-up made younger than 18** by Grant Youth (any adult under 54) is asked at their own risk first
+1. **Grant Full Mastery** (VV's second row) is left out: it was not asked for.
+2. **The preview's tone** is the one picked in the chooser (it starts as the current tone); the Holiday bodies are
+   not toned; GDI+ may apply a PNG's gamma, so the preview's shades can differ slightly from the game's.
+3. **Head Look starts with Details Screen Upgrades** (same setting, no row of its own); its rename hooks are
+   best-effort (if another DLL holds them, a renamed person's look is matched again by the roster).
+4. **A grown-up made younger than 18** by Grant Youth (any adult under 54) is asked at their own risk first
    (Story / Cheat Upgrades' words): VV has no such question; the game never makes a grown-up a child.
-6. **Wording:** "family member" and "money" where VV says "villager" and "tech points"; the window's title is
+5. **Wording:** "family member" and "money" where VV says "villager" and "tech points"; the window's title is
    "Upgrades for <name>".
-7. **No VV icons** beside the rows.
-8. **Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.
-9. **No How to use guide** entry yet.
+6. **No VV icons** beside the rows.
+7. **Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.
 
 ## Evidence and checks
 
@@ -122,4 +148,5 @@ current generation's own Family Tree entries follow; Revive and Last Names are t
 
 **Needs a live check:** the Upgrade Me! button opens the window and its last row the store; each row's change in
 the running game (the age and life stage, Running in the Likes and the family member running); the chooser's
-pictures and every button; the money shown after a purchase; the Family History lines; fullscreen.
+pictures, their tone and every button; the head look on the house screen, the Details screen and the event
+pictures, with and without Change Sex; the prices with the Prices slider and Free and Guaranteed Cheats; the money shown after a purchase; the Family History lines; fullscreen.

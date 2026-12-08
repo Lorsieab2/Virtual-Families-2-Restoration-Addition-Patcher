@@ -610,6 +610,19 @@
         "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
       ]
     },
+    "details_upgrades": {
+      "section": "Patching",
+      "title": "Details Screen Upgrades",
+      "setting": true,
+      "guide": [
+        "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, like the one in our other patchers.",
+        "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
+        "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young or Old per person; only the pictures change, never the age.",
+        "The prices start at the other patchers' ($50,000, $40,000, $50,000 and $5,000) and follow the Prices slider and the price cheats, as the store does. With Free and Guaranteed Cheats they are free.",
+        "Every change goes to the Family History log. The head looks are kept in a small file beside your saves; the save file itself is not changed by it.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
+      ]
+    },
     "behavior_patches": {
       "section": "Patching",
       "title": "Behavior Patches",

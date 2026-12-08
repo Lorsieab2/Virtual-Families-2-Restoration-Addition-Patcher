@@ -45,6 +45,16 @@ def check() -> None:
         raise SiteError("purchase_spend: +24h is not a call rel32")
     if not S.MONEY_SPEND_WRAPPER.bytes.endswith(b"\xC2\x08\x00"):
         raise SiteError("the money wrapper does not end in ret 8")
+    cp = S.CALC_PRICE.bytes
+    if cp[S.PRICE_STUB:S.PRICE_STUB + 2] != b"\x50\xE8" or S.PRICE_CALL != S.PRICE_STUB + 1 \
+            or S.PRICE_CALL + 1 not in S.CALC_PRICE.wild:
+        raise SiteError("calc_price: +8Ch is not push eax; call rel32")
+    if cp[S.PRICE_CALL + 5:] != bytes.fromhex("83C4045F5E5B5DC20800"):
+        raise SiteError("calc_price: the stub does not end add esp, 4; the epilogue; ret 8")
+    for j in S.PRICE_JUMPS:
+        if cp[j] != 0xE9 or j + 1 not in S.CALC_PRICE.wild \
+                or j + 5 + int.from_bytes(cp[j + 1:j + 5], "little", signed=True) != S.PRICE_STUB:
+            raise SiteError(f"calc_price: +{j:#x} is not a jmp to the stub")
     for p in S.PINS:
         for off in p.wild:
             if off + 4 > len(p.bytes):
@@ -75,6 +85,10 @@ def render_header() -> str:
         f"#define UP_CLICK_TAIL 0x{S.CLICK_TAIL:X}",
         f"#define UP_MONEY_OPERAND 0x{S.MONEY_OPERAND:X}",
         f"#define UP_MONEY_CALL 0x{S.MONEY_CALL:X}",
+        f"#define UP_PRICE_STUB 0x{S.PRICE_STUB:X}",
+        f"#define UP_PRICE_CALL 0x{S.PRICE_CALL:X}",
+        f"#define UP_PRICE_JUMP0 0x{S.PRICE_JUMPS[0]:X}",
+        f"#define UP_PRICE_JUMP1 0x{S.PRICE_JUMPS[1]:X}",
         f"#define UP_VILLAGER_AGE 0x{S.VILLAGER_AGE:X}",
         f"#define UP_VILLAGER_STATE 0x{S.VILLAGER_STATE:X}",
         f"#define UP_STATE_HEALTH 0x{S.STATE_HEALTH:X}",
@@ -178,7 +192,14 @@ def resolve(exe: Path) -> dict[str, int]:
     if wrapper != found[S.MONEY_SPEND_WRAPPER.name]:
         raise SiteError(f"{exe.name}: the purchase's money call goes to {wrapper:#x}, not the money wrapper")
     hm = found[S.HANDLE_MOUSE.name]
-    return {"handle_mouse": hm, "sound_call": hm + S.SOUND_CALL, "money": money, "money_spend": wrapper}
+    cp = found[S.CALC_PRICE.name]
+    for j in S.PRICE_JUMPS:
+        if cp + j + 5 + struct.unpack("<i", at(cp + j + 1, 4))[0] != cp + S.PRICE_STUB:
+            raise SiteError(f"{exe.name}: CalcPrice's return at +{j:#x} does not jump to the multiplier stub")
+    multiplier = cp + S.PRICE_CALL + 5 + struct.unpack("<i", at(cp + S.PRICE_CALL + 1, 4))[0]
+    at(multiplier, 1)                                    # inside a code section
+    return {"handle_mouse": hm, "sound_call": hm + S.SOUND_CALL, "money": money, "money_spend": wrapper,
+            "price_multiplier": multiplier}
 
 
 def main() -> int:
