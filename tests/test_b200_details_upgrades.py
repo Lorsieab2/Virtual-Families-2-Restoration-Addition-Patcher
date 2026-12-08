@@ -257,12 +257,37 @@ def executables() -> list[str]:
     return exes
 
 
+def matrix_executables() -> list[str]:
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    return sorted(p for p in glob.glob(pattern) if "logs" not in Path(p).parent.name) if pattern else []
+
+
 @pytest.mark.skipif(not executables(), reason="no B200 executable (VF2_B200_CORE_EXE / VF2_B200_MATRIX_GLOB)")
 @pytest.mark.parametrize("exe", executables())
-def test_every_pin_is_found_once_in_the_executable(exe):
-    sites = G.resolve(Path(exe))
+def test_every_stock_pin_is_found_once_in_the_executable(exe):
+    sites = G.resolve(Path(exe))                         # raises unless every stock pin is found once
     assert sites["sound_call"] == sites["handle_mouse"] + S.SOUND_CALL
+
+
+@pytest.mark.skipif(not matrix_executables(),
+                    reason="calc_price is the patcher's generated price code: it is proved on the patched matrix "
+                           "executables only (VF2_B200_MATRIX_GLOB); the stock B200 core has none")
+@pytest.mark.parametrize("exe", matrix_executables())
+def test_the_generated_price_code_is_found_once_in_every_matrix_executable(exe):
+    assert S.GENERATED_PINS == (S.CALC_PRICE.name,)
+    sites = G.resolve(Path(exe))
     assert sites["price_multiplier"]                     # CalcPrice's two returns reach VF2ApplyPriceMultiplier
+
+
+def test_without_the_generated_price_code_the_rows_charge_the_base_prices():
+    """The DLL installs without calc_price (a stock-like executable) and charges VV's base prices; Free and Guaranteed
+    Cheats is read from the executable's own section either way."""
+    assert G.render_header().count(", 1 },") == 1 and '{ "calc_price", 156u, ' in G.render_header()
+    code = _c(SOURCE)
+    assert "if (!kUpPins[k].generated) return false;" in code
+    assert "gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);" in code
+    assert "if (!price) return 0;" in code
+    assert "const int p = gPriceMultiplier ? gPriceMultiplier(base) : base;" in code
 
 
 @pytest.mark.skipif(not executables(), reason="no B200 executable (VF2_B200_CORE_EXE / VF2_B200_MATRIX_GLOB)")
@@ -415,6 +440,11 @@ def test_the_prices_go_through_the_multiplier_and_free_cheats_make_them_free(har
     assert [l for l in out if l.startswith("PRICE")] == ["PRICE 125000", "PRICE 12500"]
     out = harness("", "prices", "250", "1", "price", "1000", "price", "1002", "price", "1003", "price", "1004")
     assert [l for l in out if l.startswith("PRICE")] == ["PRICE 0"] * 4
+    # no generated price code (no multiplier): VV's base prices; Free and Guaranteed Cheats still makes them free
+    out = harness("", "noprices", "0", "price", "1000", "price", "1002", "price", "1003", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 50000", "PRICE 40000", "PRICE 50000", "PRICE 5000"]
+    out = harness("", "noprices", "1", "price", "1000", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 0"] * 2
     # the question, the check, the payment and the log all use the price now
     out = harness("y", "money", "20000", "prices", "50", "0", "buy", "0", str(RUNNING), "dump", "0")
     assert results(out) == [OK] and dump(out)["money"] == 0 and "SPEND -20000 flag 0" in out

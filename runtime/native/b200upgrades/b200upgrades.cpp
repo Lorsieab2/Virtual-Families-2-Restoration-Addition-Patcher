@@ -132,12 +132,28 @@ static bool InExe(unsigned va) {
     return va >= (unsigned)exe && va - (unsigned)exe < nt->OptionalHeader.SizeOfImage;
 }
 
-// Every pin found exactly once and every derivation proved: true. Nothing is written. The family's two pins are
-// matched with their splice range as a wildcard (another companion may have spliced it).
+// The patcher's generated price code (CalcPrice's two returns jump to its stub, whose call is VF2ApplyPriceMultiplier),
+// or 0: then the rows charge the base prices.
+static PriceFn PriceMultiplier(unsigned price) {
+    if (!price) return 0;
+    const unsigned jumps[2] = { UP_PRICE_JUMP0, UP_PRICE_JUMP1 };
+    for (unsigned j : jumps)
+        if (*(const unsigned char *)(price + j) != 0xE9
+            || price + j + 5 + *(const unsigned *)(price + j + 1) != price + UP_PRICE_STUB) return 0;
+    const unsigned multiplier = price + UP_PRICE_CALL + 5 + *(const unsigned *)(price + UP_PRICE_CALL + 1);
+    return InExe(multiplier) ? (PriceFn)multiplier : 0;
+}
+
+// Every stock pin found exactly once and every derivation proved: true. Nothing is written. The family's two pins are
+// matched with their splice range as a wildcard (another companion may have spliced it). A generated pin not found
+// once is left at 0 (an executable without the patcher's price code: the base prices).
 static bool Resolve() {
     for (unsigned k = 0; k < UP_PIN_COUNT; ++k) {
         unsigned at = 0;
-        if (Count(kUpPins[k].len, kUpPins[k].bytes, kUpPins[k].mask, 0, 0, &at) != 1) return false;
+        if (Count(kUpPins[k].len, kUpPins[k].bytes, kUpPins[k].mask, 0, 0, &at) != 1) {
+            if (!kUpPins[k].generated) return false;
+            at = 0;
+        }
         gUpPin[k] = at;
     }
     unsigned family[2] = { 0, 0 };
@@ -158,15 +174,7 @@ static bool Resolve() {
     if (!InExe(gPlay)) return false;                     // another DLL already took this call: leave it alone
     gStoreResume = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_STORE_RESUME;
     gClickTail = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_CLICK_TAIL;
-    // CalcPrice's two returns jump to its stub, whose call is VF2ApplyPriceMultiplier.
-    const unsigned price = gUpPin[UP_PIN_CALC_PRICE];
-    const unsigned jumps[2] = { UP_PRICE_JUMP0, UP_PRICE_JUMP1 };
-    for (unsigned j : jumps)
-        if (*(const unsigned char *)(price + j) != 0xE9
-            || price + j + 5 + *(const unsigned *)(price + j + 1) != price + UP_PRICE_STUB) return false;
-    const unsigned multiplier = price + UP_PRICE_CALL + 5 + *(const unsigned *)(price + UP_PRICE_CALL + 1);
-    if (!InExe(multiplier)) return false;
-    gPriceMultiplier = (PriceFn)multiplier;
+    gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);
     gFreeCheats = FreeAndGuaranteedCheats();
     return gTreeBase && gManagerBase;
 }

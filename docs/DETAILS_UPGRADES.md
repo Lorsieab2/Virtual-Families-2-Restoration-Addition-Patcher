@@ -46,6 +46,11 @@ The prices below are the base prices. Each goes through the game's own price fun
 pin, 156 bytes), so the Prices slider and the price cheats apply as they do in the store. With Free and
 Guaranteed Cheats (the executable's `.vf2free` section byte is 1) every row is free, as in VF1 #183.
 
+CalcPrice's multiplier stub is the patcher's own generated code, not stock: the pin (`GENERATED_PINS`) is proved
+once in every patched matrix executable, and the stock B200 core has none. Where it is not found once, the DLL
+still installs and charges these base prices (Free and Guaranteed Cheats still makes them free). Every other pin
+is stock and required.
+
 | Row | Price | What it does |
 | --- | --- | --- |
 | Grant Youth (-35 years, min age 5) | $50,000 | 700 age units younger, never under 100 (5 years). 5 or younger: "already full of youth", nothing paid. |

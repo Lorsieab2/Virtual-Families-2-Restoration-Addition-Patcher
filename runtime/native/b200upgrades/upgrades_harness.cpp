@@ -9,6 +9,7 @@
 //     set <slot> <field> <value>   age, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
 //     money <dollars>      buy <slot> <row>      chooser <slot> <keys>      newage <row> <units>      dump <slot>
 //     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
+//     noprices <free>           no generated price code (no multiplier: the base prices)
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
@@ -189,6 +190,8 @@ int main(int argc, char **argv) {
             PricePercent = atoi(argv[i + 1]);
             prices((void *)&Multiplier, atoi(argv[i + 2]));
             i += 2;
+        } else if (!strcmp(c, "noprices") && i + 1 < argc) {      // no generated price code: no multiplier
+            prices(0, atoi(argv[++i]));
         } else if (!strcmp(c, "price") && i + 1 < argc) {
             printf("PRICE %d\n", price(atoi(argv[++i])));
         } else if (!strcmp(c, "headlook") && i + 1 < argc) {

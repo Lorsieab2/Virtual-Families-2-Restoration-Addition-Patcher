@@ -119,6 +119,10 @@ CALC_PRICE = Pin(
 )
 
 PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER, CALC_PRICE]
+# calc_price is the patcher's own generated code, not stock: the stock B200 core has no multiplier stub. It must be
+# found once in every patched (matrix) executable; where it is not found once, the DLL still installs and charges the
+# base prices (Free and Guaranteed Cheats still makes them free). Every other pin is stock and required.
+GENERATED_PINS = (CALC_PRICE.name,)
 PRICE_STUB = 0x8C                       # calc_price: push eax; call rel32 (the multiplier); add esp, 4
 PRICE_CALL = 0x8D                       # calc_price: E8 rel32 to VF2ApplyPriceMultiplier
 PRICE_JUMPS = (0x7C, 0x85)              # calc_price: the two returns' jmp rel32 to the stub
