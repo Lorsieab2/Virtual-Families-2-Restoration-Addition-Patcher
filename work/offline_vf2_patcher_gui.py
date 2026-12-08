@@ -266,6 +266,27 @@ def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Game Mechanics' Browse... (the Virtual Villagers Fun Patcher's): the game's exe for each save folder, kept in the
+# settings file ("game_mechanics_exes": {save folder: exe}), never in a save.
+GAME_MECHANICS_EXES_KEY = "game_mechanics_exes"
+
+
+def load_saved_game_mechanics_exes(settings_path: Path | None = None) -> dict[str, str]:
+    """Game Mechanics' Browse... choices, or {}."""
+    saved = _read_settings_file(settings_path or local_settings_path()).get(GAME_MECHANICS_EXES_KEY)
+    if not isinstance(saved, dict):
+        return {}
+    return {k: v for k, v in saved.items() if isinstance(k, str) and isinstance(v, str) and v}
+
+
+def save_saved_game_mechanics_exes(exes: dict[str, str], settings_path: Path | None = None) -> None:
+    """Keep Game Mechanics' Browse... choices in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[GAME_MECHANICS_EXES_KEY] = {str(k): str(v) for k, v in exes.items()}
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # More Events' replacement chance (the owner, 2026-12-05: "Slider, 50% in OD"; the same rule as the Virtual Villagers
 # patchers'): how often a natural Random Event is one of the added events instead, 0 to 100% in steps of 5, set in
 # More Events' Settings... window, kept in the settings file and passed to the patcher, which writes it into "More

@@ -35,13 +35,17 @@ for a pregnancy, by those looks).
 "Wants kids?" is CVillagerState::WantChildrenString: value / 10 picks No Way (0, 1), Not Really (2, 3), Maybe (4, 5),
 Would Be Nice (6, 7), Definitely (8, 9, 10) (strings 0x723..0x727).
 
+Live countdowns (docs/game-mechanics/spec.md section 26): a running symptom's end and a running food group's end are
+real-time stamps of the save (they run while paused and while the game is closed), so their lines carry those moments
+(Fact.due) for the window to count down to, for a family member at home and alive.  Nothing on the age clock (a
+birthday, a pregnancy, career progress) gets one: the save cannot say when it will be reached.
+
 Read only: the save is read, never written.
 """
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 import vf2_game_mechanics as gm
@@ -147,8 +151,31 @@ class Person:
 
 def when(save: sr.FamilySave, stamp: int) -> str:
     """A real-time stamp of the save (seconds from the family's start, the header's time) as your PC's local time."""
-    moment = datetime.fromtimestamp(save.header.start_time + stamp)
-    return f"{moment:%d %B %Y}, {moment:%H:%M}".lstrip("0")
+    return gm.moment(save.header.start_time + stamp)
+
+
+def real(save: sr.FamilySave, stamp: int) -> float:
+    """A real-time stamp of the save as Unix seconds (the moment a live countdown counts down to)."""
+    return float(save.header.start_time + stamp)
+
+
+def symptom_dues(save: sr.FamilySave, raw: bytes) -> tuple[float, ...]:
+    """The real moments the symptoms that were still running when the family was saved end, in the order the
+    sickness line names them.  Each runs on the real-time clock (also while paused and while the game is closed)."""
+    ends = [_u32(raw, SYMPTOM_ENDS + 4 * k) for k in range(7) if raw[SYMPTOMS + k]]
+    return tuple(real(save, end) for end in ends if end >= save.clock.real_seconds_at_save)
+
+
+def food_group_dues(save: sr.FamilySave, raw: bytes) -> tuple[float, ...]:
+    """The real moments the four food groups still running when the family was saved end, in the order the Food
+    groups line names them (real time, also while paused and while the game is closed)."""
+    now = save.clock.real_seconds_at_save
+    out = []
+    for k in range(4):
+        end = _u32(raw, GROUP_ENDS + 4 * k)
+        if raw[GROUP_FLAGS + k] and end >= now:
+            out.append(real(save, end))
+    return tuple(out)
 
 
 def ages(units: int, alive: bool = True) -> str:
@@ -375,10 +402,12 @@ def _pregnancy_line(save, tree: Tree, p: Person) -> str | None:
 def _person(save, tree: Tree, p: Person, whole) -> list[gm.Fact]:
     out: list[gm.Fact] = []
 
-    def add(text: str, label: str = C, sub: bool = True) -> None:
-        out.append(gm.Fact(GROUP, text, label, EVIDENCE, sub))
+    def add(text: str, label: str = C, sub: bool = True, due: tuple[float, ...] = ()) -> None:
+        out.append(gm.Fact(GROUP, text, label, EVIDENCE, sub, due))
 
     v, raw = p.v, p.raw
+    # Live countdowns only for someone at home: one away from home never updates again (see Leaving home).
+    counting = not v.left_home
     sex = {0: "Male", 1: "Female"}.get(v.gender, f"sex value {v.gender}")
     if v.health <= 0:
         add(f"{p.name}: {sex}, died at {ages(v.age_units, alive=False)}; health {v.health}. The body is still in the "
@@ -400,7 +429,8 @@ def _person(save, tree: Tree, p: Person, whole) -> list[gm.Fact]:
     if p.name != v.name:
         add(f"Whole name: {p.name}; the save keeps the short form \"{v.name}\" and the patcher's Names file the whole "
             "name (Virtual Families 2 Patcher Data\\Names).")
-    add((sick + ". See Health and sickness for what each does.") if sick else "Not sick: no symptom and no infection.")
+    add((sick + ". See Health and sickness for what each does.") if sick else "Not sick: no symptom and no infection.",
+        due=symptom_dues(save, raw) if sick and counting else ())
     add(f"Details screen: Happiness {v.happiness}, Health {v.health}, Fed {100 - v.hunger} (100 less the hunger, "
         f"{v.hunger}), Energy {v.energy}.")
     add(f"Hidden: happiness trend {v.happiness_trend:+,} (-500 to 500; see Needs and upkeep for how it moves "
@@ -414,7 +444,7 @@ def _person(save, tree: Tree, p: Person, whole) -> list[gm.Fact]:
     elif counted > live:
         text += (" because a family member without a career gets one extra once they have had Grains (see Needs and "
                  "upkeep), even with no group now")
-    add(text + ".")
+    add(text + ".", due=food_group_dues(save, raw) if counting else ())
     add(_career_line(v))
     progress = _progress_line(v)
     if progress:

@@ -57,10 +57,23 @@ write both cases down"; the Bottled Tropical Sunshine is the one such case).  te
 
 Wording: family members, never the code's own word for them.  A patcher option (0 in the core executable) is
 shown as an option, both ways where the spec gives both.  The window describes the game; it fixes nothing.
+
+LIVE COUNTDOWNS (the Virtual Villagers Fun Patcher's, src/vv_game_mechanics_window.py; docs/game-mechanics/spec.md
+section 26).  A Fact whose moment is a real time still to come carries it in `due` (Unix seconds, one for each such
+moment its text names, in the order the text names them).  Only timers the save holds as a real-time stamp and that
+run on the real-time clock (also while paused and while the game is closed) get one: a symptom's end and a food
+group's end, for a family member at home and alive.  The window shows each moment's date and, right after it, a live
+countdown -- "8 December 2026, 14:05 (in 12 min 03 s)" -- ticked every second from ONE timer without reading any file
+again; at zero it reads ", due now (refresh to see the new state)".  Timers on the game clock or in age units (a
+pregnancy, a birthday, career progress) get none: the save cannot say when they are due, because the age clock only
+runs while the game runs, stops while paused, follows the speed and makes up a closed game's time only within the
+catch-up caps.  The autosave's moment is not in the save either, so it gets none.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from datetime import datetime
 
 TITLE = "Game Mechanics"
 
@@ -128,12 +141,18 @@ OPTION_NAMES = (OPTION_MORTALITY, OPTION_PREGNANCIES, OPTION_COLLECT_TOGETHER)
 
 @dataclass(frozen=True)
 class Fact:
-    """One line of the page: its group, its words, its label (LABELS) and where it comes from."""
+    """One line of the page: its group, its words, its label (LABELS) and where it comes from.  `due`: the real
+    moments (Unix seconds) still to come that the text names, in its order, for the live countdowns (LIVE COUNTDOWNS
+    in the module docstring); () for none."""
     group: str
     text: str
     label: str
     evidence: str = ""
     sub: bool = False
+    due: tuple[float, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "due", tuple(float(d) for d in self.due))
 
 
 E, C, U = VERIFIED_E, VERIFIED_C, UNCONFIRMED
@@ -2987,6 +3006,74 @@ def _store_lines() -> list[Fact]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Live countdowns (LIVE COUNTDOWNS in the module docstring)
+# ---------------------------------------------------------------------------
+
+DUE_NOW = "due now (refresh to see the new state)"
+DUE_LABEL = "Due"               # the words before a moment's date when the text does not name it
+
+
+def moment(seconds: float) -> str:
+    """A real moment as the page writes it, on your PC's clock: "8 December 2026, 14:05"."""
+    return f"{datetime.fromtimestamp(seconds):%d %B %Y, %H:%M}".lstrip("0")
+
+
+def countdown(due: float, now: float) -> str:
+    """The time left until `due` at `now`: "in 12 min 03 s", "in 2 h 05 min 00 s", "in 3 d 4 h 05 min 06 s",
+    "in 9 s" -- whole seconds rounded up, so it reads "in 1 s" until the very moment -- or DUE_NOW from then on."""
+    left = math.ceil(due - now - 1e-9)
+    if left <= 0:
+        return DUE_NOW
+    days, rest = divmod(left, 86_400)
+    hours, rest = divmod(rest, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if days:
+        return f"in {days} d {hours} h {minutes:02d} min {seconds:02d} s"
+    if hours:
+        return f"in {hours} h {minutes:02d} min {seconds:02d} s"
+    if minutes:
+        return f"in {minutes} min {seconds:02d} s"
+    return f"in {seconds} s"
+
+
+def countdown_span(due: float, now: float) -> str:
+    """The live words right after a due moment's date: " (in 12 min 03 s)", or ", due now (refresh ...)"."""
+    words = countdown(due, now)
+    return f", {words}" if words == DUE_NOW else f" ({words})"
+
+
+@dataclass(frozen=True)
+class Countdown:
+    """Where a live countdown is in a fact's rendered words: its first column, its length, and the moment."""
+    column: int
+    length: int
+    due: float
+
+
+def live_text(fact: Fact, now: float | None = None) -> tuple[str, list[Countdown]]:
+    """`fact`'s words as they read at `now`, each due moment's countdown right after its date, and where each
+    countdown is.  A moment whose date the words do not name gets "Due: <date> (countdown)." at the end."""
+    import time
+    now = time.time() if now is None else now
+    text, spans, start = fact.text, [], 0
+    for due in fact.due:
+        date, span = moment(due), countdown_span(due, now)
+        at = text.find(date, start)
+        if at < 0:
+            head = text.rstrip()
+            if head and head[-1] not in ".!?":
+                head += "."
+            head = f"{head} {DUE_LABEL}: {date}" if head else f"{DUE_LABEL}: {date}"
+            text, at = head + span + ".", len(head)
+        else:
+            at += len(date)
+            text = text[:at] + span + text[at:]
+        spans.append(Countdown(at, len(span), due))
+        start = at + len(span)
+    return text, spans
+
+
 def render_lines(items: list[Fact] | None = None) -> list[tuple[str, str | None, str]]:
     """The page as lines: ("heading", None, group) or ("line", label, text with its bullet)."""
     items = facts() if items is None else items
@@ -2996,7 +3083,8 @@ def render_lines(items: list[Fact] | None = None) -> list[tuple[str, str | None,
         if fact.group != group:
             out.append(("heading", None, fact.group))
             group = fact.group
-        out.append(("line", fact.label, (SUB_BULLET if fact.sub else BULLET) + fact.text))
+        text = live_text(fact)[0] if fact.due else fact.text      # a countdown as it reads now
+        out.append(("line", fact.label, (SUB_BULLET if fact.sub else BULLET) + text))
     return out
 
 
