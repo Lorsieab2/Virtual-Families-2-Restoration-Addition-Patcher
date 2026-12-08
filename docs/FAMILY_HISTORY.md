@@ -114,6 +114,15 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Current spouse of Ann: Bob     (the newest generation, both alive)
   Generation: 1
   Note: Recorded afterwards (from the save's Family Tree: no dates, ages, causes, twins or earlier spouses)
+
+[backfilled, no date] Death 3            (Repair Saves & Logs: a family member the save's Family Tree shows dead,
+  Name: Fay                               slot -1, with no Death record in the family's part of the log; numbered
+  Sex: Female                             on from the log's highest Death record)
+  Head: 9
+  Body: 9
+  Family role: Child             (their place in that generation's Family Tree record: Parent, Parent (married in)
+  Generation: 1                   or Child; the generation is the record's)
+  Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
 ```
 
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
