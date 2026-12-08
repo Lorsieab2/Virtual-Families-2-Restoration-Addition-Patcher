@@ -475,3 +475,45 @@ def test_random_then_apply_writes_through_the_tree_machinery(app, folder, monkey
         "the dead founder renamed"
     assert app.status_var.get().startswith("Last Names: ") and "renamed" in app.status_var.get()
     dialog.destroy()
+
+
+# ---- the owner, 2026-12-08: "make sure vf follows the last name rules i set!!! it still inherits from the father even
+# when its set otherwise". An own rule was kept by name, head, body and sex; a new outfit or hairstyle changes the
+# looks, and the Family Tree keeps the ones a person had when it recorded them, so the rule was lost and the family's
+# default (From the father) named the child. The DLL's OwnRule and own_rule now follow the person.
+def test_own_rule_follows_the_person_when_their_looks_change():
+    own = {("Ann Lee", 3, 4, "Female"): "mother", ("Bob", 7, 8, "Male"): "random"}
+    rec = L.Record("father", own)
+    assert L.own_rule(rec, ("Ann Lee", 3, 4, "Female")) == "mother"
+    assert L.own_rule(rec, ("Ann Lee", 3, 50, "Female")) == "mother", "a new outfit"
+    assert L.own_rule(rec, ("Ann Lee", 20, 50, "Female")) == "mother", "and a new hairstyle"
+    assert L.own_rule(rec, ("Ann Lee", 3, 4, "Male")) is None, "another sex is another person"
+    assert L.own_rule(rec, ("Ann", 3, 4, "Female")) is None and L.own_rule(rec, None) is None
+    two = L.Record("father", {("Ann Lee", 3, 4, "Female"): "mother", ("Ann Lee", 5, 6, "Female"): "list"})
+    assert L.own_rule(two, ("Ann Lee", 3, 9, "Female")) == "mother", "the same head"
+    assert L.own_rule(two, ("Ann Lee", 9, 6, "Female")) == "list", "the same body"
+    assert L.own_rule(two, ("Ann Lee", 9, 9, "Female")) is None, "two people, nothing tells them apart"
+
+
+def test_a_parents_own_rule_reaches_the_child_after_a_change_of_looks(folder):
+    tree = T.read_tree(folder, 1)
+    child = next(r for r in tree.rows if r.how == "born" and r.father in tree.by_id and r.mother in tree.by_id
+                 and tree.by_id[r.father].key and tree.by_id[r.mother].key)
+    dad = tree.by_id[child.father]
+    name, head, body, sex = dad.key
+    changed = L.Record(None, {(name, head + 1, body + 1, sex): "mother"})     # kept before a new outfit and hairstyle
+    assert T._rule_for(tree.by_id, child, changed) == "mother"
+    mum = tree.by_id[child.mother]
+    values = {dad.id: "Lee", mum.id: "Bo"}
+    assert T.derived(tree.by_id, child, values, changed) == "Bo"
+
+
+def test_a_newcomer_brings_a_last_name_the_family_has_not_used():
+    """As the Virtual Villagers patcher's unique last names (the DLL's DrawFresh): a spouse's or a founder's draw is
+    from the names nobody in the family has had while any is left."""
+    import random
+    fitting = sorted(n for n in L.POOL if L.fits("Bob", n))
+    left = fitting[3]
+    for seed in range(20):
+        assert L.arrival_last_name("Bob", random.Random(seed), set(L.POOL) - {left}) == left
+        assert L.arrival_last_name("Bob", random.Random(seed), set(L.POOL)) in fitting

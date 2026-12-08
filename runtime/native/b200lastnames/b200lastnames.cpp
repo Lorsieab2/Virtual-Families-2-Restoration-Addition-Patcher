@@ -234,12 +234,25 @@ static void ParseRecord(Record &r) {
     r.personCount = k;
 }
 
-// A person's own rule (0 none): name, head, body and sex all match.
+// A person's own rule (0 none; src/vf2_last_names.own_rule): the line whose name, head, body and sex all match; else,
+// as a person's looks change and they stay the same person (a new outfit changes the body, a new hairstyle the head,
+// and the Family Tree keeps the look a person had when it recorded them), the lines with their name and sex: the rule
+// they all give, else the one their lines with the same head give, else the one those with the same body give.
 static char OwnRule(const Record &r, const unsigned char *name, unsigned n, int head, int body, int gender) {
+    char any = 0, byHead = 0, byBody = 0;
+    bool anyMixed = false, headMixed = false, bodyMixed = false;
     for (unsigned i = 0; i < r.personCount; ++i) {
         const Person &p = r.persons[i];
-        if (Same(p.name.b, p.name.n, name, n) && p.head == head && p.body == body && p.gender == gender) return p.rule;
+        if (!Same(p.name.b, p.name.n, name, n) || p.gender != gender) continue;
+        if (p.head == head && p.body == body) return p.rule;
+        if (any && any != p.rule) anyMixed = true;
+        any = any ? any : p.rule;
+        if (p.head == head) { if (byHead && byHead != p.rule) headMixed = true; byHead = byHead ? byHead : p.rule; }
+        if (p.body == body) { if (byBody && byBody != p.rule) bodyMixed = true; byBody = byBody ? byBody : p.rule; }
     }
+    if (!anyMixed) return any;
+    if (byHead && !headMixed) return byHead;
+    if (byBody && !bodyMixed) return byBody;
     return 0;
 }
 
@@ -665,6 +678,28 @@ static void Give(unsigned char *villager, const Name &last, int slot, const char
     }
 }
 
+static bool UsedNowHas(const Name &n) {
+    for (unsigned i = 0; i < UsedNowCount; ++i) if (Same(UsedNow[i].b, UsedNow[i].n, n.b, n.n)) return true;
+    return false;
+}
+
+// A newcomer's draw (src/vf2_last_names.arrival_last_name): from the pool names that fit, those the family has not
+// used (the record's, the Family Tree's, the log's) while any is left -- a spouse or a founder brings a last name of
+// their own, as the Virtual Villagers patcher's unique last names.
+static bool DrawFresh(const unsigned char *first, unsigned fn, Name &out) {
+    CollectUsed();
+    unsigned fit = 0;
+    Name n;
+    for (unsigned i = 0; i < kPoolCount; ++i) { PoolName(i, n); if (Fits(first, fn, n) && !UsedNowHas(n)) ++fit; }
+    if (!fit) return DrawPool(first, fn, out);
+    unsigned pick = Below(fit);
+    for (unsigned i = 0; i < kPoolCount; ++i) {
+        PoolName(i, n);
+        if (Fits(first, fn, n) && !UsedNowHas(n) && pick-- == 0) { out = n; return true; }
+    }
+    return false;
+}
+
 static void OnArrival(unsigned char *villager) {
     if (!villager) return;
     ++B200LastNames_Status.arrivals;
@@ -674,7 +709,7 @@ static void OnArrival(unsigned char *villager) {
     int slot = CurrentSlot();
     LoadRecord(slot);
     Name last;
-    if (DrawPool(field, n, last)) Give(villager, last, slot, kFromList);
+    if (DrawFresh(field, n, last)) Give(villager, last, slot, kFromList);
 }
 
 // An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple

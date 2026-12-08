@@ -129,8 +129,8 @@ def suggest(folder: Path, slot: int, who: str = "missing", seed: int | None = No
 
     def rule_for(p: gen.Person) -> str:
         fk, mk = _key(people.get(p.father)), _key(people.get(p.mother))
-        fr = record.own.get(fk) if fk else None
-        mr = record.own.get(mk) if mk else None
+        fr = ln.own_rule(record, fk)
+        mr = ln.own_rule(record, mk)
         return ln.decide(fr, mr, record.family_rule, _rng("coin", _key(p), *salt).random() < 0.5)
 
     salt = () if seed is None else (seed,)
@@ -158,7 +158,7 @@ def suggest(folder: Path, slot: int, who: str = "missing", seed: int | None = No
             got = ln.birth_last_name(rule, last(p.father), last(p.mother), p.father is not None, first, used, rng)
             reason = f"born into the family: {ln.OWN_RULES.get(rule, ln.RULES.get(rule, rule)).lower()}"
         elif p.how in ("Founder", "Married in") or p.arrived:
-            got = ln.arrival_last_name(first, rng)
+            got = ln.arrival_last_name(first, rng, used)
             reason = ("the founder" if p.how == "Founder" else "married in") + ": a last name from the list"
         else:
             return p.name, "the save does not record their family"
@@ -715,8 +715,8 @@ def last_problem(row: Row, last: str, whole: set[str] | frozenset) -> str | None
 
 def _rule_for(tree_by_id: dict[int, Row], row: Row, record: ln.Record) -> str:
     father, mother = tree_by_id.get(row.father), tree_by_id.get(row.mother)
-    fr = record.own.get(father.key) if father is not None and father.key else None
-    mr = record.own.get(mother.key) if mother is not None and mother.key else None
+    fr = ln.own_rule(record, father.key) if father is not None else None
+    mr = ln.own_rule(record, mother.key) if mother is not None else None
     return ln.decide(fr, mr, record.family_rule, _rng("coin", row.key, row.id).random() < 0.5)
 
 

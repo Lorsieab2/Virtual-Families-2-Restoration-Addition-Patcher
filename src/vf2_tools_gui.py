@@ -1991,7 +1991,9 @@ class ToolsTabMixin:
                     label.grid(row=n, column=0, sticky="w", pady=1)
                     own_var = own_box = None
                     if row.member is not None:
-                        own_var = tk.StringVar(value=L.OWN_RULES[rec.own.get(row.key, "")])
+                        # their rule though their looks changed since it was kept (an outfit, a hairstyle); Apply
+                        # keeps it with the looks they have now
+                        own_var = tk.StringVar(value=L.OWN_RULES[L.own_rule(rec, row.key) or ""])
                         own_box = ttk.Combobox(people, textvariable=own_var, values=own_labels, state="readonly",
                                                width=40)
                         if row.key in clash or row.member.stored != row.member.name:   # the game could not tell them

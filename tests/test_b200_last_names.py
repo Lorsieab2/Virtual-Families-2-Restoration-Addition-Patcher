@@ -513,8 +513,9 @@ def _installed(built):
     e = w.e
     out, sites_buf = e.alloc(4 * 40), e.alloc(4 * 32)
     e.call(w.x("B200LastNames_TestPlan"), [1, out, sites_buf])
-    model = LG.validate(core_exe_bytes())
-    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(model.sites)}
+    # the sites in the model's order (LG.Model.sites); the DLL found them itself, so this runs on any executable
+    # the DLL resolves (the B200 core, or a newer build's)
+    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(S.ADDRESS_CONSTANTS)}
     e.call(w.x("B200LastNames_Startup"))
     assert e.r32(w.x("B200LastNames_Status") + 16) == 1          # installed
     return w, sites
@@ -636,8 +637,7 @@ def test_a_new_family_sets_the_earlier_familys_record_aside(built):
     e = w.e
     out, sites_buf = e.alloc(4 * 40), e.alloc(4 * 32)
     e.call(w.x("B200LastNames_TestPlan"), [1, out, sites_buf])
-    model = LG.validate(core_exe_bytes())
-    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(model.sites)}
+    sites = {name: e.r32(sites_buf + 4 * i) for i, name in enumerate(S.ADDRESS_CONSTANTS)}
     stub = e.fake_code(b"\xB0\x01\xC2\x04\x00")             # another companion's handler: mov al, 1; ret 4
     site = sites["CALL_NEW_FAMILY"]
     e.write(site, b"\xE8" + struct.pack("<i", stub - (site + 5)))
@@ -654,3 +654,153 @@ def test_a_new_family_sets_the_earlier_familys_record_aside(built):
     assert first == "Zoe" and last in L.POOL
     now = L.parse_record(w.files[_record_path()].decode("utf-8"))
     assert now.rule is None and now.own == {} and now.used == {last}
+
+
+# ---- the owner, 2026-12-08: "make sure vf follows the last name rules i set!!! it still inherits from the father even
+# when its set otherwise". Every route a person gets a last name in play, by every rule, through the installed hooks and
+# the game's own CFamilyTree::AddOffspring / UpdateParents: the name written into the villager and the Family Tree.
+BIRTHS = ("CALL_BIRTH1", "CALL_BIRTH2", "CALL_BIRTH3")             # a single baby, a twin, a triplet
+ADOPTIONS = ("CALL_LITTLE_VISITOR1", "CALL_LITTLE_VISITOR2", "CALL_ADOPTION")
+
+
+def _couple(w, sites, dad_look=(7, 8)):
+    """Ann Bo (at home, the mother) and Bob Lee, generation 1's couple; Impregnate kept Bob's look on her."""
+    fam = Family(w, sites)
+    mum = fam.villager("Ann Bo", 1, 3, 4, 0)
+    w.e.w32(mum + S.VILLAGER_FATHER_HEAD, dad_look[0])
+    w.e.w32(mum + S.VILLAGER_FATHER_BODY, dad_look[1])
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Bob Lee", 0, 7, 8, 1)
+    return fam, mum
+
+
+@pytest.mark.parametrize("rule, want", [("father", {"Lee"}), ("mother", {"Bo"}), ("random", {"Lee", "Bo"}),
+                                        ("village", {"Lee", "Bo", "Ray"})])
+def test_every_birth_follows_the_family_rule(built, rule, want):
+    w, sites = _installed(built)
+    e = w.e
+    got = set()
+    fam, mum = _couple(w, sites)
+    baby = fam.villager("Cid", 0, 5, 6, 2)
+    for n, site in enumerate(BIRTHS * (4 if rule in ("father", "mother") else 60)):
+        # the same couple's next baby: the record's children emptied, the baby's name a first name again
+        e.write(fam.rec + S.RECORD_CHILD_COUNT, bytes(4))
+        e.write(fam.rec + S.RECORD_CHILDREN, bytes(S.TREE_CHILDREN * S.PEEP_RECORD_SIZE))
+        e.write(baby + NAME, T.field_bytes("Cid", 25))
+        w.files[_record_path()] = L.render_record(L.Record(rule, used={"Ray"}))
+        e.call(w.x("B200LastNames_TestSeed"), [n + 1])
+        e.call(_handler(w, sites[site]), [baby], ecx=fam.tree, edi=mum)
+        first, _, last = fam.name(baby).partition(" ")
+        assert first == "Cid" and last in want, (rule, site, fam.name(baby))
+        assert fam.child_record(0) == fam.name(baby), "the Family Tree records the whole name"
+        got.add(last)
+    if rule in ("father", "mother"):
+        assert got == want
+    else:
+        assert len(got) > 1, f"{rule}: a draw each time"
+
+
+@pytest.mark.parametrize("who", ["father", "mother"])
+@pytest.mark.parametrize("own", ["father", "mother", "random", "list", "village"])
+def test_every_birth_follows_a_parents_own_rule(built, who, own):
+    """A parent's own rule beats the family's (From the father here)."""
+    w, sites = _installed(built)
+    e = w.e
+    key = ("Bob Lee", 7, 8, "Male") if who == "father" else ("Ann Bo", 3, 4, "Female")
+    want = {"father": {"Lee"}, "mother": {"Bo"}, "random": {"Lee", "Bo"}, "village": {"Lee", "Bo", "Ray"},
+            "list": set(L.POOL)}[own]
+    for n, site in enumerate(BIRTHS):
+        fam, mum = _couple(w, sites)
+        w.files[_record_path()] = L.render_record(L.Record("father", {key: own}, used={"Ray"}))
+        e.call(w.x("B200LastNames_TestSeed"), [n + 7])
+        baby = fam.villager("Cid", 0, 5, 6, 2)
+        e.call(_handler(w, sites[site]), [baby], ecx=fam.tree, edi=mum)
+        assert fam.name(baby).partition(" ")[2] in want, (who, own, site, fam.name(baby))
+
+
+@pytest.mark.parametrize("rule, want", [("father", "Lee"), ("mother", "Bo")])
+def test_every_adoption_follows_the_family_rule(built, rule, want):
+    w, sites = _installed(built)
+    e = w.e
+    for site in ADOPTIONS:
+        fam, _mum = _couple(w, sites)
+        w.files[_record_path()] = L.render_record(L.Record(rule))
+        child = fam.villager("Gus", 0, 9, 9, 2)
+        e.call(_handler(w, sites[site]), [child], ecx=fam.tree)
+        assert fam.name(child) == f"Gus {want}" and fam.child_record(0) == fam.name(child), (rule, site)
+
+
+def test_an_own_rule_holds_when_the_looks_change(built):
+    """The cause of the owner's report: an own rule was kept by name, head, body and sex, and a person's looks change
+    -- a new outfit changes the body, a new hairstyle the head -- while the Family Tree keeps the look they had when it
+    recorded them. A father whose rule the window kept with the looks he has now (his tree record still holds the ones
+    he married with) or a mother who changed her outfit since lost their rule, and the family's default, From the
+    father, named the baby. Now the rule follows the person."""
+    w, sites = _installed(built)
+    e = w.e
+    # the father changed his outfit and hair since his Family Tree record: the window keeps his rule with his looks now
+    fam, mum = _couple(w, sites)
+    w.files[_record_path()] = L.render_record(L.Record(None, {("Bob Lee", 17, 51, "Male"): "mother"}))
+    baby = fam.villager("Cid", 0, 5, 6, 2)
+    e.call(_handler(w, sites["CALL_BIRTH1"]), [baby], ecx=fam.tree, edi=mum)
+    assert fam.name(baby) == "Cid Bo"
+    # the mother changed her outfit since her rule was kept
+    fam, mum = _couple(w, sites)
+    w.files[_record_path()] = L.render_record(L.Record("father", {("Ann Bo", 3, 50, "Female"): "mother"}))
+    twin = fam.villager("Dee", 1, 5, 6, 3)
+    e.call(_handler(w, sites["CALL_BIRTH2"]), [twin], ecx=fam.tree, edi=mum)
+    assert fam.name(twin) == "Dee Bo"
+    # an adopted child of the couple: the same
+    fam, _mum = _couple(w, sites)
+    w.files[_record_path()] = L.render_record(L.Record("father", {("Ann Bo", 30, 50, "Female"): "mother"}))
+    child = fam.villager("Gus", 0, 9, 9, 2)
+    e.call(_handler(w, sites["CALL_ADOPTION"]), [child], ecx=fam.tree)
+    assert fam.name(child) == "Gus Bo"
+
+
+def test_own_rule_lines_of_one_name_are_read_as_the_patcher(world):
+    """Several lines for a name and sex (people who share a name, or one person's older looks): the exact look first,
+    then the rule all the lines give, then the lines with the same head, then the same body; none when they still
+    disagree. The DLL and src/vf2_last_names.own_rule agree on each."""
+    w, e = world, world.e
+    own = {("Ann Lee", 3, 4, "Female"): "list", ("Ann Lee", 3, 9, "Female"): "village",
+           ("Ann Lee", 5, 9, "Female"): "mother", ("Bob", 1, 1, "Male"): "random", ("Bob", 2, 2, "Male"): "random"}
+    data = L.render_record(L.Record("father", own))
+    info, last = e.alloc(32), e.alloc(64)
+    for key, want in [(("Ann Lee", 3, 4, "Female"), "list"), (("Ann Lee", 3, 7, "Female"), None),
+                      (("Ann Lee", 5, 4, "Female"), "mother"), (("Ann Lee", 5, 2, "Female"), "mother"),
+                      (("Ann Lee", 8, 4, "Female"), "list"), (("Ann Lee", 8, 9, "Female"), None),
+                      (("Ann Lee", 8, 8, "Female"), None), (("Bob", 9, 9, "Male"), "random"),
+                      (("Bob", 9, 9, "Female"), None), (("Cy", 1, 1, "Male"), None)]:
+        name, head, body, sex = key
+        e.call(w.x("B200LastNames_TestRecord"), [w.cbuf(data), len(data), w.cbuf(_stored(name)), head, body,
+                                                  1 if sex == "Female" else 0, info, last])
+        rule = e.r32(info + 20)
+        assert rule == (ord({"list": "l", "village": "v", "mother": "m", "random": "r"}[want]) if want else 0), key
+        assert L.own_rule(L.Record("father", own), key) == want, key
+
+
+def test_a_spouse_and_a_founder_bring_a_last_name_the_family_has_not_used(built):
+    """As the Virtual Villagers patcher's unique last names: a newcomer draws from the names that fit and nobody in the
+    family has had (the record's, the Family Tree's), while any is left; then from them all."""
+    w, sites = _installed(built)
+    e = w.e
+    fitting = sorted(n for n in L.POOL if L.fits("Bob", n))
+    left = fitting[len(fitting) // 2]
+    for seed in range(1, 6):
+        fam = Family(w, sites)
+        head = fam.villager("Ann Bo", 1, 3, 4, 0)
+        fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+        w.files[_record_path()] = L.render_record(L.Record(None, used=set(L.POOL) - {left}))
+        e.call(w.x("B200LastNames_TestSeed"), [seed])
+        spouse = fam.villager("Bob", 0, 7, 8, 1)
+        e.call(_handler(w, sites["CALL_MARRIAGE"]), [spouse, head], ecx=fam.tree)
+        assert fam.name(spouse) == f"Bob {left}"
+    fam = Family(w, sites)
+    head = fam.villager("Ann Bo", 1, 3, 4, 0)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    w.files[_record_path()] = L.render_record(L.Record(None, used=set(L.POOL)))
+    spouse = fam.villager("Bob", 0, 7, 8, 1)
+    e.call(_handler(w, sites["CALL_MARRIAGE"]), [spouse, head], ecx=fam.tree)
+    assert fam.name(spouse).partition(" ")[2] in fitting                # every name used: any that fits
+    assert L.arrival_last_name("Bob", random.Random(3), set(L.POOL) - {left}) == left

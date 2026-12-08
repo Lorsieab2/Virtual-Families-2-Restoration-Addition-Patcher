@@ -1066,9 +1066,11 @@ release bundle, like almost everything else)
   names as the game makes them: a baby gets the family name the moment it is conceived (its father's by default, or
   by the rules kept with **Last Names...** on the Tools tab: From the mother, 50:50, Random from the names the family
   has ever used, and each person's own rule, which always beats the family's; disagreeing parents' own rules: a coin
-  for each child); an adopted child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of
-  the current couple would (the founder's when that gives none); a married-in spouse and the founder of a family
-  arrive with a random last name from a pool of 151 (the owner's list and the Virtual Villagers games' names). From the father and From the mother never give the other parent's last name; a father the game does not
+  for each child; an own rule stays with the person when a new outfit or hairstyle changes their looks); an adopted
+  child (The Little Visitor, Adoption Services) takes the family's last name, as a baby of the current couple would
+  (the founder's when that gives none); a married-in spouse and the founder of a family arrive with a random last name
+  from a pool of 151 (the owner's list and the Virtual Villagers games' names), one the family has not used while any
+  is left. From the father and From the mother never give the other parent's last name; a father the game does not
   know leaves the mother's. A name typed with a last name keeps it; a last name is added only when the whole name fits
   18 bytes; a long name's short form gets none; a revived family member keeps the name they died with. The last
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family

@@ -13,8 +13,8 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 | Who | Their last name |
 | --- | --- |
 | A baby (a birth: Impregnate's three AddOffspring calls) | the family name, by the parents' rule (below) |
-| A married-in spouse (CDatingScene's UpdateParents call) | a random name from the pool |
-| A founder (CAdoptionScene's StartFamilyTree call; also after Evict Family) | a random name from the pool |
+| A married-in spouse (CDatingScene's UpdateParents call) | a random name from the pool that the family has not used (the record's, the Family Tree's, the log's), while any is left; then any (as the Virtual Villagers patcher's unique last names) |
+| A founder (CAdoptionScene's StartFamilyTree call; also after Evict Family) | the same: a random name from the pool, one the family has not used while any is left |
 | An adopted child (The Little Visitor 1 and 2, Adoption Services) | the family's last name (the owner, 2026-12-03): the one a baby of the current generation's couple (the current Family Tree record's two parents, living or not) would get by the same rules; when that gives none (the parent the rule names has none, or no couple), the founder's last name, else the current head of the family's |
 | A revived family member (Revive) | the name they died with (nothing is hooked) |
 | The heir of Next Generation | their own name (a child of the family: nothing is hooked) |
@@ -27,6 +27,17 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
   person's own rule ALWAYS beats the family rule; both parents with the same: that one; disagreeing: a fair coin
   for each child picks the father's or the mother's own rule. Two living members who share name, head, body and sex
   cannot have a rule of their own.
+- **An own rule follows the person when their looks change** (fixed 2026-12-08, the owner: "make sure vf follows the
+  last name rules i set!!! it still inherits from the father even when its set otherwise"). A rule is kept with the
+  person's name, head, body and sex, and a person's looks change while they stay the same person: a new outfit
+  changes the body, a new hairstyle the head, and the Family Tree keeps the look a person had
+  when it recorded them (a father's record holds the look he married with, while the window keeps his rule with the
+  look he has now). The DLL found a parent's rule only when all four matched, so after any change of looks the rule
+  was lost and the family's rule -- From the father unless set -- named the baby. Now (the DLL's `OwnRule`,
+  `vf2_last_names.own_rule`, the same rule): the line with all four; else the lines with the person's name and sex:
+  the rule they all give, else the one of those with the same head, else the one of those with the same body; none
+  when they still disagree. The window shows the rule the same way and Apply keeps it with the looks the person has
+  now. People who share a name and a sex and whose looks do not tell them apart share a rule line.
 - **From the father / From the mother never fall back** to the other parent: a named parent with no last name gives
   none. A father the game does not know (no second parent in the record with the looks Impregnate stored on the
   mother) leaves the mother's.
