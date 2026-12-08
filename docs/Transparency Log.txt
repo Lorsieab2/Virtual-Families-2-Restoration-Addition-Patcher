@@ -4452,6 +4452,47 @@ Change Sex and Gender Presentation, Original Looks (B212 (PREVIEW); after B211; 
   tests/test_b200_looks.py, tests/test_b200_last_names.py,
   tests/test_last_names.py.
 
+Added events in one popup, and typo fixes (in-place update of B212)
+-------------------------------------------------------------------
+
+- Request (owner, 2026-12-08, relayed): "please fix typos in added events";
+  "all this should be in a single popup, with scrollbars!!! no matter if
+  email or popup event!!! use vvs approach!!! for both vf games!!!"; "yeah
+  fix the giant white space too and other stupid stuff like this!!". Seen in
+  the owner's screenshots: Report Card Day (an e-mail) as two popups, its
+  result "straight A's!" lowercase in the second; Neighborhood Yard Sale with
+  a big gap above its text, spread-out spaces and its answers far below.
+- The DLL (runtime/native/b200customevents): an added event with only OK,
+  and a custom event's page with only OK, now put the result and its effect
+  lines under the text, after a blank line (CeWithResult), and show it all
+  in one call to the game's popup; the second popup is gone. The Family
+  Trip draws its story first and gives it (under the trip's own title) and
+  "(no effect)" as the offer's two results, so both follow the click in the
+  offer's popup; the price, happiness and tiredness are made only when the
+  family goes. An older executable (host version 1 or 2) still shows its
+  own window, then the result.
+- The words (src/vf2_more_events.py and work/; b200moreevents_data.inc and
+  the patch strings regenerated; the French test translation's 33 rows
+  carried to the new keys): 33 edited lines, the same in Virtual Families
+  1. 16 results that started lowercase ("straight A's!" is now "Straight
+  A's!"; a final stop added where the result had none), one double space
+  ("smiling.  Ordinary"), "on the wave pool" to "in the wave pool", and 17
+  British spellings made American (colour twice, favourite twice, honour,
+  honoured, neighbour's, armour, labelled, signalled, snorkelled, realising,
+  practise twice, practised, maths, coloured). tests/test_vf2_event_typos.py
+  scans every added event's words for these and for a space before a stop,
+  an unbalanced quote, a curly or stray apostrophe, a doubled word and a
+  sentence run into the next.
+- Not changed (drawn by the executable, work/patch_mobile_furniture_pack.py
+  VF2EventPopupShow, so a change needs the executables rebuilt): the gap
+  above an e-mail's text, the spaces the game's justified text spreads out,
+  the answers' place at the panel's bottom, and the game's line breaking
+  that left a letter's closing quote alone on a line.
+- Tests: tests/test_b200_more_events.py (onepopup: every event one popup,
+  Report Card Day's result in its letter's popup, the trip's story and
+  "(no effect)" in the offer's popup) and tests/test_vf2_event_typos.py.
+  Never tested in a running game.
+
 Events in the game's own popup and e-mail (next release; after B211)
 --------------------------------------------------------------------
 

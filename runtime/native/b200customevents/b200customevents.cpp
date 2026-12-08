@@ -746,6 +746,22 @@ static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int perso
     return text;
 }
 
+// A page with only OK (no labelled choice) and its result: the result under the page's text, after a blank line, so
+// the whole event is ONE popup (the owner, 2026-12-08: "all this should be in a single popup, with scrollbars ... no
+// matter if email or popup event"; VV's one popup). A new string the caller frees; 0 when there is no result (or
+// memory runs out: the caller then shows the result after the text, as before).
+static wchar_t *CeWithResult(const wchar_t *text, const wchar_t *result) {
+    if (!text || !result || !result[0]) return 0;
+    size_t t = wcslen(text), r = wcslen(result);
+    wchar_t *joined = (wchar_t *)malloc((t + 2 + r + 1) * sizeof(wchar_t));
+    if (!joined) return 0;
+    memcpy(joined, text, t * sizeof(wchar_t));
+    joined[t] = L'\n';
+    joined[t + 1] = L'\n';
+    memcpy(joined + t + 2, result, (r + 1) * sizeof(wchar_t));
+    return joined;
+}
+
 // ---- the event's popup: the title, a scrolling text box, up to four choice buttons (or one OK)
 enum { ID_CE_TEXT = 860, ID_CE_CHOICE1, ID_CE_CHOICE2, ID_CE_CHOICE3, ID_CE_CHOICE4, ID_CE_LIST, ID_CE_PLAY,
        ID_CE_NOTE };
@@ -1026,9 +1042,12 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             shown[c] = CeResultText(o, o.result, person, ends, drawn[c]);
             results[c] = shown[c] ? shown[c] : L"";
         }
+        // A page with only OK: its result in the same popup, under its text (CeWithResult).
+        wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
         int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
-                            : CeAsk(ev.title, p.text, person, false, 0, 0, 0);
+                            : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
         if (pick == CE_NOT_SHOWN) {                    // not shown: none of this page's effects
+            free(joined);
             for (int c = 0; c < count; ++c) free(shown[c]);
             return steps > 0;
         }
@@ -1044,7 +1063,8 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             CeLogAdd("Choice", letter);
         }
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        free(joined);
         for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
     }
@@ -1562,8 +1582,8 @@ static int MeRollOutcome(const MeInfo &m, int pick) {
 
 // The event in one popup (the game's own: the e-mail look for an Email Event), its note first with Content Notes;
 // each choice's outcome is drawn before the popup, so the chosen one's words follow the click in the same popup, and
-// only its effects are made. An event with one unlabelled choice shows OK, and its outcome's words, if any, in a
-// popup of their own, as before. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
+// only its effects are made. An event with one unlabelled choice shows OK, its outcome's words and effect lines under
+// its text in that same popup (never a second one). The choice made (0 A, 1 B ...), or -1 for an event with one OK.
 static int MePlay(int index, int person) {
     const MeInfo &m = gMoreEvents[index];
     const CePage &src = m.page[0];
@@ -1594,11 +1614,14 @@ static int MePlay(int index, int person) {
     }
     const wchar_t *title = TRW(m.title);
     bool email = m.kind == 1;
+    // An event with only OK: its outcome's words under its text, in the same popup (CeWithResult).
+    wchar_t *joined = !labelled && choiceCount > 0 ? CeWithResult(withNote ? withNote : text, results[0]) : 0;
     gMeFill = true;
     int pick = labelled ? CeAsk(title, withNote ? withNote : text, person, email, choiceCount, labels, results)
-                        : CeAsk(title, withNote ? withNote : text, person, email, 0, 0, 0);
+                        : CeAsk(title, joined ? joined : withNote ? withNote : text, person, email, 0, 0, 0);
     if (pick == CE_NOT_SHOWN) {                // the game's popup refused it: nothing happened
         gMeFill = false;
+        free(joined);
         free(withNote);
         for (int k = 0; k < choiceCount; ++k) free(shown[k]);
         return CE_NOT_SHOWN;
@@ -1606,9 +1629,10 @@ static int MePlay(int index, int person) {
     if (pick < 0 || pick >= choiceCount) pick = 0;
     if (choiceCount > 0 && outcome[pick] >= 0) {
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }
     gMeFill = false;
+    free(joined);
     free(withNote);
     for (int k = 0; k < choiceCount; ++k) free(shown[k]);
     return labelled ? pick : -1;
@@ -1780,21 +1804,23 @@ static wchar_t *MxNewsText(int subject, int line, int signature) {
 // A mixer's popup: its title and text with the person's names; its choices when `page` has them. As every event,
 // CeAsk: the game's own popup (host version 3), so the pick, or CE_NOT_SHOWN when the game could not show it (then
 // the caller makes none of its effects); an older executable's window otherwise.
-static int MxShow(int m, const wchar_t *title, wchar_t *text, int person, const CePage *page) {
+static int MxShow(int m, const wchar_t *title, wchar_t *text, int person, const CePage *page,
+                  const wchar_t *const *results = 0) {
     if (!text) return CE_NOT_SHOWN;
     wchar_t *named = MeFill(TRW(title), person);
     const wchar_t *labels[CE_MAX_CHOICES];
     int count = page ? page->choiceCount : 0;
     if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
     for (int k = 0; k < count; ++k) labels[k] = page->choices[k].label;
-    int pick = CeAsk(named ? named : TRW(title), text, person, gMixers[m].kind == 1, count, labels, 0);
+    int pick = CeAsk(named ? named : TRW(title), text, person, gMixers[m].kind == 1, count, labels, results);
     free(named);
     free(text);
     return pick;
 }
 
-// The trip's offer: the place, "Go on the Trip ($X)" or "Maybe Next Year" (0: go; anything else: not now).
-static int MxTripOffer(int place, int person) {
+// The trip's offer: the place, "Go on the Trip ($X)" or "Maybe Next Year" (0: go; anything else: not now), each
+// answer's result shown after the click in the same popup (`results`: the trip's story, "(no effect)").
+static int MxTripOffer(int place, int person, const wchar_t *const *results) {
     const MxPlace &pl = gMxTripPlaces[place];
     const wchar_t *form = TRW(L"The family is thinking about a getaway: %ls."), *where = TRW(pl.name);
     size_t n = wcslen(form) + wcslen(where) + 1;
@@ -1804,7 +1830,7 @@ static int MxTripOffer(int place, int person) {
     swprintf(go, 160, TRW(L"Go on the Trip ($%d)"), pl.cost);
     CeChoice choices[2] = { { go, 1, 0 }, { (wchar_t *)TRW(L"Maybe Next Year"), 1, 0 } };
     CePage page = { text, 2, choices };
-    return MxShow(MX_TRIP, gMixers[MX_TRIP].title, text, person, &page);
+    return MxShow(MX_TRIP, gMixers[MX_TRIP].title, text, person, &page, results);
 }
 
 static CeEffect MxEffect(int code, int a, int b, int target) {
@@ -1821,19 +1847,12 @@ static wchar_t *MxWithLines(wchar_t *text, CeEffect *fx, int n, int person) {
     return text;
 }
 
-// The Family Trip: the offer, then (when the family goes) the price, the story, happiness and tiredness for all.
+// The Family Trip, in ONE popup: the offer; Go on the Trip shows the trip's story (under its own title) in that same
+// popup, Maybe Next Year "(no effect)". The story is drawn before the offer (as every event's outcome is), and only
+// when the family goes are the price, happiness and tiredness for all made.
 static int MxTrip(int person) {
     int place = MxPickPlace(person);
     if (place < 0) return -2;
-    int offer = MxTripOffer(place, person);
-    if (offer == CE_NOT_SHOWN) return -2;                 // not shown: no trip, nothing paid
-    if (offer != 0) {
-        size_t n = wcslen(TRW(L"(no effect)")) + 1;       // Maybe Next Year
-        wchar_t *none = (wchar_t *)malloc(n * sizeof(wchar_t));
-        if (none) wcscpy_s(none, n, TRW(L"(no effect)"));
-        MxShow(MX_TRIP, gMixers[MX_TRIP].title, none, person, 0);
-        return 1;
-    }
     const MxPlace &pl = gMxTripPlaces[place];
     CeEffect fx[3] = { MxEffect(CE_MONEY, -pl.cost, -pl.cost, 0), MxEffect(CE_HAPPINESS, MX_TRIP_HAPPINESS, 0, 1),
                        MxEffect(CE_ENERGY, MX_TRIP_ENERGY, 0, 1) };
@@ -1846,9 +1865,16 @@ static int MxTrip(int person) {
     const MxLine &closing = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), person);
     wchar_t *story = MxWithLines(MxTripStory(place, opening < 0 ? 0 : opening, acts[first], acts[second], closing),
                                  fx, 3, person);
+    // the story's own title as its first line (the popup keeps the offer's title)
+    wchar_t *going = story ? MxCat(MxCat(MxCopy(TRW(gMxTripTitles[title < 0 ? 0 : title].text)), L"\n\n"), story) : 0;
+    free(story);
+    const wchar_t *results[2] = { going ? going : L"", TRW(L"(no effect)") };
+    int offer = MxTripOffer(place, person, results);
+    free(going);
+    if (offer == CE_NOT_SHOWN) return -2;                 // not shown: no trip, nothing paid
+    if (offer != 0) return 1;                             // Maybe Next Year: "(no effect)"
     CeLogEffects(fx, 1, person);                          // the price's line, as the story says it
-    CeApply(fx[0], person);                               // the price, paid as the family goes (before the story)
-    MxShow(MX_TRIP, gMxTripTitles[title < 0 ? 0 : title].text, story, person, 0);
+    CeApply(fx[0], person);                               // the price, paid as the family goes
     CeApplyAll(fx + 1, 2, person);
     return 0;
 }
