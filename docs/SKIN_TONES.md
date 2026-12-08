@@ -7,7 +7,8 @@ field. Random tones for founders, arrivals, candidates and everybody already in 
 babies inherit by the Virtual Villagers rule. The picker is the patcher's Tools > Skin Tones... window; each change is an
 "Appearance changed" record in the Family History log. The masks ship as shape-only pictures. On by default, in Select
 All and Owner's Defaults. *Superseded (owner, 2026-11-28):* off by default for players, ticked by Select All and
-Owner's Defaults, the same as the Virtual Villagers patcher.
+Owner's Defaults, the same as the Virtual Villagers patcher. *Superseded (owner, 2026-12-08, "use the same defaults
+as vv"):* Select All leaves it off, as the Virtual Villagers patcher's Select All does; Owner's Defaults ticks it.
 
 **Offered again (owner, 2026-11-30): the release after B210, a "(PREVIEW)" release so the owner can check the tones
 in the game, offers Skin Tones with the masks as they are.** `HELD_FOR_NEXT_RELEASE` is `False`; the switch stays.

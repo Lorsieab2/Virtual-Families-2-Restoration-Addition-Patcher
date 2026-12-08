@@ -106,7 +106,7 @@ def test_the_rows_and_their_records():
     assert orig["label"] == "Original Looks" and orig["default"] is True
     for row in (gender, orig):
         assert row["category"] == "optional" and "**Needs Cheat Upgrades" in row["description"]
-    assert "Select All and Owner's Defaults tick it" in gender["description"]
+    assert "Off by default and in Select All; Owner's Defaults ticks it" in gender["description"]
     assert "original_looks" in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert "change_sex_and_gender" not in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert {"change_sex_and_gender", "original_looks"} <= exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
@@ -133,10 +133,14 @@ def test_the_records_stage_each_dll_and_its_switch(tmp_path):
     assert all(r["remove_when_disabled"] for r in records)
 
 
-def test_select_all_and_owners_defaults_tick_both():
-    gui = (ROOT / "src" / "offline_vf2_patcher_gui.py").read_text(encoding="utf-8")
-    off = gui[gui.index("OWNERS_DEFAULT_OFF_SETTING_IDS"):gui.index("def owners_default_selection")]
-    assert "change_sex_and_gender" not in off and "original_looks" not in off
+def test_owners_defaults_ticks_both_and_select_all_leaves_gender_off():
+    # Select All leaves Change Sex and Gender Presentation off, as the Virtual Villagers patcher (owner, 2026-12-08:
+    # "use the same defaults as vv"); Owner's Defaults ticks both.
+    import offline_vf2_patcher_gui as gui
+    for setting_id in ("change_sex_and_gender", "original_looks"):
+        assert setting_id not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+    assert "change_sex_and_gender" in gui.SELECT_ALL_OFF_SETTING_IDS
+    assert "original_looks" not in gui.SELECT_ALL_OFF_SETTING_IDS
 
 
 def test_the_story_dll_loads_them_and_the_release_builds_them():

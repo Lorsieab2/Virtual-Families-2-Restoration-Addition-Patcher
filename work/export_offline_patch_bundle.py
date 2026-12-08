@@ -168,12 +168,13 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "copy_paste_text_boxes",
     "title_screen_player_name_box",
     "translations",
-    "revive",
     "pick_an_event",
     "custom_events",
     "keep_game_log",
     "original_looks",
 })
+# revive left this set on 8 December 2026, when its table default became OFF (the Virtual Villagers patcher's
+# Revive is off by default; the owner: "use the same defaults as vv").
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
 # exported with this profile, so listing them shipped both ON although the SETTINGS table had them OFF
 # (the owner's rule: cheats off by default). The profile may only turn on what the table turns on;
@@ -458,11 +459,17 @@ OUTPUT_ONLY_REMOVABLE_ASSET_SETTINGS = (
 )
 
 def difficulty_slider_settings() -> list[dict[str, Any]]:
-    """The eleven slider rows: Optional, off for players, ticked by Owner's Defaults (never by Select All)."""
+    """The eleven slider rows: Optional, off for players, ticked by Owner's Defaults; Select All ticks only Sickness
+    Speed and Food Eaten, as the Virtual Villagers patcher's Select All ticks its 0.1-10x Sickness and Hungrier
+    Villagers (0.1-10x Meals)."""
+    select_all_vv_rows = {"sickness_slider": "0.1-10x Sickness", "food_eaten_slider": "Hungrier Villagers (0.1-10x Meals)"}
     rows = []
     for slider in difficulty_sliders.SLIDERS:
         meaning = slider.meaning[0].upper() + slider.meaning[1:]
         od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
+        vv_row = select_all_vv_rows.get(slider.setting_id)
+        select_all = (f" Select All ticks it too and leaves its number as it is, as the Virtual Villagers patcher's "
+                      f"Select All ticks its {vv_row}." if vv_row else "")
         if slider.percent:
             pick = ("Pick the rate in Settings... beside this row: 1% to 11% a day, 10% is the game's own. A family "
                     "that has bought the Brokerage Account keeps the rate it bought, and the saved rate is never "
@@ -475,7 +482,7 @@ def difficulty_slider_settings() -> list[dict[str, Any]]:
             "label": slider.label,
             "description": (
                 f"{meaning}. {pick}**Needs Patch game executable (always on).** Off by default; Owner's Defaults "
-                f"ticks it at {od}. Unticked, the game is the normal game again."
+                f"ticks it at {od}.{select_all} Unticked, the game is the normal game again."
             ),
             "default": False,
             "category": "optional",
@@ -705,9 +712,9 @@ SETTINGS = [
     {
         "id": "change_sex_and_gender",
         "label": "Change Sex and Gender Presentation",
-        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
-        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only there; the
-        # Virtual Families patchers' Select All ticks every optional row). DLL only: vf2story_b200.dll loads
+        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only, there and
+        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2story_b200.dll loads
         # vf2gender_b200.dll, so no executable byte changes (runtime/native/b200gender).
         "default": False,
         "category": "optional",
@@ -724,8 +731,8 @@ SETTINGS = [
     {
         "id": "skin_tones",
         "label": "Skin Tones",
-        "description": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone. The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin); Select All and Owner's Defaults tick it. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any of the eleven tones and half take theirs from their parents. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
-        # Off by default for players, on in Select All and Owner's Defaults (owner, 2026-11-28, the same as the
+        "description": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen. All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven. Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead. Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone. The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin) and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any of the eleven tones and half take theirs from their parents. Not yet tested in a running game. Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
+        # Off by default for players and in Select All, on in Owner's Defaults (owner, 2026-11-28 and 2026-12-08, the same as the
         # Virtual Villagers patcher). Offered again from the release after B210 (owner, 2026-11-30: a "(PREVIEW)"
         # release). Setting vf2_skin_tones.HELD_FOR_NEXT_RELEASE to True would leave the row out (skin_tones_held()).
         "default": False,
@@ -843,9 +850,11 @@ SETTINGS = [
         "id": "revive",
         "label": "Revive",
         "description": (
-            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1). Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
+            "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next. Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1). Off by default; Owner's Defaults and Select All tick it, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers. Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone."
         ),
-        "default": True,
+        # Off by default, on in Owner's Defaults and Select All, as the Virtual Villagers patcher's Revive
+        # Buried/Disappeared Villagers (the owner, 2026-12-08: "use the same defaults as vv").
+        "default": False,
         "category": "optional",
     },
     {
@@ -865,14 +874,14 @@ SETTINGS = [
     {
         "id": "content_filters",
         "label": "Content Filters",
-        "description": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too. A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default. Not yet tested in a running game.",
+        "description": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too. A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default, in Select All and in Owner's Defaults, as in the Virtual Villagers patcher. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
     {
         "id": "content_notes",
         "label": "Content Notes",
-        "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** On in Owner's Defaults only.",
+        "description": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** Off by default and in Select All; on in Owner's Defaults only, as in the Virtual Villagers patcher.",
         "default": False,
         "category": "optional",
     },
@@ -1015,8 +1024,8 @@ SETTINGS = [
             "every time. How much a success brings stays the game's own (the "
             "Career Progress Speed and Salary sliders still apply). It wins over the 0.1-10x Skill/Career Practice "
             "Success slider: while this is ticked that slider's number is not used. Nothing in a save is changed. "
-            "**Needs Patch game executable (always on).** Off by default, and Select All Patches, Default Patches "
-            "and Owner's Defaults leave it off, as in the Virtual Villagers patcher: tick it yourself if you want it. "
+            "**Needs Patch game executable (always on).** Off by default and in Owner's Defaults; Select All "
+            "Patches ticks it, as in the Virtual Villagers patcher. "
             "Unticked, work succeeds as often as the game (and the slider) says. Not yet tested in a running game."
         ),
         "default": False,

@@ -69,7 +69,9 @@
       "section": "Patching",
       "title": "Select All Patches",
       "guide": [
-        "Ticks every patch except the Experimental ones (shown in red), the Difficulty Sliders and Learning Skills Never Fails, which you tick yourself.",
+        "Ticks every patch except the Experimental ones (shown in red) and these, which you tick yourself:",
+        "Skin Tones, Change Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders.",
+        "Of the sliders it ticks only 0.1-10x Sickness Speed and 0.1-10x Food Eaten, and leaves their numbers as they are (1x unless you moved them). Learning Skills Never Fails is ticked.",
         "That includes the cheats: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale.",
         "Of the two text patches it keeps Render Unicode with In-Game Fonts; only one can be on.",
         "Then click Dry Run and Enable/Disable Patches to build it."
@@ -82,7 +84,9 @@
         "Ticks the recommended set, the same as a first start: every content patch and fix is on.",
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
         "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (4K Filter).",
-        "Also off: Skin Tones, Use Unicode Font, Learning Skills Never Fails, Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
+        "Also off: Skin Tones, Change Sex and Gender Presentation, Revive, Use Unicode Font and Learning Skills Never Fails.",
+        "So are Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
+        "Every Difficulty Slider's number goes back to 1x (the bank to the game's 10%), the normal game.",
         "No AI Icons stays waiting: it changes Cheat Upgrades icons, so it comes back on when you tick Cheat Upgrades."
       ]
     },
@@ -177,7 +181,7 @@
         "Change sex asks Yes / No first, then changes the sex the game keeps; press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
         "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
         "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
-        "Needs Cheat Upgrades. Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game, so back up your saves first."
+        "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first."
       ]
     },
     "original_looks": {
@@ -249,7 +253,7 @@
         "Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary.",
         "Only the dead: never a divorced spouse, a child away from home or an evicted family. A remarried partner's late spouse lives at home, shown under the current spouse on the Family Tree.",
         "Choosing no one, or a full house, gives the money back. Use Add Earlier Deaths to Revive on the Tools tab for people who died before this patch.",
-        "On by default."
+        "Off by default; Owner's Defaults and Select All tick it."
       ]
     },
     "skin_tones": {
@@ -262,7 +266,7 @@
         "Founders, newcomers and your family the first time get a random tone, or mostly your Preferred skin tone (in Settings... beside the patch).",
         "A baby's tone comes from its parents; about 1 baby in 20 is quite different from both, as in real life. Random inheritance (same window) gives more babies any tone.",
         "Change anyone's tone, free, with Tools > Skin Tones... while the game is closed.",
-        "Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game; your save file is never changed.",
+        "Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game; your save file is never changed.",
         "The picture shows the ten tones on a woman and a man, made from your own game's pictures."
       ]
     },
@@ -345,7 +349,7 @@
         "Keeps kinds of content you choose out of the events: tick them in Settings... (28 filters, such as Fires or Serious disasters).",
         "A game event that touches a ticked filter no longer happens; Settings... names the ones each filter keeps out.",
         "A custom event that touches one is left out; an outcome that alone touches one is dropped.",
-        "Needs Custom Events, which takes the game's events out. Off by default."
+        "Needs Custom Events, which takes the game's events out. Off everywhere, Owner's Defaults too; Select All does not tick it."
       ]
     },
     "content_notes": {
@@ -355,7 +359,7 @@
       "guide": [
         "A custom event that may show a sensitive subject starts with a short note, such as \"Content note: Bereavement\".",
         "It never says which outcome will come. Needs Custom Events.",
-        "On in Owner's Defaults only."
+        "Off by default and in Select All; on in Owner's Defaults only."
       ]
     },
     "more_events": {
@@ -417,7 +421,7 @@
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
         "A healthy family member catches a symptom or an infection this many times as often.",
         "The game's own chances stay as they are (a sick housemate, food groups); this multiplies on top. At 10x, about 1 check in 10 makes someone ill.",
-        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+        "Owner's Defaults ticks it at 2x; Select All ticks it too and leaves its number as it is. Apply the patches again after changing the number."
       ]
     },
     "food_eaten_slider": {
@@ -428,7 +432,7 @@
         "Off by default. Tick the row, then pick the number in Settings... beside it: 0.1x to 10x, 1x the normal game.",
         "Each meal and each bit of wasted food takes this many times the food from the pantry.",
         "Hunger is filled exactly as before: only the food used changes. 0.5x of 3 food is 1 or 2, 1.5 on average.",
-        "Owner's Defaults ticks it at 2x. Apply the patches again after changing the number."
+        "Owner's Defaults ticks it at 2x; Select All ticks it too and leaves its number as it is. Apply the patches again after changing the number."
       ]
     },
     "career_progress_slider": {
@@ -539,7 +543,7 @@
         "Nothing to click: tick it, patch, and play as usual.",
         "How much a success brings stays the game's own; the Career Progress Speed and Salary sliders still apply.",
         "It wins over the 0.1-10x Skill/Career Practice Success slider: while it is ticked that slider's number is not used.",
-        "Off in Select All Patches, Default Patches and Owner's Defaults: tick it yourself if you want it. Not yet tested in a running game."
+        "Off in Default Patches and Owner's Defaults; Select All Patches ticks it. Not yet tested in a running game."
       ]
     },
     "title_screen_player_name_box": {
