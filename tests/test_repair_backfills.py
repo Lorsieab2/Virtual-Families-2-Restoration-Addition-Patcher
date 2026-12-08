@@ -305,3 +305,16 @@ def test_backups_and_game_speed_open_the_existing_windows(app, folder, monkeypat
     assert speed.title() == "Game Speed"
     assert speed._vf2_slot_list.curselection() == (0,) and speed._vf2_slot_list.get(0).startswith("Save 1")
     speed.destroy()
+
+def test_choose_on_the_give_last_names_row_opens_the_last_names_window_at_this_family(app, folder):
+    """The Virtual Villagers patcher's "Give villagers last names" row has Choose..., which opens its last names
+    window: here it opens the Last Names window, at this save folder and family."""
+    checklist = open_checklist(app, folder)
+    tick = dict(checklist._vf2_rows)["tree_last_names"]
+    assert "Choose…" in texts(tick.master)
+    names = checklist._vf2_choose_names()
+    assert names.title() == "Last Names"
+    assert names._vf2_folder_var.get() == folder.name
+    lists = [w for w in walk(names) if w.winfo_class() == 'Listbox']
+    assert lists[0].curselection() == (0,) and lists[0].get(0).startswith("Save 1")
+    names.destroy()
