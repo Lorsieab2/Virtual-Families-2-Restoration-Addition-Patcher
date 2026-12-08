@@ -259,11 +259,12 @@ def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
         app.manifest_var.set(str(manifest))
         app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
         assert app.load_manifest_settings()
-        # off by default; Select All and Owner's Defaults tick it
+        # off by default and in Select All; Owner's Defaults ticks it (as the Virtual Villagers patcher; the owner,
+        # 2026-12-08: "use the same defaults as vv")
         app.select_default_settings()
         assert not app.setting_vars["skin_tones"].get()
         app.select_all_settings()
-        assert app.setting_vars["skin_tones"].get()
+        assert not app.setting_vars["skin_tones"].get()
         app.clear_all_settings()
         app.select_owners_default_settings()
         assert app.setting_vars["skin_tones"].get()

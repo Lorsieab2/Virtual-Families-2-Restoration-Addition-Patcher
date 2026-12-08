@@ -73,11 +73,21 @@ PRESET_BUTTONS = (
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
                                             difficulty_sliders.NEVER_FAILS_SETTING_ID})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
-# The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players: Select All Patches and Enable all
-# Optional Content leave them off too; Owner's Defaults ticks them and sets each to its Owner's Defaults number
-# (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default Patches sets every number back to 1.
-# Learning Skills Never Fails is off in Select All Patches too, as in the Virtual Villagers patcher: tick it yourself.
-SELECT_ALL_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {difficulty_sliders.NEVER_FAILS_SETTING_ID}
+# The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players; Owner's Defaults ticks them and
+# sets each to its Owner's Defaults number (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default
+# Patches sets every number back to 1.
+# Select All Patches ticks what the Virtual Villagers patcher's Select All ticks (the owner, 2026-12-08: "use the same
+# defaults as vv"; its SELECT_ALL_OFF_FUN_PATCH_IDS): Skin Tones, Change Sex and Gender Presentation and Content Notes
+# are on in Owner's Defaults only there and the content filters off everywhere, so Select All leaves them off; of the
+# sliders it ticks only 0.1-10x Sickness Speed and 0.1-10x Food Eaten (VV's 0.1-10x Sickness and Hungrier Villagers
+# (0.1-10x Meals)) and changes no number; Learning Skills Never Fails is ticked, as VV's Select All ticks it.
+SELECT_ALL_SLIDER_SETTING_IDS = frozenset({"sickness_slider", "food_eaten_slider"})
+SELECT_ALL_OFF_SETTING_IDS = (frozenset(difficulty_sliders.SETTING_IDS) - SELECT_ALL_SLIDER_SETTING_IDS) | {
+    "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
+# Enable all Optional Content (one section) leaves the Difficulty Sliders and Learning Skills Never Fails off, as it
+# always has: Owner's Defaults or the player's own tick turns them on.
+CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {
+    difficulty_sliders.NEVER_FAILS_SETTING_ID}
 SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
                             "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
                             "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
@@ -1851,8 +1861,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_DEFAULT)
 
     def select_all_settings(self) -> None:
-        # Enable All leaves Experimental settings off: the player ticks each one deliberately. The Difficulty
-        # Sliders stay off too (Owner's Defaults ticks them).
+        # Select All Patches leaves Experimental settings off: the player ticks each one deliberately. It leaves
+        # SELECT_ALL_OFF_SETTING_IDS off too, as the Virtual Villagers patcher's Select All, and no slider number
+        # changes.
         with self._bulk_setting_change():
             for setting_id, var in self.setting_vars.items():
                 setting = self.settings[setting_id]
@@ -2509,7 +2520,7 @@ class VF2PatcherGUI(ToolsTabMixin):
     def select_category_settings(self, category: str) -> None:
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
-                if setting_id in SELECT_ALL_OFF_SETTING_IDS:
+                if setting_id in CATEGORY_SELECT_OFF_SETTING_IDS:
                     continue        # the Difficulty Sliders: Owner's Defaults or the player's own tick
                 var = self.setting_vars.get(setting_id)
                 if var is not None and not self.settings[setting_id].blocked:

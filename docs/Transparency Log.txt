@@ -5123,3 +5123,25 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
   OK, Cancel changes nothing, the Youth floor and the grown-up question,
   Set Age to 18, Grant Running's like and dislike, the log lines). Not live
   tested.
+
+After B212: defaults match the Virtual Villagers patcher's
+----------------------------------------------------------
+- The owner (2026-12-08): "use the same defaults as vv". The Virtual Families
+  chat approved all ten mismatches of the defaults inventory; eight are here
+  (the other two were Virtual Families 1 only).
+- Revive: SETTINGS "default" False (was True), and it left
+  FINAL_PLAYTEST_DEFAULT_ON_SETTINGS (the profile may only turn on what the
+  table turns on). Owner's Defaults and Select All tick it, as the Virtual
+  Villagers patcher's Revive Buried/Disappeared Villagers
+  (vv%d_revive_from_graves in its DEFAULT_OFF_FUN_PATCH_IDS only).
+- Select All Patches (SELECT_ALL_OFF_SETTING_IDS in
+  src/offline_vf2_patcher_gui.py): leaves skin_tones, change_sex_and_gender,
+  content_notes and content_filters off (VV's SELECT_ALL_OFF_FUN_PATCH_IDS
+  has Skin Tones, Change Sex and Gender Presentation and the island event
+  controls), and ticks learning_skills_never_fails, sickness_slider and
+  food_eaten_slider (VV's Learning Skills Never Fails, 0.1-10x Sickness and
+  Hungrier Villagers are not in that list). It changes no slider number.
+  Enable all Optional Content keeps its old rule
+  (CATEGORY_SELECT_OFF_SETTING_IDS: the sliders and Never Fails).
+- Help texts, descriptions, README and How to Use say so. Patcher window
+  only: no executable byte changes. Not live tested.

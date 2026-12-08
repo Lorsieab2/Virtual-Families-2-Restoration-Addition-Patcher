@@ -170,14 +170,14 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     })
 
     # The owner's decision (2026-11-28, the same as the Virtual Villagers patcher): Skin Tones is OFF for players
-    # by default and ticked by Owner's Defaults and Select All. B210 held it; it is offered again from the next
+    # by default and ticked by Owner's Defaults (Select All leaves it off since 2026-12-08, as VV's). B210 held it; it is offered again from the next
     # release (owner, 2026-11-30: a "(PREVIEW)" release; test_skin_tones_is_offered_off_by_default).
     # The owner's decision (2026-11-29, the Virtual Villagers patcher's sliders): the eleven Difficulty Sliders are OFF
-    # for players and ticked by Owner's Defaults (never by Select All).
+    # for players and ticked by Owner's Defaults (Select All ticks only Sickness Speed and Food Eaten, as VV's).
     # The owner's 4K filter spec (2026-11-26/27, all patchers): Sharp Full Screen Picture (4K Filter) is OFF by default
     # and ON in Owner's Defaults (Select All ticks it too; test_b200_sharp_picture.py).
     # The Change Sex and Gender Presentation spec (owner, 2026-12-04, both Virtual Families patchers): Change Sex and
-    # Gender Presentation is OFF for players and ticked by Owner's Defaults and Select All (test_b200_looks.py).
+    # Gender Presentation is OFF for players and ticked by Owner's Defaults only (test_b200_looks.py).
     # All Children Collect Together (owner, 2026-12-07, every Virtual Villagers and Virtual Families game): "a new
     # patch row, default OFF, Owner's Defaults ON" (tests/test_collect_together.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
@@ -231,15 +231,24 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Happen (Virtual Families 1's #125): the same, and it only lifts More Events' age limits and needs.
     CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen"})
     # Learning Skills Never Fails (owner, 2026-12-03: the Virtual Villagers patcher's row, in both Virtual Families
-    # patchers) is that same rule's "succeed in skills 100%, no failing": off by default, and off in Select All and
-    # Owner's Defaults too, as in the Virtual Villagers patcher.
+    # patchers) is that same rule's "succeed in skills 100%, no failing": off by default and in Owner's Defaults;
+    # Select All ticks it, as in the Virtual Villagers patcher (2026-12-08).
     NEVER_FAILS_EXCEPTIONS = frozenset({"learning_skills_never_fails"})
+    # Revive (the owner, 2026-12-08: "use the same defaults as vv"): off by default, ticked by Owner's Defaults and
+    # Select All, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers.
+    REVIVE_EXCEPTIONS = frozenset({"revive"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
                 | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
-                | set(self.NEVER_FAILS_EXCEPTIONS))
+                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS))
+
+    def test_revive_is_off_by_default_and_out_of_the_release_profile(self):
+        rows = {row["id"]: row for row in exporter.SETTINGS}
+        self.assertFalse(rows["revive"]["default"])
+        self.assertNotIn("revive", exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS)
+        self.assertIn("Off by default; Owner's Defaults and Select All tick it", rows["revive"]["description"])
 
     def test_the_release_profile_ships_the_tables_defaults(self):
         """Every release bundle is exported with the final playtest profile. B206's first export shipped

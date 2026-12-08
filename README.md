@@ -589,8 +589,10 @@ verified against the shipped `manifest.json`.
 ### Optional patches
 
 **Choosing a set.** Above the list are the Virtual Villagers patcher's four buttons, each with a **?**:
-**Select All Patches** (everything but Experimental, the Difficulty Sliders and Learning Skills Never Fails),
-**Default Patches** (the defaults below), **Owner's Defaults** (everything except Up to 28 Children, Content
+**Select All Patches** (as the Virtual Villagers patcher's Select All: everything but Experimental, Skin Tones, Change
+Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
+and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
+**Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
 Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
@@ -801,7 +803,9 @@ release bundle, like almost everything else)
   **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login, validated as
   data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
-- **Revive** (`.vf2rviv`, an Optional patch, **on by default** and in Owner's Defaults; new after B209, **needs the
+- **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
+  Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
+  on by default until then); new after B209, **needs the
   executable rebuilt**) - the Special Upgrades row **Revive a Family Member** ($25,000; free with Free and Guaranteed
   Cheats; the price cheats apply) brings back a family member of the current generation who died, as the same
   person: name (and the Names file's whole name), sex, looks, parents, likes and dislikes, fertility and "Wants
@@ -860,7 +864,8 @@ release bundle, like almost everything else)
   own object, the helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets
   two, a second drop on the same item adds none) and the emulated Family History record; **not live tested**.
 - **Custom Events**, **Content Filters** and **Content Notes** (`.vf2cuev`, three Optional patches: Custom Events **on
-  by default**, Content Filters **off** (also in Owner's Defaults), Content Notes **on in Owner's Defaults only**; new
+  by default**, Content Filters **off** (also in Owner's Defaults and Select All), Content Notes **on in Owner's
+  Defaults only** (off in Select All), as in the Virtual Villagers patcher; new
   after B210, **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's (#113), itself the
   Virtual Villagers patcher's Custom Island Events, content filters and notes, and Scrolling Popups. Players write
   events in plain text files in the patcher's **Custom Events** folder (in "Virtual Families 2 Fun Patcher Files"; the
@@ -946,7 +951,8 @@ release bundle, like almost everything else)
 
   Tests: `tests/test_difficulty_presets.py`.
 - **Learning Skills Never Fails** (`learning_skills_never_fails`, an Optional patch, **off by default** and off in
-  Select All Patches, Default Patches and Owner's Defaults, as in the Virtual Villagers patcher; owner 2026-12-03) -
+  Default Patches and Owner's Defaults, ticked by Select All Patches, as in the Virtual Villagers patcher; owner
+  2026-12-03 and 2026-12-08) -
   every piece of career work succeeds: `ChanceOfCareerSuccess`'s rand(160) < 10 x (level + 9) always passes. No new
   game code: while it is ticked the patcher writes the Skill/Career Practice Success slider's `.vf2sldr` word as 10x
   (100 tenths; (10 x 159 + 9) / 100 = 16, below the lowest threshold, 90), even with that slider's row unticked, so
@@ -1049,8 +1055,8 @@ release bundle, like almost everything else)
   (`vf2kids_b200.dll`) in the Virtual Families 2 Patcher Files folder does the work; with the setting
   off it is not installed and the executable never loads it. **Not live tested yet** -- see
   `docs/b200-up-to-28-children.md` for the evidence and what is not covered.
-- **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players, ticked by Select All and Owner's
-  Defaults (owner, 2026-11-28, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
+- **Skin Tones** (`.vf2skin`; an Optional patch, **off by default** for players and in Select All, ticked by Owner's
+  Defaults (owner, 2026-11-28 and 2026-12-08, the same as the Virtual Villagers patcher); B210 held it, the next release offers it
   again): every family member has one of eleven skin tones, Default/Base Game (the game's own skin) first, then S1
   Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9
   Dark and S10 Ebony (the Virtual Villagers patcher's eleven, 2026-12-04), drawn on all bare skin in the
@@ -1159,8 +1165,8 @@ release bundle, like almost everything else)
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
-- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default**, Select All
-  and Owner's Defaults tick it, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
+- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default** and in Select
+  All, Owner's Defaults ticks it, as in the Virtual Villagers patcher, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
   the Virtual Villagers patcher's Change sex and Gender presentation on the Story / Cheat Upgrades page. Change sex
   (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
   (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
@@ -1212,7 +1218,8 @@ Children**, which is Experimental and which **Select All Patches** leaves off to
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
-(on in Owner's Defaults). The new rows **Full Names on the
+(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 80 settings, 52 on and 28 off), as the Virtual
+Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the
 Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
 are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --

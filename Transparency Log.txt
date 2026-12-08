@@ -268,8 +268,8 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
-- Change Sex and Gender Presentation (an Optional patch, off by default;
-  Select All and Owner's Defaults tick it; needs Cheat Upgrades): the Story /
+- Change Sex and Gender Presentation (an Optional patch, off by default and
+  in Select All; Owner's Defaults ticks it; needs Cheat Upgrades): the Story /
   Cheat Upgrades page's Change sex... writes the sex the game keeps for the
   family member picked (and the current generation's Family Tree entries of
   that person); Gender presentation: use the other sex's look only changes
@@ -324,8 +324,8 @@ Changelog
   2 Patcher Files folder only while Last Names is on; the executable's own
   .vf2lnam loader loads it, right after the Family History DLL.
 
-- Skin Tones (an Optional patch, off by default; Select All and Owner's
-  Defaults tick it; held out of B210, offered again in the next release):
+- Skin Tones (an Optional patch, off by default and in Select All; Owner's
+  Defaults ticks it; held out of B210, offered again in the next release):
   every family member has one of eleven skin tones, Default/Base Game (the
   game's own skin) first, then S1 Porcelain to S10 Ebony, drawn on all bare
   skin in the house, the
@@ -734,13 +734,23 @@ Changelog
   executables rebuilt.
 
 - Learning Skills Never Fails (owner 2026-12-03; Optional, off by default
-  and off in Select All Patches, Default Patches and Owner's Defaults, as in
-  the Virtual Villagers patcher): every piece of career work succeeds. It
+  and off in Default Patches and Owner's Defaults; Select All Patches ticks
+  it, as in the Virtual Villagers patcher, since 2026-12-08): every piece of
+  career work succeeds. It
   adds no code: while it is ticked the patcher writes the Skill/Career
   Practice Success slider's .vf2sldr word as 10x, which passes the game's
   practice roll every time at every career level, even with the slider's
   row unticked; it wins over the slider's own number. Never tested in a
   running game.
+
+- Defaults match the Virtual Villagers patcher's (owner 2026-12-08: "use the
+  same defaults as vv"; the patcher window only, no executable change).
+  Revive is off by default; Owner's Defaults and Select All tick it. Select
+  All Patches leaves Skin Tones, Change Sex and Gender Presentation, Content
+  Notes and Content Filters off, and ticks Learning Skills Never Fails,
+  0.1-10x Sickness Speed and 0.1-10x Food Eaten without changing any slider
+  number (VV's SELECT_ALL_OFF_FUN_PATCH_IDS). Enable all Optional Content is
+  unchanged.
 
 - Difficulty presets (owner 2026-12-03; the patcher window only): Easy,
   Normal and Hard buttons above the Difficulty Sliders set all ten sliders'

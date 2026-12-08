@@ -3,8 +3,8 @@
 * the presets: a table of all eleven Difficulty Sliders' numbers per level (the owner approved the numbers
   on 2026-12-03), Normal the normal game; the GUI's "Difficulty:" line above the first slider row sets them, saves
   them, and ticks exactly the sliders a level moves; Owner's Defaults stays its own;
-* Learning Skills Never Fails: the Virtual Villagers patcher's row, off in Select All, Default Patches and Owner's
-  Defaults; it writes the Skill/Career Practice Success slider's word as 10x (every work session's practice roll
+* Learning Skills Never Fails: the Virtual Villagers patcher's row, off in Default Patches and Owner's Defaults,
+  ticked by Select All (as VV's, 2026-12-08); it writes the Skill/Career Practice Success slider's word as 10x (every work session's practice roll
   passes at every career level) and wins over the slider's own number, even while the slider's row is unticked.
 """
 from __future__ import annotations
@@ -132,12 +132,18 @@ def test_each_preset_sets_and_ticks_the_sliders(app):
     window.destroy()
 
 
-def test_learning_skills_never_fails_is_off_in_every_preset_button(app):
+def test_learning_skills_never_fails_is_ticked_only_by_select_all(app):
+    """As the Virtual Villagers patcher: off by default and in Owner's Defaults; Select All ticks it (it is not in its
+    SELECT_ALL_OFF_FUN_PATCH_IDS; the owner, 2026-12-08: "use the same defaults as vv")."""
     assert app.load_manifest_settings()
-    for preset in (app.select_all_settings, app.select_default_settings, app.select_owners_default_settings,
+    for preset in (app.select_default_settings, app.select_owners_default_settings,
                    lambda: app.select_category_settings("optional")):
+        app.clear_all_settings()
         preset()
         assert not app.setting_vars[NEVER].get()
+    app.select_all_settings()
+    assert app.setting_vars[NEVER].get()
+    app.clear_all_settings()
     app.setting_vars[NEVER].set(True)                                    # the player's own tick
     assert app.setting_vars[NEVER].get()
     assert NEVER in app.help_keys                                        # its "?" on its row
@@ -228,4 +234,5 @@ def test_the_bundle_row():
     assert exporter.PATCHER_FILE_SETTING_BUILT_WITH[NEVER] == (SKILL,)
     assert NEVER not in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     import offline_vf2_patcher_gui as gui
-    assert NEVER in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and NEVER in gui.SELECT_ALL_OFF_SETTING_IDS
+    assert NEVER in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and NEVER not in gui.SELECT_ALL_OFF_SETTING_IDS
+    assert "Select All Patches ticks it, as in the Virtual Villagers patcher" in row["description"]

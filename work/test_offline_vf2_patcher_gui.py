@@ -13,7 +13,7 @@ from unittest import mock
 ELLIPSIS = chr(0x2026)
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "work"))
+sys.path.insert(0, str(ROOT / "src"))
 import offline_vf2_patcher as patcher
 import offline_vf2_patcher_gui as gui
 
@@ -1397,7 +1397,7 @@ class UpdatesLinkTests(unittest.TestCase):
 
     # The copy this suite exercises. tests/ runs against src/, work/ against
     # its own, which is the copy the exporter actually ships.
-    GUI = ROOT / "work" / "offline_vf2_patcher_gui.py"
+    GUI = ROOT / "src" / "offline_vf2_patcher_gui.py"
 
     def test_link_is_present_and_styled_as_a_link(self):
         source = self.GUI.read_text(encoding="utf-8")
@@ -1425,8 +1425,8 @@ class UpdatesLinkTests(unittest.TestCase):
         # The exporter ships work/; a fix applied only to src/ never reaches
         # anyone's download.
         # Built with joinpath rather than the / operator on a "work" literal:
-        # the sync rule that generates the tests/ copy rewrites ROOT / "work"
-        # to ROOT / "work", which would make this compare src against itself and
+        # the sync rule that generates the tests/ copy rewrites ROOT / "src"
+        # to ROOT / "src", which would make this compare src against itself and
         # never detect the drift it exists to catch.
         shipped = ROOT.joinpath("work", "offline_vf2_patcher_gui.py")
         public = ROOT.joinpath("src", "offline_vf2_patcher_gui.py")
@@ -1719,7 +1719,9 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
                                              "more_events", "every_event_can_happen",
-                                             "learning_skills_never_fails"} - self.SLIDERS
+                                             "learning_skills_never_fails",
+                                             # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
+                                             "revive"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1749,9 +1751,13 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.root.update()
         experimental = {row["id"] for row in self.rows if row.get("category") == "experimental"}
         self.assertEqual(experimental, {"up_to_28_children"})
-        # of the two exclusive text settings Select All keeps the default one
-        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font", "learning_skills_never_fails"}
-                         - self.SLIDERS)
+        # of the two exclusive text settings Select All keeps the default one; as the Virtual Villagers patcher's
+        # Select All it leaves Skin Tones, Change Sex and Gender Presentation, Content Notes and Content Filters off, and
+        # of the sliders ticks only Sickness Speed and Food Eaten (owner, 2026-12-08: "use the same defaults as vv")
+        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font", "skin_tones", "change_sex_and_gender",
+                                                                   "content_notes", "content_filters"}
+                         - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
+        self.assertIn("learning_skills_never_fails", self.ticked())
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())
