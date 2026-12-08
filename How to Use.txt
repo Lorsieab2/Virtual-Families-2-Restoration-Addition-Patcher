@@ -336,12 +336,15 @@ family saves (your own saves are unchanged), so a restored backup opens paused
 and never catches up on the time since it was made. Restore Saves shows
 exactly what will change, asks first, and backs up your current saves before
 it restores anything.
-Details... (in Restore Saves, and under each backup Back Up Saves makes) opens
-the Backups window: every backup of a save folder, newest first, and for the
-one you choose, each family save in it: the name, the family members (at home,
-away from home, babies on the way), generation, money, food, game speed, the
-family's game clock, when it began, was last played and last saved, and the
+Backups... (on the Tools tab, beside Check Saves & Logs) and Details... (in
+Restore Saves, and under each backup Back Up Saves makes) open the Backups
+window: every backup of a save folder, newest first, and for the one you
+choose, each family save in it: the name, the family members (at home, away
+from home, babies on the way), generation, money, food, game speed, the
+family's game clock, when it began, was last played and last saved, the real
+hours played (since the family began, to when the save was written), and the
 patcher logs kept for it. A value it cannot read says "unknown". It only reads.
+Every list in the tools' windows has scroll bars, shown while it needs them.
 Copy Player Slot copies a family into an empty save slot of the same save
 folder under a new name, with everything the patcher keeps for it (the game's
 previous save, Up to 28 Children, outfit pictures, the Family History log and

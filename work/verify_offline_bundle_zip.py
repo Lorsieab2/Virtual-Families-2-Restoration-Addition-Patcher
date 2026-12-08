@@ -134,6 +134,7 @@ REQUIRED_RUNNERS = {
     "vf2_relationships.py",
     "vf2_line_colours.py",
     "vf2_tree_editor_tools.py",
+    "vf2_scrollbars.py",
     "vf2_gdiplus.py",
     "vf2_picture_maker.py",
     "vf2_my_pictures.py",

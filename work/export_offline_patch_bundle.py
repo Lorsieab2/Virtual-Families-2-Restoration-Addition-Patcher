@@ -87,6 +87,7 @@ GUI_TOOL_FILES = (
     "vf2_relationships.py",
     "vf2_line_colours.py",
     "vf2_tree_editor_tools.py",
+    "vf2_scrollbars.py",          # the scroll bars on every list in the Tools tab's windows
     "vf2_gdiplus.py",
     # The Picture Maker (the Tools tab's link): the window, the people drawn as the game draws them, the link
     # points from the game's own CAnimManager tables, and the pictures (no game art: it is read from the game).
