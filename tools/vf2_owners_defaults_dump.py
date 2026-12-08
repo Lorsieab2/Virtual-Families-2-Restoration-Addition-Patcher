@@ -100,6 +100,8 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w.slider_windows = {}
     w.skin_tone_preference = gui.load_saved_skin_tone_preference()
     w.skin_tone_random_on, w.skin_tone_random_percent = gui.load_saved_skin_tone_random()
+    if hasattr(gui, "load_saved_skin_tone_twins"):           # a bundle from before the Twins and triplets sliders has none
+        w.skin_tone_twins = gui.load_saved_skin_tone_twins()
     w.content_filters = gui.load_saved_content_filters()
     w.content_filter_window = None
     w.custom_events_window = None
@@ -177,6 +179,7 @@ def main(argv=None) -> int:
         "skin_tone_preference": window.skin_tone_preference,
         "skin_tone_random_on": window.skin_tone_random_on,
         "skin_tone_random_percent": window.skin_tone_random_percent,
+        "skin_tone_twins": list(getattr(window, "skin_tone_twins", ())) or None,
         "more_events_replace_percent": window.more_events_replace_percent,
         "content_filters": sorted(window.content_filters),
         "sharp_picture_fit": window.sharp_picture_fit,
@@ -184,6 +187,7 @@ def main(argv=None) -> int:
     }
     # the Apply button (start_apply's build_apply_namespace call, value for value)
     selected = {sid for sid, var in window.setting_vars.items() if var.get()}
+    twins = {"skin_tone_twins": window.skin_tone_twins} if hasattr(window, "skin_tone_twins") else {}
     apply_args = gui.build_apply_namespace(
         game_dir=str(copy), manifest=str(manifest_path), output_dir=str(modded), output_parent_dir="",
         backup_dir=str(work / "backups"), log=str(work / "apply log.json"), dry_run=False,
@@ -192,7 +196,7 @@ def main(argv=None) -> int:
         skin_tone_random_inheritance=window.skin_tone_random_percent if window.skin_tone_random_on else 0,
         content_filters=window.content_filters, sharp_picture_fit=window.sharp_picture_fit,
         check_logs_automatically=window.check_logs_var.get(),
-        more_events_replace_percent=window.more_events_replace_percent,
+        more_events_replace_percent=window.more_events_replace_percent, **twins,
     )
     patcher.apply_manifest(apply_args)
     summary = getattr(apply_args, "last_apply_summary", None)
@@ -211,7 +215,7 @@ def main(argv=None) -> int:
             text_files[str(p.relative_to(modded))] = p.read_text(encoding="utf-8", errors="replace")
     namespace = {k: v for k, v in vars(apply_args).items()
                  if k in ("enable", "slider_values", "skin_tone_preference", "skin_tone_random_inheritance",
-                          "content_filters", "sharp_picture_fit", "check_logs_automatically",
+                          "skin_tone_twins", "content_filters", "sharp_picture_fit", "check_logs_automatically",
                           "more_events_replace_percent")}
     dump = {
         "preset": args.preset,

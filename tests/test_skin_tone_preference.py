@@ -109,7 +109,77 @@ def test_the_patcher_writes_random_inheritance_beside_the_dll(tmp_path):
         with pytest.raises(patcher.PatchError):
             patcher.write_skin_tone_random(Namespace(skin_tone_random_inheritance=bad), out, {"skin_tones"}, [])
     paths = patcher._skin_tone_preference_backup_paths(out, {"skin_tones"})
-    assert paths == (patcher.skin_tone_preference_path(), patcher.skin_tone_random_path())
+    assert paths == (patcher.skin_tone_preference_path(), patcher.skin_tone_random_path(),
+                     patcher.skin_tone_twins_path())
+
+
+def test_the_twins_rule_is_the_virtual_villagers_patchers():
+    """The owner, 2026-12-08: one outcome per multiple birth, each one's chance its slider over the sum of the three;
+    all three at 0: Same tone. Defaults 100 / 0 / 0; Owner's Defaults 100 / 100 / 100 (each a third)."""
+    assert tones.TWINS_NAMES == ("Same tone", "Each inherits from the parents", "Each random")
+    assert tones.TWINS_DEFAULT == (100, 0, 0) and tones.TWINS_OWNERS_DEFAULT == (100, 100, 100)
+    assert (tones.TWINS_MAX, tones.TWINS_STEP, tones.TWINS_FILE) == (100, 5, "vf2skin_twins.txt")
+    count = {o: sum(tones.twins_outcome(20, 30, 50, r) == o for r in range(100)) for o in (1, 2, 3)}
+    assert count == {1: 20, 2: 30, 3: 50}
+    assert all(tones.twins_outcome(0, 0, 0, r) == tones.TWINS_SAME for r in range(50))
+    assert {tones.twins_outcome(100, 100, 100, r) for r in range(300)} == {1, 2, 3}
+    assert tones.twins_percentages(100, 100, 100) == (33, 33, 33)
+    assert tones.twins_percentages(0, 0, 0) == (100, 0, 0) and tones.twins_percentages(25, 0, 75) == (25, 0, 75)
+    # Same: the first baby's; Inherit: the newborn rule; Random: any of the eleven
+    assert tones.extra_baby(tones.TWINS_SAME, 7, 2, 6, 0, 0, 50, 1, 0) == 7
+    assert tones.extra_baby(tones.TWINS_INHERIT, 7, 2, 6, 0, 0, 50, 1, 0) == tones.newborn(2, 6, 0, 0, 50, 1, 0)
+    assert {tones.extra_baby(tones.TWINS_RANDOM, 7, 2, 6, 0, 0, 0, 0, rn) for rn in range(11)} == set(range(1, 11)) | {15}
+    # Each random: every baby random, the first one too (as Virtual Families 1); otherwise the first by the baby rule
+    assert {tones.first_baby(tones.TWINS_RANDOM, 2, 2, 6, 0, 0, 50, 1, rn) for rn in range(11)} == set(range(1, 11)) | {15}
+    for outcome, babies in ((tones.TWINS_SAME, 2), (tones.TWINS_INHERIT, 3), (tones.TWINS_RANDOM, 1)):
+        assert tones.first_baby(outcome, babies, 2, 6, 0, 0, 50, 1, 4) == tones.newborn(2, 6, 0, 0, 50, 1, 4)
+    assert tones.twins_mark(Namespace(gen=(0, 0), place=(0, 3))) == 3
+    assert tones.twins_mark(Namespace(gen=(2, 3), place=(2, 3))) == 0
+    assert tones.twins_mark(Namespace(gen=(0, 0), place=(0, 0))) == 0
+    assert tones.twins_text((20, 30, 50)) == "20 30 50\n"
+    for bad in ((101, 0, 0), (3, 0, 0), (-5, 0, 0), (100, 0), (True, 0, 0), "100 0 0"):
+        with pytest.raises(ValueError):
+            tones.twins_text(bad)
+    assert tones.twins_from("0,50,100\r\n") == (0, 50, 100) and tones.twins_from("5 5") is None
+    assert tones.twins_from([100, 100, 100]) == (100, 100, 100) and tones.twins_from("7 0 0") is None
+
+
+def test_the_patcher_writes_the_twins_sliders_beside_the_dll(tmp_path):
+    out, _ = _output(tmp_path)
+    target = out / patcher.SKIN_TONES_FOLDER / tones.TWINS_FILE
+    log: list = []
+    patcher.write_skin_tone_twins(Namespace(skin_tone_twins=[100, 100, 100]), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"100 100 100\n"
+    assert log[-1]["kind"] == "skin_tone_twins" and log[-1]["weights"] == [100, 100, 100]
+    patcher.write_skin_tone_twins(Namespace(skin_tone_twins=[0, 0, 0]), out, {"skin_tones"}, log)
+    assert target.read_bytes() == b"0 0 0\n"
+    target.write_bytes(b"20 30 50\n")
+    patcher.write_skin_tone_twins(Namespace(), out, {"skin_tones"}, log, patcher.read_skin_tone_twins(out))
+    assert target.read_bytes() == b"20 30 50\n" and patcher.read_skin_tone_twins(out) == (20, 30, 50)
+    patcher.write_skin_tone_twins(Namespace(skin_tone_twins=[100, 0, 0]), out, {"revive"}, log)
+    assert not target.exists() and log[-1]["status"] == "removed"
+    for bad in ([101, 0, 0], [3, 0, 0], [100, 0], [True, 0, 0]):
+        with pytest.raises(patcher.PatchError):
+            patcher.write_skin_tone_twins(Namespace(skin_tone_twins=bad), out, {"skin_tones"}, [])
+    parser = patcher.build_parser()
+    base = ["apply", "--game-dir", "C:/Game", "--manifest", "m.json"]
+    assert parser.parse_args(base + ["--skin-tone-twins", "100", "100", "100"]).skin_tone_twins == [100, 100, 100]
+    assert parser.parse_args(base).skin_tone_twins is None
+
+
+def test_an_apply_writes_the_twins_file_and_keeps_it_when_none_is_given(tmp_path):
+    game, manifest = _bundle(tmp_path)
+    out = tmp_path / "modded"
+    target = out / patcher.SKIN_TONES_FOLDER / tones.TWINS_FILE
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "skin_tones,other", "--skin-tone-twins", "100", "100", "100")
+    assert target.read_bytes() == b"100 100 100\n"
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "skin_tones,other")
+    assert target.read_bytes() == b"100 100 100\n"
+    _apply("--game-dir", str(game), "--output-dir", str(out), "--manifest", str(manifest), "--disable-all",
+           "--enable", "other")
+    assert not target.exists()
 
 
 def test_the_command_line_takes_the_preference():
@@ -329,6 +399,88 @@ def test_the_settings_window_and_its_guide(tmp_path, monkeypatch):
             labels(guide)
             assert any("Choose the game folder first" in t for t in texts), key
             guide.destroy()
+    finally:
+        root.destroy()
+
+
+def test_the_gui_keeps_the_twins_sliders_and_passes_them(tmp_path):
+    import offline_vf2_patcher_gui as gui
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"vanilla_game_dir": "C:/Game"}), encoding="utf-8")
+    assert gui.load_saved_skin_tone_twins(path) == (100, 0, 0)
+    gui.save_saved_skin_tone_twins((20, 30, 50), path)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert (saved["skin_tone_twins_same"], saved["skin_tone_twins_inherit"], saved["skin_tone_twins_random"]) == (20, 30, 50)
+    assert saved["vanilla_game_dir"] == "C:/Game" and gui.load_saved_skin_tone_twins(path) == (20, 30, 50)
+    path.write_text(json.dumps({"skin_tone_twins_same": 7, "skin_tone_twins_inherit": True,
+                                "skin_tone_twins_random": 200}), encoding="utf-8")
+    assert gui.load_saved_skin_tone_twins(path) == (100, 0, 0)
+    assert [gui.snap_skin_tone_twins(v) for v in (0, 2, 3, 37, 99, 140, -4, "x", "55.0")] == [0, 0, 5, 35, 100, 100, 0,
+                                                                                              0, 55]
+    assert gui.skin_tone_twins_chances_text((100, 100, 100)) == "Chance of each: 33% / 33% / 33%"
+    assert gui.skin_tone_twins_slider_text(50, 25) == "50 (25%)"
+    assert gui.SKIN_TONE_TWINS_SLIDER_LABELS == ("Same tone", "Each inherits from the parents", "Each random")
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", skin_tone_twins=(100, 100, 100))
+    assert args.skin_tone_twins == [100, 100, 100]
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").skin_tone_twins is None
+
+
+def test_the_settings_window_twins_sliders_and_the_two_defaults(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import offline_vf2_patcher_gui as gui
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    try:
+        root = tk.Tk()
+    except Exception:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+    try:
+        app = gui.VF2PatcherGUI(root)
+        rows = [{"id": "skin_tones", "label": "Skin Tones", "description": "d", "default": False,
+                 "category": "optional"}]
+        manifest = tmp_path / "manifest.json"
+        manifest.write_text(json.dumps({"manifest_version": 1, "settings": rows}), encoding="utf-8")
+        app.manifest_var.set(str(manifest))
+        app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
+        assert app.load_manifest_settings()
+        assert app.skin_tone_twins == (100, 0, 0)
+        window = app.open_skin_tone_settings()
+        same, inherit, rand = window._vf2_twins
+        assert [int(float(s.cget(k))) for s in window._vf2_twins for k in ("from", "to", "resolution")] == [0, 100, 5] * 3
+        assert window._vf2_twins_chances.get() == "Chance of each: 100% / 0% / 0%"
+        texts = []
+
+        def labels(widget):
+            for child in widget.winfo_children():
+                if child.winfo_class() == "TLabel":
+                    texts.append(str(child.cget("text")))
+                labels(child)
+        labels(window)
+        for words in ("Twins and triplets", "Same tone", "Each inherits from the parents", "Each random"):
+            assert words in texts, words
+        inherit.set(50)
+        root.update()
+        assert app.skin_tone_twins == (100, 50, 0)
+        assert window._vf2_twins_chances.get() == "Chance of each: 67% / 33% / 0%"
+        saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
+        assert saved["skin_tone_twins_inherit"] == 50
+        # all three at 0: the note shows; any above 0: it goes
+        app.set_skin_tone_twins((0, 0, 0))
+        root.update()
+        assert window._vf2_twins_zero.winfo_manager() == "pack"
+        assert window._vf2_twins_chances.get() == "Chance of each: 100% / 0% / 0%"
+        assert "Same tone" in str(window._vf2_twins_zero.cget("text"))
+        app.set_skin_tone_twins((0, 0, 5))
+        root.update()
+        assert window._vf2_twins_zero.winfo_manager() == ""
+        # Owner's Defaults: equal chance of all three; Default Patches: Same tone only (the Virtual Villagers patcher's)
+        app.select_owners_default_settings()
+        root.update()
+        assert app.skin_tone_twins == (100, 100, 100) and [s.get() for s in window._vf2_twins] == [100, 100, 100]
+        app.select_default_settings()
+        root.update()
+        assert app.skin_tone_twins == (100, 0, 0) and [s.get() for s in window._vf2_twins] == [100, 0, 0]
+        window._vf2_close()
     finally:
         root.destroy()
 
