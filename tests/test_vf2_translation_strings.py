@@ -89,7 +89,8 @@ def test_the_patch_data_is_well_formed():
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
     # words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades."))
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades.",
+                                                     "layers."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
@@ -202,7 +203,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  # Change Sex and Gender Presentation and Original Looks show no text (the Story / Cheat Upgrades page
                  # asks, with its marked words): their literals are their files' kinds and headers, the companions'
                  # export names and the Family History log's English "How" words
-                 "b200gender.cpp", "b200origlook.cpp"}
+                 "b200gender.cpp", "b200origlook.cpp",
+                 # Free Placement shows no text: its literals are its log file's name, its log lines and the
+                 # companions' export names
+                 "b200freeplace.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

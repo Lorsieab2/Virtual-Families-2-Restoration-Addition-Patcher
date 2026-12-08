@@ -1117,8 +1117,9 @@ release bundle, like almost everything else)
   all of them and **Insert** back to the game's own order (only while the game's window is in front). Each key adds
   the smallest step to that piece's key that does it; a piece with no step keeps the game's own key exactly. The
   game's own hint line (`CDealerSay`, in the game's font) names the keys when a piece is picked up or selected (never
-  over a line of the game's own) and says what each key did (in English). The steps are kept in `Virtual Families 2
-  Patcher Data\Furniture Layers\Virtual Families<N>.ldw.dat` beside the save (checksummed, tied to that save; each
+  over a line of the game's own) and says what each key did; each hint is asked of the Translations DLL by its English
+  (`TRA`, like the other companions' game-drawn text), the key names stay as they are. The steps are kept in
+  `Virtual Families 2 Patcher Data\Furniture Layers\Virtual Families<N>.ldw.dat` beside the save (checksummed, tied to that save; each
   record used only for the piece it describes exactly: its place in the list, item, x, y and orientation); the game's
   backup save (slot + 20) gets the previous file; a missing or damaged file means the game's own order; Copy, Move,
   Rename and Delete Player Slot and Back Up Saves carry it. The save itself is unchanged, so it loads in the unpatched
@@ -1259,10 +1260,10 @@ Children**, which is Experimental and which **Select All Patches** leaves off to
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
-(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 80 settings, 52 on and 28 off), as the Virtual
+(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 82 settings, 54 on and 28 off), as the Virtual
 Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the
-Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
-are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
+**Furniture Layering** and **Free Placement** are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the

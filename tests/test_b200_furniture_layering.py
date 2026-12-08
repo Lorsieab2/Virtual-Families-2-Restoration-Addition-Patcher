@@ -95,10 +95,20 @@ def test_the_names_agree_everywhere():
 def test_the_keys_and_the_hint_are_the_ones_the_docs_name():
     assert (S.KEY_FORWARD, S.KEY_BACKWARD, S.KEY_FRONT, S.KEY_BACK, S.KEY_RESET) == (0x21, 0x22, 0x24, 0x23, 0x2D)
     cpp = (SRC / "b200layers.cpp").read_text(encoding="utf-8")
-    hints = re.findall(r'static const char k\w+\[\] = "([^"]*)";', cpp)
+    # every hint is asked of the Translations DLL (TRA) and fits one line of the game's hint, in its own font
+    hints = set(re.findall(r'TRA\("([^"]*)", (\d+)\)', cpp))
     assert len(hints) == 9
-    for text in hints:
-        assert len(text) < 56 and text.isascii(), text          # one line of the game's hint, in its own font
+    for text, room in hints:
+        assert room == "56" and len(text) <= 56 and text.isascii(), text
+    assert 'GetModuleHandleW(L"vf2tr_b200.dll")' in cpp and '"B200Tr_TextA"' in cpp
+    import gen_vf2_patch_strings as gen
+    rows = {r["english"]: r for r in gen.marked_texts() if r["name"].startswith("layers.")}
+    assert set(rows) == {text for text, _ in hints}
+    assert all(r["max_length"] == 56 and not r["wide"] for r in rows.values())
+    import vf2_translation_format as tf
+    fr = (ROOT / "translations" / "fr.tsv").read_text(encoding="utf-8-sig")
+    for english, r in rows.items():
+        assert f"patch/{r['name']}~{tf.key_hash(english)}\t{english}\t" in fr, english
     from vf2_how_to_use import guide
     text = guide("furniture_layering").text
     for key in ("Page Up", "Page Down", "Home", "End", "Insert"):

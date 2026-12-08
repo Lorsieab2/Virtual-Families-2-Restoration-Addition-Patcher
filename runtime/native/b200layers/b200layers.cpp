@@ -294,15 +294,17 @@ static void SayLine(const char *text) {
     *(unsigned *)(say + LY_SAY_TIMER) = Now() + LY_SAY_SECONDS;
 }
 
-static const char kIntro[] = "Page Up/Down: in front of or behind. Home/End: all.";
-static const char kForward[] = "In front of the next piece.";
-static const char kBackward[] = "Behind the next piece.";
-static const char kFront[] = "In front of everything it touches.";
-static const char kBack[] = "Behind everything it touches.";
-static const char kAlone[] = "Nothing else touches it here.";
-static const char kInFront[] = "Already in front.";
-static const char kBehind[] = "Already behind.";
-static const char kReset[] = "Back to the game's own order.";
+
+// The hints are asked of the Translations DLL (vf2tr_b200.dll) by their English (TRA marks each; the translations
+// template lists them: runtime/tools/gen_vf2_patch_strings.py). Without it, or with no translation, the English.
+typedef const char *(__cdecl *TrTextAFn)(const char *, int);
+static const char *TrTextA(const char *english, int room) {
+    HMODULE module = GetModuleHandleW(L"vf2tr_b200.dll");
+    TrTextAFn fn = module ? (TrTextAFn)GetProcAddress(module, "B200Tr_TextA") : 0;
+    const char *shown = fn ? fn(english, room) : english;
+    return shown ? shown : english;
+}
+#define TRA(text, room) TrTextA(text, room)
 
 // ================================================================ the pieces
 struct Piece { int key, base, id, item; int rect[4]; };
@@ -358,7 +360,7 @@ static void Act(unsigned char *manager, int target, int key) {
     if (key == KEY_RESET) {
         SetStep(t.id, t.item, 0);
         ++B200Layers_Status.keys;
-        SayLine(kReset);
+        SayLine(TRA("Back to the game's own order.", 56));
         return;
     }
     bool overlaps = false, haveAfter = false, haveBefore = false;
@@ -383,14 +385,30 @@ static void Act(unsigned char *manager, int target, int key) {
             haveBefore = true;
         }
     }
-    if (!overlaps) { SayLine(kAlone); return; }
+    if (!overlaps) { SayLine(TRA("Nothing else touches it here.", 56)); return; }
     int want = t.key;
     const char *said = 0;
     switch (key) {
-    case KEY_FORWARD: if (!haveAfter) { SayLine(kInFront); return; } want = nextAfter + 1; said = kForward; break;
-    case KEY_BACKWARD: if (!haveBefore) { SayLine(kBehind); return; } want = nextBefore - 1; said = kBackward; break;
-    case KEY_FRONT: if (!haveAfter) { SayLine(kInFront); return; } want = high + 1; said = kFront; break;
-    case KEY_BACK: if (!haveBefore) { SayLine(kBehind); return; } want = low - 1; said = kBack; break;
+    case KEY_FORWARD:
+        if (!haveAfter) { SayLine(TRA("Already in front.", 56)); return; }
+        want = nextAfter + 1;
+        said = TRA("In front of the next piece.", 56);
+        break;
+    case KEY_BACKWARD:
+        if (!haveBefore) { SayLine(TRA("Already behind.", 56)); return; }
+        want = nextBefore - 1;
+        said = TRA("Behind the next piece.", 56);
+        break;
+    case KEY_FRONT:
+        if (!haveAfter) { SayLine(TRA("Already in front.", 56)); return; }
+        want = high + 1;
+        said = TRA("In front of everything it touches.", 56);
+        break;
+    case KEY_BACK:
+        if (!haveBefore) { SayLine(TRA("Already behind.", 56)); return; }
+        want = low - 1;
+        said = TRA("Behind everything it touches.", 56);
+        break;
     default: return;
     }
     int step = want - t.base;
@@ -449,7 +467,7 @@ static void NewFrame(unsigned char *manager) {
     }
     if (target != LastTarget) {
         LastTarget = target;
-        if (target >= 0 && LineFree()) SayLine(kIntro);
+        if (target >= 0 && LineFree()) SayLine(TRA("Page Up/Down: in front of or behind. Home/End: all.", 56));
     }
 }
 
@@ -788,9 +806,8 @@ static void AfterLoad(void *state, int slot) {
     } else if (r == FILE_DAMAGED) {
         bool moved = MoveAside(path);
         B200Layers_Status.lastLoad = moved ? 5 : 7;
-        Log(moved ? "slot %u: an unreadable furniture layers file was moved aside"
-                  : "slot %u: an unreadable furniture layers file could not be moved aside; it is left as it is",
-            (unsigned)slot);
+        if (moved) Log("slot %u: an unreadable furniture layers file was moved aside", (unsigned)slot);
+        else Log("slot %u: an unreadable furniture layers file could not be moved aside; it is left as it is", (unsigned)slot);
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size) {
         Adopt(Loaded);

@@ -416,8 +416,8 @@ extern "C" __declspec(dllexport) int __cdecl B200FreePlace_Startup() {
     if (BuildPlan(plan) <= 0) { Log("vf2freeplace_b200: the executable could not be proved; installing nothing"); return 0; }
     B200FreePlace_Status.resolved = 1;
     if (Apply(plan)) B200FreePlace_Status.installed = 1;
-    Log(B200FreePlace_Status.installed ? "vf2freeplace_b200: Free Placement installed"
-                                       : "vf2freeplace_b200: a hook could not be written; installing nothing");
+    if (B200FreePlace_Status.installed) Log("vf2freeplace_b200: Free Placement installed");
+    else Log("vf2freeplace_b200: a hook could not be written; installing nothing");
     return B200FreePlace_Status.installed ? 1 : 0;
 }
 

@@ -887,7 +887,9 @@ Furniture Layering (companion DLL, after B212; not live tested)
   kept per piece (its id and item) and never exceeds 40000h.
 - The hint: the game's own CDealerSay line (the Decorate tab's message line,
   in the game's font, 5 seconds), written only when the line is free for the
-  key names, and for each key's answer. English only.
+  key names, and for each key's answer. Each hint is asked of the
+  Translations DLL (vf2tr_b200.dll, B200Tr_TextA) by its English, at most 56
+  letters; without a translation, the English. Key names stay as they are.
 - The sidecar: Virtual Families 2 Patcher Data\Furniture Layers\<save
   file>.dat, "VF2LAYER", version 1, "VF2B200", size, the save's FNV-1a 64 and
   size, the count, the records (list place, item, x, y as LoadState gives it
