@@ -8674,13 +8674,13 @@
   {
    "id": 4101,
    "key": "eString_PickEventDescription",
-   "english": "Pick the next Random Event from all of the game's own events, one at a time. It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money is given back.",
+   "english": "Pick the next Random Event from a list of all of the game's own events. It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money is given back.",
    "source": "Pick an Event"
   },
   {
    "id": 4102,
    "key": "eString_PickEventQuestion",
-   "english": "Pick this event?",
+   "english": "Choose the event to happen next:",
    "source": "Pick an Event"
   },
   {
@@ -8760,6 +8760,30 @@
    "key": "eString_SetAge18No",
    "english": "No",
    "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4116,
+   "key": "eString_PickEventCancel",
+   "english": "Cancel",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4117,
+   "key": "eString_PickEventPopupNote",
+   "english": "A Popup Event shows in the game's own popup as soon as the store is closed.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4118,
+   "key": "eString_PickEventEmailNote",
+   "english": "An Email Event arrives as an e-mail on the computer: drop a family member on the computer to read it.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4119,
+   "key": "eString_PickEventRefundNote",
+   "english": "If the event can't happen right now, nothing happens and your money is given back. Cancel picks nothing and gives your money back.",
+   "source": "Pick an Event"
   }
  ],
  "literals": [
@@ -12814,8 +12838,8 @@
    "is_format": null
   },
   {
-   "name": "story.energy_1_100",
-   "english": "Energy (1-100):",
+   "name": "story.energy_0_100",
+   "english": "Energy (0-100):",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
@@ -12823,12 +12847,12 @@
    "is_format": null
   },
   {
-   "name": "story.energy_is_a_number_from_1_to_100_the_gam",
-   "english": "Energy is a number from 1 to 100 (the game keeps it at 1 or more).",
+   "name": "story.energy_is_a_number_from_0_to_100",
+   "english": "Energy is a number from 0 to 100.",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 198 letters",
-   "max_length": 198,
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
    "is_format": null
   },
   {
@@ -12895,8 +12919,8 @@
    "is_format": null
   },
   {
-   "name": "story.happiness_1_100",
-   "english": "Happiness (1-100):",
+   "name": "story.happiness_0_100",
+   "english": "Happiness (0-100):",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
@@ -12904,12 +12928,12 @@
    "is_format": null
   },
   {
-   "name": "story.happiness_is_a_number_from_1_to_100_the",
-   "english": "Happiness is a number from 1 to 100 (the game keeps it at 1 or more).",
+   "name": "story.happiness_is_a_number_from_0_to_100",
+   "english": "Happiness is a number from 0 to 100.",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 207 letters",
-   "max_length": 207,
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
    "is_format": null
   },
   {
@@ -13363,6 +13387,24 @@
    "is_format": true
   },
   {
+   "name": "story.the_game_itself_keeps_energy_at_1_or_mor",
+   "english": "The game itself keeps energy at 1 or more; 0 is allowed, and the game raises it again the next time it changes it.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 342 letters",
+   "max_length": 342,
+   "is_format": null
+  },
+  {
+   "name": "story.the_game_itself_keeps_happiness_at_1_or",
+   "english": "The game itself keeps happiness at 1 or more; 0 is allowed, and the game raises it again the next time it changes it.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 351 letters",
+   "max_length": 351,
+   "is_format": null
+  },
+  {
    "name": "story.the_look_could_not_be_kept_the_patcher_s",
    "english": "The look could not be kept: the patcher's file for this save could not be written. Nothing was changed.",
    "wide": true,
@@ -13441,6 +13483,15 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.warning_health_0_is_how_the_game_marks_a",
+   "english": "Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 asks first; the game raises them again.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 405 letters",
+   "max_length": 405,
    "is_format": null
   },
   {

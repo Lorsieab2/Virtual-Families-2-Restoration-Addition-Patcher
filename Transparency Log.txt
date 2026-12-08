@@ -1009,5 +1009,19 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   words and has no way to measure or draw a line. Tested with its own tests
   and the game's own dialog code; never tested in a running game.
 
+- Next release (Pick an Event and Story / Cheat Upgrades; the owner,
+  2026-12-07: "use vv's approach with the windows dialog!!!", "put a cancel
+  button for those too!!!!" and "allow us to set these values to 0"): Pick
+  an Event lists every event in one Windows dialog, as the Virtual Villagers
+  patcher's Pick Island Event (scroll, or type a letter to jump to a title;
+  the selected event's line and what happens beside it), with Pick This
+  Event and Cancel; Cancel, Esc or closing it picks nothing and gives the
+  money back. Set exact values takes happiness and energy from 0 to 100: 0
+  asks first (OK / Cancel), because the game itself keeps them at 1 or
+  more; the game raises them again the next time it changes them, and
+  nothing in the game divides by them. A warning line under the boxes says
+  what 0 does. Needs the executables rebuilt; tested with its own tests;
+  never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

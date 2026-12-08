@@ -4532,6 +4532,57 @@ The added events' popup laid out like Virtual Families 1's (next release)
   tests/test_vf2_tall_buttons.py. Needs the executables rebuilt. Never
   tested in a running game.
 
+Pick an Event as a Windows dialog; happiness and energy 0 (next release)
+-------------------------------------------------------------------------
+
+- Request: the owner (2026-12-07), of the in-game Special Upgrades windows:
+  "yeah same for this window. use vv's approach with the windows dialog!!!
+  for both games!!!" and "and put a cancel button for those too!!!!"; of
+  Story / Cheat Upgrades' "Set exact values" boxes: "allow us to set these
+  values to 0 for both games. and use vv's dialog etc".
+- Pick an Event: one Windows dialog (VV's Pick Island Event, dialog 301;
+  VF1's PickEventProc) in place of the game's two-button box shown once per
+  event. A list box on the left with every entry today's loop listed (the
+  game's own events by their labels, then More Events'), both scroll bars;
+  a letter typed jumps to the next event whose title starts with it. On the
+  right, the selected event's whole line and notes (a Popup Event shows
+  when the store is closed, an Email Event arrives on the computer, the
+  money comes back when it can't happen). Pick This Event (the OK button;
+  a double click too) and Cancel. Cancel, Esc and the window's X pick
+  nothing: the money is given back and the "No event was picked" message
+  shows, exactly as before. The price, the pending pick, the Family History
+  record and the save are unchanged.
+- Where: the executable (work/patch_mobile_furniture_pack.py,
+  VF2PickEventDialog), because no companion DLL is always loaded when Pick
+  an Event is listed (its row has no DLL; the Story DLL only loads with
+  Cheat Upgrades). The template is built in memory; the dialog is modal
+  over the game's window and the game leaves fullscreen while it is open,
+  as the Story page does. Every Windows call is looked up by name in
+  user32 / gdi32 / kernel32, so the executable imports nothing new. Its
+  words are string table records (the prompt's and the notes' rows are new,
+  added after Set Age to 18's so no other row's id moves; French test lines
+  added), read as UTF-8 while the Unicode text DLL says so, else
+  Windows-1252. The tall message box that only "Pick This Event" used is
+  gone with it.
+- Happiness and energy 0: the Story DLL's ranges are 0-100; 0 asks first
+  with StoryRisk (OK / Cancel, Cancel the default) and the reason "The game
+  itself keeps happiness at 1 or more; 0 is allowed, and the game raises it
+  again the next time it changes it." The executable's VF2StorySet writes a
+  0 into the state's field itself (+0x38 happiness, +0x34 energy); 1 and up
+  still go through the game's setters. A warning line under the boxes says
+  what 0 does (VV's Custom Island Event dialog has one under its Health
+  box); the list is a little shorter so the page keeps its size. Every
+  reader of the two values was checked first (docs/discoveries.md,
+  2026-12-08): none divides by them or treats 0 as dead or unset.
+- Tests: tests/test_b200_pick_event.py (the purchase with stand-ins of the
+  game and of Windows: the template, the list, OK, a double click, a letter,
+  Cancel, the X, the encoding, no dialog without Windows' calls; and the
+  template built for real Windows at 9, 11 and 14 points: every label
+  fits), tests/test_b200_story.py (0 asks first, the reasons, VF2StorySet
+  writes 0 directly), tests/test_vf2_tall_buttons.py and
+  tests/test_vf2_translation_strings.py updated. Needs the executables
+  rebuilt. Never tested in a running game.
+
 Events in the game's own popup and e-mail (next release; after B211)
 --------------------------------------------------------------------
 

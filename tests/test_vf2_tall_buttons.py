@@ -2,13 +2,14 @@
 #611: "A long answer must wrap inside its button, and the button art grows to fit it. VF1 #163 did this: the middle row
 of the game's own button image is repeated, the rounded top and bottom are kept, and the click area grows. Do the same
 in VF2, with a test."). Also: the scroll arrows only while the text shown is longer than its box ("Hide them on an
-outcome page that fits"), and "Pick This Event" never overflows its green button ("grow the button or wrap").
+outcome page that fits"). (Pick an Event's "Pick This Event" used to grow its green button the same way; since
+2026-12-08 Pick an Event is a Windows dialog, VV's way, and the tall message box is gone: tests/test_b200_pick_event.py.)
 
 * the pure part of the generated helper (VF2TallWrap / VF2TallSlot / VF2TallSlices, a port of VF1's ingame_wrap.h) is
   built alone and run: lines, heights and the art's three parts (the answers' places:
   tests/test_vf2_event_popup_layout.py);
 * the game's own objects (with VF2_DESKTOP_OBJ_DIR): every call and field the in-game part uses is the game's;
-* the generator's C++: where the popup and the Pick an Event chooser use it.
+* the generator's C++: where the popup uses it.
 """
 from __future__ import annotations
 
@@ -105,7 +106,7 @@ def test_a_long_answer_wraps_at_spaces_inside_its_button_and_nothing_is_dropped(
     assert all(len(line) * 10 <= 405 - 24 for line in long[1:])
     assert " ".join(long[1:]) == text                         # every word, in order, the breaks at spaces
     assert short == ["1", "Stay"]                             # a label that fits: one line, the game's own button
-    assert pick == ["2", "Pick This", "Event"]                # "Pick This Event" on Pick an Event's green button
+    assert pick == ["2", "Pick This", "Event"]                # a short label on a narrow button: two lines
 
 
 def test_a_word_wider_than_the_button_is_broken_between_letters_never_inside_one(pure):
@@ -152,7 +153,6 @@ def _vtable(obj, name: str) -> list[str]:
 def test_every_game_call_and_table_the_tall_buttons_name_is_the_games():
     cpp = helper_cpp()
     for obj_name, symbol in (("ldwScene.obj", "?GetBounds@ldwScene@@QAEXAAUldwRect@@@Z"),
-                             ("ldwButton.obj", "??_7ldwButton@@6B@"),
                              ("ldwFont.obj", "?GetWidth@ldwFont@@QAEHPBDM@Z"),
                              ("ldwFont.obj", "?GetHeight@ldwFont@@QAEHPBD@Z")):
         assert f"={symbol}\")" in cpp, symbol
@@ -166,10 +166,6 @@ def test_every_game_call_and_table_the_tall_buttons_name_is_the_games():
     # the button's own table: +04h SetPos, +0Ch / +10h its size (the popup's VF2EventPopupButtonSize / Place)
     button = _vtable(_obj("ldwButton.obj"), "??_7ldwButton@@6B@")
     assert button[1] == "?SetPos@ldwButton@@UAEXHH@Z" and button[3] == "?GetWidth@ldwButton@@UAEHXZ"
-    # theMessageBoxDlg: 15 calls, +34h its DrawNoFadeScene (drawn before the controls, as the island-event dialog's)
-    box = _vtable(_obj("theMessageBoxDlg.obj"), "??_7theMessageBoxDlg@@6B@")
-    assert len(box) == 15 and box[0x34 // 4] == "?DrawNoFadeScene@theMessageBoxDlg@@MAEXXZ"
-    assert "static void *gVF2TallBoxVtable[15];" in cpp and "gVF2TallBoxVtable[0x34 / 4] = (void *)&VF2TallBoxDraw;" in cpp
 
 
 def test_the_button_draws_its_image_frame_at_its_box_and_none_without_an_image():
@@ -187,22 +183,6 @@ def test_the_button_draws_its_image_frame_at_its_box_and_none_without_an_image()
     assert ops[at + 2] == ("test", "eax, eax") and ops[at + 3][0] == "je"
 
 
-def test_pick_this_event_uses_the_message_boxs_own_first_button_image_and_font():
-    """theMessageBoxDlg::Init: its first button (id 1, the green Yes place) is image 128h, labelled in GetFont(3)."""
-    capstone = pytest.importorskip("capstone")
-    obj = _obj("theMessageBoxDlg.obj")
-    sym = obj.symbol("?Init@theMessageBoxDlg@@IAEXPBDHW4EMessageBoxType@@00@Z")
-    sec = obj.section(sym.section)
-    code = bytes(obj.buf[sec.raw_ptr + sym.value:sec.raw_ptr + sym.value + 0x140])
-    ops = [(i.mnemonic, i.op_str) for i in capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32).disasm(code, 0)]
-    first = ops.index(("push", "0x128"))
-    assert ops[first + 3] == ("push", "1")                     # its id
-    assert ("push", "3") in ops[first:]                        # its label's font
-    room = func(helper_cpp(), "static int VF2TallBoxRoom(const char *label) {")
-    assert "strings->GetFont((FontId)3)" in room and "GetImageGrid((EImage)0x128)" in room
-    assert "strings->GetFont((FontId)1)" in room               # the message's own font: the blank lines' height
-
-
 # ===================================================================== the generator's C++
 def test_the_popup_measures_every_answer_and_leaves_room_for_the_taller_ones():
     cpp = helper_cpp()
@@ -213,7 +193,7 @@ def test_the_popup_measures_every_answer_and_leaves_room_for_the_taller_ones():
     assert measure < room < build                              # measured before the dialog is sized
     assert "slots[k] = s.tall[k].slot;" in show
     place = show.index("VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);")
-    apply = show.index("VF2TallApply(s.tall[k], s.buttons[k], false);")
+    apply = show.index("VF2TallApply(s.tall[k], s.buttons[k]);")
     assert place < apply                                       # grown down from its place, the image still set
     restore = show.index("for (int k = 0; k < 4; ++k) VF2TallRestore(s.tall[k]);")
     modal = show.index("VF2EventPopupDoModalSymbol")
@@ -225,8 +205,8 @@ def test_a_tall_answer_is_drawn_only_while_it_is_shown_and_the_click_area_is_the
     cpp = helper_cpp()
     draw = code_only(func(cpp, "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {"))
     assert "if (s.buttonShown[k] && s.tall[k].button) VF2TallDraw(s.tall[k], dialog);" in draw
-    apply = code_only(func(cpp, "static void VF2TallApply(VF2TallButton &t, void *button, bool up) {"))
-    assert "if (up) box[1] = box[3] - t.slot;" in apply and "else box[3] = box[1] + t.slot;" in apply
+    apply = code_only(func(cpp, "static void VF2TallApply(VF2TallButton &t, void *button) {"))
+    assert "box[3] = box[1] + t.slot;" in apply                # grown down from its top
     assert "*(ldwImageGrid **)(look + 0x3C) = 0;" in apply     # the game draws no art of its own
     assert '((ldwButton *)button)->SetText("", white, white, white, t.font);' in apply
     tall = code_only(func(cpp, "static void VF2TallDraw(VF2TallButton &t, void *scene) {"))
@@ -249,15 +229,11 @@ def test_the_arrows_show_only_while_the_shown_text_is_longer_than_its_box():
     assert "arrow" not in message.replace("param == 10 || param == 11", "")   # a click never adds or takes them
 
 
-def test_pick_this_event_grows_up_into_blank_lines_under_the_message():
+def test_the_tall_message_box_is_gone_with_its_only_user():
+    """Pick an Event was the only user of the tall message box (VF2TallBoxRoom / VF2TallBoxModal / VF2TallFindButton);
+    it is a Windows dialog now, so that code is gone (no dead code)."""
     cpp = helper_cpp()
-    modal = code_only(func(cpp, "static int VF2TallBoxModal(theMessageBoxDlg &box, void *scene) {"))
-    assert "VF2TallFindButton(&box, 1)" in modal and "VF2TallApply(t, button, true);" in modal
-    assert modal.index("int answer = box.DoModal((ldwScene *)scene, false);") < modal.index("*(void ***)&box = native;")
-    assert modal.index("*(void ***)&box = native;") < modal.index("VF2TallRestore(t);")
-    room = code_only(func(cpp, "static int VF2TallBoxRoom(const char *label) {"))
-    assert "return (t.slot - t.cellHeight + lineHeight - 1) / lineHeight;" in room
+    for word in ("VF2TallBox", "VF2TallFindButton", "VF2TallButtonVtable", "VF2TallSceneDrawFn"):
+        assert word not in GEN, word
     pick = code_only(func(cpp, 'extern "C" void __cdecl VF2PurchasePickEvent() {'))
-    lines = pick.index("for (int room = VF2TallBoxRoom(pickButton); room > 0; --room)")
-    assert lines < pick.index("theMessageBoxDlg choice(text, 0, true, nextButton, pickButton);")
-    assert "char text[640];" in pick
+    assert "theMessageBoxDlg" not in pick and "picked = VF2PickEventDialog(utf8);" in pick

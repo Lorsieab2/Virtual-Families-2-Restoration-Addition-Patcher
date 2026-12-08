@@ -89,7 +89,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      own price). A value the game never makes asks first: at your own risk.
      Health may be 0 to 100; 0 is how the game marks someone who has died,
      so it asks Yes / No first (they may die, or the game may behave
-     unpredictably).
+     unpredictably). Happiness and energy may be 0 to 100 too; the game
+     itself keeps them at 1 or more, so 0 asks first (OK / Cancel), and the
+     game raises them again the next time it changes them.
      With Change Sex and Gender Presentation (off by default and in Select
      All; Owner's Defaults ticks it) the page has Change sex... (Yes / No first,
      No the default; done at once, press it again to change it back) and
@@ -175,9 +177,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Chinese also need a Unicode text setting above.
 
    Pick an Event (on by default): adds Pick an Event to the store's Special
-   Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it shows
-   every Random Event of the game, one at a time, by its own title: Pick This
-   Event picks that one, Next shows the next. Nothing shows while the store
+   Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it opens
+   a window listing every Random Event of the game by its own title (scroll,
+   or type a letter to jump to a title): Pick This Event (or a double click)
+   picks the selected one, Cancel picks nothing. Nothing shows while the store
    is open: a picked Popup Event appears in the game's own popup once you
    close the store, and a picked Email Event arrives as the game's own e-mail,
    which plays when you drop a family member on the computer. If it can't

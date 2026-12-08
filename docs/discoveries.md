@@ -4642,3 +4642,38 @@ VillagerManager, PetManager, Weather, Environment (+props), WorldView, and the
 theGameState village fields (garbage, timers, email and life-event queues).
 Kept by both: the options block `+0x25B06..+0x25B18` (apart from the clamp),
 the save-slot block `+0x25B20..+0x25B9D`, and the player name.
+
+## 2026-12-08 - Happiness and energy 0: every reader checked (Story / Cheat Upgrades)
+
+The owner (2026-12-07): "allow us to set these values to 0 for both games". The
+game's own CVillagerState::SetHappiness / SetEnergy keep both at 1-100, so
+Set exact values writes a 0 into the state's field itself (happiness +0x38,
+energy +0x34; CVillager+0x6B2C / +0x6B28). Every reader found:
+
+- The game's code (the disassembly dumps in work/): CVillagerAI::DecideWhatToDo
+  compares each behavior's minimum and maximum energy and happiness (jl /
+  jg; a minimum of exactly 1 leaves that behavior out at 0, as a low value
+  would); theMainScene::UpdateScene's status words (energy <= 15,
+  happiness <= 25); CVillagerPlans::ProcessCurrentPlan ((100-energy)/10
+  and energy/10, a multiply by the constant reciprocal of 10, then at least 1);
+  CVillager::StartGoing (energy < 75); CBehavior::UseCouch (energy vs 35);
+  InventoryManager::HaveUpgrade (happiness >= 50);
+  CScrollingStoreScene::HandleUpgrade (30 - happiness / 55 - happiness).
+  All 58 idiv / div in the dumps divide by a constant, a grid size, a tool
+  tray or an upgrade flag, never by these fields.
+- docs/game-mechanics/spec.md: the health, energy and happiness updates compare
+  against thresholds and clamp; the happiness trend is divided by the constant 100.
+- The generator: VF2CurrentEnergy reads 0 as 1; the mobile furniture gates
+  compare; VF2CustomEventsEffect adds and clamps to 1-100 through the setters;
+  the cheats' Family History values log the number (< 0 means "not a member").
+- The companion DLLs: only the Story page (shows the number) and the Family History
+  (logs it) read them.
+- The Details screen's bars clamp the percent to 0-100 (0 draws an empty bar).
+
+Nothing divides by either value or treats 0 as dead, unset or a sentinel (only a
+health of 0 is the game's mark of a death). Not read: the bodies of
+SetHappiness / SetEnergy / AdjustHappiness / AdjustEnergy and
+VillagerManager::UpdateHappinessState / UpdateEnergyState (no dump of them
+is in the repository); the spec describes the two updates as threshold and clamp
+steps, and a change through the setters (SetEnergy's 1-100 clamp: 2026-07-23 above) raises a 0 back to 1 or more. So 0 asks
+first (OK / Cancel, Cancel the default) and is allowed.
