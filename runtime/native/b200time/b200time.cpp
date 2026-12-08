@@ -54,6 +54,11 @@
 //      through the store's own money call. A family that cannot pay is told so
 //      and nothing changes. With the patcher's Free and Guaranteed Cheats ticked
 //      (the executable's own ".vf2free" byte is 1) the warp stays free.
+//   7. Choose Time Skip Amount (the Virtual Villagers patcher's Story / Cheat
+//      Upgrades row): 1 to 72 years as a run of the Time Warp in item 5, at most
+//      3 years a step, each step queued from the aging wrapper once the game has
+//      given the last one and run on unpaused; the Time Warp's price, paid once.
+//      No new write: it rides on the aging wrapper and the Load hook above.
 
 #define WIN32_LEAN_AND_MEAN
 // The dialog uses modern (comctl32 v6) controls through the manifest dependency
@@ -426,7 +431,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Time_TestSites(unsigned *out) 
 }
 // The state machine without the dialog: op 1 pause, 2 resume, 3 speed(arg),
 // 4 start a warp of arg ticks, 5 warp pending villager count, 6 speed field,
-// 7 Free and Guaranteed Cheats (1 = free), 8 the store's Time Warp price.
+// 7 Free and Guaranteed Cheats (1 = free), 8 the store's Time Warp price,
+// 9 Choose Time Skip Amount's years queued so far (-1 when no skip is under way), 10 its years asked for.
 extern "C" __declspec(dllexport) int __cdecl B200Time_TestTime(int op, int arg) {
     switch (op) {
     case 1: PauseGame(); return 0;
@@ -442,6 +448,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Time_TestTime(int op, int arg) 
     case 6: return SpeedField() ? *SpeedField() : -1;
     case 7: return FreeAndGuaranteedCheats() ? 1 : 0;
     case 8: return TimeWarpPrice();
+    case 9: return Skip.active ? Skip.done : -1;
+    case 10: return Skip.years;
     }
     return -1;
 }

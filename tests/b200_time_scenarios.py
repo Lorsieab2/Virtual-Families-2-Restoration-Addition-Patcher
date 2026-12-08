@@ -495,7 +495,7 @@ def scenario_slot3_dispatch(w: World):
     tmpl, owner, proc = w.e.dialogs[0]
     assert owner == 0x1234, "the dialog is owned by the active window"
     assert w.e.wstr(tmpl + 22) == "Time Controls"
-    assert struct.unpack_from("<H", w.e.read(tmpl, 18), 8)[0] == 10, "ten dialog items"
+    assert struct.unpack_from("<H", w.e.read(tmpl, 18), 8)[0] == 11, "eleven dialog items (Choose Time Skip Amount is the eleventh)"
     # every other click and message reaches the original handler, with its result
     for message, param, result in ((8, 2, 1), (8, 3, 0), (8, 4, 1), (8, 5, 0), (8, 8, 1), (8, 10, 0), (8, 0, 1),
                                    (7, 9, 0), (0, 9, 1), (9, 9, 0)):
@@ -1142,7 +1142,274 @@ def scenario_pause_no_resumes_the_time_controls_speed(w: World):
     assert clicks[-1] == 2
 
 
+# ---- Choose Time Skip Amount (the Virtual Villagers patcher's Story / Cheat Upgrades row; the owner, 2026-12-07:
+# "from vv: pick time warp, time warp etc from tech screen upgrades")
+ID_SKIP = 569
+
+
+def _skip_logs(w: World):
+    """Stand-in Family History DLL: every Time Warp record (who, ticks, cost, free) and Cheat record (slot, what,
+    detail) the DLL writes."""
+    warps, cheats = [], []
+    w.e.modules["vf2history_b200.dll"] = 0x7AB00000
+    w.e.dyn_procs["B200History_TimeWarp"] = lambda emu: (warps.append(tuple(emu.arg(i) for i in range(4))), (0, 0))[1]
+    w.e.dyn_procs["B200History_Cheat"] = lambda emu: (
+        cheats.append((struct.unpack("<i", struct.pack("<I", emu.arg(0)))[0], emu.wstr(emu.arg(1)), emu.wstr(emu.arg(2)))),
+        (0, 0))[1]
+    return warps, cheats
+
+
+def _start_skip(w: World, years: int) -> str:
+    """Press Choose Time Skip Amount, type `years` in its box (the box's answer), say Yes."""
+    w.e.dialog_answers = [years]
+    w.e.messagebox_answer = 6
+    return w.press(ID_SKIP)
+
+
+def _pass(w: World, ms: int = 0):
+    """`ms` milliseconds later, one of the game's 2-second steps: the REAL AllVillagersTimeflowUpkeep (no real seconds
+    have passed, so the game's own ticks are 0: every age change is the skip's)."""
+    w.e.tick += ms
+    w.run_timeflow()
+
+
+def scenario_time_skip_runs_as_time_warps(w: World):
+    """7 years: steps of 3, 3 and 1 year, each queued only after the last was given and the game ran on unpaused,
+    through the REAL upkeep and IncrementAge; paid once; then the closing notice."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    tmpl, _owner = w.open_time_dialog()
+    assert "Choose Time Skip Amount... ($2,000)" in w.template_texts(tmpl)
+    assert _start_skip(w, 7) == "Running. Speed: normal. A time skip is under way."
+    years_box = w.e.dialogs[-1][0]
+    assert "Years to skip (1 to 72):" in w.template_texts(years_box)
+    assert w.money() == 8_000.0, "the Time Warp's price, once"
+    assert w.test_time(9) == 3 and w.test_time(10) == 7 and w.test_time(5) == 3
+    assert "It costs $2,000 once, the store's Time Warp price. Continue?" in w.messages()[-1][1]
+    _pass(w)                                                       # step 1 given (+2 native ticks, first pass)
+    assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
+    _pass(w)                                                       # the game runs on: nothing new yet
+    _pass(w, 999)
+    assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162] and w.test_time(9) == 3
+    w.set_field(1009)                                              # paused: it waits
+    _pass(w, 5_000)
+    assert w.test_time(9) == 3 and [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
+    w.set_field(10)
+    _pass(w)                                                       # step 2 queued and given in the same pass
+    assert w.test_time(9) == 6 and [w.age(k) for k in (0, 1, 2)] == [222, 222, 222]
+    _pass(w)
+    _pass(w, 1_000)                                                # step 3: the last year only
+    assert w.test_time(9) == 7 and [w.age(k) for k in (0, 1, 2)] == [242, 242, 242]
+    shown = len(w.messages())
+    _pass(w)
+    _pass(w, 1_000)                                                # done: the notice, nothing more aged
+    assert w.test_time(9) == -1 and [w.age(k) for k in (0, 1, 2)] == [242, 242, 242]
+    assert w.messages()[shown:] == [("MessageBoxW", "7 years have passed.", "Time Skip")], w.messages()[shown:]
+    assert w.money() == 8_000.0, "nothing more is paid"
+    _pass(w, 5_000)
+    assert [w.age(k) for k in (0, 1, 2)] == [242, 242, 242]
+    assert w.press(ID_NORMAL) == "Running. Speed: normal."
+
+
+def scenario_time_skip_one_year(w: World):
+    """1 year is one step of 20 age units, and its notice says "1 year"."""
+    _three_at_home(w)
+    w.set_money(2_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 1)
+    assert w.money() == 0.0 and w.test_time(9) == 1
+    _pass(w)
+    assert [w.age(k) for k in (0, 1, 2)] == [122, 122, 122]
+    _pass(w)
+    _pass(w, 1_000)
+    assert w.test_time(9) == -1 and w.messages()[-1] == ("MessageBoxW", "1 year has passed.", "Time Skip")
+
+
+def scenario_time_skip_72_years(w: World):
+    """72 years, the most: 24 steps of 3 years, never more than 60 age units at once."""
+    for k in range(30):
+        w.set_villager(k, active=0)
+    w.set_villager(0, age=0)
+    w.set_money(2_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 72)
+    ages = [w.age(0)]
+    for _ in range(80):
+        _pass(w, 1_000)
+        ages.append(w.age(0))
+    assert w.test_time(9) == -1 and w.age(0) == 72 * 20 + 2, w.age(0)
+    assert max(b - a for a, b in zip(ages, ages[1:])) == 62          # the first step and its 2 native ticks
+    assert w.messages()[-1] == ("MessageBoxW", "72 years have passed.", "Time Skip")
+
+
+def scenario_time_skip_is_logged(w: World):
+    """A "Cheat" record when it starts and when it ends, and a "Time Warp" record per step (the price on the first)."""
+    warps, cheats = _skip_logs(w)
+    _three_at_home(w)
+    w.set_money(5_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 4)
+    assert cheats == [(-1, "Choose Time Skip Amount",
+                       "Years: 4\nCost: $2,000\nSteps: one Time Warp of at most 3 years at a time\n")], cheats
+    assert warps == [(0b111, 60, 2000, 0)], warps
+    _pass(w)
+    _pass(w)
+    _pass(w, 1_000)
+    assert warps[1:] == [(0b111, 20, 0, 0)], warps
+    _pass(w)
+    _pass(w, 1_000)
+    assert cheats[1:] == [(-1, "Choose Time Skip Amount", "Finished: 4 years have passed\n")], cheats
+    # free: nothing paid, and the log says so
+    free = w.with_free_section(1)
+    warps, cheats = _skip_logs(free)
+    _three_at_home(free)
+    free.set_money(10.0)
+    tmpl, _owner = free.open_time_dialog()
+    assert "Choose Time Skip Amount... (free)" in free.template_texts(tmpl)
+    _start_skip(free, 2)
+    assert free.money() == 10.0 and warps == [(0b111, 40, 0, 1)], warps
+    assert cheats[0][2].startswith("Years: 2\nCost: $0 (free: Free and Guaranteed Cheats)\n"), cheats
+    assert "It is free: Free and Guaranteed Cheats is on. Continue?" in free.messages()[-1][1]
+
+
+def scenario_time_skip_refusals(w: World):
+    """No, Cancel, too little money, nobody at home, or a Time Warp under way: nothing is queued or paid."""
+    _three_at_home(w)
+    w.set_money(5_000.0)
+    w.open_time_dialog()
+    w.e.dialog_answers = [0]                                       # the years box: Cancel
+    assert w.press(ID_SKIP) == "Running. Speed: normal."
+    assert w.test_time(9) == -1 and w.test_time(5) == 0 and w.money() == 5_000.0
+    w.e.dialog_answers = [5]
+    w.e.messagebox_answer = 7                                      # No
+    assert w.press(ID_SKIP) == "Running. Speed: normal."
+    assert w.test_time(9) == -1 and w.test_time(5) == 0 and w.money() == 5_000.0
+    w.set_money(1_999.0)
+    w.e.dialog_answers = [5]
+    w.e.messagebox_answer = 6
+    w.press(ID_SKIP)
+    assert w.test_time(9) == -1 and w.money() == 1_999.0
+    assert w.messages()[-1][1] == ("Choose Time Skip Amount costs $2,000, the same as the store's Time Warp. Your "
+                                   "family has $1,999, which is not enough. Nothing was changed.")
+    assert w.e.dialog_answers == [5], "the years are not asked when it cannot be bought"
+    w.set_money(5_000.0)
+    for k in range(30):
+        w.set_villager(k, active=0)
+    w.e.dialog_answers = []
+    w.press(ID_SKIP)
+    assert w.messages()[-1][1] == "Nobody at home can age. Nothing was changed." and w.money() == 5_000.0
+    _three_at_home(w)
+    w.press(ID_WARP)                                               # a Time Warp is queued
+    paid = w.money()
+    w.e.dialog_answers = [5]
+    w.press(ID_SKIP)
+    assert w.messages()[-1][1].startswith("A time warp is under way.") and w.money() == paid
+    assert w.test_time(9) == -1
+
+
+def scenario_time_skip_blocks_the_time_warp(w: World):
+    """While a skip is under way, Time Warp and another skip are refused (they would replace its queued step)."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 9)
+    assert w.money() == 8_000.0
+    w.press(ID_WARP)
+    assert w.messages()[-1][1] == ("A time skip is under way: 3 of 9 years so far. Keep the game running until it is "
+                                   "done. Nothing was changed.") and w.messages()[-1][2] == "Time Warp"
+    _start_skip(w, 5)
+    assert w.messages()[-1][2] == "Choose Time Skip Amount" and w.messages()[-1][1].startswith("A time skip is under way")
+    assert w.money() == 8_000.0 and w.test_time(10) == 9
+
+
+def scenario_time_skip_drops_at_a_load(w: World):
+    """Loading a save drops the rest of a skip: nothing more is queued, aged, logged or shown."""
+    warps, cheats = _skip_logs(w)
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 9)
+    _pass(w)
+    w.load_result = 1
+    w.load_sets_field = 10
+    slot_load = w.vtable_slot(w.game_state_vtable(), 13)
+    assert w.e.call(slot_load, (1,), ecx=w.state) & 0xFF == 1
+    assert w.test_time(9) == -1
+    shown = len(w.messages())
+    for _ in range(5):
+        _pass(w, 1_000)
+    assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162] and len(warps) == 1 and len(cheats) == 1
+    assert len(w.messages()) == shown
+
+
+def scenario_time_skip_stops_when_nobody_is_left(w: World):
+    """Everyone the step was for died or left: the skip stops with a log record and no notice. Another family (none of
+    the step's members still at home and older) drops it without a word."""
+    warps, cheats = _skip_logs(w)
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 9)
+    _pass(w)
+    for k in (0, 1, 2):
+        w.e.w32(w.villager_base(k) + 0x6B00, 0)                    # all three die
+    shown = len(w.messages())
+    _pass(w, 1_000)                                                # the game calls nobody's aging now
+    w.press(ID_NORMAL)
+    w.press(ID_WARP)                                               # the window notices the skip cannot go on
+    assert w.test_time(9) == -1
+    assert cheats[-1] == (-1, "Choose Time Skip Amount", "Stopped after 3 of 9 years: nobody at home can age\n"), cheats
+    assert not any(m[2] == "Time Skip" for m in w.messages()[shown:])
+    # another family in the same slots: dropped, nothing written
+    other = World(w.exe_path, w.dll_path, w.delta, install=True)
+    warps, cheats = _skip_logs(other)
+    _three_at_home(other)
+    other.set_money(10_000.0)
+    other.open_time_dialog()
+    _start_skip(other, 9)
+    _pass(other)
+    _pass(other)
+    for k in (0, 1, 2):
+        other.set_villager(k, age=30)                              # a new, younger family
+    _pass(other, 1_000)
+    assert other.test_time(9) == -1 and [other.age(k) for k in (0, 1, 2)] == [32, 32, 32]
+    assert len(warps) == 1 and len(cheats) == 1
+
+
+def scenario_time_skip_years_box(w: World):
+    """The years box takes a whole number from 1 to 72; anything else is refused with a message and the box stays."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    w.e.dialog_answers = [0]
+    w.press(ID_SKIP)
+    _tmpl, _owner, proc = w.e.dialogs[-1]
+    assert w.e.call(proc, (0x778, WM_INITDIALOG, 0, 0)) == 1
+    for number, ok in ((0, True), (73, True), (5, False), (1000, True)):
+        w.e.dlg_int = (number, ok)
+        w.e.ended.clear()
+        assert w.e.call(proc, (0x778, WM_COMMAND, 1, 0)) == 1
+        assert w.e.ended == [] and w.messages()[-1][1] == "Type a whole number of years from 1 to 72.", number
+    for number in (1, 72):
+        w.e.dlg_int = (number, True)
+        w.e.ended.clear()
+        w.e.call(proc, (0x778, WM_COMMAND, 1, 0))
+        assert w.e.ended == [number]
+    w.e.ended.clear()
+    w.e.call(proc, (0x778, WM_COMMAND, 2, 0))
+    assert w.e.ended == [0], "Cancel"
+
+
 ALL = [
+    scenario_time_skip_runs_as_time_warps,
+    scenario_time_skip_one_year,
+    scenario_time_skip_72_years,
+    scenario_time_skip_is_logged,
+    scenario_time_skip_refusals,
+    scenario_time_skip_blocks_the_time_warp,
+    scenario_time_skip_drops_at_a_load,
+    scenario_time_skip_stops_when_nobody_is_left,
+    scenario_time_skip_years_box,
     scenario_warp_is_logged,
     scenario_plan_matches_the_sites,
     scenario_install_diff_is_exactly_the_plan,

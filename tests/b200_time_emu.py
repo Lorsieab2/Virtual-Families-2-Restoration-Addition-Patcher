@@ -79,6 +79,10 @@ class Emu:
         self.messagebox_answer = 6    # IDYES
         self.status_text = None       # the last SetDlgItemTextW string
         self.dialogs = []             # (template address, owner, dialog proc) of every DialogBoxIndirectParamW
+        self.dialog_answers = []      # what the next DialogBoxIndirectParamW calls return (then 0)
+        self.ended = []               # the result of every EndDialog
+        self.tick = 0                 # what GetTickCount answers (milliseconds)
+        self.dlg_int = (0, False)     # what GetDlgItemInt answers: (number, translated)
         self.imports.update({
             "GetModuleHandleW": self._imp_get_module_handle,
             "LoadLibraryExW": lambda emu: (0, 12),          # icu.dll (UAX #14 line breaking): not found, the built-in table
@@ -86,7 +90,9 @@ class Emu:
             "DialogBoxIndirectParamW": self._imp_dialog,
             "SetDlgItemTextW": self._imp_set_text,
             "MessageBoxW": self._imp_message_box,
-            "EndDialog": lambda emu: (1, 8),
+            "EndDialog": self._imp_end_dialog,
+            "GetTickCount": lambda emu: (emu.tick & 0xFFFFFFFF, 0),
+            "GetDlgItemInt": self._imp_get_dlg_item_int,
             "GetProcAddress": self._imp_get_proc_address,
         })
         # ISOLATION_AWARE_ENABLED makes the DLL wrap each user32 call in its own activation context
@@ -195,7 +201,18 @@ class Emu:
     def _imp_dialog(self, emu):
         # DialogBoxIndirectParamW(hInstance, template, owner, proc, param): record, close at once.
         self.dialogs.append((emu.arg(1), emu.arg(2), emu.arg(3)))
-        return 0, 20
+        return (self.dialog_answers.pop(0) if self.dialog_answers else 0), 20
+
+    def _imp_end_dialog(self, emu):
+        self.ended.append(emu.arg(1))
+        return 1, 8
+
+    def _imp_get_dlg_item_int(self, emu):
+        # GetDlgItemInt(dialog, id, &translated, signed)
+        number, ok = self.dlg_int
+        if emu.arg(2):
+            emu.w32(emu.arg(2), 1 if ok else 0)
+        return number & 0xFFFFFFFF, 16
 
     def _imp_set_text(self, emu):
         self.status_text = emu.wstr(emu.arg(2))

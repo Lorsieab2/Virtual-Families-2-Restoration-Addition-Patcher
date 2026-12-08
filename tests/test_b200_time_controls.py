@@ -544,6 +544,25 @@ MUTATIONS = [
      "SetSpeed = (SetSpeedFn)SITE(GAME_NEW);"),
     ("abi: wrong age field base", "b200time_time.inc", "GameStatePtr = (unsigned char **)SITE(GAME_STATE_INSTANCE_PTR);",
      "GameStatePtr = (unsigned char **)SITE(GAME_TIME);"),
+    # Choose Time Skip Amount
+    ("skip: not driven by the game's aging", "b200time_time.inc", "    TimeSkipStep();\n    NativeIncrementAge",
+     "    NativeIncrementAge"),
+    ("skip: steps bigger than a Time Warp", "b200time_time.inc", "kSkipStepYears = 3;", "kSkipStepYears = 6;"),
+    ("skip: no wait between steps", "b200time_time.inc", "now - Skip.settledAt < kSkipSettleMs", "false"),
+    ("skip: runs while paused", "b200time_time.inc", "if (GamePaused() || now", "if (now"),
+    ("skip: never paid", "b200time_time.inc", "    if (Skip.price) MoneySpend(Money, -(float)Skip.price, false);\n", ""),
+    ("skip: paid twice", "b200time_time.inc", "MoneySpend(Money, -(float)Skip.price, false);",
+     "MoneySpend(Money, -2 * (float)Skip.price, false);"),
+    ("skip: a load keeps it", "b200time_time.inc", "    TimeSkipDrop();\n    WarpPending = 0;", "    WarpPending = 0;"),
+    ("skip: another family goes on", "b200time_time.inc", "if (AnyoneCanAge()) Skip.active = false;",
+     "if (AnyoneCanAge()) return;"),
+    ("skip: no closing notice", "b200time_time.inc",
+     "    MessageBoxW(GetActiveWindow(), text, title, MB_OK | MB_ICONINFORMATION);", ""),
+    ("skip: 73 years accepted", "b200time_time.inc", "years > (UINT)kSkipMaxYears", "years > (UINT)kSkipMaxYears + 1"),
+    ("skip: Time Warp not refused while it runs", "b200time_time.inc",
+     "    if (TimeSkipBusy(dlg, title)) return;\n    if (!free && price < 0)", "    if (!free && price < 0)"),
+    ("skip: steps not logged", "b200time_time.inc",
+     "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, 0, Skip.free);", ""),
 ]
 
 
