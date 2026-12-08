@@ -77,6 +77,19 @@ LIT_CAP = {"Ebony": 0.12}
 # pink" -- its lit skin #fbe3d7, its shading the pink of the earlier Porcelain #f2cfcf).  Its lightness is shaded like
 # every other tone's.
 SHADOW_TINT = {"Porcelain": "#f2cfcf"}
+# FACIAL FEATURES STAY CLEAR ON EVERY TONE (the Virtual Villagers patcher's rule, the owner, 2026-12-07: "For porcelain
+# + all tones make sure the facial features are apparent. The mouths and eyes disappear"): the mouth line, lip corners,
+# lash line, eye outline, nose shadow and jaw shading are skin-shade pixels darker than the middle skin.  At SHADING
+# strength a light tone lifted them toward its own colour, and a dark tone squeezed them into the little room above
+# L_FLOOR.  So below the middle skin every tone keeps the art's whole shading (SHADOW_SHADING: each pixel as far below
+# the tone as it lay below the art's middle skin, in OKLab lightness), down to SHADOW_FLOOR; a tone with less room than
+# that (Dark, Ebony) is squeezed into what it has, the order of light and dark kept.  The middle skin and the lit side
+# are made exactly as before (SHADING, L_FLOOR), so every tone keeps its own lightness and its highlights.
+SHADOW_SHADING, SHADOW_FLOOR = 1.0, 0.06
+# A light tone whose lit skin the ceiling (L_CEIL) stops (Porcelain, a little Fair) cannot lift a cheek above its mouth
+# as the art does, so its shadows go deeper by FEATURE_GIVE of what the lit side lost (the owner, 2026-12-07: a mouth as
+# visible against the cheek as in the art).
+FEATURE_GIVE = 0.6
 PERCENTILES = (2, 50, 98)
 SOLID = 128                 # a pixel with this share or more counts in its person's percentiles and average
 # THE MIDDLE (the owner, 2026-12-06: a face must come out the same tone as the body): how far above the tone's own
@@ -199,23 +212,36 @@ def percentile(ordered, q):
     return ordered[lo] + (ordered[hi] - ordered[lo]) * (at - lo)
 
 
-def tone_scales(L, down, up):
+def tone_scales(L, down, up, floor=None, give=None):
     """How much of the art's shading below and above a row's middle skin a tone of lightness L keeps: 1, or less where
-    the floor or the ceiling is in the way -- and then a little more on the other side."""
-    s_down = max(min(1.0, (L - L_FLOOR) / max(down, 1e-6)), 0.0)
+    the floor (L_FLOOR, or `floor`) or the ceiling is in the way -- and then a little more (GIVE, or `give`) on the
+    other side."""
+    floor = L_FLOOR if floor is None else floor
+    give = GIVE if give is None else give
+    s_down = max(min(1.0, (L - floor) / max(down, 1e-6)), 0.0)
     s_up = max(min(1.0, (L_CEIL - L) / max(up, 1e-6)), 0.0)
-    more_up = min(1 + GIVE * (1 - s_down), (L_CEIL - L) / max(up, 1e-6))
-    more_down = min(1 + GIVE * (1 - s_up), (L - L_FLOOR) / max(down, 1e-6))
+    more_up = min(1 + give * (1 - s_down), (L_CEIL - L) / max(up, 1e-6))
+    more_down = min(1 + give * (1 - s_up), (L - floor) / max(down, 1e-6))
     return (more_down if s_up < 1 else s_down), (more_up if s_down < 1 else s_up)
+
+
+def scales(L, down, up):
+    """(s_down, s_up) of a tone of lightness L for skin reaching `down` below and `up` above the middle: the lit side
+    at SHADING strength as before, the shadows at SHADOW_SHADING down to SHADOW_FLOOR, given FEATURE_GIVE of what the
+    ceiling takes from the lit side (the Virtual Villagers patcher's shade(), number for number)."""
+    _s, s_up = tone_scales(L, down * SHADING, up * SHADING)
+    s_down, _s = tone_scales(L, down * SHADOW_SHADING, up * SHADING + sheen_gain(L), SHADOW_FLOOR, FEATURE_GIVE)
+    return s_down, s_up
 
 
 def toned_light(offset, tone, up, s_down, s_up):
     """(lightness, sheen share) shade() gives a pixel `offset` from the middle skin, the skin reaching `up` above it,
-    with tone_scales' (s_down, s_up) for the reach at SHADING strength."""
+    with scales()' (s_down, s_up)."""
     _name, _hex, L = tone[:3]
     lit = min(max(offset / max(up, 1e-6), 0.0), 1.0) ** SHEEN_POWER
-    offset = offset * SHADING
-    out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), L_FLOOR), L_CEIL)
+    offset = offset * (SHADOW_SHADING if offset < 0 else SHADING)
+    out_L = min(max(L + (offset * s_down if offset < 0 else offset * s_up) + lit * sheen_gain(L), SHADOW_FLOOR),
+                L_CEIL)
     if out_L > L:
         out_L = L + LIT_KEEP.get(_name, 1.0) * (out_L - L)
         if _name in LIT_CAP:
@@ -225,17 +251,18 @@ def toned_light(offset, tone, up, s_down, s_up):
 
 def shade(offset, tone, down, up):
     """The 8-bit colour of tone `tone` (a TONE_TABLE row) at lightness `offset` from a person's middle skin, the person's
-    skin reaching `down` below and `up` above it."""
+    skin reaching `down` below and `up` above it.  Below the middle the art's whole shading is kept down to
+    SHADOW_FLOOR (the facial features); the middle and the lit side as before."""
     _name, _hex, L, c, hue = tone
-    s_down, s_up = tone_scales(L, down * SHADING, up * SHADING)
+    s_down, s_up = scales(L, down, up)
     out_L, lit = toned_light(offset, tone, up, s_down, s_up)
-    offset, down = offset * SHADING, down * SHADING
     depth = min(max(-offset / max(down, 1e-6), 0.0), 1.0)
     if _name in SHADOW_TINT and depth > 0:
         _tl, tint_c, tint_h = oklch(SHADOW_TINT[_name])
         c = c + (tint_c - c) * depth
         hue = hue + ((tint_h - hue + 180) % 360 - 180) * depth
-    return oklch_to_rgb(out_L, c * (1 + SHADOW_CHROMA * depth) * (1 + SHEEN_CHROMA * lit), hue, CHROMA_FLOOR * c, L)
+    return oklch_to_rgb(out_L, c * (1 + SHADOW_CHROMA * depth) * (1 + SHEEN_CHROMA * lit), hue,
+                        CHROMA_FLOOR * c * min(1.0, out_L / L), L)
 
 
 def share(mask: int, alpha: int) -> int:
@@ -266,7 +293,7 @@ def middle(counted, lo: float, hi: float, tone, frames: int) -> float:
     for _ in range(ANCHOR_STEPS):
         mid = (a + b) / 2
         up = hi - mid
-        s_down, s_up = tone_scales(L, (mid - lo) * SHADING, up * SHADING)
+        s_down, s_up = scales(L, mid - lo, up)
         total = 0.0
         for light, n in counted:
             total += n * toned_light(light - mid, tone, up, s_down, s_up)[0]

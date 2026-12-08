@@ -265,6 +265,32 @@ at most 80 pixels that touches the face, has at least 70% of the pixels around i
 in the top 75% of the face (a strand under the chin never) and holds no hair (HAIR PAIR) and no eye, brow or lip is
 an ear and is skin. `tests/test_skin_mask_rules.py::test_the_description_tools_ears_tone_an_ear_beside_the_face_but_never_hair`.
 
+FOREHEAD AND HAIRLINE (every head sheet; the owner, 2026-12-07: "beware of light patches in the hairline" and "fix
+the light pixels in the hairlines", male head 32's pale forehead above his glasses, big head row 1's light patch
+under the bangs, and the Family Tree's Bonzo, Zodiac and Papiri). `forehead_and_hairline`, after EARS, adds two
+kinds of pixels to a head's skin, never an eye, brow, lip, iris or eye white (`head_features`, `eye_whites`):
+FOREHEAD: an untoned pixel that keeps its hue and lightness in the head's old drawing (so it is not hair, which
+grays; HAIR PAIR's 95% overlap rule), is within 2 times the hue reach and OKLab 0.2 of the inner skin and no darker
+than the features' line, reached from the face across at most 6 pixels (a glasses frame or a bridge strip between).
+BLEND: up to two rings around the skin of pixels that lie between a skin pixel and a darker pixel (hair, a frame)
+within 2 pixels, at least 30% of the way toward the skin: a hairline's mixed pixels, toned for their skin share (the
+mask is 1-bit; alpha is never changed). A blend is told from hair texture by the old (or young) drawing: it grows
+only from skin that keeps its hue in both drawings, and the same pixel there must be the same mix of the same two
+pixels (a strand of hair turns into the other drawing's gray or lavender hair). The forehead is only above the
+eyes (an earring keeps its colour in both drawings too), and a light highlight or cream speck the same in both
+drawings and mostly ringed by the face is skin however light. Any pixel whose toning would make the final features check find a new
+feature is taken back with its neighbors. The report counts "forehead pixels toned up to the hair" and "mixed
+hairline pixels toned".
+`tests/test_skin_face_features_hairline.py` pins the heads (no light patch on Ebony, the features' contrast on
+Porcelain and Ebony) and draws the rule on a synthetic head.
+
+The recolour keeps the features clear the Virtual Villagers patcher's way (`src/vf2_skin_art.py` `scales` and
+`toned_light`, the DLL's `Scales` and `ToneLight`, number for number with VV's `shade()`): below the middle skin
+every tone keeps the art's whole shading (SHADOW_SHADING 1.0) down to SHADOW_FLOOR (0.06), squeezed only where a dark
+tone has less room, and a light tone whose lit side the ceiling stops shades deeper by FEATURE_GIVE (0.6) of what it
+lost. The middle skin and the lit side are as before (SHADING 0.65), and the chroma floor follows the darker shadows.
+A gray or white hairline's mixed pixels (lighter hair, no hue) are BLEND pixels too.
+
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order

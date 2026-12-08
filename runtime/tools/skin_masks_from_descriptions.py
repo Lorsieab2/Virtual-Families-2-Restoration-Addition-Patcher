@@ -182,6 +182,17 @@ EAR_RING = 0.7          # ... with at least this share of the pixels around it t
 EAR_LOW = 0.75          # ... its middle in the top EAR_LOW of the face (a strand of hair under the chin never)
 MIDRIFF_DE = 0.08       # MIDRIFF: the belly's lit middle, this near (OKLab) the belly's own toned colours, joined to it
 FACE_HOLE_MAX = 40     # FACE_HOLES: an untoned piece of a face this small, enclosed, touching no feature, is skin
+FH_PAIR_DL = 0.08       # FOREHEAD (forehead_and_hairline): skin is as light in the young and old drawing within this
+FH_JUMP = 6             # ... and the face reaches it in steps of at most this many pixels (over a glasses bridge)
+FH_BLEND_ROUNDS = 2     # BLEND: this many rings of mixed skin-and-hair pixels around the finished face
+FH_MIX_DE = 0.03        # ... a mix: within this (OKLab) of the line from a skin pixel to another pixel within 2 px
+FH_MIX_T = 0.3          # ... at least this far along it toward the skin
+FH_MIX_DL = 0.05        # ... and lighter than that other pixel by this much (a darker blend already reads as hair)
+FH_PAIR_SLACK = 1.5     # ... the same pixel of the other drawing lies within this many FH_MIX_DE of its own line ...
+FH_PAIR_DT = 0.3        # ... and as far along it, within this (a hair strand's pixel is all hair in the other drawing)
+FH_NO_EYES_TOP = 0.45   # FOREHEAD: with no eyes to see, the forehead is in this top share of the face
+FH_SPECK_DE = 0.04     # SPECKS: a light speck is the same colour (OKLab) in the young and old drawing within this ...
+FH_SPECK_RING = 0.5     # ... and at least this share of the pixels around it is the face
 SPECK_MAX = 3           # ... a toned speck is a piece of fewer pixels than this
 ISLAND_DE = 0.06        # CLOTH ISLANDS: an enclosed toned piece this close in colour to the cloth around it is cloth
 SWEEP_SIDES = 6         # SWEEP: a pixel whose 8 neighbours are this many the other way follows them (twice, as in VV)
@@ -978,6 +989,169 @@ def four(m):
     g[:, 1:] |= m[:, :-1]
     g[:, :-1] |= m[:, 1:]
     return g
+
+
+def eight(m):
+    """m grown by one pixel, 8-connected."""
+    g = four(m)
+    g[1:, 1:] |= m[:-1, :-1]
+    g[1:, :-1] |= m[:-1, 1:]
+    g[:-1, 1:] |= m[1:, :-1]
+    g[:-1, :-1] |= m[1:, 1:]
+    return g
+
+
+def forehead_and_hairline(art, pair, skin, ref):
+    """THE OWNER (2026-12-07, VF2 man 32 in Ebony, red hair and glasses, the whole forehead band under the hairline
+    left pale; then of the Family Tree's big heads: "fix the light pixels in the hairlines"): every forehead pixel is
+    toned right up to the hair, under the bangs, at the temples, ears and nape, and a pixel of overlap into the hair
+    beats a light gap.  One finished head cell (`art`), the same cell of its other drawing (`pair`: the old head for a
+    young one, the young head for an old one), its skin and `ref` (the workbench's own mask of the cell, which sets
+    the skin colour the features are measured against, as in head_features); returns (forehead, blend), the pixels to
+    add.  run() then leaves out any of them the final features check would call a brow, a lash, a pupil, the lips or an
+    iris once toned.
+
+    FOREHEAD (anatomy: the head's two drawings).  A head's young and old drawings are the same drawing, and only the
+    hair turns gray (hair_pair), so skin is a pixel with a hue (chroma GROW_MIN_C or more) in both drawings, on the same
+    hue in both (within GROW_HUE degrees) and nearly as light (FH_PAIR_DL).  Of those, the ones on the face's own hue
+    (2 GROW_HUE of its median or lit hue), no darker than FEATURE_DARK under the skin, within EDGE_DE (OKLab) of its
+    colours and never an eye, a brow or the lips (head_features, eye_whites) are the forehead's when the face reaches
+    them, stepping at most FH_JUMP px (over the frame of a pair of glasses, a strand of hair), above the eyes (an
+    earring keeps its colour in both drawings too): the cream forehead above man 32's glasses, which every rule before
+    took for light hair because no other head is skin up there.  SPECKS: a light highlight or cream speck the same in
+    both drawings (FH_SPECK_DE), at least as light as the skin and at least FH_SPECK_RING ringed by it, is skin too.
+
+    BLEND (position: between the face and what lies beside it).  Then FH_BLEND_ROUNDS rings: an untoned pixel touching
+    the face (8 ways), never an eye, a brow, the lips or within 1 px of an eye white or iris, that is a mix of the skin
+    beside it and the hair (or brow, or hat) beside it -- in OKLab within FH_MIX_DE of the line between a skin pixel and
+    another pixel within 2 px, at least FH_MIX_T of the way toward the skin -- lighter than that other pixel by
+    FH_MIX_DL (or darker by FH_MIX_DL than gray or white hair beside it, an old head's hairline) and no darker than
+    FEATURE_DARK under the skin: the light anti-aliased pixels along a hairline and under bangs, which kept the game's
+    own light skin.  A darker blend pixel reads as hair already and is left alone.  A blend is told from hair texture
+    by the head's other drawing: it blends only from skin that keeps its hue in both drawings, and the same pixel there
+    must be the same mix of the same two pixels (within FH_PAIR_SLACK and FH_PAIR_DT), where a strand of hair turns
+    into the other drawing's hair.  Without the other drawing no blend is made."""
+    none = np.zeros(skin.shape, bool)
+    alpha = art[..., 3]
+    op = alpha >= 128
+    solid = skin & op
+    if solid.sum() < 20:
+        return none, none
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    hue0, c0, _cm, l0 = skin_stats(lab, solid)
+    near_hue = np.minimum(np.abs(hue_off(lab, hue0)), np.abs(hue_off(lab, lit_hue(lab, solid))))
+    dark, lips, iris = head_features(art, alpha > 0, ref)
+    whites = eye_whites(art, skin)
+    off = dark | lips | iris | whites
+    inner = solid & ~dilate(~solid, 1)
+    refs = np.unique(np.round(lab[inner if inner.sum() >= 6 else solid], 3), axis=0)
+    # FOREHEAD
+    have = skin.copy()
+    o0, o1 = op, pair[..., 3] >= 128
+    union = (o0 | o1).sum()
+    lab1 = None
+    if union and (o0 & o1).sum() / union >= PAIR_IOU:
+        lab1 = oklab(pair[..., :3])
+        C1 = np.hypot(lab1[..., 1], lab1[..., 2])
+        dhue = np.abs((np.degrees(np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(lab1[..., 2], lab1[..., 1]))
+                       + 180) % 360 - 180)
+        same = o0 & o1 & (C >= GROW_MIN_C) & (C1 >= GROW_MIN_C) & (dhue <= GROW_HUE) & \
+            (np.abs(L - lab1[..., 0]) <= FH_PAIR_DL)
+        look = same & ~skin & ~off & (near_hue <= 2 * GROW_HUE) & (L >= l0 - FEATURE_DARK)
+        # a forehead is above the eyes (an earring or a necklace keeps its colour in both drawings too)
+        eyes = np.nonzero((iris | whites) & dilate(solid, 1))[0]
+        face_rows = np.nonzero(solid.any(axis=1))[0]
+        eye_line = (np.percentile(eyes, 10) if len(eyes) >= 4
+                    else face_rows[0] + FH_NO_EYES_TOP * (face_rows[-1] - face_rows[0]))
+        look[int(np.ceil(eye_line)):] = False
+        ys, xs = np.nonzero(look)
+        if len(ys):
+            ds = np.min(np.linalg.norm(lab[ys, xs][:, None, :] - refs[None, :, :], axis=2), axis=1)
+            look[ys[ds > EDGE_DE], xs[ds > EDGE_DE]] = False
+        seed = solid & ~off
+        lbl, n = components(seed)
+        if n:
+            sizes = np.bincount(lbl.ravel(), minlength=n + 1)
+            sizes[0] = 0
+            seed = sizes[lbl] >= FACE_HOLE_MAX
+        grown = seed.copy()
+        while True:
+            step = dilate(grown, FH_JUMP) & look & ~grown
+            if not step.any():
+                break
+            grown |= step
+        have |= grown & look
+        # SPECKS: a light highlight or cream speck of the forehead or brow ridge (no hue to speak of, so not grown
+        # above), the same in both drawings, at least as light as the skin and mostly ringed by it
+        speck = (o0 & o1 & (np.linalg.norm(lab - lab1, axis=-1) <= FH_SPECK_DE) & ~have & ~off
+                 & ~dilate(whites | iris, 1) & (L >= l0))
+        lbl, n = components(speck)
+        for k in range(1, n + 1):
+            piece = lbl == k
+            if piece.sum() > FACE_HOLE_MAX:
+                continue
+            ring = dilate(piece, 1) & ~piece & op
+            if ring.any() and (ring & have).sum() >= FH_SPECK_RING * ring.sum():
+                have |= piece
+    forehead = have & ~skin
+    # BLEND
+    blend = none.copy()
+    keep_out = off | dilate(whites | iris, 1)
+    h, w = skin.shape
+    # blend only from skin that is skin in both drawings (a hue in both, the same hue): a toned pixel that grays or
+    # turns lavender in the other drawing is hair the mask took earlier, never skin to blend from
+    kept = np.zeros(skin.shape, bool)
+    if lab1 is not None:
+        kept = o0 & o1 & (C >= GROW_MIN_C) & (C1 >= GROW_MIN_C) & (dhue <= 2 * GROW_HUE)
+    for _ in range(FH_BLEND_ROUNDS):
+        face = have & op & ~off & kept
+        cand = eight(face) & ~have & (alpha > 0) & ~keep_out & (L >= l0 - FEATURE_DARK)
+        ys, xs = np.nonzero(cand)
+        took = []
+        for y, x in zip(ys, xs):
+            y0, y1, x0, x1 = max(0, y - 2), min(h, y + 3), max(0, x - 2), min(w, x + 3)
+            win_face = face[y0:y1, x0:x1]
+            win_other = op[y0:y1, x0:x1] & ~have[y0:y1, x0:x1] & ~cand[y0:y1, x0:x1]
+            if not win_face.any() or not win_other.any():
+                continue
+            if lab1 is None:                # no old (or young) drawing to tell a hair strand from a blend
+                continue
+            p = lab[y, x]
+            s = lab[y0:y1, x0:x1][win_face]
+            o = lab[y0:y1, x0:x1][win_other]
+            # darker hair (or a brow, a hat), or gray and white hair lighter than the mix (an old head's hairline)
+            keep = ((o[:, 0] <= p[0] - FH_MIX_DL)
+                    | ((o[:, 0] >= p[0] + FH_MIX_DL) & (np.hypot(o[:, 1], o[:, 2]) < GROW_MIN_C)))
+            if not keep.any():
+                continue
+            o = o[keep]
+            t, res = _mix(p, s, o)
+            ok = (res <= FH_MIX_DE) & (t >= FH_MIX_T)
+            if not ok.any():
+                continue
+            # the same pixel in the head's other drawing is the same mix of the same two pixels there: a hair
+            # strand's pixel turns into the other drawing's hair (gray, or the young colour), a blend keeps its
+            # share of skin (the young and old drawings are one drawing; hair_pair)
+            t1, res1 = _mix(lab1[y, x], lab1[y0:y1, x0:x1][win_face], lab1[y0:y1, x0:x1][win_other][keep])
+            if (ok & (res1 <= FH_MIX_DE * FH_PAIR_SLACK) & (t1 >= FH_MIX_T)
+                    & (np.abs(t1 - t) <= FH_PAIR_DT)).any():
+                took.append((y, x))
+        if not took:
+            break
+        for y, x in took:
+            have[y, x] = True
+            blend[y, x] = True
+    return forehead, blend
+
+
+def _mix(p, s, o):
+    """(t, residual) of pixel colour `p` against every line from another pixel's colour (rows of `o`) to a skin
+    colour (rows of `s`), OKLab: t is how far along toward the skin p lies (0..1), the residual how far off the line."""
+    d = s[:, None, :] - o[None, :, :]
+    t = np.einsum("ijk,ijk->ij", p[None, None, :] - o[None, :, :], d) / np.maximum(np.einsum("ijk,ijk->ij", d, d), 1e-9)
+    t = np.clip(t, 0.0, 1.0)
+    return t, np.linalg.norm(o[None, :, :] + t[..., None] * d - p[None, None, :], axis=2)
 
 
 def hair_pair(young, old, man):
@@ -1907,6 +2081,33 @@ def run(game: str, workbench: Path, images: Path, out: Path) -> dict:
         new_skin[sheet][sl] |= add
         n_ear += int(add.sum())
     feats["ear pixels toned"] = n_ear
+    # FOREHEAD AND HAIRLINE on every head (forehead_and_hairline; the owner 2026-12-07: "beware of light patches in the
+    # hairline", "fix the light pixels in the hairlines"): the forehead the two drawings agree is skin, then the mixed
+    # skin-and-hair ring.  Every head of both drawings is decided from the drawings as they are now.
+    n_fh = n_blend = 0
+    fh_add = []
+    for sex_o, sheet, r, c, _others, sl in each_cell("head"):
+        pair = sheet[:-2] + ("10" if sheet.endswith("00") else "00")
+        if pair not in sheets:
+            continue
+        a, ref = sheets[sheet][0][sl], sheets[sheet][2][sl]
+        f, b = forehead_and_hairline(a, sheets[pair][0][sl], new_skin[sheet][sl], ref)
+        # never a pixel the final features check (below) would call a brow, a lash, a pupil, the lips or an iris
+        # (nor one that lets that check's brown-iris search reach a pixel it did not reach before)
+        base = np.logical_or.reduce(head_features(a, new_skin[sheet][sl] & ~filled[sheet][sl], ref))
+        for _ in range(6):
+            bad = np.logical_or.reduce(head_features(a, (new_skin[sheet][sl] | f | b) & ~filled[sheet][sl], ref))
+            extra = bad & ~base
+            if not extra.any():
+                break
+            f, b = f & ~dilate(extra, 1), b & ~dilate(extra, 1)
+        fh_add.append((sheet, sl, f | b))
+        n_fh += int(f.sum())
+        n_blend += int(b.sum())
+    for sheet, sl, add in fh_add:
+        new_skin[sheet][sl] |= add
+    feats["forehead pixels toned up to the hair"] = n_fh
+    feats["mixed hairline pixels toned"] = n_blend
     # eye whites are never toned, last of all (eye_whites), on every cell as the shipped masks have it.  The pale-cheek
     # test measures the skin's path on the cell's skin, and the patcher's own rules (R.apply_rules, run when the masks
     # are built) still take an old head's hair out, which moves that path a little; so each round looks at the skin

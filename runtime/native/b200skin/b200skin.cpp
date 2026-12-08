@@ -1256,14 +1256,26 @@ static double Percentile(unsigned pixels, unsigned q) {         // _percentile: 
 }
 
 // tone_scales: how much of the art's shading below (`sDown`) and above (`sUp`) the middle a tone keeps, for a reach
-// `down` and `up` already at SkinShading strength.
-static void Scales(const SkinTone &t, double down, double up, double *sDown, double *sUp) {
-    const double sDown0 = Max(Min(1.0, (t.L - SkinFloor) / Max(down, 1e-6)), 0.0);
+// `down` and `up`, the floor `floor` and the give `give`.
+static void ToneScales(const SkinTone &t, double down, double up, double floor, double give, double *sDown,
+                       double *sUp) {
+    const double sDown0 = Max(Min(1.0, (t.L - floor) / Max(down, 1e-6)), 0.0);
     const double sUp0 = Max(Min(1.0, (SkinCeil - t.L) / Max(up, 1e-6)), 0.0);
-    const double moreUp = Min(1 + SkinGive * (1 - sDown0), (SkinCeil - t.L) / Max(up, 1e-6));
-    const double moreDown = Min(1 + SkinGive * (1 - sUp0), (t.L - SkinFloor) / Max(down, 1e-6));
+    const double moreUp = Min(1 + give * (1 - sDown0), (SkinCeil - t.L) / Max(up, 1e-6));
+    const double moreDown = Min(1 + give * (1 - sUp0), (t.L - floor) / Max(down, 1e-6));
     *sDown = sUp0 < 1 ? moreDown : sDown0;
     *sUp = sDown0 < 1 ? moreUp : sUp0;
+}
+
+// scales (the owner, 2026-12-07: "make sure the facial features are apparent. The mouths and eyes disappear."; the
+// Virtual Villagers patcher's shade()): for the skin's raw reach `down` and `up`, the lit side at SkinShading strength
+// as before, the shadows at SkinShadowShading down to SkinShadowFloor, given SkinFeatureGive of what the ceiling takes
+// from the lit side.
+static void Scales(const SkinTone &t, double down, double up, double *sDown, double *sUp) {
+    double unused;
+    ToneScales(t, down * SkinShading, up * SkinShading, SkinFloor, SkinGive, &unused, sUp);
+    ToneScales(t, down * SkinShadowShading, up * SkinShading + SkinSheenMax, SkinShadowFloor, SkinFeatureGive, sDown,
+               &unused);
 }
 
 // toned_light (with the sheen): the lightness in tone t of skin `raw` from the middle, the skin reaching `rawUp` above
@@ -1272,8 +1284,8 @@ static void Scales(const SkinTone &t, double down, double up, double *sDown, dou
 static double ToneLight(const SkinTone &t, double raw, double rawUp, double sDown, double sUp, double *lit) {
     const double litBase = Min(Max(raw / Max(rawUp, 1e-6), 0.0), 1.0);
     *lit = litBase > 0 ? pow(litBase, SkinSheenPower) : 0.0;
-    const double offset = raw * SkinShading;
-    double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + *lit * SkinSheenMax, SkinFloor),
+    const double offset = raw * (raw < 0 ? SkinShadowShading : SkinShading);
+    double light = Min(Max(t.L + (offset < 0 ? offset * sDown : offset * sUp) + *lit * SkinSheenMax, SkinShadowFloor),
                        SkinCeil);
     if (light > t.L) light = t.L + t.litKeep * (light - t.L);    // LIT_KEEP: Ebony keeps 85%
     if (light > t.L && t.litCap > 0)    // LIT_CAP: Ebony's lit rise softly capped (the owner, 2026-12-04)
@@ -1292,7 +1304,7 @@ static double Middle(const SkinTone &t, double lo, double hi, unsigned frames) {
     for (unsigned step = 0; step < SkinAnchorSteps; ++step) {
         const double mid = (a + b) / 2, up = hi - mid;
         double sDown, sUp, lit, total = 0;
-        Scales(t, (mid - lo) * SkinShading, up * SkinShading, &sDown, &sUp);
+        Scales(t, mid - lo, up, &sDown, &sUp);
         for (unsigned k = 0; k < ColourCount; ++k) {
             const Colour &c = Colours[ColourOrder[k]];
             total += c.weight * ToneLight(t, c.light - mid, up, sDown, sUp, &lit);
@@ -1304,18 +1316,14 @@ static double Middle(const SkinTone &t, double lo, double hi, unsigned frames) {
 
 // shade: every colour of the person in tone t, their middle skin `mid`, its reach `down` and `up`.
 static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
-    const double rawUp = up;
-    down *= SkinShading;
-    up *= SkinShading;
     double sDown, sUp;
     Scales(t, down, up, &sDown, &sUp);
     for (unsigned k = 0; k < ColourCount; ++k) {
         Colour &c = Colours[ColourOrder[k]];
         const double raw = c.light - mid;
         double lit;
-        const double light = ToneLight(t, raw, rawUp, sDown, sUp, &lit);
-        const double offset = raw * SkinShading;
-        const double depth = Min(Max(-offset / Max(down, 1e-6), 0.0), 1.0);
+        const double light = ToneLight(t, raw, up, sDown, sUp, &lit);
+        const double depth = Min(Max(-raw / Max(down, 1e-6), 0.0), 1.0);
         SkinTone u = t;                     // SHADOW_TINT: the shadows blend toward the tint's chroma and hue
         if (t.tint && depth > 0) {
             u.chroma = t.chroma + (t.tintChroma - t.chroma) * depth;
@@ -1324,7 +1332,7 @@ static void ShadeColours(const SkinTone &t, double mid, double down, double up) 
             u.sinHue = sin(h);
         }
         c.value = ToRgb(light, u.chroma * (1 + SkinShadowChroma * depth) * (1 + SkinSheenChroma * lit), u,
-                        SkinChromaFloor * u.chroma, t.L);
+                        SkinChromaFloor * u.chroma * Min(1.0, light / t.L), t.L);
     }
 }
 
