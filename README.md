@@ -188,6 +188,17 @@ actions, as before. **Tools** holds:
   History log, the Family Tree Maker's tree and edits files, the Names file (a long name's whole name; the save keeps
   its short form), the Last Names file and, once Original Looks (`vf2_looks_files`, PR #592) is in, its files (`carry_renames`). Anyone whose looks are not known, whose family the save does not record,
   or whose name would not fit is left as they are and listed. The close-time check never asks about it.
+  Two more additions, each ticked when it finds something (the Virtual Villagers patcher's missing Death records and
+  the revival backfill it runs inside Repair; the owner, 2026-12-06: every death is logged): **Add death records of
+  family members the Family Tree shows dead with none written** adds a `[backfilled, no date] Death <n>` record (name,
+  sex, head, body, family role and generation from the save's Family Tree, marked "Recorded afterwards";
+  `docs/FAMILY_HISTORY.md`) for each one the save proves dead with no Death record, never guessing between namesakes;
+  **Add revive records of family members who died with none made** runs Add Earlier Deaths to Revive's planning
+  (`vf2_revive.plan` / `settle`) for this family's two saves only (Check says "N who died have no Revive record"); the
+  separate tool still covers every folder and its backups. The checklist always opens: every kind is a row with its
+  count ("Add ...: N decided", "...: N found"), a row with nothing to do is disabled with a gray note, a row shows at
+  most 8 lines then "... and N more" and **Show the list...**, and **Backups...** (the Backups window) and **Game
+  speed...** (the Game Speed window, at this family) are rows too. Tests: `tests/test_repair_backfills.py`.
 - **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
   When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that
   runs the patcher and the patcher's folder; removed when the Family History log is off). When the game starts, the
