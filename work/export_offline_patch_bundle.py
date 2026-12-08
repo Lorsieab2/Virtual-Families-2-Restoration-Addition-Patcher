@@ -40,6 +40,7 @@ GUI_TOOL_FILES = (
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
+    "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
@@ -828,7 +829,7 @@ SETTINGS = [
     {
         "id": "details_upgrades",
         "label": "Details Screen Upgrades",
-        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2upgrades_b200.dll, and its one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
         # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
         # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
         # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
@@ -3259,6 +3260,9 @@ def red_ball_asset_patches(
 DETAILS_UPGRADES_DLL_NAME = "vf2upgrades_b200.dll"
 DETAILS_UPGRADES_INI_NAME = "vf2upgrades.ini"
 DETAILS_UPGRADES_INI_TEXT = "[Patches]\r\nDetailsUpgrades=1\r\n"
+# Head Look (Change Appearance's Auto / Young / Old head): built beside vf2upgrades_b200.dll by the same
+# build_b200upgrades.bat, started by it, shipped with it (runtime/b200_headlook_sites.py).
+HEAD_LOOK_DLL_NAME = "vf2headlook_b200.dll"
 
 
 def details_upgrades_asset_patches(
@@ -3284,16 +3288,28 @@ def details_upgrades_asset_patches(
     if b"B200Upgrades_Startup" not in data or b"B200Upgrades_TestSetup" in data:
         raise ValueError(f"{DETAILS_UPGRADES_DLL_NAME} must be the shipped build (exports B200Upgrades_Startup, no "
                          "test entry points).")
+    head_look = dll_path.parent / HEAD_LOOK_DLL_NAME
+    if not head_look.is_file():
+        raise ValueError(f"{HEAD_LOOK_DLL_NAME} must be beside {dll_path} (runtime\\native\\build_b200upgrades.bat "
+                         "builds both).")
+    require_vf2_pe32_x86(head_look, label=HEAD_LOOK_DLL_NAME)
+    head_data = head_look.read_bytes()
+    if b"B200HeadLook_Startup" not in head_data:
+        raise ValueError(f"{HEAD_LOOK_DLL_NAME} does not export B200HeadLook_Startup.")
     payload_dir = bundle_dir / "payload" / "DetailsUpgrades"
     payload_dir.mkdir(parents=True, exist_ok=True)
     staged_dll = payload_dir / DETAILS_UPGRADES_DLL_NAME
     staged_dll.write_bytes(data)
+    staged_head = payload_dir / HEAD_LOOK_DLL_NAME
+    staged_head.write_bytes(head_data)
     staged_ini = payload_dir / DETAILS_UPGRADES_INI_NAME
     staged_ini.write_bytes(DETAILS_UPGRADES_INI_TEXT.encode("ascii"))
     records: list[dict[str, Any]] = []
     for staged, note in (
         (staged_dll, "Details Screen Upgrades: the Upgrade Me! button opens the Upgrades window; started by "
                      "vf2outfits_b200.dll."),
+        (staged_head, "Head Look: Change Appearance's Auto / Young / Old head, kept per person beside the save; "
+                      "started by vf2upgrades_b200.dll."),
         (staged_ini, "Details Screen Upgrades switch (DetailsUpgrades=1) read by vf2upgrades_b200.dll."),
     ):
         records.append({

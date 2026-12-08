@@ -13747,6 +13747,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.auto_old_from_45",
+   "english": "Auto (old from 45)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.body_s",
    "english": "Body %s",
    "wide": true,
@@ -13837,6 +13846,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.head_look",
+   "english": "Head look",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.head_s",
    "english": "Head %s",
    "wide": true,
@@ -13846,8 +13864,8 @@
    "is_format": true
   },
   {
-   "name": "upgrades.head_s_old_45_or_older",
-   "english": "Head %s (old: 45 or older)",
+   "name": "upgrades.head_s_old",
+   "english": "Head %s (old)",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
@@ -13900,12 +13918,21 @@
    "is_format": null
   },
   {
-   "name": "upgrades.ok_pays_5_000_when_the_head_or_body_chan",
-   "english": "OK pays $5,000 when the head or body changes. The sex, gender presentation and skin tone are free. Cancel changes nothing.",
+   "name": "upgrades.ok_pays_s_when_the_head_body_or_head_loo",
+   "english": "OK pays %s when the head, body or head look changes. The sex, gender presentation and skin tone are free. Cancel changes nothing.",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 366 letters",
-   "max_length": 366,
+   "note": "a dialog's text, at most 387 letters; the %s places are filled with the words shown",
+   "max_length": 387,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.old",
+   "english": "Old",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -14017,15 +14044,6 @@
    "is_format": null
   },
   {
-   "name": "upgrades.the_head_is_shown_young_or_old_by_age_as",
-   "english": "The head is shown young or old by age, as the game draws it (old from 45).",
-   "wide": true,
-   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 222 letters",
-   "max_length": 222,
-   "is_format": null
-  },
-  {
    "name": "upgrades.this_family_member_already_has_full_like",
    "english": "This family member already has full Likes slots. Running can not be added.",
    "wide": true,
@@ -14122,6 +14140,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 180 letters",
    "max_length": 180,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.young",
+   "english": "Young",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   }
  ]

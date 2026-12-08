@@ -70,6 +70,7 @@ class HeadlessPresetTests(unittest.TestCase):
         self.assertEqual((self.window.skin_tone_preference, self.window.skin_tone_random_on,
                           self.window.skin_tone_random_percent),
                          (vf2_skin_tones.NO_PREFERENCE, True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT))
+        self.assertEqual(self.window.skin_tone_twins, (100, 100, 100))      # equal chance of all three outcomes
         self.assertEqual(self.window.slider_values["prices"],
                          sliders.SLIDER_BY_KEY["prices"].number(sliders.SLIDER_BY_KEY["prices"].owners_default))
 
@@ -78,6 +79,7 @@ class HeadlessPresetTests(unittest.TestCase):
         self.window.select_default_settings()
         self.assertEqual(self.ticked(), {"core_executable", "render_unicode_in_game_fonts"})
         self.assertFalse(self.window.skin_tone_random_on)
+        self.assertEqual(self.window.skin_tone_twins, (100, 0, 0))          # Same tone only, as before
         self.assertEqual(self.window.more_events_replace_percent, vf2_more_events.REPLACE_PERCENT_DEFAULT)
 
     def test_a_tick_runs_the_windows_tick_rules(self):

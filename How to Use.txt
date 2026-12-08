@@ -291,6 +291,21 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    the first name, both whole. It uses a small DLL in the same folder
    (vf2details_b200.dll) and is not yet tested in a running game.
 
+   Details Screen Upgrades (on by default; needs Fix Vanilla Game Bugs): the
+   Details screen's Upgrade Me! button opens an Upgrades window for the family
+   member shown, as in the Virtual Villagers patcher: Grant Youth (35 years
+   younger, never under 5), Grant Running, Set Age to 18 and Change
+   Appearance. Each asks first and is paid only when OK changes something;
+   the last row opens the game's own Upgrade Me! page. Change Appearance
+   shows the head and body in the person's skin tone (with Skin Tones on),
+   and its head look can be Auto (old from 45), Young or Old for each person:
+   only the pictures change, never the age. The prices start at Virtual
+   Villagers' ($50,000, $40,000, $50,000 and $5,000), follow the Prices
+   slider and the price cheats as the store does, and are free with Free and
+   Guaranteed Cheats. Every change goes to the Family History log. It uses
+   two small DLLs in the same folder (vf2upgrades_b200.dll,
+   vf2headlook_b200.dll) and is not yet tested in a running game.
+
    Sharp Full Screen Picture (4K Filter) (off by default; Select All and
    Owner's Defaults tick it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's

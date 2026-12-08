@@ -610,6 +610,19 @@
         "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
       ]
     },
+    "details_upgrades": {
+      "section": "Patching",
+      "title": "Details Screen Upgrades",
+      "setting": true,
+      "guide": [
+        "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, like the one in our other patchers.",
+        "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
+        "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young or Old per person; only the pictures change, never the age.",
+        "The prices start at the other patchers' ($50,000, $40,000, $50,000 and $5,000) and follow the Prices slider and the price cheats, as the store does. With Free and Guaranteed Cheats they are free.",
+        "Every change goes to the Family History log. The head looks are kept in a small file beside your saves; the save file itself is not changed by it.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
+      ]
+    },
     "behavior_patches": {
       "section": "Patching",
       "title": "Behavior Patches",
@@ -889,8 +902,8 @@
         "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
         "Repairs: end cut-off records, set damaged data files aside (never deleted), restore long names the logs prove, and put values the game cannot hold back in its range.",
         "Give last names to everyone in the family tree (off until ticked): anyone with no last name, alive or dead, gets one by the Last Names rules, everywhere.",
-        "Add death records: a family member the save's Family Tree shows dead with no Death record in the Family History log gets one, marked as recorded afterwards.",
-        "Add revive records: those who died with no Revive record get one, so Revive can bring them back (for this family only).",
+        "Add renamed records: someone a backup or the previous save proves was renamed (same looks and parents; nobody else it could be) gets a record, marked as recorded afterwards.",
+        "Add death and revive records: someone the Family Tree shows dead with no Death record gets one, marked as recorded afterwards; those who died with no Revive record get one (this family only).",
         "Every kind is listed; one with nothing to do is grayed out. A long list shows 8 lines; Show the list... shows it all. Backups... and Game speed... open those windows.",
         "Only what can be put right safely is offered; Check Saves & Logs lists everything else."
       ]

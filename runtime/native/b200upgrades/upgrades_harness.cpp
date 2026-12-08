@@ -8,6 +8,9 @@
 //     answers: one letter for each message box, in order: y OK, n Cancel (once used up: Cancel)
 //     set <slot> <field> <value>   age, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
 //     money <dollars>      buy <slot> <row>      chooser <slot> <keys>      newage <row> <units>      dump <slot>
+//     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
+//     noprices <free>           no generated price code (no multiplier: the base prices)
+//     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -81,7 +84,27 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *sto
     return n;
 }
 
+// ---- the Head Look stand-in: "headlook <0|1|2>" the look kept, "headlook none" not loaded, "headlook fail" the
+// file cannot be written.
+static int HeadLookNow = 0;
+static bool HeadLookHere = true, HeadLookFails = false;
+extern "C" __declspec(dllexport) int __cdecl B200HeadLook_Get(int slot) {
+    return HeadLookHere && slot == 0 ? HeadLookNow : -1;
+}
+extern "C" __declspec(dllexport) int __cdecl B200HeadLook_Set(int slot, int look) {
+    printf("HEADLOOK slot %d look %d%s\n", slot, look, HeadLookFails ? " refused" : "");
+    if (HeadLookFails) return 0;
+    HeadLookNow = look;
+    return 1;
+}
+
+// ---- the store's price multiplier stand-in: "prices <percent> <free>"
+static int PricePercent = 100;
+static int __cdecl Multiplier(int price) { return (int)(((long long)price * PricePercent + 50) / 100); }
+
 typedef void (__cdecl *SetupFn)(unsigned char *, unsigned char *, void *, void *);
+typedef void (__cdecl *PricesFn)(void *, int);
+typedef int (__cdecl *PriceFn)(int);
 typedef int (__cdecl *BuyFn)(int, int);
 typedef int (__cdecl *ChooserFn)(int, const char *);
 typedef int (__cdecl *NewAgeFn)(int, int);
@@ -138,7 +161,9 @@ int main(int argc, char **argv) {
     BuyFn buy = (BuyFn)GetProcAddress(dll, "B200Upgrades_TestBuy");
     ChooserFn chooser = (ChooserFn)GetProcAddress(dll, "B200Upgrades_TestChooser");
     NewAgeFn newAge = (NewAgeFn)GetProcAddress(dll, "B200Upgrades_TestNewAge");
-    if (!setup || !buy || !chooser || !newAge) { printf("NO EXPORTS\n"); return 5; }
+    PricesFn prices = (PricesFn)GetProcAddress(dll, "B200Upgrades_TestPrices");
+    PriceFn price = (PriceFn)GetProcAddress(dll, "B200Upgrades_TestPrice");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price) { printf("NO EXPORTS\n"); return 5; }
     setup(Villagers, (unsigned char *)Money, (void *)&Spend, (void *)&TestBox);
 
     for (int i = 2; i < argc; ++i) {
@@ -161,6 +186,19 @@ int main(int argc, char **argv) {
         } else if (!strcmp(c, "newage") && i + 2 < argc) {
             printf("AGE %d\n", newAge(atoi(argv[i + 1]), atoi(argv[i + 2])));
             i += 2;
+        } else if (!strcmp(c, "prices") && i + 2 < argc) {
+            PricePercent = atoi(argv[i + 1]);
+            prices((void *)&Multiplier, atoi(argv[i + 2]));
+            i += 2;
+        } else if (!strcmp(c, "noprices") && i + 1 < argc) {      // no generated price code: no multiplier
+            prices(0, atoi(argv[++i]));
+        } else if (!strcmp(c, "price") && i + 1 < argc) {
+            printf("PRICE %d\n", price(atoi(argv[++i])));
+        } else if (!strcmp(c, "headlook") && i + 1 < argc) {
+            const char *a = argv[++i];
+            if (!strcmp(a, "none")) HeadLookHere = false;
+            else if (!strcmp(a, "fail")) HeadLookFails = true;
+            else HeadLookNow = atoi(a);
         } else if (!strcmp(c, "dump") && i + 1 < argc) {
             Dump(atoi(argv[++i]));
         } else {
