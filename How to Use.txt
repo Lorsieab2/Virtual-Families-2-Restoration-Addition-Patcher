@@ -330,6 +330,31 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Saves carry that file. It needs Fix Vanilla Game Bugs (which starts it).
    Not yet tested in a running game.
 
+   Furniture Layering (on by default; Owner's Defaults ticks it) lets you
+   choose which furniture and decor shows in front of or behind the pieces
+   it overlaps. Pick up a piece, or select one in the Decorate tab, then
+   press Page Up (in front of the next piece it overlaps), Page Down (behind
+   the next one), Home (in front of everything it overlaps), End (behind
+   everything it overlaps) or Insert (back to the game's own order). The
+   game's message line names the keys and says what each key did. A piece
+   keeps its layer when you move it. The layers are kept in a small file
+   beside each save (Virtual Families 2 Patcher Data\Furniture Layers); the
+   save itself is not changed, so the unpatched game still loads it and
+   shows every piece in its own order. Copy, Move and Delete Player Slot and
+   Back Up Saves carry that file. It needs Fix Vanilla Game Bugs (which
+   starts it). Not yet tested in a running game.
+
+   Free Placement (on by default; Owner's Defaults ticks it) lets you put
+   furniture and decor down anywhere in the room, even overlapping other
+   pieces. A spot is still refused when the family could not use it:
+   outside the room, covering the spot where someone stands to use another
+   piece or a door, or cutting off part of the floor (sealing a doorway).
+   Pets follow the game's own rules. The game saves each piece where it
+   stands; the unpatched game loads such a save and shows the pieces where
+   they are, but will not let you put one down in such a spot again. It
+   needs Fix Vanilla Game Bugs (which starts it). Not yet tested in a
+   running game.
+
 7. Optional but recommended: click Dry Run (Validate Only).
    Dry Run validates that the patcher's working. It does not actually
    change/write files.

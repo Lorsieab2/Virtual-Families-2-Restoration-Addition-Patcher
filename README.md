@@ -1107,6 +1107,41 @@ release bundle, like almost everything else)
   `vf2slots_b200.dll` (`runtime\native\build_b200slots.bat`; every game address is proved by
   `runtime\tools\gen_b200_slots_sites.py`, on all 33 B200 matrix variants and both B210 executables). No executable
   byte changes. Not yet seen in a running game.
+- **Furniture Layering** (an Optional patch, **on by default** and in Owner's Defaults; new after B212; needs Fix
+  Vanilla Game Bugs, whose vf2outfits_b200.dll starts it). The owner, 2026-12-07: "and allow layering of furniture in
+  vf2!!! (i want to be able to show things above/below other furniture!!!)" and "both these patches default on in
+  owners defaults and defaults". The stock game draws every piece in the order of the key `(priority << 16) + y`
+  (`CFurnitureManager::Draw(bool)` gives it to `CSceneManager::AddElement`), so the piece lower on the screen is always
+  in front. While a piece is in the hand or selected in the Decorate tab, **Page Up** puts it in front of the next
+  piece whose picture it overlaps, **Page Down** behind the next one, **Home** in front of all of them, **End** behind
+  all of them and **Insert** back to the game's own order (only while the game's window is in front). Each key adds
+  the smallest step to that piece's key that does it; a piece with no step keeps the game's own key exactly. The
+  game's own hint line (`CDealerSay`, in the game's font) names the keys when a piece is picked up or selected (never
+  over a line of the game's own) and says what each key did; each hint is asked of the Translations DLL by its English
+  (`TRA`, like the other companions' game-drawn text), the key names stay as they are. The steps are kept in
+  `Virtual Families 2 Patcher Data\Furniture Layers\Virtual Families<N>.ldw.dat` beside the save (checksummed, tied to that save; each
+  record used only for the piece it describes exactly: its place in the list, item, x, y and orientation); the game's
+  backup save (slot + 20) gets the previous file; a missing or damaged file means the game's own order; Copy, Move,
+  Rename and Delete Player Slot and Back Up Saves carry it. The save itself is unchanged, so it loads in the unpatched
+  game with every piece in its own order. Its own DLL, `vf2layers_b200.dll` (`runtime\native\build_b200layers.bat`;
+  every game address is proved by `runtime\tools\gen_b200_layers_sites.py` on all 32 B212 matrix executables). No
+  executable byte changes. Not yet seen in a running game.
+- **Free Placement** (an Optional patch, **on by default** and in Owner's Defaults; new after B212; needs Fix Vanilla
+  Game Bugs, whose vf2outfits_b200.dll starts it). The owner, 2026-12-07: "and free placement of everything!!! (both
+  these patches default on in owners defaults and defaults)". The stock `CFurnitureManager::IsLegalSpot` refuses a
+  place where the piece's content block meets another object or a cell its rule does not allow, so pieces never
+  overlap. The two calls to it (moving the piece in the hand, and the rotate buttons) go to the DLL: the game's own
+  yes is kept; a no is allowed when the piece stays usable: not a pet; its y at least 74h and its picture's middle at
+  7Eh or lower (the game's own limits; LoadState keeps such a place exactly); every cell of its block on the map and
+  not on a wall (material 5); never over an object of the house itself, only over other furniture; never making
+  another thing's hotspot unwalkable; and the guard: every walkable region of 16 cells or more stays in one piece
+  (no doorway or hallway closed, nobody walled in) and the piece touches a walkable region of at least 256 cells (it
+  can be reached). The game's own DropFurniture then keeps the place to the pixel and writes the block, and the
+  game's own save keeps it. The unpatched game loads such a save and shows every piece where it was put (overlapping
+  blocks are written in the list's order by the game's own LoadState); it just will not let a piece be put down in
+  such a place again. Its own DLL, `vf2freeplace_b200.dll` (`runtime\native\build_b200freeplace.bat`; every game
+  address is proved by `runtime\tools\gen_b200_freeplace_sites.py` on all 32 B212 matrix executables). No executable
+  byte changes. Not yet seen in a running game.
 - **Family History log** (`.vf2hist`, an Optional patch, **on by default**, and Enable All and
   `--enable-all` tick it; it was Experimental and off until the 26 October 2026 update of B204;
   new in B204, whose executables carry its loader) - one Family History log per family, in the
@@ -1225,10 +1260,10 @@ Children**, which is Experimental and which **Select All Patches** leaves off to
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
-(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 80 settings, 52 on and 28 off), as the Virtual
+(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 82 settings, 54 on and 28 off), as the Virtual
 Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the
-Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball** and **Original Looks**
-are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
+**Furniture Layering** and **Free Placement** are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the

@@ -100,8 +100,8 @@ _BACKUP_NAME = re.compile(
 _SAVE_NAME = re.compile(r"^Virtual Families 2(0|[1-9]\d*)\.ldw$", re.I)
 _SIDECAR_NAME = re.compile(r"^Virtual Families 2(0|[1-9]\d*)\.ldw\.dat$", re.I)
 _NAMES_NAME = re.compile(r"^Virtual Families 2([1-5])\.ldw\.txt$", re.I)    # vf2_names.names_path
-# b200kids / b200outfits / b200skin / b200slots SidecarPath, vf2_revive
-SIDECAR_FOLDERS = ("children", "outfits", "revive", "skin tones", "item slots")
+# b200kids / b200outfits / b200skin / b200slots / b200layers SidecarPath, vf2_revive
+SIDECAR_FOLDERS = ("children", "outfits", "revive", "skin tones", "item slots", "furniture layers")
 PATCHER_FOLDER = "Virtual Families 2 Patcher"   # its "Save <N>" folders: each slot's logs and Family Tree files
 SHARED_FILES = ("wc.dat",)      # beside ldwLog.txt, shared by every family
 

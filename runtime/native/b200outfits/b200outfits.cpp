@@ -1070,6 +1070,11 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
     // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.
     StartFixCompanion(L"vf2slots_b200.dll", "B200Slots_Startup");
+    // Furniture Layering and Free Placement: each beside this DLL only while its own setting is on (and this one's,
+    // Fix Vanilla Game Bugs). Furniture Layering chains to the save and load handlers before it (Scrollable Item
+    // Slots' when that is on).
+    StartFixCompanion(L"vf2layers_b200.dll", "B200Layers_Startup");
+    StartFixCompanion(L"vf2freeplace_b200.dll", "B200FreePlace_Startup");
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

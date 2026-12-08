@@ -316,6 +316,31 @@
         "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
       ]
     },
+    "furniture_layering": {
+      "section": "Patching",
+      "title": "Furniture Layering",
+      "setting": true,
+      "guide": [
+        "Pick up a piece of furniture or decor, or select one in the Decorate tab, then press a key:",
+        "Page Up: in front of the next piece it overlaps. Page Down: behind the next one.",
+        "Home: in front of everything it overlaps. End: behind everything it overlaps. Insert: back to the game's own order.",
+        "The game's message line names the keys when you pick up a piece and says what each key did. A piece keeps its layer when you move it.",
+        "The layers are kept in a file beside each save (Patcher Data\\Furniture Layers). The save is not changed: the unpatched game loads it and shows every piece in its own order.",
+        "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
+    "free_placement": {
+      "section": "Patching",
+      "title": "Free Placement",
+      "setting": true,
+      "guide": [
+        "Put furniture and decor down anywhere in the room, even overlapping other pieces or off the game's usual spots.",
+        "A spot is still refused when the family could not use it: outside the room, or over the spot where someone stands to use a piece or a door.",
+        "A piece that would cut off part of the floor (seal a doorway) is refused too. Pets follow the game's own rules.",
+        "The game saves each piece where it stands. The unpatched game loads such a save and shows the pieces where they are; it just will not let you put one down in such a spot again.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
     "pick_an_event": {
       "section": "Patching",
       "title": "Pick an Event",

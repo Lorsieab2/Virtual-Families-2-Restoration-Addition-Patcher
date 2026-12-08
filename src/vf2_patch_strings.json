@@ -12634,6 +12634,87 @@
    "is_format": true
   },
   {
+   "name": "layers.already_behind",
+   "english": "Already behind.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.already_in_front",
+   "english": "Already in front.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.back_to_the_game_s_own_order",
+   "english": "Back to the game's own order.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.behind_everything_it_touches",
+   "english": "Behind everything it touches.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.behind_the_next_piece",
+   "english": "Behind the next piece.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.in_front_of_everything_it_touches",
+   "english": "In front of everything it touches.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.in_front_of_the_next_piece",
+   "english": "In front of the next piece.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.nothing_else_touches_it_here",
+   "english": "Nothing else touches it here.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
+   "name": "layers.page_up_down_in_front_of_or_behind_home",
+   "english": "Page Up/Down: in front of or behind. Home/End: all.",
+   "wide": false,
+   "where": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
+   "note": "drawn by the game, at most 56 letters (a button is only so wide)",
+   "max_length": 56,
+   "is_format": null
+  },
+  {
    "name": "story.2nd_bathroom",
    "english": "2nd Bathroom",
    "wide": true,
