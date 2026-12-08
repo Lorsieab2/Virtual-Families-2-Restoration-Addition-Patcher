@@ -100,10 +100,11 @@ BACKUP_LABEL = save_backup.BEFORE_COPY
 MAX_LENGTH = rename.MAX_LENGTH
 PATCHER_FOLDER = "Virtual Families 2 Patcher"           # vf2_genealogy.PATCHER_FOLDER (b200history.cpp kSaves)
 DATA_FOLDER = save_backup.DATA_FOLDER                    # "Virtual Families 2 Patcher Data"
-# b200kids / b200outfits / b200skin / b200slots SidecarPath; vf2_revive
-SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones", "Item Slots")
+# b200kids / b200outfits / b200skin / b200slots / b200layers SidecarPath; vf2_revive
+SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones", "Item Slots", "Furniture Layers")
 SIDECAR_WHAT = {"Children": "Up to 28 Children", "Outfits": "outfit pictures", "Revive": "Revive snapshots",
-                "Skin Tones": "skin tones", "Item Slots": "item slots out of sight"}
+                "Skin Tones": "skin tones", "Item Slots": "item slots out of sight",
+                "Furniture Layers": "furniture layers"}
 EXPORTS_FOLDER = "Family Tree"                          # Save <N>\Family Tree: made again each time; not copied
 TREE_FORMAT = "Virtual Families 2 Patcher family tree"   # vf2_tree_memory.FORMAT
 FLAG_FIRST = reader.HEADER_SIZE + 0x79                   # the settings file's in-use flag of slot 1 (gs+0x25B99)
@@ -131,6 +132,14 @@ SLOTS_HEADER = 116
 SLOTS_RECORD = 16
 SLOTS_LIST_PLACES = 512                                  # the Decorate tab's storage (CFurnitureManager: 200h)
 SLOTS_WINDOW = 7                                         # the tray's places 2 to 8
+# Furniture Layering (runtime/native/b200layers/b200layers.cpp, "the sidecar"; the owner, 2026-12-07: "i want to be
+# able to show things above/below other furniture!!!"): the same header, the count of records at +36, the records (24
+# bytes: list place, item, x, y, orientation, step) from +40, and the checksum at the end.
+LAYERS_MAGIC = b"VF2LAYER"
+LAYERS_HEADER = 40
+LAYERS_RECORD = 24
+LAYERS_LIST_PLACES = 512                                 # CFurnitureManager: 200h pieces
+LAYERS_STEP_LIMIT = 0x40000
 FNV_BASIS = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 _MASK = (1 << 64) - 1
@@ -190,6 +199,8 @@ def read_sidecar(kind: str, data: bytes) -> Sidecar | None:
         return None if tones is None else Sidecar(tones.save_hash, tones.save_size)
     if kind == "Item Slots":
         return _read_slots_sidecar(data)
+    if kind == "Furniture Layers":
+        return _read_layers_sidecar(data)
     magic = KIDS_MAGIC if kind == "Children" else OUTFITS_MAGIC
     if len(data) < 44 or data[:8] != magic or data[12:20] != SIDECAR_TAG:
         return None
@@ -232,6 +243,29 @@ def _read_slots_sidecar(data: bytes) -> Sidecar | None:
     for k in range(count):
         place = struct.unpack_from("<i", data, SLOTS_HEADER + k * SLOTS_RECORD)[0]
         if not 0 <= place < SLOTS_LIST_PLACES or offset <= place < offset + SLOTS_WINDOW or place in seen:
+            return None
+        seen.add(place)
+    save_hash, save_size = struct.unpack_from("<QI", data, 24)
+    return Sidecar(save_hash, save_size)
+
+
+def _read_layers_sidecar(data: bytes) -> Sidecar | None:
+    """A Furniture Layers file's save, or None when b200layers.cpp's ReadSidecar would find it damaged: its header,
+    size, checksum, and each record's list place (once) and step (not 0, within the limit)."""
+    if len(data) < LAYERS_HEADER + 8 or data[:8] != LAYERS_MAGIC or data[12:20] != SIDECAR_TAG:
+        return None
+    version, size = struct.unpack_from("<I", data, 8)[0], struct.unpack_from("<I", data, 20)[0]
+    count = struct.unpack_from("<I", data, 36)[0]
+    if (version != SIDECAR_VERSION or size != len(data) or count > LAYERS_LIST_PLACES
+            or len(data) != LAYERS_HEADER + count * LAYERS_RECORD + 8):
+        return None
+    if struct.unpack_from("<Q", data, len(data) - 8)[0] != fnv1a64(data[:-8]):
+        return None
+    seen = set()
+    for k in range(count):
+        place = struct.unpack_from("<i", data, LAYERS_HEADER + k * LAYERS_RECORD)[0]
+        step = struct.unpack_from("<i", data, LAYERS_HEADER + k * LAYERS_RECORD + 20)[0]
+        if not 0 <= place < LAYERS_LIST_PLACES or place in seen or step == 0 or abs(step) > LAYERS_STEP_LIMIT:
             return None
         seen.add(place)
     save_hash, save_size = struct.unpack_from("<QI", data, 24)

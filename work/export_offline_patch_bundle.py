@@ -809,6 +809,24 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "furniture_layering",
+        "label": "Furniture Layering",
+        "description": "Choose which furniture and decor shows in front of or behind the pieces it overlaps. The game always draws the piece lower on the screen in front; with this patch, while a piece is in your hand or selected in the Decorate tab, Page Up puts it in front of the next piece it overlaps, Page Down behind the next one, Home in front of everything it overlaps, End behind everything it overlaps, and Insert gives it back the game's own order. The game's own message line, in the game's own font, names the keys when you pick up or select a piece and says what each key did (in English). A piece keeps its layer when you move it. The layers are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Furniture Layers folder in the save folder); the save file itself is not changed, so the save still loads in the unpatched game, which shows every piece in its own order. A missing or damaged file means the game's own order. Copy, Move and Delete Player Slot and Back Up Saves carry that file. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2layers_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        # The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to be able to show things
+        # above/below other furniture!!!)" and "both these patches default on in owners defaults and defaults".
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "free_placement",
+        "label": "Free Placement",
+        "description": "Place any furniture or decor anywhere in the room, even overlapping other pieces or off the game's grid of free spots. Where the game would refuse a spot, this patch still allows it as long as the family can use it: the piece stays inside the room and above the floor line the game itself keeps, it never covers the spot where someone stands to use another piece (or a door, sink or other fixed spot), and it never cuts off part of the floor the family can walk on (a piece that would seal a doorway or wall someone in is still refused). Pets still follow the game's own rules. A piece placed this way is saved by the game itself, where it stands; the unpatched game loads such a save normally and shows the piece where it was put, though it will not let a piece be put down again in such a spot. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2freeplace_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game's own placement rules are back.",
+        # The owner, 2026-12-07: "and free placement of everything!!! (both these patches default on in owners
+        # defaults and defaults)". Kept safe: never off the map, never blocking a use spot, never splitting the floor.
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "expanded_flea_market",
         "label": "All 36 Flea Market goods",
         "description": "The store's Flea Market lists all 36 of its goods at all times (as every earlier patched build did). Unticked, the Flea Market is the original game's: 5 of the 36 goods, picked at random and picked again 6 hours of real time later, one of each to a pick. While it is ticked all 36 goods are always in stock, even one bought while it was unticked and the 3 the game stocks only one of (the Towelette, the Anti-spam Software and the Rockhound Certificate): buying one of those again adds another to the tray, or leaves the certificate owned, and an owned one keeps its checkmark. The saved stock counts are not changed. Off by default (owner 2026-11-01).",
@@ -3446,6 +3464,92 @@ def scrollable_slots_asset_patches(
                 "that scrolls; started by vf2outfits_b200.dll. Disabling Scrollable Item Slots or Fix Vanilla Game "
                 "Bugs removes only this exact file.",
     }]
+
+
+FURNITURE_LAYERING_DLL_NAME = "vf2layers_b200.dll"
+FREE_PLACEMENT_DLL_NAME = "vf2freeplace_b200.dll"
+
+
+def _companion_dll_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+    *,
+    name: str,
+    flag: str,
+    bat: str,
+    startup: bytes,
+    test_export: bytes,
+    payload: str,
+    setting: str,
+    note: str,
+) -> list[dict[str, Any]]:
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            f"This build has the Outfit Pictures loader; pass {flag} with the built "
+            f"{name} (runtime\\native\\{bat}) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != name:
+        raise ValueError(f"{flag} must be an existing {name}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=name)
+    data = dll_path.read_bytes()
+    if startup not in data or test_export in data:
+        raise ValueError(f"{name} must be the shipped build (exports {startup.decode()}, no test entry points).")
+    payload_dir = bundle_dir / "payload" / payload
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / name
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", setting],
+        "note": note,
+    }]
+
+
+def furniture_layering_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Furniture Layering: vf2layers_b200.dll beside the game only while its own setting and Fix Vanilla Game Bugs are
+    on. The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to be able to show things
+    above/below other furniture!!!)". No executable byte of its own: vf2outfits_b200.dll starts it when the file is
+    there, and the layers live in a file beside the save. A build without the Outfit Pictures loader gets no records."""
+    return _companion_dll_asset_patches(
+        bundle_dir, dll_path, build_manifest_data,
+        name=FURNITURE_LAYERING_DLL_NAME, flag="--furniture-layering-dll", bat="build_b200layers.bat",
+        startup=b"B200Layers_Startup", test_export=b"B200Layers_TestPlan", payload="FurnitureLayering",
+        setting="furniture_layering",
+        note="Furniture Layering: a piece of furniture in front of or behind the pieces it overlaps (Page Up, Page "
+             "Down, Home, End, Insert); started by vf2outfits_b200.dll. Disabling Furniture Layering or Fix Vanilla "
+             "Game Bugs removes only this exact file.",
+    )
+
+
+def free_placement_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Free Placement: vf2freeplace_b200.dll beside the game only while its own setting and Fix Vanilla Game Bugs are
+    on. The owner, 2026-12-07: "and free placement of everything!!!". No executable byte of its own:
+    vf2outfits_b200.dll starts it when the file is there. A build without the Outfit Pictures loader gets no records."""
+    return _companion_dll_asset_patches(
+        bundle_dir, dll_path, build_manifest_data,
+        name=FREE_PLACEMENT_DLL_NAME, flag="--free-placement-dll", bat="build_b200freeplace.bat",
+        startup=b"B200FreePlace_Startup", test_export=b"B200FreePlace_TestPlan", payload="FreePlacement",
+        setting="free_placement",
+        note="Free Placement: furniture and decor go anywhere the family can still use them; started by "
+             "vf2outfits_b200.dll. Disabling Free Placement or Fix Vanilla Game Bugs removes only this exact file.",
+    )
 
 
 def same_sex_marriage_post_asset_patches(
@@ -6617,7 +6721,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "- Allow Older Pregnancies is an exact-SHA post-asset toggle of the dormant .vf2preg byte; age-50+ failed attempts skip the stock cooldown deadline write. The same byte permits the native Next Generation flow when the oldest active living non-departed villager reaches age 60 while still requiring a surviving child. Native StartNextGeneration and its 30-record MakeRoomInTree rollover remain unchanged. The setting does not add another executable overlay dimension.",
         "- Same-sex marriage support is linked behind the default-zero .vf2same byte. When enabled, only the post-spawn marriage candidate gender field is flipped; the proposal scene keeps native Accept, Reject, close, proposal-state, parent-storage, and selector behavior. Same-sex spouse drops use the native private-romantic-time sequence, TryToMakeBaby returns before pregnancy, and refusal/argument routes are not used for the established same-sex spouse pair.",
         "- Older Villager Mortality Curve is an exact-SHA post-asset toggle of the dormant .vf2mort byte; flag-off resumes the stock old-age block and it does not add another executable overlay dimension.",
-        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture) and vf2mailhint_b200.dll (the e-mail hint names the person instead of showing \"{him/her}\"), and, with Full Names on the Details Screen also on, vf2details_b200.dll (the Details screen's name box no longer cuts a name just by showing it), with Add the Red Ball also on, vf2ball_b200.dll (the Flea Market lists the Ball), and, with Scrollable Item Slots also on, vf2slots_b200.dll (the seven item slots scroll through a list of 512 items kept in a file beside the save). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
+        "- Fix Vanilla Game Bugs is an exact-SHA post-asset toggle of the dormant .vf2bugs byte (on by default): title Start Over confirms before restarting, Settings Pause Yes is idempotent, the invisible title Change Player hotspot is emptied, and the title refreshes its player name, Manage Games button and Play/Continue label on every visit, and (in executables with the Outfit Pictures loader) the byte also loads vf2outfits_b200.dll, which keeps each tool-tray outfit's own picture and starts vf2winrestore_b200.dll (no frozen picture after a maximized or full screen window comes back) and vf2fsmouse_b200.dll (the mouse in full screen and in windows bigger than the picture) and vf2mailhint_b200.dll (the e-mail hint names the person instead of showing \"{him/her}\"), and, with Full Names on the Details Screen also on, vf2details_b200.dll (the Details screen's name box no longer cuts a name just by showing it), with Add the Red Ball also on, vf2ball_b200.dll (the Flea Market lists the Ball), and, with Scrollable Item Slots also on, vf2slots_b200.dll (the seven item slots scroll through a list of 512 items kept in a file beside the save), with Furniture Layering also on, vf2layers_b200.dll (Page Up, Page Down, Home, End and Insert put the piece in the hand or selected in front of or behind the pieces it overlaps, kept in a file beside the save), and, with Free Placement also on, vf2freeplace_b200.dll (furniture goes down anywhere the family can still use it). Flag-off runs the stock instructions at every site and it does not add another executable overlay dimension.",
         "- F5 enables and toggles the native debugger overlay; Up/Down change pages, F6 selects Waypoint Editor, F7 selects Light Source Editor, and F4 exits an editor. B153 recognizes VF2's internal key codes as well as Win32/SDL fallbacks.",
     ]
     )
@@ -7153,6 +7257,16 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         asset_patches.extend(scrollable_slots_asset_patches(
             bundle_dir,
             Path(args.scrollable_slots_dll).resolve() if getattr(args, "scrollable_slots_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(furniture_layering_asset_patches(
+            bundle_dir,
+            Path(args.furniture_layering_dll).resolve() if getattr(args, "furniture_layering_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(free_placement_asset_patches(
+            bundle_dir,
+            Path(args.free_placement_dll).resolve() if getattr(args, "free_placement_dll", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(details_names_asset_patches(
@@ -7824,6 +7938,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--mail-hint-dll", help="The built vf2mailhint_b200.dll (runtime\\native\\build_b200mailhint.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--furniture-layering-dll", help="The built vf2layers_b200.dll (runtime\\native\\build_b200layers.bat) to ship behind the furniture_layering setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")

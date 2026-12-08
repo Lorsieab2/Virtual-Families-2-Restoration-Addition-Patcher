@@ -847,6 +847,109 @@ Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not li
   (tests/test_b200_scrollable_slots.py, tests/test_sidecar_rekey.py); no live
   test.
 
+Furniture Layering (companion DLL, after B212; not live tested)
+---------------------------------------------------------------
+
+- The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to
+  be able to show things above/below other furniture!!!)" and "both these
+  patches default on in owners defaults and defaults".
+- Setting furniture_layering, Optional, on by default; Owner's Defaults and
+  Select All tick it. No executable byte of its own: vf2outfits_b200.dll (Fix
+  Vanilla Game Bugs) starts vf2layers_b200.dll (runtime/native/b200layers)
+  after vf2slots_b200.dll when the file is there; the exporter's record
+  requires core_executable, fix_vanilla_game_bugs and furniture_layering. No
+  exe-matrix change, no save change.
+- The stock order: CFurnitureManager::Draw(bool) calls
+  CSceneManager::AddElement(9, index, priority, y) for each piece in view
+  (priority 6 for the selected piece not in the hand, else the item's
+  sFurnitureInfo +10h); the scene sorts its elements by (priority << 16) + y,
+  a stable insertion sort, and draws them in that order.
+- 7 pins (runtime/b200_layers_sites.py): Draw(bool), IsLegalSpot,
+  DrawItem's head, CDealerSay::Say(line), theGameState's constructor, Load and
+  Save; proved by runtime/tools/gen_b200_layers_sites.py on the core B200
+  executable (every call target and global derived from two places where it
+  is used, the AddElement call's argument pushes, esi and edi untouched in the
+  loop, the vtable slots holding Load and Save) and resolved on all 32 B212
+  matrix executables. The header (runtime/native/b200layers/
+  b200layers_sites.h) carries no address.
+- Hooks (all or nothing, each checked before it is written): the AddElement
+  call of Draw(bool) goes to a stub that gives AddElement the key
+  (priority << 16) + y + the piece's step (a piece with no step keeps the
+  game's own key exactly; a selected piece with a step is shown in its own
+  layer, not raised); theGameState's Load and Save vtable entries (chained to
+  what was there, Scrollable Item Slots' handlers included).
+- The keys: once a frame, only while the game's window is in front, a new
+  press of Page Up, Page Down, Home, End or Insert (GetAsyncKeyState) acts on
+  the piece in the hand, else the selected one. Overlap is the pictures'
+  rectangles where Draw(int) puts them; pets are left out. Page Up: one more
+  than the next overlapping piece drawn after it; Page Down: one less than the
+  previous one; Home and End: past all of them; Insert: no step. A step is
+  kept per piece (its id and item) and never exceeds 40000h.
+- The hint: the game's own CDealerSay line (the Decorate tab's message line,
+  in the game's font, 5 seconds), written only when the line is free for the
+  key names, and for each key's answer. English only.
+- The sidecar: Virtual Families 2 Patcher Data\Furniture Layers\<save
+  file>.dat, "VF2LAYER", version 1, "VF2B200", size, the save's FNV-1a 64 and
+  size, the count, the records (list place, item, x, y as LoadState gives it
+  back, orientation, step), FNV-1a 64 checksum. Written after the game's own
+  Save (temp file, then replace) only when a piece has a step; used after a
+  Load when the hash matches (or the N+20 backup's), else record by record
+  for the pieces it still describes exactly; a damaged file is set aside,
+  never deleted, and a file another program holds is never replaced.
+  vf2_copy_slot and vf2_save_backup carry and re-key it like the other
+  sidecars.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_furniture_layering.py: the real DLL and the game's own
+  Draw(bool) under unicorn at the link address and relocated, the sidecar over
+  a fake file system; tests/test_sidecar_rekey.py); no live test.
+
+Free Placement (companion DLL, after B212; not live tested)
+-----------------------------------------------------------
+
+- The owner, 2026-12-07: "and free placement of everything!!! (both these
+  patches default on in owners defaults and defaults)".
+- Setting free_placement, Optional, on by default; Owner's Defaults and
+  Select All tick it. No executable byte of its own: vf2outfits_b200.dll
+  starts vf2freeplace_b200.dll (runtime/native/b200freeplace) after
+  vf2layers_b200.dll when the file is there; the exporter's record requires
+  core_executable, fix_vanilla_game_bugs and free_placement. No exe-matrix
+  change, no save change, no sidecar.
+- The stock rule: MoveFurniture moves the piece in the hand by whole pixels
+  and keeps IsLegalSpot's answer at +9020h; DropFurniture keeps the place to
+  the pixel on a yes and searches for the nearest legal place on a no.
+  IsLegalSpot: an item of the furniture span, not over the sell area, the
+  picture's middle at y 7Eh or lower, then (for an item with a content block)
+  CContentMap's block rule: no other object under it and every cell of the
+  kind its rule names.
+- 4 pins (runtime/b200_freeplace_sites.py): IsLegalSpot, MoveFurniture, the
+  rotate buttons' handler and CWorldPath::PathIsBlocked; proved by
+  runtime/tools/gen_b200_freeplace_sites.py on the core B200 executable (both
+  hooked calls followed by mov [esi+9020h],al; the furniture span read from
+  IsLegalSpot's own cmp; the content map global checked against
+  PathIsBlocked's current-cell field; CContentMap::Read's cell layout) and
+  resolved on all 32 B212 matrix executables.
+- Hooks (all or nothing): the IsLegalSpot calls of MoveFurniture and of the
+  rotate buttons go to FreeLegal. The game's yes is kept. A no is allowed
+  again only when: the piece is in the hand and not a pet; its y is at least
+  74h (LoadState moves a piece above that to 74h) and its picture's middle at
+  7Eh or lower; every non-zero cell of its block, at the cells
+  ApplyContentBlock writes, is on the 256 x 256 map and not material 5; an
+  object under it was written by another piece of furniture (never an object
+  of the house); it never makes another thing's hotspot unwalkable and never
+  puts a hotspot over one; and the guard, with the piece written in: every
+  walkable region (not blocking, not material 5, as PathIsBlocked) of at least
+  16 cells stays one region, and a walkable cell next to the piece is in a
+  region of at least 256 cells.
+- Loading in the unpatched game: x and y are saved by the game as they are;
+  LoadState keeps any y of 74h or more and writes each piece's block in the
+  list's order, so the pieces load where they were put. The unpatched game
+  only refuses to put a piece down in such a place again.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_free_placement.py: the real DLL with the game's own
+  MoveFurniture and IsLegalSpot under unicorn over a content map of rooms, a
+  doorway, walls, a house object, a hotspot and another piece, at the link
+  address and relocated); no live test.
+
 Skin Tones (companion DLL, after B209; not live tested)
 ------------------------------------------------------
 
@@ -1043,8 +1146,9 @@ Outfit pictures: each tray outfit keeps its own (Fix Vanilla Game Bugs, B204 upd
 - Companions: before its own hooks, vf2outfits_b200.dll starts
   (StartFixCompanion), each only when its file is installed,
   vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
-  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
-  vf2slots_b200.dll (Scrollable Item Slots), in that order.
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball),
+  vf2slots_b200.dll (Scrollable Item Slots), vf2layers_b200.dll (Furniture
+  Layering) and vf2freeplace_b200.dll (Free Placement), in that order.
 - Evidence: static (capstone + pefile) and emulated (the real DLL with the real
   game code under unicorn, at the link address and relocated). No live test.
 

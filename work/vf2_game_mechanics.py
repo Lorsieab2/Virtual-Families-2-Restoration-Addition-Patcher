@@ -2827,6 +2827,21 @@ def _store_lines() -> list[Fact]:
            + " items; every one of them has the same price and generation as with the patcher.", E,
            "stock exe sha256 1582d9e8: GetCategoryItemCount 0x4BB0A0 / GetCategoryItem 0x4BAA50 run as linked; "
            "furniture table 0x54C87C = B200 0x564F48 for 0x1AD..0x2A8 (price, lock, name)"))
+    add(_f(FURNITURE, "Drawing order: the piece lower on the screen is drawn in front of the pieces it overlaps. Patcher "
+                      "option \"Furniture Layering\", on by default (needs Fix Vanilla Game Bugs): with a piece in the "
+                      "hand or selected, Page Up and Page Down put it in front of or behind the next piece it overlaps, "
+                      "Home and End in front of or behind all of them, Insert back to the game's own order. The layers "
+                      "are kept beside the save, not in it.", C,
+           "CFurnitureManager::Draw(bool) -> CSceneManager::AddElement(9, index, priority, y): key (priority << 16) "
+           "+ y, stable sort; vf2layers_b200.dll (runtime/native/b200layers)"))
+    add(_f(FURNITURE, "Placing: a piece in the hand can be put down only where its placement map meets no other object "
+                      "and every cell is of the kind it needs; otherwise the game moves it to the nearest place that "
+                      "is. Patcher option \"Free Placement\", on by default (needs Fix Vanilla Game Bugs): any place "
+                      "in the room, overlapping other pieces too, except a wall, an object of the house, a spot "
+                      "someone stands on to use something, or a place that would close a doorway, wall a space in or "
+                      "be out of reach. Pets keep the game's rules.", C,
+           "CFurnitureManager::IsLegalSpot (MoveFurniture, rotate) -> CContentMap block rule; "
+           "vf2freeplace_b200.dll (runtime/native/b200freeplace)"))
     add(_f(FURNITURE, "Every piece placed in the house, of any kind, gives every family member 1 mood point every 30 "
                       "minutes of game time, up to 30 pieces. Pieces in storage count for nothing.", C,
            "UpdateHappinessState: min(CFurnitureManager::NumberOfItemsPlaced, 30)"))
