@@ -72,12 +72,12 @@ TRANSPARENT = "transparent"             # a colour that shows nothing (the owner
 LINE_WIDTH = 2.2                        # a family line's weight unless the player says
 GAP_X = 22
 GAP_MIN, GAP_MAX = 0.0, 400.0           # the player's gap between portraits
-TEXT_ALIGNS = {"left": "Left", "centre": "Centre", "right": "Right"}
+TEXT_ALIGNS = {"left": "Left", "centre": "Center", "right": "Right"}
 # The special borders' colours: natural (rope-coloured rope, green vines and leaves, red hibiscus), the
 # flowers in a rainbow round the border, the player's own colour for each part, or the player's 2-7
 # colours by turns or blending round the border -- always shaded and outlined from each colour.
-SPECIAL_COLOUR_MODES = {"natural": "Natural", "rainbow": "Rainbow flowers", "pick": "Pick colours",
-                        "alternate": "Alternating colours", "gradient": "Gradient"}
+SPECIAL_COLOUR_MODES = {"natural": "Natural", "rainbow": "Rainbow flowers", "pick": "Pick colors",
+                        "alternate": "Alternating colors", "gradient": "Gradient"}
 SPECIAL_PARTS = {"rope": "Rope", "vine": "Vine", "leaf": "Leaves", "flower": "Flowers"}
 NATURAL = {"rope": "#c9a06a", "vine": "#5b8a35", "leaf": "#6aa83e", "flower": "#e8335a"}
 RAINBOW = ("#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#3949ab", "#8e24aa", "#ec407a")
@@ -90,7 +90,7 @@ RAINBOW_STRENGTHS = {"bright": ("Bright", 1.0), "medium": ("Medium", 0.85), "dee
 # (at the Rainbow strength), or the special borders' 2-7 colours by turns.  Borders and marks run round
 # each outline; insides across the tree, villager by villager; family lines family by family; detail
 # lines line by line.
-COLOUR_SCHEMES = {"own": "Normal", "rainbow": "Rainbow", "alternate": "Alternating colours"}
+COLOUR_SCHEMES = {"own": "Normal", "rainbow": "Rainbow", "alternate": "Alternating colors"}
 SCHEME_PARTS = {"borders": "Portrait borders", "marks": "Special marks", "insides": "Portrait insides",
                 "details": "Detail lines", "lines": "Family lines"}
 # Natural hibiscus colours (the owner, 2026-10-09): each its petals and its darker "eye" in the middle,
@@ -99,8 +99,8 @@ SCHEME_PARTS = {"borders": "Portrait borders", "marks": "Special marks", "inside
 HIBISCUS = {"red": ("Red", "#e8335a", "#8c1030"), "pink": ("Pink", "#f48fb6", "#b0124f"),
             "yellow": ("Yellow", "#f7cf3a", "#b3122e"), "orange": ("Orange", "#f5892c", "#a3121f"),
             "white": ("White", "#f8f4ec", "#c2185b"), "purple": ("Purple", "#a86ad0", "#4a1466")}
-HIBISCUS_CHOICES = {**{k: v[0] for k, v in HIBISCUS.items()}, "alternate": "Alternating natural colours",
-                    "gradient": "Gradient natural colours"}
+HIBISCUS_CHOICES = {**{k: v[0] for k, v in HIBISCUS.items()}, "alternate": "Alternating natural colors",
+                    "gradient": "Gradient natural colors"}
 HIBISCUS_ORDER = ("red", "orange", "yellow", "white", "pink", "purple")
 
 
@@ -152,7 +152,7 @@ PICTURE_SCALE_MIN, PICTURE_SCALE_MAX = 25.0, 400.0
 # Each generation's row on the tree (the owner, 2026-10-09: "justify portraits ... top middle bottom ...
 # left right center"; then: "Line up each row"): the row across the tree, and the portraits in it, of
 # different sizes, lined up by their tops, middles or bottoms.
-ROW_ALIGNS = {"arranged": "As arranged", "left": "Left", "centre": "Centre", "right": "Right"}
+ROW_ALIGNS = {"arranged": "As arranged", "left": "Left", "centre": "Center", "right": "Right"}
 ROW_VALIGNS = {"middle": "Middles", "top": "Tops", "bottom": "Bottoms"}
 # The most portraits side by side in a generation's row before it wraps into another row (the owner,
 # 2026-10-09: "can I define a max # of portraits per row? ... want to stack portraits to make the tree more
@@ -352,7 +352,7 @@ class Family:
 
 
 # How the family lines may be coloured (vf2_line_colours): the Lines tab's "Line colours" and "Order colours by".
-LINE_MODES = {"default": "Default (the families' colours)", "auto": "Auto", "rainbow": "Rainbow", "gradient": "Gradient",
+LINE_MODES = {"default": "Default (the families' colors)", "auto": "Auto", "rainbow": "Rainbow", "gradient": "Gradient",
               "range": "Range"}
 LINE_ORDERS = {"x": "Left to right", "x_rev": "Right to left", "y": "Top to bottom", "y_rev": "Bottom to top",
                "row": "Per row", "generation": "Per generation"}
@@ -1023,7 +1023,7 @@ ROLES = {
     "footer": "Footer",
     "onward": "Continued on page words",
 }
-ALIGNS = {"left": "Left", "centre": "Centre", "right": "Right"}
+ALIGNS = {"left": "Left", "centre": "Center", "right": "Right"}
 # A portrait's shape and border (the owner's lists).
 PORTRAIT_SHAPES = {"rectangle": "Rectangle", "rounded_rect": "Rounded rectangle", "rect": "Square",
                    "rounded": "Rounded square", "circle": "Circle", "ellipse": "Oval",
@@ -2732,6 +2732,14 @@ def _layout(village: gen.Village, edits: Edits | None = None, page: int = 0,
             row_keys[q] = ("cluster", round(row_y[q]))
     else:
         top = float(TOP)
+        # A family whose children are in the first row (a child moved up to its parents' generation) has its
+        # lines in the gap above that row: the row goes down by the room they need, so they run under the
+        # title, subtitle and Key, never through them.
+        # (Only families with a parent on this page: a later page's first row hangs from the page before.)
+        if gens and any(lanes.row.get(f.id) == gens[0] and (f.father in x or f.mother in x) for f in families):
+            couples = lanes.couple_count.get(gens[0], 0)
+            top += (1 - tight) * (couples * LANE + (BAND_GAP if couples else 0)
+                                  + lanes.count.get(gens[0], 0) * LANE + LANE_BOTTOM)
         for k, g in enumerate(gens):
             if k:
                 couples = lanes.couple_count.get(g, 0)
@@ -5435,7 +5443,7 @@ def words(lay: Layout, key: str) -> str:
     return lay.edits.words.get(key) or (footer(lay) if key == "footer" else WORDS[key])
 
 
-FOOTER = ("Each unrelated family member has a colour of their own and full brothers and sisters share one; each "
+FOOTER = ("Each unrelated family member has a color of their own and full brothers and sisters share one; each "
           "couple has its own connector; a triangle joins twins and triplets.  Generation I is the founder and the "
           "one who married them; each generation's heir and the one who married them stand with their brothers and "
           "sisters.  Made by the Virtual Families 2 Patcher's Family Tree Maker from the save.")
@@ -7509,10 +7517,18 @@ def scene(lay: Layout, game_title: str, present: dict, images: Path | None = Non
         add(Line([(lx + box.line_x, top - reach), (lx + box.line_x, line_bottom + reach)], ink,
                  lay.edits.label_line_width, target=("ink",), move=f"label{g}"))
     if lay.others:
-        # Off to the right, level with the tree's heading (the owner).
-        add(Text(lay.others_left, 48, words(lay, "others"), 24, ink, bold=True, role="others", move="others",
+        # Off to the right, level with the tree's heading (the owner) -- and clear of it: past the heading's right
+        # end when a long title over a narrow tree reaches into it (the two were drawn over each other).
+        others_x = lay.others_left
+        if lay.edits.others_side != "left":
+            heading = [b for b in (_extent(i) for i in out.items
+                                   if getattr(i, "move", None) in ("title", "subtitle", "key")) if b is not None]
+            reach = max([b[2] for b in heading if b[0] < others_x + 40], default=None)
+            if reach is not None and reach + 40 > others_x:
+                others_x = reach + 40
+        add(Text(others_x, 48, words(lay, "others"), 24, ink, bold=True, role="others", move="others",
                  edit="word:others"))
-        add(Text(lay.others_left, 72, words(lay, "others_note"), 13, ink, role="others", move="others_note",
+        add(Text(others_x, 72, words(lay, "others_note"), 13, ink, role="others", move="others_note",
                  edit="word:others_note"))
     fams = {f.id: f for f in lay.families}
     turn_of = {f.id: k for k, f in enumerate(lay.families)}
@@ -7548,10 +7564,11 @@ def scene(lay: Layout, game_title: str, present: dict, images: Path | None = Non
         out.boxes[pid] = (x0, y0, x1 - x0, y1 - y0)
     _equal_words(lay, out.items)
     key_text = words(lay, "footer")
-    # With Shrink to fit, the footer goes onto as many lines as keep it inside that width, rather than
-    # widening the page again (Codex, #575); otherwise it is the one line it always was.
-    footer_lines = (_wrap(key_text, max(20, int((lay.edits.fit_width - 80) / 6.8)))
-                    if lay.edits.fit_width and len(key_text) * 6.8 > lay.edits.fit_width - 80 else [key_text])
+    # The footer goes onto as many lines as keep it inside the page -- with Shrink to fit, inside that width
+    # rather than widening the page again (Codex, #575) -- so no word of it is ever cut off at the page's
+    # left edge (centered on a narrow tree's page, one long line went past it).
+    room = (lay.edits.fit_width or lay.width) - 80
+    footer_lines = _wrap(key_text, max(20, int(room / 6.8))) if len(key_text) * 6.8 > room else [key_text]
     longest = max(len(line) for line in footer_lines)
     if plate:
         add(Shape("rect", middle - longest * 3.4, lay.height - 110, longest * 6.8, 30 + 18 * (len(footer_lines) - 1),
