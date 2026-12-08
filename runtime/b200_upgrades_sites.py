@@ -101,7 +101,32 @@ MONEY_SPEND_WRAPPER = Pin(
     "money goals check; ret 8 (thiscall: float amount, bool).",
 )
 
-PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER]
+# The store's price function, whole: CScrollingStoreScene::CalcPrice(int item, bool *) as every patched executable has
+# it (work/patch_mobile_furniture_pack.py): GetPrice, the sale half, then both returns (the career's at +79h, the
+# ordinary one at +83h) jump to the stub at +8Ch, `push eax; call VF2ApplyPriceMultiplier; add esp, 4` and the
+# epilogue. VF2ApplyPriceMultiplier (cdecl, int -> int) applies the price cheats and the Difficulty Sliders' 0.1-10x
+# Prices (the owner, 2026-11-29: the sliders stack with the cheats). The Upgrades window's four prices go through it,
+# as the Virtual Families 1 patcher's do (vf1fun DuPrice) and Time Controls' Time Warp does.
+CALC_PRICE = Pin(
+    "calc_price",
+    "558BEC538B5D0856578BF1B930BC690053E81A0CFEFF83BED40000000"
+    "38BF8741A8D4BFC83F907770EB980016900E8ED9FFDFF84C0750432C9EB0B8BC7B101992BC28BF8D1FF8B450C85C0740288"
+    "08E83CE9000081FB0F0100007527" "8B80C45C020083F8FF741C50B958567200E83E7E04008B80906B0000400FAFC7E90B0000"
+    "0090908BC7E9020000009090" "50E87E3F030083C4045F5E5B5DC20800",
+    (12, 18, 42, 47, 80, 105, 110, 125, 134, 142),
+    "CScrollingStoreScene::CalcPrice(int item, bool *) whole; thiscall, ret 8. Both returns jump (+7Ch, +85h) to the "
+    "multiplier stub at +8Ch: push eax; call VF2ApplyPriceMultiplier (+8Dh); add esp, 4.",
+)
+
+PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER, CALC_PRICE]
+# calc_price is the patcher's own generated code, not stock: the stock B200 core has no multiplier stub. It must be
+# found once in every patched (matrix) executable; where it is not found once, the DLL still installs and charges the
+# base prices (Free and Guaranteed Cheats still makes them free). Every other pin is stock and required.
+GENERATED_PINS = (CALC_PRICE.name,)
+PRICE_STUB = 0x8C                       # calc_price: push eax; call rel32 (the multiplier); add esp, 4
+PRICE_CALL = 0x8D                       # calc_price: E8 rel32 to VF2ApplyPriceMultiplier
+PRICE_JUMPS = (0x7C, 0x85)              # calc_price: the two returns' jmp rel32 to the stub
+FREE_SECTION = ".vf2free"               # Free and Guaranteed Cheats: the executable's 1-byte section holds 1
 
 # Offsets in the pins (each checked by the generator against the bytes).
 SOUND_CALL = 0x5E                       # HandleMouse: E8 rel32, CSound::Play(5Bh) -- retargeted to the stub

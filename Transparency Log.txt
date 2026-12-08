@@ -396,6 +396,47 @@ Changelog
   Slots\Virtual Families<N>.ldw.dat beside the save, which Copy, Move, Rename
   and Delete Player Slot and Back Up Saves carry.
 
+- Furniture Layering (an Optional patch, on by default and in Owner's
+  Defaults; needs Fix Vanilla Game Bugs). The owner, 2026-12-07: "and allow
+  layering of furniture in vf2!!! (i want to be able to show things
+  above/below other furniture!!!)" and "both these patches default on in
+  owners defaults and defaults". While a piece of furniture or decor is in the
+  hand or selected in the Decorate tab, Page Up puts it in front of the next
+  piece it overlaps, Page Down behind the next one, Home in front of all of
+  them, End behind all of them, and Insert back to the game's own order. The
+  game's own hint line, in the game's font, names the keys and says what each
+  did. Not yet tested in a running game.
+  Installs vf2layers_b200.dll in the Virtual Families 2 Patcher Files folder
+  only while both settings are on; vf2outfits_b200.dll starts it. It changes
+  one call instruction in the game's code in memory while the game runs (the
+  furniture's draw, which gives the scene each piece's drawing key) and the
+  game's Load and Save entries in its own table, each only after proving the
+  bytes are the game's own; nothing is written to the executable on disk. It
+  reads the keyboard (Page Up, Page Down, Home, End and Insert) only while the
+  game's window is in front. The save file is exactly as the game writes it;
+  the layers are kept in Virtual Families 2 Patcher Data\Furniture
+  Layers\Virtual Families<N>.ldw.dat beside the save, which Copy, Move, Rename
+  and Delete Player Slot and Back Up Saves carry; a damaged one is renamed
+  beside itself (.unreadable-N.dat), never deleted.
+
+- Free Placement (an Optional patch, on by default and in Owner's Defaults;
+  needs Fix Vanilla Game Bugs). The owner, 2026-12-07: "and free placement of
+  everything!!! (both these patches default on in owners defaults and
+  defaults)". Furniture and decor can be put down anywhere in the room, even
+  overlapping other pieces, except where the family could no longer use it:
+  off the map or on a wall, over an object of the house, over the spot where
+  someone stands to use something, above the game's own top line, or where it
+  would close a doorway, wall a space in, or stand where nobody can reach it.
+  Pets keep the game's own rules. Not yet tested in a running game.
+  Installs vf2freeplace_b200.dll in the Virtual Families 2 Patcher Files
+  folder only while both settings are on; vf2outfits_b200.dll starts it. It
+  changes two call instructions in the game's code in memory while the game
+  runs (the placement check when a piece in the hand moves and when it is
+  turned), each only after proving the bytes are the game's own; nothing is
+  written to the executable on disk. Nothing is written beside the save: the
+  game's own save keeps each piece where it stands, and the unpatched game
+  loads it with every piece in place.
+
 - Fix Vanilla Game Bugs, outfit pictures (27 October 2026 update of B204): in
   the original game every Male Outfit and every Female Outfit in the tool tray
   shows, and puts on, the picture of the last one bought. Now each outfit in
@@ -410,8 +451,9 @@ Changelog
   Vanilla Game Bugs, each only when its file is installed:
   vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
   vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball),
-  vf2upgrades_b200.dll (Details Screen Upgrades) and vf2slots_b200.dll
-  (Scrollable Item Slots).
+  vf2upgrades_b200.dll (Details Screen Upgrades), vf2slots_b200.dll
+  (Scrollable Item Slots), vf2layers_b200.dll (Furniture Layering) and
+  vf2freeplace_b200.dll (Free Placement).
 
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every
@@ -1019,6 +1061,37 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   how many years have passed, and every step is in the Family History log.
   Only the Time Controls DLL changes; tested with its own tests; never
   tested in a running game.
+- Next release (Pick an Event and Story / Cheat Upgrades; the owner,
+  2026-12-07: "use vv's approach with the windows dialog!!!", "put a cancel
+  button for those too!!!!" and "allow us to set these values to 0"): Pick
+  an Event lists every event in one Windows dialog, as the Virtual Villagers
+  patcher's Pick Island Event (scroll, or type a letter to jump to a title;
+  the selected event's line and what happens beside it), with Pick This
+  Event and Cancel; Cancel, Esc or closing it picks nothing and gives the
+  money back. Set exact values takes happiness and energy from 0 to 100: 0
+  asks first (OK / Cancel), because the game itself keeps them at 1 or
+  more; the game raises them again the next time it changes them, and
+  nothing in the game divides by them. A warning line under the boxes says
+  what 0 does. Needs the executables rebuilt; tested with its own tests;
+  never tested in a running game.
+
+- Next release (Custom Events written in the game; the owner, 2026-12-07:
+  "i also want this to match vv!! it has the ability to write your own
+  event in the window etc!!!" and "and put a cancel button for those
+  too!!!!"): the Custom Events window, as the Virtual Villagers patcher's
+  Custom Island Event window, lists the events from the Custom Events
+  folder and the ones written in the game (marked "(written in the game)"),
+  shows the selected one's words in a scrolling box beside the list, and
+  has Write a New Event..., Edit..., Delete (asks first), Play This Event
+  and Cancel. Writing one asks for a title, its text and up to 4 answers;
+  each answer has up to 8 outcomes and each outcome up to 16 effects, with
+  exactly the rules the patcher uses for the folder. Every window has OK
+  and Cancel; Cancel keeps nothing, and the list's Cancel (or Esc, or its
+  X) plays nothing and gives the money back. Events written in the game
+  have one page and are kept with your saves, in Documents\LDW\<the game>\
+  Virtual Families 2 Patcher Data\Custom Events\Written Events.dat, so
+  patching never removes them. Only the Custom Events DLL changes; tested
+  with its own tests; never tested in a running game.
 
 Have fun! -Lorsieab2 :)
 

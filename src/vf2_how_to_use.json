@@ -316,16 +316,41 @@
         "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
       ]
     },
+    "furniture_layering": {
+      "section": "Patching",
+      "title": "Furniture Layering",
+      "setting": true,
+      "guide": [
+        "Pick up a piece of furniture or decor, or select one in the Decorate tab, then press a key:",
+        "Page Up: in front of the next piece it overlaps. Page Down: behind the next one.",
+        "Home: in front of everything it overlaps. End: behind everything it overlaps. Insert: back to the game's own order.",
+        "The game's message line names the keys when you pick up a piece and says what each key did. A piece keeps its layer when you move it.",
+        "The layers are kept in a file beside each save (Patcher Data\\Furniture Layers). The save is not changed: the unpatched game loads it and shows every piece in its own order.",
+        "Copy, Move and Delete Player Slot and Back Up Saves carry that file. Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
+    "free_placement": {
+      "section": "Patching",
+      "title": "Free Placement",
+      "setting": true,
+      "guide": [
+        "Put furniture and decor down anywhere in the room, even overlapping other pieces or off the game's usual spots.",
+        "A spot is still refused when the family could not use it: outside the room, or over the spot where someone stands to use a piece or a door.",
+        "A piece that would cut off part of the floor (seal a doorway) is refused too. Pets follow the game's own rules.",
+        "The game saves each piece where it stands. The unpatched game loads such a save and shows the pieces where they are; it just will not let you put one down in such a spot again.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet seen in a running game."
+      ]
+    },
     "pick_an_event": {
       "section": "Patching",
       "title": "Pick an Event",
       "setting": true,
       "guide": [
         "Adds Pick an Event to the store's Special Upgrades: $2,000 (Roll the Dice's price), or free with Free and Guaranteed Cheats.",
-        "Buying it shows every Random Event of the game, one at a time, by its own title. Pick This Event picks that one; Next shows the next.",
+        "Buying it opens a window listing every Random Event by its title (scroll, or type a letter to jump). Pick This Event (or a double click) picks the selected one; Cancel picks nothing.",
         "Nothing shows while the store is open: a Popup Event appears in the game's own popup once you close the store.",
         "A picked Email Event arrives as the game's own e-mail and plays when you drop a family member on the computer. The game's own rules still decide whether it can happen.",
-        "If it can't happen now, or you pick none, nothing happens and the money is given back.",
+        "If it can't happen now, or you pick none (Cancel, Esc or closing the window), nothing happens and the money is given back.",
         "A Family History log gets a Pick an Event record after the event's own. On by default."
       ]
     },
@@ -336,6 +361,8 @@
       "guide": [
         "Adds Custom Events to the store's Special Upgrades: events you write yourself, played when you pick one.",
         "Write them in plain text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
+        "Or write them in the game: the Custom Events window has Write a New Event..., Edit... and Delete. Those have one page and are kept with your saves.",
+        "Every window has Cancel: the list's Cancel (or Esc, or its X) plays nothing and gives the money back.",
         "An event has its text, up to 4 choices, random outcomes and pages that branch, with money, food, happiness, health, sickness and the other effects the game's own events have.",
         "$2,000 each, like Pick an Event (free with Free and Guaranteed Cheats). Long text scrolls, never cut; playing none gives the money back.",
         "The game's own Random Events keep their odds: a custom event happens only when you pick it. On by default."
@@ -610,6 +637,19 @@
         "Needs Fix Vanilla Game Bugs. Not yet tested in a running game."
       ]
     },
+    "details_upgrades": {
+      "section": "Patching",
+      "title": "Details Screen Upgrades",
+      "setting": true,
+      "guide": [
+        "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, like the one in our other patchers.",
+        "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
+        "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young or Old per person; only the pictures change, never the age.",
+        "The prices start at the other patchers' ($50,000, $40,000, $50,000 and $5,000) and follow the Prices slider and the price cheats, as the store does. With Free and Guaranteed Cheats they are free.",
+        "Every change goes to the Family History log. The head looks are kept in a small file beside your saves; the save file itself is not changed by it.",
+        "Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
+      ]
+    },
     "behavior_patches": {
       "section": "Patching",
       "title": "Behavior Patches",
@@ -758,6 +798,7 @@
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
         "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",
+        "Its Set exact values takes health, happiness and energy from 0 to 100. Happiness or energy 0 asks first (the game raises them again later); health 0 asks Yes / No first.",
         "Off by default. Back up your saves first if you plan to experiment: use Back Up Saves on the Tools tab."
       ]
     },
@@ -952,7 +993,10 @@
         "Changes a family member's skin tone, the one the Skin Tones patch draws in the game: Default/Base Game (the game's own skin) or S1 Porcelain to S10 Ebony. Free, as every skin tone change is.",
         "Quit the game first, from its own menu. Click Skin Tones..., pick the save folder and the family, choose a tone for each person, then Apply.",
         "Reset to birth tone gives someone back the tone they were born with or first given.",
-        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone new to the house shows \"no tone yet\" until the game gives them one.",
+        "By generation: pick a generation (1 is the founders) and set one tone for all of it, or each person's own, or press Random.",
+        "Their children and grandchildren follow by the inheritance rule. A tone you set yourself is never changed.",
+        "Everyone is included, the dead too, even those with no tone yet; anyone who cannot be matched safely is grayed out, with why. Changes show in red bold; nothing is written until Apply.",
+        "A family gets its tones the first time it is played with Skin Tones on; until then there is nothing to change here. Someone with no tone yet shows \"(not set yet)\" until the game or you give them one.",
         "Your saves are backed up first, as \"Backup <date> (before skin tones)\", and the Family History log notes each change."
       ]
     },

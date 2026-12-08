@@ -45,6 +45,7 @@ DLL_WHERE = {
     "b200ball": "Add the Red Ball: the Ball's text on its Flea Market row and in the store's buy box",
     "b200upgrades": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their "
                     "questions",
+    "b200layers": "Furniture Layering: the hint on the game's message line while a piece is held or selected",
 }
 # TRW / TRA mark a text where it is shown; TRN marks a wide text kept in a table (More Events' events, shown with TRW).
 MARK = re.compile(r'\bTR([WAN])\(((?:\s*L?"(?:[^"\\\n]|\\.)*"\s*)+)(?:,\s*(\d+))?\)')

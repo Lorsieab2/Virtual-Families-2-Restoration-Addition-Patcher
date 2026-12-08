@@ -847,6 +847,111 @@ Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not li
   (tests/test_b200_scrollable_slots.py, tests/test_sidecar_rekey.py); no live
   test.
 
+Furniture Layering (companion DLL, after B212; not live tested)
+---------------------------------------------------------------
+
+- The owner, 2026-12-07: "and allow layering of furniture in vf2!!! (i want to
+  be able to show things above/below other furniture!!!)" and "both these
+  patches default on in owners defaults and defaults".
+- Setting furniture_layering, Optional, on by default; Owner's Defaults and
+  Select All tick it. No executable byte of its own: vf2outfits_b200.dll (Fix
+  Vanilla Game Bugs) starts vf2layers_b200.dll (runtime/native/b200layers)
+  after vf2slots_b200.dll when the file is there; the exporter's record
+  requires core_executable, fix_vanilla_game_bugs and furniture_layering. No
+  exe-matrix change, no save change.
+- The stock order: CFurnitureManager::Draw(bool) calls
+  CSceneManager::AddElement(9, index, priority, y) for each piece in view
+  (priority 6 for the selected piece not in the hand, else the item's
+  sFurnitureInfo +10h); the scene sorts its elements by (priority << 16) + y,
+  a stable insertion sort, and draws them in that order.
+- 7 pins (runtime/b200_layers_sites.py): Draw(bool), IsLegalSpot,
+  DrawItem's head, CDealerSay::Say(line), theGameState's constructor, Load and
+  Save; proved by runtime/tools/gen_b200_layers_sites.py on the core B200
+  executable (every call target and global derived from two places where it
+  is used, the AddElement call's argument pushes, esi and edi untouched in the
+  loop, the vtable slots holding Load and Save) and resolved on all 32 B212
+  matrix executables. The header (runtime/native/b200layers/
+  b200layers_sites.h) carries no address.
+- Hooks (all or nothing, each checked before it is written): the AddElement
+  call of Draw(bool) goes to a stub that gives AddElement the key
+  (priority << 16) + y + the piece's step (a piece with no step keeps the
+  game's own key exactly; a selected piece with a step is shown in its own
+  layer, not raised); theGameState's Load and Save vtable entries (chained to
+  what was there, Scrollable Item Slots' handlers included).
+- The keys: once a frame, only while the game's window is in front, a new
+  press of Page Up, Page Down, Home, End or Insert (GetAsyncKeyState) acts on
+  the piece in the hand, else the selected one. Overlap is the pictures'
+  rectangles where Draw(int) puts them; pets are left out. Page Up: one more
+  than the next overlapping piece drawn after it; Page Down: one less than the
+  previous one; Home and End: past all of them; Insert: no step. A step is
+  kept per piece (its id and item) and never exceeds 40000h.
+- The hint: the game's own CDealerSay line (the Decorate tab's message line,
+  in the game's font, 5 seconds), written only when the line is free for the
+  key names, and for each key's answer. Each hint is asked of the
+  Translations DLL (vf2tr_b200.dll, B200Tr_TextA) by its English, at most 56
+  letters; without a translation, the English. Key names stay as they are.
+- The sidecar: Virtual Families 2 Patcher Data\Furniture Layers\<save
+  file>.dat, "VF2LAYER", version 1, "VF2B200", size, the save's FNV-1a 64 and
+  size, the count, the records (list place, item, x, y as LoadState gives it
+  back, orientation, step), FNV-1a 64 checksum. Written after the game's own
+  Save (temp file, then replace) only when a piece has a step; used after a
+  Load when the hash matches (or the N+20 backup's), else record by record
+  for the pieces it still describes exactly; a damaged file is set aside,
+  never deleted, and a file another program holds is never replaced.
+  vf2_copy_slot and vf2_save_backup carry and re-key it like the other
+  sidecars.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_furniture_layering.py: the real DLL and the game's own
+  Draw(bool) under unicorn at the link address and relocated, the sidecar over
+  a fake file system; tests/test_sidecar_rekey.py); no live test.
+
+Free Placement (companion DLL, after B212; not live tested)
+-----------------------------------------------------------
+
+- The owner, 2026-12-07: "and free placement of everything!!! (both these
+  patches default on in owners defaults and defaults)".
+- Setting free_placement, Optional, on by default; Owner's Defaults and
+  Select All tick it. No executable byte of its own: vf2outfits_b200.dll
+  starts vf2freeplace_b200.dll (runtime/native/b200freeplace) after
+  vf2layers_b200.dll when the file is there; the exporter's record requires
+  core_executable, fix_vanilla_game_bugs and free_placement. No exe-matrix
+  change, no save change, no sidecar.
+- The stock rule: MoveFurniture moves the piece in the hand by whole pixels
+  and keeps IsLegalSpot's answer at +9020h; DropFurniture keeps the place to
+  the pixel on a yes and searches for the nearest legal place on a no.
+  IsLegalSpot: an item of the furniture span, not over the sell area, the
+  picture's middle at y 7Eh or lower, then (for an item with a content block)
+  CContentMap's block rule: no other object under it and every cell of the
+  kind its rule names.
+- 4 pins (runtime/b200_freeplace_sites.py): IsLegalSpot, MoveFurniture, the
+  rotate buttons' handler and CWorldPath::PathIsBlocked; proved by
+  runtime/tools/gen_b200_freeplace_sites.py on the core B200 executable (both
+  hooked calls followed by mov [esi+9020h],al; the furniture span read from
+  IsLegalSpot's own cmp; the content map global checked against
+  PathIsBlocked's current-cell field; CContentMap::Read's cell layout) and
+  resolved on all 32 B212 matrix executables.
+- Hooks (all or nothing): the IsLegalSpot calls of MoveFurniture and of the
+  rotate buttons go to FreeLegal. The game's yes is kept. A no is allowed
+  again only when: the piece is in the hand and not a pet; its y is at least
+  74h (LoadState moves a piece above that to 74h) and its picture's middle at
+  7Eh or lower; every non-zero cell of its block, at the cells
+  ApplyContentBlock writes, is on the 256 x 256 map and not material 5; an
+  object under it was written by another piece of furniture (never an object
+  of the house); it never makes another thing's hotspot unwalkable and never
+  puts a hotspot over one; and the guard, with the piece written in: every
+  walkable region (not blocking, not material 5, as PathIsBlocked) of at least
+  16 cells stays one region, and a walkable cell next to the piece is in a
+  region of at least 256 cells.
+- Loading in the unpatched game: x and y are saved by the game as they are;
+  LoadState keeps any y of 74h or more and writes each piece's block in the
+  list's order, so the pieces load where they were put. The unpatched game
+  only refuses to put a piece down in such a place again.
+- Evidence: static proof on every executable named above and offline tests
+  (tests/test_b200_free_placement.py: the real DLL with the game's own
+  MoveFurniture and IsLegalSpot under unicorn over a content map of rooms, a
+  doorway, walls, a house object, a hotspot and another piece, at the link
+  address and relocated); no live test.
+
 Skin Tones (companion DLL, after B209; not live tested)
 ------------------------------------------------------
 
@@ -1043,8 +1148,9 @@ Outfit pictures: each tray outfit keeps its own (Fix Vanilla Game Bugs, B204 upd
 - Companions: before its own hooks, vf2outfits_b200.dll starts
   (StartFixCompanion), each only when its file is installed,
   vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
-  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
-  vf2slots_b200.dll (Scrollable Item Slots), in that order.
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball),
+  vf2slots_b200.dll (Scrollable Item Slots), vf2layers_b200.dll (Furniture
+  Layering) and vf2freeplace_b200.dll (Free Placement), in that order.
 - Evidence: static (capstone + pefile) and emulated (the real DLL with the real
   game code under unicorn, at the link address and relocated). No live test.
 
@@ -4531,6 +4637,108 @@ The added events' popup laid out like Virtual Families 1's (next release)
   OK; the generator: no justified call, the OK-only build) and
   tests/test_vf2_tall_buttons.py. Needs the executables rebuilt. Never
   tested in a running game.
+
+Pick an Event as a Windows dialog; happiness and energy 0 (next release)
+-------------------------------------------------------------------------
+
+- Request: the owner (2026-12-07), of the in-game Special Upgrades windows:
+  "yeah same for this window. use vv's approach with the windows dialog!!!
+  for both games!!!" and "and put a cancel button for those too!!!!"; of
+  Story / Cheat Upgrades' "Set exact values" boxes: "allow us to set these
+  values to 0 for both games. and use vv's dialog etc".
+- Pick an Event: one Windows dialog (VV's Pick Island Event, dialog 301;
+  VF1's PickEventProc) in place of the game's two-button box shown once per
+  event. A list box on the left with every entry today's loop listed (the
+  game's own events by their labels, then More Events'), both scroll bars;
+  a letter typed jumps to the next event whose title starts with it. On the
+  right, the selected event's whole line and notes (a Popup Event shows
+  when the store is closed, an Email Event arrives on the computer, the
+  money comes back when it can't happen). Pick This Event (the OK button;
+  a double click too) and Cancel. Cancel, Esc and the window's X pick
+  nothing: the money is given back and the "No event was picked" message
+  shows, exactly as before. The price, the pending pick, the Family History
+  record and the save are unchanged.
+- Where: the executable (work/patch_mobile_furniture_pack.py,
+  VF2PickEventDialog), because no companion DLL is always loaded when Pick
+  an Event is listed (its row has no DLL; the Story DLL only loads with
+  Cheat Upgrades). The template is built in memory; the dialog is modal
+  over the game's window and the game leaves fullscreen while it is open,
+  as the Story page does. Every Windows call is looked up by name in
+  user32 / gdi32 / kernel32, so the executable imports nothing new. Its
+  words are string table records (the prompt's and the notes' rows are new,
+  added after Set Age to 18's so no other row's id moves; French test lines
+  added), read as UTF-8 while the Unicode text DLL says so, else
+  Windows-1252. The tall message box that only "Pick This Event" used is
+  gone with it.
+- Happiness and energy 0: the Story DLL's ranges are 0-100; 0 asks first
+  with StoryRisk (OK / Cancel, Cancel the default) and the reason "The game
+  itself keeps happiness at 1 or more; 0 is allowed, and the game raises it
+  again the next time it changes it." The executable's VF2StorySet writes a
+  0 into the state's field itself (+0x38 happiness, +0x34 energy); 1 and up
+  still go through the game's setters. A warning line under the boxes says
+  what 0 does (VV's Custom Island Event dialog has one under its Health
+  box); the list is a little shorter so the page keeps its size. Every
+  reader of the two values was checked first (docs/discoveries.md,
+  2026-12-08): none divides by them or treats 0 as dead or unset.
+- Tests: tests/test_b200_pick_event.py (the purchase with stand-ins of the
+  game and of Windows: the template, the list, OK, a double click, a letter,
+  Cancel, the X, the encoding, no dialog without Windows' calls; and the
+  template built for real Windows at 9, 11 and 14 points: every label
+  fits), tests/test_b200_story.py (0 asks first, the reasons, VF2StorySet
+  writes 0 directly), tests/test_vf2_tall_buttons.py and
+  tests/test_vf2_translation_strings.py updated. Needs the executables
+  rebuilt. Never tested in a running game.
+
+Custom Events written in the game (next release; after B212)
+-------------------------------------------------------------
+
+- Request: the owner (2026-12-07), of the in-game Custom Events window:
+  "i also want this to match vv!! it has the ability to write your own
+  event in the window etc!!!" and "and put a cancel button for those
+  too!!!!".
+- Ported from the Virtual Villagers patcher's Custom Island Event (dialogs
+  302 and 310): the list window (every event from the Custom Events folder,
+  then those written in the game, marked "(written in the game)"; a
+  read-only scrolling description of the selected one; Write a New
+  Event..., Edit..., Delete (written events only, asks first, No the
+  default), Play This Event (the risky question as before) and Cancel),
+  the writer (title with a live counter, text, 0-4 answers; none means the
+  game's one OK), the answer window (its words, 1-8 outcomes with weights)
+  and the outcome window (chance, result text, 0-16 effects), and an
+  effect window (the kind, From / To, the sickness, the person or
+  everyone). Every one has OK and Cancel; Cancel, Esc and the X keep
+  nothing. The list's Cancel plays nothing and gives the money back, as
+  before; it does not undo an event already saved with the writer's OK or a
+  Delete already confirmed.
+- Not ported: VV's draft kept between openings (it would keep what Cancel
+  discards), the Popup / Email kind (the custom events format has no
+  e-mail; every custom event shows in the game's popup), pages that branch
+  (written events have one page; the folder keeps them), the villager in
+  the picture and resizable windows.
+- The rules are exactly src/vf2_custom_events.py's (title and answers up to
+  60 characters, text up to 20,000, weights 1-1,000, money up to
+  1,000,000, food up to 100,000, mess up to 15, the others up to 100); a
+  value out of range is refused with a message naming the range. An effect
+  kept out by a ticked Content Filter (a sickness while F08 is ticked) is
+  refused; a written event the filters keep out is listed with " - kept
+  out by your Content Filters" and cannot be played.
+- Saved to Documents\LDW\<the game's name>\Virtual Families 2 Patcher Data\
+  Custom Events\Written Events.dat (the game's own save folder, outside
+  "Virtual Families 2 Patcher Files", which patching rewrites), in exactly
+  the compiler's lines (VF2CE 1, E/P/C/O/X), UTF-8: written to a .new file,
+  then MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH); a failed save keeps
+  the writer open. The DLL reads it after Custom Events.dat (up to 200 of
+  each). Divisions: the weight total and the money / food span are checked
+  before any division (no outcome, weights 0 or a span of 1 never divide).
+- Where: runtime/native/b200customevents (b200customevents.cpp and the new
+  b200customevents_writer.inc); no executable change. New words through
+  TRW / TRN (src/vf2_patch_strings.json, French test lines in
+  translations/fr.tsv). Twelve French lines double-encoded by earlier
+  merges (Pick an Event's notes, Story's 0-100 lines) were decoded back.
+- Tests: tests/test_b200_custom_events.py (a written event saved in exactly
+  the compiler's bytes and read back, every dialog fits with OK and Cancel,
+  Cancel keeps nothing, every rule checked, no division by zero),
+  tests/test_b200_more_events.py. Never tested in a running game.
 
 Events in the game's own popup and e-mail (next release; after B211)
 --------------------------------------------------------------------

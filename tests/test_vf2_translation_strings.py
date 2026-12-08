@@ -48,11 +48,11 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1013
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1017
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1451
+    assert len(data["table"]) == 1455
     by_id = {r["id"]: r for r in data["table"]}
     # Story / Cheat Upgrades (after B211): its Special Upgrades row's two lines, the newest records
     assert [(by_id[i]["key"], by_id[i]["source"]) for i in (0x100F, 0x1010)] == [
@@ -89,7 +89,8 @@ def test_the_patch_data_is_well_formed():
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
     # words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades."))
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades.",
+                                                     "layers."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
@@ -202,8 +203,12 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "vv4k_filters.c",
                  # Change Sex and Gender Presentation and Original Looks show no text (the Story / Cheat Upgrades page
                  # asks, with its marked words): their literals are their files' kinds and headers, the companions'
-                 # export names and the Family History log's English "How" words
-                 "b200gender.cpp", "b200origlook.cpp"}
+                 # export names and the Family History log's English "How" words; Head Look likewise (the Details
+                 # Screen Upgrades chooser shows its words, marked)
+                 "b200gender.cpp", "b200origlook.cpp", "b200headlook.cpp",
+                 # Free Placement shows no text: its literals are its log file's name, its log lines and the
+                 # companions' export names
+                 "b200freeplace.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
@@ -305,8 +310,9 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # 0x2000) and allocates by it. So the bound here is the newest record, not a capacity.
     # Pick an Event: to 0x100B; Custom Events: to 0x100E; Story / Cheat Upgrades: to 0x1010; Set Age to 18 (B212): to 0x1013;
     # the in-game event popup (#611): its writable title and words rows 0x1014 and 0x1015 (never translated, so they are
-    # not in vf2_patch_strings.json, whose newest record stays 0x1013)
-    assert len(table) >= 3557 and max(table) <= 0x1015
+    # not in vf2_patch_strings.json); Pick an Event's Windows dialog (after B212): its Cancel and notes 0x1014..0x1017,
+    # the popup's rows then 0x1018 and 0x1019
+    assert len(table) >= 3557 and max(table) <= 0x1019
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 
