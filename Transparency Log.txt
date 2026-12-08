@@ -973,5 +973,22 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   the game's own object and the helper compiled against stand-ins; never
   tested in a running game. Needs the executables rebuilt.
 
+- After B212 (Added events in one popup, and typo fixes; part of Custom
+  Events and More Events, no new setting; the owner, 2026-12-08: "all this
+  should be in a single popup, with scrollbars ... no matter if email or
+  popup event"): an added event with only OK (an e-mail such as Report Card
+  Day) shows its result and effect lines under its text in the same popup,
+  never in a second one; The Family Trip's story (under its own title) or
+  "(no effect)" follows its offer in the offer's popup, and the price,
+  happiness and tiredness are made only when the family goes. A custom
+  event's page with only OK does the same. 33 lines of the added events'
+  words fixed (results that started lowercase, a double space, British
+  spellings), with a test that scans every added event's words so these
+  typos can't come back. Only the Custom Events DLL and the events' words
+  change; tested with its own tests; never tested in a running game. The
+  popup's layout (the gap above an e-mail's text, the spread-out spaces, the
+  answers far below the text, a closing quote alone on a line) is drawn by
+  the executable and is not changed here.
+
 Have fun! -Lorsieab2 :)
 
