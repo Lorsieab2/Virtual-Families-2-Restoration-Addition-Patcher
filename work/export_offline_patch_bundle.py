@@ -40,6 +40,7 @@ GUI_TOOL_FILES = (
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
+    "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
