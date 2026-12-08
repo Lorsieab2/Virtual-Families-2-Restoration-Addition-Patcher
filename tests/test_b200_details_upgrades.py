@@ -92,7 +92,7 @@ def test_the_rules_are_vvs():
     assert S.YOUTH_UNITS == 35 * S.UNITS_PER_YEAR and S.YOUTH_FLOOR_UNITS == 5 * S.UNITS_PER_YEAR
     assert S.AGE_18_UNITS == 18 * S.UNITS_PER_YEAR
     for text in ("Grant Youth (-35 years, min age 5)", "Grant Running", "Set Age to 18", "Change Appearance",
-                 "Do you want to buy %s for %s?\\r\\nPress OK to confirm, or Cancel.",
+                 "Do you want to buy %s for %s?\\nPress OK to confirm, or Cancel.",
                  "Press ESC to exit this menu.", "Warning: This will change the family member's head genetics.",
                  "This family member is already full of youth. No money has been spent.", "Not enough money."):
         assert f'L"{text}"' in SOURCE, text

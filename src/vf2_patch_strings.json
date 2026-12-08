@@ -13751,11 +13751,11 @@
   },
   {
    "name": "upgrades.do_you_want_to_buy_s_for_s_press_ok_to_c",
-   "english": "Do you want to buy %s for %s?\r\nPress OK to confirm, or Cancel.",
+   "english": "Do you want to buy %s for %s?\nPress OK to confirm, or Cancel.",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 186 letters; the %s places are filled with the words shown",
-   "max_length": 186,
+   "note": "a dialog's text, at most 183 letters; the %s places are filled with the words shown",
+   "max_length": 183,
    "is_format": true
   },
   {

@@ -194,6 +194,9 @@ static void *Export(const wchar_t *dll, const char *name) {
     return m ? (void *)GetProcAddress(m, name) : 0;
 #endif
 }
+// The Family History log's own English (a file read back, never shown in the game): LogLine marks those words.
+static const wchar_t *LogLine(const wchar_t *english) { return english; }
+static const char *LogLine(const char *english) { return english; }
 typedef void (__cdecl *HistValuesFn)(int slot, const wchar_t *how, const int oldv[5], const int newv[5]);
 typedef void (__cdecl *HistCheatFn)(int slot, const wchar_t *what, const wchar_t *detail);
 typedef void (__cdecl *HistLookFn)(int, int, int, int, int, int, int, const char *);
@@ -359,7 +362,7 @@ static bool ConfirmBuy(HWND owner, int row) {
     wchar_t price[32], text[512];
     PutDollars(price, RowCost(row));
     const wchar_t *args[2] = { RowName(row), price };
-    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\r\nPress OK to confirm, or Cancel."), args, 2);
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
     return Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 
@@ -415,7 +418,7 @@ static int BuyAge(HWND owner, int slot, int row) {
     *P32(v, UP_VILLAGER_AGE) = want;
     ReadValues(v, after);
     if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
-        values(slot, row == ROW_YOUTH ? L"Grant Youth (Upgrades)" : L"Set Age to 18 (Upgrades)", before, after);
+        values(slot, LogLine(row == ROW_YOUTH ? L"Grant Youth (Upgrades)" : L"Set Age to 18 (Upgrades)"), before, after);
     return RES_SUCCESS;
 }
 
@@ -448,10 +451,10 @@ static int BuyRunning(int slot) {
     if (add || disliked) {
         wchar_t detail[256];
         detail[0] = 0;
-        if (add) lstrcatW(detail, L"Likes Running: no -> yes\nPaid: $40,000");
-        if (disliked) lstrcatW(detail, add ? L"\nRunning dislike removed" : L"Running dislike removed\nPaid: $0");
+        if (add) lstrcatW(detail, LogLine(L"Likes Running: no -> yes\nPaid: $40,000"));
+        if (disliked) lstrcatW(detail, LogLine(add ? L"\nRunning dislike removed" : L"Running dislike removed\nPaid: $0"));
         if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat"))
-            cheat(slot, L"Grant Running (Upgrades)", detail);
+            cheat(slot, LogLine(L"Grant Running (Upgrades)"), detail);
     }
     if (add) return RES_SUCCESS;
     if (has) return disliked ? RES_RUNNING_DISLIKE_REMOVED : RES_NO_CHANGE;
@@ -585,7 +588,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         if (LastLookFn last = (LastLookFn)Export(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
             last(v, oldHead, oldBody);
         if (HistLookFn changed = (HistLookFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
-            changed(slot, oldHead, oldBody, want.head, want.body, sexNow, sexNow, "Change Appearance ($5,000)");
+            changed(slot, oldHead, oldBody, want.head, want.body, sexNow, sexNow, LogLine("Change Appearance ($5,000)"));
     }
     if (tone) {
         const int birth = BirthTone(slot);

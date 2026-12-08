@@ -445,11 +445,11 @@ Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, *
 Children Collect Together**.
 
 That number is not simply the count of settings the patcher defines, which is
-79 for B212 (72 for B211). The settings list drops any optional setting that has no packaged source
+80 now (79 for B212, before **Details Screen Upgrades**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 79 defined, less 2
-without packaged assets, plus 1 generated, is the 78 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 80 defined, less 2
+without packaged assets, plus 1 generated, is the 79 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
