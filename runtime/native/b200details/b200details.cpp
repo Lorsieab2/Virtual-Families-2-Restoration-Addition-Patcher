@@ -17,13 +17,15 @@
 //   * at the first fill the DLL decides, once: when the box Draw's first 7 bytes are still the stock ones (no
 //     Unicode setting is installed; the Unicode text DLL, started after this one, keeps and fits the whole name
 //     itself and hooks those bytes), it hooks them (mode 2); otherwise the wider box is all it does (mode 1);
-//   * mode 2: the box's Draw draws a copy that fits (its start with "...", or the end that fits while the box has
-//     the caret and its text is no longer the name it was given), never cutting the box's own text; each fill notes
+//   * mode 1: the Unicode text DLL is told which box is the Details box (B200Unicode_DrawWholeName), so it draws
+//     the whole name there, never fitted with an ellipsis;
+//   * mode 2: the box's Draw draws the whole name, never cutting the box's own text and never shortening it with
+//     "...": centred as before when it fits, else from the box's left edge past its right edge (the stock Draw with
+//     its cut test off for that one draw; owner, 2026-12-07: "i dont care if it overflows visually"); each fill notes
 //     the text the box was given and puts its limit back to 18 bytes (the stock SetText raises it to a longer
 //     text's length; the copy back keeps 18); the two copies back (Done, UpdateSelection: GetText(local, 13h)) give
 //     "" while the box holds exactly that text, and the game then skips both copies (cmp byte [local], 0; je), so
 //     the name, the Family Tree's copy and the save stay exactly as they were. A changed name is stored as before.
-// "..." because the game's fonts have no glyph for the Windows-1252 ellipsis (85h maps to none in Segoe32Bold).
 //
 // The B200 executable is RELOCATED and each matrix variant links to different addresses, so this DLL holds NO game
 // address: b200details_sites.h (generated and proved by runtime/tools/gen_b200_details_sites.py) holds pinned runs
@@ -37,8 +39,8 @@
 
 // ---------------------------------------------------------------- status
 // mode: 0 no fill yet, 1 the wider box only (the box Draw was not the stock one), 2 the whole fix.
-struct DnStatus { unsigned magic, version, resolved, installed, writeMask, mode, fills, kept; };
-extern "C" __declspec(dllexport) volatile DnStatus B200Details_Status = { DN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0 };
+struct DnStatus { unsigned magic, version, resolved, installed, writeMask, mode, fills, kept, treeNames; };
+extern "C" __declspec(dllexport) volatile DnStatus B200Details_Status = { DN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0 };
 
 static unsigned Sites[DN_SITE_COUNT];
 #define SITE(name) (Sites[DN_SITE_##name])
@@ -172,44 +174,59 @@ static int Width(void *font, float scale, const char *text) {
     return text[0] ? ((WidthFn)SITE(FONT_GET_WIDTH))(font, text, scale) : 0;
 }
 
-// The copy the box draws: `text` when it fits `room`, else (typing) its end that fits, else its start that fits with
-// "...", trailing spaces dropped. 0 when not even "..." fits.
-static const char *Fitted(void *font, float scale, const char *text, int room, bool typing) {
-    static char copy[0x100];
-    unsigned n = Len(text, sizeof copy);
-    if (n + 4 > sizeof copy || Width(font, scale, text) <= room) return text;
-    if (typing) {
-        for (unsigned start = 1; start < n; ++start)
-            if (Width(font, scale, text + start) <= room) return text + start;
-        return 0;
+// The stock Draw's own cut test: where it puts text `w` pixels wide (by its justification), and whether that ends
+// inside the box.
+static bool Fits(unsigned char *impl, int w) {
+    int left = Field(impl, DN_TEXT_LEFT), right = Field(impl, DN_TEXT_RIGHT), inset = Field(impl, DN_TEXT_INSET);
+    int x;
+    switch (Field(impl, DN_TEXT_JUSTIFY)) {
+    case 0: x = left + inset; break;
+    case 1: x = (right - left - w) / 2 + left; break;
+    case 2: x = right - inset - w; break;
+    default: return true;
     }
-    for (unsigned keep = n; keep-- > 0;) {
-        unsigned k = keep;
-        while (k > 0 && text[k - 1] == ' ') --k;
-        for (unsigned i = 0; i < k; ++i) copy[i] = text[i];
-        copy[k] = '.'; copy[k + 1] = '.'; copy[k + 2] = '.'; copy[k + 3] = 0;
-        if (Width(font, scale, copy) <= room) return copy;
-    }
-    return 0;
+    return x + w <= right;
 }
 
-// ldwTextControlImpl::Draw (thiscall, no argument, plain ret), mode 2: its first 7 bytes jump here.
+// The stock Draw with its cut test off for this one draw: editable cleared, left-justified with no inset, so the whole
+// text starts at the box's left edge and runs past its right edge; the caret, drawn by the same code at the text's
+// end, follows it. All three are put back.
+static void DrawWhole(unsigned char *impl) {
+    unsigned char editable = impl[DN_TEXT_EDITABLE];
+    int justify = Field(impl, DN_TEXT_JUSTIFY), inset = Field(impl, DN_TEXT_INSET);
+    impl[DN_TEXT_EDITABLE] = 0;
+    Field(impl, DN_TEXT_JUSTIFY) = 0;
+    Field(impl, DN_TEXT_INSET) = 0;
+    DrawStock(impl);
+    impl[DN_TEXT_EDITABLE] = editable;
+    Field(impl, DN_TEXT_JUSTIFY) = justify;
+    Field(impl, DN_TEXT_INSET) = inset;
+}
+
+// ldwTextControlImpl::Draw (thiscall, no argument, plain ret), mode 2: its first 7 bytes jump here. The whole name,
+// never shortened with "..." (owner, 2026-12-07: "put the whole name in the details screen. i dont care if it
+// overflows visually"): centred as before when it fits, else from the box's left edge, past its right edge.
 static void __fastcall BoxDraw(unsigned char *impl) {
     char *text = impl == gImpl ? *(char **)(impl + DN_TEXT_TEXT) : 0;
-    if (!text || !impl[DN_TEXT_EDITABLE] || impl[DN_TEXT_PASSWORD]) { DrawStock(impl); return; }
+    if (!text || !text[0] || !impl[DN_TEXT_EDITABLE] || impl[DN_TEXT_PASSWORD]) { DrawStock(impl); return; }
     void *font = *(void **)(impl + DN_TEXT_FONT);
     if (!font) {
         void *window = ((WindowGetFn)SITE(WINDOW_GET))();
         font = window ? ((WindowFontFn)SITE(WINDOW_FONT))(window) : 0;
     }
-    int room = Field(impl, DN_TEXT_RIGHT) - Field(impl, DN_TEXT_LEFT);
-    if (Field(impl, DN_TEXT_JUSTIFY) != 1) room -= Field(impl, DN_TEXT_INSET);
-    bool typing = impl[DN_TEXT_FOCUS] && !(gGivenOk && Equal(text, gGiven));
-    const char *shown = font ? Fitted(font, *(float *)(impl + DN_TEXT_SCALE), text, room, typing) : text;
-    if (!shown || shown == text) { DrawStock(impl); return; }
-    *(const char **)(impl + DN_TEXT_TEXT) = shown;
-    DrawStock(impl);
-    *(char **)(impl + DN_TEXT_TEXT) = text;
+    if (font && Fits(impl, Width(font, *(float *)(impl + DN_TEXT_SCALE), text))) { DrawStock(impl); return; }
+    DrawWhole(impl);
+}
+
+// Mode 1 (the Unicode text DLL draws the box): it is told which box is the Details box, so it draws the whole name
+// there too (B200Unicode_DrawWholeName), never fitted with an ellipsis.
+static void TellUnicode(unsigned char *impl) {
+    static const wchar_t *const names[2] = { L"vf2unicode_b200.dll", L"vf2unicodefont_b200.dll" };
+    for (int k = 0; k < 2; ++k) {
+        HMODULE module = GetModuleHandleW(names[k]);
+        FARPROC p = module ? GetProcAddress(module, "B200Unicode_DrawWholeName") : 0;
+        if (p) ((void (__cdecl *)(void *))(void *)p)(impl);
+    }
 }
 
 static bool WriteCode(unsigned va, const unsigned char *bytes, unsigned n) {
@@ -250,7 +267,7 @@ static void __fastcall Fill(void *control, void *, const char *text) {
     Decide();
     gImpl = impl;
     gGivenOk = false;
-    if (B200Details_Status.mode != 2) return;
+    if (B200Details_Status.mode != 2) { TellUnicode(impl); return; }
     const char *now = *(const char **)(impl + DN_TEXT_TEXT);
     unsigned n = now ? Len(now, sizeof gGiven) : sizeof gGiven;
     if (n < sizeof gGiven) {
@@ -272,17 +289,74 @@ static void __fastcall Keep(void *control, void *, char *buffer, int size) {
     ((GetTextFn)SITE(GET_TEXT))(control, buffer, size);
 }
 
+// ================================================================ the Family Tree screen's names
+// Owner, 2026-12-08: "Can you put the last names on a new line below the last name in family trees?" (below the first
+// name). CFamilyTreeScene::DrawFamily draws each name on one line (b200_details_sites.py): the parents left-aligned
+// with ldwGameWindow::DrawString, each child centred with DrawStringCentered, in Segoe24Bold (19 pixels high). Those
+// three calls come here: the first word is drawn on one line and the rest of the name (a hyphenated or multi-word last
+// name stays together) on the line below, each with the same stock draw, so a parent's two lines start at the same x
+// and a child's are each centred where the name was. The two lines sit where the one line sat, half a line above and
+// below it: a child's second line then ends 81 pixels below its frame's top, above the next row's portrait oval (85),
+// and the first line covers the bottom of the child's own portrait; a parent's lines leave its 33-pixel plate by a
+// few pixels above and below, far from the spouse's frame. A name with no space is drawn as before. Every name is
+// drawn whole: a short form (a long name kept by Render Unicode with In-Game Fonts or Use Unicode Font) is its whole
+// name (B200Unicode_WholeName), and these draws are never fitted with "...".
+typedef void (__thiscall *TreeDrawFn)(void *window, const char *text, int x, int y, unsigned colour, void *font);
+typedef int (__thiscall *HeightFn)(void *font, const char *text);
+typedef const char *(__cdecl *WholeNameFn)(const char *stored);
+
+static const char *TreeWhole(const char *text) {
+    static const wchar_t *const names[2] = { L"vf2unicode_b200.dll", L"vf2unicodefont_b200.dll" };
+    for (int k = 0; k < 2; ++k) {
+        HMODULE module = GetModuleHandleW(names[k]);
+        WholeNameFn whole = module ? (WholeNameFn)(void *)GetProcAddress(module, "B200Unicode_WholeName") : 0;
+        const char *w = whole ? whole(text) : 0;
+        if (w && w != text) return w;
+    }
+    return text;
+}
+
+static void TreeName(unsigned draw, void *window, const char *text, int x, int y, unsigned colour, void *font) {
+    TreeDrawFn stock = (TreeDrawFn)draw;
+    if (!text || !window) { stock(window, text, x, y, colour, font); return; }
+    text = TreeWhole(text);
+    static char first[1300];
+    unsigned n = 0;
+    while (text[n] && text[n] != ' ' && n < sizeof first - 1) { first[n] = text[n]; ++n; }
+    first[n] = 0;
+    const char *rest = text + n;
+    while (*rest == ' ') ++rest;
+    void *f = font ? font : *(void **)(*(unsigned char **)window + DN_WINDOW_FONT_FIELD);
+    int h = f ? ((HeightFn)SITE(FONT_GET_HEIGHT))(f, 0) : 0;
+    if (text[n] != ' ' || !*rest || h <= 0) { stock(window, text, x, y, colour, font); return; }
+    int top = y - h / 2;
+    stock(window, first, x, top, colour, font);
+    stock(window, rest, x, top + h, colour, font);
+    ++B200Details_Status.treeNames;
+}
+
+static void __fastcall TreeParentName(void *window, void *, const char *text, int x, int y, unsigned colour,
+                                      void *font) {
+    TreeName(SITE(DRAW_STRING), window, text, x, y, colour, font);
+}
+static void __fastcall TreeChildName(void *window, void *, const char *text, int x, int y, unsigned colour,
+                                     void *font) {
+    TreeName(SITE(DRAW_STRING_CENTERED), window, text, x, y, colour, font);
+}
+
 // ================================================================ plan and apply
 struct HookWrite { unsigned va; unsigned char bytes[5]; unsigned char original[5]; };
-struct Plan { HookWrite writes[4]; unsigned count; };
+static const unsigned kMaxWrites = 8;
+struct Plan { HookWrite writes[kMaxWrites]; unsigned count; };
 
 static bool PlanHooks(Plan &plan) {
     plan.count = 0;
     for (unsigned h = 0; h < sizeof(DN_CALL_HOOKS) / sizeof(DN_CALL_HOOKS[0]); ++h) {
         const DnCallHook &hook = DN_CALL_HOOKS[h];
         unsigned site = Sites[hook.site];
-        void *handler = hook.kind == 'f' ? (void *)&Fill : hook.kind == 'k' ? (void *)&Keep : 0;
-        if (!handler || plan.count >= 4 || CallTarget(site) != Sites[hook.function]) return false;
+        void *handler = hook.kind == 'f' ? (void *)&Fill : hook.kind == 'k' ? (void *)&Keep :
+                        hook.kind == 'p' ? (void *)&TreeParentName : hook.kind == 'c' ? (void *)&TreeChildName : 0;
+        if (!handler || plan.count >= kMaxWrites || CallTarget(site) != Sites[hook.function]) return false;
         HookWrite &w = plan.writes[plan.count++];
         w.va = site;
         w.bytes[0] = 0xE8;

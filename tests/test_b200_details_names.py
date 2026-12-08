@@ -14,9 +14,14 @@ is no live test):
   ::UpdateSelection, ldwTextControl::SetText / GetText, ldwTextControlImpl::SetText and ldwTextControlImpl::Draw run
   for real (the scene's other calls are seams; text widths are the game's own Segoe32Bold through
   tests/vf2_font_emu.py when the desktop objects are there). Without the DLL the stock code cuts a wide name and a
-  24-byte name just by showing them; with it the box is the name plate's width, a name is drawn whole or fitted,
-  showing a member never changes their name, typing shows its end and stops at 18 bytes, a changed name is stored;
-  and when the box Draw is not the stock one at the first fill (the Unicode long names), only the box is made wider.
+  24-byte name just by showing them; with it the box is the name plate's width, a name is drawn whole (centered when
+  it fits, else from the box's left edge past its right edge, never with "..."; owner, 2026-12-07), showing a member
+  never changes their name, typing shows the whole text and stops at 18 bytes, a changed name is stored; and when the
+  box Draw is not the stock one at the first fill (the Unicode long names), only the box is made wider.
+* the Family Tree screen (owner, 2026-12-08: the last name on a new line below the first name): the three name calls
+  of CFamilyTreeScene::DrawFamily go to the DLL, which draws the first word and the rest of the name on two lines with
+  the game's own DrawString / DrawStringCentered and ldwFont::GetHeight (both run for real), half a line above and
+  below where the one line was; a name without a last name is drawn as before.
 """
 from __future__ import annotations
 
@@ -192,16 +197,25 @@ def widths():
 class World:
     """The REAL core executable and the REAL test DLL in one emulated process: the Details scene and its name box."""
 
-    def __init__(self, dll, widths, delta=0, hooked=True, foreign_draw=False):
+    def __init__(self, dll, widths, delta=0, hooked=True, foreign_draw=False, real_height=False):
         from b200_time_emu import Emu
         self.e = e = Emu(CORE_EXE, str(dll), delta)
         self.widths = widths
+        self.real_height = real_height                       # ldwFont::GetHeight runs (the tree's tests)
         e.imports.update({
             "VirtualAlloc": lambda em: (em.alloc(em.arg(1)), 16),
             "VirtualProtect": self._protect,
             "FlushInstructionCache": lambda em: (1, 12),
             "GetCurrentProcess": lambda em: (0xFFFFFFFF, 0),
         })
+        module = e.imports["GetModuleHandleW"]
+
+        def no_unicode_dll(em):                               # the Unicode text DLLs are not loaded here
+            name = em.arg(0)
+            if name and em.wstr(name).lower() in ("vf2unicode_b200.dll", "vf2unicodefont_b200.dll"):
+                return 0, 4
+            return module(em)
+        e.imports["GetModuleHandleW"] = no_unicode_dll
         out, sites = e.alloc(4 * 16), e.alloc(4 * 32)
         self.planned = e.call(e.dll_export("B200Details_TestPlan"), [out, sites])
         model = DG.validate(core_exe_bytes())
@@ -214,7 +228,7 @@ class World:
         if foreign_draw:                                     # the Unicode long names' jmp over the first 7 bytes
             self.foreign = e.fake_code(b"\xC3")
             e.write(self.draw, b"\xE9" + struct.pack("<i", self.foreign - (self.draw + 5)) + b"\x90\x90")
-        self.villagers, self.changed, self.drawn = {}, [], []
+        self.villagers, self.changed, self.drawn, self.lines = {}, [], [], []
         self.gs = e.alloc(0x26000)
         self._seams(delta)
         # the scene: +8.. its member list, +8Ch the member shown, +E4h the Done button, +130h the name box
@@ -257,6 +271,7 @@ class World:
             S.CORE_VALUES["WINDOW_GET"]: lambda em: (0x5000, 0),
             S.CORE_VALUES["WINDOW_FONT"]: lambda em: (0x6000, 0),
             S.CORE_VALUES["FONT_GET_WIDTH"]: lambda em: (self.widths(em.read(em.arg(0), 0x100).split(b"\0")[0]), 8),
+            DG.G.call_target(x, S.CORE_VALUES["DRAW_STRING"] + 0x14): self._impl_draw_string,   # Impl DrawString
         }
         draw_calls = {0x30: (0, 4), 0x64: (0, 8), 0x9B: (0, 4), 0xBE: (26, 4), 0x184: None, 0x1AD: None,
                       0x1C2: (0, 20), 0x1C7: (0, 0), 0x1D6: (0, 0), 0x1F5: (0, 4)}
@@ -270,6 +285,8 @@ class World:
                     t = DG.G.call_target(x, i.address)
                     if t not in real and t not in named:
                         named[t] = lambda em: (0, 0)                 # PopulateVillagerList, SortVillagers, SetNoFocus
+        if self.real_height:
+            real.add(S.CORE_VALUES["FONT_GET_HEIGHT"])
         for target, fn in named.items():
             if target not in real:
                 e.seam(target, fn)
@@ -279,7 +296,13 @@ class World:
         return 0, 8
 
     def _draw_string(self, em):
-        self.drawn.append((em.read(em.arg(0), 0x100).split(b"\0")[0], em.arg(1)))
+        text = em.read(em.arg(0), 0x100).split(b"\0")[0]
+        self.drawn.append((text, em.arg(1)))
+        self.lines.append((text, em.arg(1), em.arg(2)))
+        return 0, 20
+
+    def _impl_draw_string(self, em):
+        self.lines.append((em.read(em.arg(0), 0x100).split(b"\0")[0], em.arg(1), em.arg(2)))
         return 0, 20
 
     # ---- the game's actions
@@ -326,12 +349,12 @@ class World:
     def status(self) -> dict:
         e = self.e
         at = e.dll_export("B200Details_Status")
-        keys = ("magic", "version", "resolved", "installed", "writeMask", "mode", "fills", "kept")
+        keys = ("magic", "version", "resolved", "installed", "writeMask", "mode", "fills", "kept", "treeNames")
         return {k: e.r32(at + 4 * i) for i, k in enumerate(keys)}
 
 
 @pytest.mark.parametrize("delta", DELTAS)
-def test_the_plan_is_the_four_calls(built, widths, delta):
+def test_the_plan_is_the_seven_calls(built, widths, delta):
     w = World(built["test"], widths, delta, hooked=False)
     assert w.planned == 1
     want = DG.resolve(DG.G.Exe(core_exe_bytes()), DG.validate(core_exe_bytes()))
@@ -339,7 +362,8 @@ def test_the_plan_is_the_four_calls(built, widths, delta):
         assert w.sites[name] == va + delta, name              # every site, relocated with the image
     assert [va for va, _h in w.writes] == [w.sites[name] for name in S.CALL_HOOKS]
     handlers = [h for _va, h in w.writes]
-    assert all(0x30000000 <= h < 0x31000000 for h in handlers) and len(set(handlers)) == 2   # Fill and Keep
+    assert len(handlers) == 7
+    assert all(0x30000000 <= h < 0x31000000 for h in handlers) and len(set(handlers)) == 4   # Fill, Keep, the tree's 2
 
 
 LONG = b"Maximilianus Fitzgerald1"                            # 24 bytes: the field's full size
@@ -393,7 +417,8 @@ def test_showing_a_member_never_changes_the_name(fixed, name):
     assert w.status()["mode"] == 2 and w.status()["kept"] >= 4
 
 
-def test_the_box_is_the_name_plate_and_a_name_is_drawn_whole_or_fitted(fixed, widths):
+def test_the_box_is_the_name_plate_and_a_name_is_drawn_whole(fixed, widths):
+    """Owner, 2026-12-07: "put the whole name in the details screen. i dont care if it overflows visually"."""
     w = fixed
     room = WIDE_BOX[1] - WIDE_BOX[0]
     w.villager(1, b"Olivia Johnson")
@@ -401,30 +426,48 @@ def test_the_box_is_the_name_plate_and_a_name_is_drawn_whole_or_fitted(fixed, wi
     assert w.box() == WIDE_BOX
     assert w.e.read(w.draw, 1) == b"\xE9"                   # the Draw's first bytes now jump to the DLL
     assert w.paint() == b"Olivia Johnson"
+    assert w.drawn[0][1] == (room - widths(b"Olivia Johnson")) // 2 + WIDE_BOX[0]   # centered as before
     for vid, name in ((2, WIDE), (3, LONG)):
         w.villager(vid, name)
         w.show(vid)
         drawn = w.paint()
-        assert widths(name) > room and drawn.endswith(b"...") and name.startswith(drawn[:-3].rstrip())
-        assert widths(drawn) <= room
-        longer = name[:len(drawn) - 2].rstrip() + b"..."
-        assert widths(longer) > room or longer == drawn      # the most of the name that fits
+        assert widths(name) > room
+        assert drawn == name and b"..." not in drawn, "the whole name, never shortened"
+        assert w.drawn[0][1] == WIDE_BOX[0], "from the box's left edge, past its right edge"
         assert w.text() == name                              # the box's own text is never cut
 
 
-def test_typing_shows_its_end_stops_at_18_bytes_and_is_stored(fixed, widths):
+def test_typing_shows_the_whole_text_stops_at_18_bytes_and_is_stored(fixed, widths):
     w = fixed
     w.villager(1, LONG)
     w.show(1)
     assert w.e.r32(w.impl + S.TEXT_LIMIT) == 0x12           # the stock SetText raised it to 24
     w.type_text(b"WWWWWWWWWWWWWWWWW")                        # typed into: wider than the box
-    drawn = w.paint()
-    assert b"WWWWWWWWWWWWWWWWW".endswith(drawn) and widths(drawn) <= WIDE_BOX[1] - WIDE_BOX[0]
-    assert widths(b"W" + drawn) > WIDE_BOX[1] - WIDE_BOX[0]
+    assert w.paint() == b"WWWWWWWWWWWWWWWWW" and w.drawn[0][1] == WIDE_BOX[0]
+    assert widths(b"WWWWWWWWWWWWWWWWW") > WIDE_BOX[1] - WIDE_BOX[0]
     w.type_text(b"Max Fitzgerald")
     w.done()
     assert w.name(1) == b"Max Fitzgerald" and w.changed == [b"Max Fitzgerald"]
 
+
+def test_the_bottom_panel_s_long_name_and_age_are_drawn_whole(stock, widths):
+    """The house screen's bottom panel shows "<name>, <age>" (sprintf at the panel's update, then SetText on its label
+    [panel+0ECh]); that label is made by ldwTextControl's constructor and never given SetCanEdit, so it is not
+    editable and the game's own Draw (run here) draws its whole text from its left edge, past its right edge, with no
+    cut and no "...". Owner, 2026-12-07: "make sure the text runs over the button for the person's name age career
+    etc"."""
+    w = stock
+    text = b"Sophella Valiant-Fitzgerald, 34"
+    buf = w.e.alloc(0x80)
+    w.e.write(buf, text + b"\0")
+    w.e.w32(w.impl + S.TEXT_TEXT, buf)
+    w.e.write(w.impl + S.TEXT_EDITABLE, b"\x00\x00")         # a label: not editable, no caret
+    w.e.w32(w.impl + S.TEXT_JUSTIFY, 0)
+    w.e.w32(w.impl + S.TEXT_LEFT, 748)
+    w.e.w32(w.impl + S.TEXT_RIGHT, 748 + 120)               # far narrower than the text
+    assert widths(text) > 120
+    assert w.paint() == text and w.drawn[0][1] == 748
+    assert w.text() == text
 
 def test_with_the_unicode_long_names_only_the_box_is_wider(built, widths):
     w = World(built["test"], widths, foreign_draw=True)
@@ -436,3 +479,77 @@ def test_with_the_unicode_long_names_only_the_box_is_wider(built, widths):
     assert target == w.foreign
     w.done()                                                # GetText goes to the game (the Unicode DLL's own)
     assert w.status()["kept"] == 0 and w.changed == [b"Mary Smith"]
+
+
+# ===================================================================== the Family Tree screen
+TREE_HEIGHT = 19                                            # Segoe24Bold's line height (the font's +4)
+
+
+class Tree:
+    """The tree's three retargeted calls, made as DrawFamily makes them (thiscall on the game window: text, x, y,
+    colour, font); the game's own DrawString, DrawStringCentered and ldwFont::GetHeight run for real."""
+
+    def __init__(self, world):
+        self.w = w = world
+        e = w.e
+        handlers = dict(zip(S.CALL_HOOKS, (h for _va, h in w.writes)))
+        self.parent, self.child = handlers["CALL_TREE_PARENT1"], handlers["CALL_TREE_CHILD"]
+        assert handlers["CALL_TREE_PARENT2"] == self.parent
+        valid = e.fake_code(b"\xB0\x01\xC3")                  # the font impl's IsValid: mov al, 1; ret
+        vtable = e.alloc(8)
+        e.w32(vtable, valid)
+        impl = e.alloc(0x40)
+        e.w32(impl, vtable)
+        e.w32(impl + 4, TREE_HEIGHT)
+        self.font = e.alloc(0x10)
+        e.w32(self.font + 4, impl)
+        window_impl = e.alloc(0x80)
+        e.w32(window_impl + S.WINDOW_FONT_FIELD, self.font)
+        self.window = e.alloc(8)
+        e.w32(self.window, window_impl)
+
+    def draw(self, handler, name: bytes, x: int, y: int) -> list:
+        w = self.w
+        w.lines.clear()
+        text = w.e.alloc(len(name) + 8)
+        w.e.write(text, name + b"\0")
+        w.e.call(handler, (text, x, y, 0xFFFFFFFF, self.font), ecx=self.window)
+        return list(w.lines)
+
+
+@pytest.fixture()
+def tree(built, widths):
+    return Tree(World(built["test"], widths, real_height=True))
+
+
+@pytest.mark.parametrize("name,first,last", [
+    (b"Papiri Smith", b"Papiri", b"Smith"),
+    (b"Zest Carrera-Valiant", b"Zest", b"Carrera-Valiant"),        # hyphenated: stays together
+    (b"Ann van der Berg", b"Ann", b"van der Berg"),                # several words: together on line 2
+    (b"Bartholomew  Christopherson", b"Bartholomew", b"Christopherson"),
+])
+def test_the_last_name_is_drawn_on_the_line_below(tree, widths, name, first, last):
+    top = 226 - TREE_HEIGHT // 2
+    # a parent: DrawString, left-aligned, both lines at the same x
+    assert tree.draw(tree.parent, name, 206, 226) == [(first, 206, top), (last, 206, top + TREE_HEIGHT)]
+    # a child: DrawStringCentered, each line centered on the same x
+    got = tree.draw(tree.child, name, 585, 242)
+    top = 242 - TREE_HEIGHT // 2
+    assert got == [(first, 585 - widths(first) // 2, top), (last, 585 - widths(last) // 2, top + TREE_HEIGHT)]
+    assert all(b"..." not in t for t, _x, _y in got)
+    assert tree.w.status()["treeNames"] == 2
+
+
+@pytest.mark.parametrize("name", [b"Zest", b"Carrera", b"Atara ", b"Maximilianus"])
+def test_a_name_without_a_last_name_is_one_line_as_before(tree, widths, name):
+    assert tree.draw(tree.parent, name, 206, 226) == [(name, 206, 226)]
+    assert tree.draw(tree.child, name, 585, 242) == [(name, 585 - widths(name) // 2, 242)]
+    assert tree.w.status()["treeNames"] == 0
+
+
+def test_a_child_s_second_line_stays_above_the_next_row():
+    """The tree's own layout (the scene's constructor and DrawScene emulated): a child's frame is 94 x 74, its name
+    drawn at the frame's top + 53, the next row of children 80 lower with its portrait oval from row 5 (the frame's +85
+    here). Two lines centered where the one was end at + 53 - 9 + 38 = + 82, above + 85."""
+    name_y, height, next_oval = 53, TREE_HEIGHT, 80 + 5
+    assert name_y - height // 2 + 2 * height < next_oval

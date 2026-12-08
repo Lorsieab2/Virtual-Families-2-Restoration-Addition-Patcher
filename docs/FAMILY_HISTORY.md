@@ -114,6 +114,15 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Current spouse of Ann: Bob     (the newest generation, both alive)
   Generation: 1
   Note: Recorded afterwards (from the save's Family Tree: no dates, ages, causes, twins or earlier spouses)
+
+[backfilled, no date] Death 3            (Repair Saves & Logs: a family member the save's Family Tree shows dead,
+  Name: Fay                               slot -1, with no Death record in the family's part of the log; numbered
+  Sex: Female                             on from the log's highest Death record)
+  Head: 9
+  Body: 9
+  Family role: Child             (their place in that generation's Family Tree record: Parent, Parent (married in)
+  Generation: 1                   or Child; the generation is the record's)
+  Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
 ```
 
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
@@ -134,6 +143,9 @@ for everything"), one record per action and none when nothing changed:
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
   Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+- **Last Names** (the game's DLL) adds a `Staff last name <n>` record (`Staff: Maid` or `Gardener`, `Name: <whole
+  name>`, `Last name from: The list of last names`, `Generation`) the first time the visiting Maid or Gardener gets
+  their last name, written by `B200History_StaffLastName`.
 - **Last Names** (the Tools tab's window) and **Repair Saves & Logs**' "Give last names to everyone in the family
   tree" add a `Renamed <n>` record per person renamed, as the Details box's, with `How: Last Names window` or
   `How: Repair Saves & Logs (...)`, after renaming them in the earlier records (src/vf2_last_names.py); an age the

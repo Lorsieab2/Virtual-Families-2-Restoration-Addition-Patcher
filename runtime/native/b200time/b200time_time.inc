@@ -21,6 +21,8 @@ typedef void (__thiscall *AddControlFn)(void *scene, void *control);
 typedef int (__thiscall *ControlSizeFn)(void *control);
 typedef void *(__thiscall *GetEvictFontFn)(void *strings);
 typedef bool (__thiscall *HandleMessageFn)(void *scene, int message, long param);
+typedef void (__thiscall *OptionsDrawFn)(void *dialog);
+typedef bool (__thiscall *OptionsMouseFn)(void *dialog, int a, int b, int c);
 typedef void (__thiscall *IncrementAgeFn)(int *age, int ticks);
 typedef bool (__thiscall *GameStateSlotFn)(void *state, int slot);
 typedef int (__thiscall *CalcPriceFn)(void *storeScene, int item, bool *sale);
@@ -37,6 +39,8 @@ static ButtonCtorFn ButtonCtor;
 static ButtonSetTextFn ButtonSetText;
 static AddControlFn AddControl;
 static HandleMessageFn NativeOptionsHandleMessage;
+static OptionsDrawFn NativeOptionsDraw;
+static OptionsMouseFn NativeOptionsMouse;
 static IncrementAgeFn NativeIncrementAge;
 static GameStateSlotFn NativeGameStateSave;
 static GameStateSlotFn NativeGameStateLoad;
@@ -58,6 +62,8 @@ static void ResolveAbi() {
     ButtonSetText = (ButtonSetTextFn)SITE(BUTTON_SET_TEXT);
     AddControl = (AddControlFn)SITE(SCENE_ADD_CONTROL);
     NativeOptionsHandleMessage = (HandleMessageFn)SITE(OPTIONS_HANDLE_MESSAGE);
+    NativeOptionsDraw = (OptionsDrawFn)SITE(OPTIONS_DRAW);
+    NativeOptionsMouse = (OptionsMouseFn)SITE(OPTIONS_MOUSE);
     NativeIncrementAge = (IncrementAgeFn)SITE(INCREMENT_AGE);
     NativeGameStateSave = (GameStateSlotFn)SITE(GAME_STATE_SAVE);
     NativeGameStateLoad = (GameStateSlotFn)SITE(GAME_STATE_LOAD);
@@ -545,6 +551,49 @@ static __declspec(naked) void OptionsCtorLastCall() {
     }
 }
 
+// ---------------------------------------------------------------- the Pause Game row
+// Owner, 2026-12-07: "why is the pause button blank when i change time controls". The Settings window's Draw
+// (vtable slot 13) draws the Pause Game row's two boxes only when the speed field is >= 999 (paused) or exactly 10
+// (normal); a Time Controls speed (20, 5, 2, 1) drew neither box. Its mouse handler (slot 1) pauses with +999, which
+// keeps a Time Controls speed riding along, but its No sets the field to 10 and the game to normal speed.
+// The speed field of the window's own theGameState ([dialog+80h]).
+static int *DialogSpeedField(void *dialog) {
+    unsigned char *state = dialog ? *(unsigned char **)((unsigned char *)dialog + B200TC_OPTIONS_GAME_STATE_FIELD) : 0;
+    return state ? (int *)(state + B200TC_GAME_STATE_SPEED_FIELD) : 0;
+}
+
+// Running at a speed Time Controls chose: neither the stock normal speed nor paused.
+static bool TimeControlsSpeed(int field) {
+    return field > 0 && field < (int)B200TC_PAUSED_OFFSET && field != (int)B200TC_SPEED_NORMAL;
+}
+
+// Draw: while running at a Time Controls speed, the row is drawn as the stock game draws "running" (the field reads
+// normal for that one draw, then holds its speed again). Paused (any speed riding along) is drawn as paused already.
+static void __fastcall OptionsDraw(void *dialog) {
+    int *field = DialogSpeedField(dialog);
+    int speed = field ? *field : 0;
+    bool swap = field && TimeControlsSpeed(speed);
+    if (swap) *field = (int)B200TC_SPEED_NORMAL;
+    NativeOptionsDraw(dialog);
+    if (swap) *field = speed;
+}
+
+// The mouse handler: Yes pauses as before. No (the stock code: SetSpeed(10), field = 10) resumes at the speed the
+// game ran at before, as the Space key and Time Controls' Resume do, and changes nothing while already running.
+static bool __fastcall OptionsMouse(void *dialog, void *, int a, int b, int c) {
+    int *field = DialogSpeedField(dialog);
+    int before = field ? *field : 0;
+    bool handled = NativeOptionsMouse(dialog, a, b, c);
+    if (field && *field == (int)B200TC_SPEED_NORMAL && before != (int)B200TC_SPEED_NORMAL) {
+        int speed = before >= (int)B200TC_PAUSED_OFFSET ? before - (int)B200TC_PAUSED_OFFSET : before;
+        if (TimeControlsSpeed(speed)) {
+            SetSpeed(GameTime, speed);
+            *field = speed;
+        }
+    }
+    return handled;
+}
+
 static bool __fastcall OptionsHandleMessage(void *dialog, void *, int message, long param) {
     if (message == B200TC_MESSAGE_BUTTON_CLICKED && param == kTimeButtonId) {
         LeaveFullscreen windowed;
@@ -557,6 +606,8 @@ static bool __fastcall OptionsHandleMessage(void *dialog, void *, int message, l
 static void PlanTimeControls(Plan &plan) {
     plan.Retarget(SITE(OPTIONS_CTOR_LAST_CALL), (const void *)&OptionsCtorLastCall);
     plan.Slot(SITE(OPTIONS_SLOT_HANDLE_MESSAGE), (const void *)&OptionsHandleMessage);
+    plan.Slot(SITE(OPTIONS_SLOT_DRAW), (const void *)&OptionsDraw);
+    plan.Slot(SITE(OPTIONS_SLOT_MOUSE), (const void *)&OptionsMouse);
     plan.Retarget(SITE(TIMEFLOW_INCREMENT_AGE_CALL), (const void *)&IncrementAgeWithWarp);
     plan.Slot(SITE(GAME_STATE_SLOT_SAVE), (const void *)&GameStateSaveSlot);
     plan.Slot(SITE(GAME_STATE_SLOT_LOAD), (const void *)&GameStateLoadSlot);

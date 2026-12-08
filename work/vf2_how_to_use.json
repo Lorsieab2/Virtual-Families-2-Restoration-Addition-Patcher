@@ -832,6 +832,19 @@
         "Details... (here, and under each backup Back Up Saves makes) shows what each family save in a backup holds: its members, money, food, game speed, logs, last played and saved. It only reads."
       ]
     },
+    "backups": {
+      "section": "Tools",
+      "title": "Backups",
+      "guide": [
+        "Shows every backup of one save folder, newest first, with its date and time, size and the save slots it holds.",
+        "Choose a backup to see each family in it: its family members, generation, money, food, game speed and the patcher logs kept with it.",
+        "Last saved is the save file's own time; last played is the save's own time, when the game last wrote it.",
+        "Real hours played is the real time since the family began, up to when the save was written, time the game was closed included.",
+        "Family members counts the living (at home and away from home); babies on the way and anyone who died in the house are shown apart.",
+        "A value that cannot be read says unknown. It only reads: nothing is changed.",
+        "Restore Saves has Details... for the chosen backup, and Back Up Saves' results Details... for the backup just made."
+      ]
+    },
     "copy_player_slot": {
       "section": "Tools",
       "title": "Copy Player Slot",
@@ -873,11 +886,11 @@
       "guide": [
         "Quit the game first, then pick the save folder and the family; the logs are checked.",
         "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
-        "End cut-off records: a Family History record the game stopped writing gets its line ended, so the next one starts on its own line.",
-        "Set damaged data files aside: a Children, outfit pictures, Revive or Skin Tones file the game cannot read is moved beside itself, never deleted.",
-        "Restore whole names from the logs: a long name the Names file lost comes back when the log proves it.",
-        "Reset values the game cannot hold: health, energy, happiness, hunger or \"Wants kids?\" outside the game's own range go to the nearest end of it.",
+        "Repairs: end cut-off records, set damaged data files aside (never deleted), restore long names the logs prove, and put values the game cannot hold back in its range.",
         "Give last names to everyone in the family tree (off until ticked): anyone with no last name, alive or dead, gets one by the Last Names rules, everywhere.",
+        "Add death records: a family member the save's Family Tree shows dead with no Death record in the Family History log gets one, marked as recorded afterwards.",
+        "Add revive records: those who died with no Revive record get one, so Revive can bring them back (for this family only).",
+        "Every kind is listed; one with nothing to do is grayed out. A long list shows 8 lines; Show the list... shows it all. Backups... and Game speed... open those windows.",
         "Only what can be put right safely is offered; Check Saves & Logs lists everything else."
       ]
     },
@@ -913,7 +926,8 @@
         "Paused works as if you paused just before the game last saved. Normal works as if you unpaused it right now, so the time it spent paused never counts.",
         "Set Normal just before you play: like any family at normal speed, it catches up on the time the game is closed after that.",
         "Your saves are backed up first, as \"Backup <date> (before speed change)\". Like every backup, its families are Paused, so restoring it brings a family back Paused.",
-        "A family at any other speed is shown but not changed here; change it in the game instead."
+        "A family at any other speed is shown but not changed here; change it in the game instead.",
+        "Set the speed in a backup... sets one save in a backup, never your own. Set the saves to Paused pauses backed-up saves still at Normal (the tick box) and those Choose saves... picks."
       ]
     },
     "revive_records": {
@@ -949,6 +963,8 @@
         "Each line is marked VERIFIED-E (the game's own code was run and counted), VERIFIED-C (read from the game's own code) or UNCONFIRMED (not yet shown either way).",
         "Click a topic's button at the top to jump to it.",
         "Choose a family at the top: Family members lists each person as its save holds them (age, health, sickness, needs, career, likes, spouse, parents, children, pregnancy).",
+        "A running symptom or food group shows a live countdown after its date. Under the family: when the save was last written, and in red when the game is running.",
+        "Refresh reads the saves again; Auto-refresh every 30 seconds does it on its own (off by default). Browse... picks the game's exe, so the window knows when it is running.",
         "It only shows text: it reads the chosen family's save and changes nothing, so the game may be running."
       ]
     },

@@ -89,7 +89,7 @@ def test_the_patch_data_is_well_formed():
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
     # words its code hands over itself
-    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball."))
+    assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
@@ -176,7 +176,7 @@ LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|His
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"
-                       r"MeHistory|StoryHistory)\s*\(")   # the last two: a Family History DLL export, by name
+                       r"MeHistory|StoryHistory|Export)\s*\(")   # the last three: a companion DLL export, by name
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
@@ -194,6 +194,8 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "window_restore_harness.c", "fullscreen_mouse_harness.c", "sharp_picture_harness.c",
                  # Add the Red Ball's harness (never shipped): its checks' own lines and the English it compares
                  "ball_harness.c",
+                 # Details Screen Upgrades' harness (never shipped): its own printed lines
+                 "upgrades_harness.cpp",
                  # Sharp Full Screen Picture's filter reference (the Virtual Villagers patcher's, byte for byte): its
                  # filter names are only the harness's labels
                  "vv4k_filters.c",

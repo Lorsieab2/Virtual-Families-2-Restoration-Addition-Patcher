@@ -22,7 +22,7 @@ import threading
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import vf2_copy_slot
 import vf2_delete_slot
@@ -35,6 +35,7 @@ import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
 import vf2_skin_tones
+from vf2_scrollbars import scrolled_listbox
 from vf2_tree_editor_tools import scrollable_frame
 
 TOOLS_TITLE = "Virtual Families 2 Restoration/Addition Patcher"
@@ -43,7 +44,20 @@ TOOLS_GAME_TITLE = vf2_save_backup.GAME_TITLE
 # The Tools tab tool that records family members who died before Revive was on (Revive Records in B210; the same
 # name in the Virtual Families 1 patcher; the owner, 2026-12-02: "rename to make it clearer").
 REVIVE_EARLIER_TITLE = "Add Earlier Deaths to Revive"
+# Repair Saves & Logs' checklist (the Virtual Villagers patcher's): the gray of its notes, and the lines a row shows
+# before "... and N more" and Show the list...
+GRAY_NOTE = "#555555"
+PREVIEW_LINES = 8
 WRAP = 640
+# Game Speed's Normal: the paused time is never aged in, but the game makes up the real time from the change to the
+# next time it runs (time away, up to 24 hours: vf2_game_mechanics), as for any family saved at Normal.
+UNPAUSE_WARNING = ("Set to Normal, the next time you play this family the game will catch up the time from now until "
+                   "then, as when you quit without pausing (up to 24 hours of it). Family members may age, have "
+                   "babies or die in that time.\n\n")
+BACKUP_SPEED_INTRO = ("Sets the game speed of the save you choose in the backup you choose, exactly as the game's own "
+                      "Pause and Unpause set it. Only the backup's copies change; your own saves do not. A backup "
+                      "set to Normal catches up on the time since you set it when you restore it and play (up to 24 "
+                      "hours of it). Slow and Fast are not offered: the game never keeps them in a save.")
 # Check logs automatically (the Virtual Villagers Fun Patcher's setting of that name, under Check Saves & Logs /
 # Repair Saves & Logs; the Virtual Families 1 patcher's the same): the window's check_logs_var, kept in its local
 # settings file and written beside the Family History log's DLL every time the game is patched (vf2checklogs.ini;
@@ -201,11 +215,13 @@ class ToolsTabMixin:
         if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
             self._link(language, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
             self._help_button(language, "skin_tones_window").pack(side="left", padx=(3, 0))
-        # The Virtual Villagers patcher's Check Saves & Logs... and Repair Saves & Logs... links, on a row of their
-        # own (as the Virtual Families 1 patcher's), and its "Check logs automatically" under them.
+        # The Virtual Villagers patcher's Backups..., Check Saves & Logs... and Repair Saves & Logs..., in its order, on
+        # a row of their own (as the Virtual Families 1 patcher's), and its "Check logs automatically" under them.
         checks = ttk.Frame(box)
         checks.grid(row=4, column=0, sticky="w", pady=(6, 0))
-        self._link(checks, "Check Saves & Logs...", self.check_saves_and_logs).pack(side="left")
+        self._link(checks, "Backups...", self.backups).pack(side="left")
+        self._help_button(checks, "backups").pack(side="left", padx=(3, 0))
+        self._link(checks, "Check Saves & Logs...", self.check_saves_and_logs).pack(side="left", padx=(18, 0))
         self._help_button(checks, "check_logs").pack(side="left", padx=(3, 0))
         self._link(checks, "Repair Saves & Logs...", self.repair_saves_and_logs).pack(side="left", padx=(18, 0))
         self._help_button(checks, "repair_logs").pack(side="left", padx=(3, 0))
@@ -267,10 +283,17 @@ class ToolsTabMixin:
                     existing.deiconify()
                     existing.lift()
                     return existing
+        import offline_vf2_patcher_gui   # the window's own module keeps its local settings file
         import vf2_game_mechanics_family
-        folders = vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder())
+
+        def find():
+            """Refresh: the save folders and their families read again."""
+            return vf2_game_mechanics_family.find_families(
+                vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder()))
+
         window = vf2_game_mechanics_window.open_game_mechanics(
-            self.root, vf2_game_mechanics_family.find_families(folders))
+            self.root, find(), find=find, exes=offline_vf2_patcher_gui.load_saved_game_mechanics_exes(),
+            save_exes=offline_vf2_patcher_gui.save_saved_game_mechanics_exes)
         self._game_mechanics_window = window
         return window
 
@@ -431,8 +454,8 @@ class ToolsTabMixin:
         window.rowconfigure(0, weight=1)
         keys = [key for key in vf2_how_to_use.keys()
                 if not (key in SKIN_TONE_GUIDES and vf2_skin_tones.HELD_FOR_NEXT_RELEASE)]
-        topics = tk.Listbox(window, width=30, exportselection=False)
-        topics.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
+        topics_box, topics = scrolled_listbox(window, width=30, exportselection=False)
+        topics_box.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
         last_section = None
         index_of: dict[int, str] = {}
         for key in keys:
@@ -622,6 +645,15 @@ class ToolsTabMixin:
         folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
         return vf2_backup_details_window.show_backup_details(parent, folders, folder, backup)
 
+    def backups(self) -> tk.Toplevel | None:
+        """Backups... (the Tools tab; the Virtual Villagers patcher's Backups... button,
+        vv_backup_details_window.show_backup_details(app, None)): every backup of the save folders found, at the first
+        folder and its newest backup.  Read-only."""
+        import vf2_backup_details_window
+        documents = vf2_save_backup.documents_folder()
+        folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
+        return vf2_backup_details_window.show_backup_details(self.root, folders)
+
     def _open_folder(self, path: Path) -> None:
         """Open a folder (a file's own folder) in Explorer, or say it is not there."""
         target = Path(path).expanduser()
@@ -667,8 +699,8 @@ class ToolsTabMixin:
             ),
             wraplength=700, justify="left",
         ).pack(anchor="w", pady=(4, 8))
-        listbox = tk.Listbox(frame, width=110, height=12, exportselection=False)
-        listbox.pack(fill="both", expand=True)
+        backups_box, listbox = scrolled_listbox(frame, width=110, height=12, exportselection=False)
+        backups_box.pack(fill="both", expand=True)
         details = ttk.Label(frame, text="", wraplength=700, justify="left")
         details.pack(anchor="w", pady=(6, 0))
         scope = tk.StringVar(value="whole")
@@ -995,8 +1027,8 @@ class ToolsTabMixin:
                         value="delete", variable=mode_var).pack(anchor="w")
         from_label = ttk.Label(frame, text="Family to copy:")
         from_label.grid(row=3, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=3, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=3, column=1, columnspan=2, sticky="we", pady=(4, 2))
         to_label = ttk.Label(frame, text="Into slot:")
         to_label.grid(row=4, column=0, sticky="w", pady=(8, 0))
         target_box = ttk.Combobox(frame, textvariable=target_var, state="readonly", width=30)
@@ -1283,8 +1315,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, text="New name:").grid(row=3, column=0, sticky="w", pady=(8, 0))
         name_entry = ttk.Entry(frame, textvariable=name_var, width=36)
         name_entry.grid(row=3, column=1, sticky="w", pady=(8, 0))
@@ -1454,8 +1486,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
             row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
@@ -1619,12 +1651,48 @@ class ToolsTabMixin:
         self._regrab(parent)
         if not result.repairs:
             self.status_var.set(f"Repair Saves & Logs: {_who(info)}: nothing to repair.")
-            messagebox.showinfo(
-                "Repair Saves & Logs",
-                f"{_who(info)} (Save {info.slot}, {folder.name}): {result.summary}\n\nThere is nothing Repair Saves & "
-                "Logs can put right. Check Saves & Logs shows every line. Nothing was changed.", parent=parent)
-            return None
+        # The checklist always opens, as the Virtual Villagers patcher's does: it also holds Backups... and Game
+        # speed..., and every kind is a row (one with nothing to do is shown disabled, with a gray note).
         return self._show_repair_checklist(parent, folder, info, result)
+
+    def _repair_list_dialog(self, parent: tk.Toplevel, title: str, lines: list[str]) -> tk.Toplevel:
+        """A checklist row's whole list (the Virtual Villagers patcher's "Show the list..." window,
+        _history_list_dialog): every line, in a scrolled read-only text, with Close."""
+        window = tk.Toplevel(parent)
+        window.title(f"Repair Saves & Logs: {title}")
+        window.transient(parent)
+        frame = ttk.Frame(window, padding=12)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=f"{title} ({len(lines)}):", wraplength=760, justify="left").pack(anchor="w", pady=(0, 8))
+        body = ttk.Frame(frame)
+        body.pack(fill="both", expand=True)
+        text = tk.Text(body, wrap="word", width=110, height=30)
+        scrollbar = ttk.Scrollbar(body, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.insert("1.0", "\n".join(lines))
+        text.configure(state="disabled")
+
+        def close() -> None:
+            window.destroy()
+            self._regrab(parent)
+
+        ttk.Button(frame, text="Close", command=close).pack(anchor="w", pady=(8, 0))
+        window._vf2_text = text  # type: ignore[attr-defined]
+        window._vf2_close = close  # type: ignore[attr-defined]
+        window.protocol("WM_DELETE_WINDOW", close)
+        self._hold(window)
+        return window
+
+    def _repair_game_speed(self, parent: tk.Toplevel, folder: Path, info) -> tk.Toplevel:
+        """Game speed... in Repair Saves & Logs: the Game Speed window, at this save folder and family."""
+        dialog = self._show_speed_dialog([folder])
+        index = next((n for n, s in enumerate(vf2_game_speed.read_slots(folder)) if s.slot == info.slot), None)
+        if index is not None:
+            dialog._vf2_choose(index)  # type: ignore[attr-defined]
+        dialog.bind("<Destroy>", lambda event: self._regrab(parent) if event.widget is dialog else None, add="+")
+        return dialog
 
     def _show_repair_checklist(self, parent: tk.Toplevel, folder: Path, info, result) -> tk.Toplevel:
         window, frame = self._scrolling_dialog("Repair Saves & Logs")
@@ -1635,20 +1703,63 @@ class ToolsTabMixin:
                                "Backup <date and time> (before repair); if anything fails, every file is put back."),
                   wraplength=640, justify="left").pack(anchor="w", pady=(4, 8))
         ticks: list[tuple[str, tk.BooleanVar]] = []
-        # The repairs of what is wrong, ticked; then what older records lack (the Virtual Villagers patcher's
-        # retroactive additions), each kind ticked or not as its own default says (vf2_log_tools.KINDS).
+        shown_rows: list[tuple[str, ttk.Checkbutton]] = []
+        lists: dict[str, object] = {}
+        # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
+        # additions), each kind ticked or not as its own default says (vf2_log_tools.KINDS). Every kind is a row: one
+        # with nothing to do is disabled, with a gray note saying why (the Virtual Villagers patcher's checklist).
         heading = False
-        for fix in sorted(result.repairs, key=lambda f: f.addition):
-            if fix.addition and not heading:
+        for row in sorted(result.rows, key=lambda r: r.addition):
+            if row.addition and not heading:
                 heading = True
                 ttk.Label(frame, text="Add what older records lack:", font=("Segoe UI", 9, "bold")).pack(
                     anchor="w", pady=(12, 0))
-            var = tk.BooleanVar(master=window, value=fix.default)
-            found = sum(1 for line in fix.lines if " -> " in line)
-            text = f"{fix.title}: {found} found" if fix.addition and found else fix.title
-            ttk.Checkbutton(frame, text=text, variable=var).pack(anchor="w", pady=(6, 0))
-            ttk.Label(frame, text="\n".join(fix.lines), wraplength=620, justify="left").pack(anchor="w", padx=(22, 0))
+            fix = row.fix
+            var = tk.BooleanVar(master=window, value=fix is not None and fix.default)
+            line = ttk.Frame(frame)
+            line.pack(anchor="w", pady=(6, 0))
+            tick = ttk.Checkbutton(line, text=row.text, variable=var)
+            tick.pack(side="left")
+            shown_rows.append((row.id, tick))
+            if fix is None:
+                tick.state(["disabled"])
+                ttk.Label(frame, text=f"{row.label}: {row.note}", wraplength=620, justify="left",
+                          foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+                continue
             ticks.append((fix.id, var))
+            # At most PREVIEW_LINES lines, then "... and N more" and Show the list... (the Virtual Villagers
+            # patcher's long previews).
+            preview = list(fix.lines[:PREVIEW_LINES])
+            if len(fix.lines) > PREVIEW_LINES:
+                preview.append(f"... and {len(fix.lines) - PREVIEW_LINES} more")
+                show = (lambda title=fix.title, all_lines=list(fix.lines):
+                        self._repair_list_dialog(window, title, all_lines))
+                lists[fix.id] = show
+                ttk.Button(line, text="Show the list…", command=show).pack(side="left", padx=(8, 0))
+            ttk.Label(frame, text="\n".join(preview), wraplength=620, justify="left",
+                      foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+        # This folder's backups and what each one holds (the Virtual Villagers patcher's Backups... row), read-only.
+        backups_row = ttk.Frame(frame)
+        backups_row.pack(anchor="w", pady=(12, 0))
+
+        def backups() -> tk.Toplevel | None:
+            import vf2_backup_details_window
+            documents = vf2_save_backup.documents_folder()
+            folders = vf2_save_backup.find_save_folders(documents) if documents is not None else []
+            return vf2_backup_details_window.show_backup_details(window, folders, folder)
+
+        ttk.Button(backups_row, text="Backups…", command=backups).pack(side="left")
+        ttk.Label(backups_row, text="See every backup of this save folder: family members, generation, money, food, "
+                                    "game speed, last saved and last played").pack(side="left", padx=(8, 0))
+        # The family's game speed (the Game Speed window, at this family).
+        speed_row = ttk.Frame(frame)
+        speed_row.pack(anchor="w", pady=(4, 0))
+        speed_now = next((s.state.label for s in vf2_game_speed.read_slots(folder)
+                          if s.slot == info.slot and s.state is not None and not s.problem), None)
+        speed = lambda: self._repair_game_speed(window, folder, info)  # noqa: E731
+        ttk.Button(speed_row, text="Game speed…", command=speed).pack(side="left")
+        ttk.Label(speed_row, text="Set this family's game speed in its save: Paused or Normal"
+                                  + (f" (now {speed_now})" if speed_now else "")).pack(side="left", padx=(8, 0))
         buttons = ttk.Frame(frame)
         buttons.pack(anchor="w", pady=(14, 0))
 
@@ -1675,6 +1786,10 @@ class ToolsTabMixin:
 
         ttk.Button(buttons, text="Repair", command=start).pack(side="left")
         ttk.Button(buttons, text="Cancel", command=close).pack(side="left", padx=(8, 0))
+        window._vf2_rows = shown_rows  # type: ignore[attr-defined]
+        window._vf2_lists = lists  # type: ignore[attr-defined]
+        window._vf2_backups = backups  # type: ignore[attr-defined]
+        window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
@@ -2603,8 +2718,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, text="New speed:").grid(row=3, column=0, sticky="w", pady=(8, 0))
         targets = ttk.Frame(frame)
         targets.grid(row=3, column=1, columnspan=2, sticky="w", pady=(8, 0))
@@ -2617,6 +2732,89 @@ class ToolsTabMixin:
         set_button = ttk.Button(buttons, text="Set Speed")
         set_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        # The game speed in backups (ported from the Virtual Villagers patcher's Repair Saves & Logs; the owner,
+        # v1.35.92: "ALLOW THE ABILITY IN REPAIR SAVES TO SET THE GAME SPEED IN BACKUPS TOO", and 2026-10-08: a
+        # restored backup must never catch up on the time since it was made). Only backups' copies change.
+        ttk.Separator(frame).grid(row=6, column=0, columnspan=3, sticky="we", pady=(14, 8))
+        backup_speed_button = ttk.Button(frame, text="Set the speed in a backup…",
+                                         command=lambda: self._backup_speed_dialog(dialog, folder(),
+                                                                                   on_close=load_backups))
+        backup_speed_button.grid(row=7, column=0, columnspan=3, sticky="w")
+        pause_backups_var = tk.BooleanVar(value=False)
+        pause_backups_box = ttk.Checkbutton(frame, variable=pause_backups_var)
+        pause_backups_box.grid(row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        picked_saves: list[Path] = []
+        pick_row = ttk.Frame(frame)
+        pick_row.grid(row=9, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        pick_label = ttk.Label(pick_row, text="Set other saves to Paused: none chosen")
+        pause_button = ttk.Button(frame, text="Set the saves to Paused")
+        pause_button.grid(row=10, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        unpaused: list[Path] = []
+
+        def show_picked() -> None:
+            pick_label.configure(text=f"Set other saves to Paused: {len(picked_saves)} chosen"
+                                 if picked_saves else "Set other saves to Paused: none chosen")
+            wanted = (pause_backups_var.get() and unpaused) or picked_saves
+            pause_button.configure(state="normal" if wanted else "disabled")
+
+        def pick_saves() -> None:
+            where = folder()
+            start_in = where / vf2_save_backup.BACKUPS_FOLDER if where is not None else None
+            where_to = {"initialdir": str(start_in)} if start_in is not None and start_in.is_dir() else {}
+            chosen = filedialog.askopenfilenames(
+                parent=dialog, title="Saves to set to Paused game speed",
+                filetypes=[("Virtual Families 2 saves", "*.ldw")], **where_to)
+            picked_saves[:] = [Path(p) for p in chosen]
+            show_picked()
+
+        ttk.Button(pick_row, text="Choose saves…", command=pick_saves).pack(side="left")
+        pick_label.pack(side="left", padx=(8, 0))
+
+        def load_backups() -> None:
+            where = folder()
+            unpaused[:] = []
+            if where is not None:
+                with contextlib.suppress(OSError):
+                    unpaused[:] = self._run_with_wait("Looking for backed-up saves that are not paused…\n\n"
+                                                      "Nothing is changed.",
+                                                      lambda: vf2_game_speed.unpaused_backup_saves(where))
+            pause_backups_var.set(bool(unpaused))
+            if unpaused:
+                pause_backups_box.configure(
+                    text=f"Set the game speed to Paused in {len(unpaused)} backed-up save(s) of this folder that "
+                         "are not paused (so a restored backup never catches up)")
+                pause_backups_box.grid()
+            else:
+                pause_backups_box.grid_remove()
+            has_backups = where is not None and bool(vf2_save_backup.list_backups(where))
+            backup_speed_button.configure(state="normal" if has_backups else "disabled")
+            show_picked()
+
+        def pause_now() -> None:
+            to_pause = list(unpaused if pause_backups_var.get() else []) + list(picked_saves)
+            if not to_pause:
+                return
+            if not messagebox.askyesno(
+                    "Game Speed",
+                    f"Set the game speed to Paused in {len(to_pause)} save(s)?\n\nOnly the backups' copies change; "
+                    "your own saves do not.", parent=dialog):
+                return
+            paused = self._run_with_wait("Setting the saves to Paused…",
+                                         lambda: vf2_game_speed.pause_saves(to_pause))
+            text = f"Game speed set to Paused in {len(paused.paused)} save(s)"
+            if paused.already:
+                text += f"; {len(paused.already)} already paused"
+            if paused.skipped:
+                text += "; left as they were: " + "; ".join(f"{p.name} ({why})" for p, why in paused.skipped)
+            text += (". Each save was paused exactly as the game's own pause key pauses it (its game clock stopped "
+                     "and its timers kept), as if you had paused and quit.")
+            self.status_var.set(f"Game Speed: {len(paused.paused)} backed-up save(s) set to Paused.")
+            messagebox.showinfo("Game Speed", text, parent=dialog)
+            picked_saves[:] = []
+            load_backups()
+
+        pause_backups_var.trace_add("write", lambda *_a: show_picked())
+        pause_button.configure(command=pause_now)
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -2663,6 +2861,7 @@ class ToolsTabMixin:
                 if first is not None:
                     slot_list.selection_set(first)
             picked()
+            load_backups()
 
         def start() -> None:
             info = chosen_slot()
@@ -2675,6 +2874,7 @@ class ToolsTabMixin:
             if not messagebox.askyesno(
                 "Game Speed",
                 f"Set \"{name}\" (Save {info.slot}) in {where.name} from {info.state.label} to {target}?\n\n"
+                f"{UNPAUSE_WARNING if target == vf2_game_speed.NORMAL_NAME else ''}"
                 "The save folder is backed up first.",
                 parent=dialog,
             ):
@@ -2719,5 +2919,109 @@ class ToolsTabMixin:
         dialog._vf2_set_button = set_button
         dialog._vf2_start = start
         dialog._vf2_choose = choose
+        dialog._vf2_backup_speed_button = backup_speed_button
+        dialog._vf2_pause_backups_var = pause_backups_var
+        dialog._vf2_pause_backups_box = pause_backups_box
+        dialog._vf2_picked_saves = picked_saves
+        dialog._vf2_pick_saves = pick_saves
+        dialog._vf2_pick_label = pick_label
+        dialog._vf2_pause_button = pause_button
+        dialog._vf2_pause_now = pause_now
         self._hold(dialog)
         return dialog
+
+    def _backup_speed_dialog(self, parent, folder: Path | None, on_close=None) -> tk.Toplevel | None:
+        """One backup of this save folder, a save in it and a game speed; Set the speed changes that backup's copy
+        only (vf2_game_speed.set_backup_speed), never the saves the game plays (ported from the Virtual Villagers
+        patcher's _backup_speed_dialog)."""
+        backups = vf2_save_backup.list_backups(folder) if folder is not None else []
+        if not backups:
+            return None
+        window, inner = self._scrolling_dialog("Game Speed: game speed in a backup")
+        window.transient(parent)
+        ttk.Label(inner, wraplength=560, justify="left", text=BACKUP_SPEED_INTRO).pack(anchor="w")
+
+        def label(info) -> str:
+            slots = ", ".join(f"Save {n}" for n in info.slots)
+            return f"{info.label}" + (f" ({slots})" if slots else "")
+
+        labels = [f"{i}. {label(info)}" for i, info in enumerate(backups, 1)]   # unique, newest first
+        backup_var = tk.StringVar(value=labels[0])
+        ttk.Label(inner, text="Backup:").pack(anchor="w", pady=(8, 0))
+        backup_box = ttk.Combobox(inner, textvariable=backup_var, values=labels, state="readonly", width=70)
+        backup_box.pack(anchor="w")
+        save_var = tk.StringVar()
+        ttk.Label(inner, text="Save:").pack(anchor="w", pady=(8, 0))
+        save_box = ttk.Combobox(inner, textvariable=save_var, state="readonly", width=70)
+        save_box.pack(anchor="w")
+        speed_var = tk.StringVar(value=vf2_game_speed.SPEED_CHOICES["paused"])
+        ttk.Label(inner, text="Game speed:").pack(anchor="w", pady=(8, 0))
+        ttk.Combobox(inner, textvariable=speed_var, values=list(vf2_game_speed.SPEED_CHOICES.values()),
+                     state="readonly", width=20).pack(anchor="w")
+        saves: list = []
+
+        def load_saves(*_args) -> None:
+            info = backups[labels.index(backup_var.get())]
+            saves[:] = vf2_game_speed.read_backup_slots(info.path)
+            names = [slot.label for slot in saves]
+            save_box.configure(values=names)
+            save_var.set(names[0] if names else "")
+
+        def apply() -> None:
+            info = backups[labels.index(backup_var.get())]
+            names = [slot.label for slot in saves]
+            if save_var.get() not in names:
+                messagebox.showinfo("Game Speed", f"Backup {info.label}:\nIt holds no slot saves.", parent=window)
+                return
+            number = saves[names.index(save_var.get())].slot
+            target = speed_var.get()
+            if not messagebox.askyesno(
+                    "Game Speed",
+                    f"Set the game speed of Save {number} in backup {info.label} to {target}?\n\n"
+                    + (UNPAUSE_WARNING if target == vf2_game_speed.NORMAL_NAME else "")
+                    + "Only the backup's copy changes; your own saves do not.", parent=window):
+                return
+            try:
+                done = self._run_with_wait(
+                    "Setting the game speed in the backup…",
+                    lambda: vf2_game_speed.set_backup_speed(folder, info.path, target, number))
+            except (vf2_game_speed.SpeedError, vf2_save_backup.BackupError, OSError) as exc:
+                messagebox.showerror("Game Speed", f"The game speed was not changed. {exc}", parent=window)
+                return
+            lines = [f"Backup {info.label}:"]
+            lines += [f"{name}: {new} (was {old})" for name, old, new in done.changed]
+            lines += [f"{name}: already {target}" for name in done.already]
+            lines += [f"{name}: left as it is ({why})" for name, why in done.skipped]
+            if len(lines) == 1:
+                lines.append("It holds no slot saves.")
+            lines.append("Your own saves were not changed.")
+            self.status_var.set(f"Game Speed: backup {info.label} changed." if done.changed
+                                else "Game Speed: nothing was changed.")
+            messagebox.showinfo("Game Speed", "\n".join(lines), parent=window)
+            load_saves()
+
+        backup_box.bind("<<ComboboxSelected>>", load_saves)
+        load_saves()
+        buttons = ttk.Frame(inner)
+        buttons.pack(anchor="w", pady=(12, 0))
+        ttk.Button(buttons, text="Set the speed", command=apply).pack(side="left")
+
+        def close() -> None:
+            window.destroy()
+            with contextlib.suppress(tk.TclError):
+                parent.grab_set()               # the Game Speed window holds the patcher again
+            if on_close is not None:
+                on_close()                      # a backup set to Normal here is listed to pause again
+
+        ttk.Button(buttons, text="Close", command=close).pack(side="left", padx=(8, 0))
+        window.protocol("WM_DELETE_WINDOW", close)
+        window._vf2_close = close
+        window._vf2_backup_var = backup_var
+        window._vf2_backup_labels = labels
+        window._vf2_load_saves = load_saves
+        window._vf2_save_var = save_var
+        window._vf2_save_box = save_box
+        window._vf2_speed_var = speed_var
+        window._vf2_apply = apply
+        self._hold(window)
+        return window

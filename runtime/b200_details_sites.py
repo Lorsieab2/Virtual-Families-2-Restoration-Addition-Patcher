@@ -66,13 +66,40 @@ TEXT_FONT = 0x3C                        # ldwFont *, 0: the window's font
 TEXT_JUSTIFY = 0x40                     # 1: centred
 TEXT_INSET = 0x44
 TEXT_SCALE = 0x58                       # float
-CONTROL_IMPL = 0x10                     # ldwTextControl -> its ldwTextControlImpl (b200_titlebox_sites)
+WINDOW_FONT_FIELD = 0x5C                # ldwGameWindowImpl: its font (DrawString's when it is given none)
+CONTROL_IMPL = 0x10                    # ldwTextControl -> its ldwTextControlImpl (b200_titlebox_sites)
 
 # The name plate (VD_BG_2.jpg, the Details background: its lighter inner panel is x 47..286 at the 1024x768
 # picture, the box centred on x = 165): the box is made this wide, centred where the game put it.
 DETAILS_BOX_WIDTH = 228
 TYPED_BYTES = 0x12                      # what the copy back keeps, so typing stops there
 DRAW_STEAL = 7                          # push ebp; mov ebp,esp; sub esp,38h; push esi (the Unicode DLL's steal too)
+
+# CFamilyTreeScene::DrawFamily in two runs, as vf2skin_b200.dll pins it (Revive's B210 cave sits at +28Eh .. +295h).
+HEX_df_parents = (
+    "558BEC83EC4853568BD957895DE4E8FD3002008945FCE8651C04006A018945F8E82BF404008BC8E8A4F40400FF7510B908306600"
+    "8945E8E8A4E5FFFF89451085C00F84F20300000F104B748B4DFC83EC100F28C1660F7ECF660F73D804660F7EC60F28C1660F73D8"
+    "0C660F7EC00F10430C03450C8945F08BC40F114DC80F1100E8CB3302008B5D0C8B45086A6483C0F88D4BFE03C703CE8945EC51C7"
+    "04240000803F5150894DE08B4DF86868020000E8EC1804000F1045C88B4D08FF75E8660F73D80883C104FF35FC475600660F7EC0"
+    "03C88D431D8B5D1003C65051894DDC8B4DFC8D430450E8651D02008B55088B4D0C51C704240000803FFF73288D4219FF732403C7"
+    "FF73208945C88D425703C783C2378945D003D78D410D8955D803C68945CC8D414003C68945D48D413C03C68B75E450528D45C88B"
+    "CE50E811030000837B2CFF8B7DFC754C0F10460C83EC108BCF8BC40F1100E8F53202008B4DF86A0083EC08C745F480808080C744"
+    "24040000803FC704249A99993EFF75F4FF75E0FF75EC6868020000E8741B0400508BCFE86C26020080BBF6000000000F84ED0000"
+    "000F10460C83EC108BCF8BC40F1100E89C3202006A64518B4DF8C704240000803FFF75F0FF75EC6868020000E8CF170400FF75E8"
+    "8B45F08BCFFF35FC47560083C01F50FF75DC8D83DC00000050E85E1C02008B4DF08B45C8518945C88B45D0C704240000803FFFB3"
+    "000100008945D08D410FFFB3FC0000008945CC8D4142FFB3F80000008945D48D413E50FF75D88D45C88BCE50E81702000083BB04"
+    "010000FF754C0F10460C83EC108BCF8BC40F1100E8FB3102008B4DF86A0083EC08C745F480808080C74424040000803FC704249A"
+    "99993EFF75F4FF75F0FF75EC6868020000E87A1A0400508BCFE872250200"
+)
+HEX_df_child = (
+    "8B4D0C33FF897DF00F1145B8660F7EC3660F73D804660F7EC0035D0803C189450C8B45C403C18945EC8B868C0000002B86840000"
+    "0083C02A8945DC8B451039B8B40100000F8E5A010000900F10460C8B4DFC83EC108BC40F1100E85C3102008B450C8D4BF26A6451"
+    "83C0F8C704240000803F50518B4DF868690200008945D8E887160400FF75E88B45EC8D7320FF35FC4756008B4DFC83C005508B45"
+    "1069FFD800000005B80100005603C750E8DA1C02008B4D0C8D430D8945C88D43338945D0518D4104C704249A99193F8945CC8D41"
+    "278945D48D41228B4D10FFB40FDC010000FFB40FD8010000FFB40FD401000050568B75E48D45C8508BCEE82CF8FFFF8B4D1083BC"
+    "0FE0010000FF75520F10460C8B4DFC83EC108BC40F1100E89B3002008B4DF88D43F26A0083EC08C7450880808080C74424040000"
+    "803F"
+)
 
 SEARCH = H.SEARCH
 Pin = H.Pin
@@ -121,6 +148,21 @@ PINS = [
                "5): the old text freed, a copy made; while editable [edi+24h], a text longer than the limit "
                "[edi+28h] becomes the limit. Not called by the DLL: it proves the limit field.",
         skip=5),
+    # The Family Tree screen (owner, 2026-12-08: "Can you put the last names on a new line below the last name in
+    # family trees?", below the first name). CFamilyTreeScene::DrawFamily draws each name on one line in
+    # theStringManager's font 1 (Segoe24Bold, 19 pixels high): parent 1 and parent 2 left-aligned with
+    # ldwGameWindow::DrawString (+E6h, +1EDh), each child centred with ldwGameWindow::DrawStringCentered (+341h, the
+    # children's pin +ACh). The same two runs vf2skin_b200.dll pins.
+    Pin("df_parents", 0x459350, HEX_df_parents, SEARCH,
+        "CFamilyTreeScene::DrawFamily(int, int, int) up to +28Eh: parent 1's name, DrawString(record + 4, x, y + 1Fh, "
+        "white, font 1) (+E6h), and parent 2's, DrawString(record + 0DCh, ...) (+1EDh)."),
+    Pin("df_child", 0x4595E5, HEX_df_child, SEARCH,
+        "DrawFamily from +295h: the children's loop; each child's name, DrawStringCentered(record + 1B8h + k * 0D8h, "
+        "slot x + 20h, y + 5, white, font 1) (+0ACh)."),
+    Pin("font_get_height", 0x474A50, (
+        "558BEC568B710485F674418B068BCE8B00FFD084C074358B55088B76048BCE85D27422538A1A84DB741A660F1F44000080FB0A8D52"
+        "018A1A8D040E0F45C18BC884DB75EC5B8BC15E5DC20400"
+    ), SEARCH, "Whole ldwFont::GetHeight(const char *) thiscall, ret 4: the line height [impl+4] times the lines."),
 ]
 
 # The calls the DLL retargets: name -> (pin, offset of the E8 byte, the function the stock call goes to).
@@ -129,8 +171,12 @@ CALL_HOOKS = {
     "CALL_FILL_PICK": ("vs_update_selection", 0xCF, "SET_TEXT"),
     "CALL_KEEP_DONE": ("vs_done_keep", 0x1F, "GET_TEXT"),
     "CALL_KEEP_PICK": ("vs_update_selection", 0x48, "GET_TEXT"),
+    "CALL_TREE_PARENT1": ("df_parents", 0xE6, "DRAW_STRING"),
+    "CALL_TREE_PARENT2": ("df_parents", 0x1ED, "DRAW_STRING"),
+    "CALL_TREE_CHILD": ("df_child", 0xAC, "DRAW_STRING_CENTERED"),
 }
-CALL_KINDS = {"CALL_FILL_OPEN": "fill", "CALL_FILL_PICK": "fill", "CALL_KEEP_DONE": "keep", "CALL_KEEP_PICK": "keep"}
+CALL_KINDS = {"CALL_FILL_OPEN": "fill", "CALL_FILL_PICK": "fill", "CALL_KEEP_DONE": "keep", "CALL_KEEP_PICK": "keep",
+              "CALL_TREE_PARENT1": "parent", "CALL_TREE_PARENT2": "parent", "CALL_TREE_CHILD": "child"}
 # Functions found where the pinned code calls them: name -> ((pin, offset of the E8 byte), ...); every call agrees.
 CALL_TARGETS = {
     "SET_TEXT": (("vs_activate", 0x3E), ("vs_update_selection", 0xCF)),
@@ -138,12 +184,15 @@ CALL_TARGETS = {
     "WINDOW_GET": (("box_draw", 0x14),),
     "WINDOW_FONT": (("box_draw", 0x6C),),
     "FONT_GET_WIDTH": (("box_draw", 0xFB),),
+    "DRAW_STRING": (("df_parents", 0xE6), ("df_parents", 0x1ED)),
+    "DRAW_STRING_CENTERED": (("df_child", 0xAC),),
 }
-FUNCTIONS = {"BOX_DRAW": "box_draw"}
+FUNCTIONS = {"BOX_DRAW": "box_draw", "FONT_GET_HEIGHT": "font_get_height"}
 # Their addresses in the core variant (the prover checks the derivations give these).
 CORE_VALUES = {
     "SET_TEXT": 0x480300, "GET_TEXT": 0x47FD90, "WINDOW_GET": 0x47C460, "WINDOW_FONT": 0x47C4A0,
-    "FONT_GET_WIDTH": 0x474D50, "BOX_DRAW": 0x47FAC0,
+    "FONT_GET_WIDTH": 0x474D50, "BOX_DRAW": 0x47FAC0, "DRAW_STRING": 0x47B1A0, "DRAW_STRING_CENTERED": 0x47B370,
+    "FONT_GET_HEIGHT": 0x474A50,
 }
 
 ADDRESS_CONSTANTS = tuple(FUNCTIONS) + tuple(CALL_TARGETS) + tuple(CALL_HOOKS)

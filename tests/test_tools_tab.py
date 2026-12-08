@@ -119,7 +119,7 @@ class ToolsTabTests(unittest.TestCase):
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
                                  "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
-                                 "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
+                                 "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
@@ -268,6 +268,63 @@ class ToolsTabTests(unittest.TestCase):
             self.assertEqual(window._vf2_listbox.size(), 1)
         finally:
             window.destroy()
+
+    def test_the_tool_windows_lists_have_scroll_bars(self):
+        """The owner, 2026-11-11: scroll bars everywhere (the Virtual Villagers patcher's scrolled_listbox)."""
+        import tkinter as tk
+        import vf2_scrollbars as bars
+        self._real_saves()
+        self._backed_up()
+        folders = [self.folder]
+        windows = [self.app._show_restore_window(folders), self.app._show_speed_dialog(folders),
+                   self.app._show_rename_dialog(folders), self.app._show_log_tool_dialog(folders, repair=False),
+                   self.app._show_copy_dialog(folders), self.app.show_how_to_use_guide()]
+
+        def walk(widget):
+            yield widget
+            for child in widget.winfo_children():
+                yield from walk(child)
+
+        try:
+            for window in windows:
+                lists = [w for w in walk(window) if isinstance(w, tk.Listbox)]
+                self.assertTrue(lists, window.title())
+                for listbox in lists:
+                    orients = sorted(str(w.cget("orient")) for w in listbox.master.winfo_children()
+                                     if isinstance(w, bars.AutoScrollbar))
+                    self.assertEqual(orients, ["horizontal", "vertical"], window.title())
+        finally:
+            for window in windows:
+                window.destroy()
+
+    def test_backups_on_the_tools_tab_opens_the_window_at_the_first_folder_and_newest_backup(self):
+        """The Virtual Villagers patcher's Backups... button: vv_backup_details_window.show_backup_details(app, None)."""
+        self._real_saves()
+        sb.copy_save_folder(self.folder, datetime(2026, 10, 24, 12, 0, 0))
+        sb.copy_save_folder(self.folder, datetime(2026, 10, 25, 12, 0, 0))
+        before = self._snapshot()
+        self.assertIn("backups", self.app.help_keys)
+        window = self.app.backups()
+        try:
+            window.withdraw()
+            self.assertEqual(window.title(), "Backups")
+            self.assertEqual(window.backups_folder.get(), str(self.folder))
+            self.assertEqual(window.backups_list.size(), 2)
+            self.assertEqual(window.backups_list.curselection(), (0,))
+            self.assertIn("Backup: 25 October 2026, 12:00:00 PM", window.backups_text.get("1.0", "end"))
+        finally:
+            window.backups_close()
+        self.assertEqual(self._snapshot(), before)                     # it only reads
+
+    def test_backups_with_no_save_folder_says_so(self):
+        with mock.patch.object(sb, "documents_folder", return_value=self.docs / "empty"):
+            window = self.app.backups()
+        try:
+            window.withdraw()
+            self.assertEqual(window.backups_list.size(), 0)
+            self.assertIn("No save folder of this game was found", window.backups_text.get("1.0", "end"))
+        finally:
+            window.backups_close()
 
     def test_the_busy_state_logic_of_the_patch_buttons_is_unchanged(self):
         # The patch buttons are still registered as busy controls (disabled during a run).
@@ -753,6 +810,78 @@ class ToolsTabTests(unittest.TestCase):
         self.error.assert_called_once()
         self.assertIn("Close the game first", self.error.call_args[0][1])
         self.assertEqual(self.app.status_var.get(), "Game Speed: nothing was changed.")
+
+    def test_setting_normal_warns_that_the_game_catches_up_the_time_until_next_played(self):
+        self._speed_saves()
+        dialog = self.app.game_speed()
+        try:
+            with mock.patch.object(gui.messagebox, "askyesno", return_value=False) as ask:
+                dialog._vf2_start()                                  # slot 1 is paused: Normal is offered
+                self.assertIn("catch up the time from now", ask.call_args[0][1])
+                dialog._vf2_choose(1)
+                dialog._vf2_start()                                  # slot 2 to Paused: no warning
+                self.assertNotIn("catch up", ask.call_args[0][1])
+        finally:
+            dialog.destroy()
+
+    def test_game_speed_sets_the_speed_in_a_backup_and_pauses_old_backups(self):
+        import tkinter as tk
+        import vf2_game_speed as gsp
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_backup_game_speed import live, old_backup
+        self._speed_saves()
+        backup = old_backup(self.folder)
+        live_before = live(self.folder)
+        dialog = self.app.game_speed()
+        try:
+            self.assertEqual(str(dialog._vf2_backup_speed_button.cget("state")), "normal")
+            self.assertTrue(dialog._vf2_pause_backups_var.get())
+            self.assertTrue(dialog._vf2_pause_backups_box.cget("text").startswith(
+                "Set the game speed to Paused in 1 backed-up save(s)"))
+            self.assertEqual(dialog._vf2_pick_label.cget("text"), "Set other saves to Paused: none chosen")
+            with mock.patch.object(gui.messagebox, "askyesno", return_value=True) as ask:
+                dialog._vf2_backup_speed_button.invoke()
+                window = next(w for w in self.root.winfo_children()
+                              if isinstance(w, tk.Toplevel) and hasattr(w, "_vf2_apply"))
+                self.assertTrue(window._vf2_backup_labels[0].startswith("1. 2026-01-02 03:04:05 (Save 1, Save 2)"))
+                self.assertTrue(list(window._vf2_save_box.cget("values"))[0].endswith("- Paused"))
+                window._vf2_speed_var.set("Normal")
+                window._vf2_apply()
+                self.assertIn("Save 1 in backup 2026-01-02 03:04:05 to Normal", ask.call_args[0][1])
+                self.assertIn("catch up", ask.call_args[0][1])
+                shown = self.info.call_args[0][1]
+                self.assertIn("Virtual Families 21.ldw: Normal (was Paused)", shown)
+                self.assertIn("Your own saves were not changed.", shown)
+                window._vf2_close()
+                self.assertTrue(dialog._vf2_pause_backups_box.cget("text").startswith(
+                    "Set the game speed to Paused in 2 backed-up save(s)"))
+                with mock.patch.object(gui.filedialog, "askopenfilenames",
+                                       return_value=[str(self.folder / "Virtual Families 22.ldw")]):
+                    dialog._vf2_pick_saves()
+                self.assertEqual(dialog._vf2_pick_label.cget("text"), "Set other saves to Paused: 1 chosen")
+                dialog._vf2_pause_now()
+                self.assertIn("Set the game speed to Paused in 3 save(s)?", ask.call_args[0][1])
+            text = self.info.call_args[0][1]
+            self.assertTrue(text.startswith("Game speed set to Paused in 2 save(s)"))
+            self.assertIn("Virtual Families 22.ldw (not a family's save", text)
+            self.assertEqual(live(self.folder), live_before)
+            self.assertEqual(gsp.unpaused_backup_saves(self.folder), [])
+            self.assertFalse(dialog._vf2_pause_backups_var.get())
+            self.assertEqual(dialog._vf2_pick_label.cget("text"), "Set other saves to Paused: none chosen")
+            self.assertEqual(backup.name, "Backup 2026-01-02 03-04-05")
+        finally:
+            dialog.destroy()
+
+    def test_the_backup_speed_controls_are_off_without_backups(self):
+        self._speed_saves()
+        dialog = self.app.game_speed()
+        try:
+            self.assertEqual(str(dialog._vf2_backup_speed_button.cget("state")), "disabled")
+            self.assertFalse(dialog._vf2_pause_backups_var.get())
+            self.assertEqual(str(dialog._vf2_pause_button.cget("state")), "disabled")
+            self.assertIsNone(self.app._backup_speed_dialog(dialog, self.folder))
+        finally:
+            dialog.destroy()
 
     # -- Add Earlier Deaths to Revive ---------------------------------------
 

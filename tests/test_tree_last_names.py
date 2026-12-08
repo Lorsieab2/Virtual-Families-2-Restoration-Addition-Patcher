@@ -304,8 +304,8 @@ def test_refused_while_the_game_runs_and_nothing_changes(folder):
 
 def test_kinds_are_a_registry_a_new_kind_drops_in(folder, monkeypatch):
     assert [k.id for k in lt.KINDS] == ["reset_values", "end_cut_records", "restore_whole_names", "set_aside",
-                                        "tree_last_names"]
-    assert [k.id for k in lt.KINDS if k.addition] == ["tree_last_names"]
+                                        "tree_last_names", "missing_deaths", "revive_records"]
+    assert [k.id for k in lt.KINDS if k.addition] == ["tree_last_names", "missing_deaths", "revive_records"]
     extra = lt.Kind("say_hello", "Say hello", lambda ctx: (ctx.report.add("Hello", "NOTE", "hello."),
                                                             lt.Repair("say_hello", "Say hello"))[1],
                     default=False, addition=True)

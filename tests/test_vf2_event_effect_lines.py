@@ -132,7 +132,7 @@ static CeChoice gOn = { (wchar_t *)L"Go on", 1, &gOnOut }, gLast = { (wchar_t *)
 static CePage gPages[1] = { { (wchar_t *)L"What now, {name}?", 4, gChoices } };
 static CePage gTwo[2] = { { (wchar_t *)L"First page.", 1, &gOn }, { (wchar_t *)L"Second page.", 1, &gLast } };
 // Codex on #615: a Result of 20,000 letters (Custom Events allows it) with every effect an outcome can have (16), in a
-// labelled popup and in an unlabelled one (its result then a popup of its own): never a fixed buffer on the way
+// labelled popup and in an unlabelled one (its result then under its text, one popup): never a fixed buffer on the way
 static CeEffect gLongFx[CE_MAX_EFFECTS];
 static CeOutcome gLongOut = { 1, -1, CE_MAX_EFFECTS, 0, gLongFx };
 static CeChoice gLongChoice = { (wchar_t *)L"Read it", 1, &gLongOut }, gLongPlain = { (wchar_t *)L"", 1, &gLongOut };
@@ -311,13 +311,14 @@ def test_a_choice_that_goes_on_with_nothing_to_say_shows_nothing(harness):
 
 def test_more_events_outcomes_show_their_lines(harness):
     got = blocks(run(harness, "more"), "E")
-    # The Wrong Pizza (Food: +30, an e-mail with OK): its result is a popup of its own with just the line
-    ps = popups(got["0|0"])
-    assert ps[-1][2] == "The family gains 30 food." and effects(got["0|0"]) == [(2, 30, -1)]
+    # The Wrong Pizza (Food: +30, an e-mail with OK): its line under the letter, in the same (one) popup
+    [p] = popups(got["0|0"])
+    assert p[2].startswith("Subject: Delivery Mix-Up\\n\\n") and p[2].endswith("\\n\\nThe family gains 30 food.")
+    assert effects(got["0|0"]) == [(2, 30, -1)]
     # Lost Cat Found (Money: 15 to 40): the line says the amount the family gets
-    ps = popups(got["1|0"])
+    [p] = popups(got["1|0"])
     [(code, money, slot)] = effects(got["1|0"])
-    assert code == 1 and 15 <= money <= 40 and ps[-1][2] == f"The family gains ${money}."
+    assert code == 1 and 15 <= money <= 40 and p[2].endswith(f"\\n\\nThe family gains ${money}.")
     # Neighborhood Yard Sale: Sell (Money: 10 to 60, no words) and Stay Home ("(no effect)", once)
     sell, stay = got["2|0"], got["2|1"]
     [p] = popups(sell)
@@ -338,14 +339,15 @@ def test_the_mixers_show_their_lines_under_the_story(harness):
     fx = effects(got["news"])
     money = next(a for c, a, s in fx if c == 1)
     assert f"\\n\\nAnn gains {fx[0][1]} happiness.\\nThe family gains ${money}." in p[2]
-    offer, story = popups(got["trip"])
+    # The Family Trip: one popup, the story (the offer's first result) or "(no effect)" (its second) after the click
+    [offer] = popups(got["trip"])
     fx = effects(got["trip"])
     price, happy, tired = fx[0], fx[1], fx[-1]
     assert price[0] == 1 and price[1] < 0 and happy[0] == 4 and tired[0] == 6
-    assert story[2].endswith(f"\\n\\nThe family loses ${-price[1]}.\\nEveryone gains {happy[1]} happiness.\\n"
-                             f"Everyone loses {-tired[1]} energy.")
-    offer, sorry = popups(got["nottrip"])
-    assert sorry[2] == "(no effect)" and effects(got["nottrip"]) == []
+    assert offer[3] == "2" and offer[4].endswith(f"\\n\\nThe family loses ${-price[1]}.\\nEveryone gains {happy[1]} "
+                                                 f"happiness.\\nEveryone loses {-tired[1]} energy.")
+    [offer] = popups(got["nottrip"])
+    assert offer[5] == "(no effect)" and effects(got["nottrip"]) == []
 
 
 def test_a_20000_letter_result_with_every_effect_is_shown_whole(harness):
@@ -358,9 +360,9 @@ def test_a_20000_letter_result_with_every_effect_is_shown_whole(harness):
         assert len(fx) == 16, case
         lines = [f"The family gains ${a}." if c == 1 else f"Ann loses {-a} happiness." for c, a, s in fx]
         text = words + "\\n\\n" + "\\n".join(lines)
-        ps = popups(got[case])
-        shown = ps[0][4] if case == "labelled" else ps[-1][2]
-        assert shown == text, case
+        [p] = popups(got[case])                        # one popup: an OK-only page's result is under its text
+        shown = p[4] if case == "labelled" else p[2]
+        assert shown == (text if case == "labelled" else "Plain.\\n\\n" + text), case
 
 
 def test_every_effect_line_format_is_registered_for_the_translation_checks():
