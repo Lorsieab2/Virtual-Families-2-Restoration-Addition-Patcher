@@ -59,8 +59,11 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 UTF-8 lines: `VF2 LAST NAMES v1`, then `rule<TAB>father|mother|random|village`,
 `person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB>father|mother|random|list|village` (one person's own rule; their
 key is name, head, body and sex: identity keys, not slots), `whole<TAB><name>` (a name that is one first name),
-`used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives).
-Any other line is kept as it is. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
+`used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives),
+`staff<TAB>maid|gardener<TAB><last name>` (the visiting Maid's and Gardener's last name, added by the DLL the first
+time each visits; the first line of a role counts; the window keeps it as it is). Any other line is kept as it is.
+The Maid's and Gardener's names go with the family: a new family's record starts without them, so its workers draw
+new ones. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
 the earlier family's record aside to `... - Save <N> (earlier family).dat` (never deleted; the DLL does it at the new
 family's StartFamilyTree call, so it does not rely on the Family History DLL), and the new family starts with the
 defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
@@ -168,6 +171,29 @@ call another companion may have retargeted; AddOffspring's pin skips the 5 bytes
 entry. Proved by `runtime/tools/gen_b200_lastnames_sites.py` on the B200 core executable and all 32 B210 matrix
 executables.
 
+### The Maid and the Gardener (owner, 2026-12-07: "and the maid and gardener should have last names too (random)")
+
+The On Call Maid and the Gardening Service visit as temporary villagers the family never holds:
+`CVillagerManager::SpawnTempWorkersDoing(behavior)` fills villager slot 23h for the Maid (behavior 191h) and 24h for
+the Gardener (192h), calling `CVillager::Init` (which rolls a first name) with esi = the slot. The DLL retargets that
+one Init call (a ninth hook, installed on its own: without it the family's last names work as before). After Init
+the worker gets the last name the slot's record keeps for their role, else a fresh draw from the pool (one that
+fits, that the family has not used and the other worker does not have, while any is left), kept as a `staff` line
+and logged once in the Family History log:
+
+    Staff last name <n>
+      Staff: Maid
+      Name: Mia Calloway
+      Last name from: The list of last names
+      Generation: 1
+
+The name is the game's own name field, so the label over the worker, the selected-person panel and any event or
+email naming them show the whole name; the save's family is unchanged. A first name too long for the last name to fit
+(18 bytes) keeps the first name alone that visit. The site is `runtime/b200_staff_sites.py`: SpawnTempWorkersDoing
+whole (F8h bytes, byte for byte the desktop object's function), its seven call rel32s wildcards, found exactly once;
+Init's call must reach a function that starts as Init does, or another companion's handler outside the executable.
+No executable byte changes for it (no rebuild beyond the Last Names loader).
+
 ## Proved (tests)
 
 - `tests/test_last_names.py`: the pool; names (split, numerals, whole names, the 18-byte fit counted in the stored
@@ -185,6 +211,11 @@ executables.
   chaining to another companion's handler, refusing a call into the executable; and with the game's own
   AddOffspring and UpdateParents run through the handlers, babies by the rules, a spouse from the pool and an adopted
   child with the family's last name (also when the rule gives none: the founder's), with the Family Tree records holding the whole name.
+- `tests/test_b200_staff_last_names.py`: the staff header, the pin (only the calls wildcarded), the site once in
+  every executable given; with Visual Studio the game's own SpawnTempWorkersDoing run over the installed DLL: the Maid
+  and the Gardener get different pool names the family has not used, the same on every visit, kept as `staff` lines
+  the patcher reads back; a kept name is used; a first name too long for it stays alone; the five other temporary
+  workers get none.
 
 ## Not done / needs the owner
 
