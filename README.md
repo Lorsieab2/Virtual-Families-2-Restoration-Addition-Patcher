@@ -1085,8 +1085,13 @@ release bundle, like almost everything else)
   name is part of the name the game stores. A companion DLL (`vf2lastnames_b200.dll`, loaded right after the Family
   History DLL) retargets eight calls (Impregnate's three AddOffspring calls, the marriage, the new family and the
   three adoptions), each proved on the B200 core and all 32 B210 matrix executables, and draws with its own random
-  numbers (never the game's). Emulated with the game's own Family Tree code; **not live tested**. See
-  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`.
+  numbers (never the game's). The visiting **Maid and Gardener** get a random last name too (the owner, 2026-12-07),
+  from the same pool and one the family has not used while any is left: drawn the first time each visits, kept in the
+  slot's Last Names record so it is the same on every visit and after every save and load, logged once as a `Staff
+  last name` record, and shown with their whole name wherever the game names them (the save stays stock; a ninth
+  call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
+  Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
+  `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's
