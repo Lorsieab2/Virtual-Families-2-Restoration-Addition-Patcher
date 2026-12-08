@@ -672,7 +672,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         if (look) {
             lstrcatA(how, LogLine("; Head look: "));
             lstrcatA(how, LookWord(was.headLook));
-            lstrcatA(how, " -> ");
+            lstrcatA(how, LogLine(" -> "));
             lstrcatA(how, LookWord(want.headLook));
         }
     }
