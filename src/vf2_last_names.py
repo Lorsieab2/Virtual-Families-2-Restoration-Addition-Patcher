@@ -45,9 +45,10 @@ Villagers patcher's goes with Start Over.
 
 The game reads the same record: vf2lastnames_b200.dll (runtime/native/b200lastnames) gives each baby, spouse, founder
 and adopted child their last name as the game makes them, by the rules above (birth_last_name and adopted_last_name
-are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the rules and gives the family members already in a save their
-last names: with the game closed, each LIVING family member at home the player chooses gets " <last name>" after
-their name in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
+are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the rules and gives everyone the family
+tree knows, living or dead, their last names (vf2_tree_last_names: autofill, By generation, Random last names, and
+give_everyone, which writes through Repair Saves & Logs' plan_everyone); give_last_names below renames only living
+members at home, with the game closed, in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
 be closed; the whole save folder is backed up first ("(before last names)"); every file is written through a
 temporary file, swapped in and read back; any failure puts every changed file back.
 
@@ -219,6 +220,25 @@ def decide(father_rule: str | None, mother_rule: str | None, family_rule: str | 
     return father_rule or mother_rule or family_rule or DEFAULT_RULE
 
 
+def own_rule(record: "Record", key: Key | None) -> str | None:
+    """A person's own rule (None: none; the DLL's OwnRule): the line of their name, head, body and sex; else -- a
+    person's looks change and they stay the same person (a new outfit changes the body, a new hairstyle the head, and
+    the Family Tree keeps the look a person had when it recorded them) -- the lines of their name and sex: the rule
+    they all give, else the one their lines with the same head give, else the one those with the same body give."""
+    if key is None:
+        return None
+    exact = record.own.get(key)
+    if exact:
+        return exact
+    name, head, body, sex = key
+    same = [(k, r) for k, r in record.own.items() if r and k[0] == name and k[3] == sex]
+    for pick in (lambda k: True, lambda k: k[1] == head, lambda k: k[2] == body):
+        rules = {r for k, r in same if pick(k)}
+        if len(rules) == 1:
+            return rules.pop()
+    return None
+
+
 def birth_last_name(rule: str, father_last: str, mother_last: str, father_known: bool, first_name: str,
                     used: set[str] | frozenset, rng: random.Random) -> str:
     """The last name a baby gets at its birth by ``rule`` (the DLL's BirthLastName, the same rule): the father's or the
@@ -252,11 +272,13 @@ def adopted_last_name(rule: str, father_last: str, mother_last: str, father_know
     return last or next((n for n in family_names if n), "")
 
 
-def arrival_last_name(first_name: str, rng: random.Random) -> str:
-    """A spouse's or a founder's last name: a draw from the pool, every name that fits equally likely ("" when none
-    fits)."""
+def arrival_last_name(first_name: str, rng: random.Random, used: set[str] | frozenset = frozenset()) -> str:
+    """A spouse's or a founder's last name (the DLL's DrawFresh): a draw from the pool, every name that fits equally
+    likely, among those the family has not used (``used``) while any is left -- a newcomer brings a last name of their
+    own, as the Virtual Villagers patcher's unique last names; "" when none fits."""
     drawn = [n for n in POOL if fits(first_name, n)]
-    return rng.choice(drawn) if drawn else ""
+    fresh = [n for n in drawn if n not in used]
+    return rng.choice(fresh or drawn) if drawn else ""
 
 
 # ---------------------------------------------------------------------------
@@ -497,13 +519,13 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
             return out[m.key]
         have = last_of(m.name, whole)
         if m.how not in ("born", "adopted") or m.key in seen:
-            result = have or arrival_last_name(m.name, _seeded("arrival", m.key))
+            result = have or arrival_last_name(m.name, _seeded("arrival", m.key), used)
         elif m.how == "adopted" and m.father is None and m.mother is None:      # no couple: the family's name
             result = family_name(m, seen | {m.key})
         else:
             seen = seen | {m.key}
-            fr = record.own.get(m.father) if m.father else None
-            mr = record.own.get(m.mother) if m.mother else None
+            fr = own_rule(record, m.father)
+            mr = own_rule(record, m.mother)
             if fr and mr and fr != mr:
                 a, b = by_rule(m, fr, seen), by_rule(m, mr, seen)
                 result = have if have and have in (a, b) else (a if _seeded("coin", m.key).random() < 0.5 else b)

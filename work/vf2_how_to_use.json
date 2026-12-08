@@ -892,10 +892,11 @@
       "section": "Tools",
       "title": "Last Names",
       "guide": [
-        "Gives your family members last names. Virtual Families 2 has none of its own: with the Last Names patch on, babies get the family's last name and new family members arrive with one.",
+        "Gives your family last names. Virtual Families 2 has none of its own: with the Last Names patch on, babies get the family's last name and new family members arrive with one.",
         "Quit the game first. Click Last Names..., pick the family, choose how babies get their last name (from the father, the default; from the mother; 50:50; or random from the names the family has used).",
-        "Each person can have their own rule for their children, which always wins over the family's. Suggest by the rules fills in the last names; you can pick or type others, then Apply.",
-        "A last name is added only when the whole name fits the room a name has (18 plain letters). Only living family members at home are renamed, in the save and in the Family History log.",
+        "Everyone your family tree knows is listed, living or dead, with their generation. Set one last name and the rest of the family fills in by the rules; a box you typed is kept.",
+        "By generation (1 to 30) shows one generation: set one name for all of it, or give each person their own. Random last names... draws names for those with none or for everyone.",
+        "Changed names show in red bold and you can still edit them. Nothing is written until Apply. A living family member at home keeps 18 plain letters; anyone else may have a longer name.",
         "Your saves are backed up first, as \"Backup <date> (before last names)\", so Restore Saves can undo it."
       ]
     },
