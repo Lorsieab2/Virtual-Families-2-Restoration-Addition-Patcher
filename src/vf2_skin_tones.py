@@ -594,6 +594,7 @@ class Change:
     member: Member
     old: int
     new: int
+    first: bool = False              # a first tone, given to someone the file kept none for ("(none)" before)
 
 
 @dataclass
@@ -629,7 +630,7 @@ def edited(tones: ToneFile, family: Family, wanted: dict[int, int],
         entries.append(replace(new_entry, tone=tone, birth=tone, person=person))
         member.entry = len(entries) - 1
         member.tone = member.birth = tone
-        changes.append(Change(member, NONE, tone))
+        changes.append(Change(member, NONE, tone, first=True))
     by_slot = {m.slot: m for m in family.members}
     todo: list[tuple[Member | None, int]] = [(by_slot.get(slot), new) for slot, new in wanted.items()]
     for k, (member, new) in (entries_wanted or {}).items():
@@ -700,7 +701,7 @@ def history_record(change: Change, generations: int, when: datetime, number: int
             + f"  Sex: {'Female' if m.gender == 1 else 'Male'}\r\n"
             f"  Head: {m.head}\r\n"
             f"  Body: {m.body}\r\n"
-            f"  Old skin tone: {tone_name(change.old)}\r\n"
+            f"  Old skin tone: {'(none)' if change.first else tone_name(change.old)}\r\n"
             f"  New skin tone: {tone_name(change.new)}\r\n"
             f"  How: {how}\r\n"
             f"  Generation: {generations}\r\n\r\n")
@@ -943,6 +944,17 @@ def inherited_tone(father: int, mother: int) -> int | None:
     return inherit(father, mother, 99, 1, 0)
 
 
+def _at_home(row: TreeTone, m: Member, living: dict[int, tuple[int, bytes]]) -> None:
+    """``row`` is household member ``m``: their entry, or the one the DLL's SlotPerson would find (``new``)."""
+    row.member, row.household, row.entry = m, True, m.entry
+    if m.entry is None:
+        stored = living[m.slot][1]
+        if not stored:
+            row.problem = NO_STORED_NAME
+        else:
+            row.new = new_slot_entry(m.slot, m.gender, stored, m.head, m.body)
+
+
 def tree_tones(folder: Path, slot: int, family: Family | None = None) -> tuple[Family, object, list[TreeTone]]:
     """(the household's tones, the family tree, a TreeTone for everyone the tree knows, oldest generation first).
 
@@ -976,6 +988,7 @@ def tree_tones(folder: Path, slot: int, family: Family | None = None) -> tuple[F
             key = (book.full(slot, game_text.decode(at.name)), at.head, at.body, at.gender)
             places.setdefault(key, []).append(at)
     keys = [r.key for r in tree.rows if r.key is not None]
+    by_slot = {m.slot: m for m in family.members}
     for p in tree.rows:
         row = TreeTone(p, None, None)
         out.append(row)
@@ -989,14 +1002,7 @@ def tree_tones(folder: Path, slot: int, family: Family | None = None) -> tuple[F
         sex = _GENDER[sex_word]
         hits = household.get((name, head, body, sex), []) if p.alive else []
         if len(hits) == 1:
-            m = hits[0]
-            row.member, row.household, row.entry = m, True, m.entry
-            if m.entry is None:
-                stored = living[m.slot][1]
-                if not stored:
-                    row.problem = NO_STORED_NAME
-                else:
-                    row.new = new_slot_entry(m.slot, m.gender, stored, m.head, m.body)
+            _at_home(row, hits[0], living)
             continue
         if keys.count(p.key) > 1:
             row.problem = SAME_LOOKS
@@ -1004,6 +1010,15 @@ def tree_tones(folder: Path, slot: int, family: Family | None = None) -> tuple[F
         mine = places.get((name, head, body, sex), [])
         if not mine:
             row.problem = NOT_IN_TREE
+            continue
+        # A place naming a villager slot whose person has this sex and stored name: the DLL finds them there (TreePerson's
+        # first step), even when their looks have changed since the tree noted them.
+        owners = {at.slot for at in mine if living.get(at.slot) == (at.gender, at.name)}
+        if len(owners) > 1:
+            row.problem = TWO_ENTRIES
+            continue
+        if owners:
+            _at_home(row, by_slot[owners.pop()], living)
             continue
         found = [k for k in (tree_entry(entries, at, living) for at in mine) if k is not None]
         people = {entries[k].person or -1 - k for k in found}

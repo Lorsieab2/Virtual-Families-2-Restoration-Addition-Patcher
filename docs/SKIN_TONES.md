@@ -163,7 +163,8 @@ Free.
   (`vf2_skin_tones.inherited_tone`: the parents' average place on the scale, no random rolls); a tone set by hand, or by
   Set or Random, is never changed. Everyone is found exactly as the DLL finds them: someone living at home by villager
   slot, sex and stored name (SlotPerson); anyone else by their Family Tree places, sex and stored name (TreePerson, the
-  heir's entry one generation over included), every copy with its person number following. A whole generation covers
+  heir's entry one generation over included), every copy with its person number following; someone at home whose looks
+  changed after the tree noted them is found through the villager slot their tree entry names. A whole generation covers
   EVERYONE in it (the VF chat for the owner, 2026-12-08, as last names do): someone the file keeps no tone for gets the
   entry the DLL would find (`new_slot_entry`: slot, sex, stored name, head, body; `new_tree_entry`: slot -1, the sex,
   stored name, head and body of their Family Tree entry and its places, at most two), with the tone as their birth tone
@@ -171,7 +172,7 @@ Free.
   person, two people with the same name and looks, unknown looks, more than two places) is grayed out with the reason.
   tests/test_b200_skin_by_generation.py proves the real DLL finds the entries added. Changed tones show in red bold
   until Apply. Those records say "How: Skin Tones window, By generation" and
-  leave out "Age" when it is not known.
+  leave out "Age" when it is not known; a first tone says "Old skin tone: (none)", as the DLL's own first-tone record.
 
 ## Who gets which tone
 

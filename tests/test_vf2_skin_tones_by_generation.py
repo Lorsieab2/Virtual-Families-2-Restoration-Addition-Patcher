@@ -172,6 +172,22 @@ def test_everyone_is_listed_with_their_entry_or_the_one_the_dll_would_find(save)
     assert (brenina.new.gen, brenina.new.place) == ((1, 2), (3, 0))
 
 
+def test_someone_at_home_whose_looks_changed_is_found_by_their_slot(tmp_path):
+    """Prisma's body changed after the tree noted her: the tree's looks no longer match the house's, but her Family Tree
+    place names her villager slot, where the DLL finds her (TreePerson's first step); she is given a slot entry, never a
+    second, slot -1 one."""
+    folder = make_save(tmp_path)
+    path = folder / r.save_file_name(1)
+    data = bytearray(path.read_bytes())
+    at = r.gs_to_file(r.GS_VILLAGERS) + 4 * r.VILLAGER_RECORD_SIZE + 0x08 + 0x30
+    data[at:at + 4] = (77).to_bytes(4, "little")
+    path.write_bytes(bytes(data))
+    sk.sidecar_path(folder, 1).write_bytes(tst.build(bytes(data), TONES, generations=10))
+    prisma = by_name(sk.tree_tones(folder, 1)[2])["Prisma"]
+    assert prisma.household and prisma.member.slot == 4 and prisma.problem is None
+    assert (prisma.new.slot, prisma.new.stored_name, prisma.new.body) == (4, b"Prisma", 77)
+
+
 def test_anyone_who_cannot_be_matched_safely_says_why(tmp_path, monkeypatch):
     # Geometry's two places held by two different people in the file: they cannot be told apart.
     split = [p for p in TONES if p["name"] != "Geometry"] + [
@@ -225,7 +241,7 @@ def test_created_entries_are_found_by_the_dlls_own_lookups(save):
     for row, tone in picks:
         assert dll_finds(save, row) == tone, row.person.name
     text = (save / LOGS / "Family History 1.txt").read_bytes().decode("utf-8")
-    assert "  Name: Trishella\r\n" in text and "  Old skin tone: Default/Base Game\r\n" in text
+    assert "  Name: Trishella\r\n" in text and "  Old skin tone: (none)\r\n" in text, "a first tone: as the DLL logs it"
     # the same people again: the file has an entry for them now, so nothing is added twice
     with pytest.raises(sk.SkinToneError, match="since the window was opened"):
         sk.set_tones(save, 1, {}, processes=NoGame(), created=[(picks[0][0].new, picks[0][0].member, 3)])
