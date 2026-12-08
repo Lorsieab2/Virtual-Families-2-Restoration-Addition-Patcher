@@ -43,11 +43,15 @@ def test_the_row_asks_before_the_age_is_written():
 def test_the_lines_are_records_after_the_newest_ones():
     import patch_mobile_furniture_pack as G
     keys = [k for k, _ in G.PATCH_TEXT_ROWS]
-    assert keys[-3:] == ["eString_SetAge18Question", "eString_SetAge18Yes", "eString_SetAge18No"]
-    assert keys.index("eString_StoryDescription") == len(keys) - 4                     # no established id moved
+    # Pick an Event's dialog rows (2026-12-08) came after these four; none of the four moved
+    at = keys.index("eString_StoryDescription")
+    assert keys[at:at + 4] == ["eString_StoryDescription", "eString_SetAge18Question", "eString_SetAge18Yes",
+                               "eString_SetAge18No"]
+    assert keys[at + 4:] == ["eString_PickEventCancel", "eString_PickEventPopupNote", "eString_PickEventEmailNote",
+                             "eString_PickEventRefundNote"]
     assert dict(G.PATCH_TEXT_ROWS)["eString_SetAge18Question"] == (
         "Set {name}'s age to 18? This changes their age from {age} to 18.")
-    ids = [G.patch_text_string_id(k) for k in keys[-4:]]
+    ids = [G.patch_text_string_id(k) for k in keys[at:at + 4]]
     assert ids == [0x1010, 0x1011, 0x1012, 0x1013]
     for placeholder in ("__VF2_SET_AGE_18_QUESTION_STRING_ID__", "__VF2_SET_AGE_18_YES_STRING_ID__",
                         "__VF2_SET_AGE_18_NO_STRING_ID__"):

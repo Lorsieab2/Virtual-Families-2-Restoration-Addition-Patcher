@@ -832,11 +832,19 @@ release bundle, like almost everything else)
   **needs the executable rebuilt**) - a port of the Virtual Families 1 Fun Patcher's Pick an Event (#108, itself the
   Virtual Villagers patcher's Pick Island Event). The Special Upgrades row **Pick an Event** (item 0x15D, $2,000,
   Roll the Dice's price; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply; the Lucky
-  Rock's icon) is listed only while the byte is 1. Buying it shows every Random Event of `CIslandEvents::mEventList`
-  (events 1..0x60, and the added mobile events in an Island Events build) one at a time in the game's own two-button
-  box (**Pick This Event** / **Next**, the same box and button order as Revive's, #546), by the game's own title
-  (`GetTitle`, vtable +08h) as the Family History log names it: `Popup Event: <title>` or `Email Event: <title>`
-  (vtable +14h), a repeated title with ` (2)`. The picked event happens at once from the store, as Roll the Dice's
+  Rock's icon) is listed only while the byte is 1. Buying it lists every Random Event of `CIslandEvents::mEventList`
+  (events 1..0x60, and the added mobile events in an Island Events build), then More Events' added events, in one
+  Windows dialog (the owner, 2026-12-07: "use vv's approach with the windows dialog!!!" and "put a cancel button for
+  those too!!!!"; VV's Pick Island Event, VF1's PickEventProc): a list box on the left (both scroll bars; a letter
+  typed jumps to the next title starting with it), the selected event's whole line and what happens when it is picked
+  on the right, **Pick This Event** (OK; a double click too) and **Cancel**. Cancel, Esc or the window's X pick
+  nothing: the money is given back exactly as when nothing was picked before. The dialog is built in memory by the
+  executable (`VF2PickEventDialog`), modal over the game's window (the game leaves fullscreen while it is open, as the
+  Story / Cheat Upgrades page does); its Windows calls are looked up by name in user32 / gdi32 / kernel32, so the
+  executable imports nothing new. Its words are string table records (translated with the game's text: the title,
+  the prompt, the two buttons, the notes), read as UTF-8 while the Unicode text DLL says so, else Windows-1252. The
+  entries are the game's own title (`GetTitle`, vtable +08h) as the Family History log names it: `Popup Event: <title>`
+  or `Email Event: <title>` (vtable +14h), a repeated title with ` (2)`. The picked event happens at once from the store, as Roll the Dice's
   does: `CIslandEvents::FireEvent(scene, false)` for a Popup Event, `FireEmailEvent(scene)` for an Email Event, so
   its dialog, choices, effects and the game's two event achievements are a natural event's. For that one call every
   other entry of `mEventList` is emptied and then put back, so FireEvent's own scan still asks the event's own
@@ -886,7 +894,14 @@ release bundle, like almost everything else)
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
   cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
   Lucky Rock's icon) shows the DLL's list; the picked event plays at once in the DLL's popups, whose text scrolls.
-  Playing none gives the money back. As in Virtual Villagers, a custom event happens only when picked, so the game's
+  Playing none gives the money back. As in Virtual Villagers' Custom Island Event window, events can also be written
+  in the game: the list window (a read-only scrolling description of the selected event; Write a New Event...,
+  Edit..., Delete, Play This Event and Cancel) opens a writer (title with a live counter, text, 0-4 answers), an
+  answer window (1-8 weighted outcomes) and an outcome window (result text, 0-16 effects), each with OK and Cancel,
+  checked by exactly `vf2_custom_events.py`'s rules. Written events have one page and are saved in the compiled line
+  format to `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside
+  the folder patching rewrites; a temporary file then a replace). As in Virtual Villagers, a custom event happens
+  only when picked, so the game's
   own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
   Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
   game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
@@ -1408,7 +1423,7 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | Part | Effect |
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
-| Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 1-100 (the game's own setters keep them at 1 or more), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
+| Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 0-100 (the game's own setters keep them at 1 or more, so 0 asks OK / Cancel first and is written into the field directly; the game raises it again at its next change, and nothing the game does divides by them), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
 | Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default), listing every change and that the Brokerage Account's rate drops to 1% when it is turned off, then makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 

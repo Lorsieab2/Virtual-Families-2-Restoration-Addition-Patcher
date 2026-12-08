@@ -1051,5 +1051,37 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   words and has no way to measure or draw a line. Tested with its own tests
   and the game's own dialog code; never tested in a running game.
 
+- Next release (Pick an Event and Story / Cheat Upgrades; the owner,
+  2026-12-07: "use vv's approach with the windows dialog!!!", "put a cancel
+  button for those too!!!!" and "allow us to set these values to 0"): Pick
+  an Event lists every event in one Windows dialog, as the Virtual Villagers
+  patcher's Pick Island Event (scroll, or type a letter to jump to a title;
+  the selected event's line and what happens beside it), with Pick This
+  Event and Cancel; Cancel, Esc or closing it picks nothing and gives the
+  money back. Set exact values takes happiness and energy from 0 to 100: 0
+  asks first (OK / Cancel), because the game itself keeps them at 1 or
+  more; the game raises them again the next time it changes them, and
+  nothing in the game divides by them. A warning line under the boxes says
+  what 0 does. Needs the executables rebuilt; tested with its own tests;
+  never tested in a running game.
+
+- Next release (Custom Events written in the game; the owner, 2026-12-07:
+  "i also want this to match vv!! it has the ability to write your own
+  event in the window etc!!!" and "and put a cancel button for those
+  too!!!!"): the Custom Events window, as the Virtual Villagers patcher's
+  Custom Island Event window, lists the events from the Custom Events
+  folder and the ones written in the game (marked "(written in the game)"),
+  shows the selected one's words in a scrolling box beside the list, and
+  has Write a New Event..., Edit..., Delete (asks first), Play This Event
+  and Cancel. Writing one asks for a title, its text and up to 4 answers;
+  each answer has up to 8 outcomes and each outcome up to 16 effects, with
+  exactly the rules the patcher uses for the folder. Every window has OK
+  and Cancel; Cancel keeps nothing, and the list's Cancel (or Esc, or its
+  X) plays nothing and gives the money back. Events written in the game
+  have one page and are kept with your saves, in Documents\LDW\<the game>\
+  Virtual Families 2 Patcher Data\Custom Events\Written Events.dat, so
+  patching never removes them. Only the Custom Events DLL changes; tested
+  with its own tests; never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

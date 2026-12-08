@@ -394,7 +394,10 @@ CONTENT_FILTERS_INTRO = (
 CUSTOM_EVENTS_INTRO = (
     "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) "
     "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
-    "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.")
+    "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\n"
+    "You can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are "
+    "kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this "
+    "folder, and are not listed below.")
 # The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
 # a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
 # (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' line is the owner's

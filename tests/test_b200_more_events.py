@@ -210,9 +210,11 @@ def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own()
 
 def test_pick_an_event_offers_the_added_events_after_the_games_own():
     pick = func(gen_block(), 'extern "C" void __cdecl VF2PurchasePickEvent() {')
-    assert "int added = VF2MoreEventsCount();" in pick and "total += added;" in pick
-    assert "for (int i = 1; i < stockEnd + added && !picked; ++i) {" in pick
-    assert "else VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    # one Windows dialog lists them all (2026-12-08): the game's own first, then More Events'
+    assert "int added = VF2MoreEventsCount();" in pick
+    assert "for (int i = 1; i < stockEnd + added && list.count < kVF2PickDialogMax; ++i) {" in pick
+    assert "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
+    assert "picked = VF2PickEventDialog(utf8);" in pick
     # the pick is kept and plays once the store is closed (VF2PendingPlay), or the money comes back now
     assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in pick
     assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick
@@ -1411,6 +1413,12 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
     assert "gContentFilters = ReadContentFilters();" in startup and "ReadMoreEvents();" in startup
     assert "gEveryEventCanHappen = MeEveryEventCanHappen(path);" in func(DLL, "static void ReadMoreEvents() {")
     assert DLL.count("CreateFileW(") == 1
+    # the events written in the game (b200customevents_writer.inc): read by that same one read, and written only when
+    # the player clicks OK in Write an Event or deletes one (CeSaveWritten through CeCommit), never on a game path
+    writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8")
+    assert writer.count("CreateFileW(") == 1 and "CreateFileW(" in func(writer, "static bool CeSaveWritten(")
+    assert writer.count("CeSaveWritten(") == 2 and writer.count("CeCommit(") == 2 and DLL.count("CeCommit(") == 1
+    assert "GetPrivateProfile" not in writer
     load = func(DLL, "static void LoadCustomEvents() {")
     assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")
     for name in ('extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {',

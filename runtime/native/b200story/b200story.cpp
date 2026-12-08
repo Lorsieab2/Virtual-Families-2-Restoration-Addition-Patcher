@@ -16,7 +16,11 @@
 //     someone who has died, so the game may let them die or behave unpredictably. Yes hands 0 to the executable,
 //     which writes it through the game's own CVillagerState::SetHealth (cause -1, "Unknown", the cause the game's own
 //     health damage passes) and nothing more: the game does whatever it does with a health of 0 (its own old-age
-//     death is SetHealth(0, OldAge)).
+//     death is SetHealth(0, OldAge)). Happiness and energy 0 (the owner, 2026-12-07: "allow us to set these values to 0
+//     for both games") ask first too, OK / Cancel with Cancel the default: the game's own setters keep them at 1 or
+//     more, so the executable writes a 0 into the field itself, and the game raises it again the next time it changes
+//     it. Nothing the game does with them divides by them (every reader compares, subtracts from a constant or
+//     multiplies; the audit is in docs/discoveries.md).
 //
 // The executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
 // in every executable with Cheat Upgrades built (the Cheat Upgrades setting picks that executable) and hands it a
@@ -26,7 +30,8 @@
 // The fields are the cheats' own (work/patch_mobile_furniture_pack.py): age in age units at CVillager +0x6A54 (20 a
 // year; Set Age to 18 writes 360 there the same way), and in the villager state (+0x6AF4) health +0x0C, energy +0x34,
 // happiness +0x38 and hunger +0x40, written through the game's own setters (CVillagerState::SetHealth, SetEnergy,
-// SetHappiness, SetHunger), which keep each of them from 1 to 100. Fed = 100 - hunger.
+// SetHappiness, SetHunger), which keep each of them from 1 to 100 (a happiness or energy of 0 is written into the field
+// directly). Fed = 100 - hunger.
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef B200STORY_TEST
@@ -190,7 +195,7 @@ static bool Confirm(HWND owner, const wchar_t *text) {
 }
 
 enum { ID_ST_REVIVE = 800, ID_ST_PICK, ID_ST_CUSTOM, ID_ST_LIST, ID_ST_AGE, ID_ST_HEALTH, ID_ST_HAPPY, ID_ST_ENERGY,
-       ID_ST_FED, ID_ST_SET, ID_ST_NOTE };
+       ID_ST_FED, ID_ST_SET, ID_ST_NOTE, ID_ST_ZERO };
 
 // The Family History DLL (vf2history_b200.dll), when it is loaded: its "Values changed" record of Set exact values.
 // (Owned Upgrades is logged by the executable's VF2StorySetOwned, one "Cheat" record per upgrade: never here too.)
@@ -224,8 +229,8 @@ static const long long kMaxAgeYears = 100000000;
 static const struct { long long low, high; } kStoryRange[SF_COUNT] = {
     { 0, kMaxAgeYears },   // age, years
     { 0, 100 },            // health: 0 is how the game marks someone who has died (SetHealth stores the cause): asks
-    { 1, 100 },            // happiness: SetHappiness keeps it from 1 to 100
-    { 1, 100 },            // energy: SetEnergy keeps it from 1 to 100
+    { 0, 100 },            // happiness: SetHappiness keeps it from 1 to 100; 0 (written directly) asks first
+    { 0, 100 },            // energy: SetEnergy keeps it from 1 to 100; 0 (written directly) asks first
     { 0, 99 },             // Fed: hunger 1-100 (SetHunger's minimum is 1)
 };
 
@@ -249,8 +254,8 @@ static int StoryCheck(int field, long long value, const StoryWho &who, const wch
         case SF_HEALTH:
             *why = TRW(L"Health is a number from 0 to 100.");
             break;
-        case SF_HAPPY: *why = TRW(L"Happiness is a number from 1 to 100 (the game keeps it at 1 or more)."); break;
-        case SF_ENERGY: *why = TRW(L"Energy is a number from 1 to 100 (the game keeps it at 1 or more)."); break;
+        case SF_HAPPY: *why = TRW(L"Happiness is a number from 0 to 100."); break;
+        case SF_ENERGY: *why = TRW(L"Energy is a number from 0 to 100."); break;
         default: *why = TRW(L"Fed is a number from 0 (starving) to 99 (the game's fullest)."); break;
         }
         return STORY_REFUSE;
@@ -258,6 +263,16 @@ static int StoryCheck(int field, long long value, const StoryWho &who, const wch
     if (field == SF_HEALTH && value == 0) {
         *why = TRW(L"A health of 0 is how the game marks someone who has died. Setting it may make this family "
                    L"member die, or the game may behave unpredictably. Set health to 0 anyway?");
+        return STORY_RISK;
+    }
+    if (field == SF_HAPPY && value == 0) {
+        *why = TRW(L"The game itself keeps happiness at 1 or more; 0 is allowed, and the game raises it again the next "
+                   L"time it changes it.");
+        return STORY_RISK;
+    }
+    if (field == SF_ENERGY && value == 0) {
+        *why = TRW(L"The game itself keeps energy at 1 or more; 0 is allowed, and the game raises it again the next time "
+                   L"it changes it.");
         return STORY_RISK;
     }
     if (field != SF_AGE) return STORY_OK;
@@ -532,21 +547,25 @@ static Template &StoryTemplate() {
     t.Item(BUTTON, push, 14, 58, 272, 16, ID_ST_CUSTOM, TRW(L"Custom Events..."));
     t.Item(BUTTON, BS_GROUPBOX, 6, 92, 288, 190, -1,
            TRW(L"Set exact values for one family member (a blank box keeps the value)"));
-    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 272, 78, ID_ST_LIST, L"");
-    t.Item(STATIC, SS_LEFT, 14, 192, 72, 12, -1, TRW(L"Age (years):"));
-    t.Item(EDIT, number, 88, 190, 54, 14, ID_ST_AGE, L"");
-    t.Item(STATIC, SS_LEFT, 150, 192, 76, 12, -1, TRW(L"Health (0-100):"));
-    t.Item(EDIT, number, 228, 190, 54, 14, ID_ST_HEALTH, L"");
-    t.Item(STATIC, SS_LEFT, 14, 210, 72, 12, -1, TRW(L"Happiness (1-100):"));
-    t.Item(EDIT, number, 88, 208, 54, 14, ID_ST_HAPPY, L"");
-    t.Item(STATIC, SS_LEFT, 150, 210, 76, 12, -1, TRW(L"Energy (1-100):"));
-    t.Item(EDIT, number, 228, 208, 54, 14, ID_ST_ENERGY, L"");
-    t.Item(STATIC, SS_LEFT, 14, 228, 72, 12, -1, TRW(L"Fed (0-99):"));
-    t.Item(EDIT, number, 88, 226, 54, 14, ID_ST_FED, L"");
-    t.Item(BUTTON, push, 150, 225, 132, 16, ID_ST_SET, TRW(L"Set these values..."));
-    t.Item(STATIC, SS_LEFT, 14, 246, 272, 32, ID_ST_NOTE,
+    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 272, 62, ID_ST_LIST, L"");
+    t.Item(STATIC, SS_LEFT, 14, 176, 72, 12, -1, TRW(L"Age (years):"));
+    t.Item(EDIT, number, 88, 174, 54, 14, ID_ST_AGE, L"");
+    t.Item(STATIC, SS_LEFT, 150, 176, 76, 12, -1, TRW(L"Health (0-100):"));
+    t.Item(EDIT, number, 228, 174, 54, 14, ID_ST_HEALTH, L"");
+    t.Item(STATIC, SS_LEFT, 14, 194, 72, 12, -1, TRW(L"Happiness (0-100):"));
+    t.Item(EDIT, number, 88, 192, 54, 14, ID_ST_HAPPY, L"");
+    t.Item(STATIC, SS_LEFT, 150, 194, 76, 12, -1, TRW(L"Energy (0-100):"));
+    t.Item(EDIT, number, 228, 192, 54, 14, ID_ST_ENERGY, L"");
+    t.Item(STATIC, SS_LEFT, 14, 212, 72, 12, -1, TRW(L"Fed (0-99):"));
+    t.Item(EDIT, number, 88, 210, 54, 14, ID_ST_FED, L"");
+    t.Item(BUTTON, push, 150, 209, 132, 16, ID_ST_SET, TRW(L"Set these values..."));
+    t.Item(STATIC, SS_LEFT, 14, 228, 272, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
+    // what 0 does (VV's Custom Island Event dialog has its warning line under the Health box)
+    t.Item(STATIC, SS_LEFT, 14, 262, 272, 18, ID_ST_ZERO,
+           TRW(L"Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 "
+               L"asks first; the game raises them again."));
     LooksTemplate(t, 286);
     t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 358, 75, 16, IDOK, TRW(L"Close"));
