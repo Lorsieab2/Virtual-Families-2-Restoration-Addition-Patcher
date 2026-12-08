@@ -245,8 +245,10 @@ def built(tmp_path_factory):
         target = RUNTIME / "build" / dll
         if target.exists():
             target.unlink()
-        r = subprocess.run(["cmd", "/c", str(NATIVE / "build_b200time.bat"), variant], env=env,
-                           capture_output=True, text=True)
+        # No empty argument: cmd /c keeps a quoted script path only when the line holds exactly two quotes, so an
+        # empty "" broke the build in a checkout whose path has a space.
+        r = subprocess.run(["cmd", "/c", str(NATIVE / "build_b200time.bat")] + ([variant] if variant else []),
+                           env=env, capture_output=True, text=True)
         assert r.returncode == 0, r.stdout + r.stderr
         assert target.is_file()
         outs[variant or "release"] = target
@@ -308,7 +310,7 @@ def test_resolver_scans_under_the_emulator(built):
     scen = _scen()
     w = scen.World(CORE_EXE, str(built["test"]), 0x1A0000, install=False, native_scan=False)
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == 5
+    assert status == 1 and len(writes) == 7
     assert w.test_plan(False) == (0, [])
 
 
@@ -381,14 +383,14 @@ def test_exporter_records_drive_the_real_loader(built, tmp_path):
     assert X.time_controls_post_asset_patches([Path(b201)], output_exe_name="Out.exe", build_manifest_data={}) == []
 
 
-def test_the_plan_is_five_writes_and_off_is_none(built):
+def test_the_plan_is_seven_writes_and_off_is_none(built):
     scen = _scen()
     w = scen.World(CORE_EXE, str(built["test"]), 0, install=False)
     status, writes = w.test_plan(False)
     assert (status, writes) == (0, [])
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == 5
-    assert sorted(x["len"] for x in writes) == [4, 4, 4, 5, 5]
+    assert status == 1 and len(writes) == 7
+    assert sorted(x["len"] for x in writes) == [4, 4, 4, 4, 4, 5, 5]
 
 
 # ===================================================================== mutations
@@ -576,7 +578,7 @@ def _scenarios_fail(dll: Path) -> str | None:
     try:
         w = scen.World(CORE_EXE, str(dll), 0x1A0000, install=False, native_scan=False)
         status, writes = w.test_plan(True)
-        assert status == 1 and len(writes) == 5
+        assert status == 1 and len(writes) == 7
         out = w.e.alloc(4 * 64)
         w.e.call(w.e.dll_export("B200Time_TestSites"), (out,))
         for i, name in enumerate(w.model.sites[:w.model.dll_sites]):

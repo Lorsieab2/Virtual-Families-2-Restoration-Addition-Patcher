@@ -556,7 +556,57 @@ static unsigned WindowFont() {
     return window ? (unsigned)((void *(__thiscall *)(void *))NSITE(WINDOW_FONT))(window) : 0;
 }
 
-// ldwTextControlImpl::Draw: a name box draws a copy that fits.
+// The Details screen's name box (vf2details_b200.dll, Full Names on the Details Screen, tells this DLL at each fill):
+// its name is drawn whole, never fitted with an ellipsis (owner, 2026-12-07: "put the whole name in the details
+// screen. i dont care if it overflows visually"). Known by its ldwTextControlImpl and the rectangle it had then, so
+// another box later made at the same address is not taken for it.
+static unsigned WholeBox;
+static int WholeRect[3];                                // left, top, right
+
+extern "C" __declspec(dllexport) void __cdecl B200Unicode_DrawWholeName(void *implp) {
+    unsigned impl = (unsigned)implp;
+    WholeBox = impl;
+    if (!impl) return;
+    WholeRect[0] = *(int *)(impl + 0x08);
+    WholeRect[1] = *(int *)(impl + 0x0C);
+    WholeRect[2] = *(int *)(impl + 0x10);
+}
+
+// A stored name as the game would draw it whole: a short form's whole name (the stored form, never fitted), else the
+// text itself (vf2details_b200.dll's Family Tree names, owner 2026-12-08: the last name on a second line). The result
+// lives as long as the Names entry.
+extern "C" __declspec(dllexport) const char *__cdecl B200Unicode_WholeName(const char *stored) {
+    const unsigned char *s = (const unsigned char *)stored;
+    if (!s || !NamesOn) return stored;
+    unsigned n = ut::Length(s);
+    if (!EndsWithMark(s, n)) return stored;
+    EnsureNames();
+    int e = FindShort(s, n, CurrentSlot());
+    return e < 0 ? stored : (const char *)Names[e].whole;
+}
+
+static bool IsWholeBox(unsigned impl) {
+    return impl && impl == WholeBox && *(int *)(impl + 0x08) == WholeRect[0] && *(int *)(impl + 0x0C) == WholeRect[1]
+        && *(int *)(impl + 0x10) == WholeRect[2];
+}
+
+// The stock Draw of the box's own text with its cut test off for this one draw: editable (+0x24) cleared,
+// left-justified (+0x40 = 0) with no inset (+0x44), so the whole text starts at the box's left edge and runs past its
+// right edge; the caret, drawn by the same code at the text's end, follows it. All three are put back.
+static void DrawWhole(void *implp) {
+    unsigned impl = (unsigned)implp;
+    unsigned char editable = *(unsigned char *)(impl + 0x24);
+    int justify = *(int *)(impl + 0x40), inset = *(int *)(impl + 0x44);
+    *(unsigned char *)(impl + 0x24) = 0;
+    *(int *)(impl + 0x40) = 0;
+    *(int *)(impl + 0x44) = 0;
+    ((BoxDrawFn)(void *)BoxDrawTrampoline)(implp);
+    *(unsigned char *)(impl + 0x24) = editable;
+    *(int *)(impl + 0x40) = justify;
+    *(int *)(impl + 0x44) = inset;
+}
+
+// ldwTextControlImpl::Draw: a name box draws a copy that fits; the Details box draws its whole name.
 static void __fastcall UniBoxDraw(void *implp, void *) {
     unsigned impl = (unsigned)implp;
     NameBox *b = BoxOf(impl);
@@ -574,6 +624,7 @@ static void __fastcall UniBoxDraw(void *implp, void *) {
         ((BoxDrawFn)(void *)BoxDrawTrampoline)(implp);
         return;
     }
+    if (IsWholeBox(impl)) { DrawWhole(implp); return; }
     bool typing = *(unsigned char *)(impl + 0x25) != 0;
     unsigned n = FitName(fimpl, text, ut::Length(text), avail, copy, sizeof(copy), typing);
     if (!n) { ((BoxDrawFn)(void *)BoxDrawTrampoline)(implp); return; }

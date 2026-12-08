@@ -98,6 +98,10 @@ def _cross_checks():
         "box_draw": {S.TEXT_LEFT, S.TEXT_RIGHT, S.TEXT_VISIBLE, S.TEXT_EDITABLE, S.TEXT_FOCUS, S.TEXT_PASSWORD,
                      S.TEXT_TEXT, S.TEXT_FONT, S.TEXT_JUSTIFY, S.TEXT_INSET, S.TEXT_SCALE},
         "impl_set_text": {S.TEXT_TEXT, S.TEXT_EDITABLE, S.TEXT_LIMIT, S.TEXT_PASSWORD},
+        # the Family Tree's names: parent 1 at record + 4, parent 2 at record + 0DCh (y + 1Fh); each child at
+        # record + 1B8h + k * 0D8h, centred on slot x + 20h
+        "df_parents": {0x4, 0xDC, 0x1F},
+        "df_child": {0x1B8, 0xD8, 0x20},
     }
 
 

@@ -61,6 +61,16 @@ OPTIONS_CTOR_LAST_CALL = 0x4A621B       # call ldwCheckBox::SetChecked(bool): th
 CONTROL_SET_CHECKED = 0x47EA50          # thiscall, ret 4
 OPTIONS_HANDLE_MESSAGE = 0x4A6940       # theOptionsDialog::HandleMessage(int, long) thiscall, ret 8
 OPTIONS_SLOT_HANDLE_MESSAGE = OPTIONS_DIALOG_VTABLE + 3 * 4   # 0x5006E4
+# The Settings window's Pause Game row (owner, 2026-12-07: "why is the pause button blank when i change time
+# controls"). Its Draw (vtable slot 13) draws the row's two boxes only for the speed field's two stock values:
+# >= 999 (paused) or exactly 10 (normal); any Time Controls speed (20, 5, 2, 1) drew neither box. Its mouse handler
+# (vtable slot 1) pauses with SetSpeed(999) and += 999 (the speed to come back to rides along, as the Space key does),
+# but No resumes with SetSpeed(10) and field = 10, dropping a Time Controls speed.
+OPTIONS_DRAW = 0x4A6290                 # theOptionsDialog::Draw() thiscall, plain ret
+OPTIONS_SLOT_DRAW = OPTIONS_DIALOG_VTABLE + 13 * 4   # 0x50070C
+OPTIONS_MOUSE = 0x4A6B60                # theOptionsDialog mouse handler (3 arguments) thiscall, ret 0Ch
+OPTIONS_SLOT_MOUSE = OPTIONS_DIALOG_VTABLE + 1 * 4   # 0x5006DC
+OPTIONS_GAME_STATE_FIELD = 0x80         # [this+80h] = theGameState
 OPTIONS_DONE_BUTTON_FIELD = 0xD4        # [this+0D4h] = the Done button
 OPTIONS_STRING_MANAGER_FIELD = 0xB4     # [this+0B4h] = theStringManager
 SCENE_TOP_FIELD = 0x18                  # ldwScene rect: left 14h, top 18h, right 1Ch, bottom 20h
@@ -192,6 +202,35 @@ PINS = [
         "A3000000008BF1837D08080F85AE0100008B7D0C3B7E74751B",
         "context",
         "theOptionsDialog::HandleMessage(int message, long param) thiscall, ret 8: message 8 (button clicked) compared with [ebp+8], the id (param) in edi, then compared with the dialog's own button ids.",
+    ),
+    Pin(
+        "options_draw_head", 0x4A6290,
+        "568BF16A008B86800000008B8EB40000008A80295B02008886B9000000",
+        "context",
+        "theOptionsDialog::Draw() entry (vtable slot 13), thiscall, plain ret: esi = the dialog; [esi+80h] is "
+        "theGameState, [esi+0B4h] theStringManager.",
+    ),
+    Pin(
+        "options_draw_pause_boxes", 0x4A642F,
+        "8B86800000008B80185B02003DE70300007C498B868C0000008B8EA8000000053B010000508B868400000005F000000050FFB69C"
+        "000000E84536FDFF8B868C000000053B010000508B8684000000054801000050FFB698000000EB4C83F80A7552",
+        "context",
+        "Draw's Pause Game row: the speed field [[esi+80h]+25B18h] >= 999 draws the boxes as paused, == 10 as "
+        "running (cmp eax, 0Ah; jne past both), and any other value draws neither box.",
+    ),
+    Pin(
+        "options_mouse_head", 0x4A6B60,
+        "558BEC81EC80000000538BD956578BBB8C0000008B83840000008D97F50000008D88F00000008955F48D9010010000894DF88DB0480100008955FC",
+        "context",
+        "theOptionsDialog's mouse handler (vtable slot 1), thiscall, ret 0Ch: ebx = the dialog; the check box "
+        "rectangles are built from the dialog's left [ebx+84h] and top [ebx+8Ch].",
+    ),
+    Pin(
+        "options_mouse_resume", 0x4A6E19,
+        "6A0AB938306800E85B1DFCFF8B8380000000C780185B02000A000000",
+        "context",
+        "The mouse handler's Pause Game: No: CGameTime::SetSpeed(10) on GameTime, then the speed field = 10 "
+        "(normal), whatever speed the game ran at before.",
     ),
     Pin(
         "button_ctor_head", 0x472D70,
@@ -433,6 +472,7 @@ ADDRESS_CONSTANTS = (
     "GAME_STATE_INSTANCE_PTR", "VILLAGER_MANAGER", "INCREMENT_AGE", "TIMEFLOW_INCREMENT_AGE_CALL",
     "GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE", "GAME_STATE_LOAD", "GAME_STATE_SAVE",
     "INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND", "CALC_PRICE",
+    "OPTIONS_DRAW", "OPTIONS_SLOT_DRAW", "OPTIONS_MOUSE", "OPTIONS_SLOT_MOUSE",
 )
 
 
@@ -451,10 +491,12 @@ CALL_SITES = {
     "TIMEFLOW_INCREMENT_AGE_CALL": "INCREMENT_AGE",
 }
 
-# The three vtable slots the DLL replaces (written), and the function each one points to today.
+# The five vtable slots the DLL replaces (written), and the function each one points to today.
 # A slot is found as the one pointer to that function in the executable's data.
 SLOTS = {
     "OPTIONS_SLOT_HANDLE_MESSAGE": "OPTIONS_HANDLE_MESSAGE",
+    "OPTIONS_SLOT_DRAW": "OPTIONS_DRAW",
+    "OPTIONS_SLOT_MOUSE": "OPTIONS_MOUSE",
     "GAME_STATE_SLOT_LOAD": "GAME_STATE_LOAD",
     "GAME_STATE_SLOT_SAVE": "GAME_STATE_SAVE",
 }

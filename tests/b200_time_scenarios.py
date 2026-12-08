@@ -427,10 +427,10 @@ def free_section_copy(exe_path, byte: int) -> str:
 
 # ====================================================================== scenarios
 def scenario_plan_matches_the_sites(w: World):
-    """The plan is exactly the five writes, rebased, each with the right content."""
+    """The plan is exactly the seven writes, rebased, each with the right content."""
     writes = w.plan
     by_va = {x["va"]: x for x in writes}
-    assert len(writes) == 5, writes
+    assert len(writes) == 7, writes
     call_site = w.s("OPTIONS_CTOR_LAST_CALL")
     aging_site = w.s("TIMEFLOW_INCREMENT_AGE_CALL")
     assert call_site in by_va and aging_site in by_va
@@ -440,13 +440,14 @@ def scenario_plan_matches_the_sites(w: World):
         target = (site + 5 + struct.unpack("<i", x["bytes"][1:5])[0]) & 0xFFFFFFFF
         # the target lies inside the DLL image
         assert 0x30000000 <= target < 0x30030000, hex(target)
-    slots = [w.s(n) for n in ("OPTIONS_SLOT_HANDLE_MESSAGE", "GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE")]
+    slots = [w.s(n) for n in ("OPTIONS_SLOT_HANDLE_MESSAGE", "OPTIONS_SLOT_DRAW", "OPTIONS_SLOT_MOUSE",
+                              "GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE")]
     for slot in slots:
         x = by_va[slot]
         assert x["len"] == 4 and x["data"]
         assert 0x30000000 <= u32(x["bytes"]) < 0x30030000
     targets = {u32(by_va[slot]["bytes"]) for slot in slots}
-    assert len(targets) == 3, "the three vtable slots must get three different functions"
+    assert len(targets) == 5, "the five vtable slots must get five different functions"
 
 
 def scenario_button_placed(w: World):
@@ -1029,6 +1030,118 @@ def scenario_warp_is_logged(w: World):
     assert logged[-1] == (0b111, 60, 0, 1), logged
 
 
+# ---- the Settings window's Pause Game row (owner, 2026-12-07: "why is the pause button blank when i change time
+# controls")
+def _pin_loc(w: World, name: str) -> int:
+    i = next(k for k, p in enumerate(w.model.pins) if p["name"] == name)
+    return w.pin_locs[i] + w.delta
+
+
+def stock_pause_row(w: World, dialog: int, field: int) -> list:
+    """Run the REAL stock Draw's Pause Game row (from `mov eax, [esi+80h]` to just past the row) with the speed
+    field at `field`; returns the images it draws: (image, x, y)."""
+    e = w.e
+    drawn = []
+
+    def image(emu):
+        drawn.append((emu.arg(0), emu.arg(1), emu.arg(2)))
+        return 0, 0xC
+    w.set_field(field)
+    start = _pin_loc(w, "options_draw_pause_boxes")
+    pin = next(p["bytes"] for p in w.model.pins if p["name"] == "options_draw_pause_boxes")
+    end = start + len(pin) + 0x52                   # the row's last `jne` (75 52) skips to just past the row
+    if not getattr(w, "_image_seam", False):
+        at = start + pin.index(b"\xE8")              # the row's image draw call (thiscall, 3 arguments)
+        target = (at + 5 + struct.unpack("<i", e.read(at + 1, 4))[0]) & 0xFFFFFFFF
+        e.seam_live(target, lambda emu: w._image_cb(emu))
+        w._image_seam = True
+    w._image_cb = image
+    e.setreg(UC_X86_REG_ESI, dialog)
+    e.setreg(UC_X86_REG_ESP, e.sp_top - 0x100)
+    e.uc.emu_start(start, end)
+    assert e.reg(UC_X86_REG_EIP) == end
+    return drawn
+
+
+def _pause_dialog(w: World) -> int:
+    d = w.make_dialog()
+    e = w.e
+    e.write(d + 0x61, b"\x00")                      # not the first-run layout: the row is drawn
+    e.w32(d + 0x84, 100)                            # left, top
+    e.w32(d + 0x8C, 50)
+    e.w32(d + 0x98, 0x0C0C0001)                     # the two box images: checked, unchecked
+    e.w32(d + 0x9C, 0x0C0C0002)
+    e.w32(d + 0xA8, e.alloc(16))
+    return d
+
+
+def scenario_stock_pause_row_is_blank_at_a_time_controls_speed(w: World):
+    """The bug, in the game's own code: the row's two boxes are drawn for paused (>= 999) and normal (10) only."""
+    d = _pause_dialog(w)
+    paused = stock_pause_row(w, d, 999 + 10)
+    running = stock_pause_row(w, d, 10)
+    assert len(paused) == 2 and len(running) == 2
+    assert [i for i, _x, _y in paused] == [0x0C0C0002, 0x0C0C0001]
+    assert [i for i, _x, _y in running] == [0x0C0C0001, 0x0C0C0002]
+    for speed in (20, 5, 2, 1):
+        assert stock_pause_row(w, d, speed) == [], speed
+    assert stock_pause_row(w, d, 999 + 5) == paused, "paused with a Time Controls speed riding along"
+
+
+def scenario_pause_row_drawn_at_every_speed(w: World):
+    """The DLL's Draw (vtable slot 13): at a Time Controls speed the game's Draw sees normal, so the row is drawn as
+    running; the live speed is back right after, and the stock values reach the game's Draw as they are."""
+    d = _pause_dialog(w)
+    seen = []
+
+    def stock_draw(emu):
+        seen.append(emu.rs32(emu.r32(emu.ecx + 0x80) + SPEED_FIELD))
+        return 0, 0
+    w.e.seam(w.sites["OPTIONS_DRAW"], stock_draw)
+    draw = w.vtable_slot(w.options_vtable(), 13)
+    assert draw != w.s("OPTIONS_DRAW"), "slot 13 is the DLL's"
+    for live, shown in ((20, 10), (5, 10), (2, 10), (1, 10), (10, 10), (999 + 10, 999 + 10), (999 + 5, 999 + 5)):
+        seen.clear()
+        w.set_field(live)
+        w.e.call(draw, (), ecx=d)
+        assert seen == [shown], (live, seen)
+        assert w.field() == live, "the live speed is back after the draw"
+        assert len(stock_pause_row(w, d, shown)) == 2, (live, "the row's two boxes")
+
+
+def scenario_pause_no_resumes_the_time_controls_speed(w: World):
+    """The DLL's mouse handler (vtable slot 1) around the stock No (SetSpeed(10), field = 10: the pinned run): No
+    while paused resumes at the speed the game ran at; No while running keeps the speed; Yes is untouched."""
+    d = _pause_dialog(w)
+    clicks = []
+
+    def stock_mouse(emu):
+        clicks.append(emu.arg(0))
+        if emu.arg(0) == 1:                          # "No": the stock code's two writes
+            w.set_gametime(10)
+            emu.w32(emu.r32(emu.ecx + 0x80) + SPEED_FIELD, 10)
+        elif emu.arg(0) == 2:                        # "Yes": SetSpeed(999) and += 999
+            w.set_gametime(0)
+            f = emu.r32(emu.ecx + 0x80) + SPEED_FIELD
+            if emu.rs32(f) < 999:
+                emu.w32(f, emu.rs32(f) + 999)
+        return 0, 0xC
+    w.e.seam(w.sites["OPTIONS_MOUSE"], stock_mouse)
+    mouse = w.vtable_slot(w.options_vtable(), 1)
+    assert mouse != w.s("OPTIONS_MOUSE"), "slot 1 is the DLL's"
+    for before, after in ((999 + 5, 5), (999 + 20, 20), (999 + 1, 1), (5, 5), (2, 2), (999 + 10, 10), (10, 10)):
+        w.set_field(before)
+        w.set_gametime(0 if before >= 999 else before)
+        w.e.call(mouse, (1, 0, 0), ecx=d)
+        assert w.field() == after, (before, w.field())
+        assert w.gametime() == after, (before, w.gametime())
+    w.set_field(5)
+    w.set_gametime(5)
+    w.e.call(mouse, (2, 0, 0), ecx=d)
+    assert w.field() == 999 + 5, "Yes pauses with the speed riding along, as before"
+    assert clicks[-1] == 2
+
+
 ALL = [
     scenario_warp_is_logged,
     scenario_plan_matches_the_sites,
@@ -1047,8 +1160,11 @@ ALL = [
     scenario_warp_free_with_the_cheat,
     scenario_save_normalises_the_speed,
     scenario_load_normalises_the_speed,
+    scenario_pause_row_drawn_at_every_speed,
+    scenario_pause_no_resumes_the_time_controls_speed,
 ]
 STOCK = [
+    scenario_stock_pause_row_is_blank_at_a_time_controls_speed,
     scenario_stock_constructor_without_the_plan,
     scenario_slot3_without_the_plan,
     scenario_stock_aging_without_the_plan,
