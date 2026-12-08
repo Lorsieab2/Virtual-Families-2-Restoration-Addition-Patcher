@@ -409,8 +409,9 @@ Changelog
   loader. It also starts the companion DLLs of the settings that need Fix
   Vanilla Game Bugs, each only when its file is installed:
   vf2sharp_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll,
-  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball) and
-  vf2slots_b200.dll (Scrollable Item Slots).
+  vf2details_b200.dll, vf2ball_b200.dll (Add the Red Ball),
+  vf2upgrades_b200.dll (Details Screen Upgrades) and vf2slots_b200.dll
+  (Scrollable Item Slots).
 
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every

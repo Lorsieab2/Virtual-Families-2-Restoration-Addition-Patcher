@@ -818,6 +818,17 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "details_upgrades",
+        "label": "Details Screen Upgrades",
+        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2upgrades_b200.dll, and its one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
+        # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
+        # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
+        # default, and Owner's Defaults ticks it. DLL only (vf2outfits_b200.dll starts vf2upgrades_b200.dll).
+        "default": True,
+        "category": "optional",
+    },
+    {
         "id": "all_outfits_hairstyles",
         "label": "All outfits and hairstyles always for sale",
         "description": (
@@ -3231,6 +3242,60 @@ def red_ball_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "fix_vanilla_game_bugs", "red_ball"],
             "note": note + " Disabling Add the Red Ball or Fix Vanilla Game Bugs removes only this exact file.",
+        })
+    return records
+
+
+DETAILS_UPGRADES_DLL_NAME = "vf2upgrades_b200.dll"
+DETAILS_UPGRADES_INI_NAME = "vf2upgrades.ini"
+DETAILS_UPGRADES_INI_TEXT = "[Patches]\r\nDetailsUpgrades=1\r\n"
+
+
+def details_upgrades_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Details Screen Upgrades: vf2upgrades_b200.dll and its one-line switch beside the game only while its own setting
+    and Fix Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader
+    starts while the .vf2bugs byte is 1, starts it when the file is there (runtime/b200_upgrades_sites.py). A build
+    without the Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --details-upgrades-dll with the built "
+            f"{DETAILS_UPGRADES_DLL_NAME} (runtime\\native\\build_b200upgrades.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != DETAILS_UPGRADES_DLL_NAME:
+        raise ValueError(f"--details-upgrades-dll must be an existing {DETAILS_UPGRADES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=DETAILS_UPGRADES_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Upgrades_Startup" not in data or b"B200Upgrades_TestSetup" in data:
+        raise ValueError(f"{DETAILS_UPGRADES_DLL_NAME} must be the shipped build (exports B200Upgrades_Startup, no "
+                         "test entry points).")
+    payload_dir = bundle_dir / "payload" / "DetailsUpgrades"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / DETAILS_UPGRADES_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / DETAILS_UPGRADES_INI_NAME
+    staged_ini.write_bytes(DETAILS_UPGRADES_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Details Screen Upgrades: the Upgrade Me! button opens the Upgrades window; started by "
+                     "vf2outfits_b200.dll."),
+        (staged_ini, "Details Screen Upgrades switch (DetailsUpgrades=1) read by vf2upgrades_b200.dll."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "fix_vanilla_game_bugs", "details_upgrades"],
+            "note": note + " Disabling Details Screen Upgrades or Fix Vanilla Game Bugs removes only this exact file.",
         })
     return records
 
@@ -7095,6 +7160,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.red_ball_dll).resolve() if getattr(args, "red_ball_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(details_upgrades_asset_patches(
+            bundle_dir,
+            Path(args.details_upgrades_dll).resolve() if getattr(args, "details_upgrades_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(store_refresh_asset_patches(
             bundle_dir,
             Path(args.store_refresh_dll).resolve() if getattr(args, "store_refresh_dll", None) else None,
@@ -7739,7 +7809,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
     parser.add_argument("--window-restore-dll", help="The built vf2winrestore_b200.dll (runtime\\native\\build_b200winrestore.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--fullscreen-mouse-dll", help="The built vf2fsmouse_b200.dll (runtime\\native\\build_b200fsmouse.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
-    parser.add_argument("--red-ball-dll", help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--details-upgrades-dll", help="The built vf2upgrades_b200.dll (runtime\\native\\build_b200upgrades.bat) to ship behind the details_upgrades setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--red-ball-dll",help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--mail-hint-dll", help="The built vf2mailhint_b200.dll (runtime\\native\\build_b200mailhint.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")

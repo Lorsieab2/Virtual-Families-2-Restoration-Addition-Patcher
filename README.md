@@ -461,11 +461,11 @@ Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, *
 Children Collect Together**.
 
 That number is not simply the count of settings the patcher defines, which is
-79 for B212 (72 for B211). The settings list drops any optional setting that has no packaged source
+80 now (79 for B212, before **Details Screen Upgrades**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 79 defined, less 2
-without packaged assets, plus 1 generated, is the 78 the GUI shows (B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 80 defined, less 2
+without packaged assets, plus 1 generated, is the 79 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -976,6 +976,18 @@ release bundle, like almost everything else)
   DLL's two functions run against stand-ins in `runtime\native\b200ball\ball_harness.c`, and
   `runtime/tools/gen_b200_ball_sites.py` proves the bytes in all 32 B211 executables
   (`tests/test_b200_red_ball.py`).
+- **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
+  B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
+  **Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
+  **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
+  presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
+  Original Looks), and **Upgrade Me! (the store)**, the game's own page as before. Each row asks first and is paid
+  only when OK changes something; every change goes to the Family History log. A companion DLL
+  (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
+  `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound
+  call). No executable, save or game data file changes. Details and the open decisions: `docs/DETAILS_UPGRADES.md`.
+  **Not live tested yet** (`tests/test_b200_details_upgrades.py` runs the real DLL in a harness).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
