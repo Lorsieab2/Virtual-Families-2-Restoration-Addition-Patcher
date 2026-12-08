@@ -32,11 +32,16 @@ sys.path.insert(0, str(ROOT / "work"))
 sys.path.insert(0, str(RUNTIME))
 sys.path.insert(0, str(RUNTIME / "tools"))
 
+import b200_headlook_sites as HS  # noqa: E402
+import b200_looks_sites as LS  # noqa: E402
 import b200_upgrades_sites as S  # noqa: E402
+import gen_b200_headlook_sites as HG  # noqa: E402
 import gen_b200_upgrades_sites as G  # noqa: E402
 import offline_vf2_patcher as patcher  # noqa: E402
 
 SOURCE = (NATIVE / "b200upgrades.cpp").read_text(encoding="utf-8")
+HEAD_SOURCE = (RUNTIME / "native" / "b200headlook" / "b200headlook.cpp").read_text(encoding="utf-8")
+SKIN_SOURCE = (RUNTIME / "native" / "b200skin" / "b200skin.cpp").read_text(encoding="utf-8")
 OUTFITS = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
 VCVARS = os.environ.get("VF2_VCVARS32")
 OK, NO_CHANGE, INSUFFICIENT, INVALID, NO_SLOT, DISLIKE_ONLY, CANCELLED, BAD_RECORD, DISLIKE_REMOVED = range(9)
@@ -101,6 +106,88 @@ def test_the_rules_are_vvs():
 def test_there_is_no_debug_text():
     assert "(TEST)" not in SOURCE and "printf" not in _c(SOURCE.split("#ifdef B200UPGRADES_TEST")[0])
     assert not re.search(r"[A-Za-z]:\\\\(Users|Claude)", SOURCE)
+    assert "(TEST)" not in HEAD_SOURCE and "printf" not in _c(HEAD_SOURCE)
+
+
+# ===================================================================== the prices
+def test_the_prices_follow_the_store_and_free_cheats():
+    G.check()                                            # CalcPrice's two returns jump to the multiplier stub
+    cp = S.CALC_PRICE.bytes
+    assert cp[S.PRICE_STUB:S.PRICE_STUB + 2] == b"\x50\xE8" and cp.endswith(bytes.fromhex("C20800"))
+    code = _c(SOURCE)
+    assert "static int RowPrice(int row) { return Priced(RowCost(row)); }" in code
+    assert "if (gFreeCheats) return 0;" in code and "gPriceMultiplier(base)" in code
+    assert "gFreeCheats = FreeAndGuaranteedCheats();" in code
+    # every price shown, asked, checked and paid is RowPrice's; the base prices only feed it
+    assert code.count("RowCost(") == 2                   # its definition and RowPrice
+    assert "UP_COST_RUNNING)" not in code.replace("case ROW_RUNNING: return UP_COST_RUNNING;", "")
+    assert "UP_COST_APPEARANCE)" not in code
+
+
+# ===================================================================== Head Look
+def test_the_head_look_header_is_a_fresh_render():
+    HG.check()
+    header = (RUNTIME / "native" / "b200headlook" / "b200headlook_sites.h").read_bytes()
+    assert header.replace(b"\r\n", b"\n").decode("ascii") == HG.render_header()
+
+
+def test_the_head_look_and_change_sex_share_drawvillager_without_overlap():
+    """Change Sex splices dv_sex +0Fh (7 bytes); Head Look the old-head test at dv_sex +2Bh (11 bytes). The shared pin
+    leaves Head Look's test wild, Head Look's own pin starts after Change Sex's setne, and each DLL matches the other's
+    splice as a wildcard: either may start first, neither writes the other's bytes."""
+    dv = next(p for p in LS.PINS if p.name == "dv_sex")
+    assert LS.DV_OLD_HEAD_TEST in dv.wild and dv.splice == (0x0F, 7)
+    off, n = LS.DV_OLD_HEAD_TEST
+    assert dv.bytes[off:off + n] == HS.DV_AGE.compare
+    start = off - HS.DV_AGE.splice[0]                    # Head Look's pin inside dv_sex
+    assert start == 0x1C and start >= dv.splice[0] + dv.splice[1]
+    assert dv.bytes[start:] == HS.DV_AGE.bytes[:len(dv.bytes) - start]
+    for name in ("detail_sex", "event_sex"):              # the other two sex compares are outside Head Look's pins
+        pin = next(p for p in LS.PINS if p.name == name)
+        assert pin.splice and HS.DETAIL_AGE.compare not in pin.bytes and HS.EVENT_AGE.compare not in pin.bytes
+    header = (RUNTIME / "native" / "b200looks" / "b200looks_sites.h").read_text(encoding="ascii")
+    mask = header[header.index("kLooksMask_dv_sex[57] = {"):]
+    mask = [int(x, 16) for x in re.findall(r"0x([0-9A-F]{2})", mask[:mask.index("};")])]
+    assert mask[off:off + n] == [1] * n and mask[dv.splice[0]:dv.splice[0] + dv.splice[1]] == [0] * dv.splice[1]
+    code = _c(HEAD_SOURCE)
+    assert "p.splice_offset, p.splice_len, &gPin[k]" in code      # the shared pins, their splice as a wildcard
+    assert "if (now[i] != p.bytes[p.splice_offset + i]) return false;" in code   # its own sites: stock, or nothing
+
+
+def test_the_head_look_stubs_use_the_registers_the_pins_hold():
+    code = HEAD_SOURCE
+    assert "lea eax, [esi + ebx + HL_DV_VILLAGER_DISP]" in code
+    assert HS.DV_VILLAGER_DISP == LS.DV_VILLAGER_DISP == LS.VILLAGER_ARRAY_OFFSET
+    stub = code[code.index("void StubDetail()"):code.index("void StubEvent()")]
+    assert "push esi" in stub
+    stub = code[code.index("void StubEvent()"):code.index("// ================================================================ finding")]
+    assert "push ebx" in stub
+    assert code.count("cmp gDrawn, HL_OLD_HEAD_UNITS") == 3 and code.count("movdqu [esp + 112], xmm7") == 1
+    found = [x for x in re.findall(r"0x[0-9A-Fa-f]{5,8}\b", _c(code)) if int(x, 16) >= 0x400000]
+    assert not found, found
+
+
+def test_the_upgrades_dll_starts_head_look_and_the_release_ships_it():
+    code = _c(SOURCE)
+    assert "StartHeadLook();" in code and '"B200HeadLook_Startup"' in SOURCE
+    assert f'L"{HS.DLL_NAME}"' in SOURCE
+    bat = (RUNTIME / "native" / "build_b200upgrades.bat").read_text(encoding="utf-8")
+    assert "b200headlook\\b200headlook.cpp" in bat and "vf2headlook_b200.dll" in bat
+    ex = exporter()
+    assert ex.HEAD_LOOK_DLL_NAME == HS.DLL_NAME
+    src = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
+    body = src[src.index("def details_upgrades_asset_patches("):src.index('DETAILS_NAMES_DLL_NAME = ')]
+    assert "staged_head" in body and 'b"B200HeadLook_Startup"' in body
+
+
+def test_the_preview_tones_through_skin_tones_and_never_changes_a_mask():
+    """The chooser's pictures are recoloured by Skin Tones' own MakeRow (B200Skin_TonePicture), in place in the
+    chooser's copy of the pixels; the masks are read, never written."""
+    body = SKIN_SOURCE[SKIN_SOURCE.index("B200Skin_TonePicture("):]
+    body = body[:body.index("\n}\n")]
+    assert "MakeRow(Pictures[i]," in body and "PictureReady(i)" in body
+    assert ".skin" not in body and "Pictures[i] =" not in body           # the mask is only handed to MakeRow
+    assert '"B200Skin_TonePicture"' in SOURCE and "kYoungHeads" in SOURCE and "kBodies" in SOURCE
 
 
 # ===================================================================== the row, the exporter and the release
@@ -170,11 +257,44 @@ def executables() -> list[str]:
     return exes
 
 
+def matrix_executables() -> list[str]:
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    return sorted(p for p in glob.glob(pattern) if "logs" not in Path(p).parent.name) if pattern else []
+
+
 @pytest.mark.skipif(not executables(), reason="no B200 executable (VF2_B200_CORE_EXE / VF2_B200_MATRIX_GLOB)")
 @pytest.mark.parametrize("exe", executables())
-def test_every_pin_is_found_once_in_the_executable(exe):
-    sites = G.resolve(Path(exe))
+def test_every_stock_pin_is_found_once_in_the_executable(exe):
+    sites = G.resolve(Path(exe))                         # raises unless every stock pin is found once
     assert sites["sound_call"] == sites["handle_mouse"] + S.SOUND_CALL
+
+
+@pytest.mark.skipif(not matrix_executables(),
+                    reason="calc_price is the patcher's generated price code: it is proved on the patched matrix "
+                           "executables only (VF2_B200_MATRIX_GLOB); the stock B200 core has none")
+@pytest.mark.parametrize("exe", matrix_executables())
+def test_the_generated_price_code_is_found_once_in_every_matrix_executable(exe):
+    assert S.GENERATED_PINS == (S.CALC_PRICE.name,)
+    sites = G.resolve(Path(exe))
+    assert sites["price_multiplier"]                     # CalcPrice's two returns reach VF2ApplyPriceMultiplier
+
+
+def test_without_the_generated_price_code_the_rows_charge_the_base_prices():
+    """The DLL installs without calc_price (a stock-like executable) and charges VV's base prices; Free and Guaranteed
+    Cheats is read from the executable's own section either way."""
+    assert G.render_header().count(", 1 },") == 1 and '{ "calc_price", 156u, ' in G.render_header()
+    code = _c(SOURCE)
+    assert "if (!kUpPins[k].generated) return false;" in code
+    assert "gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);" in code
+    assert "if (!price) return 0;" in code
+    assert "const int p = gPriceMultiplier ? gPriceMultiplier(base) : base;" in code
+
+
+@pytest.mark.skipif(not executables(), reason="no B200 executable (VF2_B200_CORE_EXE / VF2_B200_MATRIX_GLOB)")
+@pytest.mark.parametrize("exe", executables())
+def test_every_head_look_pin_is_found_once_in_the_executable(exe):
+    sites = HG.resolve(Path(exe))                        # also: DrawVillager's sex compare 0Dh before its pin
+    assert set(sites) == {"dv_age", "detail_age", "event_age"}
 
 
 # ===================================================================== the real DLL in its harness
@@ -311,3 +431,162 @@ def test_change_appearance_pays_only_on_ok_and_cancel_reverts(harness):
     assert results(out) == [INSUFFICIENT] and dump(out)["head"] == 3
     out = harness("y", "money", "5000", "chooser", "0", "Ho", "dump", "0")
     assert results(out) == [OK] and dump(out)["head"] == 2 and dump(out)["money"] == 0
+
+
+def test_the_prices_go_through_the_multiplier_and_free_cheats_make_them_free(harness):
+    base = harness("", "price", "1000", "price", "1002", "price", "1003", "price", "1004")
+    assert [l for l in base if l.startswith("PRICE")] == ["PRICE 50000", "PRICE 40000", "PRICE 50000", "PRICE 5000"]
+    out = harness("", "prices", "250", "0", "price", "1000", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 125000", "PRICE 12500"]
+    out = harness("", "prices", "250", "1", "price", "1000", "price", "1002", "price", "1003", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 0"] * 4
+    # no generated price code (no multiplier): VV's base prices; Free and Guaranteed Cheats still makes them free
+    out = harness("", "noprices", "0", "price", "1000", "price", "1002", "price", "1003", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 50000", "PRICE 40000", "PRICE 50000", "PRICE 5000"]
+    out = harness("", "noprices", "1", "price", "1000", "price", "1004")
+    assert [l for l in out if l.startswith("PRICE")] == ["PRICE 0"] * 2
+    # the question, the check, the payment and the log all use the price now
+    out = harness("y", "money", "20000", "prices", "50", "0", "buy", "0", str(RUNNING), "dump", "0")
+    assert results(out) == [OK] and dump(out)["money"] == 0 and "SPEND -20000 flag 0" in out
+    assert any("Grant Running for $20,000?" in x for x in out)
+    assert any(x.startswith("LOG Cheat slot 0 what Grant Running (Upgrades) detail Likes Running: no -> yes|"
+                            "Paid: $20,000") for x in out)
+    # free: done with no money, nothing spent
+    out = harness("y", "money", "0", "prices", "100", "1", "buy", "0", str(AGE18), "dump", "0")
+    assert results(out) == [OK] and dump(out)["age"] == 360 and dump(out)["spends"] == 0
+
+
+def test_the_head_look_is_part_of_the_looks_price(harness):
+    out = harness("", "money", "10000", "prices", "200", "0", "chooser", "0", "Oo", "dump", "0")
+    assert results(out) == [OK] and "HEADLOOK slot 0 look 2" in out and "SPEND -10000 flag 0" in out
+    assert ("LOG Appearance slot 0 head 3->3 body 4->4 sex 0->0 how Change Appearance ($10,000); Head look: Auto -> Old"
+            in out)
+    # a new head and a head look: paid once
+    out = harness("y", "money", "5000", "chooser", "0", "hyo", "dump", "0")
+    assert results(out) == [OK] and dump(out)["spends"] == 1 and dump(out)["money"] == 0 and dump(out)["head"] == 4
+    assert "LOG Appearance slot 0 head 3->4 body 4->4 sex 0->0 how Change Appearance ($5,000); Head look: Auto -> Young" in out
+    # picked and put back: unchanged, nothing paid
+    out = harness("", "money", "5000", "headlook", "1", "chooser", "0", "Oyo", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0 and not any(x.startswith("HEADLOOK") for x in out)
+    # not enough money: nothing kept
+    out = harness("", "money", "4999", "chooser", "0", "Oo")
+    assert results(out) == [INSUFFICIENT] and not any(x.startswith("HEADLOOK") for x in out)
+    # its file cannot be written: nothing paid
+    out = harness("", "money", "5000", "headlook", "fail", "chooser", "0", "Oo", "dump", "0")
+    assert results(out) == [BAD_RECORD] and dump(out)["spends"] == 0 and "HEADLOOK slot 0 look 2 refused" in out
+    # Head Look not loaded: the look cannot be picked
+    out = harness("", "money", "5000", "headlook", "none", "chooser", "0", "Oo", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+
+
+# ===================================================================== Head Look's own code over a fake family
+HEADLOOK_TEST = r"""
+// The stubs as the game reaches them: the villager in the register the stock compare uses, a jmp into the stub, then
+// what the game does with the flags (setl: the young head).
+static int gAfterLess, gAfterEax;
+static unsigned gSavedEsp;
+static __declspec(align(16)) float gXmmIn[4] = { 1.5f, 2.5f, 3.5f, 4.5f };
+static __declspec(align(16)) float gXmmOut[4];
+static __declspec(naked) void AfterStub() {
+    __asm {
+        setl cl
+        movzx ecx, cl
+        mov gAfterLess, ecx
+        mov gAfterEax, eax
+        movups gXmmOut, xmm0
+        mov esp, gSavedEsp
+        ret
+    }
+}
+static __declspec(naked) void TrampDv() { __asm { mov gSavedEsp, esp } __asm { jmp StubDrawVillager } }
+static __declspec(naked) void TrampDetail() { __asm { mov gSavedEsp, esp } __asm { jmp StubDetail } }
+static __declspec(naked) void TrampEvent() { __asm { mov gSavedEsp, esp } __asm { jmp StubEvent } }
+static int RunStub(int which, unsigned char *v) {
+    gResume[0] = gResume[1] = gResume[2] = (unsigned)AfterStub;
+    __asm {
+        pushad
+        movups xmm0, gXmmIn
+        mov edx, v
+        mov eax, 1234
+        cmp which, 0
+        je dv
+        cmp which, 1
+        je det
+        mov ebx, edx
+        call TrampEvent
+        jmp done
+    det:
+        mov esi, edx
+        call TrampDetail
+        jmp done
+    dv:
+        xor ebx, ebx
+        mov esi, edx
+        sub esi, HL_DV_VILLAGER_DISP
+        call TrampDv
+    done:
+        popad
+    }
+    return gAfterLess;
+}
+// Every draw sees the head `young` (1) or old (0), every register and xmm0 as they were.
+static bool StubsDraw(unsigned char *v, int young) {
+    for (int k = 0; k < 3; ++k) {
+        gXmmOut[0] = 0;
+        if (RunStub(k, v) != young || gAfterEax != 1234) return false;
+        if (memcmp(gXmmIn, gXmmOut, sizeof(gXmmIn))) return false;
+    }
+    return true;
+}
+int main(int, char **argv) {
+    Setup(argv[1]);
+    Family("Ann");
+    gInstalled = true;
+    Person(0, "Ann", 1, 3, 4);
+    Person(1, "Bob", 0, 7, 8);
+    SetPeep(1, "Bob", 1, 0, 7, 8);
+    *(int *)(Vill(0) + LOOKS_VILLAGER_AGE) = 1000;               // 50: the old head
+    *(int *)(Vill(1) + LOOKS_VILLAGER_AGE) = 400;                // 20: the young head
+    Observe();
+    CHECK(gStore.count == 0);                                    // nobody gets an entry by being seen
+    CHECK(B200HeadLook_Get(0) == 0 && B200HeadLook_Get(1) == 0);
+    CHECK(StubsDraw(Vill(0), 0) && StubsDraw(Vill(1), 1));      // Auto: the game's own rule
+    CHECK(B200HeadLook_Set(0, 1) == 1 && B200HeadLook_Get(0) == 1);
+    CHECK(StubsDraw(Vill(0), 1) && *(int *)(Vill(0) + LOOKS_VILLAGER_AGE) == 1000);   // Young; the age stays
+    CHECK(B200HeadLook_Set(1, 2) == 1 && StubsDraw(Vill(1), 0));                      // Old
+    CHECK(!strcmp(FileText("Head Look", ".dat"),
+                  "VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: 416E6E\r\nFounder look: 1 3 4\r\nP 0 416E6E 1 L 1 3 4\r\nP 1 426F62 2 L 0 7 8\r\n"));
+    SetName(Vill(0) + LOOKS_VILLAGER_NAME, "Zed");              // a newcomer in the slot is never drawn with it
+    Observe();
+    CHECK(DrawnAge(Vill(0)) == 1000 && StubsDraw(Vill(0), 0) && B200HeadLook_Get(0) == 0);
+    SetName(Vill(0) + LOOKS_VILLAGER_NAME, "Ann");
+    Observe();
+    CHECK(B200HeadLook_Get(0) == 1);                             // Ann back with her last-seen look: her entry
+    CHECK(B200HeadLook_Set(0, 2) == 1 && B200HeadLook_Set(0, 0) == 1 && StubsDraw(Vill(0), 0));   // Auto again
+    CHECK(B200HeadLook_Set(0, 3) == -1 && B200HeadLook_Set(9, 1) == -1);
+    // the file cannot be written: nothing is changed
+    char path[MAX_PATH + 80];
+    DataPath(1, "Head Look", ".dat", path, sizeof(path));
+    HANDLE lock = CreateFileA(path, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    CHECK(B200HeadLook_Set(1, 1) == 0 && B200HeadLook_Get(1) == 2 && StubsDraw(Vill(1), 0));
+    CloseHandle(lock);
+    // a rename on the Details screen keeps the look
+    BeforeRename(Vill(1));
+    SetName(Vill(1) + LOOKS_VILLAGER_NAME, "Bob Lee");
+    SetName(PeepAt(1), "Bob Lee");
+    Observe();
+    CHECK(B200HeadLook_Get(1) == 2 && StubsDraw(Vill(1), 0));
+    printf("headlook: ok\n");
+    return 0;
+}
+"""
+
+
+def test_head_look_keeps_follows_and_draws(tmp_path):
+    import test_b200_looks as looks
+    source = looks.FAKE + HEADLOOK_TEST
+    saves = looks._run(tmp_path, source, RUNTIME / "native" / "b200headlook" / "b200headlook.cpp", "headlook",
+                       "headlook: ok")
+    data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data"
+    assert sorted(p.name for p in data.iterdir()) == ["Head Look"]

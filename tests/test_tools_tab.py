@@ -147,7 +147,7 @@ class ToolsTabTests(unittest.TestCase):
                                                 *SLIDER_GUIDES, "learning_skills_never_fails",
                                                 "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs",
-                                                "full_names_on_details_screen",
+                                                "full_names_on_details_screen", "details_upgrades",
                                                 # the guides VF1 had and VF2 lacked (feature parity, 2026-12-03)
                                                 "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",
                                                 "older_villager_mortality", "mobile_purchases", "time_controls",

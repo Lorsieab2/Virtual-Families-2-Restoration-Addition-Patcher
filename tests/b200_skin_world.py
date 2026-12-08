@@ -277,7 +277,7 @@ class SkinWorld:
     """One emulated process: the B209 core executable + the test DLL, the DLL installed (unless install=False)."""
 
     def __init__(self, exe, dll, images, built, delta=0, setting=1, install=True, native_scan=False, preferred=None,
-                 random=None):
+                 random=None, twins=None):
         self.exe_path = Path(exe)
         self.e = Emu(exe, dll, delta)
         self.delta = delta
@@ -290,6 +290,8 @@ class SkinWorld:
             self.fs.write(FOLDER + "vf2skin_preferred.txt", preferred)
         if random is not None:               # the patcher's Random Inheritance file beside the DLL (bytes, as written)
             self.fs.write(FOLDER + "vf2skin_random_inheritance.txt", random)
+        if twins is not None:                # the patcher's Twins and triplets file beside the DLL (bytes, as written)
+            self.fs.write(FOLDER + "vf2skin_twins.txt", twins)
         self.setting = setting
         self.protects: list = []
         self.surfaces: dict[int, str] = {}
@@ -345,7 +347,9 @@ class SkinWorld:
 
     def status(self) -> dict:
         names = ("magic", "version", "requested", "resolved", "installed", "entries", "sheets", "refused", "rows",
-                 "bytes", "swapped", "made", "lastLoad", "lastSave", "babies", "writeMask", "preferred", "randomPercent")
+                 "bytes", "swapped", "made", "lastLoad", "lastSave", "babies", "writeMask", "preferred", "randomPercent",
+                 "spawnHooked", "randomPeople", "twinsSame", "twinsInherit", "twinsRandom", "twinBirths",
+                 "staffHooked", "staffPeople")
         raw = self.e.read(self.e.dll_export("B200Skin_Status"), 4 * len(names))
         return dict(zip(names, struct.unpack(f"<{len(names)}I", raw)))
 
@@ -846,6 +850,123 @@ class SkinWorld:
         site = self.s(via)
         self._run_to(site, site + 5, {UC_X86_REG_ECX: self.s("FAMILY_TREE")}, [self.villager(slot), text])
         e.write(self.villager(slot) + S.VILLAGER_NAME, name.encode("latin-1")[:24].ljust(25, b"\0"))
+
+    # ------------------------------------------------------------------ random new people
+    def _original(self, va: int, n: int) -> bytes:
+        for base, was in self.code_before:
+            if base <= va and va + n <= base + len(was):
+                return was[va - base:va - base + n]
+        raise EmuError(f"{va:#x} is not code")
+
+    def spawn_wrapper(self) -> int:
+        """The three-argument CVillagerManager::SpawnSpecificPeep (runtime/b200_skin_spawn_sites.py), found in the
+        image as it was before the install."""
+        import b200_skin_spawn_sites as SP
+        found = [base + at for base, was in self.code_before for at in SP.find_all(was)]
+        assert len(found) == 1, found
+        return found[0]
+
+    def spawn_target(self) -> int:
+        """What the wrapper's one call called before the install (the twelve-argument SpawnSpecificPeep)."""
+        import b200_skin_spawn_sites as SP
+        site = self.spawn_wrapper() + SP.CALL
+        rel = struct.unpack("<i", self._original(site + 1, 4))[0]
+        return (site + 5 + rel) & 0xFFFFFFFF
+
+    def spawn_callers(self) -> list[int]:
+        """Every call instruction of the game that calls the wrapper (its callers, in address order)."""
+        wrapper = self.spawn_wrapper()
+        out = []
+        for base, was in self.code_before:
+            at = was.find(b"\xE8")
+            while at >= 0:
+                if at + 5 <= len(was):
+                    rel = struct.unpack_from("<i", was, at + 1)[0]
+                    if (base + at + 5 + rel) & 0xFFFFFFFF == wrapper:
+                        out.append(base + at)
+                at = was.find(b"\xE8", at + 1)
+        return out
+
+    def spawn(self, slot, name, gender, *, head=3, body=4, via=None, args=(-1, None, 1)) -> int:
+        """The game making a random new person: the wrapper entered at the caller's call instruction `via` (or called
+        itself), the twelve-argument function a seam that makes `name` in `slot` as CVillager::Init does (inactive,
+        as the adoption and dating scenes keep their candidates; the caller activates them later) and returns the
+        slot, or -1 for a slot of -1. Returns what the wrapper returned."""
+        made = []
+
+        def make(emu):
+            made.append(tuple(emu.arg(i) for i in range(12)))
+            if slot < 0:
+                return INVALID, 0x30
+            self.clear_villager(slot)
+            self.set_villager(slot, name, gender, active=0, age=0, head=head, body=body)
+            return slot, 0x30
+        self.seam(self.spawn_target(), make)
+        a1, sex, a3 = args
+        pushed = [a1 & 0xFFFFFFFF, gender if sex is None else sex, a3 & 0xFFFFFFFF]
+        if via is None:
+            got = self.e.call(self.spawn_wrapper(), pushed, ecx=self.manager())
+        else:
+            self._run_to(via, via + 5, {UC_X86_REG_ECX: self.manager()}, pushed)
+            got = self.e.reg(0x13)  # eax
+        self.spawned_args = made
+        return struct.unpack("<i", struct.pack("<I", got & 0xFFFFFFFF))[0]
+
+    def activate(self, slot, name=None, gender=None):
+        """The scene's Accept: the candidate made a family member, a name typed in, maybe the sex flipped."""
+        v = self.villager(slot)
+        if name is not None:
+            self.e.write(v + S.VILLAGER_NAME, name.encode("latin-1")[:24].ljust(25, b"\0"))
+        if gender is not None:
+            self.e.w32(v + S.VILLAGER_GENDER, gender)
+        self.e.write(v + S.VILLAGER_ACTIVE, b"\x01")
+        self.e.w32(v + S.VILLAGER_AGE, 600)
+        self.e.w32(v + S.VILLAGER_HEALTH, 100)
+        self.e.w32(v + 0x1CBFC, self.window)
+
+    def deactivate(self, slot):
+        """The scene's Try Again / Reject: the candidate put away (mov byte [v+1BB84h], 0)."""
+        self.e.write(self.villager(slot) + S.VILLAGER_ACTIVE, b"\0")
+
+    def staff_site(self) -> int:
+        """SpawnTempWorkersDoing's CVillager::Init call (runtime/b200_staff_sites.py), in the image as it was before
+        the install."""
+        import b200_staff_sites as ST
+        found = [base + at for base, was in self.code_before for at in ST.find_all(was)]
+        assert len(found) == 1, found
+        return found[0] + ST.CALL_INIT
+
+    def staff_init_target(self) -> int:
+        site = self.staff_site()
+        rel = struct.unpack("<i", self._original(site + 1, 4))[0]
+        return (site + 5 + rel) & 0xFFFFFFFF
+
+    def worker(self, slot, name, gender, *, head=3, body=4, init_at=None):
+        """SpawnTempWorkersDoing making the visiting worker in `slot`: its Init call instruction run for real with
+        ecx = the villager and esi = the slot, as the game makes it; Init itself a seam (at `init_at`, else the stock
+        Init) that fills the record as Init does. Returns the esi each Init seam saw."""
+        seen = []
+
+        def init(emu):
+            seen.append(emu.reg(UC_X86_REG_ESI))
+            v = emu.ecx
+            emu.write(v, bytes(STRIDE))
+            emu.write(v + S.VILLAGER_NAME, name.encode("latin-1")[:24].ljust(25, b"\0"))
+            for off, val in ((S.VILLAGER_GENDER, gender), (S.VILLAGER_HEAD, head), (S.VILLAGER_BODY, body),
+                             (S.VILLAGER_AGE, 600), (S.VILLAGER_HEALTH, 100), (0x1CBFC, self.window)):
+                emu.w32(v + off, val)
+            emu.write(v + S.VILLAGER_ACTIVE, b"\x01")
+            return None, 0x30
+        self.seam(self.staff_init_target() if init_at is None else init_at, init)
+        site = self.staff_site()
+        self._run_to(site, site + 5, {UC_X86_REG_ECX: self.villager(slot), UC_X86_REG_ESI: slot}, [0] * 12)
+        return seen
+
+    def twins_now(self, mother_slot) -> int:
+        return self.e.call(self.e.dll_export("B200Skin_ConceptionTwins"), (mother_slot,))
+
+    def twins_outcome(self, slot) -> int:
+        return self.e.call(self.e.dll_export("B200Skin_TwinsOutcome"), (slot,))
 
     # ------------------------------------------------------------------ the DLL's own answers
     def tone_of(self, slot) -> int:

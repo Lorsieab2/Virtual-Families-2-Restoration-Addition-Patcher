@@ -202,8 +202,9 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "vv4k_filters.c",
                  # Change Sex and Gender Presentation and Original Looks show no text (the Story / Cheat Upgrades page
                  # asks, with its marked words): their literals are their files' kinds and headers, the companions'
-                 # export names and the Family History log's English "How" words
-                 "b200gender.cpp", "b200origlook.cpp",
+                 # export names and the Family History log's English "How" words; Head Look likewise (the Details
+                 # Screen Upgrades chooser shows its words, marked)
+                 "b200gender.cpp", "b200origlook.cpp", "b200headlook.cpp",
                  # Free Placement shows no text: its literals are its log file's name, its log lines and the
                  # companions' export names
                  "b200freeplace.cpp"}

@@ -1297,7 +1297,7 @@ def read_skin_tone_random(output_dir: Path | None) -> int | None:
 def _skin_tone_preference_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
     """The Preferred skin tone and Random Inheritance files, for the run's backup, when the run may change them: Skin
     Tones is ticked (they may be written) or the file is there (it may be rewritten or removed)."""
-    return tuple(rel for rel in (skin_tone_preference_path(), skin_tone_random_path())
+    return tuple(rel for rel in (skin_tone_preference_path(), skin_tone_random_path(), skin_tone_twins_path())
                  if SKIN_TONES_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file())
 
 
@@ -1359,6 +1359,70 @@ def write_skin_tone_random(args: argparse.Namespace, output_dir: Path, enabled_s
         raise PatchError(f"Could not write Skin Tones' Random Inheritance ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="skin_tone_random_inheritance", status="success",
                       output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.RANDOM_FILE}", chance=chance)
+
+
+# Skin Tones' Twins and triplets sliders (the same Settings window; the owner, 2026-12-08): the weights of Same tone,
+# Each inherits from the parents and Each random, 0..100 in steps of 5. Written beside the DLL as
+# vf2_skin_tones.TWINS_FILE ("<same> <inherit> <random>"; missing: 100 0 0); --skin-tone-twins SAME INHERIT RANDOM sets
+# it; when it is not given the file is left as it is.
+def skin_tone_twins_for(args: argparse.Namespace) -> tuple[int, int, int] | None:
+    """The Twins and triplets weights this run writes, or None to leave the file as it is."""
+    value = getattr(args, "skin_tone_twins", None)
+    if value is None:
+        return None
+    import vf2_skin_tones
+    if not vf2_skin_tones.twins_weights_ok(list(value) if isinstance(value, (list, tuple)) else value):
+        raise PatchError(f"Skin Tones: the Twins and triplets sliders must be three numbers from 0 to 100 in steps of "
+                         f"{vf2_skin_tones.TWINS_STEP}, not {value!r}. Nothing was written.")
+    return tuple(value)
+
+
+def skin_tone_twins_path() -> str:
+    """The Twins and triplets file, relative to the game folder (backed up with every apply)."""
+    import vf2_skin_tones
+    return f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.TWINS_FILE}"
+
+
+def read_skin_tone_twins(output_dir: Path | None) -> tuple[int, int, int] | None:
+    """The Twins and triplets weights the folder has now, or None when it has none or it cannot be read."""
+    if output_dir is None:
+        return None
+    import vf2_skin_tones
+    try:
+        text = (output_dir / SKIN_TONES_FOLDER / vf2_skin_tones.TWINS_FILE).read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return vf2_skin_tones.twins_from(text)
+
+
+def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                          process_log: list[dict[str, Any]], kept: tuple[int, int, int] | None = None) -> None:
+    """With Skin Tones installed, the Twins and triplets weights beside its DLL; without it, that file taken out.
+    `kept`: the folder's own weights from before the run (read_skin_tone_twins), used when the run names none."""
+    import vf2_skin_tones
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / vf2_skin_tones.TWINS_FILE
+    weights = skin_tone_twins_for(args)
+    if weights is None:
+        weights = kept
+    installed = SKIN_TONES_SETTING in enabled_settings and (folder / SKIN_TONES_DLL).is_file()
+    try:
+        if not installed:
+            if target.is_file():
+                target.unlink()
+                log_process_event(process_log, phase="apply", kind="skin_tone_twins", status="removed",
+                                  output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.TWINS_FILE}")
+            return
+        if weights is None:
+            return
+        data = vf2_skin_tones.twins_text(weights).encode("ascii")
+        if target.is_file() and target.read_bytes() == data:
+            return
+        atomic_write(target, data)
+    except OSError as exc:
+        raise PatchError(f"Could not write Skin Tones' Twins and triplets sliders ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="skin_tone_twins", status="success",
+                      output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.TWINS_FILE}", weights=list(weights))
 
 
 # Sharp Full Screen Picture (4K Filter)'s one setting (the row's Settings... window; the owner, 2026-11-27, the same as
@@ -4784,6 +4848,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         )
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
         kept_skin_tone_random = read_skin_tone_random(output_dir)
+        kept_skin_tone_twins = read_skin_tone_twins(output_dir)
+        skin_tone_twins_for(args)   # sliders out of range are refused before anything is written
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         kept_check_logs = read_check_logs(output_dir)
@@ -4930,6 +4996,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
+            write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
@@ -5350,6 +5417,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skin Tones' Random Inheritance: 0 off (babies take their tone from their parents), else the chance in "
              "percent that a baby gets any of the eleven tones instead; used only while skin_tones is enabled. When "
              "omitted, the folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--skin-tone-twins",
+        type=int,
+        nargs=3,
+        default=None,
+        metavar=("SAME", "INHERIT", "RANDOM"),
+        help="Skin Tones' Twins and triplets sliders, each 0 to 100 in steps of 5: how likely a multiple birth's extra "
+             "babies get the first baby's tone (Same tone), each inherit from the parents, or each get a random tone "
+             "(players' default 100 0 0); used only while skin_tones is enabled. When omitted, the folder's own choice "
+             "is kept.",
     )
     apply_cmd.add_argument(
         "--sharp-picture-fit",

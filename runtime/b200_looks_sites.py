@@ -70,16 +70,23 @@ class Pin:
 
     skip:   leading bytes that are wildcards because another companion DLL writes its 5-byte jmp there.
     splice: (offset, length) of the instruction this DLL replaces, or None.
+    wild:   (offset, length) runs that are wildcards because another companion DLL splices them (Head Look).
     """
 
-    def __init__(self, name, va, hexbytes, note, skip=0, splice=None):
+    def __init__(self, name, va, hexbytes, note, skip=0, splice=None, wild=()):
         self.name = name
         self.va = va
         self.bytes = bytes.fromhex("".join(hexbytes) if isinstance(hexbytes, tuple) else hexbytes)
         self.note = note
         self.skip = skip
         self.splice = splice
-        self.wild = ()
+        self.wild = wild
+
+
+# Head Look (vf2headlook_b200.dll, runtime/b200_headlook_sites.py) splices DrawVillager's old-head test, the 11 bytes
+# `cmp [esi+ebx+236C4h], 384h` at dv_sex +2Bh: a wildcard here, so these DLLs resolve whichever starts first. Neither
+# DLL writes there; each still checks its own splice holds the stock compare before it writes.
+DV_OLD_HEAD_TEST = (0x2B, 11)
 
 
 COMPANION_HOOKED = 5          # Family History's entry jmp on CVillager::Impregnate
@@ -96,7 +103,8 @@ PINS = [
     Pin("impregnate", 0x4BC230, HEX_impregnate,
         "CVillager::Impregnate head: the Family Tree (+0Ch) and the villager manager (+20h).", skip=COMPANION_HOOKED),
     Pin("dv_sex", 0x4C5DEE, HEX_dv_sex,
-        "DrawVillager: the sex compare (+0Fh, 7 bytes: cmp [esi+ebx+236C8h], eax) before setne al.", splice=(0x0F, 7)),
+        "DrawVillager: the sex compare (+0Fh, 7 bytes: cmp [esi+ebx+236C8h], eax) before setne al; the old-head "
+        "test at +2Bh is a wildcard (Head Look splices it).", splice=(0x0F, 7), wild=(DV_OLD_HEAD_TEST,)),
     Pin("detail_sex", 0x4BBD9D, HEX_detail_sex,
         "DrawDetailVillager: the sex compare (+08h, 6 bytes: cmp [edi+6A58h], ebx) before setne bl.", splice=(0x08, 6)),
     Pin("event_sex", 0x4BBFDA, HEX_event_sex,
