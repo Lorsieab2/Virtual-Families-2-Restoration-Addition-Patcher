@@ -13579,6 +13579,15 @@
    "is_format": null
   },
   {
+   "name": "time.a_time_warp_is_already_on_its_way_keep_t",
+   "english": "A time warp is already on its way. Keep the game running until it is done. Nothing was charged.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 285 letters",
+   "max_length": 285,
+   "is_format": null
+  },
+  {
    "name": "time.custom",
    "english": "custom",
    "wide": true,
