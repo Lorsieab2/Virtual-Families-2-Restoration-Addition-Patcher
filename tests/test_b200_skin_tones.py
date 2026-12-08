@@ -91,7 +91,9 @@ def test_names_agree_everywhere():
     # Skin Tones has its own loader: the Family History DLL never loads it, it only asks it for a tone's name and
     # a member's tone when it is already loaded (the Birth record's "Skin tone:" line, 2026-12-04)
     assert 'LoadLibraryW(L"vf2skin' not in history and 'LoadLibraryA("vf2skin' not in history
-    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 2 and "B200History_ToneChanged" in history
+    # (the third: the Twins and triplets outcome, B200Skin_ConceptionTwins / B200Skin_TwinsOutcome, 2026-12-08)
+    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 3 and "B200History_ToneChanged" in history
+    assert '"B200Skin_ConceptionTwins"' in history and '"B200Skin_TwinsOutcome"' in history
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('SKIN_TONES_FLAG_SECTION = ".vf2skin"', 'SKIN_TONES_DLL_NAME = "vf2skin_b200.dll"',
                    'SKIN_TONES_INI_NAME = "vf2skin.ini"', 'GetProcAddress(module, "B200Skin_Startup")',

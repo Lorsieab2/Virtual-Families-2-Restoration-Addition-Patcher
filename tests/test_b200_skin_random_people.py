@@ -39,7 +39,7 @@ B209_ROUTES = ("CAdoptionScene::GeneratePeepCandidate", "CDatingScene::GenerateP
 
 # ===================================================================== always
 def test_the_header_is_a_fresh_render():
-    text = (RUNTIME / "native" / "b200skin" / SP.HEADER).read_bytes().decode("ascii")
+    text = (RUNTIME / "native" / "b200skin" / SP.HEADER).read_text(encoding="ascii")   # either line ending
     assert text == SP.render_header()
     cpp = (RUNTIME / "native" / "b200skin" / "b200skin.cpp").read_text()
     assert '#include "b200skin_spawn.h"' in cpp and "FindSpawnCall" in cpp
