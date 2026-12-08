@@ -305,20 +305,80 @@ crease, under the brow band, stays skin. Then HAIR LAST: a toned pixel colourful
 whose hue turns between them by more than PAIR_HUE 45 degrees is hair (HAIR PAIR now also counts a hue turn: the big
 heads' old hair is lavender, not gray), so the blond and orange bangs of big head rows 26, 37, 38 and 41 to 45 stay
 untoned. The cream line under the old man 32's silver hair is hair-gray (chroma under GROW_MIN_C) and stays untoned.
+With them, the Virtual Villagers patcher's brow band (row_band; VV #965, 6d3180115,
+scripts/skin_gate_brows_2026_12_08.py, rule for rule): the toned pixels 6 to 2 rows over each eye white's top row,
+across its columns and 2 more either side, that are 0.15 or more darker than the cell's median skin, or 0.05 darker and
+either grayer (chroma under half the skin's) or 25 degrees or more off its hue, are brows; a piece of them touching the
+eye's whole white (grown through the light, hueless untoned pixels joined to it: L 0.75, chroma under 0.06) is the lash
+line and stays toned, and a pixel FOREHEAD took (a half-light hairline pixel) stays toned too: the forehead wins.
 The report counts "brow pixels no longer toned" and "hair whose hue turns, no longer toned (last)". Pinned in
 `tests/test_skin_face_features_hairline.py` (brows, bangs, the crease, the cream line).
 
-THE LIPS (the recolour, not the mask; the owner, 2026-12-07: "Make sure the lips in porcelain are visible like the base
-skin tone!!! Across all skin tones!!!"). The Virtual Villagers patcher's `lip_pixels` / `lip_colour` / `_lip_steps`
-(`src/vf2_skin_art.py`, the DLL's `ToneLips` / `LipColour`, number for number): on a head sheet a lip is an unmasked,
-opaque pixel of OKLCh hue 330 to 45 degrees and chroma 0.06 or more, below 0.55 of the head's height, with skin left
-and right of it in its row and below it in its column. It keeps its hue and chroma and takes the lightness a skin pixel
-that far below the middle takes; it must stand off the toned cheek (the median OKLab of the mask within 2 px) at least
-as far as on the art, stepping darker (8 steps to SHADOW_FLOOR) and then lighter (16 steps up to the toned cheek plus
-the art's lightness gap) until it does, else the farthest step. VF2's own guard, LIP_REACH 0.3: a lip's piece of
-lip-coloured pixels (diagonals too) must not reach above 0.3 of the head's height, because VF2's red hair drawn past
-the ear and red glasses frames pass every other test and came out light pink on the dark tones.
+BLEND and SPECKS never take a colourful pixel off the skin's hue (chroma GROW_MIN_C or more, more than OFF_HUE, 3 times
+GROW_HUE, from it) that both drawings share: a hair clip's green leaf (big head 10 row 16), green irises (female head
+10 row 42) and an earring's eye ring (big head row 37) once came in as blends or specks. Such a pixel blends only
+with hair that the other drawing changes (red hair going gray at male head 32's hairline stays a blend).
 
+HAIR OUTLINE (every head sheet; the VF chat, 2026-12-08: black streaks on Jessiana's Ebony forehead under her bangs).
+After BROWS AND HAIR LAST, `hair_outline` takes out of each head's skin, two rings deep, the toned pixels above the
+eyes more than FEATURE_DARK 0.3 and HAIR_OUTLINE_DL 0.05 darker than the skin's median (a hairline BLEND is not) that touch an opaque untoned pixel (the hair, a brow),
+never within 1 px of an eye white or iris (the lash line stays skin): a strand's dark outline is the hair's, and the
+shading took it to black on the dark tones. Untoned it keeps the game's dark brown. The last pass takes what is left
+of it with the eye whites. The report counts "dark
+hair-outline pixels over the forehead no longer toned".
+
+EYE WHITES reach the whole white (Logino, big head row 36: the lower half of his whites, past the iris's reach, was
+toned and went dark on Ebony): `eye_whites` now also takes every true white (near-white, chroma under PATH_WHITE_C)
+joined to the eye's white within EYE_WHITE_REACH 12 px of the pupil or iris. The last pass, as before, untones every eye white.
+
+The brow band, HAIR SHADOW and THE CROWN find the eyes with `main_eyes`: of the eye-white pieces, those at least
+EYES_SHARE 0.25 the size of the biggest whose top row is within EYES_ROWS 8 of its top. VF2's own guard: a gray head's
+silver highlight high on the scalp (big head 10 row 34, the receding old man) passed for an eye white, and the brow band
+then untoned a strip of his scalp. VV's heads draw no such highlight.
+
+HAIR SHADOW, THE CROWN and FACE LINES (every head sheet; the Virtual Villagers patcher's release-gate scalp and
+crow's-feet passes, VV #965 a9c6207c7, scripts/skin_gate_scalp_2026_12_08.py and skin_gate_face_lines_2026_12_08.py).
+After HAIR OUTLINE: `hair_shadow` takes out a toned pixel over the eyes' top row SHADOW 0.20 or more darker than the
+face (the mark from the eyes' top row to 8 rows under their bottom), or down to their bottom row (the temples)
+SHADOW_EYES 0.30 darker, joined to the hair (untoned opaque pixels) directly or through other such pixels: the hair's
+shadow and the gaps between strands, which toned went to the floor and read black on Ebony. Never within SHADOW_GUARD
+3 px of an eye white, and (VF2's own guard) never in the SHADOW_BROW 8 rows over one across its columns and 3 more:
+VF2's big heads draw their brows there, and the brows are untoned, so VV's rule read a brow as hair and took the toned
+pixels round it. `scalp_crown` (only the heads in CROWNS, each looked at: big head 10 row 25 column 3, the cream
+forehead inside her gray hair above her glasses) tones an untoned opaque piece of SCALP_MIN 6 or more pixels, SCALP_ROOM
+4 or more rows over the eyes, SCALP_L 0.70 light, chroma 0.04 to 0.16, hue 50 to 100 degrees, whole. A pale streak on
+hair is shine and no crown; on every other head the same test finds blond and tan hair, so it is never run there.
+`face_lines` tones a yellow-green piece (hue 95 to 140, chroma 0.09 or more, L 0.65 to 0.93) of at most LINE_MAX 4
+pixels from the eyes' top row to LINE_BELOW 4 rows under their bottom, with LINE_NEAR 3 toned pixels round one of its
+pixels and none beside an eye white, when nothing but skin, the eye's whites and the see-through edge surround it: a
+wrinkle line drawn on the skin. The report counts "hair-shadow pixels over the eyes no longer toned", "pale crown
+pixels toned" and "face-line pixels toned".
+
+THE LIPS (the recolour, not the mask; the owner, 2026-12-07: "Make sure the lips in porcelain are visible like the base
+skin tone!!! Across all skin tones!!!"). The Virtual Villagers patcher's `lip_pixels` / `lip_piece` / `_lip_steps` as
+of its 2026-12-08 update (VV branch fix/skin-gate-103, 2f2e30d65; `src/vf2_skin_art.py`, the DLL's `ToneLips` /
+`LipPiece`, rule for rule): on a head sheet a lip is an unmasked, opaque pixel of OKLCh hue 330 to 49 degrees and
+chroma 0.06 or more, over the chin (skin below it in its column) and inside the face (skin left and right in its row),
+or on the face's edge within LIP_EDGE 2 px in a head with none inside. A warm one (hue past 45) must stand off its
+cheek. An 8-connected piece of them is the lips when it reaches below 0.55 of the head's height (or, the lowest piece,
+below LIP_HIGH 0.3: a face looking up), unless it sits over an eye's white (a brow), runs on into red covering more
+than LIP_SHARE 0.15 of the head (hair), or lies by an eye's white at least 3 rows tall: beside it without reaching
+below it (its outline), within 1 row under it (a glasses rim, a lower lid), not below its top, or farther than
+LIP_REACH 0.5 of the face's widest row past the eyes. A small mouth drawn inside the mask (at most LIP_PULL 3 px,
+red, darker and more colourful than its cheek, between the eyes' outer whites, in the lower face) is pulled out of
+it. Each piece takes one lightness step (`lip_piece`): its middle pixel walks the steps, every pixel keeping its own
+hue, chroma and offset from it, to the first step at which the piece's mean distance from the toned cheek round it
+(the mask within 2 px, lips not counted) reaches the art's and LIP_MARGIN 3% more, else the farthest. On a light tone
+(toned cheek L 0.6 or more) the steps go darker first (16 down to SHADOW_FLOOR), then lighter; on a darker tone
+lighter first (at least the art's lip-to-cheek gap and LIP_LIFT 0.05 over the toned cheek), then darker. This ends
+the speckle of light and dark single pixels on big head row 42's woman.
+Of what is left the biggest group (LIP_NEAR 3: lips more than 3 px apart are not one mouth; then the lowest, then the
+first) is the mouth, one mouth a head.
+VF2's own guard, kept because VV's rules miss two VF2 cases (and applied before LIP_NEAR): LIP_CROWN 0.3, a piece whose red (diagonals too, within
+the head's columns) runs up above 0.3 of the head's height is not lips. VV's eye rules look for an eye's white; VF2's
+red glasses frames hold blue lenses (big heads rows 9, 17, 21 and 32: the lower rims came out as lips), and VF2's
+small heads look up and to the side with red or auburn hair at the brow (female heads 17, 22, 30; male heads 9, 21,
+30, 34).
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
 ## Steps and commands, in order
