@@ -5212,7 +5212,7 @@ def skin_tones_on(images: Path) -> bool:
     if not (files / "vf2skin_b200.dll").is_file():
         return False
     try:
-        text = (files / "vf2skin.ini").read_bytes().decode("latin-1")
+        text = (files / "vf2skin.ini").read_bytes().decode("utf-8", "replace")
     except OSError:
         return False
     section = None
