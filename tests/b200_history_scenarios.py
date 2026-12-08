@@ -1969,6 +1969,38 @@ def _skin_tones(w: HistoryWorld, tones: dict):
     w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
 
 
+def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
+    """Twins with Skin Tones: the Conception record names the Twins and triplets outcome Skin Tones rolled for it (asked
+    for the mother while it is under way), and each twin's Birth record names the outcome that gave their tone, under
+    their Skin tone line; a single birth names none."""
+    founded(w)
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    asked = []
+
+    def conception_twins(emu):
+        asked.append(("conception", emu.arg(0)))
+        return 3, 0
+
+    def twins_outcome(emu):
+        asked.append(("birth", emu.arg(0)))
+        return 2, 0
+    w.e.dyn_procs["B200Skin_ConceptionTwins"] = conception_twins
+    w.e.dyn_procs["B200Skin_TwinsOutcome"] = twins_outcome
+    assert w.impregnate(0, 1, (0, 99)) == 1
+    w.deliver(0)
+    rec = w.records()
+    head, lines = rec[-3]
+    assert head == "Conception 1"
+    assert lines[lines.index("  Babies Nursing: 2") + 1] == "  Twins and triplets skin tone: Each random", lines
+    for _, lines in rec[-2:]:
+        assert lines.count("    Twins and triplets skin tone: Each inherits from the parents") == 1, lines
+    assert ("conception", 0) in asked and sorted(s for k, s in asked if k == "birth") == sorted(w.spawned)
+    asked.clear()
+    w.impregnate(0, 1, (99,))
+    w.deliver(0)
+    assert asked == [] and not any("Twins and triplets" in x for _, ls in w.records()[-2:] for x in ls)
+
+
 def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
     """With Skin Tones, a marriage and a new generation write each person's skin tone (as a birth does); a last name
     Last Names gave is written once, in that person's next record, with where it came from."""
@@ -2045,7 +2077,7 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_child_dies, scenario_spouse_dies_and_remarriage,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,
        scenario_a_grandparent_who_dies_is_a_grandparent,

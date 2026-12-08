@@ -1306,6 +1306,8 @@ static unsigned char *FindFather(const unsigned char *mother, int head, int body
     return 0;
 }
 
+static const char *SkinTwinsWord(const char *exportName, int slot);   // below, with the other Skin Tones lines
+
 static void OnConception(const unsigned char *mother, const unsigned char *father) {
     int slot = CurrentSlot();
     if (!slot) return;
@@ -1324,6 +1326,10 @@ static void OnConception(const unsigned char *mother, const unsigned char *fathe
     if (father) Member(t, "  ", "Father", f, "Age at conception");
     else Field(t, "  ", "Father", "(unknown)");
     t.S("  Babies ").S(Word(HIST_STR_NURSING)).S(": ").I(I32(mother, HIST_VILLAGER_CARRIED)).NL();
+    // twins or triplets: Skin Tones' outcome for their tones, rolled for this conception
+    if (I32(mother, HIST_VILLAGER_CARRIED) > 1)
+        if (const char *how = SkinTwinsWord("B200Skin_ConceptionTwins", m.slot))
+            t.S("  Twins and triplets skin tone: ").S(how).NL();
     Generation(t, Generations());
     Write(slot, "Conception", Body);
 }
@@ -1393,6 +1399,18 @@ static const char *SkinToneOfSlot(int slot) {
     return kept > 0 && (kept & 0xFF) ? SkinToneName(kept & 0xFF) : 0;
 }
 
+// Skin Tones' Twins and triplets outcome (the owner, 2026-12-08; the Virtual Villagers patcher's "Twins and triplets
+// skin tone" line): the word for the code its export gives (1 Same tone, 2 Each inherits from the parents, 3 Each
+// random), or 0 when Skin Tones is not in the game or gives none.
+static const char *SkinTwinsWord(const char *exportName, int slot) {
+    static const char *const kWords[3] = { "Same tone", "Each inherits from the parents", "Each random" };
+    typedef int (__cdecl *TwinsFn)(int slot);
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    TwinsFn of = skin ? (TwinsFn)GetProcAddress(skin, exportName) : 0;
+    const int outcome = of ? of(slot) : 0;
+    return outcome >= 1 && outcome <= 3 ? kWords[outcome - 1] : 0;
+}
+
 // A family member's "Skin tone: <tone>" line (as a Birth's), when Skin Tones holds a tone for them.
 static void ToneLine(Text &t, const char *indent, const Person &p) {
     if (p.slot < 0) return;
@@ -1425,6 +1443,9 @@ static void OnBirths(int mother) {
         t.S("    Sex: ").S(SexWord(c.sex)).NL().S("    Head: ").I(c.head).NL().S("    Body: ").I(c.body).NL();
         // the baby's skin tone, rolled at the conception (Skin Tones; the Virtual Villagers patcher's "Skin tone")
         if (const char *tone = SkinToneOfSlot(born[i])) t.S("    Skin tone: ").S(tone).NL();
+        if (n > 1)
+            if (const char *how = SkinTwinsWord("B200Skin_TwinsOutcome", born[i]))
+                t.S("    Twins and triplets skin tone: ").S(how).NL();
         LastNameLine(t, "    ", c);
         t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
         if (known == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();

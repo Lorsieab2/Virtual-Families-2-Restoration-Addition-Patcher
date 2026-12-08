@@ -91,7 +91,20 @@ SKIN_TONE_SETTINGS_NOTE = ("Default Patches sets No preference with Random inher
 SKIN_TONE_RANDOM_LABEL = "Random inheritance"
 SKIN_TONE_RANDOM_CHANCE_LABEL = "Chance of random skin tone:"
 SKIN_TONE_RANDOM_NOTE = ("While it is ticked, this share of babies get any of the eleven tones, Default/Base Game "
-                         "included, instead of a tone from their parents; twins and triplets still share one.")
+                         "included, instead of a tone from their parents; twins and triplets follow the sliders below.")
+# Twins and triplets (the same window; the owner, 2026-12-08: "twins and triplets can get either the same skin tone,
+# inherit from parents or random skin tone!!! (PUT A SETTING IN SKIN TONE SETTINGS!!!!!!!!) FOR OWNERS DEFAULTS EQUAL
+# CHANCE OF ALL 3 OUTCOMES", "OH AND PUT A SLIDER SO WE CAN ADJUST THE CHANCE OF EACH OUTCOME!!!!! 0-100", "use the same
+# defaults as vv"; the Virtual Villagers patcher's words): three sliders, 0-100 in steps of 5; each multiple birth rolls
+# one outcome for all its extra babies, slider / sum of the three.
+SKIN_TONE_TWINS_LABEL = "Twins and triplets"
+SKIN_TONE_TWINS_SLIDER_LABELS = vf2_skin_tones.TWINS_NAMES
+SKIN_TONE_TWINS_KEYS = ("skin_tone_twins_same", "skin_tone_twins_inherit", "skin_tone_twins_random")
+SKIN_TONE_TWINS_CHANCES = "Chance of each: {0}% / {1}% / {2}%"
+SKIN_TONE_TWINS_ALL_ZERO = "All three are at 0, so every extra baby gets the first baby's tone (Same tone)."
+SKIN_TONE_TWINS_NOTE = ("Each set of twins or triplets gets one of these: the same tone for all of them, each baby's own "
+                        "tone from the parents, or each baby a random tone. The first baby always takes after the "
+                        "parents. Default Patches: 100 / 0 / 0; Owner's Defaults: 100 / 100 / 100.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -206,6 +219,48 @@ def save_saved_skin_tone_random(on: bool, chance: int, settings_path: Path | Non
     data[SKIN_TONE_RANDOM_KEY] = bool(on)
     data[SKIN_TONE_RANDOM_PERCENT_KEY] = min(max(int(chance), 1), 100)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def snap_skin_tone_twins(value) -> int:
+    """A Twins and triplets slider's place: the nearest step of 5 within 0..100."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 0
+    step = vf2_skin_tones.TWINS_STEP
+    return int(min(max(int(value / step + 0.5) * step, 0), vf2_skin_tones.TWINS_MAX))
+
+
+def load_saved_skin_tone_twins(settings_path: Path | None = None) -> tuple[int, int, int]:
+    """The Twins and triplets sliders as the settings file keeps them: (same, inherit, random), each 0..100 in steps
+    of 5; a value missing or not one of those is that slider's default (100, 0, 0)."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    out = []
+    for key, default in zip(SKIN_TONE_TWINS_KEYS, vf2_skin_tones.TWINS_DEFAULT):
+        value = data.get(key, default)
+        ok = (not isinstance(value, bool) and isinstance(value, int) and 0 <= value <= vf2_skin_tones.TWINS_MAX
+              and value % vf2_skin_tones.TWINS_STEP == 0)
+        out.append(value if ok else default)
+    return tuple(out)
+
+
+def save_saved_skin_tone_twins(weights, settings_path: Path | None = None) -> None:
+    """Keep the Twins and triplets sliders in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    for key, value in zip(SKIN_TONE_TWINS_KEYS, weights):
+        data[key] = int(value)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def skin_tone_twins_chances_text(weights) -> str:
+    """The line beside the Twins and triplets sliders: each outcome's chance, slider / sum of the three."""
+    return SKIN_TONE_TWINS_CHANCES.format(*vf2_skin_tones.twins_percentages(*weights))
+
+
+def skin_tone_twins_slider_text(weight: int, share: int) -> str:
+    """The words beside one Twins and triplets slider: its value and its chance now, e.g. "100 (33%)"."""
+    return f"{weight} ({share}%)"
 
 
 def load_saved_skin_tone_preference(settings_path: Path | None = None) -> int:
@@ -512,6 +567,7 @@ def build_apply_namespace(
     slider_values: dict[str, int | float] | None = None,
     skin_tone_preference: int | None = None,
     skin_tone_random_inheritance: int | None = None,
+    skin_tone_twins: tuple[int, int, int] | None = None,
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
     check_logs_automatically: bool | None = None,
@@ -548,6 +604,9 @@ def build_apply_namespace(
         skin_tone_preference=skin_tone_preference,
         # Skin Tones' Random Inheritance chance (0 off, 1..100); written beside its DLL only while Skin Tones is ticked.
         skin_tone_random_inheritance=skin_tone_random_inheritance,
+        # Skin Tones' Twins and triplets sliders (same, inherit, random); written beside its DLL only while Skin Tones
+        # is ticked.
+        skin_tone_twins=None if skin_tone_twins is None else list(skin_tone_twins),
         # The Content Filters ticked in their Settings window (None keeps the folder's own); used only while Content
         # Filters is ticked. Custom Events' folder is the patcher's own.
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
@@ -1094,6 +1153,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         # settings file, and its open window.
         self.skin_tone_preference: int = load_saved_skin_tone_preference()
         self.skin_tone_random_on, self.skin_tone_random_percent = load_saved_skin_tone_random()
+        # ... and its Twins and triplets sliders (same, inherit, random).
+        self.skin_tone_twins: tuple[int, int, int] = load_saved_skin_tone_twins()
         self.content_filters: set[str] = load_saved_content_filters()
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
@@ -1848,6 +1909,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
+        # Twins and triplets: 100 / 0 / 0, they share one tone as before (the owner, 2026-12-08: "use the same defaults
+        # as vv").
+        self.set_skin_tone_twins(vf2_skin_tones.TWINS_DEFAULT)
         self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_DEFAULT)
 
     def select_all_settings(self) -> None:
@@ -1903,6 +1967,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(True, vf2_skin_tones.RANDOM_OWNERS_DEFAULT)
+        # Twins and triplets: 100 / 100 / 100 (the owner, 2026-12-08: "FOR OWNERS DEFAULTS EQUAL CHANCE OF ALL 3
+        # OUTCOMES").
+        self.set_skin_tone_twins(vf2_skin_tones.TWINS_OWNERS_DEFAULT)
         # More Events' replacement chance at 50 (the owner, 2026-12-05: "Slider, 50% in OD").
         self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT)
 
@@ -2152,6 +2219,22 @@ class VF2PatcherGUI(ToolsTabMixin):
                 window._vf2_show()
         return on, chance
 
+    def set_skin_tone_twins(self, weights) -> tuple[int, int, int]:
+        """Set the Twins and triplets sliders (same, inherit, random; each snapped to 0..100 in steps of 5), save them,
+        and show them in an open window."""
+        weights = tuple(snap_skin_tone_twins(w) for w in weights)
+        if weights != self.skin_tone_twins:
+            self.skin_tone_twins = weights
+            try:
+                save_saved_skin_tone_twins(weights)
+            except OSError as exc:
+                self._append_log(f"Could not save Skin Tones' Twins and triplets sliders: {exc}\n")
+        window = self.skin_tone_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if window is not None and window.winfo_exists():
+                window._vf2_show()
+        return weights
+
     def set_skin_tone_preference(self, value) -> int:
         """Choose the Preferred skin tone (a label, 0..10 or 15), save it, and show it in an open window."""
         chosen = vf2_skin_tones.preference_from(value)
@@ -2170,8 +2253,9 @@ class VF2PatcherGUI(ToolsTabMixin):
     def open_skin_tone_settings(self) -> tk.Toplevel:
         """Skin Tones' Settings window: the Preferred skin tone (No preference, Default/Base Game or S1..S10) and its "?"
         guide, which shows the ten tones on a woman and a man; and Random inheritance, a tick and its "Chance of random
-        skin tone" slider (1..100, usable only while ticked). Each choice is saved at once and used the next time the
-        patches are applied."""
+        skin tone" slider (1..100, usable only while ticked); and Twins and triplets, three sliders (Same tone, Each
+        inherits from the parents, Each random; 0..100 in steps of 5) with each outcome's chance shown beside them and a
+        note when all three are at 0. Each choice is saved at once and used the next time the patches are applied."""
         existing = self.skin_tone_window
         if existing is not None and existing.winfo_exists():
             existing.deiconify()
@@ -2208,6 +2292,37 @@ class VF2PatcherGUI(ToolsTabMixin):
         ttk.Label(chance_line, textvariable=chance_words, width=5).pack(side="left")
         ttk.Label(frame, text=SKIN_TONE_RANDOM_NOTE, wraplength=500, justify="left",
                   foreground="#555555").pack(anchor="w", padx=(22, 0), pady=(2, 0))
+        # Twins and triplets: three sliders 0..100 in steps of 5, each outcome's chance shown live, a note at 0/0/0.
+        heading = ttk.Frame(frame)
+        heading.pack(fill="x", anchor="w", pady=(10, 2))
+        ttk.Label(heading, text=SKIN_TONE_TWINS_LABEL).pack(side="left")
+        width = max(len(text) for text in SKIN_TONE_TWINS_SLIDER_LABELS) + 1
+        twins_vars, twins_words, twins_sliders = [], [], []
+        for k, text in enumerate(SKIN_TONE_TWINS_SLIDER_LABELS):
+            row = ttk.Frame(frame)
+            row.pack(fill="x", anchor="w", padx=(22, 0), pady=1)
+            ttk.Label(row, text=text, width=width).pack(side="left")
+            value = tk.IntVar(value=self.skin_tone_twins[k])
+            words = tk.StringVar(value="")
+
+            def moved(raw, k=k) -> None:
+                weights = list(self.skin_tone_twins)
+                weights[k] = snap_skin_tone_twins(raw)
+                self.set_skin_tone_twins(weights)
+
+            twin_slider = tk.Scale(row, variable=value, orient="horizontal", from_=0, to=vf2_skin_tones.TWINS_MAX,
+                                   resolution=vf2_skin_tones.TWINS_STEP, length=220, showvalue=False, command=moved)
+            twin_slider.pack(side="left", padx=(8, 4))
+            ttk.Label(row, textvariable=words, width=11).pack(side="left")
+            twins_vars.append(value)
+            twins_words.append(words)
+            twins_sliders.append(twin_slider)
+        twins_chances = tk.StringVar(value=skin_tone_twins_chances_text(self.skin_tone_twins))
+        ttk.Label(frame, textvariable=twins_chances).pack(anchor="w", padx=(22, 0), pady=(2, 0))
+        twins_zero = ttk.Label(frame, text=SKIN_TONE_TWINS_ALL_ZERO, wraplength=500, justify="left",
+                               foreground="#555555")
+        twins_note = ttk.Label(frame, text=SKIN_TONE_TWINS_NOTE, wraplength=500, justify="left", foreground="#555555")
+        twins_note.pack(anchor="w", padx=(22, 0), pady=(2, 0))
         ttk.Label(frame, text=SKIN_TONE_SETTINGS_NOTE, wraplength=520, justify="left",
                   foreground="#555555").pack(anchor="w", pady=(8, 0))
 
@@ -2218,6 +2333,16 @@ class VF2PatcherGUI(ToolsTabMixin):
                 chance.set(self.skin_tone_random_percent)
             chance_words.set(f"{self.skin_tone_random_percent}%")
             slider.configure(state="normal" if self.skin_tone_random_on else "disabled")
+            shares = vf2_skin_tones.twins_percentages(*self.skin_tone_twins)
+            for value, words, weight, share in zip(twins_vars, twins_words, self.skin_tone_twins, shares):
+                if value.get() != weight:
+                    value.set(weight)
+                words.set(skin_tone_twins_slider_text(weight, share))
+            twins_chances.set(skin_tone_twins_chances_text(self.skin_tone_twins))
+            if sum(self.skin_tone_twins) == 0:
+                twins_zero.pack(anchor="w", padx=(22, 0), pady=(2, 0), before=twins_note)
+            else:
+                twins_zero.pack_forget()
 
         def close() -> None:
             self.skin_tone_window = None
@@ -2232,6 +2357,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog._vf2_box = box
         dialog._vf2_random = random_tick
         dialog._vf2_chance = slider
+        dialog._vf2_twins = twins_sliders
+        dialog._vf2_twins_chances = twins_chances
+        dialog._vf2_twins_zero = twins_zero
         show()
         dialog._vf2_close = close
         self._center_dialog(dialog)
@@ -2643,6 +2771,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 slider_values=self.slider_values,
                 skin_tone_preference=self.skin_tone_preference,
                 skin_tone_random_inheritance=self.skin_tone_random_percent if self.skin_tone_random_on else 0,
+                skin_tone_twins=self.skin_tone_twins,
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
                 check_logs_automatically=self.check_logs_var.get(),

@@ -137,7 +137,8 @@ def inherit(father: int, mother: int, r100: int, r3: int, rn: int) -> int:
 # villagers get randomly assigned a random skin tone when born, including games own", with "a slider attached to it:
 # chance of random skin tone"; Owner's Defaults on at 50, "maybe for owners defaults there should be a 50:50 random:head inheritance chance."; first at 100, "for every single game even vv and vf"). The patcher writes
 # the chance beside the DLL as RANDOM_FILE ("0".."100"; 0 or missing: off). A baby rolled at the conception gets any of
-# the eleven with that chance, else the head rule; twins and triplets still copy the first.
+# the eleven with that chance, else the head rule; twins and triplets copy the first unless the Twins and triplets
+# sliders say otherwise (TWINS AND TRIPLETS below).
 RANDOM_FILE = "vf2skin_random_inheritance.txt"
 RANDOM_DEFAULT = 0              # players' default: off
 RANDOM_OWNERS_DEFAULT = 50      # Owner's Defaults: on, at 50 (half random, half from the parents)
@@ -166,6 +167,82 @@ def random_percent_from(value) -> int:
         return value if 0 <= value <= 100 else 0
     text = str(value or "").strip()
     return int(text) if text.isdigit() and 0 <= int(text) <= 100 else 0
+
+
+# TWINS AND TRIPLETS (the owner, 2026-12-08: "twins and triplets can get either the same skin tone, inherit from
+# parents or random skin tone!!! (PUT A SETTING IN SKIN TONE SETTINGS!!!!!!!!) FOR OWNERS DEFAULTS EQUAL CHANCE OF ALL 3
+# OUTCOMES", then "OH AND PUT A SLIDER SO WE CAN ADJUST THE CHANCE OF EACH OUTCOME!!!!! 0-100", "use the same defaults as
+# vv"; the Virtual Villagers patcher's skin_tone_twins.h and twins_outcome). Three sliders in the Settings window, 0..100
+# in steps of TWINS_STEP. Each multiple birth rolls ONE outcome at the conception for all its extra babies, each
+# outcome's chance its slider over the sum of the three; all three 0: Same tone. The first baby always rolls by the
+# baby rule. The patcher writes the three beside the DLL as TWINS_FILE ("<same> <inherit> <random>"; missing: 100 0 0).
+TWINS_FILE = "vf2skin_twins.txt"
+TWINS_SAME, TWINS_INHERIT, TWINS_RANDOM = 1, 2, 3
+TWINS_NAMES = ("Same tone", "Each inherits from the parents", "Each random")
+TWINS_LOG_LABEL = "Twins and triplets skin tone"    # the Family History log's Conception and Birth line
+TWINS_MAX = 100
+TWINS_STEP = 5
+TWINS_DEFAULT = (100, 0, 0)             # players' default: twins and triplets match, as before
+TWINS_OWNERS_DEFAULT = (100, 100, 100)  # Owner's Defaults: each outcome equally likely
+
+
+def twins_weights_ok(weights) -> bool:
+    """Three whole numbers 0..100 in steps of TWINS_STEP."""
+    return (isinstance(weights, (tuple, list)) and len(weights) == 3
+            and all(not isinstance(w, bool) and isinstance(w, int) and 0 <= w <= TWINS_MAX and w % TWINS_STEP == 0
+                    for w in weights))
+
+
+def twins_outcome(same: int, inherit_weight: int, random_weight: int, roll: int) -> int:
+    """The birth's one outcome (the DLL's TwinsOutcome): the weights (each held to 0..100) and the roll, any whole
+    number (the DLL's roll is Random(sum)). TWINS_SAME, TWINS_INHERIT or TWINS_RANDOM."""
+    same, inherit_weight, random_weight = (min(max(w, 0), TWINS_MAX) for w in (same, inherit_weight, random_weight))
+    total = same + inherit_weight + random_weight
+    if total == 0:
+        return TWINS_SAME
+    roll %= total
+    if roll < same:
+        return TWINS_SAME
+    return TWINS_INHERIT if roll < same + inherit_weight else TWINS_RANDOM
+
+
+def twins_percentages(same: int, inherit_weight: int, random_weight: int) -> tuple[int, int, int]:
+    """Each outcome's chance in whole percent, as the Settings window shows it: slider / sum of the three, rounded;
+    all three 0: Same tone always (100, 0, 0)."""
+    total = same + inherit_weight + random_weight
+    if total <= 0:
+        return 100, 0, 0
+    return tuple(int(100 * w / total + 0.5) for w in (same, inherit_weight, random_weight))
+
+
+def extra_baby(outcome: int, first: int, father: int, mother: int, random_percent: int, rr: int, r100: int, r3: int,
+               rn: int) -> int:
+    """A second or third baby's tone by the birth's outcome (the DLL's ExtraBaby)."""
+    if outcome == TWINS_INHERIT:
+        return newborn(father, mother, random_percent, rr, r100, r3, rn)
+    if outcome == TWINS_RANDOM:
+        return tone_at(rn % SCALE + 1)
+    return first
+
+
+def twins_text(weights) -> str:
+    """TWINS_FILE's text: "<same> <inherit> <random>\\n"."""
+    if not twins_weights_ok(weights):
+        raise ValueError(f"the twins and triplets sliders are three numbers 0 to 100 in steps of {TWINS_STEP}, "
+                         f"not {weights!r}")
+    return " ".join(str(w) for w in weights) + "\n"
+
+
+def twins_from(value) -> tuple[int, int, int] | None:
+    """Three weights from a list or tuple, or from TWINS_FILE's text; None when it is not three numbers 0..100 in steps
+    of TWINS_STEP."""
+    if isinstance(value, (tuple, list)):
+        return tuple(value) if twins_weights_ok(value) else None
+    parts = str(value or "").replace(",", " ").split()
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    weights = tuple(int(p) for p in parts)
+    return weights if twins_weights_ok(weights) else None
 
 
 # THE PREFERRED SKIN TONE (the owner, 2026-11-28, the same as the Virtual Villagers patcher): the Skin Tones row's
