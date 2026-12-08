@@ -303,11 +303,20 @@ actions, as before. **Tools** holds:
 - **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
-  in the Family Tree) and the Male and Female Outfits in the tool tray. A family member at home can be drawn in
-  the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any of the 12 head
-  turns; the shadow; an expecting mother's 1-3 babies in her arms), on the Details screen (the big body and big
-  head, 3 head turns), on an event screen (head turned or facing you) or in the Family Tree; anyone else only in
-  the Family Tree, as the game does. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
+  in the Family Tree) and the Male and Female Outfits in the tool tray. Every family member, at home or not, can be
+  drawn every way the game draws people (the owner, 2026-12-07: "we should always be able to choose all the
+  posings"): in the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any
+  of the 12 head turns; the shadow; an expecting mother's 1-3 babies in her arms; the main menu's family too), on
+  the Details screen (the big body and big head, 3 head turns; Adoption and the marriage proposal too), on an event
+  screen (head turned or facing you), as the main screen's portrait (`theMainScene::DrawUI`: the event draw at 1.2,
+  facing you, scaled up by the blitter's nearest-pixel path), in the Family Tree as a parent (`DrawParent`, full
+  size) or as a child (`DrawChild`, 60%), and their outfit as the tool tray shows it. A way the game never draws
+  them in this save (someone who left home or died is drawn only in the Family Tree) is marked "not drawn so for
+  them in this save" and the preview says what it is drawn from; a way that cannot be drawn (a person's way for a
+  tray outfit) is marked "not available" with the reason, never drawn some other way; every grayed-out choice is
+  named under the choices with its reason. Every age has art for every way (the game draws every age from the same
+  cells). `CVillager::DrawDetailVillagerParents` (the parents' small pictures) is not offered: nothing in the game
+  calls it. A tray outfit is drawn as the tray draws it (column 14 of the actions sheet at
   70%), with its own picture when the patcher's Outfit Pictures file is there for that very save, else the last
   one of its sex bought, as the original game shows them. **Make your own** offers both sexes, every age (the body
   drawn at age / 700 + 0.5 and the head at (age / 14 + 80) / 100 below 14 years, the old head from 45 years), all
