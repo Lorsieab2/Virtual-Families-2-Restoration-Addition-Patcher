@@ -959,6 +959,8 @@
         "Each line is marked VERIFIED-E (the game's own code was run and counted), VERIFIED-C (read from the game's own code) or UNCONFIRMED (not yet shown either way).",
         "Click a topic's button at the top to jump to it.",
         "Choose a family at the top: Family members lists each person as its save holds them (age, health, sickness, needs, career, likes, spouse, parents, children, pregnancy).",
+        "A running symptom or food group shows a live countdown after its date. Under the family: when the save was last written, and in red when the game is running.",
+        "Refresh reads the saves again; Auto-refresh every 30 seconds does it on its own (off by default). Browse... picks the game's exe, so the window knows when it is running.",
         "It only shows text: it reads the chosen family's save and changes nothing, so the game may be running."
       ]
     },

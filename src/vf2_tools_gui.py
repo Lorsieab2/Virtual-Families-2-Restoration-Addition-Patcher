@@ -283,10 +283,17 @@ class ToolsTabMixin:
                     existing.deiconify()
                     existing.lift()
                     return existing
+        import offline_vf2_patcher_gui   # the window's own module keeps its local settings file
         import vf2_game_mechanics_family
-        folders = vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder())
+
+        def find():
+            """Refresh: the save folders and their families read again."""
+            return vf2_game_mechanics_family.find_families(
+                vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder()))
+
         window = vf2_game_mechanics_window.open_game_mechanics(
-            self.root, vf2_game_mechanics_family.find_families(folders))
+            self.root, find(), find=find, exes=offline_vf2_patcher_gui.load_saved_game_mechanics_exes(),
+            save_exes=offline_vf2_patcher_gui.save_saved_game_mechanics_exes)
         self._game_mechanics_window = window
         return window
 
