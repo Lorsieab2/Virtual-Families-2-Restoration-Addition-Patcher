@@ -47,7 +47,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Events, Every Random Event Can Happen and the eleven Difficulty
      Sliders, whose numbers go back to 1x (the bank to 10%).
    - Owner's Defaults: every patch except Up to 28 Children, Content
-     Filters and Learning Skills Never Fails, the cheats and
+     Filters, Learning Skills Never Fails and Sharp Full Screen Picture
+     (4K Filter), the cheats and
      both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
      It also ticks the eleven Difficulty Sliders at the owner's numbers
@@ -321,8 +322,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    two small DLLs in the same folder (vf2upgrades_b200.dll,
    vf2headlook_b200.dll) and is not yet tested in a running game.
 
-   Sharp Full Screen Picture (4K Filter) (off by default; Select All and
-   Owner's Defaults tick it) draws the game's picture sharp at your screen's
+   Sharp Full Screen Picture (4K Filter) (off by default and in Owner's
+   Defaults; Select All ticks it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
    own filter (not an AI upscale; no art is replaced): smooth, crisp edges and
    text instead of blocky or blurred. The window keeps the game's own

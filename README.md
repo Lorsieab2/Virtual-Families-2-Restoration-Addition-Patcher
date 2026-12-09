@@ -502,11 +502,11 @@ Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, *
 Children Collect Together**.
 
 That number is not simply the count of settings the patcher defines, which is
-80 now (79 for B212, before **Details Screen Upgrades**; 72 for B211). The settings list drops any optional setting that has no packaged source
+82 now (79 for B212, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 80 defined, less 2
-without packaged assets, plus 1 generated, is the 79 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 82 defined, less 2
+without packaged assets, plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
@@ -600,7 +600,7 @@ verified against the shipped `manifest.json`.
 Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
 and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
 **Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
-Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
+Filters, Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter): every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
@@ -1105,8 +1105,9 @@ release bundle, like almost everything else)
   game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
-- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players, ticked by Select All
-  and Owner's Defaults, as the Virtual Villagers patcher's; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
+- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players and **off in Owner's
+  Defaults** (the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games
+  please"), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit; no art upscaling) draws the game's 1024x768
   picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
@@ -1284,7 +1285,7 @@ Children**, which is Experimental and which **Select All Patches** leaves off to
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
-(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 82 settings, 54 on and 28 off), as the Virtual
+(on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 81 settings, 53 on and 28 off), as the Virtual
 Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the
 Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
 **Furniture Layering** and **Free Placement** are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43

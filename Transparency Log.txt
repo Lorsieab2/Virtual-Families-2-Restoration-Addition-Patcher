@@ -162,8 +162,9 @@ Current B105 behavior
   Events remain default off experimental settings.
 - Patch settings are grouped in the GUI as Main Patches (green), Optional
   Patches (black), and Experimental/Not Working Patches (red).
-- patcher_icon.png is shown beside the bold GUI title, and patcher_icon.ico is
-  used by the GUI window/shortcut icon when available.
+- patcher_icon.ico and patcher_icon.png are Virtual Families 2's own icon (the
+  icon in the game's exe, unchanged; the PNG is its 48x48 picture). The PNG is
+  shown beside the bold GUI title, and both are the icon of the patcher's windows.
 - The GUI completion popup lists enabled patches, disabled/restored patches,
   altered files, the modded game folder, and the modded save folder.
 - Launch_GUI.bat passes adjacent manifest.json to the GUI, but the GUI does not
@@ -352,8 +353,8 @@ Changelog
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
 
-- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default;
-  Select All and Owner's Defaults tick it; needs Fix Vanilla Game Bugs): the
+- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default
+  and in Owner's Defaults; Select All ticks it; needs Fix Vanilla Game Bugs): the
   game's 1024x768 picture is drawn sharp at the window's own size, up to
   3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
   edge-directed 2x step, run twice for 4x when the picture is shown at more

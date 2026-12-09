@@ -56,6 +56,10 @@ class Disassembly:
 
     def function(self, name):
         """[(mnemonic, op_str, relocation target name or '')] for a symbol."""
+        return [insn[1:] for insn in self.located(name)]
+
+    def located(self, name):
+        """[(address, mnemonic, op_str, relocation target name or '')] for a symbol."""
         matches = [s for s in self.obj.symbols if s.name == name and s.section > 0]
         assert len(matches) == 1, (name, len(matches))
         sym = matches[0]
@@ -69,7 +73,7 @@ class Disassembly:
         for ins in self.md.disasm(code[sym.value:], sym.value):
             target = next((relocs[a] for a in range(ins.address, ins.address + ins.size)
                            if a in relocs), "")
-            out.append((ins.mnemonic, ins.op_str, target))
+            out.append((ins.address, ins.mnemonic, ins.op_str, target))
         return out
 
 
@@ -86,6 +90,80 @@ def pushes_before_call(insns, callee_fragment):
                 result.append(list(pushes))
             pushes = []
     return result
+
+
+CONDITIONAL_JUMPS = re.compile(r"^j(?!mp$)[a-z]+$")
+
+
+def caller_cleans_up(target):
+    """Whether a call's relocation target is __cdecl: an extern "C" name
+    ("_Name"; __stdcall would add "@bytes"), or an MSVC-decorated free or
+    static member function whose calling-convention letter is A ("@@YA",
+    "@@SA", "@@KA", "@@CA")."""
+    if target.startswith("_") and "@" not in target:
+        return True
+    return re.search(r"@@[YCKS]A", target) is not None
+
+
+def stack_depths(insns):
+    """Bytes the function has pushed below its return address at each
+    instruction, as {index: depth}, following control flow from the entry.
+
+    The compiler is free to change its prologue (MSVC 14.51 reserved a local
+    with "push ecx" in CMobileIslandEvent::ImpactGame; 14.52 does not), so a
+    stack argument's [esp + N] operand is derived from the code rather than
+    pinned. Only what is modeled is followed: push, pop, and add/sub esp with
+    an immediate. A call is followed only when its target is __cdecl (the
+    caller's own "add esp, N" later removes the arguments, and is counted
+    there); after any other call the path stops, since a __thiscall or
+    __stdcall callee pops a number of bytes this walk does not know. Two paths
+    reaching one instruction with different depths, or any other write to
+    esp, fail loudly.
+    """
+    index = {insn[0]: i for i, insn in enumerate(insns)}
+    depths = {}
+    work = [(0, 0)]
+    while work:
+        i, depth = work.pop()
+        while i < len(insns):
+            if i in depths:
+                assert depths[i] == depth, (hex(insns[i][0]), depths[i], depth)
+                break
+            depths[i] = depth
+            _address, mnemonic, op_str, target = insns[i]
+            if mnemonic == "push":
+                depth += 4
+            elif mnemonic == "pop":
+                depth -= 4
+            elif mnemonic in ("add", "sub") and op_str.startswith("esp, "):
+                amount = int(op_str.split(", ")[1], 0)
+                depth += amount if mnemonic == "sub" else -amount
+            elif op_str.split(",")[0] in ("esp", "sp") and mnemonic not in ("cmp", "test"):
+                raise AssertionError(f"unmodeled stack change: {mnemonic} {op_str}")
+            if mnemonic == "ret":
+                break
+            if mnemonic == "call" and not caller_cleans_up(target):
+                break
+            if mnemonic == "jmp" or CONDITIONAL_JUMPS.match(mnemonic):
+                if target or not IMMEDIATE.match(op_str):
+                    break  # a tail call, or a jump through a table or register
+                destination = index[int(op_str, 0)]  # capstone prints small targets in decimal
+                if mnemonic == "jmp":
+                    i = destination
+                    continue
+                work.append((destination, depth))
+            i += 1
+    return depths
+
+
+def stack_argument(insns, i, n):
+    """The "[esp + N]" memory operand that reads stack argument n (0 = first)
+    at instruction i: past the return address and what the function pushed."""
+    depth = stack_depths(insns).get(i)
+    assert depth is not None, f"instruction {i} is not reached from the entry"
+    offset = 4 + depth + 4 * n
+    # Capstone prints displacements below 10 in decimal ("[esp + 4]", "[esp + 8]").
+    return f"[esp + {offset if offset < 10 else hex(offset)}]"
 
 
 def compile_fresh_helper(vcvars):
@@ -148,7 +226,8 @@ class CompiledIslandHelper(unittest.TestCase):
         ])
 
     def test_virtual_scouts_outcomes_in_the_compiled_impact_game(self):
-        insns = self.dis.function("?ImpactGame@CMobileIslandEvent@@QAEXH@Z")
+        located = self.dis.located("?ImpactGame@CMobileIslandEvent@@QAEXH@Z")
+        insns = [insn[1:] for insn in located]
         text = [f"{m} {o}" for m, o, _ in insns]
         start = text.index("cmp eax, 0x1a")
         end = text.index("cmp eax, 0x19", start)
@@ -161,26 +240,75 @@ class CompiledIslandHelper(unittest.TestCase):
             [["0", "0", "-1", "7", "7", "0x64"]])  # count, ids, gender any, 7, 7, Celebrate
         # What rats?: FoodStore.Adjust(-100), tail-called with the argument
         # rewritten in place.
+        # The choice is ImpactGame's only stack argument. Its [esp + N] is
+        # derived from the pushes before each use (MSVC 14.51 read it at
+        # [esp + 0x10] here, 14.52 at [esp + 0xc]: 14.51's prologue also
+        # pushed ecx to reserve a local), so a compiler update that moves the
+        # frame passes and a read of any other slot fails.
         rats = [i for i, (m, o, t) in enumerate(block) if "Adjust@CFoodStore" in t]
         self.assertEqual(len(rats), 1)
-        self.assertEqual(block[rats[0] - 2][:2], ("mov", "dword ptr [esp + 4], 0xffffff9c"))
+        rewrite = start + rats[0] - 2
+        self.assertEqual(
+            block[rats[0] - 2][:2],
+            ("mov", f"dword ptr {stack_argument(located, rewrite, 0)}, 0xffffff9c"))
         # Choice 0 is OK: the branch tests the choice and jumps to the rats
         # path only when it is non-zero.
-        self.assertEqual(block[2][:2], ("cmp", "dword ptr [esp + 0x10], 0"))
+        self.assertEqual(
+            block[2][:2], ("cmp", f"dword ptr {stack_argument(located, start + 2, 0)}, 0"))
         self.assertEqual(block[3][0], "jne")
 
     def test_power_failure_rolls_one_in_four(self):
-        insns = self.dis.function("_VF2PowerFailureCalcAward")
+        located = self.dis.located("_VF2PowerFailureCalcAward")
+        insns = [insn[1:] for insn in located]
         self.assertEqual(pushes_before_call(insns, "GetRandom@ldwGameState"), [["4"]])
         after = [i for i, (m, o, t) in enumerate(insns) if "GetRandom" in t][0]
         self.assertEqual([m for m, _, _ in insns[after + 1:after + 4]], ["add", "test", "jne"])
+        # Only "Take a chance" rolls: the last test before the roll reads the
+        # choice, CalcAward(event, choice)'s second stack argument.
+        tested = [i for i in range(after) if insns[i][0] == "cmp" and insns[i][1].endswith("], 0")]
+        self.assertTrue(tested, "no test of the choice before the roll")
+        self.assertEqual(
+            insns[tested[-1]][1], f"dword ptr {stack_argument(located, tested[-1], 1)}, 0")
+
+    FIND_STATE = "?VF2FindPowerFailureState@@YAPAUVF2PowerFailureState@@PAX_N@Z"
 
     def test_power_failure_claims_the_free_state_slot(self):
-        insns = self.dis.function("_VF2PowerFailureCalcAward")
-        event_reg = next(o.split(",")[0] for m, o, _ in insns
-                         if m == "mov" and o.endswith("dword ptr [esp + 8]"))
-        stores = [o for m, o, _ in insns
-                  if m == "mov" and o.startswith("dword ptr [e") and o.endswith(f"], {event_reg}")]
+        located = self.dis.located("_VF2PowerFailureCalcAward")
+        finds = [i for i, insn in enumerate(located)
+                 if insn[1] == "call" and insn[3] == self.FIND_STATE]
+        if finds:
+            # MSVC 14.52 calls VF2FindPowerFailureState(event, true) out of
+            # line (14.51 inlined it): cdecl, so pushed right to left -- true,
+            # then CalcAward's own first stack argument, the event.
+            self.assertEqual(len(finds), 1, finds)
+            call = finds[0]
+            self.assertEqual(located[call - 2][1:3], ("push", "1"))
+            self.assertEqual(
+                located[call - 1][1:3],
+                ("push", f"dword ptr {stack_argument(located, call - 1, 0)}"))
+            claiming = self.dis.located(self.FIND_STATE)
+            depths = stack_depths(claiming)
+            # The slot is claimed only when asked to create: the bool second
+            # argument is tested.
+            self.assertTrue(any(
+                insn[1] == "cmp" and i in depths
+                and insn[2] == f"byte ptr {stack_argument(claiming, i, 1)}, 0"
+                for i, insn in enumerate(claiming)), "the create flag is never tested")
+        else:
+            claiming = located
+            depths = stack_depths(claiming)
+        # The register holding the event: a load of the first stack argument
+        # of the claiming code, wherever its frame puts it.
+        event_reg = next(insn[2].split(",")[0] for i, insn in enumerate(claiming)
+                         if insn[1] == "mov" and i in depths
+                         and insn[2].endswith(f", dword ptr {stack_argument(claiming, i, 0)}"))
+        # A store of that register into a slot's event field (offset 0, through
+        # the slot pointer). Any displacement or index is another field: when
+        # create is false and the search is inlined, the register that loaded
+        # the event is reused for b2, and "[esi*8 + 4], eax" must not count.
+        slot_store = re.compile(rf"^dword ptr \[e[a-z]{{2}}\], {event_reg}$")
+        stores = [insn[2] for insn in claiming
+                  if insn[1] == "mov" and slot_store.match(insn[2])]
         # One store into a free slot, one into the round-robin replacement.
         # The pre-fix helper returned the free slot unclaimed: one store.
         self.assertEqual(len(stores), 2, stores)

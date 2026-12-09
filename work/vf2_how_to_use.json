@@ -95,7 +95,7 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters and Learning Skills Never Fails.",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters, Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter).",
         "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
         "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
@@ -290,7 +290,7 @@
         "Makes the game's picture sharp at your screen's own size, up to 4K: smooth, crisp edges and text instead of blocky or blurred. No art is replaced.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
         "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
-        "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default; Select All and Owner's Defaults tick it. Not yet seen in a running game."
+        "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default and in Owner's Defaults; Select All ticks it. Not yet seen in a running game."
       ]
     },
     "sharp_picture_fit": {

@@ -103,7 +103,8 @@ class SavedItem:
     tray: pp.TrayOutfit | None = None
     detail: str = ""
     tone: int = 0                       # the skin tone the Skin Tones file keeps for them (0: none, Default/Base Game)
-    baby_tone: int = 0                  # the tone it keeps for the babies she is expecting (0: the game's own art)
+    baby_tone: tuple = ()               # the tones it keeps for the babies she is expecting, one each in the order the
+                                        # game draws them (0: the game's own art)
     drawn_in: tuple = ()
 
 
@@ -240,8 +241,11 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
                        "fades as it rises.")
     if view != TRAY and person is not None and tones[0]:
         out.append(f"Skin tone {skin.tone_name(tones[0])}: drawn as the patcher's Skin Tones draws it.")
-    if view == HOUSE and person is not None and person.babies and tones[1] != tones[0]:
-        out.append(f"The babies she is expecting: {skin.tone_name(tones[1]) if tones[1] else skin.GAME_OWN_LABEL}.")
+    held = pp.baby_tones(tones[1], person.babies) if view == HOUSE and person is not None and person.babies else ()
+    if held and any(t != tones[0] for t in held):
+        names = [skin.tone_name(t) if t else skin.GAME_OWN_LABEL for t in held]
+        said = names[0] if len(set(names)) == 1 else ", ".join(names)
+        out.append(f"The babies she is expecting: {said}.")
     for problem in problems or ():
         out.append(f"Drawn in the game's own skin: {problem}")
     item = pp.carried_item(carrying)
@@ -268,17 +272,18 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
     return out
 
 
-def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, int]:
-    """({villager slot: tone 1-10}, the expecting mother's babies' tone) the patcher's Skin Tones file keeps for this
+def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, tuple]:
+    """({villager slot: tone 1-10}, the expecting mother's babies' tones) the patcher's Skin Tones file keeps for this
     save ("Virtual Families 2 Patcher Data\\Skin Tones\\<save>.dat", vf2_skin_tones), each found as
-    vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies by the first slot the
-    game reserved for them (BabyTone). Default/Base Game, no tone yet, or no file: not in it (0). Read only."""
+    vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies one each, in the order
+    the game reserved their slots, which is the order it draws their bundles (BabyTone). Default/Base Game, no tone
+    yet, or no file: not in it (0). Read only."""
     try:
         _path, _raw, file, _problem = skin.choose_file(Path(folder), slot, data, save)
     except (OSError, ValueError, skin.SkinToneError):
-        return {}, 0
+        return {}, ()
     if file is None:
-        return {}, 0
+        return {}, ()
 
     def tone_of(record) -> int:
         stored = skin._stored_name(data, record.slot)
@@ -287,8 +292,8 @@ def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, int]:
         return entry.tone if entry is not None and 1 <= entry.tone <= skin.TONE_COUNT else 0
 
     found = {v.slot: tone_of(v) for v in save.villagers if v.active}
-    babies = save.unborn()
-    return {k: v for k, v in found.items() if v}, (tone_of(babies[0]) if babies else 0)
+    babies = tuple(tone_of(v) for v in save.unborn())       # the reserved slots in order (the game fills them so)
+    return {k: v for k, v in found.items() if v}, babies
 
 
 def _tone_file(folder: Path, slot: int, data: bytes, save):
@@ -392,7 +397,7 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
             tone = tones.get(person.slot, 0)
             detail = describe(drawn) + (f" Skin tone: {skin.tone_name(tone)} (the Skin Tones file)." if tone else "")
             items.append(SavedItem(f"slot{person.slot}", name, group, ALL_VIEWS, drawn, detail=detail, tone=tone,
-                                   baby_tone=baby_tone if babies else 0, drawn_in=drawn_in))
+                                   baby_tone=baby_tone[:babies] if babies else (), drawn_in=drawn_in))
             continue
         if person.head is None or person.body is None or person.sex not in ("Male", "Female"):
             continue
@@ -1379,7 +1384,7 @@ class PictureMaker:
         return render_item(self.art, item, view or self.saved_view(item), patched=self.look_patched(),
                            problems=problems, **self.saved_options())
 
-    def saved_tones(self, item: SavedItem) -> tuple[int, int]:
+    def saved_tones(self, item: SavedItem) -> tuple:
         o = self.saved_options()
         tone = item.tone if o["skin_tone"] == SAVED_TONE else int(o["skin_tone"] or 0)
         baby = item.baby_tone if o["baby_skin"] == SAVED_TONE else int(o["baby_skin"] or 0)
