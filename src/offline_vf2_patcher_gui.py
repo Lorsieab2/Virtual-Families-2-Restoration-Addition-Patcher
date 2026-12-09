@@ -1261,20 +1261,24 @@ class VF2PatcherGUI(ToolsTabMixin):
         header = ttk.Frame(root_frame)
         header.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         header.columnconfigure(1, weight=1)
+        icon = None
         if self.title_icon_image is not None:
-            ttk.Label(header, image=self.title_icon_image).grid(row=0, column=0, rowspan=4, sticky="w", padx=(0, 10))
-        ttk.Label(header, text=APP_DISPLAY_NAME, style="Title.TLabel").grid(row=0, column=1, sticky="w")
+            icon = ttk.Label(header, image=self.title_icon_image)
+            icon.grid(row=0, column=0, rowspan=4, sticky="w", padx=(0, 10))
+        title = ttk.Label(header, text=APP_DISPLAY_NAME, style="Title.TLabel", justify="left")
+        title.grid(row=0, column=1, sticky="w")
         version_box = ttk.Frame(header)
         version_box.grid(row=0, column=2, sticky="e", padx=(12, 0))
         ttk.Label(version_box, textvariable=self.version_var, style="Muted.TLabel").pack(side="left")
         self._help_button(version_box, "getting_started").pack(side="left", padx=(6, 0))
-        ttk.Label(
+        creator = ttk.Label(
             header,
             text=PROJECT_CREATOR_MESSAGE,
             style="Muted.TLabel",
             justify="left",
             wraplength=660,
-        ).grid(row=1, column=1, sticky="w", pady=(2, 0))
+        )
+        creator.grid(row=1, column=1, sticky="w", pady=(2, 0))
         update_box = ttk.Frame(header)
         update_box.grid(row=1, column=2, sticky="e", padx=(12, 0), pady=(2, 0))
         update_link = ttk.Label(
@@ -1288,20 +1292,32 @@ class VF2PatcherGUI(ToolsTabMixin):
         update_link.bind("<Button-1>", lambda _event: self._open_updates_url())
         update_link.bind("<Enter>", lambda _event: update_link.configure(style="LinkHover.TLabel"))
         update_link.bind("<Leave>", lambda _event: update_link.configure(style="Link.TLabel"))
-        ttk.Label(
+        notes = [ttk.Label(
             header,
-            text=SAVE_COMPATIBILITY_NOTE,
+            text=note,
             style="Muted.TLabel",
             justify="left",
             wraplength=660,
-        ).grid(row=2, column=1, columnspan=2, sticky="w", pady=(2, 0))
-        ttk.Label(
-            header,
-            text=CODEX_DISCLOSURE,
-            style="Muted.TLabel",
-            justify="left",
-            wraplength=660,
-        ).grid(row=3, column=1, columnspan=2, sticky="w", pady=(2, 0))
+        ) for note in (SAVE_COMPATIBILITY_NOTE, CODEX_DISCLOSURE)]
+        for row, note in enumerate(notes, start=2):
+            note.grid(row=row, column=1, columnspan=2, sticky="w", pady=(2, 0))
+
+        def wrap_header(_event=None) -> None:
+            """The header's lines wrap to the room the window gives them (at most 660 pixels for the notes, as
+            before): on a small screen, or at a larger Windows display scaling, the title wraps too instead of
+            being cut off at the window's right edge."""
+            try:
+                room = header.winfo_width() - (icon.winfo_reqwidth() + 10 if icon is not None else 0) - 4
+                if room <= 1:
+                    return
+                title.configure(wraplength=max(120, room - version_box.winfo_reqwidth() - 12))
+                creator.configure(wraplength=max(120, min(660, room - update_box.winfo_reqwidth() - 12)))
+                for note in notes:
+                    note.configure(wraplength=max(120, min(660, room)))
+            except tk.TclError:
+                pass                                            # the window is closing
+
+        header.bind("<Configure>", wrap_header, add="+")
 
         # Patch selection keeps its own tab; the save and help tools are on the Tools tab.
         self.notebook = ttk.Notebook(root_frame)
