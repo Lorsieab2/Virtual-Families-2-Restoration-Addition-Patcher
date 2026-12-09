@@ -1312,8 +1312,10 @@ class VF2PatcherGUI(ToolsTabMixin):
                 room = header.winfo_width() - (icon.winfo_reqwidth() + 10 if icon is not None else 0) - 4
                 if room <= 1:
                     return
-                title.configure(wraplength=max(120, room - version_box.winfo_reqwidth() - 12))
-                creator.configure(wraplength=max(120, min(660, room - update_box.winfo_reqwidth() - 12)))
+                # the right-hand column is as wide as its widest box (the version line or Check for updates)
+                right = max(version_box.winfo_reqwidth(), update_box.winfo_reqwidth()) + 12
+                title.configure(wraplength=max(120, room - right))
+                creator.configure(wraplength=max(120, min(660, room - right)))
                 for note in notes:
                     note.configure(wraplength=max(120, min(660, room)))
             except tk.TclError:
