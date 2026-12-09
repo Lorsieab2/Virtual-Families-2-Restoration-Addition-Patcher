@@ -11,7 +11,7 @@ Layers (nothing here starts the game; there is no live test):
   presets, the guides, vf2outfits_b200.dll starting it before the
   SDL fixes, vf2fsmouse_b200.dll asking it for the picture's rectangle; the DLL's source holds no game address and
   writes only four import table entries; the filter files are the Virtual Villagers patcher's, byte for byte, and
-  the shader with Pixel-Sharp and sharp_picture.h are the Fish and Plant Tycoon Fix Patcher's, byte for byte;
+  the shader with Pixel-Sharp and sharp_picture.h are the picture kit's (native/common), byte for byte;
 * with the matrix's executables (VF2_B200_MATRIX_GLOB) or one B200 executable (VF2_SHARP_EXE): the frame proof
   (capstone-free, the DLL's own rule written again in Python) finds exactly one frame in every executable;
 * with Visual Studio (VF2_VCVARS32), the game's SDL2.dll and pictures (VF2_VANILLA_GAME_DIR or
@@ -55,9 +55,11 @@ VV_FILES = {
     "vv4k_filters.c": "453FA2A4CF9CB35A2B2548CEBCC7433F5700841DF96EE2D516F6EA48FF7A9403",
     "vv4k_filters.h": "967B3515C2BF3E565D96EEB2CA7109D9D1DAD8CBBC7238D3C26CF0BF0BEC9735",
 }
-# The Fish and Plant Tycoon Fix Patcher's shared Sharp Picture files (its feat/picture-options at 9361369, with
-# Pixel-Sharp; the owner, 2026-12-09: "all chats need to coordinate so they have the same upscaling implementation,
-# code etc!!!"), LF line ends. Its shader is the Virtual Villagers patcher's with the pixel_sharp entry added.
+# The picture kit's native side (v2, the Fish and Plant Tycoon Fix Patcher's feat/picture-options at 3f31703, in
+# native/common at the repository's top; the owner, 2026-12-09: "all chats need to coordinate so they have the same
+# upscaling implementation, code etc!!!"), CRLF read as LF. Its shader is the Virtual Villagers patcher's with the
+# pixel_sharp entry added. src/picture_kit/SHA256SUMS pins them too (tests/test_picture_kit.py).
+COMMON = ROOT / "native" / "common"
 FP_FILES = {
     "sharp_picture.hlsl": "0B45034647DBD22454E7F6660E062EA4148E17F14524F53DFF8A261E36B01CE0",
     "sharp_picture.h": "BBF3F348F6D53BF0440D7CF70C721FA96FFC4BC289AB49B86F9929B61674697E",
@@ -368,15 +370,17 @@ def test_the_filter_files_are_the_virtual_villagers_patchers(name):
 
 
 @pytest.mark.parametrize("name", sorted(FP_FILES))
-def test_the_shared_files_are_the_fish_tycoon_patchers(name):
-    data = (NATIVE / name).read_bytes().replace(b"\r\n", b"\n")
+def test_the_shared_files_are_the_picture_kits(name):
+    data = (COMMON / name).read_bytes().replace(b"\r\n", b"\n")
     assert hashlib.sha256(data).hexdigest().upper() == FP_FILES[name]
 
 
 def test_pixel_sharp_is_built_and_chosen_from_the_ini():
     bat = (RUNTIME / "native" / "build_b200sharp.bat").read_text(encoding="utf-8")
     assert "for %%E in (ed_step1 ed_step2 fit_rows fit_columns pixel_sharp) do (" in bat
-    assert "float4 pixel_sharp(" in (NATIVE / "sharp_picture.hlsl").read_text(encoding="utf-8")
+    assert "float4 pixel_sharp(" in (COMMON / "sharp_picture.hlsl").read_text(encoding="utf-8")
+    assert '/I "%COMMON%"' in bat and '"%COMMON%\\sharp_picture.hlsl"' in bat
+    assert not (NATIVE / "sharp_picture.h").exists() and not (NATIVE / "sharp_picture.hlsl").exists()   # no copy
     assert '#include "sharp_picture.h"' in SOURCE
     settings = SOURCE[SOURCE.index('L"Sharp Picture.ini"'):]
     assert "sp_style = sp_read_style(path);" in settings
