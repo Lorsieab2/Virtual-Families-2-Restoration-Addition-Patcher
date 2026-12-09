@@ -5423,3 +5423,26 @@ After B212: Choose Time Skip Amount in Time Controls
   data file changes. Tests: tests/b200_time_scenarios.py (nine new
   scenarios with the real DLL) and new mutations in
   tests/test_b200_time_controls.py. Not live tested.
+- Paused and game dialogs (2026-12-08), as in Virtual Villagers:
+  - The button is refused while the game is paused: "Choose Time Skip
+    Amount is unavailable while the game is paused. No money has been
+    deducted." (VV's words, money for its tech points).
+  - The button no longer queues or pays the first step. Every step, the
+    first included, is queued from the game's own aging and waits until
+    the game has run for about 1 second with nothing holding it.
+  - What holds it: the game paused; any game dialog the game made modal
+    (every ldwDialog::DoModal but the tutorial tip's sets its node's
+    modal byte in ldwEventManager: events, e-mails, questions, store
+    boxes, the Settings window); the tutorial tip (its own "showing"
+    byte); and any screen other than the island, such as the store
+    (theMainScene is then not subscribed in ldwEventManager; this one is
+    read from the code, not traced in a live game).
+  - A 100 ms timer looks while a skip is under way, so a dialog the
+    game's own 2-second step never sees still restarts the 1 second.
+  - If the money is spent between Yes and the first step, nothing is
+    charged or queued; a message says so and the log records it.
+  - New pins (all 32 B212 builds): the event manager, theMainScene's
+    vtable, the tutorial tip, DoModal's head, and a check that the tip's
+    DoModal is the only one with the flag 1. Read only; nothing is
+    written to the game. Seven new emulated scenarios run the real
+    DoModal, event manager and aging code.

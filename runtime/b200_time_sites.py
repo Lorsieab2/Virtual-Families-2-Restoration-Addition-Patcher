@@ -138,6 +138,25 @@ HANDLE_UPGRADE_TABLE = 0x48CB70
 FIRST_UPGRADE_ITEM = 0xE1
 TIME_WARP_CASE = 0x48C79D               # HandleUpgrade's Time Warp case
 
+# Choose Time Skip Amount holds its steps while one of the game's own dialogs is up (read, never written).
+# ldwDialog::DoModal(scene, flag) makes the dialog modal in ldwEventManager (ldwEventManager::Get, then SetModal)
+# when the flag is 0, which every DoModal call in the game passes but the tutorial tip's. The manager's subscriber
+# list: [[manager]] is the first node; a node is {handler +0, flags +4, modal byte +8, next +0Ch}; SetActive(true)
+# subscribes a scene or dialog (handler = it), SetActive(false) frees its node. theMainScene is subscribed while it is
+# the scene being played (the store and the other screens are scenes of their own). The tutorial tip, the one dialog
+# run with the flag 1 (the game runs behind it), marks itself showing in CTutorialTip +710h.
+EVENT_MANAGER_PTR = 0x685A74            # ldwEventManager::Get()'s singleton pointer
+EVENT_NODE_MODAL = 0x8
+EVENT_NODE_NEXT = 0xC
+MAIN_SCENE_VTABLE = 0x500534            # theMainScene's vtable (its constructor stores it)
+MAIN_SCENE_RTTI = (0x55BFE0, 0x59F2E4)  # its CompleteObjectLocator and TypeDescriptor (core only, proved)
+TUTORIAL_TIP = 0x7040B0                 # the CTutorialTip static
+TUTORIAL_TIP_SHOWING = 0x710            # its "a tip is up" byte: 1 before its DoModal(scene, 1), 0 after
+DO_MODAL = 0x4737C0                     # ldwDialog::DoModal(ldwScene *, bool) (core only, proved)
+EVENT_MANAGER_GET = 0x4744D0            # (core only, proved)
+EVENT_MANAGER_SET_MODAL = 0x4748E0      # (core only, proved)
+TUTORIAL_TIP_SHOWING_GET = 0x4ABF20     # (core only, proved)
+
 GAME_STATE_VTABLE = 0x4FC554
 GAME_STATE_SLOT_LOAD = 0x4FC588         # vtable slot 13: Load(int slot)
 GAME_STATE_SLOT_SAVE = 0x4FC58C         # vtable slot 14: Save(int slot)
@@ -453,6 +472,70 @@ PINS = [
         "context",
         "HandleUpgrade's case for item 112h, the store's Time Warp: interest is paid on CMoney (0x68658C), the balance is read as a double from the same address, and the start time moves back 3,660 x the speed value (imul -0E4Ch).",
     ),
+    Pin(
+        "do_modal_head", 0x4737C0,
+        "558BEC538A5D0C568BF1578B7D086A01897E08885E0CE855B6000084DB750D56E8EB0C00008BC8E8F4100000",
+        "context",
+        "ldwDialog::DoModal(scene, flag) head: the dialog is made active (SetActive(1)), and only when the flag is 0 "
+        "ldwEventManager::Get() and SetModal(dialog) make it modal.",
+    ),
+    Pin(
+        "event_manager_get", 0x4744D0,
+        "558BEC6AFF68FF1C4F0064A1000000005051A100C6590033C5508D45F464A300000000A1745A680085C0753A6A04E83DA3050083C4"
+        "048945F0C745FC0000000085C0741B8BC8E8F5FEFFFFA3745A68008B4DF464890D00000000598BE55DC333C0A3745A68008B4DF464"
+        "890D00000000598BE55DC3CCCCCCCCCCCCCCCCCCCCCC558BEC83EC088D45F850E82C4A06008D45F850E8CF52060083C4088B401C8B"
+        "E55DC3",
+        "context",
+        "Whole ldwEventManager::Get(): [0x685A74] is the singleton pointer (created on first use); then the small "
+        "clock function after it, which makes the run unique.",
+    ),
+    Pin(
+        "event_manager_set_modal", 0x4748E0,
+        "558BEC8B018B0085C074188B4D0866903908740B8B400C85C075F55DC20400C64008015DC20400",
+        "context",
+        "Whole ldwEventManager::SetModal(handler): walks [[this]] (the first node) by +0Ch (next) to the node whose "
+        "+0 is the handler and sets its byte +8 (modal) to 1; ret 4.",
+    ),
+    Pin(
+        "event_manager_subscribe", 0x474920,
+        "558BEC538B5D08568B318BCE578B7D0C5753E8490000006A10E8029F050083C40489450C85C074198B168A4D1089780489185F884808"
+        "89500C89065E5B5DC20C00",
+        "context",
+        "ldwEventManager::Subscribe(handler, flags, modal): any node of the handler is removed, then a 10h-byte node "
+        "{handler +0, flags +4, modal +8, next +0Ch = the old first} becomes the first.",
+    ),
+    Pin(
+        "main_scene_ctor", 0x49BEA7,
+        "8BF9897DE0E8EF2BFEFFC747082C055000C7470C04534F00C70734055000C7470860055000C7470C68055000",
+        "context",
+        "theMainScene's constructor stores its vtable (0x500534) into the scene.",
+    ),
+    Pin(
+        "tip_check", 0x4A3024,
+        "6846080000B9B0407000E84D940000C7434400000000B9B0407000E8DC8E000084C07540536A00B9B0407000E84B94000083F8FF75"
+        "3780BBE4000000007542B9B0407000E8938F000083F8FF7433FFB3E00000008BCBE8F1BBFDFFC683E400000001EB1D",
+        "context",
+        "A tip is shown only when none is up: mov ecx, the CTutorialTip static (0x7040B0); call its showing getter; "
+        "test al, al; jne; then the same static shows one.",
+    ),
+    Pin(
+        "tip_show_head", 0x4ABDAD,
+        "80BE10070000008B5D088DBBBCF7FFFF741783C8FF8B4DF464890D00000000595F5E5B8BE55DC20800C6861007000001",
+        "context",
+        "CTutorialTip's show: refused while +710h is set; else +710h = 1 before the tip's dialog.",
+    ),
+    Pin(
+        "tip_do_modal", 0x4ABE99,
+        "6A01FF750C8D8D40FFFFFF895DFCE81479FCFF",
+        "context",
+        "The tip's dialog: DoModal(scene, 1), the one DoModal call with the flag 1 (the game runs behind it).",
+    ),
+    Pin(
+        "tip_showing_get", 0x4ABF20,
+        "8A8110070000C3",
+        "context",
+        "CTutorialTip's showing getter: mov al, [ecx+710h]; ret.",
+    ),
 ]
 
 # --------------------------------------------------------------------------
@@ -473,6 +556,7 @@ ADDRESS_CONSTANTS = (
     "GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE", "GAME_STATE_LOAD", "GAME_STATE_SAVE",
     "INVENTORY_MANAGER", "GET_PRICE", "MONEY", "MONEY_SPEND", "CALC_PRICE",
     "OPTIONS_DRAW", "OPTIONS_SLOT_DRAW", "OPTIONS_MOUSE", "OPTIONS_SLOT_MOUSE",
+    "EVENT_MANAGER_PTR", "MAIN_SCENE_VTABLE", "TUTORIAL_TIP",
 )
 
 
@@ -507,7 +591,8 @@ SLOT_ADJACENT = ("GAME_STATE_SLOT_LOAD", "GAME_STATE_SLOT_SAVE")
 CORE_ONLY_CONSTANTS = ("IMAGE_BASE", "OPTIONS_DIALOG_VTABLE", "GAME_STATE_VTABLE",
                        *TEST_ADDRESS_CONSTANTS, "TEST_ADDRESS_CONSTANTS",
                        "MONEY_ADJUST", "ITEM_INFO_TABLE", "STORE_TIME_WARP_PRICE",
-                       "HANDLE_UPGRADE_INDEX", "HANDLE_UPGRADE_TABLE", "FIRST_UPGRADE_ITEM", "TIME_WARP_CASE")
+                       "HANDLE_UPGRADE_INDEX", "HANDLE_UPGRADE_TABLE", "FIRST_UPGRADE_ITEM", "TIME_WARP_CASE",
+                       "DO_MODAL", "EVENT_MANAGER_GET", "EVENT_MANAGER_SET_MODAL", "TUTORIAL_TIP_SHOWING_GET")
 
 # The Free and Guaranteed Cheats contract (every executable from the build after B205): a writable 1-byte
 # section of this name, 0 as built, set to 1 by the patcher when the setting is ticked. The DLL finds it in

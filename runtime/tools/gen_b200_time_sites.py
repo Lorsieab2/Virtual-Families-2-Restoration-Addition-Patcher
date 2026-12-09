@@ -309,6 +309,15 @@ def _cross_checks():
         "money_spend_wrapper": ({S.MONEY_ADJUST}, set()),
         "store_time_warp_case": ({0x481D80}, {S.MONEY, S.GAME_STATE_SPEED_FIELD, S.PAUSED_OFFSET,
                                               (-3660) & 0xFFFFFFFF}),
+        "do_modal_head": ({S.EVENT_MANAGER_GET, S.EVENT_MANAGER_SET_MODAL}, {0xC}),
+        "event_manager_get": (set(), {S.EVENT_MANAGER_PTR}),
+        "event_manager_set_modal": (set(), {S.EVENT_NODE_MODAL, S.EVENT_NODE_NEXT}),
+        "event_manager_subscribe": (set(), {S.EVENT_NODE_MODAL, S.EVENT_NODE_NEXT, 0x10}),
+        "main_scene_ctor": (set(), {S.MAIN_SCENE_VTABLE}),
+        "tip_check": ({S.TUTORIAL_TIP_SHOWING_GET}, {S.TUTORIAL_TIP}),
+        "tip_show_head": (set(), {S.TUTORIAL_TIP_SHOWING}),
+        "tip_do_modal": ({S.DO_MODAL}, {1}),
+        "tip_showing_get": (set(), {S.TUTORIAL_TIP_SHOWING}),
     }
 
 
@@ -323,6 +332,33 @@ def _calls_and_immediates(pin):
             elif op.type == X86_OP_MEM:
                 values.add(op.mem.disp & 0xFFFFFFFF)
     return calls, values
+
+
+def do_modal_flags(exe: Exe, do_modal: int = S.DO_MODAL) -> dict[int, int]:
+    """{call site: flag} for every `call DoModal` (thiscall: push flag; push scene; call). A flag that is not an
+    immediate push is -1."""
+    out = {}
+    for _name, va, raw, _ch, _vs in exe.executable():
+        for j in range(len(raw) - 5):
+            if raw[j] != 0xE8 or (va + j + 5 + struct.unpack_from("<i", raw, j + 1)[0]) & 0xFFFFFFFF != do_modal:
+                continue
+            site = va + j
+            # Decode from the function's start (after its int3 padding) so the instructions line up.
+            k = j
+            while k > 2 and j - k < 0x4000 and not (raw[k - 1] == 0xCC and raw[k - 2] == 0xCC):
+                k -= 1
+            ins = []
+            for i in _md().disasm(raw[k:j + 5], va + k):
+                ins.append(i)
+                if i.address >= site:
+                    break
+            flag = -1
+            if ins and ins[-1].address == site:
+                pushes = [i for i in ins[-12:-1] if i.mnemonic == "push"]
+                if len(pushes) >= 2 and pushes[-2].operands and pushes[-2].operands[0].type == X86_OP_IMM:
+                    flag = pushes[-2].operands[0].imm
+            out[site] = flag
+    return out
 
 
 def validate(exe_bytes: bytes) -> Model:
@@ -376,7 +412,10 @@ def validate(exe_bytes: bytes) -> Model:
                ("add_control_head", S.SCENE_ADD_CONTROL), ("image_grid", S.GRAPHICS_GET_IMAGE_GRID),
                ("graphics_get", S.GRAPHICS_GET), ("game_new", S.GAME_NEW), ("set_checked", S.CONTROL_SET_CHECKED),
                ("calc_price_head", S.CALC_PRICE), ("money_spend_wrapper", S.MONEY_SPEND),
-               ("money_adjust_head", S.MONEY_ADJUST), ("store_time_warp_case", S.TIME_WARP_CASE))
+               ("money_adjust_head", S.MONEY_ADJUST), ("store_time_warp_case", S.TIME_WARP_CASE),
+               ("do_modal_head", S.DO_MODAL), ("event_manager_get", S.EVENT_MANAGER_GET),
+               ("event_manager_set_modal", S.EVENT_MANAGER_SET_MODAL),
+               ("tip_showing_get", S.TUTORIAL_TIP_SHOWING_GET))
     for pin_name, va in entries:
         if by_name[pin_name].va != va:
             raise SiteError(f"{pin_name} is not the entry {va:#x}")
@@ -430,6 +469,17 @@ def validate(exe_bytes: bytes) -> Model:
             raise SiteError(f"{cls}: RTTI chain differs")
         if core.read(td + 8, 64).split(b"\0")[0] != b".?AV" + cls.encode() + b"@@":
             raise SiteError(f"{cls}: the type descriptor names another class")
+    # theMainScene's vtable: its RTTI names the class.
+    col, td = S.MAIN_SCENE_RTTI
+    if core.u32(S.MAIN_SCENE_VTABLE - 4) != col or core.u32(col + 12) != td \
+            or core.read(td + 8, 64).split(b"\0")[0] != b".?AVtheMainScene@@":
+        raise SiteError("MAIN_SCENE_VTABLE is not theMainScene's vtable")
+    # Every DoModal call but the tutorial tip's makes its dialog modal (pushes the flag 0).
+    flags = do_modal_flags(core)
+    ones = sorted(va for va, f in flags.items() if f != 0)
+    tip_call = next(p for p in S.PINS if p.name == "tip_do_modal")
+    if not flags or ones != [tip_call.va + len(tip_call.bytes) - 5]:
+        raise SiteError(f"DoModal calls with a flag other than 0: {[hex(v) for v in ones]}")
     model = build_model(core)
     got = resolve(core, model)
     for name in (*S.ADDRESS_CONSTANTS, *S.TEST_ADDRESS_CONSTANTS):
@@ -439,8 +489,18 @@ def validate(exe_bytes: bytes) -> Model:
 
 
 def validate_variant(exe_bytes: bytes, model: Model) -> dict[str, int]:
-    """Prove another variant: every pin located, every derivation agrees."""
-    return resolve(Exe(exe_bytes), model)
+    """Prove another variant: every pin located, every derivation agrees, and every DoModal call but the tutorial
+    tip's makes its dialog modal."""
+    exe = Exe(exe_bytes)
+    value = resolve(exe, model)
+    loc = locate(exe, model)
+    names = [e["name"] for e in model.pins]
+    do_modal = loc[names.index("do_modal_head")]
+    tip_call = loc[names.index("tip_do_modal")] + len(model.pins[names.index("tip_do_modal")]["bytes"]) - 5
+    ones = sorted(va for va, f in do_modal_flags(exe, do_modal).items() if f != 0)
+    if ones != [tip_call]:
+        raise SiteError(f"DoModal calls with a flag other than 0: {[hex(v) for v in ones]}")
+    return value
 
 
 # ---------------------------------------------------------------- header

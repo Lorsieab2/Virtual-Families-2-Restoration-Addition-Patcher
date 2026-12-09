@@ -716,7 +716,7 @@
         "Pause and resume the game, choose Slow, Normal or Fast (the game's own speeds), or the extra 5x and 10x.",
         "Time Warp moves everyone at home three years on: birthdays, leaving home and old age still happen as usual.",
         "Time Warp costs the store's own Time Warp price ($2,000); a family that cannot afford it is told so. Free with Free and Guaranteed Cheats.",
-        "Choose Time Skip Amount skips the 1 to 72 years you type, one Time Warp of at most 3 years at a time; keep the game running until the Time Skip notice.",
+        "Choose Time Skip Amount skips the 1 to 72 years you type, at most 3 years at a time. It cannot start while paused and waits while a game message or screen is up.",
         "The time skip costs the store's Time Warp price once (free with Free and Guaranteed Cheats). Loading a save stops it, and every step is in the Family History log.",
         "The speed you pick is never saved: a family always comes back at normal speed. On by default."
       ]

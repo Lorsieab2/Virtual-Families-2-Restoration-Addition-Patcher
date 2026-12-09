@@ -431,7 +431,14 @@ static void LogTimeWarp(unsigned who, int ticks, int cost, bool free) {
 // given every family member the last one AND has run on for a while unpaused (kSkipSettleMs, measured between two of
 // the game's own 2-second steps), so no step is ever bigger than the Time Warp and every step's processing is the
 // game's own. The price is the Time Warp's (the store's own, read at the click; free with Free and Guaranteed
-// Cheats), paid ONCE, when the first step is queued; No, Cancel or nobody at home pays nothing.
+// Cheats), paid ONCE, when the first step is queued; No, Cancel, nobody at home, or money spent before the first
+// step pays nothing.
+//
+// As in VV it is refused while the game is paused ("... is unavailable while the game is paused. No money has been
+// deducted."), and no step is ever queued while the game is paused or one of the game's own dialogs is up (an event,
+// an e-mail, a question, a store box, the Settings window, a tutorial tip) or another screen than the island is
+// shown (the store): the button queues nothing, and every step, the first too, waits until all of that has been
+// clear, with the game running, for kSkipSettleMs (SkipObserve looks every kSkipLookMs while a skip is under way).
 //
 // It is driven from the aging wrapper, which the game calls for each family member at home in its 2-second step: so it
 // runs only while the game does. A paused game waits. Loading a save drops the rest (the load hook), and so does a
@@ -457,7 +464,67 @@ static struct {
     DWORD settledAt;
     unsigned members;      // the last step's family members
     int ageAt[30];         // their ages when it was queued
+    bool charged;          // the first step is queued (and its price paid)
+    DWORD clearSince;      // since when nothing has held the skip (no pause, no game dialog), seen without a gap
+    DWORD lastSeen;        // the last look (0: none yet)
+    UINT_PTR timer;        // the looks' timer while a skip is under way
 } Skip;
+
+// ---- what holds a step: the game paused, or one of the game's own dialogs up (b200_time_sites.py, "Choose Time Skip
+// Amount holds its steps"). Every game dialog but the tutorial tip is made modal in ldwEventManager (DoModal with the
+// flag 0; the generator proves there is no other flag in all 32 executables); the tip marks itself showing. The store
+// and the other screens are scenes of their own: theMainScene is not subscribed then. Read only, never written.
+static const unsigned kSkipMaxNodes = 4096;       // a list longer than this is not the game's: nothing is read from it
+static const DWORD kSkipLookMs = 100, kSkipGapMs = 300;
+
+// 1: a game dialog is up or theMainScene is not the scene being played; 0: neither; -1: the list cannot be read.
+static int SkipGameScreenHeld() {
+    const unsigned char *const *pmgr = (const unsigned char *const *)SITE(EVENT_MANAGER_PTR);
+    const unsigned char *mgr = pmgr ? *pmgr : 0;
+    if (!mgr) return -1;
+    const unsigned char *list = *(const unsigned char *const *)mgr;
+    if (!list) return -1;
+    const unsigned char *node = *(const unsigned char *const *)list;
+    bool main = false;
+    for (unsigned n = 0; node; ++n) {
+        if (n >= kSkipMaxNodes) return -1;
+        if (node[B200TC_EVENT_NODE_MODAL]) return 1;
+        const unsigned *handler = *(const unsigned *const *)node;
+        if (handler && *handler == SITE(MAIN_SCENE_VTABLE)) main = true;
+        node = *(const unsigned char *const *)(node + B200TC_EVENT_NODE_NEXT);
+    }
+    return main ? 0 : 1;
+}
+
+static bool SkipTipShowing() {
+    const unsigned char *tip = (const unsigned char *)SITE(TUTORIAL_TIP);
+    return tip && tip[B200TC_TUTORIAL_TIP_SHOWING] != 0;
+}
+
+static bool SkipHeld() { return GamePaused() || SkipTipShowing() || SkipGameScreenHeld() != 0; }
+
+// One look (every kSkipLookMs while a skip is under way, and at every aging call): the clear time starts again from 0
+// when something holds the skip, or when the game went longer than kSkipGapMs without a look (it was busy elsewhere).
+static void SkipObserve() {
+    DWORD now = GetTickCount();
+    if (SkipHeld() || !Skip.lastSeen || now - Skip.lastSeen > kSkipGapMs) Skip.clearSince = now;
+    Skip.lastSeen = now ? now : 1;
+}
+
+static VOID CALLBACK SkipLook(HWND, UINT, UINT_PTR, DWORD) {
+    if (Skip.active) SkipObserve();
+}
+
+static void SkipLooksOn() {
+    Skip.lastSeen = 0;
+    SkipObserve();
+    if (!Skip.timer) Skip.timer = SetTimer(0, 0, kSkipLookMs, SkipLook);
+}
+
+static void SkipLooksOff() {
+    if (Skip.timer) KillTimer(0, Skip.timer);
+    Skip.timer = 0;
+}
 
 // "1234" (no C runtime formatting in the dialog code).
 static wchar_t *PutNumber(wchar_t *p, unsigned v) {
@@ -506,10 +573,15 @@ static void SkipHistoryStarted() {
     SkipHistory(lines);
 }
 
-static void SkipHistoryEnded(bool finished) {
+enum SkipEnd { kSkipFinished, kSkipNobody, kSkipNoMoney };
+static void SkipHistoryEnded(SkipEnd how) {
     wchar_t lines[300];
     wchar_t *p = lines;
-    if (finished) {
+    if (!Skip.charged) {                       // before its first step: nothing was queued or paid
+        p = SkipHistoryText(p, L"Did not start, nothing was charged: ");
+        p = SkipHistoryText(p, how == kSkipNoMoney ? L"the family no longer had the money\n"
+                                                   : L"nobody at home can age\n");
+    } else if (how == kSkipFinished) {
         p = SkipHistoryText(p, L"Finished: ");
         p = PutNumber(p, (unsigned)Skip.done);
         p = SkipHistoryText(p, Skip.done == 1 ? L" year has passed\n" : L" years have passed\n");
@@ -550,6 +622,7 @@ static bool TimeSkipSameFamily() {
 
 static void TimeSkipDrop() {
     Skip.active = false;
+    SkipLooksOff();
 }
 
 // "Time Skip" / "N years have passed.", in a message box as the rest of this window. (The game's own island-event
@@ -567,35 +640,63 @@ static void TimeSkipNotice(int years) {
 // Ends a skip nobody at home can go on with (they died or left during the last step): logged, no notice.
 static void TimeSkipStopIfNobody() {
     if (!Skip.active || WarpUnderWay() || AnyoneCanAge()) return;
-    Skip.active = false;
-    SkipHistoryEnded(false);
+    TimeSkipDrop();
+    SkipHistoryEnded(kSkipNobody);
 }
 
+// The first step could not be paid (the money was spent since the click): nothing is queued or charged.
+static void TimeSkipNoMoney() {
+    wchar_t money[24], text[400];
+    *PutMoney(money, (unsigned)Skip.price) = 0;
+    TimeSkipDrop();
+    SkipHistoryEnded(kSkipNoMoney);
+    FormatW(text, 400, TRW(L"Your family no longer has %s, the price of Choose Time Skip Amount (the same as the store's "
+                           L"Time Warp), so the time skip did not start. Nothing was charged."), money, 0);
+    LeaveFullscreen windowed;
+    MessageBoxW(GetActiveWindow(), text, TRW(L"Choose Time Skip Amount"), MB_OK | MB_ICONINFORMATION);
+}
+
+// From the aging wrapper (the game's own 2-second steps, and its time sync when the main scene comes back): every step,
+// the first too, is queued here, never by the button, and only when the game has run unpaused with none of its own
+// dialogs up for kSkipSettleMs since the last step was given and since anything last held it.
 static void TimeSkipStep() {
-    if (!Skip.active || WarpUnderWay()) return;
+    if (!Skip.active) return;
+    SkipObserve();
+    if (WarpUnderWay()) return;
     DWORD now = GetTickCount();
     if (!Skip.settled) {
         Skip.settled = true;      // the last step has been given: the game runs on before the next
         Skip.settledAt = now;
         return;
     }
-    if (GamePaused() || now - Skip.settledAt < kSkipSettleMs) return;
-    if (!TimeSkipSameFamily()) {
-        if (AnyoneCanAge()) Skip.active = false;   // another family: nothing more of this skip is theirs
+    if (SkipHeld() || now - Skip.settledAt < kSkipSettleMs || now - Skip.clearSince < kSkipSettleMs) return;
+    if (Skip.charged && !TimeSkipSameFamily()) {
+        if (AnyoneCanAge()) TimeSkipDrop();         // another family: nothing more of this skip is theirs
         else TimeSkipStopIfNobody();
         return;
     }
     if (Skip.done >= Skip.years) {
-        Skip.active = false;
-        SkipHistoryEnded(true);
+        TimeSkipDrop();
+        SkipHistoryEnded(kSkipFinished);
         TimeSkipNotice(Skip.done);
+        return;
+    }
+    if (!Skip.charged && Skip.price && *Money < (double)Skip.price) {
+        TimeSkipNoMoney();
         return;
     }
     if (!TimeSkipQueue()) {
         TimeSkipStopIfNobody();
         return;
     }
-    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, 0, Skip.free);
+    int cost = 0;
+    if (!Skip.charged) {                            // the first step: the price, once
+        Skip.charged = true;
+        cost = Skip.price;
+        if (cost) MoneySpend(Money, -(float)cost, false);
+        SkipHistoryStarted();
+    }
+    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free);
 }
 
 // While a skip is under way, a Time Warp or another skip would replace its queued step: refused, with how far it is.
@@ -654,10 +755,17 @@ static int AskSkipYears(HWND owner) {
 
 // The Choose Time Skip Amount button: refused (nothing changes) while a skip or a Time Warp is under way, when the
 // family cannot pay the store's Time Warp price or nobody at home can age; else the years are asked, then the
-// question, then the first step is queued and the price is paid once. Free with Free and Guaranteed Cheats.
+// question, then the skip is set going: nothing is queued or paid here (TimeSkipStep queues the first step, and pays
+// the price once, when the game has run unpaused with none of its dialogs up for a moment). Refused while the game is
+// paused, with VV's words (story_time_skip.inc; money here for VV's tech points). Free with Free and Guaranteed Cheats.
 static void TimeSkipClicked(HWND dlg) {
     const wchar_t *title = TRW(L"Choose Time Skip Amount");
     if (TimeSkipBusy(dlg, title)) return;
+    if (GamePaused()) {
+        MessageBoxW(dlg, TRW(L"Choose Time Skip Amount is unavailable while the game is paused. No money has been "
+                             L"deducted."), title, MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     if (WarpUnderWay()) {
         MessageBoxW(dlg, TRW(L"A time warp is under way. Close this window and let the game run until it is done, "
                              L"then choose the time skip. Nothing was changed."), title, MB_OK | MB_ICONINFORMATION);
@@ -703,14 +811,11 @@ static void TimeSkipClicked(HWND dlg) {
     Skip.years = years;
     Skip.done = 0;
     Skip.price = free ? 0 : cost;
-    if (!TimeSkipQueue()) {
-        Skip.active = false;
-        MessageBoxW(dlg, TRW(L"Nobody at home can age. Nothing was changed."), title, MB_OK | MB_ICONINFORMATION);
-        return;
-    }
-    if (Skip.price) MoneySpend(Money, -(float)Skip.price, false);
-    SkipHistoryStarted();
-    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, Skip.price, free);
+    Skip.charged = false;
+    Skip.members = 0;
+    Skip.settled = true;                            // the first step waits as any other: from now
+    Skip.settledAt = GetTickCount();
+    SkipLooksOn();
 }
 
 // The Time Warp button: refused (nothing changes) when the family cannot pay the store's price; else

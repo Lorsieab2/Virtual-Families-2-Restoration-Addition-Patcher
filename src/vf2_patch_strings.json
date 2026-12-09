@@ -14746,6 +14746,15 @@
    "is_format": true
   },
   {
+   "name": "time.choose_time_skip_amount_is_unavailable_w",
+   "english": "Choose Time Skip Amount is unavailable while the game is paused. No money has been deducted.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 276 letters",
+   "max_length": 276,
+   "is_format": null
+  },
+  {
    "name": "time.choose_time_skip_amount_s",
    "english": "Choose Time Skip Amount... (%s)",
    "wide": true,
@@ -15050,6 +15059,15 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "time.your_family_no_longer_has_s_the_price_of",
+   "english": "Your family no longer has %s, the price of Choose Time Skip Amount (the same as the store's Time Warp), so the time skip did not start. Nothing was charged.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 468 letters; the %s places are filled with the words shown",
+   "max_length": 468,
+   "is_format": true
   },
   {
    "name": "upgrades.auto_old_from_45",

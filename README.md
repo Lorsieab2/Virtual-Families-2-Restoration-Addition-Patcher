@@ -1054,9 +1054,12 @@ release bundle, like almost everything else)
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **Choose Time Skip Amount... (price)** (ported from Virtual
   Villagers' Story/Cheat Upgrades) asks for 1 to 72 years and runs them as the window's own Time Warps of at
-  most 3 years each; each next step waits until the game has run, unpaused, for about a second after the
-  last one. It costs the store's Time Warp price once, on the first step (free with Free and Guaranteed
-  Cheats); Cancel or too little money changes nothing; loading a save, a new family or nobody at home
+  most 3 years each. As in Virtual Villagers it is refused while the game is paused, and no step (the first
+  included) lands while the game is paused, one of the game's own dialogs is up (an event, an e-mail, a
+  question, a store box, a tutorial tip) or another screen such as the store is shown: each step waits until
+  the game has run, clear of all that, for about a second. It costs the store's Time Warp price once, on the
+  first step (free with Free and Guaranteed Cheats); Cancel or too little money changes nothing, and money
+  spent before the first step stops it with a message and no charge; loading a save, a new family or nobody at home
   stops the rest without a popup. A closing "Time Skip" notice says how many years have passed, and every
   step is in the Family History log. **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the

@@ -450,7 +450,21 @@ extern "C" __declspec(dllexport) int __cdecl B200Time_TestTime(int op, int arg) 
     case 8: return TimeWarpPrice();
     case 9: return Skip.active ? Skip.done : -1;
     case 10: return Skip.years;
+    case 11: return SkipHeld() ? 1 : 0;
+    case 12: return Skip.charged ? 1 : 0;
     }
     return -1;
+}
+// A stand-in game dialog's update (its vtable +10h, thiscall with no arguments: cdecl with none is the same):
+// one frame of the game's loop while the dialog is up, as the harness sets it: a look (the skip's timer), and the
+// real AllVillagersTimeflowUpkeep(0) on the villager manager when the game runs behind the dialog.
+static unsigned TestUpkeep, TestUpkeepThis;
+extern "C" __declspec(dllexport) void __cdecl B200Time_TestSetFrame(unsigned upkeep, unsigned self) {
+    TestUpkeep = upkeep;
+    TestUpkeepThis = self;
+}
+extern "C" __declspec(dllexport) void __cdecl B200Time_TestFrame() {
+    if (Skip.active) SkipObserve();
+    if (TestUpkeep) ((void(__fastcall *)(unsigned, int, int))TestUpkeep)(TestUpkeepThis, 0, 0);
 }
 #endif

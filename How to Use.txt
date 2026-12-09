@@ -136,8 +136,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Choose Time Skip Amount... in the same window asks how many years to skip
    (1 to 72). The family lives them one Time Warp of at most 3 years at a
    time, with every normal rule; keep the game running until a "Time Skip"
-   notice says the years have passed. It waits while the game is paused, and
-   loading a save or starting a new family stops it. It costs the store's
+   notice says the years have passed. It cannot start while the game is
+   paused, and it waits while the game is paused or one of the game's own
+   messages or screens is up. Loading a save or starting a new family stops
+   it. It costs the store's
    Time Warp price once (free with Free and Guaranteed Cheats), and every
    step is written to the Family History log.
 

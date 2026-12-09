@@ -1184,18 +1184,113 @@ def _skip_logs(w: World):
     return warps, cheats
 
 
+def _call_at(w: World, addr: int) -> int:
+    """The target of the `call rel32` at addr."""
+    assert w.e.read(addr, 1) == b"\xE8", hex(addr)
+    return (addr + 5 + struct.unpack("<i", w.e.read(addr + 1, 4))[0]) & 0xFFFFFFFF
+
+
+def _game_screens(w: World):
+    """ldwEventManager as the game has it while the island is played: the REAL ldwEventManager::Get creates it and
+    the REAL Subscribe adds theMainScene (a stand-in object with the derived theMainScene vtable). Once per world."""
+    if getattr(w, "main_scene", None):
+        return
+    e = w.e
+    get, sub = _pin_loc(w, "event_manager_get"), _pin_loc(w, "event_manager_subscribe")
+    w.unsubscribe = _call_at(w, sub + 0x12)                             # Subscribe first drops the handler's node
+    code = e.read(w.unsubscribe, 0x60)
+    free_at = code.index(b"\x83\xC4\x08") - 5                           # its operator delete: call; add esp, 8
+    e.seam_live(_call_at(w, w.unsubscribe + free_at), lambda emu: (0, 0))   # kept, never freed
+    w.mgr = e.call(get)
+    assert w.mgr and e.r32(w.s("EVENT_MANAGER_PTR")) == w.mgr
+    w.main_scene = e.alloc(0x40)
+    e.w32(w.main_scene, w.s("MAIN_SCENE_VTABLE"))
+    active = e.alloc(0x20)
+    e.write(active, b"\x01")
+    e.w32(w.main_scene + 4, active)                                     # ldwScene: [+4] -> its active byte
+    e.call(sub, (w.main_scene, 0xF, 0), ecx=w.mgr)
+    w.ret_stub, w.ret4_stub = e.fake_code(b"\xC3"), e.fake_code(b"\xC2\x04\x00")
+    do_modal = _pin_loc(w, "do_modal_head")
+    window = e.alloc(0x40)
+    e.seam_live(_call_at(w, do_modal + 0x2C), lambda emu: (window, 0))   # the game window
+    e.seam_live(_call_at(w, do_modal + 0x45), lambda emu: (0, 0))        # present a frame
+    e.seam_live(_call_at(w, do_modal + 0x5A), lambda emu: (0, 0))        # the window is not closing
+    w.dialog_frames = 0
+
+
+def _look(w: World):
+    """The skip's timer firing in the game's loop (the game dispatches its thread's messages every frame)."""
+    for proc in list(w.e.timers.values()):
+        w.e.call(proc, (0, 0x113, 0, w.e.tick & 0xFFFFFFFF))
+
+
+def _run_game_dialog(w: World, flag: int, frames: int = 30, behind: bool = False) -> int:
+    """One of the game's own dialogs up for `frames` frames of 100 ms, through the REAL ldwDialog::DoModal(theMainScene,
+    flag) (its real SetActive, ldwEventManager::Get and SetModal; the window is seamed). The stand-in dialog's update is
+    B200Time_TestFrame: the skip's look every frame, and with `behind` the REAL AllVillagersTimeflowUpkeep too (the game
+    runs behind a dialog shown with the flag 1). Returns how many frames ran."""
+    _game_screens(w)
+    e = w.e
+    dlg, vt, active = e.alloc(0x40), e.alloc(0x40), e.alloc(0x20)
+    e.w32(dlg, vt)
+    e.w32(dlg + 4, active)
+    done = e.fake_code(b"\xC3")
+    seen = {"n": 0}
+
+    def done_fn(emu):
+        seen["n"] += 1
+        emu.tick += 100
+        modal = _dialog_modal(w, dlg)
+        w.dialog_modal_seen = getattr(w, "dialog_modal_seen", set()) | {modal}
+        return (1 if seen["n"] >= frames else 0), 0
+    e.seam_live(done, done_fn)
+    for slot in (0x14, 0x2C, 0x30):
+        e.w32(vt + slot, w.ret_stub)
+    e.w32(vt + 0x24, w.ret4_stub)                                       # SetActive's callback (one argument)
+    e.w32(vt + 0x10, e.dll_export("B200Time_TestFrame"))
+    e.w32(vt + 0x28, done)
+    e.call(e.dll_export("B200Time_TestSetFrame"),
+           (w.s("TIMEFLOW") if behind else 0, w.s("VILLAGER_MANAGER")))
+    e.call(_pin_loc(w, "do_modal_head"), (w.main_scene, flag), ecx=dlg)
+    e.call(e.dll_export("B200Time_TestSetFrame"), (0, 0))
+    assert _dialog_modal(w, dlg) is None, "the dialog's node is gone after it closed"
+    return seen["n"]
+
+
+def _dialog_modal(w: World, handler: int):
+    """The modal byte of `handler`'s node in the REAL ldwEventManager list (None: not subscribed)."""
+    e = w.e
+    node = e.r32(e.r32(w.mgr))
+    while node:
+        if e.r32(node) == handler:
+            return e.read(node + 8, 1)[0]
+        node = e.r32(node + 0xC)
+    return None
+
+
 def _start_skip(w: World, years: int) -> str:
     """Press Choose Time Skip Amount, type `years` in its box (the box's answer), say Yes."""
+    _game_screens(w)
     w.e.dialog_answers = [years]
     w.e.messagebox_answer = 6
     return w.press(ID_SKIP)
 
 
 def _pass(w: World, ms: int = 0):
-    """`ms` milliseconds later, one of the game's 2-second steps: the REAL AllVillagersTimeflowUpkeep (no real seconds
-    have passed, so the game's own ticks are 0: every age change is the skip's)."""
-    w.e.tick += ms
+    """`ms` milliseconds of play (the skip's timer looks every 100 ms), then one of the game's 2-second steps: the REAL
+    AllVillagersTimeflowUpkeep (no real seconds have passed, so the game's own ticks are 0: every age change is the
+    skip's)."""
+    for _ in range(ms // 100):
+        w.e.tick += 100
+        _look(w)
+    w.e.tick += ms % 100
     w.run_timeflow()
+
+
+def _first_step(w: World):
+    """The game runs on for a second after the button: the first step is queued and given."""
+    _pass(w)
+    _pass(w, 1_000)
 
 
 def scenario_time_skip_runs_as_time_warps(w: World):
@@ -1208,11 +1303,16 @@ def scenario_time_skip_runs_as_time_warps(w: World):
     assert _start_skip(w, 7) == "Running. Speed: normal. A time skip is under way."
     years_box = w.e.dialogs[-1][0]
     assert "Years to skip (1 to 72):" in w.template_texts(years_box)
-    assert w.money() == 8_000.0, "the Time Warp's price, once"
-    assert w.test_time(9) == 3 and w.test_time(10) == 7 and w.test_time(5) == 3
     assert "It costs $2,000 once, the store's Time Warp price. Continue?" in w.messages()[-1][1]
-    _pass(w)                                                       # step 1 given (+2 native ticks, first pass)
+    # the button queues and charges nothing: the first step waits for the game to run, as every step
+    assert w.money() == 10_000.0 and w.test_time(9) == 0 and w.test_time(10) == 7 and w.test_time(5) == 0
+    _pass(w)                                                       # the game's first pass: +2 native ticks only
+    _pass(w, 900)
+    assert [w.age(k) for k in (0, 1, 2)] == [102, 102, 102] and w.money() == 10_000.0
+    _pass(w, 100)                                                  # 1 s of play: step 1 queued, given, paid once
     assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
+    assert w.money() == 8_000.0, "the Time Warp's price, once"
+    assert w.test_time(9) == 3
     _pass(w)                                                       # the game runs on: nothing new yet
     _pass(w, 999)
     assert [w.age(k) for k in (0, 1, 2)] == [162, 162, 162] and w.test_time(9) == 3
@@ -1220,7 +1320,9 @@ def scenario_time_skip_runs_as_time_warps(w: World):
     _pass(w, 5_000)
     assert w.test_time(9) == 3 and [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
     w.set_field(10)
-    _pass(w)                                                       # step 2 queued and given in the same pass
+    _pass(w, 900)                                                  # 0.9 s since the pause ended: not yet
+    assert w.test_time(9) == 3 and [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
+    _pass(w, 100)                                                  # step 2 queued and given in the same pass
     assert w.test_time(9) == 6 and [w.age(k) for k in (0, 1, 2)] == [222, 222, 222]
     _pass(w)
     _pass(w, 1_000)                                                # step 3: the last year only
@@ -1242,8 +1344,9 @@ def scenario_time_skip_one_year(w: World):
     w.set_money(2_000.0)
     w.open_time_dialog()
     _start_skip(w, 1)
+    assert w.money() == 2_000.0 and w.test_time(9) == 0
+    _first_step(w)
     assert w.money() == 0.0 and w.test_time(9) == 1
-    _pass(w)
     assert [w.age(k) for k in (0, 1, 2)] == [122, 122, 122]
     _pass(w)
     _pass(w, 1_000)
@@ -1274,10 +1377,11 @@ def scenario_time_skip_is_logged(w: World):
     w.set_money(5_000.0)
     w.open_time_dialog()
     _start_skip(w, 4)
+    assert cheats == [] and warps == [], "nothing is logged before the first step"
+    _first_step(w)
     assert cheats == [(-1, "Choose Time Skip Amount",
                        "Years: 4\nCost: $2,000\nSteps: one Time Warp of at most 3 years at a time\n")], cheats
     assert warps == [(0b111, 60, 2000, 0)], warps
-    _pass(w)
     _pass(w)
     _pass(w, 1_000)
     assert warps[1:] == [(0b111, 20, 0, 0)], warps
@@ -1292,6 +1396,7 @@ def scenario_time_skip_is_logged(w: World):
     tmpl, _owner = free.open_time_dialog()
     assert "Choose Time Skip Amount... (free)" in free.template_texts(tmpl)
     _start_skip(free, 2)
+    _first_step(free)
     assert free.money() == 10.0 and warps == [(0b111, 40, 0, 1)], warps
     assert cheats[0][2].startswith("Years: 2\nCost: $0 (free: Free and Guaranteed Cheats)\n"), cheats
     assert "It is free: Free and Guaranteed Cheats is on. Continue?" in free.messages()[-1][1]
@@ -1338,6 +1443,7 @@ def scenario_time_skip_blocks_the_time_warp(w: World):
     w.set_money(10_000.0)
     w.open_time_dialog()
     _start_skip(w, 9)
+    _first_step(w)
     assert w.money() == 8_000.0
     w.press(ID_WARP)
     assert w.messages()[-1][1] == ("A time skip is under way: 3 of 9 years so far. Keep the game running until it is "
@@ -1354,7 +1460,7 @@ def scenario_time_skip_drops_at_a_load(w: World):
     w.set_money(10_000.0)
     w.open_time_dialog()
     _start_skip(w, 9)
-    _pass(w)
+    _first_step(w)
     w.load_result = 1
     w.load_sets_field = 10
     slot_load = w.vtable_slot(w.game_state_vtable(), 13)
@@ -1375,7 +1481,7 @@ def scenario_time_skip_stops_when_nobody_is_left(w: World):
     w.set_money(10_000.0)
     w.open_time_dialog()
     _start_skip(w, 9)
-    _pass(w)
+    _first_step(w)
     for k in (0, 1, 2):
         w.e.w32(w.villager_base(k) + 0x6B00, 0)                    # all three die
     shown = len(w.messages())
@@ -1392,13 +1498,145 @@ def scenario_time_skip_stops_when_nobody_is_left(w: World):
     other.set_money(10_000.0)
     other.open_time_dialog()
     _start_skip(other, 9)
-    _pass(other)
+    _first_step(other)
     _pass(other)
     for k in (0, 1, 2):
         other.set_villager(k, age=30)                              # a new, younger family
     _pass(other, 1_000)
     assert other.test_time(9) == -1 and [other.age(k) for k in (0, 1, 2)] == [32, 32, 32]
     assert len(warps) == 1 and len(cheats) == 1
+
+
+def scenario_time_skip_refused_while_paused(w: World):
+    """As in VV: paused, the button is refused with VV's words (money for VV's tech points); nothing is asked, queued,
+    paid or logged."""
+    warps, cheats = _skip_logs(w)
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    w.set_field(1009)
+    shown = len(w.e.dialogs)
+    _start_skip(w, 5)
+    assert w.messages()[-1] == ("MessageBoxW", "Choose Time Skip Amount is unavailable while the game is paused. No "
+                                "money has been deducted.", "Choose Time Skip Amount"), w.messages()[-1]
+    assert len(w.e.dialogs) == shown and w.e.dialog_answers == [5], "the years are not asked"
+    assert w.test_time(9) == -1 and w.test_time(5) == 0 and w.money() == 10_000.0
+    assert warps == [] and cheats == [] and not w.e.timers
+
+
+def scenario_time_skip_no_step_while_paused(w: World):
+    """No step lands while the game is paused, the first included: paused right after Yes, nothing is queued or paid
+    however long it stays paused; 1 s of play after the pause ends, the first step comes."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    w.set_field(1009)
+    for _ in range(10):
+        _pass(w, 2_000)
+        assert w.test_time(9) == 0 and w.test_time(12) == 0 and w.test_time(11) == 1
+    ages = [w.age(k) for k in (0, 1, 2)]
+    assert ages == [100, 100, 100] and w.money() == 10_000.0, (ages, w.money())    # paused: not even the game ages
+    w.set_field(10)
+    _pass(w, 900)
+    assert w.test_time(9) == 0 and w.money() == 10_000.0
+    _pass(w, 100)
+    got = (w.test_time(9), w.money(), [w.age(k) for k in (0, 1, 2)])
+    assert got == (3, 8_000.0, [160, 160, 160]), got                # 3 years, no native ticks (paused till now)
+
+
+def scenario_time_skip_waits_for_game_dialogs(w: World):
+    """No step lands while one of the game's own dialogs is up: the REAL ldwDialog::DoModal (flag 0, as every game
+    dialog but the tutorial tip) marks it modal in the REAL ldwEventManager, and even with the game's upkeep running
+    behind it (as the Settings window's own pause and speed clicks do) the skip waits; 1 s of play after it closes,
+    the step comes. The skip's timer looks while the dialog is up."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    assert len(w.e.timers) == 1, "the skip looks on a timer while it is under way"
+    assert _run_game_dialog(w, 0, frames=50, behind=True) == 50                       # 5 s
+    assert w.dialog_modal_seen == {1}, "DoModal made the dialog modal in ldwEventManager"
+    assert w.test_time(9) == 0 and w.money() == 10_000.0
+    _pass(w, 800)                                                  # its last frame was 100 ms before it closed
+    assert w.test_time(9) == 0, "not before 1 s of play after the dialog"
+    _pass(w, 100)
+    assert w.test_time(9) == 3 and w.money() == 8_000.0
+    # between steps too
+    _pass(w)
+    _run_game_dialog(w, 0, frames=30, behind=True)
+    assert w.test_time(9) == 3 and [w.age(k) for k in (0, 1, 2)] == [162, 162, 162]
+    _pass(w, 1_000)
+    assert w.test_time(9) == 5
+
+
+def scenario_time_skip_without_the_dialog_check_would_step(w: World):
+    """The control: the same dialog shown with the flag 1 (not made modal) does not hold the skip; the game's upkeep
+    behind it gives the first step once 1 s has passed."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    _run_game_dialog(w, 1, frames=20, behind=True)
+    assert w.dialog_modal_seen == {0}
+    assert w.test_time(9) == 3 and w.money() == 8_000.0
+
+
+def scenario_time_skip_waits_for_the_tutorial_tip(w: World):
+    """The tutorial tip (the one game dialog the game runs behind, DoModal with the flag 1) holds the skip while its
+    showing byte is set."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    tip = w.s("TUTORIAL_TIP") + 0x710
+    w.e.write(tip, b"\x01")
+    _run_game_dialog(w, 1, frames=30, behind=True)
+    _pass(w, 3_000)
+    assert w.test_time(9) == 0 and w.money() == 10_000.0
+    w.e.write(tip, b"\x00")
+    _pass(w, 900)
+    assert w.test_time(9) == 0
+    _pass(w, 100)
+    assert w.test_time(9) == 3
+
+
+def scenario_time_skip_waits_for_other_screens(w: World):
+    """Another screen than the island (the store): theMainScene is not subscribed in ldwEventManager, and the skip
+    waits until it is back and 1 s has passed."""
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    w.e.call(w.unsubscribe, (w.main_scene, 0xF), ecx=w.e.r32(w.mgr))
+    assert _dialog_modal(w, w.main_scene) is None
+    _pass(w, 3_000)
+    assert w.test_time(9) == 0 and w.test_time(11) == 1
+    w.e.call(_pin_loc(w, "event_manager_subscribe"), (w.main_scene, 0xF, 0), ecx=w.mgr)
+    _pass(w, 900)
+    assert w.test_time(9) == 0
+    _pass(w, 100)
+    assert w.test_time(9) == 3
+
+
+def scenario_time_skip_money_spent_before_the_first_step(w: World):
+    """The money was spent between Yes and the first step: nothing is queued or charged, the log says so, and a
+    message tells the player."""
+    warps, cheats = _skip_logs(w)
+    _three_at_home(w)
+    w.set_money(2_500.0)
+    w.open_time_dialog()
+    _start_skip(w, 5)
+    w.set_money(1_000.0)
+    shown = len(w.messages())
+    _first_step(w)
+    assert w.test_time(9) == -1 and w.money() == 1_000.0 and warps == [] and not w.e.timers
+    assert cheats == [(-1, "Choose Time Skip Amount",
+                       "Did not start, nothing was charged: the family no longer had the money\n")], cheats
+    assert w.messages()[shown:] == [("MessageBoxW", "Your family no longer has $2,000, the price of Choose Time Skip "
+                                     "Amount (the same as the store's Time Warp), so the time skip did not start. "
+                                     "Nothing was charged.", "Choose Time Skip Amount")], w.messages()[shown:]
+    assert [w.age(k) for k in (0, 1, 2)] == [102, 102, 102]
 
 
 def scenario_time_skip_years_box(w: World):
@@ -1435,6 +1673,13 @@ ALL = [
     scenario_time_skip_drops_at_a_load,
     scenario_time_skip_stops_when_nobody_is_left,
     scenario_time_skip_years_box,
+    scenario_time_skip_refused_while_paused,
+    scenario_time_skip_no_step_while_paused,
+    scenario_time_skip_waits_for_game_dialogs,
+    scenario_time_skip_without_the_dialog_check_would_step,
+    scenario_time_skip_waits_for_the_tutorial_tip,
+    scenario_time_skip_waits_for_other_screens,
+    scenario_time_skip_money_spent_before_the_first_step,
     scenario_warp_is_logged,
     scenario_plan_matches_the_sites,
     scenario_install_diff_is_exactly_the_plan,

@@ -94,7 +94,10 @@ class Emu:
             "GetTickCount": lambda emu: (emu.tick & 0xFFFFFFFF, 0),
             "GetDlgItemInt": self._imp_get_dlg_item_int,
             "GetProcAddress": self._imp_get_proc_address,
+            "SetTimer": self._imp_set_timer,
+            "KillTimer": self._imp_kill_timer,
         })
+        self.timers = {}              # id -> TIMERPROC of every live SetTimer (the tests call them as the game's loop would)
         # ISOLATION_AWARE_ENABLED makes the DLL wrap each user32 call in its own activation context
         # (CreateActCtxW / ActivateActCtx / DeactivateActCtx / ReleaseActCtx, found through GetProcAddress).
         self.dyn_procs = {
@@ -217,6 +220,14 @@ class Emu:
     def _imp_set_text(self, emu):
         self.status_text = emu.wstr(emu.arg(2))
         return 1, 12
+
+    def _imp_set_timer(self, emu):                 # SetTimer(hwnd, id, ms, proc): a thread timer gets a new id
+        timer = 0x700 + len(self.timers) + 1
+        self.timers[timer] = emu.arg(3)
+        return timer, 16
+
+    def _imp_kill_timer(self, emu):                # KillTimer(hwnd, id)
+        return (1 if self.timers.pop(emu.arg(1), None) is not None else 0), 8
 
     def _imp_message_box(self, emu):
         self.calls.append(("MessageBoxW", emu.wstr(emu.arg(1)), emu.wstr(emu.arg(2))))
