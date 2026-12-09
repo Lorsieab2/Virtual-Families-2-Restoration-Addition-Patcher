@@ -17740,8 +17740,9 @@ static bool VF2PickBuildTemplate(const unsigned short *title, const unsigned sho
     VF2PickTemplateItem(0x83, 0x0001 | 0x0100 | vscroll | hscroll | border | tab, 8, 18, 232, 190, kVF2PickIdList, none);
     // EDIT: ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY, a scroll bar
     VF2PickTemplateItem(0x81, 0x0004 | 0x0040 | 0x0800 | vscroll, 248, 18, 144, 190, kVF2PickIdNote, none);
-    VF2PickTemplateItem(0x80, 0x0001 | tab, 236, 214, 76, 16, 1, pick);         // BUTTON, BS_DEFPUSHBUTTON: IDOK
-    VF2PickTemplateItem(0x80, 0x0000 | tab, 316, 214, 76, 16, 2, cancel);       // BUTTON, BS_PUSHBUTTON: IDCANCEL
+    // the buttons wide enough for a longer translation (the French Pick This Event) at every display scale
+    VF2PickTemplateItem(0x80, 0x0001 | tab, 212, 214, 96, 16, 1, pick);         // BUTTON, BS_DEFPUSHBUTTON: IDOK
+    VF2PickTemplateItem(0x80, 0x0000 | tab, 312, 214, 80, 16, 2, cancel);       // BUTTON, BS_PUSHBUTTON: IDCANCEL
     return gVF2PickTemplateWords <= (int)(sizeof(gVF2PickTemplate) / sizeof(gVF2PickTemplate[0]));
 }
 
