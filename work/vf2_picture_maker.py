@@ -1380,9 +1380,15 @@ class PictureMaker:
                 "skin_tone": self.saved_tone_options[max(0, c["skin"].current())].key,
                 "baby_skin": self.saved_baby_options[max(0, c["baby_skin"].current())].key}
 
-    def render_saved(self, item: SavedItem, view: str | None = None, problems: list | None = None) -> pi.Image:
+    def render_saved(self, item: SavedItem, view: str | None = None, problems: list | None = None,
+                     own_tones: bool = False) -> pi.Image:
+        """`own_tones`: drawn (and the babies held) in the tones the Skin Tones file keeps for them, whatever tone is
+        picked (the owner, 2026-12-08: "everyone gets whatever skin tone they're set to")."""
+        options = self.saved_options()
+        if own_tones:
+            options.update(skin_tone=SAVED_TONE, baby_skin=SAVED_TONE)
         return render_item(self.art, item, view or self.saved_view(item), patched=self.look_patched(),
-                           problems=problems, **self.saved_options())
+                           problems=problems, **options)
 
     def saved_tones(self, item: SavedItem) -> tuple:
         o = self.saved_options()
@@ -1605,7 +1611,7 @@ class PictureMaker:
                 failed.append(f"{each.label}: {VIEW_NAMES[view]} is not available: {why_not(each, view)}")
                 continue
             try:
-                image = self.render_saved(each, view)
+                image = self.render_saved(each, view, own_tones=each is not item)    # the tone picked: theirs only
                 pi.save_png(image, pi.unique_path(target, pi.safe_file_name(f"{each.label} - {VIEW_NAMES[view]}")),
                             **options)
                 saved += 1
