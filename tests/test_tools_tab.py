@@ -76,7 +76,7 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_patches_and_tools_are_separate_tabs(self):
         names = [self.app.notebook.tab(tab, "text") for tab in self.app.notebook.tabs()]
-        self.assertEqual(names, ["Patches", "Tools"])
+        self.assertEqual(names, ["Patches", "Picture", "Tools"])     # the Picture tab (the picture kit's styles)
         self.assertIs(self.app.settings_canvas.winfo_toplevel(), self.root)
         self.assertTrue(str(self.app.settings_canvas).startswith(str(self.app.patches_tab)))
 
