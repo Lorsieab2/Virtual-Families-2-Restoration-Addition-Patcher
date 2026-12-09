@@ -170,8 +170,9 @@ Historical B105 behavior
   Working patches.
 - Patch settings are grouped in the GUI as Main Patches (green), Optional
   Patches (black), and Experimental/Not Working Patches (red).
-- patcher_icon.png is shown beside the bold GUI title, and patcher_icon.ico is
-  used by the GUI window/shortcut icon when available.
+- patcher_icon.ico and patcher_icon.png are Virtual Families 2's own icon (the
+  icon in the game's exe, unchanged; the PNG is its 48x48 picture). The PNG is
+  shown beside the bold GUI title, and both are the icon of the patcher's windows.
 - The GUI completion popup lists enabled patches, disabled/restored patches,
   altered files, the modded game folder, and the modded save folder.
 - Launch_GUI.bat passes adjacent manifest.json to the GUI, but the GUI does not
