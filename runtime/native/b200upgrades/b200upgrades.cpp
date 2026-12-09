@@ -962,6 +962,19 @@ static Gdiplus::Bitmap *LoadPicture(const wchar_t *relative) {
     return b;
 }
 
+// A Holiday outfit's Details picture by its path under Images, as Skin Tones' B200Skin_TonePicture knows it (0: not a
+// Holiday body). One string each, so the toned picture's cache can tell them apart.
+static const wchar_t *HolidayDetailName(int sex, int body) {
+    static const wchar_t *const kNames[2][4] = {
+        { L"VillagerDetailBodies\\Male\\Body_50\\Frame00.png", L"VillagerDetailBodies\\Male\\Body_51\\Frame00.png",
+          L"VillagerDetailBodies\\Male\\Body_52\\Frame00.png", L"VillagerDetailBodies\\Male\\Body_53\\Frame00.png" },
+        { L"VillagerDetailBodies\\Female\\Body_50\\Frame00.png", L"VillagerDetailBodies\\Female\\Body_51\\Frame00.png",
+          L"VillagerDetailBodies\\Female\\Body_52\\Frame00.png", L"VillagerDetailBodies\\Female\\Body_53\\Frame00.png" },
+    };
+    const int b = body - UP_HOLIDAY_FIRST;
+    return b >= 0 && b < 4 && b < UP_HOLIDAY_COUNT ? kNames[sex ? 1 : 0][b] : 0;
+}
+
 // One cell of a sheet (or a whole picture), as large as fits in the box and centered, on white.
 static void DrawCell(HDC dc, const RECT &box, Gdiplus::Bitmap *sheet, int cols, int rows, int col, int row) {
     FillRect(dc, &box, (HBRUSH)GetStockObject(WHITE_BRUSH));
@@ -1027,6 +1040,11 @@ static void DrawChoice(Chooser &c, const DRAWITEMSTRUCT *di) {
             }
             c.holidaySex = sex;
             c.holidayBody = body;
+        }
+        // in the person's tone too, as the game's Details screen draws it (Skin Tones' Holiday portrait mask)
+        if (Gdiplus::Bitmap *toned = Toned(c.tonedBody, c.holiday, HolidayDetailName(sex, body), 1, 1, 0, 0, tone)) {
+            DrawCell(di->hDC, di->rcItem, toned, 1, 1, 0, 0);
+            return;
         }
         DrawCell(di->hDC, di->rcItem, c.holiday, 1, 1, 0, 0);
         return;
