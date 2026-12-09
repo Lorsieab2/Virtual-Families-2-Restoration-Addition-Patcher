@@ -1238,14 +1238,42 @@ def test_the_skin_tones_file_gives_a_saved_family_member_their_tone(tmp_path):
     sidecar = skin.sidecar_path(folder, 1)
     sidecar.parent.mkdir(parents=True)
     sidecar.write_bytes(skin.make_file(skin.ToneFile(skin.fnv1a64(data), len(data), 1, 0, 1, tuple(entries))))
-    assert pm.kept_tones(folder, 1, data, save) == ({0: 6}, 9)
+    assert pm.kept_tones(folder, 1, data, save) == ({0: 6}, (9,))
     items = {it.label: it for it in pm.saved_items(folder, 1) if it.group == "At home"}
     wizzy, oslo = items["Wizzy"], items["Oslo"]
-    assert (wizzy.tone, wizzy.baby_tone, oslo.tone) == (6, 9, 0)
+    assert (wizzy.tone, wizzy.baby_tone, oslo.tone) == (6, (9,), 0)
     assert "Skin tone: Warm brown" in wizzy.detail
-    assert pm.kept_tones(folder, 3, data, save) == ({}, 0)                # no file for that save
+    # twins and triplets: one tone each, in the order the game reserved their slots (the order it draws the bundles);
+    # a Default/Base Game baby is the game's own art (0)
+    import dataclasses
+    triplets = dataclasses.replace(save, pending_baby_slots=(1, 9, 0))
+    assert pm.kept_tones(folder, 1, data, triplets) == ({0: 6}, (9, 0, 6))
+    assert pm.kept_tones(folder, 1, data, dataclasses.replace(save, pending_baby_slots=(9, 1, -1)))[1] == (0, 9)
+    assert pm.kept_tones(folder, 3, data, save) == ({}, ())               # no file for that save
     sidecar.write_bytes(b"damaged")
-    assert pm.kept_tones(folder, 1, data, save) == ({}, 0)
+    assert pm.kept_tones(folder, 1, data, save) == ({}, ())
+
+
+@pytest.mark.parametrize("held,want", [((9, 2, 10), (9, 2, 10)), ((0, 10, 1), (0, 10, 1)), ((4, 4, 0), (4, 4, 0)),
+                                       (7, (7, 7, 7)), ((5,), (5, 0, 0))])
+def test_each_held_baby_is_drawn_in_its_own_tone(monkeypatch, held, want):
+    """The owner, 2026-12-08: "everyone gets whatever skin tone they're set to". Picture Studio draws bundle k in
+    the k-th baby's tone, as the DLL does; one tone (Make your own, Same as the skin tone or a pick) is used for all."""
+    assert pp.baby_tones(held, 3) == want
+    asked = []
+
+    class Art:
+        def toned_piece(self, layer, tone, problems=None):
+            asked.append((layer.what, tone))
+            return pi.Image(1, 1)
+
+    monkeypatch.setattr(pp, "where", lambda art, layer: (0, 0))
+    plan = pp.house_plan(pp.Person(pp.FEMALE, 7, 12, 400, babies=3), 46, 5)
+    pp.render(Art(), plan, 3, held)
+    assert tuple(t for what, t in asked if what == "baby") == want
+    assert all(t == 3 for what, t in asked if what != "baby")
+    said = pm.notes(pm.HOUSE, pp.Person(pp.FEMALE, 7, 12, 400, babies=3), False, tones=(3, held))
+    assert any(n.startswith("The babies she is expecting:") for n in said)
 
 
 def gen_save(folder: Path, slot: int) -> bytes:
