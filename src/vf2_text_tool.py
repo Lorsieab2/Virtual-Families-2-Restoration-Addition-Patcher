@@ -27,6 +27,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 import vf2_game_text as T
 import vf2_picture_image as pi
+from vf2_scrollbars import window_page
 
 TITLE = "Game Text"
 WIDTH, HEIGHT = 1180, 780
@@ -325,8 +326,9 @@ class TextTool:
 
     # ---- layout
     def _build(self) -> None:
-        outer = ttk.Frame(self.window, padding=12)
-        outer.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        outer = window_page(self.window, padding=12)
 
         game = ttk.Frame(outer)
         game.pack(fill="x")

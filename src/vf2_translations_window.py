@@ -23,7 +23,7 @@ import vf2_translation_format as tfmt
 import vf2_translation_strings as tstr
 import vf2_translations as tr
 import vf2_translations_github as ghub
-from vf2_scrollbars import fit_window
+from vf2_scrollbars import fit_window, scrolling_page, window_page
 
 TITLE = "Translations"
 GAME = "vf2"
@@ -176,8 +176,9 @@ class TranslationsWindow:
         win.title(TITLE)
         win.geometry("760x620")
         win.minsize(640, 520)
-        frame = ttk.Frame(win, padding=12)
-        frame.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        frame = self.page = window_page(win, padding=12)
 
         row = ttk.Frame(frame)
         row.pack(fill="x")
@@ -250,7 +251,7 @@ class TranslationsWindow:
         self.drop = FileDrop(win, self.add_files)
         self.drop_hint.set("Or drag a translation file (.txt or .tsv) onto this window." if self.drop.active else "")
         self.refresh()
-        fit_window(win, 760, 620)          # taller where the words need it (a larger Windows display scaling)
+        fit_window(win, 760, 620, self.page)   # bigger where the words need it (a larger Windows display scaling)
 
     # ---------------------------------------------------------------- state
     @property
@@ -838,8 +839,9 @@ class TranslationEditor:
         win.title(f"Translation editor - {self.path.name}")
         win.geometry("1100x780")
         win.minsize(820, 560)
-        frame = ttk.Frame(win, padding=8)
-        frame.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        frame = window_page(win, padding=8)
         if self.file.fatal:
             ttk.Label(frame, text="This file cannot be edited here: " + self.file.fatal, foreground="#c00",
                       wraplength=900).pack(anchor="w")
@@ -879,9 +881,13 @@ class TranslationEditor:
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.show_row())
         panes.add(table, weight=3)
 
-        edit = ttk.Frame(panes)
+        # The row's editor scrolls inside its pane: a short pane (a small screen, a larger Windows display scaling) never
+        # cuts off the preview or the buttons under the boxes.
+        edit_pane = ttk.Frame(panes)
+        edit, _canvas, _set_least = scrolling_page(edit_pane)
         self.notes = tk.StringVar(master=win, value="")
-        ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000).pack(anchor="w")
+        notes = ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000)
+        notes.pack(anchor="w")
         ttk.Label(edit, text="English:").pack(anchor="w")
         self.english_text = tk.Text(edit, height=4, wrap="word", background="#f3f3f3")
         self.english_text.pack(fill="x")
@@ -901,11 +907,13 @@ class TranslationEditor:
         self.message = tk.StringVar(master=win, value="")
         self.message_label = ttk.Label(edit, textvariable=self.message, wraplength=1000)
         self.message_label.pack(anchor="w", pady=(4, 0))
+        for label in (notes, self.message_label):    # the notes wrap to the pane, not past it
+            edit.bind("<Configure>", lambda e, label=label: label.configure(wraplength=max(200, e.width - 10)), add="+")
         self.preview_note = tk.StringVar(master=win, value="")
         ttk.Label(edit, textvariable=self.preview_note, foreground="#555").pack(anchor="w")
         self.preview = tk.Label(edit, background="#18284a")
         self.preview.pack(anchor="w", pady=(2, 0))
-        panes.add(edit, weight=2)
+        panes.add(edit_pane, weight=2)
 
         bottom = ttk.Frame(frame)
         bottom.pack(fill="x", pady=(6, 0))

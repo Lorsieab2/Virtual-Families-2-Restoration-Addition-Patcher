@@ -30,6 +30,7 @@ import vf2_save_backup
 import vf2_skin_tones
 import vf2_custom_events
 import vf2_more_events
+from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page
 from vf2_tools_gui import ToolsTabMixin
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
@@ -1305,20 +1306,57 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Patch selection keeps its own tab; the save and help tools are on the Tools tab.
         self.notebook = ttk.Notebook(root_frame)
         self.notebook.grid(row=1, column=0, sticky="nsew")
-        patches_tab = ttk.Frame(self.notebook, padding=(0, 10, 0, 0))
+        # The Patches tab is a page that scrolls up and down while the window is too short for it (a short screen,
+        # or a larger Windows display scaling), so the rows under the patch list are never cut off the bottom.
+        patches_holder = ttk.Frame(self.notebook)
+        patches_tab, self._patches_page_canvas, self._set_patches_page_least = scrolling_page(
+            patches_holder, padding=(0, 10, 0, 0))
         patches_tab.columnconfigure(0, weight=1)
         patches_tab.rowconfigure(2, weight=1)
-        tools_tab = ttk.Frame(self.notebook, padding=14)
-        self.notebook.add(patches_tab, text="Patches")
-        self.notebook.add(tools_tab, text="Tools")
+        # The Tools tab scrolls too (both ways), so its rows of links are never cut off the right edge.
+        tools_holder = ttk.Frame(self.notebook)
+        tools_tab, self._tools_page_canvas, _set_least = scrolling_page(tools_holder, padding=14)
+        self.notebook.add(patches_holder, text="Patches")
+        self.notebook.add(tools_holder, text="Tools")
         self.patches_tab = patches_tab
         self.tools_tab = tools_tab
 
         self._build_file_section(patches_tab).grid(row=0, column=0, sticky="ew")
-        self._build_settings_section(patches_tab).grid(row=1, column=0, sticky="nsew", pady=(10, 0))
-        self._build_log_section(patches_tab).grid(row=2, column=0, sticky="nsew", pady=(10, 0))
+        settings_section = self._build_settings_section(patches_tab)
+        settings_section.grid(row=1, column=0, sticky="nsew", pady=(10, 0))
+        log_section = self._build_log_section(patches_tab)
+        log_section.grid(row=2, column=0, sticky="nsew", pady=(10, 0))
         self._build_action_section(patches_tab).grid(row=3, column=0, sticky="ew", pady=(10, 0))
         self._build_tools_tab(tools_tab)
+        self._fit_main_window(settings_section, log_section)
+
+    def _fit_main_window(self, settings_section: ttk.LabelFrame, log_section: ttk.LabelFrame) -> None:
+        """The window opens big enough for every row of both tabs, never past the screen: at 920x720 the Run Log and
+        the Dry Run, Enable/Disable Patches and Restore rows under it were cut off the bottom, and at a larger Windows
+        display scaling the Tools tab's links ran off its right side. The patch list and the Run Log both scroll, so
+        on a short screen they give up room first (each keeps a few lines); shorter still, the Patches tab's page
+        scrolls (scrolling_page) and the rows under them are scrolled to, never cut off."""
+        self.root.update_idletasks()
+        line = tkfont.nametofont("TkDefaultFont").metrics("linespace")
+        page = self.patches_tab
+        settings_least = settings_section.winfo_reqheight() - self.settings_canvas.winfo_reqheight() + 4 * line
+        log_least = log_section.winfo_reqheight() - self.log_text.winfo_reqheight() + 3 * line
+        # The Run Log gives up (and, in a taller window, gains) twice the room the patch list does.
+        page.rowconfigure(1, weight=1, minsize=settings_least)
+        page.rowconfigure(2, weight=2, minsize=log_least)
+        self.root.update_idletasks()
+        wanted_w, wanted_h = page.winfo_reqwidth(), page.winfo_reqheight()
+        self._set_patches_page_least(wanted_h - (settings_section.winfo_reqheight() - settings_least)
+                                     - (log_section.winfo_reqheight() - log_least))
+        # The page's canvas asks for the page's own size, so the window below opens to fit it.
+        tools = self.tools_tab
+        wanted_w = max(wanted_w, tools.winfo_reqwidth())
+        self._patches_page_canvas.configure(width=wanted_w, height=wanted_h)
+        self._tools_page_canvas.configure(width=tools.winfo_reqwidth(), height=tools.winfo_reqheight())
+        self.root.bind("<MouseWheel>", lambda event: scroll_page_wheel(
+            self._tools_page_canvas if self.notebook.index("current") == 1 else self._patches_page_canvas, event),
+            add="+")
+        fit_window(self.root, 920, 720)
 
     def _build_file_section(self, parent: tk.Widget) -> ttk.LabelFrame:
         frame = ttk.LabelFrame(parent, text="Patch Input", style="Section.TLabelframe", padding=10)
@@ -2097,7 +2135,9 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         self._patch_selection_apply = apply
         buttons = ttk.Frame(frame)
-        buttons.pack(fill="x", pady=(10, 0))
+        # Packed ahead of the list: on a window too short for everything (a larger Windows display scaling) the
+        # list, which scrolls, gives up the room, never these buttons.
+        buttons.pack(side="bottom", fill="x", pady=(10, 0), before=list_box)
         ttk.Button(buttons, text="Tick These", command=lambda: apply(True)).pack(side="left")
         ttk.Button(buttons, text="Untick These", command=lambda: apply(False)).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="right")
@@ -3114,11 +3154,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         win.geometry("780x620")
         win.minsize(620, 430)
         win.transient(self.root)
-        win.columnconfigure(0, weight=1)
-        win.rowconfigure(0, weight=1)
 
-        body = ttk.Frame(win, padding=14)
-        body.grid(row=0, column=0, sticky="nsew")
+        # A page that scrolls up and down while the window is too short for it: with ten patches in each list the
+        # Modified file log was squeezed out and Close cut off the bottom at 780x620.
+        body, page_canvas, set_least = scrolling_page(win, padding=14)
+        win.bind("<MouseWheel>", lambda event: scroll_page_wheel(page_canvas, event), add="+")
         body.columnconfigure(0, weight=1)
         body.rowconfigure(7, weight=1)
 
@@ -3162,6 +3202,15 @@ class VF2PatcherGUI(ToolsTabMixin):
         )
         ttk.Label(body, text=footer_text, wraplength=720, justify="left").grid(row=8, column=0, sticky="ew", pady=(12, 0))
         ttk.Button(body, text="Close", command=win.destroy).grid(row=9, column=0, sticky="e", pady=(12, 0))
+        # The file log keeps a few lines; the window opens big enough for everything, never past the screen.
+        win.update_idletasks()
+        line = tkfont.nametofont("TkDefaultFont").metrics("linespace")
+        log_least = log_frame.winfo_reqheight() - file_text.winfo_reqheight() + 4 * line
+        body.rowconfigure(7, weight=1, minsize=log_least)
+        win.update_idletasks()
+        set_least(lambda: body.winfo_reqheight() - log_frame.winfo_reqheight() + log_least)    # paths may wrap
+        page_canvas.configure(width=body.winfo_reqwidth(), height=body.winfo_reqheight())
+        fit_window(win, 780, 620)
 
     def _path_link_row(self, parent: tk.Widget, row: int, label: str, path: str) -> None:
         ttk.Label(parent, text=f"{label}:").grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
@@ -3174,6 +3223,8 @@ class VF2PatcherGUI(ToolsTabMixin):
             anchor="w",
         )
         link.grid(row=row, column=1, sticky="ew", pady=2)
+        # A path longer than the window wraps onto more lines instead of being cut off at the right edge.
+        link.bind("<Configure>", lambda event: link.configure(wraplength=max(120, event.width - 8)), add="+")
         if path:
             link.bind("<Button-1>", lambda _event, value=path: self._open_path(value))
 

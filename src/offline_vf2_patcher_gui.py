@@ -1313,9 +1313,11 @@ class VF2PatcherGUI(ToolsTabMixin):
             patches_holder, padding=(0, 10, 0, 0))
         patches_tab.columnconfigure(0, weight=1)
         patches_tab.rowconfigure(2, weight=1)
-        tools_tab = ttk.Frame(self.notebook, padding=14)
+        # The Tools tab scrolls too (both ways), so its rows of links are never cut off the right edge.
+        tools_holder = ttk.Frame(self.notebook)
+        tools_tab, self._tools_page_canvas, _set_least = scrolling_page(tools_holder, padding=14)
         self.notebook.add(patches_holder, text="Patches")
-        self.notebook.add(tools_tab, text="Tools")
+        self.notebook.add(tools_holder, text="Tools")
         self.patches_tab = patches_tab
         self.tools_tab = tools_tab
 
@@ -1347,8 +1349,13 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._set_patches_page_least(wanted_h - (settings_section.winfo_reqheight() - settings_least)
                                      - (log_section.winfo_reqheight() - log_least))
         # The page's canvas asks for the page's own size, so the window below opens to fit it.
+        tools = self.tools_tab
+        wanted_w = max(wanted_w, tools.winfo_reqwidth())
         self._patches_page_canvas.configure(width=wanted_w, height=wanted_h)
-        self.root.bind("<MouseWheel>", lambda event: scroll_page_wheel(self._patches_page_canvas, event), add="+")
+        self._tools_page_canvas.configure(width=tools.winfo_reqwidth(), height=tools.winfo_reqheight())
+        self.root.bind("<MouseWheel>", lambda event: scroll_page_wheel(
+            self._tools_page_canvas if self.notebook.index("current") == 1 else self._patches_page_canvas, event),
+            add="+")
         fit_window(self.root, 920, 720)
 
     def _build_file_section(self, parent: tk.Widget) -> ttk.LabelFrame:
@@ -3217,7 +3224,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         )
         link.grid(row=row, column=1, sticky="ew", pady=2)
         # A path longer than the window wraps onto more lines instead of being cut off at the right edge.
-        link.bind("<Configure>", lambda event: link.configure(wraplength=max(120, event.width)), add="+")
+        link.bind("<Configure>", lambda event: link.configure(wraplength=max(120, event.width - 8)), add="+")
         if path:
             link.bind("<Button-1>", lambda _event, value=path: self._open_path(value))
 

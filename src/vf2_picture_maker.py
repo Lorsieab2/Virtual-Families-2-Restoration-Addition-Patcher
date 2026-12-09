@@ -50,7 +50,7 @@ import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
 import vf2_skin_tones as skin
-from vf2_scrollbars import fit_window
+from vf2_scrollbars import fit_window, window_page
 
 TITLE = "Picture Studio"
 PREVIEW = 300                          # the preview area's side, in pixels
@@ -766,12 +766,13 @@ class PictureMaker:
         self._game_changed()
         # Wider where the controls need it: at a larger Windows display scaling the Options row's last controls
         # (px, Small margin) were left off its right end.
-        fit_window(self.window, width, height)
+        fit_window(self.window, width, height, self.page)
 
     # ---- layout
     def _build(self) -> None:
-        outer = ttk.Frame(self.window, padding=12)
-        outer.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        outer = self.page = window_page(self.window, padding=12)
         top = ttk.Frame(outer)
         top.pack(fill="x")
         ttk.Label(top, text="Save folder:").pack(side="left")

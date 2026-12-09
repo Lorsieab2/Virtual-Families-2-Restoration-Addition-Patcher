@@ -33,6 +33,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_game_mechanics as gm
 from vf2_tree_editor_tools import TOOL_HEADING_SPACING, tool_fonts, tool_text
+from vf2_scrollbars import window_page
 
 TITLE = gm.TITLE
 WIDTH, HEIGHT = 900, 720
@@ -133,8 +134,9 @@ def open_game_mechanics(parent: tk.Misc, families=(), find=None, exes=None, save
     window.minsize(MIN_WIDTH, MIN_HEIGHT)
     window.resizable(True, True)
 
-    outer = ttk.Frame(window, padding=PADDING)
-    outer.pack(fill="both", expand=True)
+    # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+    # display scaling) scrolls to the rest instead of cutting a control off.
+    outer = window_page(window, padding=PADDING)
     top = ttk.Frame(outer)
     top.pack(fill="x")
     intro = ttk.Label(top, text=gm.INTRO, wraplength=width - 60, justify="left")

@@ -178,40 +178,74 @@ def fill_or_keep_width(canvas: tk.Canvas, item, inner: tk.Widget, least: int | N
 
 
 def scrolling_page(holder: tk.Widget, **options):
-    """A page (a ttk.Frame made with `options`) that fills `holder`, and scrolls up and down, with a bar shown only
-    then, while `holder` is shorter than the page's least height: its bottom rows are never squeezed off the window.
-    Returns the page, its canvas, and set_least(height) to give that least height (0 until then; a function giving it
-    is asked again whenever the page changes size, for words that wrap onto more lines). The wheel scrolls it
+    """A page (a ttk.Frame made with `options`) that fills `holder`, and is never laid out smaller than its controls
+    need: while `holder` is narrower than the page's requested width, or shorter than its least height, the page
+    keeps that size and scrolls (a bar on each side shown only then), so no control is squeezed, dropped or cut off
+    the window. The least height is the page's requested height until set_least(height) gives a smaller one (rows
+    that scroll themselves may give up room first; a function giving it is asked again whenever the page is laid
+    out, for words that wrap onto more lines). Returns the page, its canvas and set_least. The wheel scrolls it
     (scroll_page_wheel)."""
     canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0,
                        background=ttk.Style(holder).lookup("TFrame", "background"))
-
-    def show(bar) -> None:
-        bar.pack(side="right", fill="y", before=canvas)
-
-    bar = AutoScrollbar(holder, show, lambda bar: bar.pack_forget(), orient="vertical", command=canvas.yview)
-    canvas.configure(yscrollcommand=bar.set)
+    ybar = AutoScrollbar(holder, lambda bar: bar.pack(side="right", fill="y", before=canvas),
+                         lambda bar: bar.pack_forget(), orient="vertical", command=canvas.yview)
+    xbar = AutoScrollbar(holder, lambda bar: bar.pack(side="bottom", fill="x", before=canvas),
+                         lambda bar: bar.pack_forget(), command=canvas.xview)
+    canvas.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
     canvas.pack(side="left", fill="both", expand=True)
     page = ttk.Frame(canvas, **options)
     item = canvas.create_window(0, 0, window=page, anchor="nw")
-    state = {"least": 0}
+    tag = f"ScrollingPage{id(page)}"
+    state = {"least": None, "size": None, "pending": None}
+
+    def follow(widget) -> None:
+        """Every control on the page tells it when it is laid out again (its words or rows changed)."""
+        for child in widget.winfo_children():
+            tags = child.bindtags()
+            if tag not in tags:
+                child.bindtags(tags + (tag,))
+            follow(child)
 
     def fit(_event=None) -> None:
+        state["pending"] = None
         try:
+            follow(page)
             least = state["least"]() if callable(state["least"]) else state["least"]
-            width, height = canvas.winfo_width(), max(canvas.winfo_height(), int(least))
-            canvas.itemconfigure(item, width=width, height=height)
-            canvas.configure(scrollregion=(0, 0, width, height))
+            if least is None:
+                least = page.winfo_reqheight()
+            size = (max(canvas.winfo_width(), page.winfo_reqwidth()), max(canvas.winfo_height(), int(least)))
+            if size != state["size"]:
+                state["size"] = size
+                canvas.itemconfigure(item, width=size[0], height=size[1])
+                canvas.configure(scrollregion=(0, 0) + size)
         except tk.TclError:
             pass                                                # the window is closing
+
+    def later(_event=None) -> None:
+        if state["pending"] is None:
+            try:
+                state["pending"] = page.after_idle(fit)
+            except tk.TclError:
+                pass
 
     def set_least(height) -> None:
         state["least"] = height if callable(height) else max(0, int(height))
         fit()
 
     canvas.bind("<Configure>", fit, add="+")
-    page.bind("<Configure>", lambda _event: page.after_idle(fit), add="+")
+    page.bind("<Configure>", later, add="+")
+    page.bind_class(tag, "<Configure>", later, add="+")
     return page, canvas, set_least
+
+
+def window_page(window, **options) -> ttk.Frame:
+    """The whole window's page (scrolling_page): its controls are laid out in it, at their own size at least; a window
+    smaller than they need (a small screen, a larger Windows display scaling) scrolls to the rest instead of cutting a
+    control off. The wheel scrolls it; fit_window(window, ..., page) opens the window at the size they need."""
+    page, canvas, _set_least = scrolling_page(window, **options)
+    page.page_canvas = canvas
+    window.bind("<MouseWheel>", lambda event: scroll_page_wheel(canvas, event), add="+")
+    return page
 
 
 def scroll_page_wheel(canvas: tk.Canvas, event, own=(tk.Text, tk.Listbox, tk.Canvas)) -> None:
@@ -224,11 +258,15 @@ def scroll_page_wheel(canvas: tk.Canvas, event, own=(tk.Text, tk.Listbox, tk.Can
         canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
 
-def fit_window(window, width: int, height: int, margin: tuple[int, int] = (80, 120)) -> tuple[int, int]:
+def fit_window(window, width: int, height: int, page=None, margin: tuple[int, int] = (80, 120)) -> tuple[int, int]:
     """Open `window` at width x height, or wider or taller where its controls ask for more room (at a larger Windows
     display scaling the words are bigger, and a fixed size cut the bottom rows off), never past the screen less
-    `margin` (the taskbar and the title bar). The size given is returned; the window keeps its place."""
+    `margin` (the taskbar and the title bar): there its window_page `page` scrolls. The size given is returned; the
+    window keeps its place."""
     window.update_idletasks()
+    if page is not None:                                        # the page's canvas asks for the page's whole size
+        page.page_canvas.configure(width=page.winfo_reqwidth(), height=page.winfo_reqheight())
+        window.update_idletasks()
     wanted_w, wanted_h = window.winfo_reqwidth(), window.winfo_reqheight()
     room_w = window.winfo_screenwidth() - margin[0]
     room_h = window.winfo_screenheight() - margin[1]
