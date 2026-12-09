@@ -834,12 +834,23 @@ def required_files() -> tuple:
     return tuple(names) + (SHADOW,)
 
 
-def render(art: GameArt, plan: list[Layer], tone: int = 0, baby_tone: int = 0,
+def baby_tones(baby_tone, count: int) -> tuple[int, ...]:
+    """The tones of `count` held babies from `baby_tone`: one tone for all of them, or one each (a sequence, in the
+    order the game draws the bundles; a missing one is the game's own art, 0)."""
+    if isinstance(baby_tone, (tuple, list)):
+        return tuple(int(baby_tone[k] or 0) if k < len(baby_tone) else 0 for k in range(count))
+    return (int(baby_tone or 0),) * count
+
+
+def render(art: GameArt, plan: list[Layer], tone: int = 0, baby_tone=0,
            problems: list | None = None) -> pi.Image:
     """The plan drawn in order on a clear canvas just big enough for it; the person in skin tone `tone` and the
-    babies they hold in `baby_tone` (0: the game's own art), as the Skin Tones DLL draws them."""
+    babies they hold in `baby_tone` (0: the game's own art), as the Skin Tones DLL draws them: one tone for all of
+    them, or one each in the order the game draws the bundles (bundle k is the baby the game reserved k-th)."""
+    held = [layer for layer in plan if layer.what == "baby"]
+    each = dict(zip(map(id, held), baby_tones(baby_tone, len(held))))
     placed = [(*where(art, layer), piece) for layer in plan
-              for piece in [art.toned_piece(layer, baby_tone if layer.what == "baby" else tone, problems)]]
+              for piece in [art.toned_piece(layer, each[id(layer)] if layer.what == "baby" else tone, problems)]]
     if not placed:
         return pi.Image(1, 1)
     left = min(x for x, _y, _p in placed)
