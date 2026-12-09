@@ -3022,7 +3022,8 @@ extern "C" __declspec(dllexport) const char *__cdecl B200Skin_ToneName(int tone)
 // ================================================================ for Change Appearance's preview (vf2upgrades_b200.dll)
 // One person's pictures of one row of a people sheet, recoloured in `tone` (1..10) exactly as the game draws them: the
 // same masks (never changed), the same MakeRow. `sheet` is one of the sheets this DLL knows ("bigheads00.png",
-// "bigheads10.png", "highrez_bodies_final2.png", ...); `pixels` (32 bits a pixel, `pitch` bytes a line, the colour
+// "bigheads10.png", "highrez_bodies_final2.png", ..., or a Holiday outfit's Details picture by its path under Images,
+// "VillagerDetailBodies\Female\Body_50\Frame00.png", the whole picture); `pixels` (32 bits a pixel, `pitch` bytes a line, the colour
 // channels in `rMask` / `gMask` / `bMask` and alpha in `aMask`, as GDI+'s 32bppARGB: 0xFF0000, 0xFF00, 0xFF,
 // 0xFF000000) hold the sheet's own pixels from (`left`, `top`), `width` by `height`: one person's cells of one row
 // (left a multiple of the person's width, width that width, top a multiple of the row height, height that height).
@@ -3052,6 +3053,27 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TonePicture(const wchar_t 
         SdlSurface from = { 0, &format, width, height, pitch, pixels };
         SdlSurface *made = MakeRow(Pictures[i], (unsigned)left, (unsigned)top, &from, 0, height, cellWidth,
                                    personWidth, (unsigned)tone, SkinColumns[i].lips);
+        if (!made) return 0;
+        for (int y = 0; y < height; ++y)
+            CopyMemory((unsigned char *)pixels + y * pitch, (const unsigned char *)made->pixels + y * made->pitch,
+                       (SIZE_T)width * 4);
+        FreeSurface(made);
+        return 1;
+    }
+    // A Holiday outfit's Details picture (bodies 50 to 53: "VillagerDetailBodies\Female\Body_50\Frame00.png", ...): the
+    // whole picture, with the mask the game's own portrait draw uses (SwapHoliday).
+    for (int k = 0; k < (int)SKIN_HOLIDAY_PORTRAIT_COUNT; ++k) {
+        if (lstrcmpiW(SkinHolidayPortraits[k].file, sheet) != 0) continue;
+        const int pic = PIC_PORTRAIT + k;
+        if (left || top || width != SKIN_PORTRAIT || height != SKIN_PORTRAIT ||
+            !FrameFileReady(SKIN_HOLIDAY_FRAME_COUNT + (unsigned)k) || !PictureReady(pic))
+            return 0;
+        SdlFormat format = {};
+        format.bits = 32;
+        format.bytes = 4;
+        format.r = rMask; format.g = gMask; format.b = bMask; format.a = aMask;
+        SdlSurface from = { 0, &format, width, height, pitch, pixels };
+        SdlSurface *made = MakeRow(Pictures[pic], 0, 0, &from, 0, height, width, width, (unsigned)tone);
         if (!made) return 0;
         for (int y = 0; y < height; ++y)
             CopyMemory((unsigned char *)pixels + y * pitch, (const unsigned char *)made->pixels + y * made->pitch,

@@ -50,6 +50,7 @@ import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
 import vf2_skin_tones as skin
+from vf2_scrollbars import fit_window, window_page
 
 TITLE = "Picture Studio"
 PREVIEW = 300                          # the preview area's side, in pixels
@@ -768,11 +769,15 @@ class PictureMaker:
         self.game_var.trace_add("write", lambda *_a: self._game_changed())
         self._load_folders()
         self._game_changed()
+        # Wider where the controls need it: at a larger Windows display scaling the Options row's last controls
+        # (px, Small margin) were left off its right end.
+        fit_window(self.window, width, height, self.page)
 
     # ---- layout
     def _build(self) -> None:
-        outer = ttk.Frame(self.window, padding=12)
-        outer.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        outer = self.page = window_page(self.window, padding=12)
         top = ttk.Frame(outer)
         top.pack(fill="x")
         ttk.Label(top, text="Save folder:").pack(side="left")
@@ -1375,9 +1380,15 @@ class PictureMaker:
                 "skin_tone": self.saved_tone_options[max(0, c["skin"].current())].key,
                 "baby_skin": self.saved_baby_options[max(0, c["baby_skin"].current())].key}
 
-    def render_saved(self, item: SavedItem, view: str | None = None, problems: list | None = None) -> pi.Image:
+    def render_saved(self, item: SavedItem, view: str | None = None, problems: list | None = None,
+                     own_tones: bool = False) -> pi.Image:
+        """`own_tones`: drawn (and the babies held) in the tones the Skin Tones file keeps for them, whatever tone is
+        picked (the owner, 2026-12-08: "everyone gets whatever skin tone they're set to")."""
+        options = self.saved_options()
+        if own_tones:
+            options.update(skin_tone=SAVED_TONE, baby_skin=SAVED_TONE)
         return render_item(self.art, item, view or self.saved_view(item), patched=self.look_patched(),
-                           problems=problems, **self.saved_options())
+                           problems=problems, **options)
 
     def saved_tones(self, item: SavedItem) -> tuple:
         o = self.saved_options()
@@ -1600,7 +1611,7 @@ class PictureMaker:
                 failed.append(f"{each.label}: {VIEW_NAMES[view]} is not available: {why_not(each, view)}")
                 continue
             try:
-                image = self.render_saved(each, view)
+                image = self.render_saved(each, view, own_tones=each is not item)    # the tone picked: theirs only
                 pi.save_png(image, pi.unique_path(target, pi.safe_file_name(f"{each.label} - {VIEW_NAMES[view]}")),
                             **options)
                 saved += 1

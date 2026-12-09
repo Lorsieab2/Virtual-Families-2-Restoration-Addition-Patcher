@@ -962,6 +962,19 @@ static Gdiplus::Bitmap *LoadPicture(const wchar_t *relative) {
     return b;
 }
 
+// A Holiday outfit's Details picture by its path under Images, as Skin Tones' B200Skin_TonePicture knows it (0: not a
+// Holiday body). One string each, so the toned picture's cache can tell them apart.
+static const wchar_t *HolidayDetailName(int sex, int body) {
+    static const wchar_t *const kNames[2][4] = {
+        { L"VillagerDetailBodies\\Male\\Body_50\\Frame00.png", L"VillagerDetailBodies\\Male\\Body_51\\Frame00.png",
+          L"VillagerDetailBodies\\Male\\Body_52\\Frame00.png", L"VillagerDetailBodies\\Male\\Body_53\\Frame00.png" },
+        { L"VillagerDetailBodies\\Female\\Body_50\\Frame00.png", L"VillagerDetailBodies\\Female\\Body_51\\Frame00.png",
+          L"VillagerDetailBodies\\Female\\Body_52\\Frame00.png", L"VillagerDetailBodies\\Female\\Body_53\\Frame00.png" },
+    };
+    const int b = body - UP_HOLIDAY_FIRST;
+    return b >= 0 && b < 4 && b < UP_HOLIDAY_COUNT ? kNames[sex ? 1 : 0][b] : 0;
+}
+
 // One cell of a sheet (or a whole picture), as large as fits in the box and centered, on white.
 static void DrawCell(HDC dc, const RECT &box, Gdiplus::Bitmap *sheet, int cols, int rows, int col, int row) {
     FillRect(dc, &box, (HBRUSH)GetStockObject(WHITE_BRUSH));
@@ -1027,6 +1040,11 @@ static void DrawChoice(Chooser &c, const DRAWITEMSTRUCT *di) {
             }
             c.holidaySex = sex;
             c.holidayBody = body;
+        }
+        // in the person's tone too, as the game's Details screen draws it (Skin Tones' Holiday portrait mask)
+        if (Gdiplus::Bitmap *toned = Toned(c.tonedBody, c.holiday, HolidayDetailName(sex, body), 1, 1, 0, 0, tone)) {
+            DrawCell(di->hDC, di->rcItem, toned, 1, 1, 0, 0);
+            return;
         }
         DrawCell(di->hDC, di->rcItem, c.holiday, 1, 1, 0, 0);
         return;
@@ -1173,9 +1191,10 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 221, 110, 160, ID_CA_TONE, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 220, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
     t.Item(STATIC, SS_CENTER, 16, 240, 298, 18, ID_CA_PRICE_NOTE, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 64, 16, ID_CA_UNDO, TRW(L"Undo changes"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 84, 264, 78, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 166, 264, 64, 16, ID_CA_SEX, TRW(L"Change sex..."));
+    // the row's three buttons share the window's width, so a longer translation ("Annuler les changements") fits
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 264, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 264, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 284, 54, 16, IDOK, TRW(L"OK"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 284, 54, 16, IDCANCEL, TRW(L"Cancel"));
     DialogBoxIndirectParamW(gModule, t.Get(), owner, ChooserProc, (LPARAM)&c);

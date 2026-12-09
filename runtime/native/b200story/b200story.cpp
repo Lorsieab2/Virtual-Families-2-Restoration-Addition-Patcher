@@ -540,14 +540,14 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
 static Template &StoryTemplate() {
     static Template t;
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP, number = ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP;
-    t.Begin(TRW(L"Story / Cheat Upgrades"), 300, 380);
-    t.Item(BUTTON, BS_GROUPBOX, 6, 4, 288, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
-    t.Item(BUTTON, push, 14, 18, 272, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
-    t.Item(BUTTON, push, 14, 38, 272, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
-    t.Item(BUTTON, push, 14, 58, 272, 16, ID_ST_CUSTOM, TRW(L"Custom Events..."));
-    t.Item(BUTTON, BS_GROUPBOX, 6, 92, 288, 190, -1,
+    t.Begin(TRW(L"Story / Cheat Upgrades"), 340, 380);
+    t.Item(BUTTON, BS_GROUPBOX, 6, 4, 328, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
+    t.Item(BUTTON, push, 14, 18, 312, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
+    t.Item(BUTTON, push, 14, 38, 312, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
+    t.Item(BUTTON, push, 14, 58, 312, 16, ID_ST_CUSTOM, TRW(L"Custom Events..."));
+    t.Item(BUTTON, BS_GROUPBOX, 6, 92, 328, 190, -1,
            TRW(L"Set exact values for one family member (a blank box keeps the value)"));
-    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 272, 62, ID_ST_LIST, L"");
+    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 312, 62, ID_ST_LIST, L"");
     t.Item(STATIC, SS_LEFT, 14, 176, 72, 12, -1, TRW(L"Age (years):"));
     t.Item(EDIT, number, 88, 174, 54, 14, ID_ST_AGE, L"");
     t.Item(STATIC, SS_LEFT, 150, 176, 76, 12, -1, TRW(L"Health (0-100):"));
@@ -559,16 +559,16 @@ static Template &StoryTemplate() {
     t.Item(STATIC, SS_LEFT, 14, 212, 72, 12, -1, TRW(L"Fed (0-99):"));
     t.Item(EDIT, number, 88, 210, 54, 14, ID_ST_FED, L"");
     t.Item(BUTTON, push, 150, 209, 132, 16, ID_ST_SET, TRW(L"Set these values..."));
-    t.Item(STATIC, SS_LEFT, 14, 228, 272, 32, ID_ST_NOTE,
+    t.Item(STATIC, SS_LEFT, 14, 228, 312, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
     // what 0 does (VV's Custom Island Event dialog has its warning line under the Health box)
-    t.Item(STATIC, SS_LEFT, 14, 262, 272, 18, ID_ST_ZERO,
+    t.Item(STATIC, SS_LEFT, 14, 262, 312, 18, ID_ST_ZERO,
            TRW(L"Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 "
                L"asks first; the game raises them again."));
     LooksTemplate(t, 286);
     t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 219, 358, 75, 16, IDOK, TRW(L"Close"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 259, 358, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
 
