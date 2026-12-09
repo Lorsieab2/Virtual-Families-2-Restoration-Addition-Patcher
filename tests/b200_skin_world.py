@@ -80,6 +80,10 @@ GRID_SHAPES = {          # image id: (stem or file, columns, rows, files across)
 _PIXELS: dict = {}
 
 
+def _compare(a: str, b: str) -> int:
+    return 0 if a == b else (0xFFFFFFFF if a < b else 1)
+
+
 def png_pixels(path: Path) -> tuple[int, int, bytes]:
     """(w, h, B G R A bytes: an ARGB8888 surface's memory) of a picture, cached."""
     key = str(path)
@@ -441,6 +445,7 @@ class SkinWorld:
             "GetModuleHandleW": module_handle, "GetModuleHandleExW": module_handle_ex,
             "GetModuleFileNameW": module_file_name, "GetProcAddress": proc_address,
             "GetPrivateProfileIntW": profile, "VirtualAlloc": virtual_alloc, "VirtualFree": lambda emu: (1, 12),
+            "lstrcmpiW": lambda emu: (_compare(emu.wstr(emu.arg(0)).casefold(), emu.wstr(emu.arg(1)).casefold()), 8),
         })
 
     # SDL (cdecl)
@@ -978,6 +983,18 @@ class SkinWorld:
 
     def tone_reset(self, slot) -> int:
         return self.e.call(self.e.dll_export("B200Skin_ToneReset"), (slot,))
+
+    def tone_picture(self, sheet: str, left: int, top: int, width: int, height: int, pixels: bytes, tone: int):
+        """B200Skin_TonePicture (Change Appearance's preview) on `pixels` (B, G, R, A bytes, `width` x `height`):
+        (its answer, the pixels after)."""
+        name = self.e.alloc(2 * len(sheet) + 2)
+        self.e.write(name, sheet.encode("utf-16-le") + b"\0\0")
+        buf = self.big(len(pixels))
+        self.e.write(buf, pixels)
+        ok = self.e.call(self.e.dll_export("B200Skin_TonePicture"),
+                         (name, left, top, width, height, buf, width * 4, 0x00FF0000, 0x0000FF00, 0x000000FF,
+                          0xFF000000, tone))
+        return ok, self.e.read(buf, len(pixels))
 
     def tone_name(self, tone) -> str:
         at = self.e.call(self.e.dll_export("B200Skin_ToneName"), (tone,))
