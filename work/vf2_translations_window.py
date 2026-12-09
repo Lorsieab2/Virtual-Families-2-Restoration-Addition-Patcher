@@ -23,6 +23,7 @@ import vf2_translation_format as tfmt
 import vf2_translation_strings as tstr
 import vf2_translations as tr
 import vf2_translations_github as ghub
+from vf2_scrollbars import fit_window, scrolling_page, window_page
 
 TITLE = "Translations"
 GAME = "vf2"
@@ -175,8 +176,9 @@ class TranslationsWindow:
         win.title(TITLE)
         win.geometry("760x620")
         win.minsize(640, 520)
-        frame = ttk.Frame(win, padding=12)
-        frame.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        frame = self.page = window_page(win, padding=12)
 
         row = ttk.Frame(frame)
         row.pack(fill="x")
@@ -200,36 +202,39 @@ class TranslationsWindow:
         ttk.Combobox(group, textvariable=self.new_language, values=names, state="readonly", width=28).pack(side="left")
         ttk.Button(group, text="Make a translation...", command=self.make).pack(side="left", padx=(8, 0))
 
-        group = ttk.LabelFrame(frame, text="Translations in the patcher", padding=10)
-        group.pack(fill="both", expand=True, pady=(10, 0))
+        # The list, Share and Close: the list is packed last, so on a window too short for everything it is the list
+        # that gives up room (it scrolls), never the buttons under it (the Share row and Close were cut off at
+        # 760x620).
+        listed = ttk.LabelFrame(frame, text="Translations in the patcher", padding=10)
         # Several at once: click, Ctrl+click, Shift+click (Tk's "extended" mode), Ctrl+A and Select All.
         # Selecting here never changes the game's language; that is only the box above.
-        self.listbox = tk.Listbox(group, height=7, activestyle="none", selectmode="extended", exportselection=False)
-        self.listbox.pack(fill="both", expand=True)
+        self.listbox = tk.Listbox(listed, height=7, activestyle="none", selectmode="extended", exportselection=False)
         self.listbox.bind("<Double-Button-1>", lambda _e: self.edit())
         for sequence in ("<Control-a>", "<Control-A>", "<<SelectAll>>"):
             self.listbox.bind(sequence, self._select_all_key)
             win.bind(sequence, self._select_all_key)
-        ttk.Label(group, text="Click to select; Ctrl+click or Shift+click to select more; Ctrl+A or Select All for "
-                              "everything. The language the game uses is chosen above, under \"Language in the game\".",
-                  wraplength=700, foreground="#666666").pack(anchor="w", pady=(4, 0))
-        buttons = ttk.Frame(group)
-        buttons.pack(fill="x", pady=(6, 0))
+        under_list = [ttk.Label(listed, text="Click to select; Ctrl+click or Shift+click to select more; Ctrl+A or Select "
+                                             "All for everything. The language the game uses is chosen above, under "
+                                             "\"Language in the game\".", wraplength=700, foreground="#666666")]
+        buttons = ttk.Frame(listed)
         ttk.Button(buttons, text="Add translation file...", command=self.add_dialog).pack(side="left")
         ttk.Button(buttons, text="Edit...", command=self.edit).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Check", command=self.check).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Export...", command=self.export).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Open folder", command=self.open_folder).pack(side="left", padx=(8, 0))
-        buttons = ttk.Frame(group)
-        buttons.pack(fill="x", pady=(6, 0))
+        under_list.append(buttons)
+        buttons = ttk.Frame(listed)
         ttk.Button(buttons, text="Select All", command=self.select_all).pack(side="left")
         ttk.Button(buttons, text="Delete...", command=self.delete).pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Download from GitHub...", command=self.download).pack(side="left", padx=(8, 0))
+        under_list.append(buttons)
         self.drop_hint = tk.StringVar(master=win, value="")
-        ttk.Label(group, textvariable=self.drop_hint, foreground="#666666").pack(anchor="w", pady=(4, 0))
+        under_list.append(ttk.Label(listed, textvariable=self.drop_hint, foreground="#666666"))
+        for widget, pady in reversed(list(zip(under_list, ((4, 0), (6, 0), (6, 0), (4, 0))))):
+            widget.pack(side="bottom", anchor="w", fill="x" if isinstance(widget, ttk.Frame) else "none", pady=pady)
+        self.listbox.pack(fill="both", expand=True)
 
         group = ttk.LabelFrame(frame, text="Share", padding=10)
-        group.pack(fill="x", pady=(10, 0))
         ttk.Label(group, text=tr.SHARE_INVITE, wraplength=700).pack(anchor="w")
         ttk.Label(group, text=tr.SHARE_HOW, wraplength=700).pack(anchor="w", pady=(2, 6))
         share_row = ttk.Frame(group)
@@ -237,13 +242,16 @@ class TranslationsWindow:
         ttk.Button(share_row, text="Share on GitHub...", command=self.share).pack(side="left")
         ttk.Button(share_row, text="?", width=2, command=self.show_guide).pack(side="left", padx=(4, 0))
 
-        ttk.Button(frame, text="Close", command=self.close).pack(anchor="e", pady=(10, 0))
+        ttk.Button(frame, text="Close", command=self.close).pack(side="bottom", anchor="e", pady=(10, 0))
+        group.pack(side="bottom", fill="x", pady=(10, 0))
+        listed.pack(fill="both", expand=True, pady=(10, 0))
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<Escape>", lambda _e: self.close())
 
         self.drop = FileDrop(win, self.add_files)
         self.drop_hint.set("Or drag a translation file (.txt or .tsv) onto this window." if self.drop.active else "")
         self.refresh()
+        fit_window(win, 760, 620, self.page)   # bigger where the words need it (a larger Windows display scaling)
 
     # ---------------------------------------------------------------- state
     @property
@@ -831,8 +839,9 @@ class TranslationEditor:
         win.title(f"Translation editor - {self.path.name}")
         win.geometry("1100x780")
         win.minsize(820, 560)
-        frame = ttk.Frame(win, padding=8)
-        frame.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        frame = window_page(win, padding=8)
         if self.file.fatal:
             ttk.Label(frame, text="This file cannot be edited here: " + self.file.fatal, foreground="#c00",
                       wraplength=900).pack(anchor="w")
@@ -872,9 +881,13 @@ class TranslationEditor:
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.show_row())
         panes.add(table, weight=3)
 
-        edit = ttk.Frame(panes)
+        # The row's editor scrolls inside its pane: a short pane (a small screen, a larger Windows display scaling) never
+        # cuts off the preview or the buttons under the boxes.
+        edit_pane = ttk.Frame(panes)
+        edit, _canvas, _set_least = scrolling_page(edit_pane)
         self.notes = tk.StringVar(master=win, value="")
-        ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000).pack(anchor="w")
+        notes = ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000)
+        notes.pack(anchor="w")
         ttk.Label(edit, text="English:").pack(anchor="w")
         self.english_text = tk.Text(edit, height=4, wrap="word", background="#f3f3f3")
         self.english_text.pack(fill="x")
@@ -894,11 +907,13 @@ class TranslationEditor:
         self.message = tk.StringVar(master=win, value="")
         self.message_label = ttk.Label(edit, textvariable=self.message, wraplength=1000)
         self.message_label.pack(anchor="w", pady=(4, 0))
+        for label in (notes, self.message_label):    # the notes wrap to the pane, not past it
+            edit.bind("<Configure>", lambda e, label=label: label.configure(wraplength=max(200, e.width - 10)), add="+")
         self.preview_note = tk.StringVar(master=win, value="")
         ttk.Label(edit, textvariable=self.preview_note, foreground="#555").pack(anchor="w")
         self.preview = tk.Label(edit, background="#18284a")
         self.preview.pack(anchor="w", pady=(2, 0))
-        panes.add(edit, weight=2)
+        panes.add(edit_pane, weight=2)
 
         bottom = ttk.Frame(frame)
         bottom.pack(fill="x", pady=(6, 0))

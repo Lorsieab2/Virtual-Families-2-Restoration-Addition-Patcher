@@ -202,10 +202,10 @@ static void ResetClicked(HWND dlg) {
 // The Looks area's controls, below the values (y = its top).
 static void LooksTemplate(Template &t, int y) {
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP;
-    t.Item(BUTTON, BS_GROUPBOX, 6, y, 288, 66, -1, TRW(L"Looks of the family member picked above"));
+    t.Item(BUTTON, BS_GROUPBOX, 6, y, 328, 66, -1, TRW(L"Looks of the family member picked above"));
     t.Item(STATIC, SS_LEFT, 14, y + 16, 130, 12, ID_ST_SEXNOW, L"");
     t.Item(BUTTON, push, 150, y + 13, 132, 16, ID_ST_CHANGESEX, TRW(L"Change sex..."));
-    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 14, y + 32, 268, 12, ID_ST_PRESENT,
+    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 14, y + 32, 308, 12, ID_ST_PRESENT,
            TRW(L"Gender presentation: use the other sex's look"));
     t.Item(BUTTON, push, 14, y + 46, 132, 16, ID_ST_RESET, TRW(L"Reset to original"));
 }

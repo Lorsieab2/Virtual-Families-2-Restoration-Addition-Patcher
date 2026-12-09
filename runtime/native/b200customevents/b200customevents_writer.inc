@@ -849,7 +849,7 @@ static Template &CeOutcomeTemplate() {
     t.Begin(TRW(L"Outcome"), 400, 306);
     t.Item(STATIC, SS_LEFT, 10, 12, 140, 10, -1, TRW(L"Chance (1 to 1,000):"));
     t.Item(EDIT, kCeLine, 154, 10, 60, 13, ID_OC_CHANCE, L"");
-    t.Item(STATIC, SS_LEFT, 222, 12, 168, 20, -1, TRW(L"Against the answer's other outcomes."));
+    t.Item(STATIC, SS_LEFT, 222, 12, 168, 18, -1, TRW(L"Against the answer's other outcomes."));
     t.Item(STATIC, SS_LEFT, 10, 32, 380, 10, -1, TRW(L"Result text (optional; shown after the answer, {name} is the "
                                                      L"event's person):"));
     t.Item(EDIT, kCeMultiline, 10, 44, 380, 84, ID_OC_RESULT, L"");
@@ -972,8 +972,9 @@ static Template &CeAnswerTemplate() {
     static Template t;
     t.Begin(TRW(L"Answer"), 380, 262);
     t.Item(STATIC, SS_LEFT, 10, 12, 70, 10, -1, TRW(L"Button words:"));
-    t.Item(EDIT, kCeLine, 84, 10, 196, 13, ID_AN_LABEL, L"");
-    t.Item(STATIC, SS_LEFT, 286, 12, 84, 10, ID_AN_LABEL_COUNT, L"");
+    // the counter as wide as the Write an Event window's title counter: "61 / 60 characters - too long" on one line
+    t.Item(EDIT, kCeLine, 84, 10, 172, 13, ID_AN_LABEL, L"");
+    t.Item(STATIC, SS_LEFT, 262, 12, 108, 10, ID_AN_LABEL_COUNT, L"");
     t.Item(STATIC, SS_LEFT, 10, 28, 360, 20, ID_AN_NOTE,
            TRW(L"Leave the words empty only for an event's one answer: it is then a single OK button. With no "
                L"outcome, the button just closes the event."));

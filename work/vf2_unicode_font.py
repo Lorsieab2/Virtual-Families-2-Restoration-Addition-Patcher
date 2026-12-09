@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_game_text as T
 import vf2_glyph_render as R
+from vf2_scrollbars import fit_window, window_page
 
 TITLE = "Unicode Font"
 SECTION = "UnicodeFont"
@@ -208,12 +209,16 @@ class UnicodeFontWindow:
         if values:
             self.game_var.set(values[0])
         self.folder_changed()
+        # Wider or taller where the controls need it (at a larger Windows display scaling the folder row ran past
+        # the right edge at 900x640).
+        fit_window(self.window, 900, 640, self.page)
         if hold is not None:
             hold(self.window)
 
     def _build(self) -> None:
-        outer = ttk.Frame(self.window, padding=12)
-        outer.pack(fill="both", expand=True)
+        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
+        # display scaling) scrolls to the rest instead of cutting a control off.
+        outer = self.page = window_page(self.window, padding=12)
         top = ttk.Frame(outer)
         top.pack(fill="x")
         ttk.Label(top, text="Modded game folder:").grid(row=0, column=0, sticky="w")

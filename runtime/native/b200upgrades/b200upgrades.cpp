@@ -1173,9 +1173,10 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 221, 110, 160, ID_CA_TONE, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 220, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
     t.Item(STATIC, SS_CENTER, 16, 240, 298, 18, ID_CA_PRICE_NOTE, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 64, 16, ID_CA_UNDO, TRW(L"Undo changes"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 84, 264, 78, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 166, 264, 64, 16, ID_CA_SEX, TRW(L"Change sex..."));
+    // the row's three buttons share the window's width, so a longer translation ("Annuler les changements") fits
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 264, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 264, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 284, 54, 16, IDOK, TRW(L"OK"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 284, 54, 16, IDCANCEL, TRW(L"Cancel"));
     DialogBoxIndirectParamW(gModule, t.Get(), owner, ChooserProc, (LPARAM)&c);
