@@ -50,6 +50,7 @@ import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
 import vf2_skin_tones as skin
+from vf2_scrollbars import fit_window
 
 TITLE = "Picture Studio"
 PREVIEW = 300                          # the preview area's side, in pixels
@@ -763,6 +764,9 @@ class PictureMaker:
         self.game_var.trace_add("write", lambda *_a: self._game_changed())
         self._load_folders()
         self._game_changed()
+        # Wider where the controls need it: at a larger Windows display scaling the Options row's last controls
+        # (px, Small margin) were left off its right end.
+        fit_window(self.window, width, height)
 
     # ---- layout
     def _build(self) -> None:

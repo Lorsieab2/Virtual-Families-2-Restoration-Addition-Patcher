@@ -177,6 +177,67 @@ def fill_or_keep_width(canvas: tk.Canvas, item, inner: tk.Widget, least: int | N
     canvas.bind("<Configure>", fit, add="+")
 
 
+def scrolling_page(holder: tk.Widget, **options):
+    """A page (a ttk.Frame made with `options`) that fills `holder`, and scrolls up and down, with a bar shown only
+    then, while `holder` is shorter than the page's least height: its bottom rows are never squeezed off the window.
+    Returns the page, its canvas, and set_least(height) to give that least height (0 until then; a function giving it
+    is asked again whenever the page changes size, for words that wrap onto more lines). The wheel scrolls it
+    (scroll_page_wheel)."""
+    canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0,
+                       background=ttk.Style(holder).lookup("TFrame", "background"))
+
+    def show(bar) -> None:
+        bar.pack(side="right", fill="y", before=canvas)
+
+    bar = AutoScrollbar(holder, show, lambda bar: bar.pack_forget(), orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=bar.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    page = ttk.Frame(canvas, **options)
+    item = canvas.create_window(0, 0, window=page, anchor="nw")
+    state = {"least": 0}
+
+    def fit(_event=None) -> None:
+        try:
+            least = state["least"]() if callable(state["least"]) else state["least"]
+            width, height = canvas.winfo_width(), max(canvas.winfo_height(), int(least))
+            canvas.itemconfigure(item, width=width, height=height)
+            canvas.configure(scrollregion=(0, 0, width, height))
+        except tk.TclError:
+            pass                                                # the window is closing
+
+    def set_least(height) -> None:
+        state["least"] = height if callable(height) else max(0, int(height))
+        fit()
+
+    canvas.bind("<Configure>", fit, add="+")
+    page.bind("<Configure>", lambda _event: page.after_idle(fit), add="+")
+    return page, canvas, set_least
+
+
+def scroll_page_wheel(canvas: tk.Canvas, event, own=(tk.Text, tk.Listbox, tk.Canvas)) -> None:
+    """The wheel over a scrolling_page: it scrolls the page while the page is taller than its window, unless the
+    pointer is over a control that scrolls itself (`own`)."""
+    if isinstance(getattr(event, "widget", None), own) or not canvas.winfo_ismapped():
+        return
+    first, last = canvas.yview()
+    if first > 0.0 or last < 1.0:
+        canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+
+def fit_window(window, width: int, height: int, margin: tuple[int, int] = (80, 120)) -> tuple[int, int]:
+    """Open `window` at width x height, or wider or taller where its controls ask for more room (at a larger Windows
+    display scaling the words are bigger, and a fixed size cut the bottom rows off), never past the screen less
+    `margin` (the taskbar and the title bar). The size given is returned; the window keeps its place."""
+    window.update_idletasks()
+    wanted_w, wanted_h = window.winfo_reqwidth(), window.winfo_reqheight()
+    room_w = window.winfo_screenwidth() - margin[0]
+    room_h = window.winfo_screenheight() - margin[1]
+    size_w = width if wanted_w <= width else max(width, min(wanted_w, room_w))
+    size_h = height if wanted_h <= height else max(height, min(wanted_h, room_h))
+    window.geometry(f"{size_w}x{size_h}")
+    return size_w, size_h
+
+
 def scroll_sideways(widget, event) -> None:
     """Shift + wheel over a canvas (or the window's page) moves it sideways."""
     widget.xview_scroll(-1 if event.delta > 0 else 1, "units")

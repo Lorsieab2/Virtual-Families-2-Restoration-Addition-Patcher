@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_game_text as T
 import vf2_glyph_render as R
+from vf2_scrollbars import fit_window
 
 TITLE = "Unicode Font"
 SECTION = "UnicodeFont"
@@ -208,6 +209,9 @@ class UnicodeFontWindow:
         if values:
             self.game_var.set(values[0])
         self.folder_changed()
+        # Wider or taller where the controls need it (at a larger Windows display scaling the folder row ran past
+        # the right edge at 900x640).
+        fit_window(self.window, 900, 640)
         if hold is not None:
             hold(self.window)
 
