@@ -917,16 +917,59 @@ def test_the_family_tree_parents_children_and_a_revived_member(built):
     assert not swapped(w.revived(0, 11, 12), w)
 
 
-def test_the_held_baby_is_cell_3_in_the_babys_tone(built):
-    w = family(world(built), tones={0: 2, 1: 2})
-    w.set_villager(4, "Baby0", 1, active=0, age=0, head=1, body=2)
-    w.reserve_babies(4)
-    assert w.tone_give(4, 10, 10) == 1
-    blits = w.house(1, body_grid=0x241, babies=2)
-    carrying = [b for b in blits if b["surface"] in w.made and w.made[b["surface"]] == (728, 56)]
-    assert len(carrying) == 2                              # twins: cell 3 drawn twice, in the baby's tone
-    assert all(3 * 56 <= b["rect"][0] < b["rect"][2] <= 4 * 56 for b in carrying), [b["rect"] for b in carrying]
-    check_recolour(w, carrying[0], "carrying.png", 0, 56, 10)
+def _held(built, babies, mother=2, carrier=1):
+    """`carrier` (1 the mother, 0 the father) holding one bundle per baby, the babies hidden in slots 4, 5, 6 and
+    reserved in that order, each given its tone (15 Default/Base Game). The bundles (carrying.png cell 3) in the order
+    the game draws them, each (toned, blit)."""
+    w = family(world(built), tones={0: mother, 1: mother})
+    slots = [4 + k for k in range(len(babies))]
+    for k, slot in enumerate(slots):
+        w.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1 + k, body=2 + k)
+    w.reserve_babies(*slots)
+    for slot, tone in zip(slots, babies):
+        assert w.tone_give(slot, tone, tone) == 1
+    blits = w.house(carrier, body_grid=0x241 if carrier else 0x245, babies=len(babies))
+    stock = w.e.r32(w.e.r32(w.grid(0x1DE) + 4))           # carrying.png's own surface
+    bundles = []
+    for b in blits:
+        made = b["surface"] in w.made and w.made[b["surface"]] == (728, 56)
+        left, top, right, bottom = b["rect"]                # DrawCarriedItems trims the cell's clear edges
+        if made or (b["surface"] == stock and 3 * 56 <= left < right <= 4 * 56 and 0 <= top < bottom <= 56):
+            bundles.append((made, b))
+    return w, bundles
+
+
+@pytest.mark.parametrize("babies", [(10,), (15,), (1,), (5,), (10, 10), (15, 10), (1, 15), (1, 5, 10), (10, 15, 1),
+                                    (15, 15, 3)], ids=lambda b: "-".join(map(str, b)))
+def test_each_held_baby_is_drawn_in_its_own_tone(built, babies):
+    """The owner, 2026-12-08: "make sure all the babies have the appropriate skin color too" -- "everyone gets whatever
+    skin tone they're set to". DrawCarriedItems draws one bundle per baby (+6B1Ch: 1, 2 or 3); bundle k is the baby in
+    reserved slot k and is drawn in that baby's tone, never the first baby's nor the mother's: twins and triplets of
+    different tones (Each inherits, Each random) each in theirs, and a Default/Base Game baby the game's own skin,
+    beside a toned one too."""
+    w, bundles = _held(built, babies)
+    assert len(bundles) == len(babies), bundles
+    for (made, b), tone in zip(bundles, babies):
+        assert 3 * 56 <= b["rect"][0] < b["rect"][2] <= 4 * 56, b["rect"]
+        if 1 <= tone <= 10:
+            assert made
+            check_recolour(w, b, "carrying.png", 0, 56, tone)
+        else:
+            assert not made                                # Default/Base Game: the game's own pixels
+
+
+def test_the_bundle_never_takes_the_mothers_tone(built):
+    """A Default/Base Game baby held by an Ebony mother keeps the game's own skin."""
+    w, bundles = _held(built, (15,), mother=10)
+    assert len(bundles) == 1 and not bundles[0][0]
+
+
+def test_whoever_holds_the_babies_draws_them_in_their_tones(built):
+    """Nothing depends on sex: the draw and the tones are the same whoever is expecting."""
+    w, bundles = _held(built, (3, 8), carrier=0)
+    assert [m for m, _b in bundles] == [True, True]
+    for (_m, b), tone in zip(bundles, (3, 8)):
+        check_recolour(w, b, "carrying.png", 0, 56, tone)
 
 
 def test_dan_bald_with_crossed_arms_is_toned_everywhere(built):

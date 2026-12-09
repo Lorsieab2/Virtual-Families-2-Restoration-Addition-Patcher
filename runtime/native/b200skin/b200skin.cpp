@@ -7,8 +7,8 @@
 // eleven, Default/Base Game (the game's own skin, first on the scale), then Porcelain ... Ebony light to dark. All bare skin is drawn in it -- the house (walking,
 // actions, sitting, the Holiday outfits too), the portraits (Details, Adoption, the marriage proposal: the big heads
 // and big bodies), the event pop-up's and the main screen's portrait, the Family Tree (and Revive's revived family
-// members under the current spouse), the menu's family -- and the babies a mother holds are drawn in the babies' own
-// tone.
+// members under the current spouse), the menu's family -- and each baby a mother holds is drawn in that baby's own
+// tone (twins and triplets each in theirs).
 //
 // WHO GETS WHICH TONE. Founders, arrivals, candidates and everybody already in a family when the setting is first on
 // get a random tone of the eleven, from this DLL's own generator (never the game's rand(), so the game's own events
@@ -899,12 +899,16 @@ static unsigned __cdecl ToneForTreeDraw(const TreeFrame *f) {
     return ToneForMember(f->sex, f->head, f->body);
 }
 
-// The babies a mother holds: theGameState's reserved slots hold the babies of the one pregnancy there is.
-static unsigned __cdecl BabyTone(const unsigned char *mother) {
-    if (Suspended || !mother || !I32(mother, SKIN_VILLAGER_PREGNANT)) return 0;
+// The babies a mother holds: theGameState's reserved slots hold the babies of the one pregnancy there is, and
+// DrawCarriedItems draws one bundle (carrying.png cell 3) for each, in the slots' order (CVillager::Impregnate fills
+// them first, second, third; the birth frees them in the same order): bundle k is the baby in reserved slot k, drawn
+// in that baby's own tone.
+enum { SKIN_RESERVED_BABIES = 3 };
+static unsigned __cdecl BabyTone(const unsigned char *mother, unsigned k) {
+    if (Suspended || !mother || !I32(mother, SKIN_VILLAGER_PREGNANT) || k >= SKIN_RESERVED_BABIES) return 0;
     const unsigned char *gs = GameState();
     if (!gs) return 0;
-    int baby = I32(gs, SKIN_GAME_STATE_RESERVED_BABY);
+    int baby = I32(gs, SKIN_GAME_STATE_RESERVED_BABY + 4u * k);
     Entry *e = baby >= 0 && baby < (int)SKIN_HOUSEHOLD_SLOTS && Exists(baby) ? Person(baby) : 0;
     return e ? Packed(Drawn(e), e->gender, -1) : 0;
 }
@@ -1693,6 +1697,12 @@ static bool FrameFileReady(unsigned k) {
 
 // ================================================================ the hooks
 static volatile unsigned CurrentTone;      // the person being drawn (Packed), 0 for none
+// Inside the carried-items draw: TONE_BUNDLES while any of the babies held has a tone; each bundle then takes the tone
+// of its own baby (BabyTone(Carrier, k), k counting the bundles drawn so far), so twins and triplets of different tones
+// are each drawn in theirs and a Default/Base Game baby beside a toned one keeps the game's own skin.
+enum { TONE_BUNDLES = 0xFF };
+static const unsigned char *Carrier;       // whose carried-items draw is running, 0 for none
+static unsigned BundlesDrawn;              // bundles (carrying.png cell 3) drawn so far in it
 
 struct BlitArgs { SdlSurface *surface; int x, y, left, top, right, bottom; };
 
@@ -1736,8 +1746,9 @@ static void SwapHoliday(BlitArgs *a, unsigned tone, int female, int body) {
 }
 
 static void __cdecl SwapBlit(BlitArgs *a) {
-    const unsigned packed = CurrentTone, tone = packed & 0xFF;
-    if (!tone || tone > SKIN_TONE_COUNT || !a->surface) return;
+    const unsigned packed = CurrentTone;
+    unsigned tone = packed & 0xFF;
+    if (!tone || (tone > SKIN_TONE_COUNT && tone != TONE_BUNDLES) || !a->surface) return;
     for (int i = 0; i < SKIN_SHEET_COUNT; ++i) {
         const SkinSheetInfo &info = SkinSheetInfos[i];
         const unsigned char *grid = 0;
@@ -1747,9 +1758,15 @@ static void __cdecl SwapBlit(BlitArgs *a) {
         if (!PictureReady(i) || live->w != info.width || live->h != info.height || cellHeight <= 0
             || live->format->bytes != 4 || a->top < 0 || a->bottom > live->h || a->top >= a->bottom)
             return;
-        if (info.image == SKIN_CARRYING_IMAGE) {          // carrying.png: only the held baby (cell 3) is toned
-            const int cell = live->w / SKIN_CARRYING_COLUMNS;
-            if (a->right <= (int)SKIN_BABY_CELL * cell || a->left >= ((int)SKIN_BABY_CELL + 1) * cell) return;
+        if (info.image == SKIN_CARRYING_IMAGE) {          // carrying.png: only the held babies (cell 3) are toned,
+            const int cell = live->w / SKIN_CARRYING_COLUMNS;     // each in its own baby's tone, never the carrier's
+            if (tone != TONE_BUNDLES || a->right <= (int)SKIN_BABY_CELL * cell ||
+                a->left >= ((int)SKIN_BABY_CELL + 1) * cell)
+                return;
+            tone = BabyTone(Carrier, BundlesDrawn++) & 0xFF;
+            if (!tone) return;
+        } else if (tone == TONE_BUNDLES) {
+            return;                                       // in the carried-items draw nothing else is a person's skin
         }
         const int row = a->top / cellHeight;
         if (a->bottom > (row + 1) * cellHeight) return;      // more than one row: not a cell
@@ -1757,6 +1774,7 @@ static void __cdecl SwapBlit(BlitArgs *a) {
                        CellWidth(i, live->w), PersonWidth(i, live->w)), row * cellHeight);
         return;
     }
+    if (tone == TONE_BUNDLES) return;
     const int body = (int)((packed >> 16) & 0xFF);
     if (body >= (int)SKIN_HOLIDAY_FIRST_BODY && body < (int)(SKIN_HOLIDAY_FIRST_BODY + SKIN_HOLIDAY_BODIES))
         SwapHoliday(a, tone, (packed >> 8) & 1, body);
@@ -1858,13 +1876,20 @@ static __declspec(naked) void DrawChildHook() {
 // ---- the retargeted calls: each calls what the call called before (the stock function or another companion's)
 static unsigned CallNext[6];               // SKIN_CALL_HOOKS order
 
-// The carried-items draw: inside it only the held babies (carrying.png cell 3) may be toned, in the babies' tone.
+// The carried-items draw: inside it only the held babies (carrying.png cell 3) may be toned, each in its own tone.
 typedef void (__thiscall *CarriedFn)(void *manager, void *villager, int x, int y);
 static void Carried(int k, void *manager, void *villager, int x, int y) {
-    unsigned before = CurrentTone;
-    CurrentTone = BabyTone((const unsigned char *)villager);
+    const unsigned before = CurrentTone, drawn = BundlesDrawn;
+    const unsigned char *carrier = Carrier;
+    Carrier = (const unsigned char *)villager;
+    BundlesDrawn = 0;
+    unsigned any = 0;
+    for (unsigned b = 0; b < SKIN_RESERVED_BABIES; ++b) any |= BabyTone(Carrier, b) & 0xFF;
+    CurrentTone = any ? TONE_BUNDLES : 0;
     ((CarriedFn)CallNext[k])(manager, villager, x, y);
     CurrentTone = before;
+    Carrier = carrier;
+    BundlesDrawn = drawn;
 }
 static void __fastcall Carried1Hook(void *manager, void *, void *villager, int x, int y) { Carried(0, manager, villager, x, y); }
 static void __fastcall Carried2Hook(void *manager, void *, void *villager, int x, int y) { Carried(1, manager, villager, x, y); }

@@ -152,7 +152,9 @@ Free.
   too), the Details, Adoption and marriage proposal portraits (the big heads, the older look from 45, and the big
   bodies, Holiday portrait bodies too), an event pop-up's and the main screen's portrait, the Family Tree (the dead and
   those who left too, and Revive's revived family members shown under the current spouse) and the menu's family. The
-  babies a mother holds (carrying.png cell 3, once per baby) are drawn in the babies' tone. Hair, eyes, lips and
+  babies a mother holds (carrying.png cell 3, once per baby) are each drawn in their own tone: bundle k is the baby
+  in reserved slot k, so twins and triplets of different tones each show theirs, and a Default/Base Game baby keeps
+  the game's own skin beside a toned one. Hair, eyes, lips and
   clothes stay the game's own.
 - Tools > Skin Tones... (the game closed): one row per family member at home with Default/Base Game, S1 Porcelain
   ... S10 Ebony, and Reset to birth tone. The save folder is backed up first ("(before skin tones)"); each change appends an
@@ -271,7 +273,7 @@ used first; a failed SDL_CreateRGBSurface draws the game's own row.
 | Draw | Hook | The person |
 |---|---|---|
 | The house and the menu's family | CVillagerManager::DrawVillager entry | the slot argument |
-| The held babies | DrawCarriedItems' two calls in DrawVillager | the first reserved baby's tone, only on carrying.png cell 3 |
+| The held babies | DrawCarriedItems' two calls in DrawVillager | each bundle its own reserved baby's tone (bundle k: slot k), only on carrying.png cell 3 |
 | Details, Adoption, proposal | CVillager::DrawDetailVillager entry | `this` |
 | Event pop-up, main screen portrait | CVillager::DrawEventVillager entry | `this` |
 | Family Tree | DrawParent / DrawChild entries, told by the return address: DrawFamily's parent calls (record in ebx) and child call ([ebp+10h] + 1B8h + edi) | the tree entry: its villager slot while the name and sex are theirs, else the person who holds that place |
@@ -324,7 +326,8 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
   PAGE_EXECUTE_READWRITE; setting off changes nothing; an executable it cannot prove is left alone; the real scan
   resolves; Game's own draws the game's own; the house heads (young and older look), bodies, actions and sitting, the
   portraits' big heads and bodies, the Holiday frames and portrait bodies, the tree's parents, a child (alive and dead)
-  and a revived member, the held babies (cell 3, twice for twins) are recoloured exactly on the mask's skin, every other
+  and a revived member, the held babies (cell 3, each bundle in its own baby's tone: one baby, twins and triplets of mixed tones, a
+  Default/Base Game baby beside toned ones, never the mother's tone, a father holding them) are recoloured exactly on the mask's skin, every other
   pixel the game's own, the skin the approved recolour to one level; a modded sheet and a broken mask are drawn as the
   game draws them; first-load random tones kept across save and load; 60 conceptions through both calls (twins copy,
   the rule), a Game's own parent; renames; newcomers and copies; a damaged file set aside, a shut file left alone, the
