@@ -356,10 +356,10 @@ Changelog
 - Sharp Full Screen Picture (AI 4K Filter) (an Optional patch, off by default
   and in Owner's Defaults; Select All ticks it; needs Fix Vanilla Game Bugs): the
   game's 1024x768 picture is drawn sharp at the window's own size, up to
-  3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
+  3840x2160, with the Virtual Villagers Fun Patcher's own AI filter (an
   edge-directed 2x step, run twice for 4x when the picture is shown at more
-  than twice its size, then a Catmull-Rom fit; no art is replaced or
-  upscaled), on a Direct3D 9Ex device of its own on the game's window. Black
+  than twice its size, then a Catmull-Rom fit, redrawing every frame as the
+  game plays), on a Direct3D 9Ex device of its own on the game's window. Black
   bars keep the picture's shape (a click on a bar does nothing), or stretch
   fills the screen (the row's Settings... window). Over 20 ms of graphics time
   per frame it steps down to 2x for the session; any Direct3D failure and the

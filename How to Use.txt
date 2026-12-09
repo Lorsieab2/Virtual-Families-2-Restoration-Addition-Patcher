@@ -325,7 +325,7 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Sharp Full Screen Picture (AI 4K Filter) (off by default and in Owner's
    Defaults; Select All ticks it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
-   own filter (no art is replaced): smooth, crisp edges and
+   own AI filter, which redraws the picture as you play: smooth, crisp edges and
    text instead of blocky or blurred. The window keeps the game's own
    1024x768; full screen uses the whole screen. The picture keeps its shape
    with black bars at the sides (a click on a bar does nothing), or fills the

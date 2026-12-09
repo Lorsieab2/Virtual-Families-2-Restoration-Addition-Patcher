@@ -1,4 +1,4 @@
-/* sharp_picture_harness -- vf2sharp_b200.dll (Sharp Full Screen Picture, the 4K filter) with Virtual Families 2's own
+/* sharp_picture_harness -- vf2sharp_b200.dll (Sharp Full Screen Picture, the AI 4K Filter) with Virtual Families 2's own
    frame code, the game's own SDL2.dll and Direct3D, before any live test.
 
    Ported from the Virtual Families 1 Fun Patcher's native/vf1sharp/sharp_picture_harness.c, itself the Virtual

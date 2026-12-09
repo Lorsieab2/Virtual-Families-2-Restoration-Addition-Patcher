@@ -785,7 +785,7 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   bytes), checks SDL 2.0.3, the four import entries holding SDL2.dll's own
   addresses, one SDL window with a 1024x768 logical size, then replaces those
   four import entries and sets SDL's event filter (chaining one already set).
-- The filter is the Virtual Villagers patcher's (native/common/
+- The AI filter is the Virtual Villagers patcher's (native/common/
   sharp_picture.hlsl, the picture kit's, with Pixel-Sharp added, and the
   CPU reference vv4k_filters.c/.h, byte for byte; fxc shader model 3): Direct3D
   9Ex from the d3d9.dll SDL already loaded, a dynamic texture of the picture,
