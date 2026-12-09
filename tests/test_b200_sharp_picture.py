@@ -1,11 +1,11 @@
 """Sharp Full Screen Picture (4K Filter) (vf2sharp_b200.dll, runtime/native/b200sharp; a port of the Virtual Villagers
 Fun Patcher's "VVFP Sharp Picture.dll" by way of the Virtual Families 1 Fun Patcher's vf1sharp.dll; the owner,
 2026-11-26/27: its own filter, up to 3840x2160, 4x above twice the picture's size and a step-down on slow GPUs, black
-bars or stretch, the same window size for every game, off by default and on in Owner's Defaults).
+bars or stretch, the same window size for every game; 2026-12-08: off by default and in Owner's Defaults).
 
 Layers (nothing here starts the game; there is no live test):
 
-* always: the row (off by default; Select All and Owner's Defaults tick it), the exporter's record (it needs Fix
+* always: the row (off by default and in Owner's Defaults; Select All ticks it), the exporter's record (it needs Fix
   Vanilla Game Bugs too) and release scripts, the fit file the patcher writes beside the DLL (vf2sharp.ini), the
   command line, the GUI's Settings... window and the presets, the guides, vf2outfits_b200.dll starting it before the
   SDL fixes, vf2fsmouse_b200.dll asking it for the picture's rectangle; the DLL's source holds no game address and
@@ -78,11 +78,17 @@ def test_the_row_is_off_by_default_and_names_its_need():
     assert "3840x2160" in r["description"] and "1024x768" in r["description"]
 
 
-def test_select_all_and_owners_defaults_tick_it():
+def test_off_in_default_patches_and_owners_defaults_select_all_ticks_it():
+    # the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games please. But
+    # keep the big windows patch"
     import offline_vf2_patcher_gui as gui
-    assert ROW_ID not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and ROW_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
+    assert ROW_ID in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and ROW_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
     setting = patcher.PatchSetting(id=ROW_ID, label="x", description="d", default=False, category="optional")
-    assert ROW_ID in gui.owners_default_selection({ROW_ID: setting})
+    fix = patcher.PatchSetting(id="fix_vanilla_game_bugs", label="x", description="d", default=True,
+                               category="optional")
+    assert gui.owners_default_selection({ROW_ID: setting, fix.id: fix}) == {fix.id}
+    assert row()["default"] is False
+    assert "Off by default and in Owner's Defaults; Select All ticks it." in row()["description"]
 
 
 def test_the_exporters_record_needs_both_settings(tmp_path):
@@ -263,10 +269,13 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
         assert app.open_sharp_picture_settings() is window                 # a second click brings it forward
         app.clear_all_settings()
-        app.select_owners_default_settings()                                # ticks it, back to black bars
-        assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        app.setting_vars[ROW_ID].set(True)
+        app.select_owners_default_settings()                                # leaves it off, back to black bars
+        assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        assert app.setting_vars["fix_vanilla_game_bugs"].get()
         assert window._vf2_choice.get() == "bars"
         app.set_sharp_picture_fit("stretch")
+        app.setting_vars[ROW_ID].set(True)
         app.select_default_settings()
         assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
         window._vf2_close()
@@ -278,6 +287,9 @@ def test_the_guides():
     data = json.loads((ROOT / "src" / "vf2_how_to_use.json").read_text(encoding="utf-8"))["controls"]
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
+    assert any("Off by default and in Owner's Defaults; Select All ticks it." in line for line in data[ROW_ID]["guide"])
+    assert any("Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter)." in line
+               for line in data["owners_defaults"]["guide"])
     assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \
         (ROOT / "src" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n")
 
