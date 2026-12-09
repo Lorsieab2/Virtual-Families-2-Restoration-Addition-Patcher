@@ -747,9 +747,9 @@ static int AskSkipYears(HWND owner) {
     t.Item(STATIC, SS_LEFT, 10, 28, 210, 40, ID_TS_NOTE,
            TRW(L"The family lives the years one Time Warp (at most 3 years) at a time. Keep the game running until it "
                L"is done: it waits while the game is paused, and loading a save stops it."));
-    // (Start and Close: "OK" and "Cancel" are the Details Screen Upgrades window's own translation lines.)
+    // Start and Cancel (the owner, 12-07: a Cancel button, as VV's dialogs and VF1's Time Skip have).
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 87, 78, 65, 16, IDOK, TRW(L"Start"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 157, 78, 65, 16, IDCANCEL, TRW(L"Close"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 157, 78, 65, 16, IDCANCEL, TRW(L"Cancel"));
     return (int)DialogBoxIndirectParamW(ThisModule, t.Get(), owner, SkipYearsProc, 0);
 }
 
