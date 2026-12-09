@@ -110,6 +110,16 @@ GUI_TOOL_FILES = (
     "vf2_jpeg.py",
     "vf2_small_formats.py",
     "vf2_picture_image.py",
+    "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
+    # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
+    # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Picture tab's styles and "Sharp Picture.ini".
+    "picture_kit/__init__.py",
+    "picture_kit/__main__.py",
+    "picture_kit/studio.py",
+    "picture_kit/styles.py",
+    "picture_kit/upscaled_art.py",
+    "picture_kit/waifu2x.py",
+    "picture_kit/SHA256SUMS",
 ) + tuple(f"family_tree_backgrounds/{name}" for name in (
     "blue-board-on-wood.png",
     "blue-island.png",
@@ -742,7 +752,7 @@ SETTINGS = [
     },
     {
         "id": "sharp_picture",
-        "label": "Sharp Full Screen Picture (4K Filter)",
+        "label": "Sharp Full Screen Picture (AI 4K Filter)",
         "description": "Draws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with a filter made for these games (the Virtual Villagers Fun Patcher's own; not an AI upscale, and no art is replaced): edges and text come out smooth and crisp instead of blocky or blurred. The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default and in Owner's Defaults; Select All ticks it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
         # Off by default and in Owner's Defaults, on in Select All (the owner, 2026-12-08: "Turn the 4k filter off in
         # defaults and in owners defaults for all games please. But keep the big windows patch").
@@ -3183,10 +3193,10 @@ def sharp_picture_asset_patches(
     dll_path: Path | None,
     build_manifest_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Sharp Full Screen Picture (4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
+    """Sharp Full Screen Picture (AI 4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
     Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
-    while the .vf2bugs byte is 1, starts it when the file is there. Its bars-or-stretch choice (vf2sharp.ini) is
-    written by the patcher from the row's Settings... window, not shipped. A build without the Outfit Pictures loader
+    while the .vf2bugs byte is 1, starts it when the file is there. Its style and bars-or-stretch choice ("Sharp Picture.ini")
+    is written by the patcher from the Picture tab and the row's Settings... window, not shipped. A build without the Outfit Pictures loader
     (no OutfitPictures contract) gets no records."""
     if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
         return []
@@ -3215,7 +3225,7 @@ def sharp_picture_asset_patches(
         "allow_missing_target": True,
         "remove_when_disabled": True,
         "requires": ["core_executable", "fix_vanilla_game_bugs", "sharp_picture"],
-        "note": "Sharp Full Screen Picture (4K Filter): the game's picture drawn sharp at the window's own size; "
+        "note": "Sharp Full Screen Picture (AI 4K Filter): the game's picture drawn sharp at the window's own size; "
                 "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
                 "removes only this exact file.",
     }]

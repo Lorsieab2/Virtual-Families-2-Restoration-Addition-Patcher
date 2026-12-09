@@ -158,7 +158,7 @@ def main() -> int:
     parser.add_argument("--mail-hint-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2mailhint_b200.dll"),
                         help="Built vf2mailhint_b200.dll shipped behind the fix_vanilla_game_bugs setting")
-    # Sharp Full Screen Picture (4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
+    # Sharp Full Screen Picture (AI 4K Filter): vf2outfits_b200.dll starts it when it is there (build_b200sharp.bat);
     # no executable byte of its own.
     parser.add_argument("--sharp-picture-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),

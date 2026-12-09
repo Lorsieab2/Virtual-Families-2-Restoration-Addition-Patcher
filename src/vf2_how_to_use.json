@@ -83,7 +83,7 @@
       "guide": [
         "Ticks the recommended set, the same as a first start: every content patch and fix is on.",
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
-        "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (4K Filter).",
+        "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (AI 4K Filter).",
         "Also off: Skin Tones, Change Sex and Gender Presentation, Revive, Use Unicode Font and Learning Skills Never Fails.",
         "So are Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
         "Every Difficulty Slider's number goes back to 1x (the bank to the game's 10%), the normal game.",
@@ -95,7 +95,7 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters, Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter).",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters, Learning Skills Never Fails and Sharp Full Screen Picture (AI 4K Filter).",
         "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
         "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
@@ -284,13 +284,25 @@
     },
     "sharp_picture": {
       "section": "Patching",
-      "title": "Sharp Full Screen Picture (4K Filter)",
+      "title": "Sharp Full Screen Picture (AI 4K Filter)",
       "setting": true,
       "guide": [
         "Makes the game's picture sharp at your screen's own size, up to 4K: smooth, crisp edges and text instead of blocky or blurred. No art is replaced.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
         "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
+        "The Picture tab picks how it looks: AI 4K Filter (the default), Pixel-Sharp or Upscaled Art.",
         "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default and in Owner's Defaults; Select All ticks it. Not yet seen in a running game."
+      ]
+    },
+    "picture_tab": {
+      "section": "Patching",
+      "title": "The Picture tab",
+      "guide": [
+        "How the game's picture looks when Sharp Full Screen Picture (AI 4K Filter) is ticked and the window is bigger than the game.",
+        "AI 4K Filter (the default): the picture redrawn sharp and smooth. Pixel-Sharp: each game pixel a crisp square block, only the seams softened.",
+        "Upscaled Art: the game's art redrawn 4x. Until that art is ready for Virtual Families 2, it looks like the AI 4K Filter.",
+        "Black bars or stretch is here too, the same choice as the row's Settings... window.",
+        "Each choice is saved at once and used the next time you apply the patches. Default Patches and Owner's Defaults put back the AI 4K Filter and black bars."
       ]
     },
     "sharp_picture_fit": {
@@ -298,7 +310,7 @@
       "title": "Black bars or stretch",
       "setting": true,
       "guide": [
-        "In Sharp Full Screen Picture (4K Filter)'s Settings... window: how the picture fills a screen wider than the game.",
+        "In Sharp Full Screen Picture (AI 4K Filter)'s Settings... window: how the picture fills a screen wider than the game.",
         "Black bars (the default) keep the picture's shape, with bars at the sides; a click on a bar does nothing.",
         "Stretch fills the whole screen; everything looks a little wider.",
         "It is saved at once and used the next time you apply the patches; Default Patches and Owner's Defaults put it back to black bars."
@@ -1036,7 +1048,7 @@
         "House: carry any item (unused marked), direction, body position, ghost. Any skin tone. Grayed-out choices say why.",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
         "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
-        "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",
+        "Save PNG: game size, 2x, 4x, your size, waifu2x 2x or 4x (needs waifu2x in Tools\\waifu2x beside the patcher) or Upscaled Art 4x (when the patcher has it). Saves are read only.",
         "My pictures: yours for any game picture, from a file, game-font text or another tab. Keep it, then put it in a modded copy; the game's can go back."
       ]
     },

@@ -768,7 +768,7 @@ Family History log (companion DLL, after B203; not live tested)
   name) to a slot that already has a log; it never starts one.
 - Static and emulated evidence only. No live test.
 
-Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live tested)
+Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live tested)
 ---------------------------------------------------------------------------------
 
 - Setting sharp_picture, Optional, off by default for players and in Owner's
@@ -790,7 +790,10 @@ Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live teste
   9Ex from the d3d9.dll SDL already loaded, a dynamic texture of the picture,
   edge-directed 2x (twice for 4x above twice the picture's size), Catmull-Rom
   rows then columns into the window; timestamp queries step down to 2x over
-  20 ms a frame. vf2sharp.ini [SharpPicture] Fit=stretch fills the window;
+  20 ms a frame. "Sharp Picture.ini" [Sharp Picture] Stretch=1 fills the
+  window; Style=pixel-sharp draws Pixel-Sharp (the pixel_sharp shader: each
+  game pixel a square block, only the seams softened), any other style the
+  AI 4K Filter (Upscaled Art has no art for this game yet);
   anything else keeps black bars and drops a press (and its release) on a bar.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).

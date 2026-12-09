@@ -58,6 +58,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import vf2_picture_image as pi
+from picture_kit import studio as kit_studio  # Picture Studio's Upscaled Art 4x
 
 LINKS_FILE = Path(__file__).resolve().parent / "vf2_people_links.json"
 
@@ -803,7 +804,14 @@ class GameArt:
             rect = (0, 0, picture.width, picture.height)
         else:
             picture, rect = self.cell(layer.image, layer.col, layer.row)
-        return pi.game_faded(pi.game_scaled_cell(picture, rect, layer.percent), layer.alpha)
+        piece = pi.game_scaled_cell(picture, rect, layer.percent)
+        if kit_studio.upscaling() != 1:
+            # Upscaled Art 4x: the cell cut from the bundled 4x art (the picture kit's cut4), at the blitter's size x4
+            name = next(k for k, v in self._pictures.items() if v is picture)
+            big = kit_studio.cut4(name, picture, rect)
+            piece = big if layer.percent == 100 else big.resized(max(1, piece.width * kit_studio.UPSCALE),
+                                                                  max(1, piece.height * kit_studio.UPSCALE))
+        return pi.game_faded(piece, layer.alpha)
 
     def toned_piece(self, layer: Layer, tone: int, problems: list | None = None) -> pi.Image:
         """The layer in skin tone `tone` (1-10; 0 the game's own) as vf2skin_b200.dll draws it (vf2_skin_art.Toner);
@@ -813,7 +821,10 @@ class GameArt:
             if self._toner is None:
                 self._toner = skin.Toner(self)
             try:
-                made = self._toner.piece(layer, tone)
+                with kit_studio.suspended():             # toned at the game's size ...
+                    made = self._toner.piece(layer, tone)
+                if made is not None and kit_studio.upscaling() != 1:
+                    made = kit_studio.enlarged(made)      # ... and, for Upscaled Art 4x, enlarged smoothly
             except pi.PictureError as exc:
                 made = None
                 if problems is not None and str(exc) not in problems:
@@ -849,7 +860,8 @@ def render(art: GameArt, plan: list[Layer], tone: int = 0, baby_tone=0,
     them, or one each in the order the game draws the bundles (bundle k is the baby the game reserved k-th)."""
     held = [layer for layer in plan if layer.what == "baby"]
     each = dict(zip(map(id, held), baby_tones(baby_tone, len(held))))
-    placed = [(*where(art, layer), piece) for layer in plan
+    f = kit_studio.upscaling()                   # Upscaled Art 4x: every layer at 4x its place
+    placed = [(x * f, y * f, piece) for layer in plan for x, y in [where(art, layer)]
               for piece in [art.toned_piece(layer, each[id(layer)] if layer.what == "baby" else tone, problems)]]
     if not placed:
         return pi.Image(1, 1)

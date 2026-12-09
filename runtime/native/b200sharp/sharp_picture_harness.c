@@ -26,7 +26,7 @@
               the picture is not; the game's window size is the game's.  With the vf2fsmouse_b200 test DLL, the mouse
               maps onto the sharp picture.  The pictures are written to <out prefix>.<state>.<w>x<h>.argb.
      refused  one more call of the SDL_UpdateTexture thunk written into the mapped copy: nothing installed.
-   With "stretch", vf2sharp.ini beside the companion says [SharpPicture] Fit=stretch first (else it is removed).
+   With "stretch", "Sharp Picture.ini" beside the companion says [Sharp Picture] Stretch=1 first (else it is removed).
 
    Prints "ok <check>" / "FAIL <check>" and "== N check(s), M failure(s) ==".  Exit code 0 only with no failure. */
 #include <windows.h>
@@ -406,15 +406,17 @@ static int run(int argc, char **argv) {
     fread(frame.pixels, 4, (size_t)GAME_W * GAME_H, file);
     fclose(file);
     {
-        /* vf2sharp.ini beside the companion: [SharpPicture] Fit=stretch, or none (black bars) */
+        /* "Sharp Picture.ini" beside the companion (the picture kit's styles.ini_text): [Sharp Picture] Stretch=1, or
+           none (the AI 4K Filter with black bars) */
         char ini[MAX_PATH * 2], *slash;
         lstrcpynA(ini, argv[3], MAX_PATH);
         slash = strrchr(ini, '\\');
         if (slash != NULL) {
-            lstrcpyA(slash + 1, "vf2sharp.ini");
+            lstrcpyA(slash + 1, "Sharp Picture.ini");
             DeleteFileA(ini);
             if (stretch) {
-                WritePrivateProfileStringA("SharpPicture", "Fit", "stretch", ini);
+                WritePrivateProfileStringA("Sharp Picture", "Style", "ai-4k", ini);
+                WritePrivateProfileStringA("Sharp Picture", "Stretch", "1", ini);
             }
         }
     }

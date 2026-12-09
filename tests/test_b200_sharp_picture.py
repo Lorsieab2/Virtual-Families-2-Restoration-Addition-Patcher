@@ -1,4 +1,4 @@
-"""Sharp Full Screen Picture (4K Filter) (vf2sharp_b200.dll, runtime/native/b200sharp; a port of the Virtual Villagers
+"""Sharp Full Screen Picture (AI 4K Filter) (vf2sharp_b200.dll, runtime/native/b200sharp; a port of the Virtual Villagers
 Fun Patcher's "VVFP Sharp Picture.dll" by way of the Virtual Families 1 Fun Patcher's vf1sharp.dll; the owner,
 2026-11-26/27: its own filter, up to 3840x2160, 4x above twice the picture's size and a step-down on slow GPUs, black
 bars or stretch, the same window size for every game; 2026-12-08: off by default and in Owner's Defaults).
@@ -6,10 +6,12 @@ bars or stretch, the same window size for every game; 2026-12-08: off by default
 Layers (nothing here starts the game; there is no live test):
 
 * always: the row (off by default and in Owner's Defaults; Select All ticks it), the exporter's record (it needs Fix
-  Vanilla Game Bugs too) and release scripts, the fit file the patcher writes beside the DLL (vf2sharp.ini), the
-  command line, the GUI's Settings... window and the presets, the guides, vf2outfits_b200.dll starting it before the
+  Vanilla Game Bugs too) and release scripts, the file the patcher writes beside the DLL ("Sharp Picture.ini", the
+  picture kit's styles.ini_text: Style and Stretch), the command line, the GUI's Settings... window, Picture tab and
+  presets, the guides, vf2outfits_b200.dll starting it before the
   SDL fixes, vf2fsmouse_b200.dll asking it for the picture's rectangle; the DLL's source holds no game address and
-  writes only four import table entries; the filter files are the Virtual Villagers patcher's, byte for byte;
+  writes only four import table entries; the filter files are the Virtual Villagers patcher's, byte for byte, and
+  the shader with Pixel-Sharp and sharp_picture.h are the Fish and Plant Tycoon Fix Patcher's, byte for byte;
 * with the matrix's executables (VF2_B200_MATRIX_GLOB) or one B200 executable (VF2_SHARP_EXE): the frame proof
   (capstone-free, the DLL's own rule written again in Python) finds exactly one frame in every executable;
 * with Visual Studio (VF2_VCVARS32), the game's SDL2.dll and pictures (VF2_VANILLA_GAME_DIR or
@@ -50,9 +52,15 @@ VCVARS = os.environ.get("VF2_VCVARS32")
 SDL_SHA256 = "D197286029C12F95C519BB7F7E41D07C20CA134E66FD7E2B59015ED11551FABD"
 # The Virtual Villagers Fun Patcher's filter files (its native/vvfp_sharp_picture), LF line ends.
 VV_FILES = {
-    "sharp_picture.hlsl": "F4EBF9FC0471102E7B676FE45C21C541B712DD19CBA3E6335CEDFB8221BF5EFD",
     "vv4k_filters.c": "453FA2A4CF9CB35A2B2548CEBCC7433F5700841DF96EE2D516F6EA48FF7A9403",
     "vv4k_filters.h": "967B3515C2BF3E565D96EEB2CA7109D9D1DAD8CBBC7238D3C26CF0BF0BEC9735",
+}
+# The Fish and Plant Tycoon Fix Patcher's shared Sharp Picture files (its feat/picture-options at 9361369, with
+# Pixel-Sharp; the owner, 2026-12-09: "all chats need to coordinate so they have the same upscaling implementation,
+# code etc!!!"), LF line ends. Its shader is the Virtual Villagers patcher's with the pixel_sharp entry added.
+FP_FILES = {
+    "sharp_picture.hlsl": "0B45034647DBD22454E7F6660E062EA4148E17F14524F53DFF8A261E36B01CE0",
+    "sharp_picture.h": "BBF3F348F6D53BF0440D7CF70C721FA96FFC4BC289AB49B86F9929B61674697E",
 }
 ROW_ID = "sharp_picture"
 FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
@@ -70,7 +78,7 @@ def row() -> dict:
 # ===================================================================== the row and the exporter
 def test_the_row_is_off_by_default_and_names_its_need():
     r = row()
-    assert r["label"] == "Sharp Full Screen Picture (4K Filter)"
+    assert r["label"] == "Sharp Full Screen Picture (AI 4K Filter)"
     assert r["default"] is False and r["category"] == "optional"
     for bold in ("**Needs Fix Vanilla Game Bugs**", "**Not yet seen in a running game**",
                  "**If the graphics card cannot run it, the game draws its picture as before.**"):
@@ -129,20 +137,39 @@ def _output(tmp_path, dll=True):
 def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     out, target = _output(tmp_path)
     log: list = []
+    assert patcher.SHARP_PICTURE_INI == "Sharp Picture.ini"
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
-    assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch"
-    assert patcher.read_sharp_picture_fit(out) == "stretch"
-    # not given: the folder's own choice is kept; none at all: black bars
-    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch")
-    assert target.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\n"
+    assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch" and log[-1]["style"] == "ai-4k"
+    assert patcher.read_sharp_picture_fit(out) == "stretch" and patcher.read_sharp_picture_style(out) == "ai-4k"
+    # not given: the folder's own choices are kept; none at all: the AI 4K Filter with black bars
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_style="pixel-sharp"), out, {ROW_ID}, log, kept="stretch")
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch", kept_style="pixel-sharp")
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
     target.unlink()
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"[SharpPicture]\r\nFit=bars\r\n" and patcher.read_sharp_picture_fit(out) == "bars"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\n"
+    assert patcher.read_sharp_picture_fit(out) == "bars"
+    # the bytes are the picture kit's, for every style
+    from picture_kit import styles
+    for style in styles.KEYS:
+        patcher.write_sharp_picture_fit(Namespace(sharp_picture_style=style), out, {ROW_ID}, log)
+        assert target.read_bytes() == styles.ini_text(style, False)
+        assert patcher.read_sharp_picture_style(out) == style
     # the row off: the file is taken out with the DLL
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {"revive"}, log)
     assert not target.exists() and log[-1]["status"] == "removed"
     assert patcher.read_sharp_picture_fit(out) is None and patcher.read_sharp_picture_fit(None) is None
+
+
+def test_an_older_fit_file_is_read_once_and_replaced(tmp_path):
+    out, target = _output(tmp_path)
+    old = target.parent / patcher.OLD_SHARP_PICTURE_INI
+    old.write_bytes(b"[SharpPicture]\r\nFit=stretch\r\n")
+    assert patcher.read_sharp_picture_fit(out) == "stretch"
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, [], kept=patcher.read_sharp_picture_fit(out))
+    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\n"
 
 
 def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
@@ -151,12 +178,18 @@ def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
     assert not target.exists()
     with pytest.raises(patcher.PatchError):
         patcher.sharp_picture_fit_for(Namespace(sharp_picture_fit="wide"))
+    with pytest.raises(patcher.PatchError):
+        patcher.sharp_picture_style_for(Namespace(sharp_picture_style="blurry"))
     parser = patcher.build_parser()
     base = ["apply", "--game-dir", "C:/Game", "--manifest", "m.json"]
     assert parser.parse_args(base + ["--sharp-picture-fit", "stretch"]).sharp_picture_fit == "stretch"
     assert parser.parse_args(base).sharp_picture_fit is None
     with pytest.raises(SystemExit):
         parser.parse_args(base + ["--sharp-picture-fit", "wide"])
+    assert parser.parse_args(base + ["--sharp-picture-style", "pixel-sharp"]).sharp_picture_style == "pixel-sharp"
+    assert parser.parse_args(base).sharp_picture_style is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--sharp-picture-style", "blurry"])
 
 
 def _bundle(tmp_path):
@@ -202,11 +235,12 @@ def test_an_apply_writes_keeps_and_removes_the_fit(tmp_path):
     game, manifest = _bundle(tmp_path)
     ini = game / patcher.SKIN_TONES_FOLDER / patcher.SHARP_PICTURE_INI
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
-           "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch")
-    assert ini.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"
+           "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch",
+           "--sharp-picture-style", "pixel-sharp")
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs")
-    assert ini.read_bytes() == b"[SharpPicture]\r\nFit=stretch\r\n"          # kept
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"          # kept
     _apply("--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", ROW_ID)                     # reconfiguring the patched folder without Fix Vanilla Game Bugs
     assert not ini.exists() and not (ini.parent / patcher.SHARP_PICTURE_DLL).exists()
@@ -225,6 +259,16 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_fit="stretch")
     assert args.sharp_picture_fit == "stretch"
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_fit is None
+    # the Picture tab's style, the same way
+    assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
+    gui.save_saved_sharp_picture_style("pixel-sharp", path)
+    assert gui.load_saved_sharp_picture_style(path) == "pixel-sharp"
+    assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
+    path.write_text(json.dumps({"sharp_picture_style": "blurry"}), encoding="utf-8")
+    assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_style="upscaled-art")
+    assert args.sharp_picture_style == "upscaled-art"
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_style is None
 
 
 def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
@@ -238,7 +282,7 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
     root.withdraw()
     try:
         app = gui.VF2PatcherGUI(root)
-        rows = [{"id": ROW_ID, "label": "Sharp Full Screen Picture (4K Filter)", "description": "d",
+        rows = [{"id": ROW_ID, "label": "Sharp Full Screen Picture (AI 4K Filter)", "description": "d",
                  "default": False, "category": "optional"},
                 {"id": "fix_vanilla_game_bugs", "label": "Fix", "description": "d", "default": True,
                  "category": "optional"}]
@@ -253,7 +297,7 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert app.setting_vars[ROW_ID].get()
         assert ROW_ID in app.help_keys                                     # the row's "?"
         window = app.open_sharp_picture_settings()
-        assert "Sharp Full Screen Picture (4K Filter)" in window.title() and window._vf2_choice.get() == "bars"
+        assert "Sharp Full Screen Picture (AI 4K Filter)" in window.title() and window._vf2_choice.get() == "bars"
         assert "sharp_picture_fit" in app.help_keys
         radios = []
 
@@ -275,9 +319,11 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert app.setting_vars["fix_vanilla_game_bugs"].get()
         assert window._vf2_choice.get() == "bars"
         app.set_sharp_picture_fit("stretch")
+        app.set_sharp_picture_style("pixel-sharp")
         app.setting_vars[ROW_ID].set(True)
         app.select_default_settings()
         assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        assert app.sharp_picture_style == "ai-4k"
         window._vf2_close()
     finally:
         root.destroy()
@@ -288,8 +334,10 @@ def test_the_guides():
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
     assert any("Off by default and in Owner's Defaults; Select All ticks it." in line for line in data[ROW_ID]["guide"])
-    assert any("Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter)." in line
+    assert any("Learning Skills Never Fails and Sharp Full Screen Picture (AI 4K Filter)." in line
                for line in data["owners_defaults"]["guide"])
+    assert any("Pixel-Sharp" in line for line in data["picture_tab"]["guide"])
+    assert any("Picture tab" in line for line in data[ROW_ID]["guide"])
     assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \
         (ROOT / "src" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n")
 
@@ -319,6 +367,22 @@ def test_the_filter_files_are_the_virtual_villagers_patchers(name):
     assert hashlib.sha256(data).hexdigest().upper() == VV_FILES[name]
 
 
+@pytest.mark.parametrize("name", sorted(FP_FILES))
+def test_the_shared_files_are_the_fish_tycoon_patchers(name):
+    data = (NATIVE / name).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(data).hexdigest().upper() == FP_FILES[name]
+
+
+def test_pixel_sharp_is_built_and_chosen_from_the_ini():
+    bat = (RUNTIME / "native" / "build_b200sharp.bat").read_text(encoding="utf-8")
+    assert "for %%E in (ed_step1 ed_step2 fit_rows fit_columns pixel_sharp) do (" in bat
+    assert "float4 pixel_sharp(" in (NATIVE / "sharp_picture.hlsl").read_text(encoding="utf-8")
+    assert '#include "sharp_picture.h"' in SOURCE
+    settings = SOURCE[SOURCE.index('L"Sharp Picture.ini"'):]
+    assert "sp_style = sp_read_style(path);" in settings
+    assert "sp_start_upscaled_art(" not in re.sub(r"/\*.*?\*/", "", SOURCE, flags=re.S)       # no art yet for this game
+
+
 def test_the_source_has_no_game_address_and_writes_only_four_entries():
     text = re.sub(r"/\*.*?\*/", "", SOURCE, flags=re.S)
     text = re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
@@ -334,7 +398,8 @@ def test_the_source_has_no_game_address_and_writes_only_four_entries():
         assert never not in SOURCE, never
     assert "version.major == 2 && version.minor == 0 && version.patch == 3 ? sdl : NULL" in SOURCE
     assert "#define SP_FRAME_W 1024" in SOURCE and "#define SP_FRAME_H 768" in SOURCE
-    assert 'L"vf2sharp.ini"' in SOURCE and 'L"SharpPicture"' in SOURCE and 'L"Fit"' in SOURCE
+    assert 'L"Sharp Picture.ini"' in SOURCE and 'L"Sharp Picture"' in SOURCE and 'L"Stretch"' in SOURCE
+    assert 'L"vf2sharp.ini"' not in SOURCE
 
 
 # ===================================================================== the frame proof on real executables

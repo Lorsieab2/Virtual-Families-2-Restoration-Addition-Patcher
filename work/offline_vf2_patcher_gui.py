@@ -31,6 +31,7 @@ import vf2_skin_tones
 import vf2_custom_events
 import vf2_more_events
 from vf2_tools_gui import ToolsTabMixin
+from picture_kit import styles as picture_styles  # the picture kit: the Picture tab's styles and ini
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
 PATCHER_RELEASES_URL = "https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/"
@@ -70,7 +71,7 @@ PRESET_BUTTONS = (
 # same day: it was the reverse before).
 # Content Filters stays off there too: the Virtual Villagers Fun Patcher's filters are off everywhere.
 # Learning Skills Never Fails stays off there as well, as in the Virtual Villagers patcher (the owner, 2026-12-03).
-# Sharp Full Screen Picture (4K Filter) stays off there too (the owner, 2026-12-08: "Turn the 4k filter off in
+# Sharp Full Screen Picture (AI 4K Filter) stays off there too (the owner, 2026-12-08: "Turn the 4k filter off in
 # defaults and in owners defaults for all games please. But keep the big windows patch").
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
                                             difficulty_sliders.NEVER_FAILS_SETTING_ID, "sharp_picture"})
@@ -289,11 +290,22 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# Sharp Full Screen Picture (4K Filter) (the Virtual Villagers Fun Patcher's, off by default and in Owner's Defaults;
-# Select All ticks it): black bars or stretch, chosen in the row's Settings... window, kept in the settings file and
-# passed to the patcher, which writes it beside the DLL (vf2sharp.ini).
+# Sharp Full Screen Picture (AI 4K Filter) (the Virtual Villagers Fun Patcher's, off by default and in Owner's
+# Defaults; Select All ticks it): black bars or stretch, chosen in the row's Settings... window or on the Picture tab,
+# kept in the settings file and passed to the patcher, which writes it beside the DLL ("Sharp Picture.ini").
 SHARP_PICTURE_SETTING_ID = "sharp_picture"
 SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
+# The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
+# the graphics replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"):
+# the picture's style while Sharp Full Screen Picture is ticked. Its three styles, their words and the ini are the
+# picture kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is
+# this patcher's.
+SHARP_PICTURE_STYLE_KEY = "sharp_picture_style"
+PICTURE_STYLES = picture_styles.STYLES
+PICTURE_TAB_INTRO = picture_styles.TAB_INTRO
+PICTURE_TAB_NOTE = ("Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab. Upscaled "
+                    "Art is drawn as the AI 4K Filter until its art is built for Virtual Families 2.")
+PICTURE_FIT_TITLE = "Black bars or stretch"
 SHARP_PICTURE_SETTINGS_INTRO = "How the sharp picture fills a screen wider than the game. Patch again after a change."
 SHARP_PICTURE_BARS_LABEL = "Keep the picture's shape: black bars at the sides (a click on a bar does nothing)"
 SHARP_PICTURE_STRETCH_LABEL = "Stretch the picture to fill the whole screen"
@@ -304,6 +316,20 @@ def load_saved_sharp_picture_fit(settings_path: Path | None = None) -> str:
     """The fit the settings file keeps: "stretch" only when it says so, else "bars"."""
     data = _read_settings_file(settings_path or local_settings_path())
     return "stretch" if data.get(SHARP_PICTURE_FIT_KEY) == "stretch" else "bars"
+
+
+def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
+    """The Picture tab's style the settings file keeps (the AI 4K Filter when it keeps none it knows)."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return picture_styles.style_or_default(data.get(SHARP_PICTURE_STYLE_KEY))
+
+
+def save_saved_sharp_picture_style(style: str, settings_path: Path | None = None) -> None:
+    """Keep the Picture tab's style in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SHARP_PICTURE_STYLE_KEY] = picture_styles.style_or_default(style)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def save_saved_sharp_picture_fit(fit: str, settings_path: Path | None = None) -> None:
@@ -586,6 +612,7 @@ def build_apply_namespace(
     content_filters: set[str] | None = None,
     sharp_picture_fit: str | None = None,
     check_logs_automatically: bool | None = None,
+    sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
 ) -> Namespace:
     settings = settings or {}
@@ -627,9 +654,10 @@ def build_apply_namespace(
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
                                                               if f in content_filters],
         custom_events_dir=None,
-        # Sharp Full Screen Picture (4K Filter)'s fit, bars or stretch (None keeps the folder's own); written beside
-        # its DLL only while the row is ticked.
+        # Sharp Full Screen Picture (AI 4K Filter)'s fit, bars or stretch, and the Picture tab's style (None keeps the
+        # folder's own); written beside its DLL ("Sharp Picture.ini") only while the row is ticked.
         sharp_picture_fit=sharp_picture_fit,
+        sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
         # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
@@ -1174,8 +1202,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
         self.skin_tone_window: tk.Toplevel | None = None
-        # Sharp Full Screen Picture (4K Filter)'s fit (bars or stretch), kept in the local settings file.
+        # Sharp Full Screen Picture (AI 4K Filter)'s fit (bars or stretch) and the Picture tab's style, kept in the
+        # local settings file.
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
+        self.sharp_picture_style: str = load_saved_sharp_picture_style()
         self.sharp_picture_window: tk.Toplevel | None = None
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
@@ -1311,9 +1341,12 @@ class VF2PatcherGUI(ToolsTabMixin):
         patches_tab.columnconfigure(0, weight=1)
         patches_tab.rowconfigure(2, weight=1)
         tools_tab = ttk.Frame(self.notebook, padding=14)
+        picture_tab = ttk.Frame(self.notebook, padding=14)
         self.notebook.add(patches_tab, text="Patches")
+        self.notebook.add(picture_tab, text="Picture")
         self.notebook.add(tools_tab, text="Tools")
         self.patches_tab = patches_tab
+        self.picture_tab = picture_tab
         self.tools_tab = tools_tab
 
         self._build_file_section(patches_tab).grid(row=0, column=0, sticky="ew")
@@ -1321,6 +1354,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._build_log_section(patches_tab).grid(row=2, column=0, sticky="nsew", pady=(10, 0))
         self._build_action_section(patches_tab).grid(row=3, column=0, sticky="ew", pady=(10, 0))
         self._build_tools_tab(tools_tab)
+        self._build_picture_tab(picture_tab)
 
     def _build_file_section(self, parent: tk.Widget) -> ttk.LabelFrame:
         frame = ttk.LabelFrame(parent, text="Patch Input", style="Section.TLabelframe", padding=10)
@@ -1661,7 +1695,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.id == SHARP_PICTURE_SETTING_ID:
-                        # Sharp Full Screen Picture (4K Filter): black bars or stretch, in its own Settings... window.
+                        # Sharp Full Screen Picture (AI 4K Filter): black bars or stretch, in its own Settings...
+                        # window (the Picture tab has them too).
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_sharp_picture_settings).grid(row=0, column=2, sticky="e",
                                                                                   padx=(4, 0))
@@ -1921,6 +1956,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        self.set_sharp_picture_style(picture_styles.DEFAULT)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
@@ -1980,6 +2016,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
+        self.set_sharp_picture_style(picture_styles.DEFAULT)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
@@ -2479,7 +2516,73 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
-    # -- Sharp Full Screen Picture (4K Filter)'s Settings window -----------------
+    # -- the Picture tab --------------------------------------------------------
+    def _build_picture_tab(self, tab: ttk.Frame) -> None:
+        """The Picture tab: the picture's style (the picture kit's three: AI 4K Filter, Pixel-Sharp, Upscaled Art),
+        each with its one line, and black bars or stretch. Sized to its words: each explanation wraps to the tab's
+        width."""
+        tab.columnconfigure(0, weight=1)
+        wrapped: list[ttk.Label] = []
+        # until the tab has its width: about 70 characters of the font in use (it grows with Windows scaling)
+        start = tkfont.nametofont("TkDefaultFont", root=self.root).measure("0") * 70
+
+        def words(parent, text: str, **grid) -> ttk.Label:
+            label = ttk.Label(parent, text=text, justify="left", wraplength=start)
+            label.grid(sticky="w", **grid)
+            wrapped.append(label)
+            return label
+
+        intro = ttk.Frame(tab)
+        intro.grid(row=0, column=0, sticky="ew")
+        intro.columnconfigure(0, weight=1)
+        words(intro, PICTURE_TAB_INTRO, row=0, column=0)
+        self._help_button(intro, "picture_tab").grid(row=0, column=1, sticky="ne", padx=(6, 0))
+        self.picture_style_var = tk.StringVar(master=self.root, value=self.sharp_picture_style)
+        box = ttk.LabelFrame(tab, text="Virtual Families 2", style="Section.TLabelframe", padding=10)
+        box.grid(row=1, column=0, sticky="ew", pady=(10, 0))
+        box.columnconfigure(0, weight=1)
+        self.picture_style_radios: dict[str, ttk.Radiobutton] = {}
+        row = 0
+        for value, label, about in PICTURE_STYLES:
+            radio = ttk.Radiobutton(box, text=label, value=value, variable=self.picture_style_var,
+                                    command=lambda: self.set_sharp_picture_style(self.picture_style_var.get()))
+            radio.grid(row=row, column=0, sticky="w", pady=(4 if row else 0, 0))
+            self.picture_style_radios[value] = radio
+            words(box, about, row=row + 1, column=0, padx=(22, 0))
+            row += 2
+        ttk.Separator(box).grid(row=row, column=0, sticky="ew", pady=8)
+        ttk.Label(box, text=PICTURE_FIT_TITLE).grid(row=row + 1, column=0, sticky="w")
+        self.picture_fit_var = tk.StringVar(master=self.root, value=self.sharp_picture_fit)
+        for k, (value, text) in enumerate((("bars", SHARP_PICTURE_BARS_LABEL), ("stretch", SHARP_PICTURE_STRETCH_LABEL))):
+            ttk.Radiobutton(box, text=text, value=value, variable=self.picture_fit_var,
+                            command=lambda: self.set_sharp_picture_fit(self.picture_fit_var.get())).grid(
+                row=row + 2 + k, column=0, sticky="w", pady=(2, 0))
+        words(tab, PICTURE_TAB_NOTE, row=2, column=0, pady=(10, 0)).configure(style="Muted.TLabel")
+
+        def rewrap(event) -> None:
+            width = max(200, event.width - 60)
+            for label in wrapped:
+                with contextlib.suppress(tk.TclError):
+                    if int(label.cget("wraplength") or 0) != width:
+                        label.configure(wraplength=width)
+
+        tab.bind("<Configure>", rewrap, add="+")
+
+    def set_sharp_picture_style(self, style: str) -> str:
+        """Choose the Picture tab's style, save it, and show it on the tab."""
+        chosen = picture_styles.style_or_default(style)
+        if chosen != self.sharp_picture_style:
+            self.sharp_picture_style = chosen
+            try:
+                save_saved_sharp_picture_style(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save the Picture tab's style: {exc}\n")
+        variable = getattr(self, "picture_style_var", None)
+        if variable is not None and variable.get() != chosen:
+            variable.set(chosen)
+        return chosen
+
+    # -- Sharp Full Screen Picture (AI 4K Filter)'s Settings window -----------------
 
     def set_sharp_picture_fit(self, fit: str) -> str:
         """Choose black bars or stretch, save it, and show it in an open window."""
@@ -2490,6 +2593,9 @@ class VF2PatcherGUI(ToolsTabMixin):
                 save_saved_sharp_picture_fit(chosen)
             except OSError as exc:
                 self._append_log(f"Could not save Sharp Full Screen Picture's fit: {exc}\n")
+        variable = getattr(self, "picture_fit_var", None)
+        if variable is not None and variable.get() != chosen:
+            variable.set(chosen)
         window = self.sharp_picture_window
         with contextlib.suppress(tk.TclError, AttributeError):
             if window is not None and window.winfo_exists():
@@ -2497,7 +2603,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         return chosen
 
     def open_sharp_picture_settings(self) -> tk.Toplevel:
-        """Sharp Full Screen Picture (4K Filter)'s Settings window: black bars (the default) or stretch, and its "?"
+        """Sharp Full Screen Picture (AI 4K Filter)'s Settings window: black bars (the default) or stretch, and its "?"
         guide. The choice is saved at once and used the next time the patches are applied."""
         existing = self.sharp_picture_window
         if existing is not None and existing.winfo_exists():
@@ -2506,7 +2612,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.focus_set()
             return existing
         label = (self.settings[SHARP_PICTURE_SETTING_ID].label if SHARP_PICTURE_SETTING_ID in self.settings
-                 else "Sharp Full Screen Picture (4K Filter)")
+                 else "Sharp Full Screen Picture (AI 4K Filter)")
         dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
         self.sharp_picture_window = dialog
         ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
@@ -2791,6 +2897,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 skin_tone_twins=self.skin_tone_twins,
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
+                sharp_picture_style=self.sharp_picture_style,
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
             )

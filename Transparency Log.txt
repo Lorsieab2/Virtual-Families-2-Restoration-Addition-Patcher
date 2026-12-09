@@ -353,7 +353,7 @@ Changelog
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
 
-- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default
+- Sharp Full Screen Picture (AI 4K Filter) (an Optional patch, off by default
   and in Owner's Defaults; Select All ticks it; needs Fix Vanilla Game Bugs): the
   game's 1024x768 picture is drawn sharp at the window's own size, up to
   3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
@@ -366,9 +366,11 @@ Changelog
   game draws its picture as before. The game is not made DPI aware, so above
   100% Windows scaling Windows enlarges the finished picture. Not yet tested
   in a running game.
-  Installs vf2sharp_b200.dll and its choice (vf2sharp.ini, [SharpPicture]
-  Fit=bars or stretch) in the Virtual Families 2 Patcher Files folder only
-  while both settings are on; vf2outfits_b200.dll starts it. It replaces four
+  Installs vf2sharp_b200.dll and its choices ("Sharp Picture.ini", [Sharp
+  Picture] Style=ai-4k, pixel-sharp or upscaled-art and Stretch=0 or 1, from
+  the Picture tab; the picture kit's format) in the Virtual Families 2
+  Patcher Files folder only while both settings are on; vf2outfits_b200.dll
+  starts it. It replaces four
   entries of the game's import table (SDL_UpdateTexture, SDL_RenderClear,
   SDL_RenderCopy, SDL_RenderPresent) only after proving the game's frame
   calls them (no byte of the game or of SDL2.dll is written), and sets SDL's

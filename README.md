@@ -509,7 +509,7 @@ generated assets that are not tied to a single feature. So 82 defined, less 2
 without packaged assets, plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
-**Every Random Event Can Happen**, **Sharp Full Screen Picture (4K Filter)** and **Skin Tones**, which B210 held
+**Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
 (below).) (B210 offered 49: 51 - 2 - 1 + 1, less 1
 held, B209's 48 plus **Revive**: the owner held **Skin Tones** out of B210 (2026-11-28) while the skin mask pictures
 were looked at, so B210 has no Skin Tones setting, DLL or masks and its Tools tab has no Skin Tones... window. The owner
@@ -600,7 +600,7 @@ verified against the shipped `manifest.json`.
 Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
 and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
 **Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
-Filters, Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter): every cheat and both invisible-furniture settings, the transparent
+Filters, Learning Skills Never Fails and Sharp Full Screen Picture (AI 4K Filter): every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
@@ -1105,13 +1105,17 @@ release bundle, like almost everything else)
   game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
-- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players and **off in Owner's
+- **Sharp Full Screen Picture (AI 4K Filter)** (an Optional patch, **off by default** for players and **off in Owner's
   Defaults** (the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games
   please"), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit; no art upscaling) draws the game's 1024x768
   picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
-  stretch, chosen in the row's **Settings...** window (`vf2sharp.ini`). Over 20 ms of GPU time per frame it steps
+  stretch, chosen in the row's **Settings...** window or the **Picture** tab (`Sharp Picture.ini`, the Fish and Plant
+  Tycoon Fix Patcher's picture kit's format). The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default),
+  Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's shader)
+  or Upscaled Art (drawn as the AI 4K Filter until the 4x art is built for this game). Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
@@ -1283,7 +1287,7 @@ cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, *
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
-Tones**, **Sharp Full Screen Picture (4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
+Tones**, **Sharp Full Screen Picture (AI 4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation** and **All Children Collect Together**
 (on in Owner's Defaults). From the next release **Revive** is off by default too (of the next release's 81 settings, 53 on and 28 off), as the Virtual
 Villagers patcher's Revive (the owner, 2026-12-08). The new rows **Full Names on the

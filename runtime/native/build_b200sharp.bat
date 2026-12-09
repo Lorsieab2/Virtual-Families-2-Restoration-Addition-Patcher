@@ -1,7 +1,7 @@
 @echo off
 rem Build runtime\build\vf2sharp_b200.dll (32-bit, static CRT, no runtime DLL dependency): Sharp Full Screen Picture
-rem (4K Filter). vf2outfits_b200.dll loads it when it is beside it. Its shaders (runtime\native\b200sharp\
-rem sharp_picture.hlsl, the Virtual Villagers Fun Patcher's file byte for byte) are compiled first with the Windows
+rem (AI 4K Filter, Pixel-Sharp). vf2outfits_b200.dll loads it when it is beside it. Its shaders (runtime\native\b200sharp\
+rem sharp_picture.hlsl, the Fish and Plant Tycoon Fix Patcher's shared file byte for byte, with sharp_picture.h) are compiled first with the Windows
 rem SDK's fxc (shader model 3, optimised) into headers the DLL includes.
 rem
 rem   build_b200sharp.bat           the shipped DLL
@@ -30,7 +30,7 @@ set SRC=%ROOT%\native\b200sharp
 set "SHADERS=%OUTDIR%\vf2sharp_shaders"
 if not exist "%SHADERS%" mkdir "%SHADERS%"
 "%FXC%" /nologo /T vs_3_0 /E vs_quad /O3 /Vn g_sp_vs_quad /Fh "%SHADERS%\sharp_picture_vs_quad.h" "%SRC%\sharp_picture.hlsl" >nul || exit /b 1
-for %%E in (ed_step1 ed_step2 fit_rows fit_columns) do (
+for %%E in (ed_step1 ed_step2 fit_rows fit_columns pixel_sharp) do (
     "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_sp_%%E /Fh "%SHADERS%\sharp_picture_%%E.h" "%SRC%\sharp_picture.hlsl" >nul || exit /b 1
 )
 cl /nologo /O2 /MT /W4 /WX /LD /GS /I "%SHADERS%" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200.obj" /Fe"%OUTDIR%\vf2sharp_b200.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
