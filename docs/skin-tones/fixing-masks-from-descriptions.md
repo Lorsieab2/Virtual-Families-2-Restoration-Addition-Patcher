@@ -354,6 +354,43 @@ pixels and none beside an eye white, when nothing but skin, the eye's whites and
 wrinkle line drawn on the skin. The report counts "hair-shadow pixels over the eyes no longer toned", "pale crown
 pixels toned" and "face-line pixels toned".
 
+VF2's own rule on top of VV's hair shadow (the coordinator, 2026-12-08: Logino's bangs showed tan specks on Ebony): a
+pixel leaves the mask only if its art color is nearer (OKLab) the head's hair color (the middle of its untoned opaque
+pixels over the eyes) than its skin color (the middle of the face).
+
+LIT SKIN UNDER A BROW (`lid_light`; the coordinator, 2026-12-08: Jessiana's pale yellow-orange arc under her brow
+stayed untoned and showed as a big light patch on the dark tones). Of the brow ARC's pieces, one with the brow's dark
+stroke over it (a pixel LID_DARK 0.15 or more darker than the skin within LID_ABOVE 4 rows over its top pixel, in at
+least LID_SHARE half of its columns), of at most LID_MOST 80 pixels and a mean chroma under LID_C 1.65 times the
+skin's, is the lid or brow bone lit: skin, toned (never an eye, lash or lip). Only the dark stroke stays untoned. The
+orange and blond bangs over the brows (big heads rows 37 to 44) are bigger and richer (1.7 to 2.3 times, 90 to 430
+pixels) and stay hair. The report counts "lit lid pixels under a brow toned".
+
+NO LIGHT SPECKS (the owner's standing rule, no light hairline pixels). Every pixel the brow band, the hair outline or
+the hair shadow takes out is lighter in the art (L 0.40 to 0.68 on Logino) than the darkest tones' skin (Ebony about
+0.27), so untoned it is a light pixel on them. Last of the head passes, one left sitting in the skin (SPECK_BACK 4 or
+more of its 8 neighbours toned, SPECK_ROUNDS 3 rounds), lighter in the art than SPECK_L 0.35 (a brow's dark stroke never
+is), down to the eyes' bottom row and never an eye white or iris, is toned
+again, as before those passes; a brow's or a strand's own pixels, among their own, stay out. These are toned on
+purpose and counted with FACE FILL's ring. The report counts "light specks at the hairline and brows toned again". Two more ways back, by the coordinator's rule (a pixel leaves the mask only if its color is nearer the hair's than the
+skin's, and is not a brow): a taken light pixel nearer the skin's color (`nearer_skin`), never a feature, is toned
+again; and, by eye on Logino's Ebony bangs, a taken light pixel over the eyes' top row away from the eyes and brows
+(`eye_guard`: the eyes grown SHADOW_GUARD and the SHADOW_BROW rows over them; never a brow or the brow band) is the
+hair's lit tip at the bangs and stays toned as on main, since untoned it reads as a tan dot.
+THE SWEEP of every head (the coordinator, 2026-12-08; the owner wants these fixed in all games), measured on Ebony:
+- a light forehead or hairline left untoned under light hair (`light_forehead`): an untoned opaque pixel over the
+  eyes' top row, on the face's hue (SWEEP_HUE 25 degrees), within SWEEP_L 0.08 of its lightness, the same color in
+  the head's other drawing (FH_SPECK_DE; hair changes with age, skin does not), with SPECK_BACK 4 or more toned
+  neighbours, never a feature, brow arc or eye white, is toned;
+- light hair toned as skin (a dark patch in light hair): looked for on every head and none found; the candidates (a
+  toned pixel over the eyes that changes color with age and is grayer and lighter than the face) were the skin's own
+  edge at a part, so nothing is taken;
+- eye whites toned (black beads): `eye_whites` is run on the final mask and every white it finds is untoned last;
+  irises are held by the "left after (must be 0)" check.  Step 3 (`skin_mask_rules.apply_rules`) runs it once more on
+  what its own rules leave, since taking skin away can bare a white beside it.
+The report counts "light forehead and hairline pixels toned (sweep)" and "eye-white and iris pixels no longer toned
+(sweep)".
+
 THE LIPS (the recolour, not the mask; the owner, 2026-12-07: "Make sure the lips in porcelain are visible like the base
 skin tone!!! Across all skin tones!!!"). The Virtual Villagers patcher's `lip_pixels` / `lip_piece` / `_lip_steps` as
 of its 2026-12-08 update (VV branch fix/skin-gate-103, 2f2e30d65; `src/vf2_skin_art.py`, the DLL's `ToneLips` /

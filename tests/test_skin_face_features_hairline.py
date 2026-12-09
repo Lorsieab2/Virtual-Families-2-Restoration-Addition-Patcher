@@ -288,10 +288,11 @@ def _cell(np, A, a, sheet, row, col):
     return slice(row * ch, (row + 1) * ch), slice(col * cw, (col + 1) * cw)
 
 
-# (sheet, row, columns, the fewest brow pixels the rule finds in the row, the most of them toned): the big heads' orange
-# brow arcs (row 1's woman, Zodiac) and the old man's grayed brows (male head 32 old)
-BROW_CELLS = (("bigheads00", 1, (3, 4, 5), 100, 2), ("bigheads00", 30, (3, 4, 5), 100, 6),
-              ("male_heads10", 32, tuple(range(12)), 100, 3))
+# (sheet, row, columns, the fewest brow pixels the rule finds in the row, the most of them toned): the old man's grayed
+# brows (male head 32 old).  The big heads' orange arcs over the eyes of row 1's woman and Zodiac (row 30) were held
+# here as brows; under the coordinator's 2026-12-08 ruling (Jessiana: a light, warm arc under a brow is lit skin, only
+# the dark stroke is the brow) they are lit lids and toned (test_the_lit_lids_under_the_brows_are_toned)
+BROW_CELLS = (("male_heads10", 32, tuple(range(12)), 100, 3),)
 
 
 @pytest.mark.parametrize("sheet,row,cols,fewest,most", BROW_CELLS)
@@ -421,12 +422,26 @@ def test_hair_that_turns_lavender_in_the_old_drawing_is_hair():
 SHADOW_LEFT = {"female_heads00": 156, "female_heads10": 159, "male_heads00": 399, "male_heads10": 53, "bigheads00": 194,
                "bigheads10": 98}
 
+LID_LEFT = 1           # lit lid pixels left untoned in a view (measured: one, Jessiana's young view)
+SPECKS_MOST = {"Logino": 7, "Jessiana": 1}   # measured on the shipped masks (was 81 and 3 before NO LIGHT SPECKS)
+
 FOUR_FACES = {
     "Crimson": ("bigheads00", 24, (0, 1, 2)),      # Porcelain: mouth, nose and brows vanished
     "Brenina": ("bigheads00", 31, (3, 4, 5)),      # Porcelain: mouth and nose almost vanished
     "Logino": ("bigheads00", 36, (0, 1, 2)),       # Ebony: eye whites darkened (in the mask), features lost
     "Jessiana": ("bigheads00", 10, (3, 4, 5)),     # Ebony: black streaks on the forehead under the bangs
 }
+
+
+def _put_back(np, D, a, m):
+    """NO LIGHT SPECKS (the coordinator, 2026-12-08): a toned pixel the hair outline or hair shadow would take that sits
+    in the skin (SPECK_BACK or more toned neighbours), or over the eyes' top row away from the eyes and brows (the
+    hair's lit tips at the bangs, eye_guard; the coordinator's OK 2026-12-09), and is lighter than SPECK_L is toned on
+    purpose."""
+    light = m & (D.oklab(a[..., :3])[..., 0] > D.SPECK_L)
+    f = D._face_frame(a, m)
+    bangs = (f[7] < f[5]) & ~D.eye_guard(f[0]) if f is not None else np.zeros(m.shape, bool)
+    return light & ((D._toned_round(m) >= D.SPECK_BACK) | bangs)
 
 
 @pytest.mark.parametrize("who", sorted(FOUR_FACES))
@@ -443,7 +458,7 @@ def test_the_four_faces_have_no_eye_white_and_no_hair_outline_toned(who):
             sl = _cell(np, A, a_s, sheet, row, c)
             a, m = a_s[sl], m_s[sl]
             white = int((D.eye_whites(a, m) & m).sum())
-            outline = int(D.hair_outline(a, m).sum())
+            outline = int((D.hair_outline(a, m) & ~_put_back(np, D, a, m)).sum())
             assert white == 0 and outline == 0, f"{who} {sheet} col {c}: {white} white and {outline} outline toned"
 
 
@@ -463,7 +478,7 @@ def test_no_hair_shadow_is_toned_and_every_face_line_is(sheet):
         for c in range(A.COLUMNS[name]):
             sl = _cell(np, A, a_s, sheet, r, c)
             a, m = a_s[sl], m_s[sl]
-            n = int(D.hair_shadow(a, m).sum()) + int(D.face_lines(a, m).sum())
+            n = int((D.hair_shadow(a, m) & ~_put_back(np, D, a, m)).sum()) + int(D.face_lines(a, m).sum())
             if n:
                 found[(r, c)] = n
     assert sum(found.values()) <= SHADOW_LEFT.get(sheet, 0), f"{sheet}: hair shadow or face lines by cell {found}"
@@ -485,6 +500,55 @@ def test_the_cream_forehead_inside_her_gray_hair_is_toned():
                 & (C <= D.SCALP_C[1]) & (H >= D.SCALP_HUE[0]) & (H <= D.SCALP_HUE[1]))
         toned, left = int((pale & m).sum()), int((pale & ~m).sum())
         assert toned >= 80 and left <= 8, f"{sheet} row {row} col {c}: {toned} crown pixels toned, {left} not"
+
+
+@pytest.mark.parametrize("row", [1, 10, 30])
+def test_the_lit_lids_under_the_brows_are_toned(row):
+    """The coordinator, 2026-12-08: Jessiana's pale yellow-orange arc under her brow (big head row 10) stayed untoned
+    and showed as a big light patch on the dark tones.  The brow is the dark stroke; the arc under it is lit skin
+    (lid_light), toned in all three views; so are the same warm arcs over the eyes of row 1's woman and Zodiac (30).
+    An eye, lash or lip pixel among them (head_features) stays untoned."""
+    np, Image = _need()
+    import skin_masks_from_descriptions as D
+    import vf2_skin_art as A
+    a_s, m_s, p_s = _art(Image, np, "bigheads00"), _mask(np, A, "bigheads00"), _art(Image, np, "bigheads10")
+    ref_s = np.array(Image.open(Path(WORKBENCH) / "layers" / "bigheads00" / "Skin mask.png").convert("RGBA"))[..., 3] > 0
+    found = 0
+    for c in (3, 4, 5):
+        sl = _cell(np, A, a_s, "bigheads00", row, c)
+        a = a_s[sl]
+        lid = D.brows(a, p_s[sl], ref_s[sl], lids=True) & (a[..., 3] >= 128)
+        lid &= ~np.logical_or.reduce(D.head_features(a, a[..., 3] > 0, ref_s[sl]))
+        left = int((lid & ~m_s[sl]).sum())
+        found += int(lid.sum())
+        assert left <= LID_LEFT, f"big head row {row} col {c}: {int(lid.sum())} lid pixels, {left} untoned"
+    assert found >= 30, f"big head row {row}: only {found} lit lid pixels found"
+
+@pytest.mark.parametrize("who", ["Logino", "Jessiana"])
+def test_no_light_specks_at_the_bangs_and_brows(who):
+    """The coordinator, 2026-12-08 (Logino on Ebony: tan specks along his bangs and round his brows): no untoned
+    opaque pixel over the eyes' bottom row that sits in the skin (5 or more of its 8 neighbours toned) is lighter in the
+    art than SPECK_L (so a light pixel on the dark tones), unless it is an eye white or a feature (head_features: a
+    brow's or lash's lighter rim, untoned on main too)."""
+    np, Image = _need()
+    import skin_masks_from_descriptions as D
+    import vf2_skin_art as A
+    sheet, row, cols = FOUR_FACES[who]
+    a_s, m_s = _art(Image, np, sheet), _mask(np, A, sheet)
+    ref_s = np.array(Image.open(Path(WORKBENCH) / "layers" / sheet / "Skin mask.png").convert("RGBA"))[..., 3] > 0
+    found = {}
+    for c in cols:
+        sl = _cell(np, A, a_s, sheet, row, c)
+        a, m = a_s[sl], m_s[sl]
+        f = D._face_frame(a, m)
+        cnt = sum(np.pad(m, 1)[1 + dy:1 + dy + m.shape[0], 1 + dx:1 + dx + m.shape[1]].astype(int)
+                  for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+        L = D.oklab(a[..., :3])[..., 0]
+        speck = ((a[..., 3] >= 128) & ~m & (f[7] <= f[6]) & (cnt >= 5) & (L > D.SPECK_L) & ~D.eye_whites(a, m)
+                 & ~np.logical_or.reduce(D.head_features(a, a[..., 3] > 0, ref_s[sl])))
+        if speck.any():
+            found[c] = int(speck.sum())
+    assert sum(found.values()) <= SPECKS_MOST[who], f"{who}: light specks by column {found}"
 
 
 def test_logino_keeps_his_whole_eye_whites():
