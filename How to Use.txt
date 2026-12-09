@@ -133,6 +133,15 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    store's own Time Warp ($2,000, read from the game's store when you click
    it). If your family cannot afford it, you are told so and nothing changes.
    With Free and Guaranteed Cheats ticked it is free.
+   Choose Time Skip Amount... in the same window asks how many years to skip
+   (1 to 72). The family lives them one Time Warp of at most 3 years at a
+   time, with every normal rule; keep the game running until a "Time Skip"
+   notice says the years have passed. It cannot start while the game is
+   paused, and it waits while the game is paused or one of the game's own
+   messages or screens is up. Loading a save or starting a new family stops
+   it. It costs the store's
+   Time Warp price once (free with Free and Guaranteed Cheats), and every
+   step is written to the Family History log.
 
    Two text settings; only one can be on (ticking one unticks the other):
    - Render Unicode with In-Game Fonts (on by default): the game shows and
