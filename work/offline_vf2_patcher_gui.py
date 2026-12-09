@@ -70,8 +70,10 @@ PRESET_BUTTONS = (
 # same day: it was the reverse before).
 # Content Filters stays off there too: the Virtual Villagers Fun Patcher's filters are off everywhere.
 # Learning Skills Never Fails stays off there as well, as in the Virtual Villagers patcher (the owner, 2026-12-03).
+# Sharp Full Screen Picture (4K Filter) stays off there too (the owner, 2026-12-08: "Turn the 4k filter off in
+# defaults and in owners defaults for all games please. But keep the big windows patch").
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
-                                            difficulty_sliders.NEVER_FAILS_SETTING_ID})
+                                            difficulty_sliders.NEVER_FAILS_SETTING_ID, "sharp_picture"})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players; Owner's Defaults ticks them and
 # sets each to its Owner's Defaults number (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default
@@ -287,8 +289,8 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# Sharp Full Screen Picture (4K Filter) (the Virtual Villagers Fun Patcher's, off by default; Select All and Owner's
-# Defaults tick it): black bars or stretch, chosen in the row's Settings... window, kept in the settings file and
+# Sharp Full Screen Picture (4K Filter) (the Virtual Villagers Fun Patcher's, off by default and in Owner's Defaults;
+# Select All ticks it): black bars or stretch, chosen in the row's Settings... window, kept in the settings file and
 # passed to the patcher, which writes it beside the DLL (vf2sharp.ini).
 SHARP_PICTURE_SETTING_ID = "sharp_picture"
 SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
@@ -1968,7 +1970,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         return line
 
     def select_owners_default_settings(self) -> None:
-        """Owner's Defaults: every patch but Up to 28 Children (the cheats and both invisible-furniture rows too)."""
+        """Owner's Defaults: every patch but OWNERS_DEFAULT_OFF_SETTING_IDS (the cheats and both invisible-furniture
+        rows too)."""
         wanted = owners_default_selection(self.settings)
         with self._bulk_setting_change():
             for setting_id, var in self.setting_vars.items():

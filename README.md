@@ -600,7 +600,7 @@ verified against the shipped `manifest.json`.
 Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
 and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
 **Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
-Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
+Filters, Learning Skills Never Fails and Sharp Full Screen Picture (4K Filter): every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
@@ -1052,7 +1052,16 @@ release bundle, like almost everything else)
   **Not live tested yet** (`tests/test_b200_details_upgrades.py` runs the real DLL in a harness).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
-  Time Warp everyone at home by +3 years. **The Time Warp costs the same as the store's own Time Warp**
+  Time Warp everyone at home by +3 years. **Choose Time Skip Amount... (price)** (ported from Virtual
+  Villagers' Story/Cheat Upgrades) asks for 1 to 72 years and runs them as the window's own Time Warps of at
+  most 3 years each. As in Virtual Villagers it is refused while the game is paused, and no step (the first
+  included) lands while the game is paused, one of the game's own dialogs is up (an event, an e-mail, a
+  question, a store box, a tutorial tip) or another screen such as the store is shown: each step waits until
+  the game has run, clear of all that, for about a second. It costs the store's Time Warp price once, on the
+  first step (free with Free and Guaranteed Cheats); Cancel or too little money changes nothing, and money
+  spent before the first step stops it with a message and no charge; loading a save, a new family or nobody at home
+  stops the rest without a popup. A closing "Time Skip" notice says how many years have passed, and every
+  step is in the Family History log. **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the
   store's price of its Time Warp item from the game when you click it (`CScrollingStoreScene::CalcPrice`,
   the store's own price code, so the price cheats and 0.1-10x Prices count; $2,000 in the game's table) and
@@ -1096,8 +1105,9 @@ release bundle, like almost everything else)
   game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
-- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players, ticked by Select All
-  and Owner's Defaults, as the Virtual Villagers patcher's; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
+- **Sharp Full Screen Picture (4K Filter)** (an Optional patch, **off by default** for players and **off in Owner's
+  Defaults** (the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games
+  please"), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit; no art upscaling) draws the game's 1024x768
   picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or

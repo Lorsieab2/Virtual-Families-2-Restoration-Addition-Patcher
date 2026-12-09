@@ -172,8 +172,9 @@ ALLOWED_FILE_TEXT = (
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
-# (CeLogAdd, HistoryLogValues: lines for the Family History log, which stays English: never shown in the game)
-LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues)\s*\(")
+# (CeLogAdd, HistoryLogValues, SkipHistory...: lines for the Family History log, which stays English: never shown in
+# the game)
+LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues|SkipHistory\w*)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"

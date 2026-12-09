@@ -174,14 +174,12 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # release (owner, 2026-11-30: a "(PREVIEW)" release; test_skin_tones_is_offered_off_by_default).
     # The owner's decision (2026-11-29, the Virtual Villagers patcher's sliders): the eleven Difficulty Sliders are OFF
     # for players and ticked by Owner's Defaults (Select All ticks only Sickness Speed and Food Eaten, as VV's).
-    # The owner's 4K filter spec (2026-11-26/27, all patchers): Sharp Full Screen Picture (4K Filter) is OFF by default
-    # and ON in Owner's Defaults (Select All ticks it too; test_b200_sharp_picture.py).
     # The Change Sex and Gender Presentation spec (owner, 2026-12-04, both Virtual Families patchers): Change Sex and
     # Gender Presentation is OFF for players and ticked by Owner's Defaults only (test_b200_looks.py).
     # All Children Collect Together (owner, 2026-12-07, every Virtual Villagers and Virtual Families game): "a new
     # patch row, default OFF, Owner's Defaults ON" (tests/test_collect_together.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
-        "skin_tones", "sharp_picture", "change_sex_and_gender", "all_children_collect_together",
+        "skin_tones", "change_sex_and_gender", "all_children_collect_together",
         "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
         "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
         "event_frequency_slider", "collectible_frequency_slider",
@@ -237,12 +235,16 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Revive (the owner, 2026-12-08: "use the same defaults as vv"): off by default, ticked by Owner's Defaults and
     # Select All, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers.
     REVIVE_EXCEPTIONS = frozenset({"revive"})
+    # Sharp Full Screen Picture (4K Filter): off by default and in Owner's Defaults, ticked by Select All (the owner,
+    # 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games please. But keep the big
+    # windows patch"; test_b200_sharp_picture.py).
+    PICTURE_EXCEPTIONS = frozenset({"sharp_picture"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
                 | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
-                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS))
+                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS))
 
     def test_revive_is_off_by_default_and_out_of_the_release_profile(self):
         rows = {row["id"]: row for row in exporter.SETTINGS}

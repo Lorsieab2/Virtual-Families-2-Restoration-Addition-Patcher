@@ -1738,8 +1738,13 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.root.update()
         # of the two exclusive text settings: Render Unicode with In-Game Fonts on, Use Unicode Font off
         # Learning Skills Never Fails is off there too, as in the Virtual Villagers patcher (owner, 2026-12-03)
-        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails"}
+        # Sharp Full Screen Picture (4K Filter) is off there too (owner, 2026-12-08: "Turn the 4k filter off in
+        # defaults and in owners defaults for all games please. But keep the big windows patch")
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails",
+                             "sharp_picture"}
         self.assertEqual(self.ticked(), owners)
+        self.assertNotIn("sharp_picture", self.ticked())
+        self.assertIn("fix_vanilla_game_bugs", self.ticked())
         for setting_id in self.CHEATS | {"no_ai_icons", "invisible_furniture_visible_graphics",
                                          "invisible_furniture_transparent_graphics", "time_controls",
                                          "render_unicode_in_game_fonts"}:

@@ -352,8 +352,8 @@ Changelog
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
 
-- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default;
-  Select All and Owner's Defaults tick it; needs Fix Vanilla Game Bugs): the
+- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default
+  and in Owner's Defaults; Select All ticks it; needs Fix Vanilla Game Bugs): the
   game's 1024x768 picture is drawn sharp at the window's own size, up to
   3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
   edge-directed 2x step, run twice for 4x when the picture is shown at more
@@ -1051,6 +1051,16 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   words and has no way to measure or draw a line. Tested with its own tests
   and the game's own dialog code; never tested in a running game.
 
+- Next release (Choose Time Skip Amount, in Time Controls; no new setting;
+  ported from the Virtual Villagers patcher): a new button in the Time
+  Controls window asks for 1 to 72 years and lives them one Time Warp of at
+  most 3 years at a time, each step after the game has run, unpaused, for
+  about a second. It costs the store's Time Warp price once (free with Free
+  and Guaranteed Cheats); Cancel or too little money changes nothing;
+  loading a save or a new family stops the rest. A "Time Skip" message says
+  how many years have passed, and every step is in the Family History log.
+  Only the Time Controls DLL changes; tested with its own tests; never
+  tested in a running game.
 - Next release (Pick an Event and Story / Cheat Upgrades; the owner,
   2026-12-07: "use vv's approach with the windows dialog!!!", "put a cancel
   button for those too!!!!" and "allow us to set these values to 0"): Pick
