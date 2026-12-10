@@ -181,6 +181,103 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
             root.destroy()
 
 
+# ---- kit 7.1: the pane's words are translatable (PreviewPane(..., text=...)), each a `patch/preview.<key>` line
+PREVIEW_KEYS = {"label", "zoom_1x", "zoom_2x", "note_fallback", "note_upscaled", "note_slow", "error"}
+
+
+def _french(entries) -> dict:
+    """A translation of every preview line ("<FR key>"; the error keeps {error})."""
+    out = {}
+    for e in entries:
+        name = e.key.split("/", 1)[1].split("~", 1)[0]
+        if name.startswith("preview."):
+            key = name[len("preview."):]
+            out[e.key] = "Erreur : {error}" if key == "error" else f"<FR {key}>"
+    return out
+
+
+def _write_translation(folder: Path, translated: dict) -> Path:
+    import vf2_translation_format as tf
+    import vf2_translation_strings as ts
+    tfile = tf.new_file(tf.GAME, ts.patch_entries(), "Français", "fr", "test")
+    for row in tfile.rows:
+        row.translation = translated.get(row.key, "")
+    path = folder / "vf2" / "fr-test.tsv"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(tf.to_bytes(tfile))
+    return path
+
+
+def test_every_preview_word_is_a_template_line():
+    """Each string of the kit's pane is a `patch/preview.<key>` line of the Translations template with the kit's own
+    English, written by the generator (runtime/tools/gen_vf2_patch_strings.py --literals-only), the same in work/."""
+    sys.path.insert(0, str(ROOT / "runtime" / "tools"))
+    import gen_vf2_patch_strings as gen
+    import vf2_translation_format as tf
+    import vf2_translation_strings as ts
+    assert set(fp.TEXTS) == PREVIEW_KEYS
+    data = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))
+    rows = {r["name"]: r for r in data["literals"] if r["name"].startswith("preview.")}
+    assert rows == {r["name"]: r for r in gen.preview_word_rows()}
+    assert {name[len("preview."):]: r["english"] for name, r in rows.items()} == fp.TEXTS
+    assert data["literals"] == gen.literal_rows()                       # the file is the generator's, up to date
+    assert (ROOT / "work" / "vf2_patch_strings.json").read_bytes() == (ROOT / "src" / "vf2_patch_strings.json").read_bytes()
+    keys = {e.key for e in ts.patch_entries()}
+    for key, english in fp.TEXTS.items():
+        assert tf.make_key("patch", f"preview.{key}", english) in keys
+    assert "{error}" in rows["preview.error"]["english"] and "keep {error}" in rows["preview.error"]["note"]
+
+
+def test_the_chosen_translation_gives_the_preview_words(tmp_path):
+    import vf2_translation_strings as ts
+    import vf2_translations as trs
+    _write_translation(tmp_path, _french(ts.patch_entries()))
+    text = trs.patcher_text("vf2", {"vf2": "vf2/fr-test.tsv"}, tmp_path)
+    assert text("preview.label", fp.LABEL) == "<FR label>"
+    assert text("preview.zoom_2x", "2x") == "<FR zoom_2x>"
+    assert text("preview.error", fp.ERROR_NOTE) == "Erreur : {error}"
+    assert text("preview.label", "Some newer English") == "Some newer English"     # a stale line: the English
+    # English chosen, or a chosen file that is gone: the English
+    assert trs.patcher_text("vf2", {"vf2": ""}, tmp_path)("preview.label", fp.LABEL) == fp.LABEL
+    assert trs.patcher_text("vf2", {"vf2": "vf2/gone.tsv"}, tmp_path)("preview.label", fp.LABEL) == fp.LABEL
+    # a translation that drops {error} is an error line: the English
+    _write_translation(tmp_path / "bad", {k: ("Erreur" if "preview.error~" in k else v)
+                                          for k, v in _french(ts.patch_entries()).items()})
+    bad = trs.patcher_text("vf2", {"vf2": "vf2/fr-test.tsv"}, tmp_path / "bad")
+    assert bad("preview.error", fp.ERROR_NOTE) == fp.ERROR_NOTE and bad("preview.label", fp.LABEL) == "<FR label>"
+
+
+def test_the_picture_tab_preview_shows_the_chosen_translation(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import offline_vf2_patcher_gui as gui
+    import vf2_translation_strings as ts
+    import vf2_translations as trs
+    _write_translation(tmp_path, _french(ts.patch_entries()))
+    (tmp_path / "choice.json").write_text(json.dumps({"vf2": "vf2/fr-test.tsv"}), encoding="utf-8")
+    monkeypatch.setattr(trs, "TRANSLATIONS_DIR", tmp_path)
+    monkeypatch.setattr(trs, "CHOICE_PATH", tmp_path / "choice.json")
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    (tmp_path / "s.json").write_text(json.dumps({}), encoding="utf-8")
+    try:
+        root = tk.Tk()
+    except Exception:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+    try:
+        app = gui.VF2PatcherGUI(root)
+        pane = app.picture_preview
+        assert pane.text is not None
+        labels = [w.cget("text") for w in pane.frame.winfo_children() if w.winfo_class() == "TLabel"]
+        assert "<FR label>" in labels
+        row = [w for w in pane.frame.winfo_children() if w.winfo_class() == "TFrame"][0]
+        assert [b.cget("text") for b in row.winfo_children()] == ["<FR zoom_1x>", "<FR zoom_2x>"]
+        pane.show(pane._wanted + 1, None, False, "boom")
+        assert pane.note.cget("text") == "Erreur : boom"
+    finally:
+        with contextlib.suppress(tk.TclError):
+            root.destroy()
+
+
 # Closing the patcher while the preview is drawing, without numpy (as on CI), in a separate Python: with picture kit
 # v6 the worker thread could hold the last reference to the pane's Tk objects, and Tcl aborts the whole process when
 # one is freed off the main thread.
