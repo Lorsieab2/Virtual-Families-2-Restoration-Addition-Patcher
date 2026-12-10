@@ -1029,6 +1029,7 @@ def scenario_warp_is_logged(w: World):
     or a warp with nobody to age, writes nothing."""
     logged = []
     w.e.modules["vf2history_b200.dll"] = 0x7AB00000
+    w.e.dyn_procs["B200History_Purchase"] = lambda emu: (0, 0)       # scenario_purchases_that_did_not_happen_...
     w.e.dyn_procs["B200History_TimeWarp"] = lambda emu: (logged.append(tuple(emu.arg(i) for i in range(4))), 0)[1:] \
         and (0, 0)
     _three_at_home(w)
@@ -1047,6 +1048,7 @@ def scenario_warp_is_logged(w: World):
     free = w.with_free_section(1)
     free.e.modules["vf2history_b200.dll"] = 0x7AB00000
     free.e.dyn_procs["B200History_TimeWarp"] = w.e.dyn_procs["B200History_TimeWarp"]
+    free.e.dyn_procs["B200History_Purchase"] = w.e.dyn_procs["B200History_Purchase"]
     _three_at_home(free)
     free.set_money(10.0)
     free.open_time_dialog()
@@ -1178,6 +1180,7 @@ def _skip_logs(w: World):
     warps, cheats = [], []
     w.e.modules["vf2history_b200.dll"] = 0x7AB00000
     w.e.dyn_procs["B200History_TimeWarp"] = lambda emu: (warps.append(tuple(emu.arg(i) for i in range(4))), (0, 0))[1]
+    w.e.dyn_procs["B200History_Purchase"] = lambda emu: (0, 0)       # scenario_purchases_that_did_not_happen_...
     w.e.dyn_procs["B200History_Cheat"] = lambda emu: (
         cheats.append((struct.unpack("<i", struct.pack("<I", emu.arg(0)))[0], emu.wstr(emu.arg(1)), emu.wstr(emu.arg(2)))),
         (0, 0))[1]
@@ -1437,6 +1440,52 @@ def scenario_time_skip_refusals(w: World):
     assert w.test_time(9) == -1
 
 
+def scenario_purchases_that_did_not_happen_are_logged(w: World):
+    """The owner's rule (everything is logged) and the VV-to-VF porting audit (2026-12-10): every Time Warp or Choose
+    Time Skip Amount that was called off or refused is a record of its own (B200History_Purchase: 0 cancelled, 1
+    refused; nothing was charged, so the money given back is 0), as Virtual Families 1's."""
+    bought = []
+    w.e.modules["vf2history_b200.dll"] = 0x7AB00000
+
+    def text(a):
+        return w.e.cstr(a) if a else None
+
+    def purchase(emu):
+        bought.append((emu.arg(0), text(emu.arg(1)), text(emu.arg(2)), struct.unpack("<i", struct.pack("<I", emu.arg(3)))[0],
+                       text(emu.arg(4)), emu.arg(5), emu.arg(6), text(emu.arg(7))))
+        return (0, 0)
+    w.e.dyn_procs["B200History_Purchase"] = purchase
+    w.e.dyn_procs["B200History_TimeWarp"] = lambda emu: (0, 0)       # scenario_warp_is_logged checks these
+    _three_at_home(w)
+    w.set_money(5_000.0)
+    w.open_time_dialog()
+    warp, skip = "Time Warp", "Choose Time Skip Amount"
+    w.e.messagebox_answer = 7                                      # No on the price question
+    w.press(ID_WARP)
+    assert bought[-1] == (0, warp, None, -1, None, 2000, 0, "No on the price question"), bought
+    w.e.dialog_answers = [0]                                       # the years box: Cancel, Esc or its X
+    w.press(ID_SKIP)
+    assert bought[-1] == (0, skip, None, -1, None, 2000, 0, "Cancel, Esc or the window's X on the years box"), bought
+    w.e.dialog_answers = [5]
+    w.e.messagebox_answer = 7
+    w.press(ID_SKIP)
+    assert bought[-1] == (0, skip, None, -1, "Years: 5", 2000, 0, "No on the price question"), bought
+    w.set_money(1_999.0)
+    w.press(ID_WARP)
+    assert bought[-1] == (1, warp, None, -1, None, 2000, 0, "not enough money ($1999)"), bought
+    w.press(ID_SKIP)
+    assert bought[-1] == (1, skip, None, -1, None, 2000, 0, "not enough money ($1999)"), bought
+    w.set_money(5_000.0)
+    w.e.messagebox_answer = 6
+    w.press(ID_WARP)                                               # bought: its own Time Warp record, no purchase one
+    assert len(bought) == 5, bought
+    w.press(ID_WARP)
+    assert bought[-1] == (1, warp, None, -1, None, 2000, 0, "a time warp is already on its way"), bought
+    w.press(ID_SKIP)
+    assert bought[-1] == (1, skip, None, -1, None, 2000, 0, "a time warp is under way"), bought
+    assert len(bought) == 7, bought
+
+
 def scenario_time_skip_blocks_the_time_warp(w: World):
     """While a skip is under way, Time Warp and another skip are refused (they would replace its queued step)."""
     _three_at_home(w)
@@ -1669,6 +1718,7 @@ ALL = [
     scenario_time_skip_72_years,
     scenario_time_skip_is_logged,
     scenario_time_skip_refusals,
+    scenario_purchases_that_did_not_happen_are_logged,
     scenario_time_skip_blocks_the_time_warp,
     scenario_time_skip_drops_at_a_load,
     scenario_time_skip_stops_when_nobody_is_left,

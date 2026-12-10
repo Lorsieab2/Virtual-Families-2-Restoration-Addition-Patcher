@@ -1316,6 +1316,45 @@ def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
     ]
 
 
+def scenario_purchases_that_did_not_happen_are_logged(w: HistoryWorld):
+    """The owner's rule (everything is logged) and the VV-to-VF porting audit (2026-12-10): a paid purchase that did
+    not happen gets a record of its own (B200History_Purchase, as Virtual Families 1's), the cancelled, the refused and
+    the refunded kinds, so the Pick an Event count of the family statistics is unchanged."""
+    founded(w)
+    e = w.e
+    item, event, detail, how = e.alloc(64), e.alloc(64), e.alloc(64), e.alloc(128)
+
+    def purchase(what, item_text, event_text, kind, detail_text, price, given_back, how_text):
+        e.write(item, item_text + b"\0")
+        e.write(event, (event_text or b"") + b"\0")
+        e.write(detail, (detail_text or b"") + b"\0")
+        e.write(how, how_text + b"\0")
+        e.call(e.dll_export("B200History_Purchase"),
+               (what, item, event if event_text else 0, kind & 0xFFFFFFFF, detail if detail_text else 0, price,
+                given_back, how))
+
+    purchase(0, b"Pick an Event", None, -1, None, 2000, 2000, b"Cancel (or Esc)")
+    purchase(2, b"Pick an Event", b"The Little Visitor", 0, None, 2000, 2000, b"it could not happen now")
+    purchase(1, b"Choose Time Skip Amount", None, -1, b"Years: 6", 2000, 0, b"not enough money ($150)")
+    purchase(0, b"Custom Events", None, -1, None, 0, 0, b"Cancel, Esc or the window's X")
+    purchase(2, b"Pick an Event", b"Subject: A Secret Admirer", 1, None, 2000, 2000,
+             b"its e-mail could not be put on the computer")
+    rec = w.records()
+    assert rec[-5:] == [
+        ("Purchase cancelled 1", ["  Item: Pick an Event", "  Price: $2000", "  Charged: $2000, given back",
+                                  "  How: Cancel (or Esc)", "  Generation: 1"]),
+        ("Purchase refunded 1", ["  Item: Pick an Event", "  Event: The Little Visitor (Popup Event)", "  Price: $2000",
+                                 "  Charged: $2000, given back", "  How: it could not happen now", "  Generation: 1"]),
+        ("Purchase refused 1", ["  Item: Choose Time Skip Amount", "  Years: 6", "  Price: $2000",
+                                "  Charged: nothing", "  How: not enough money ($150)", "  Generation: 1"]),
+        ("Purchase cancelled 2", ["  Item: Custom Events", "  Price: $0", "  Charged: nothing",
+                                  "  How: Cancel, Esc or the window's X", "  Generation: 1"]),
+        ("Purchase refunded 2", ["  Item: Pick an Event", "  Event: Subject: A Secret Admirer (Email Event)",
+                                 "  Price: $2000", "  Charged: $2000, given back",
+                                 "  How: its e-mail could not be put on the computer", "  Generation: 1"]),
+    ]
+
+
 def scenario_staff_last_name_is_logged(w: HistoryWorld):
     """Last Names (vf2lastnames_b200.dll) calls B200History_StaffLastName the first time the visiting Maid or Gardener
     gets a last name: a "Staff last name" record names who and their whole name."""
@@ -2082,7 +2121,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
        scenario_the_log_is_read_for_the_other_companions,
-       scenario_pick_an_event_names_the_event_it_fired, scenario_staff_last_name_is_logged,
+       scenario_pick_an_event_names_the_event_it_fired, scenario_purchases_that_did_not_happen_are_logged,
+       scenario_staff_last_name_is_logged,
        scenario_whole_names_in_the_log, scenario_names_are_logged_in_utf8,
        scenario_a_missing_names_file_logs_the_stored_name,
        scenario_a_names_record_with_a_wrong_checksum_is_skipped,

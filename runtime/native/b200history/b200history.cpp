@@ -2340,6 +2340,42 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) 
     Write(slot, "Pick an Event", Body);
 }
 
+// ---- for the executable's store purchases (Pick an Event, Custom Events, Revive, the Story / Cheat Upgrades page) and
+// Time Controls (vf2time_b200.dll: Time Warp, Choose Time Skip Amount): a paid purchase that did not happen (the
+// owner's rule: everything is logged; the VV-to-VF porting audit, 2026-12-10, as Virtual Families 1's vf1logs records
+// of the same name). A delivered purchase keeps its own record (Pick an Event, Custom Event, Time Warp, Cheat).
+//   what 0 "Purchase cancelled"  the player called it off (Cancel, Esc, the window's X, No on the price question)
+//   what 1 "Purchase refused"    it could not be bought (not enough money, already under way ...)
+//   what 2 "Purchase refunded"   it was paid for, then it could not happen: the money given back
+// `item` the row's English name; `event` the event's title as the game showed it (0 for none: written in English, as
+// every event title of this log), `eventKind` 0 a Popup Event, 1 an Email Event, -1 not known; `detail` one more
+// "Label: value" line in English (or 0); `price` the row's price; `givenBack` the money the store had taken and gave
+// back (0: nothing was charged); `how` what happened, in English. New kinds, so the family statistics' Pick an Event
+// count does not change.
+extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, const char *item, const char *event,
+                                                                   int eventKind, const char *detail, int price,
+                                                                   int givenBack, const char *how) {
+    static const char *const kKinds[3] = { "Purchase cancelled", "Purchase refused", "Purchase refunded" };
+    if (what < 0 || what > 2 || !item || !item[0] || gInLoad) return;
+    int slot = CurrentSlot();
+    if (!slot) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Item: ").Name(item, 120).NL();
+    if (event && event[0]) {
+        t.S("  Event: ").Utf8(EnglishOfShown(event), 200);
+        if (eventKind == 0 || eventKind == 1) t.S(" (").S(eventKind ? "Email Event" : "Popup Event").S(")");
+        t.NL();
+    }
+    if (detail && detail[0]) t.S("  ").Name(detail, 200).NL();
+    t.S("  Price: $").I(price < 0 ? 0 : price).NL();
+    if (givenBack > 0) t.S("  Charged: $").I(givenBack).S(", given back").NL();
+    else t.S("  Charged: nothing").NL();
+    t.S("  How: ").Name(how && how[0] ? how : "(unknown)", 200).NL();
+    Generation(t, Generations());
+    Write(slot, kKinds[what], Body);
+}
+
 // ---- for Last Names (vf2lastnames_b200.dll), the first time the visiting Maid or Gardener gets their last name
 // (runtime/b200_staff_sites.py): who they are ("Maid", "Gardener") and their whole name as it now shows.
 extern "C" __declspec(dllexport) void __cdecl B200History_StaffLastName(const char *role, const char *whole) {

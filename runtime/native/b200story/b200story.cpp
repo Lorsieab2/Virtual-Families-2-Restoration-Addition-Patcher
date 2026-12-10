@@ -208,9 +208,17 @@ typedef void (__cdecl *HistoryValuesFn)(int slot, const wchar_t *how, const int 
 #include "owned_upgrades.inc"   // the Owned Upgrades... window (its button is ID_ST_OWNED)
 
 // The Story buttons and the Special Upgrades row each one buys (STORY_ROW_*).
-static const struct { int id; int row; } kStoryLinks[] = {
-    { ID_ST_REVIVE, STORY_ROW_REVIVE }, { ID_ST_PICK, STORY_ROW_PICK_EVENT }, { ID_ST_CUSTOM, STORY_ROW_CUSTOM_EVENTS },
+// `item`: the row's English name in the Family History log.
+#define LOG_TEXT(english) english             // a text only the log says (English), never shown
+static const struct { int id; int row; const char *item; } kStoryLinks[] = {
+    { ID_ST_REVIVE, STORY_ROW_REVIVE, LOG_TEXT("Revive a Family Member") },
+    { ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") },
+    { ID_ST_CUSTOM, STORY_ROW_CUSTOM_EVENTS, LOG_TEXT("Custom Events") },
 };
+// A purchase that did not happen, in the Family History log (vf2history_b200.dll's "Purchase refused" record: the
+// owner's rule, everything is logged; the VV-to-VF porting audit, 2026-12-10).
+typedef void (__cdecl *HistoryPurchaseFn)(int what, const char *item, const char *event, int eventKind,
+                                          const char *detail, int price, int givenBack, const char *how);
 
 // ---------------------------------------------------------------- the values and their ranges
 enum { SF_AGE, SF_HEALTH, SF_HAPPY, SF_ENERGY, SF_FED, SF_COUNT };
@@ -519,6 +527,11 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
                 const wchar_t *args[1] = { cost };
                 FormatW(text, 400, TRW(L"Your family does not have enough money for this (%s)."), args, 1);
                 Message(dlg, text);
+                if (HistoryPurchaseFn logged = (HistoryPurchaseFn)StoryHistory("B200History_Purchase")) {
+                    char how[80];
+                    _snprintf_s(how, sizeof(how), _TRUNCATE, LOG_TEXT("not enough money ($%d)"), gHost->money());
+                    logged(1, link.item, 0, -1, 0, price, 0, how);
+                }
                 return TRUE;
             }
             EndDialog(dlg, 1 + link.row);        // the executable buys the row as the store does

@@ -83,6 +83,17 @@ static int gFired = -1, gLogged = -1;
 static bool VF2PickEventCall(void *, int index, bool test) { if (!gCan) return false; if (!test) gFired = index; return true; }
 static bool VF2PickEventFire(void *scene, int index) { return VF2PickEventCall(scene, index, false); }
 static void VF2PickEventLog(int paid) { gLogged = paid; }
+// the Family History log's purchase records (VF2PurchaseLog, with Pick an Event): the last one, and how many
+enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2 };
+static const char *gVF2PendingWhy = "it could not happen now";
+static int gBought, gBoughtWhat, gBoughtKind, gBoughtPrice, gBoughtBack, gBoughtTitle;
+static char gBoughtItem[80], gBoughtHow[200];
+static void VF2PurchaseLog(int what, const char *item, const char *event, int kind, int price, int back, const char *how) {
+    ++gBought; gBoughtWhat = what; gBoughtKind = kind; gBoughtPrice = price; gBoughtBack = back;
+    gBoughtTitle = event ? gLastString : 0;       // the string the title was read from (its id)
+    strncpy_s(gBoughtItem, sizeof gBoughtItem, item, _TRUNCATE);
+    strncpy_s(gBoughtHow, sizeof gBoughtHow, how, _TRUNCATE);
+}
 // the DLL
 static const int gMoreKind[4] = { 1, 2, 2, 1 };
 static int gMorePlayed = -1, gCustomPlayed = -1, gNatural;
@@ -131,6 +142,7 @@ static void Reset() {
     DeleteFileW(kFile); Restart();
     gSlot = 1; gFamily = "Lorna"; gCan = true; gFired = gLogged = gMorePlayed = gCustomPlayed = -1;
     gQueued = gCommunity = gNatural = gStockEmail = gMessages = gLastMessage = gSaves = 0; Money.total = 0;
+    gBought = 0; gBoughtItem[0] = gBoughtHow[0] = 0;
     for (int i = 1; i < 0x10; ++i) { gStock[i].title = 0x500 + i; gStock[i].email = i >= 8; VF2PickEventList[i] = &gStock[i]; }
     for (int i = 0; i < 4; ++i) gCustomFp[i] = 0x200 + i;
     gCustomCount = 4;
@@ -150,6 +162,7 @@ int main() {
     gFamily = "Lorna";
     VF2EventsDeliverPending(0, 0);
     CHECK(gFired == 7 && gLogged == 2000 && Money.total == 0 && gSaves == 1 && gCommunity == 3);
+    CHECK(gBought == 0);                                          // delivered: its own record, no purchase record
     CHECK(!FileThere() && gVF2PendingCount == 0);                 // played: gone
     VF2EventsDeliverPending(0, 0);
     CHECK(gSaves == 1);                                           // once only
@@ -178,11 +191,23 @@ int main() {
     gStock[7].title = 0x999;
     VF2EventsDeliverPending(0, 0);
     CHECK(gFired == -1 && Money.total == 2000 && gMessages == 1 && gLastMessage == 0x2002 && gLogged == -1);
+    // ... and the Family History log says so: the event it was bought as, the money given back, why
+    CHECK(gBought == 1 && gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtItem, "Pick an Event"));
+    CHECK(gBoughtTitle == 0x507 && gBoughtKind == 0 && gBoughtPrice == 2000 && gBoughtBack == 2000);
+    CHECK(!strcmp(gBoughtHow, "it could not happen when it was due"));
+    // an e-mail pick that can't happen when it is read: the same, and why
+    Reset();
+    CHECK(VF2PendingAddPick((void *)0x77, 9, 0x10, 2000));
+    gStock[9].title = 0x999;
+    CHECK(VF2MoreEventsFireEmailEvent(0, 0, gScene));
+    CHECK(Money.total == 2000 && gBought == 1 && gBoughtTitle == 0x509 && gBoughtKind == 1);
+    CHECK(!strcmp(gBoughtHow, "it could not happen when its e-mail was read"));
 
-    // A pick that can't happen now is not kept (the purchase gives the money back at once).
+    // A pick that can't happen now is not kept (the purchase gives the money back at once, and logs why).
     Reset();
     gCan = false;
     CHECK(!VF2PendingAddPick((void *)0x77, 7, 0x10, 2000) && !FileThere());
+    CHECK(!strcmp(gVF2PendingWhy, "it could not happen now"));
 
     // More Events: kept by its own number and fingerprint; an e-mail kind waits for the computer.
     Reset();
@@ -205,9 +230,14 @@ int main() {
     gCustomPlayed = -1;
     VF2EventsDeliverPending(0, 0);
     CHECK(gCustomPlayed == -1 && Money.total == 2000 && gMessages == 1 && gLastMessage == 0x2001);
+    CHECK(gBought == 1 && gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtItem, "Custom Events"));
+    CHECK(gBoughtTitle == 0 && gBoughtPrice == 2000 && gBoughtBack == 2000);
+    CHECK(!strcmp(gBoughtHow, "it could not happen when it was due"));
     gChosen = 0;                                                  // nothing picked: the money back at once
     VF2PurchaseCustomEvent();
     CHECK(Money.total == 4000 && gVF2PendingCount == 0);
+    CHECK(gBought == 2 && gBoughtWhat == kVF2PurchaseCancelled && !strcmp(gBoughtItem, "Custom Events"));
+    CHECK(gBoughtBack == 2000 && !strcmp(gBoughtHow, "Cancel, Esc or the window's X"));
 
     // The pick can't be written to disk: it is not kept (the purchase refunds), nothing is left behind.
     Reset();
@@ -215,10 +245,13 @@ int main() {
     CHECK(CreateDirectoryW(kTemporary, 0) != 0);                  // the temporary file can't be made
     CHECK(!VF2PendingAddPick((void *)0x77, 7, 0x10, 2000));
     CHECK(gVF2PendingCount == 0 && !FileThere());
+    CHECK(strstr(gVF2PendingWhy, "Pending Events.dat could not be written") != 0);
     Restart(); VF2EventsDeliverPending(0, 0); CHECK(gFired == -1);
     gChosen = 2; Money.total = -2000; gMessages = 0;             // a Custom Events purchase: refunded, not kept
     VF2PurchaseCustomEvent();
     CHECK(Money.total == 0 && gMessages == 1 && gVF2PendingCount == 0 && !FileThere());
+    CHECK(gBought == 1 && gBoughtWhat == kVF2PurchaseRefunded && gBoughtBack == 2000);
+    CHECK(strstr(gBoughtHow, "Pending Events.dat could not be written") != 0);
     RemoveDirectoryW(kTemporary);
 
     // A paid pick never plays twice and is never lost: it is written off the file BEFORE it plays; when that write
