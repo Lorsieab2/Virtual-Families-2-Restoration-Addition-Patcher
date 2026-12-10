@@ -333,7 +333,48 @@ def test_cancel_at_the_question_changes_and_pays_nothing(harness):
         assert results(out) == [CANCELLED]
         d = dump(out)
         assert d["spends"] == 0 and d["money"] == 100000 and d["age"] == 700 and d["likes"] == [-1, -1, -1]
-        assert not any(x.startswith("LOG") for x in out)
+        # nothing changed, so no change record: only the "Purchase cancelled" one (everything is logged)
+        assert [x for x in out if x.startswith("LOG")] == [x for x in out if x.startswith("LOG Purchase cancelled")]
+
+
+def test_a_row_not_bought_is_logged_cancelled_or_refused(harness):
+    """Everything must be logged (the owner, 2026-12-06; the VV-to-VF porting audit, 2026-12-10, as Virtual Families 1):
+    a Details upgrade called off or refused writes vf2history_b200.dll's "Purchase cancelled" / "Purchase refused"
+    record, with the row's English name, its price, nothing charged (nothing is paid before the purchase) and why."""
+    def logged(out):
+        return [x for x in out if x.startswith("LOG Purchase")]
+    out = harness("n", "money", "100000", "buy", "0", str(AGE18))
+    assert logged(out) == ["LOG Purchase cancelled item Set Age to 18 event  kind -1 detail  price 50000 back 0 "
+                           "how Cancel on the price question"]
+    out = harness("yn", "money", "100000", "buy", "0", str(YOUTH))
+    assert logged(out) == ["LOG Purchase cancelled item Grant Youth event  kind -1 detail  price 50000 back 0 "
+                           "how Cancel on the at-your-own-risk warning"]
+    out = harness("y", "money", "49999", "set", "0", "age", "200", "buy", "0", str(AGE18))
+    assert logged(out) == ["LOG Purchase refused item Set Age to 18 event  kind -1 detail  price 50000 back 0 "
+                           "how not enough money"]
+    out = harness("y", "money", "100000", "set", "0", "age", "100", "buy", "0", str(YOUTH))
+    assert logged(out) == ["LOG Purchase refused item Grant Youth event  kind -1 detail  price 50000 back 0 "
+                           "how already full of youth"]
+    out = harness("y", "money", "100000", "buy", "5", str(AGE18))
+    assert logged(out) == ["LOG Purchase refused item Set Age to 18 event  kind -1 detail  price 50000 back 0 "
+                           "how no living family member was selected"]
+    out = harness("y", "money", "40000", "set", "0", "like0", "1", "set", "0", "like1", "2", "set", "0", "like2", "3",
+                  "buy", "0", str(RUNNING))
+    assert logged(out) == ["LOG Purchase refused item Grant Running event  kind -1 detail  price 40000 back 0 "
+                           "how the Likes are full"]
+    # Change Appearance: the genetics warning's Cancel, and not enough money
+    out = harness("n", "money", "5000", "chooser", "0", "ho")
+    assert logged(out) == ["LOG Purchase cancelled item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how Cancel on the head genetics warning"]
+    out = harness("y", "money", "4999", "chooser", "0", "Ho")
+    assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how not enough money"]
+    # bought: its own record only; the Running dislike alone: its own Cheat record only
+    out = harness("y", "money", "50000", "set", "0", "age", "200", "buy", "0", str(AGE18))
+    assert logged(out) == []
+    out = harness("y", "money", "40000", "set", "0", "like0", "1", "set", "0", "like1", "2", "set", "0", "like2", "3",
+                  "set", "0", "dislike0", "29", "buy", "0", str(RUNNING))
+    assert logged(out) == []
 
 
 def test_the_price_is_paid_only_on_ok_and_only_when_something_changes(harness):

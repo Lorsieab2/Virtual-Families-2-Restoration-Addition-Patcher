@@ -420,6 +420,31 @@ static void LogTimeWarp(unsigned who, int ticks, int cost, bool free) {
     if (logged) logged(who, ticks, cost, free ? 1 : 0);
 }
 
+// A Time Warp or Choose Time Skip Amount that was called off or refused, in the Family History log (vf2history_b200.dll's
+// B200History_Purchase: 0 "Purchase cancelled", 1 "Purchase refused"; the owner's rule, everything is logged; the
+// VV-to-VF porting audit, 2026-12-10, as Virtual Families 1's). Nothing was charged, so nothing is given back. English
+// words (the log's), never a translation. `detail` one more "Label: value" line, or 0.
+enum { kPurchaseCancelled = 0, kPurchaseRefused = 1 };
+#define LOG_TEXT(english) english             // a text only the log says (English), never shown
+typedef void (__cdecl *HistoryPurchaseFn)(int what, const char *item, const char *event, int eventKind,
+                                          const char *detail, int price, int givenBack, const char *how);
+static void LogPurchase(int what, const char *item, const char *detail, int price, const char *how) {
+    HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
+    HistoryPurchaseFn logged = history ? (HistoryPurchaseFn)GetProcAddress(history, "B200History_Purchase") : 0;
+    if (logged) logged(what, item, 0, -1, detail, price < 0 ? 0 : price, 0, how);
+}
+
+// "<words><number><tail>" in ASCII (no C runtime formatting in the dialog code).
+static void LogAscii(char *out, int cap, const char *words, unsigned v, const char *tail) {
+    char digits[16];
+    int n = 0, at = 0;
+    do { digits[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    for (const char *s = words; s && *s && at < cap - 1; ++s) out[at++] = *s;
+    while (n && at < cap - 1) out[at++] = digits[--n];
+    for (const char *s = tail; s && *s && at < cap - 1; ++s) out[at++] = *s;
+    out[at] = 0;
+}
+
 // ---------------------------------------------------------------- Choose Time Skip Amount
 // The Virtual Villagers patcher's Story / Cheat Upgrades row "Choose Time Skip Amount" (its story_time_skip.inc; the
 // owner, 2026-10-10: "Choose a number of years to skip from 1-72", costing what the Time Warp costs), asked for in the
@@ -758,25 +783,40 @@ static int AskSkipYears(HWND owner) {
 // question, then the skip is set going: nothing is queued or paid here (TimeSkipStep queues the first step, and pays
 // the price once, when the game has run unpaused with none of its dialogs up for a moment). Refused while the game is
 // paused, with VV's words (story_time_skip.inc; money here for VV's tech points). Free with Free and Guaranteed Cheats.
+// The price a purchase now would pay, for the Family History log (0 when free or not known).
+static int PurchasePriceNow() {
+    if (FreeAndGuaranteedCheats()) return 0;
+    int price = TimeWarpPrice();
+    return price < 0 ? 0 : price;
+}
+
 static void TimeSkipClicked(HWND dlg) {
     const wchar_t *title = TRW(L"Choose Time Skip Amount");
-    if (TimeSkipBusy(dlg, title)) return;
+    const char *item = LOG_TEXT("Choose Time Skip Amount");
+    if (TimeSkipBusy(dlg, title)) {
+        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), "a time skip is already under way");
+        return;
+    }
     if (GamePaused()) {
         MessageBoxW(dlg, TRW(L"Choose Time Skip Amount is unavailable while the game is paused. No money has been "
                              L"deducted."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), "the game is paused");
         return;
     }
     if (WarpUnderWay()) {
         MessageBoxW(dlg, TRW(L"A time warp is under way. Close this window and let the game run until it is done, "
                              L"then choose the time skip. Nothing was changed."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), "a time warp is under way");
         return;
     }
     bool free = FreeAndGuaranteedCheats();
     int cost = TimeWarpPrice();
     wchar_t text[800], money[24], have[24], number[16];
+    char how[80], years_line[32];
     if (!free && cost < 0) {
         MessageBoxW(dlg, TRW(L"The time skip's price cannot be read: the game does not know the store's Time Warp. "
                              L"Nothing was changed."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, 0, "the price could not be read");
         return;
     }
     if (!free && *Money < (double)cost) {
@@ -785,14 +825,22 @@ static void TimeSkipClicked(HWND dlg) {
         FormatW(text, 800, TRW(L"Choose Time Skip Amount costs %s, the same as the store's Time Warp. Your family has %s, "
                                L"which is not enough. Nothing was changed."), money, have);
         MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);
+        LogAscii(how, 80, "not enough money ($", Dollars(), ")");
+        LogPurchase(kPurchaseRefused, item, 0, cost, how);
         return;
     }
+    int price = free ? 0 : cost;
     if (!AnyoneCanAge()) {
         MessageBoxW(dlg, TRW(L"Nobody at home can age. Nothing was changed."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, price, "nobody at home can age");
         return;
     }
     int years = AskSkipYears(dlg);
-    if (years < kSkipMinYears || years > kSkipMaxYears) return;
+    if (years < kSkipMinYears || years > kSkipMaxYears) {
+        LogPurchase(kPurchaseCancelled, item, 0, price, "Cancel, Esc or the window's X on the years box");
+        return;
+    }
+    LogAscii(years_line, 32, "Years: ", (unsigned)years, "");
     *PutNumber(number, (unsigned)years) = 0;
     if (free) {
         FormatW(text, 800, TRW(L"The family lives %s years, one Time Warp of at most 3 years at a time, with every normal "
@@ -805,7 +853,10 @@ static void TimeSkipClicked(HWND dlg) {
                                L"costs %s once, the store's Time Warp price. Continue?"), number, money);
     }
     int answer = MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION);
-    if (answer != IDYES) return;
+    if (answer != IDYES) {
+        LogPurchase(kPurchaseCancelled, item, years_line, price, "No on the price question");
+        return;
+    }
     Skip.active = true;
     Skip.free = free;
     Skip.years = years;
@@ -825,10 +876,15 @@ static void TimeSkipClicked(HWND dlg) {
 // second price bought nothing (a bug found while porting Choose Time Skip Amount, 2026-12-08).
 static void TimeWarpClicked(HWND dlg) {
     const wchar_t *title = TRW(L"Time Warp");
-    if (TimeSkipBusy(dlg, title)) return;
+    const char *item = LOG_TEXT("Time Warp");
+    if (TimeSkipBusy(dlg, title)) {
+        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), "a time skip is under way");
+        return;
+    }
     if (WarpUnderWay()) {
         MessageBoxW(dlg, TRW(L"A time warp is already on its way. Keep the game running until it is done. Nothing "
                              L"was charged."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), "a time warp is already on its way");
         return;
     }
     bool free = FreeAndGuaranteedCheats();
@@ -838,6 +894,7 @@ static void TimeWarpClicked(HWND dlg) {
     if (!free && price < 0) {
         MessageBoxW(dlg, TRW(L"The game does not know the store's Time Warp, so its price cannot be read. Nothing "
                              L"was changed."), title, MB_OK | MB_ICONINFORMATION);
+        LogPurchase(kPurchaseRefused, item, 0, 0, "the price could not be read");
         return;
     }
     if (!free && *Money < (double)price) {
@@ -846,6 +903,9 @@ static void TimeWarpClicked(HWND dlg) {
         FormatW(text, 800, TRW(L"The Time Warp costs %s, the same as the store's Time Warp. Your family has %s, which "
                                L"is not enough. Nothing was changed."), cost, have);
         MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);
+        char how[80];
+        LogAscii(how, 80, "not enough money ($", Dollars(), ")");
+        LogPurchase(kPurchaseRefused, item, 0, price, how);
         return;
     }
     if (free) {
@@ -856,10 +916,14 @@ static void TimeWarpClicked(HWND dlg) {
         FormatW(text, 800, TRW(L"Everyone at home ages at once, with every normal rule: birthdays, leaving home, and "
                                L"old age. It costs %s, the store's Time Warp price. Continue?"), cost, 0);
     }
-    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {
+        LogPurchase(kPurchaseCancelled, item, 0, free ? 0 : price, "No on the price question");
+        return;
+    }
     StartTimeWarp(kWarpTicks);
     if (WarpPending && !free) MoneySpend(Money, -(float)price, false);
     LogTimeWarp(WarpPending, kWarpTicks, free ? 0 : price, free);
+    if (!WarpPending) LogPurchase(kPurchaseRefused, item, 0, free ? 0 : price, "nobody at home can age");
 }
 
 static void RefreshTime(HWND dlg) {

@@ -175,7 +175,9 @@ ALLOWED_FILE_TEXT = (
 )
 # (CeLogAdd, HistoryLogValues, SkipHistory...: lines for the Family History log, which stays English: never shown in
 # the game)
-LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues|SkipHistory\w*)\s*\(")
+# (LogPurchase / LogAscii / LOG_TEXT: the Family History log's purchase records, English by design)
+LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues|SkipHistory\w*|"
+                      r"LogPurchase|LogAscii|LOG_TEXT)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"

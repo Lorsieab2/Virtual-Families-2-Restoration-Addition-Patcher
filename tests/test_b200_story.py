@@ -251,6 +251,18 @@ def test_set_exact_values_is_logged_with_the_values_before_and_after():
     assert '"B200History_Cheat"' not in DLL
 
 
+def test_a_story_row_the_family_cannot_pay_for_is_logged_as_refused():
+    """Everything must be logged (the owner, 2026-12-06; the VV-to-VF porting audit, 2026-12-10): a Story button whose
+    row the family cannot pay for says so and writes a "Purchase refused" record (vf2history_b200.dll's
+    B200History_Purchase, kind 1), with the row's English name, its price, nothing charged and why."""
+    short = DLL.index("if (price > gHost->money()) {")
+    branch = DLL[short:DLL.index("return TRUE;", short)]
+    assert "Message(dlg, text);" in branch and 'StoryHistory("B200History_Purchase")' in branch
+    assert 'logged(1, link.item, 0, -1, 0, price, 0, how);' in branch
+    assert 'LOG_TEXT("not enough money ($%d)"), gHost->money()' in branch
+    assert '{ ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") }' in DLL
+
+
 # ===================================================================== the exporter and the release scripts
 def test_the_exporter_ships_the_dll_behind_cheat_upgrades(tmp_path):
     import export_offline_patch_bundle as exporter
@@ -670,6 +682,14 @@ static int gBought; static double gMoneyAtPurchase;
 extern "C" void __cdecl VF2PurchaseRevive() { gBought = 0x15C; gMoneyAtPurchase = Money.balance; }
 extern "C" void __cdecl VF2PurchasePickEvent() { gBought = 0x15D; gMoneyAtPurchase = Money.balance; }
 extern "C" void __cdecl VF2PurchaseCustomEvent() { gBought = 0x15E; gMoneyAtPurchase = Money.balance; }
+// the Family History log's purchase records (VF2PurchaseLog, with Pick an Event): how many, and the last one
+enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2 };
+static int gPurchaseRecords, gPurchaseWhat, gPurchasePrice, gPurchaseBack;
+static const char *gPurchaseItem, *gPurchaseHow;
+static void VF2PurchaseLog(int what, const char *item, const char *, int, int price, int back, const char *how) {
+    ++gPurchaseRecords; gPurchaseWhat = what; gPurchaseItem = item; gPurchasePrice = price; gPurchaseBack = back;
+    gPurchaseHow = how;
+}
 // the Windows calls the loader makes
 static unsigned short gLoaded[512];
 static unsigned long __stdcall GetModuleFileNameW_(void *, unsigned short *out, unsigned long cap) {
@@ -796,9 +816,14 @@ int main() {
     VF2PurchaseStory();
     CHECK(gBought == 0 && Money.balance == 100000);
     // a price the family cannot pay buys nothing
+    // (without Cheat Upgrades built no page is shown: nothing is bought and nothing is logged)
+    CHECK(gPurchaseRecords == (gVF2StoryModule ? 1 : 0));                  // the row not listed: refused, logged
     Reset(3999, 2);
     VF2PurchaseStory();
     CHECK(gBought == 0 && Money.balance == 3999 && gSpends == 0);
+    CHECK(!gVF2StoryModule || (gPurchaseRecords == 2 && gPurchaseWhat == kVF2PurchaseRefused
+                               && !strcmp(gPurchaseItem, "Pick an Event") && gPurchasePrice == 4000
+                               && gPurchaseBack == 0 && !strcmp(gPurchaseHow, "not enough money")));
     // free: nothing paid, the row still bought
     gVF2FreeGuaranteedCheats = 1;
     Reset(0, 1);

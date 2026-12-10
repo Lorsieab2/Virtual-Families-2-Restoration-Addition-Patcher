@@ -17269,6 +17269,12 @@ static bool VF2ReviveBringBack(const VF2ReviveCandidate &c) {
     return true;
 }
 
+// A store purchase that did not happen, in the Family History log (VF2PurchaseLog, with Pick an Event below): the
+// record's kind.
+enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2 };
+static void VF2PurchaseLog(int what, const char *item, const char *event, int eventKind, int price, int givenBack,
+                           const char *how);
+
 // The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
 // price CalcPrice gave: the row's price, or 0 with Free and Guaranteed Cheats, times any price cheat). Offer each
 // family member who can come back, one at a time ("Revive" / "Next"); nothing chosen, or no room, gives it back.
@@ -17278,8 +17284,12 @@ extern "C" void __cdecl VF2PurchaseRevive() {
     VF2ReviveCandidate list[32];
     int count = VF2ReviveInstalled() ? gVF2ReviveCandidatesFn(list, 32) : 0;
     bool revived = false;
+    const char *why = "Next for everyone offered (nobody was chosen)";   // the Family History log's words
+    int what = kVF2PurchaseCancelled;
     if (count <= 0) {
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_REVIVE_NONE_STRING_ID__));
+        why = "nobody can be brought back";
+        what = kVF2PurchaseRefunded;
     }
     for (int i = 0; i < count && !revived; ++i) {
         char text[256];
@@ -17306,6 +17316,8 @@ extern "C" void __cdecl VF2PurchaseRevive() {
         if (result != 0) continue;                                    // Next
         if (!VF2ReviveBringBack(list[i])) {
             VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_REVIVE_NO_ROOM_STRING_ID__));
+            why = "there was no room to bring them back";
+            what = kVF2PurchaseRefunded;
             break;
         }
         revived = true;
@@ -17317,6 +17329,7 @@ extern "C" void __cdecl VF2PurchaseRevive() {
         VF2ReviveMessage(scene, done);
     }
     if (!revived && paid > 0) Money.Adjust((float)paid, false);          // nothing was bought
+    if (!revived) VF2PurchaseLog(what, "Revive a Family Member", 0, -1, paid, paid, why);
     theGameState::Get()->SaveCurrentGame();
 }
 
@@ -17445,6 +17458,26 @@ static void VF2PickEventLog(int paid) {
     if (picked) picked(paid);
 }
 
+// A store purchase that did not happen (Pick an Event, Custom Events, Revive, a Story row) in the slot's Family History
+// log, when the Family History DLL is loaded (vf2history_b200.dll's B200History_Purchase; the owner's rule, everything
+// is logged; the VV-to-VF porting audit, 2026-12-10, as Virtual Families 1's): cancelled (the player called it off),
+// refused (it could not be bought) or refunded (it could not happen). The store had taken the price, so `givenBack` is
+// what was given back (0 when it was free). `event` the event's title as the game shows it (0 for none), `eventKind` 0
+// a Popup Event, 1 an Email Event, -1 not known; `how` in English (the log's words). Its kinds are with Revive's
+// purchase (kVF2Purchase*).
+typedef void (__cdecl *VF2PurchaseLogFn)(int what, const char *item, const char *event, int eventKind,
+                                         const char *detail, int price, int givenBack, const char *how);
+static void VF2PurchaseLog(int what, const char *item, const char *event, int eventKind, int price, int givenBack,
+                           const char *how) {
+    static const unsigned short name[] = {'v','f','2','h','i','s','t','o','r','y','_','b','2','0','0','.','d','l','l',0};
+    void *history = GetModuleHandleW(name);
+    if (!history) return;
+    VF2PurchaseLogFn logged = (VF2PurchaseLogFn)GetProcAddress(history, "B200History_Purchase");
+    if (logged) logged(what, item, event, eventKind, 0, price, givenBack, how);
+}
+// Why VF2PendingAddPick or VF2PendingAdd last said no (below with the Custom Events loader), for that record.
+static const char *gVF2PendingWhy = "it could not happen now";
+
 // More Events' added events (vf2customevents_b200.dll, below with the Custom Events loader): how many Pick an Event
 // lists after the game's own and each one's line.
 static int VF2MoreEventsCount();
@@ -17562,6 +17595,7 @@ static VF2PickDialogList gVF2PickDialogList;
 static unsigned short gVF2PickNotes[3][1024];            // the Popup Event's note, the Email Event's, the money's
 static void *gVF2PickDialogWindow;
 static void *gVF2PickListProc;                           // the list box's own window procedure
+static const char *gVF2PickHow;                          // how the dialog was left without a pick (the log's words)
 enum { kVF2PickIdList = 3001, kVF2PickIdNote = 3002 };
 
 // The list's selected entry (its place in gVF2PickDialogList), -1 for none.
@@ -17665,6 +17699,7 @@ static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, lon
             return 1;
         }
         if (id == 2) {                                                          // IDCANCEL: Cancel, Esc
+            gVF2PickHow = "Cancel (or Esc)";
             w.EndDialog(dlg, 0);
             return 1;
         }
@@ -17675,6 +17710,7 @@ static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, lon
         return 0;
     }
     if (msg == 0x0010) {                                                        // WM_CLOSE: the window's X
+        gVF2PickHow = "the window's X";
         w.EndDialog(dlg, 0);
         return 1;
     }
@@ -17813,9 +17849,33 @@ static bool VF2PickStartsWithKind(const char *label, const char *kind) {
 // owner: "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the game's own popup
 // as soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read when a family member
 // is dropped on the computer (VF2Pending* below).
+// The picked entry's title as the game shows it (no kind, no " (2)"), for the Family History log, and its kind (0 a
+// Popup Event, 1 an Email Event, -1 not known).
+static void VF2PickEventShownTitle(int picked, int stockEnd, char *out, int cap, int *kind) {
+    out[0] = '\0';
+    *kind = -1;
+    if (picked >= 1 && picked < stockEnd) {
+        void *event = VF2PickEventList[picked];
+        if (!event) return;
+        VF2ReviveAppend(out, cap, theStringManager::Get()->GetString((StringId)VF2PickEventTitleId(event)));
+        *kind = VF2PickEventIsEmail(event) ? 1 : 0;
+        return;
+    }
+    char label[256];
+    VF2MoreEventsLabel(picked - stockEnd, label, sizeof(label));
+    const char *email = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_EMAIL_STRING_ID__);
+    const char *popup = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_POPUP_STRING_ID__);
+    *kind = VF2PickStartsWithKind(label, email) ? 1 : VF2PickStartsWithKind(label, popup) ? 0 : -1;
+    const char *title = label;
+    for (const char *c = label; *c; ++c)
+        if (c[0] == ':' && c[1] == ' ') { title = c + 2; break; }
+    VF2ReviveAppend(out, cap, title);
+}
+
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
+    gVF2PickHow = 0;
     // The game builds mEventList only on the first CIslandEvents::Get (it runs the constructor then), which nothing
     // calls before the first Random Event is drawn: until then every entry is empty and only More Events' were
     // offered. Get builds it now if it is not built yet (the game's own path, once).
@@ -17849,9 +17909,15 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
     }
     if (!picked) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        if (gVF2PickHow) VF2PurchaseLog(kVF2PurchaseCancelled, "Pick an Event", 0, -1, paid, paid, gVF2PickHow);
+        else VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", 0, -1, paid, paid, "the list could not be shown");
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__));
     } else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {
         if (paid > 0) Money.Adjust((float)paid, false);              // the event can't happen now: nothing happened
+        char title[200];
+        int kind;
+        VF2PickEventShownTitle(picked, stockEnd, title, sizeof(title), &kind);
+        VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", title, kind, paid, paid, gVF2PendingWhy);
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__));
     }
     theGameState::Get()->SaveCurrentGame();
@@ -21719,7 +21785,9 @@ static void VF2PendingSync() {
 
 static bool VF2PendingAdd(int source, int index, int check, int paid, bool email) {
     VF2PendingSync();
+    gVF2PendingWhy = "it could not be kept until it can show (32 bought events already wait)";
     if (gVF2PendingCount >= kVF2PendingMax) return false;
+    gVF2PendingWhy = "it could not be kept until it can show (Pending Events.dat could not be written)";
     VF2PendingEvent &event = gVF2Pending[gVF2PendingCount];
     VF2PendingKey(event.slot, event.family);
     event.source = source;
@@ -21762,6 +21830,7 @@ static bool VF2PendingTake(int i, VF2PendingEvent &event) {
 
 // Pick an Event's pick (VF2PurchasePickEvent): kept when it can happen now; false (the money is given back) otherwise.
 static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {
+    gVF2PendingWhy = "it could not happen now";
     if (picked < stockEnd) {
         if (!VF2PickEventCall(scene, picked, true)) return false;
         void *event = VF2PickEventList[picked];
@@ -21799,6 +21868,12 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
     gVF2EventScene = outer;
     if (!played) {
         if (event.paid > 0) Money.Adjust((float)event.paid, false);      // it couldn't happen: nothing was bought
+        // the game's own event by the title it was bought with (its check); an added or custom one is not named
+        const char *title = event.source == kVF2PendingStock && event.check
+            ? theStringManager::Get()->GetString((StringId)event.check) : 0;
+        VF2PurchaseLog(kVF2PurchaseRefunded, event.source == kVF2PendingCustom ? "Custom Events" : "Pick an Event",
+                       title, event.source == kVF2PendingCustom ? 0 : event.email ? 1 : 0, event.paid, event.paid,
+                       event.email ? "it could not happen when its e-mail was read" : "it could not happen when it was due");
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)(event.source == kVF2PendingCustom
             ? __VF2_CUSTOM_EVENTS_NONE_STRING_ID__ : __VF2_PICK_EVENT_CANNOT_STRING_ID__)));
     } else if (event.source != kVF2PendingCustom) {
@@ -21821,6 +21896,13 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
     int check = chosen ? VF2MoreEventsCall("B200CustomEvents_CustomCheck", chosen - 1, 0) : 0;   // its fingerprint
     if (!chosen || !check || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        if (!gVF2CustomEventsModule)
+            VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid, "the list could not be shown");
+        else if (!chosen)
+            VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "Cancel, Esc or the window's X");
+        else
+            VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, 0, paid, paid,
+                           check ? gVF2PendingWhy : "the picked event could not be found");
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
     }
     theGameState::Get()->SaveCurrentGame();
@@ -22068,6 +22150,10 @@ extern "C" void __cdecl VF2PurchaseStory() {
             if (item == __VF2_REVIVE_ITEM_ID__) VF2PurchaseRevive();
             else if (item == __VF2_PICK_EVENT_ITEM_ID__) VF2PurchasePickEvent();
             else if (item == __VF2_CUSTOM_EVENTS_ITEM_ID__) VF2PurchaseCustomEvent();
+        } else {
+            VF2PurchaseLog(kVF2PurchaseRefused, chosen == 1 ? "Revive a Family Member" : chosen == 2 ? "Pick an Event"
+                           : "Custom Events", 0, -1, price < 0 ? 0 : price, 0,
+                           price < 0 ? "the row is not listed now" : "not enough money");
         }
     }
     theGameState::Get()->SaveCurrentGame();

@@ -342,6 +342,22 @@ extern "C" void *__cdecl VF2PickEventIslandEvents() {
 }
 static int gLogged = -1;
 static void __cdecl Picked(int cost) { gLogged = cost; }
+// the Family History log's purchase records (B200History_Purchase): the last one, and how many
+enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2 };
+static int gBought, gBoughtWhat, gBoughtKind, gBoughtPrice, gBoughtBack;
+static char gBoughtItem[80], gBoughtEvent[200], gBoughtHow[200];
+static void __cdecl Bought(int what, const char *item, const char *event, int kind, const char *detail, int price,
+                           int back, const char *how) {
+    ++gBought; gBoughtWhat = what; gBoughtKind = kind; gBoughtPrice = price; gBoughtBack = back;
+    strncpy(gBoughtItem, item ? item : "", 79); gBoughtItem[79] = 0;
+    strncpy(gBoughtEvent, event ? event : "", 199); gBoughtEvent[199] = 0;
+    strncpy(gBoughtHow, how ? how : "", 199); gBoughtHow[199] = 0;
+    if (detail) gBoughtKind = 99;                 // the executable writes no detail line
+}
+static bool bought(int what, const char *item, const char *event, int kind, int price, int back, const char *how) {
+    return gBought == 1 && gBoughtWhat == what && !strcmp(gBoughtItem, item) && !strcmp(gBoughtEvent, event)
+        && gBoughtKind == kind && gBoughtPrice == price && gBoughtBack == back && !strcmp(gBoughtHow, how);
+}
 
 // ---- Windows, stood in: the modules by name, the dialog calls a model of a dialog with a list box and a note box
 extern "C" __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned, unsigned long, const char *, int,
@@ -479,6 +495,7 @@ static int __stdcall FakeDialogBox(void *instance, const void *t, void *owner, P
 }
 extern "C" void *__stdcall GetProcAddress_(void *module, const char *name) {
     if (!strcmp(name, "B200History_PickedEvent")) return (void *)Picked;
+    if (!strcmp(name, "B200History_Purchase")) return (void *)Bought;
     if (!strcmp(name, "B200Unicode_UnicodeTextActive")) return module == (void *)0x7003 ? (void *)UnicodeActive : 0;
     static const struct { const char *name; void *fn; } calls[] = {
         { "DialogBoxIndirectParamW", (void *)FakeDialogBox }, { "EndDialog", (void *)FakeEndDialog },
@@ -526,7 +543,7 @@ static void reset(int what, int row) {
     fill();
     events[6].can = false;                       // an event that can't happen now
     gDo = what; gDoRow = row; gDoChar = 0; gDoSecondChar = 0;
-    gDialogs = 0; gMessages = 0; gLogged = -1; Money.total = 0; gKept = 0; gKeptPaid = -1; gLast[0] = 0;
+    gDialogs = 0; gMessages = 0; gLogged = -1; Money.total = 0; gKept = 0; gKeptPaid = -1; gLast[0] = 0; gBought = 0;
 }
 // the store is closed: the kept pick plays over the main scene and is logged (VF2PendingPlay's stock path)
 static void close_store() {
@@ -586,6 +603,7 @@ int main() {
     CHECK(theGameState::Get()->saves == 1);
     close_store();
     CHECK(events[2].fired == 1 && events[0].fired == 0 && events[1].fired == 0 && gLogged == 2000);
+    CHECK(gBought == 0);                          // bought and delivered: its own record only
     CHECK(same_list());
     // an Email Event, by a double click: kept too (it waits for the computer); its note is the e-mail's
     reset(DO_DOUBLE, 4);
@@ -618,17 +636,20 @@ int main() {
     VF2PurchasePickEvent();
     CHECK(events[6].fired == 0 && gKept == 0 && Money.total == 0 && gMessages == 1 && gLogged == -1);
     CHECK(strcmp(gLast, "That event can't happen right now.") == 0 && same_list());
+    CHECK(bought(kVF2PurchaseRefunded, "Pick an Event", "The RSVP", 0, 2000, 2000, "it could not happen now"));
     // Cancel (or Esc): nothing picked, the money back, nothing kept
     reset(DO_CANCEL, 0);
     Money.total = -2000;
     VF2PurchasePickEvent();
     CHECK(gDialogs == 1 && gKept == 0 && Money.total == 0 && gMessages == 1 && strcmp(gLast, "No event was picked.") == 0);
+    CHECK(bought(kVF2PurchaseCancelled, "Pick an Event", "", -1, 2000, 2000, "Cancel (or Esc)"));
     CHECK(same_list());
     // the window's X: the same
     reset(DO_CLOSE, 0);
     Money.total = -2000;
     VF2PurchasePickEvent();
     CHECK(gKept == 0 && Money.total == 0 && strcmp(gLast, "No event was picked.") == 0);
+    CHECK(bought(kVF2PurchaseCancelled, "Pick an Event", "", -1, 2000, 2000, "the window's X"));
     // a fresh session: the list is empty until the game's own Get builds it; every event is still listed
     reset(DO_CANCEL, 0);
     memset(VF2PickEventList, 0, sizeof VF2PickEventList);
@@ -675,6 +696,7 @@ int main() {
     Money.total = -2000;
     VF2PurchasePickEvent();
     CHECK(gDialogs == 0 && gKept == 0 && Money.total == 0 && strcmp(gLast, "No event was picked.") == 0);
+    CHECK(bought(kVF2PurchaseRefunded, "Pick an Event", "", -1, 2000, 2000, "the list could not be shown"));
     gNoUser32 = false;
     // nothing to list: no dialog
     reset(DO_OK, 0);
@@ -687,6 +709,7 @@ int main() {
     reset(DO_CANCEL, 0);
     VF2PurchasePickEvent();
     CHECK(Money.total == 0);
+    CHECK(bought(kVF2PurchaseCancelled, "Pick an Event", "", -1, 0, 0, "Cancel (or Esc)"));   // free: nothing back
     gVF2FreeGuaranteedCheats = 0;
     printf("== %d failure(s) ==\n", failures);
     return failures;
