@@ -2683,11 +2683,17 @@ class VF2PatcherGUI(ToolsTabMixin):
         # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one.
         # Since kit v7 the pane's worker thread holds only the scene function (a plain module function, no Tk
         # object), and the pane stops by itself when the window closes, so nothing here waits for it.
+        # Since kit 7.1 the pane's words are the patcher's to translate: each is a `patch/preview.<key>` line of the
+        # Translations template (runtime/tools/gen_vf2_patch_strings.py, preview_word_rows), shown in the translation
+        # chosen in the Translations window, else in English.
+        import vf2_translations
+        preview_words = vf2_translations.patcher_text("vf2")
         ttk.Separator(box).grid(row=row + 4, column=0, sticky="ew", pady=8)
         self.picture_preview = filter_preview.PreviewPane(
             box, vf2_picture_preview.preview_scene,
             lambda: (self.sharp_picture_style, self.sharp_picture_strength, self.sharp_picture_fit == "stretch"),
-            lambda: clean_path_text(self.game_dir_var.get()))
+            lambda: clean_path_text(self.game_dir_var.get()),
+            text=lambda key, english: preview_words(f"preview.{key}", english))
         self.picture_preview.frame.grid(row=row + 5, column=0, sticky="w")
         self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
