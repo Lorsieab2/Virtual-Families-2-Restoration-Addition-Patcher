@@ -451,6 +451,34 @@ them, never hair that greys or turns between the drawings (`hair_pair`).
 pins rows 37, 42, 45 and 47 and the mohawk man: nothing `forehead_gaps` finds is left untoned, and no brow arc (found
 against the workbench's hand-drawn mask) is toned.
 
+FOREHEAD LIGHT (the owner, 2026-12-10: "fix the light pixels on the foreheads. the eye whites are already correct so
+the rest of the light pixels are skin"; the Virtual Villagers patcher's same fix: single cream or white dots at the
+hairline and between the brows of the big heads, very visible on Ebony). `forehead_light`, run last of all in step 3
+(`skin_mask_rules.apply_rules`, after the eye sweep and the forehead between the bangs, until it finds nothing more),
+tones whole the untoned pixels of a head cell that are, from the anatomy:
+* over the eyes' top row by more than LIGHT_EYE_ROWS 2 rows (the forehead, the hairline and its gaps, between the
+  brows), and never within 3 px of an eye's whole area (its white, iris, pupil and lashes: every untoned pixel joined
+  to the eyes in their rows), so the eye-white mark is exactly as it was;
+* light (LIGHT_L 0.6 or more), on the skin's hue (GAP_HUE) and no richer than the face, or cream or white (chroma
+  under EYE_WHITE_MAX_C);
+* not hair: the same colour in the head's other drawing, or light skin or white there too (hair darkens, grays or
+  turns lavender with age; a gray brow is dark in the young drawing), nearer the face's skin than its hair, never hair
+  that grays or turns (`hair_pair`), a brow (`brows`, `brow_arcs`), an eye, lash or lip (`head_features`) or an eye
+  white (`eye_whites`, before and after), and never touching a hueless light mass of more than LIGHT_GRAY_MASS 24
+  pixels (gray or white hair, a silver headband);
+* a spot in the skin: a piece of at most LIGHT_PIECE 12 pixels touching the face's own skin (its biggest toned piece,
+  never a stray toned bit in the hair).
+A piece whose colour is not clearly the skin's (LIGHT_HAIR: 0.6 times nearer the face's middle colour than the hair's)
+is unsure, and so is a piece holding a neutral mid gray (chroma under LIGHT_GRAY_C 0.01 and lightness under
+LIGHT_WHITE 0.8: gray hair, a gray beard or a glasses frame on the small heads; the skin's own white rim is warmer or
+whiter): blond and light hair tips are as light as the forehead, so it stays untoned and is listed for the owner.
+Two cells were looked at by eye and their only light pixel is a glasses frame (LIGHT_NOT_SKIN), so they are skipped.
+The nose bridge at the eyes' own rows is not touched: there the light pixels are the whites' cream inner corners.
+`tests/test_skin_face_features_hairline.py` and `tests/test_skin_forehead_light.py` pin it: no head cell keeps a light
+forehead pixel that the rule finds, no eye white is toned, and seven cells' dots (the white rim along big head row 5's
+purple bangs, the cream tips between row 7's blue bangs, the mohawk man's scalp and single dots at the hairline) are
+toned.
+
 ## Steps and commands, in order
 
 Run from the repository's root. `<WB>` is the workbench's `VF2` folder, `<IMAGES>` the vanilla game's `Images`
