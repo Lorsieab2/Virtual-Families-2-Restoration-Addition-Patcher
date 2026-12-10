@@ -292,6 +292,7 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
         if stem not in out or stem not in arts:
             continue
         a = out[stem].copy()
+        pair = stem[:-2] + ("10" if stem.endswith("00") else "00")
         cw, ch = cell_size(a.shape, cols, rows)
         for r in range(rows):
             for c in range(cols):
@@ -302,5 +303,22 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
                     if not e.any():
                         break
                     a[sl][e] = 0
+                # THE FOREHEAD BETWEEN THE BANGS (the coordinator and the VF chat, 2026-12-09): forehead skin the
+                # descriptions toned (forehead_gaps) that rule 2 or the sweep took back is toned again; never an eye
+                # white (forehead_gaps leaves those out, and the sweep runs again after) and never hair that greys or
+                # turns lavender between the drawings (hair_pair)
+                if pair in arts and stem in alphas:
+                    young, old = (stem, pair) if stem.endswith("00") else (pair, stem)
+                    man = stem.startswith("male") or (stem.startswith("bigheads") and c < cols // 2)
+                    hair = D.hair_pair(arts[young][sl], arts[old][sl], man)
+                    for _ in range(4):
+                        on = a[sl] > 0
+                        g = D.forehead_gaps(arts[stem][sl], arts[pair][sl], on, alphas[stem][sl] > 0) \
+                            & (alphas[stem][sl] > 0) & ~hair
+                        if not g.any():
+                            break
+                        a[sl][g] = alphas[stem][sl][g]
+                        on = a[sl] > 0
+                        a[sl][D.eye_whites(arts[stem][sl], on) & on] = 0
         out[stem] = a
     return out
