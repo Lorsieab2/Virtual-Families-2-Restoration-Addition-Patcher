@@ -1117,7 +1117,11 @@ release bundle, like almost everything else)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in
   both presets; `Strength=` in the ini, `--sharp-picture-strength` on the command line): the last pass mixes
-  Pixel-Sharp and the filter, so 0 is Pixel-Sharp and 100 the filter alone, exactly as before. Over 20 ms of GPU time per frame it steps
+  Pixel-Sharp and the filter, so 0 is Pixel-Sharp and 100 the filter alone, exactly as before. Below them a live
+  preview (picture kit v6's `filter_preview.py`, a CPU copy of the shader; numpy is used when present, else a smaller
+  plain-Python preview) shows the game's Details screen with one family member (the owner, 2026-12-09: "make the pic
+  a screenshot of the details screen with a villager on it! for each individual games"), drawn at run time from the
+  vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.

@@ -28,10 +28,12 @@ import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
 import vf2_skin_tones
+import vf2_picture_preview
 import vf2_custom_events
 import vf2_more_events
 from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page
 from vf2_tools_gui import ToolsTabMixin
+from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Picture tab's styles and ini
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
@@ -2618,7 +2620,8 @@ class VF2PatcherGUI(ToolsTabMixin):
     # -- the Picture tab --------------------------------------------------------
     def _build_picture_tab(self, tab: ttk.Frame) -> None:
         """The Picture tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
-        kit's Upscaled Art is held), each with its one line, and black bars or stretch. Sized to its words: each
+        kit's Upscaled Art is held), each with its one line, black bars or stretch, and a live preview (the picture
+        kit's filter_preview.py) of the game's Details screen with those settings. Sized to its words: each
         explanation wraps to the tab's width."""
         tab.columnconfigure(0, weight=1)
         wrapped: list[ttk.Label] = []
@@ -2674,6 +2677,18 @@ class VF2PatcherGUI(ToolsTabMixin):
             ttk.Radiobutton(box, text=text, value=value, variable=self.picture_fit_var,
                             command=lambda: self.set_sharp_picture_fit(self.picture_fit_var.get())).grid(
                 row=row + 2 + k, column=0, sticky="w", pady=(2, 0))
+        # the live preview (picture kit v6; the owner, 2026-12-09: "make the pic a screenshot of the details screen
+        # with a villager on it! for each individual games"): Virtual Families 2's Details screen with one family
+        # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one
+        ttk.Separator(box).grid(row=row + 4, column=0, sticky="ew", pady=8)
+        self.picture_preview = filter_preview.PreviewPane(
+            box, vf2_picture_preview.preview_scene,
+            lambda: (self.sharp_picture_style, self.sharp_picture_strength, self.sharp_picture_fit == "stretch"),
+            lambda: clean_path_text(self.game_dir_var.get()))
+        self.picture_preview.frame.grid(row=row + 5, column=0, sticky="w")
+        self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
+        self._picture_strength_state()
+        self._picture_preview_changed()
         words(tab, PICTURE_TAB_NOTE, row=2, column=0, pady=(10, 0)).configure(style="Muted.TLabel")
 
         def rewrap(event) -> None:
@@ -2685,6 +2700,21 @@ class VF2PatcherGUI(ToolsTabMixin):
                         label.configure(wraplength=width)
 
         tab.bind("<Configure>", rewrap, add="+")
+
+    def _picture_preview_changed(self) -> None:
+        """Redraw the Picture tab's preview (debounced by the pane) after a setting or the game folder changed."""
+        pane = getattr(self, "picture_preview", None)
+        if pane is not None:
+            with contextlib.suppress(tk.TclError):
+                pane.changed()
+
+    def _picture_strength_state(self) -> None:
+        """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
+        Patcher's Picture tab)."""
+        scale = getattr(self, "picture_strength_scale", None)
+        if scale is not None:
+            with contextlib.suppress(tk.TclError):
+                scale.configure(state="normal" if self.sharp_picture_style == picture_styles.AI_4K else "disabled")
 
     def set_sharp_picture_style(self, style: str) -> str:
         """Choose the Picture tab's style, save it, and show it on the tab."""
@@ -2698,6 +2728,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         variable = getattr(self, "picture_style_var", None)
         if variable is not None and variable.get() != chosen:
             variable.set(chosen)
+        self._picture_strength_state()
+        self._picture_preview_changed()
         return chosen
 
     def set_sharp_picture_strength(self, strength) -> int:
@@ -2716,6 +2748,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             number = getattr(self, "picture_strength_number", None)
             if number is not None:
                 number.configure(text=str(chosen))
+        self._picture_preview_changed()
         return chosen
 
     # -- Sharp Full Screen Picture (AI 4K Filter)'s Settings window -----------------
@@ -2732,6 +2765,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         variable = getattr(self, "picture_fit_var", None)
         if variable is not None and variable.get() != chosen:
             variable.set(chosen)
+        self._picture_preview_changed()
         window = self.sharp_picture_window
         with contextlib.suppress(tk.TclError, AttributeError):
             if window is not None and window.winfo_exists():

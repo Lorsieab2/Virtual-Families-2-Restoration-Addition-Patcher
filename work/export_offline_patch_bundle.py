@@ -111,6 +111,7 @@ GUI_TOOL_FILES = (
     "vf2_small_formats.py",
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
+    "vf2_picture_preview.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Picture tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -119,6 +120,7 @@ GUI_TOOL_FILES = (
     "picture_kit/styles.py",
     "picture_kit/upscaled_art.py",
     "picture_kit/waifu2x.py",
+    "picture_kit/filter_preview.py",
     "picture_kit/SHA256SUMS",
 ) + tuple(f"family_tree_backgrounds/{name}" for name in (
     "blue-board-on-wood.png",

@@ -370,7 +370,9 @@ Changelog
   Picture] Style=ai-4k or pixel-sharp, Stretch=0 or 1 and Strength=0 to
   100 in steps of 5 (the AI 4K Filter's Strength, 50 by default and in
   Owner's Defaults: 0 is Pixel-Sharp, 100 the filter alone), from
-  the Picture tab; the picture kit's format) in the Virtual Families 2
+  the Picture tab; the picture kit's format). The Picture tab's preview
+  only reads the vanilla game folder's pictures to draw the Details screen
+  in the patcher's window; it writes nothing in the Virtual Families 2
   Patcher Files folder only while both settings are on; vf2outfits_b200.dll
   starts it. It replaces four
   entries of the game's import table (SDL_UpdateTexture, SDL_RenderClear,
