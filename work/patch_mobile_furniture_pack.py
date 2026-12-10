@@ -20905,6 +20905,25 @@ static int VF2PopupLetteredText(const char *text, const char *const *labels, int
     if (cap > 0) out[at < cap - 1 ? at : cap - 1] = '\0';
     return at;
 }
+
+// An event's title. The game's dialog draws it as ONE line (its DrawNoFadeScene: centered on +84Ch, or at the text's
+// left, +854h, for an e-mail), however wide, so a long one ran past the panel. A title that fits `width` is left to
+// the game (1: its own draw, unchanged); a wider one is wrapped at that width like the text (every byte on a line,
+// nothing cut: the owner's "never drop text for length") and the popup draws its lines, each with its own call (VF1's
+// IgTitleLines, Virtual-Families-1-Fun-Patcher #211; the reviewer on #669). Returns the line count.
+static int VF2PopupTitleLines(const char *title, int width, VF2PopupMeasureFn measure, void *font, int *starts,
+                              int *lens, int max) {
+    int n = 0;
+    while (title[n]) ++n;
+    if (n == 0 || measure(font, title, n) <= width) return 1;
+    int lines = VF2PopupWrap(title, width, measure, font, starts, lens, max);
+    return lines > 1 ? lines : 1;
+}
+
+// A title line's left: centered on `center` as the game centers its title (x - width / 2), or at `left` (an e-mail).
+static int VF2PopupTitleLineX(bool email, int left, int center, int lineWidth) {
+    return email ? left : center - lineWidth / 2;
+}
 // ---- end of the pure event-popup part
 
 // ---- Tall buttons in the game: a wrapped label's button (ldwButton, its look at +10h: +10h..+1Ch its box from the
@@ -21149,6 +21168,8 @@ struct VF2EventPopupState {
     const VF2CustomEventsPopup *popup;
     int choices;
     VF2EventPopupText texts[5];       // 0 the text, 1..4 the choices' results
+    VF2EventPopupText title;          // a title wider than the box: its lines (drawn by VF2EventPopupDrawTitle)
+    int titleLines;                   // 1: the game draws the title; more: wrapped, drawn by this file
     int current;
     int lineHeight;
     int visibleLines;
@@ -21320,16 +21341,20 @@ static void VF2EventPopupWrap(VF2EventPopupText &text, ldwFont *font, int width)
                                   n + 2);
 }
 
+static void VF2EventPopupFreeText(VF2EventPopupText &text) {
+    delete[] text.words;
+    delete[] text.lineStart;
+    delete[] text.lineLength;
+    text.words = 0;
+    text.lineStart = 0;
+    text.lineLength = 0;
+    text.lineCount = 0;
+}
+
 static void VF2EventPopupFreeTexts() {
-    for (int i = 0; i < 5; ++i) {
-        delete[] gVF2EventPopup.texts[i].words;
-        delete[] gVF2EventPopup.texts[i].lineStart;
-        delete[] gVF2EventPopup.texts[i].lineLength;
-        gVF2EventPopup.texts[i].words = 0;
-        gVF2EventPopup.texts[i].lineStart = 0;
-        gVF2EventPopup.texts[i].lineLength = 0;
-        gVF2EventPopup.texts[i].lineCount = 0;
-    }
+    for (int i = 0; i < 5; ++i) VF2EventPopupFreeText(gVF2EventPopup.texts[i]);
+    VF2EventPopupFreeText(gVF2EventPopup.title);
+    gVF2EventPopup.titleLines = 1;
 }
 
 static void VF2EventPopupControl(void *function, void *control) {
@@ -21381,11 +21406,36 @@ static void VF2EventPopupSyncArrows() {
     }
 }
 
+// A wrapped title's lines (the game was given an empty one), each with the game's own text draw in the dialog's font
+// and color, from where the game draws its one line (+850h), a line apart: centered on +84Ch as the game centers it,
+// or at the text's left (+854h) for an e-mail, as the game puts an e-mail's (VF1's IgDrawTitle).
+static void VF2EventPopupDrawTitle() {
+    VF2EventPopupState &s = gVF2EventPopup;
+    if (s.titleLines <= 1 || !s.title.words) return;
+    ldwColor color;
+    color.value = (unsigned int)VF2EventPopupField(0x834);
+    ldwFont *font = (ldwFont *)VF2EventPopupPointer(0x82C);
+    bool email = s.popup && s.popup->email != 0;
+    for (int i = 0; i < s.titleLines && i < s.title.lineCount; ++i) {
+        char line[512];
+        int length = s.title.lineLength[i];
+        if (length > 511) length = 511;
+        for (int k = 0; k < length; ++k) line[k] = s.title.words[s.title.lineStart[i] + k];
+        line[length] = '\0';
+        if (!length) continue;
+        int x = VF2PopupTitleLineX(email, VF2EventPopupField(0x854), VF2EventPopupField(0x84C),
+                                   VF2EventPopupWidth(font, line, length));
+        ldwGameWindow::Get()->DrawString(line, x, VF2EventPopupField(0x850) + i * s.lineHeight, color, font);
+    }
+}
+
 // DrawNoFadeScene (dialog vtable +34h; drawn before the controls): the game's own (picture, title, +58h's empty
-// lines), the tall answers' art and lines, then the shown lines, left-aligned (scrolled when the box scrolls).
+// lines), a wrapped title's lines, the tall answers' art and lines, then the shown lines, left-aligned (scrolled when
+// the box scrolls).
 static void __fastcall VF2EventPopupDraw(void *dialog, void *) {
     VF2EventPopupState &s = gVF2EventPopup;
     ((VF2EventPopupDrawFn)s.nativeVtable[0x34 / 4])(dialog, 0);
+    VF2EventPopupDrawTitle();
     for (int k = 0; k < s.choices; ++k)
         if (s.buttonShown[k] && s.tall[k].button) VF2TallDraw(s.tall[k], dialog);
     VF2EventPopupSyncArrows();
@@ -21480,6 +21530,22 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
         VF2EventPopupWrap(s.texts[i], font, kVF2EventPopupTextWidth);
         if (i > 0 && s.texts[i].lineCount > tallest) tallest = s.texts[i].lineCount;
     }
+    // A title wider than the text's box: wrapped at its width (VF2PopupTitleLines), drawn by this file; the panel is
+    // that many lines taller and everything under the title moves down by them (below, once the dialog is built).
+    s.titleLines = 1;
+    {
+        int n = VF2EventPopupLength(popup->title);
+        if (n && VF2EventPopupWidth(font, popup->title, n) > kVF2EventPopupTextWidth) {
+            s.title.words = VF2EventPopupBreakWords(popup->title, font, kVF2EventPopupTextWidth - 8);
+            int m = VF2EventPopupLength(s.title.words);
+            s.title.lineStart = new int[m + 2];
+            s.title.lineLength = new int[m + 2];
+            s.titleLines = VF2PopupTitleLines(s.title.words, kVF2EventPopupTextWidth, &VF2EventPopupMeasure, font,
+                                              s.title.lineStart, s.title.lineLength, m + 2);
+            s.title.lineCount = s.titleLines;
+        }
+    }
+    const int titleExtra = s.titleLines - 1;
 
     theGraphicsManager *graphics = theGraphicsManager::Get();
     ldwImageGrid *buttonGrid = graphics->GetImageGrid((EImage)0x125);   // ultra_wide_button, the choices' art
@@ -21512,7 +21578,7 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
         int height = 0;
         built = false;
         for (int attempt = 0; attempt < 4 && !built; ++attempt) {
-            VF2EventPopupPlaceholder(textLines + extraLines);
+            VF2EventPopupPlaceholder(textLines + extraLines + titleExtra);
             ((VF2EventPopupCtorFn)(void *)&VF2EventPopupDialogCtorSymbol)(gVF2EventPopupDialog, 0, &gVF2EventPopupCarrier);
             if (!gVF2EventPopupDialog[0x4C]) {                // not built (the dialog's DoModal gate): nothing shown
                 ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
@@ -21554,6 +21620,14 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     for (int i = 0; i < 1 + s.choices; ++i)
         if (s.texts[i].lineCount > s.visibleLines) s.scroll = true;
     VF2EventPopupField(0x830) = 0;
+    if (titleExtra > 0) {
+        // The game draws an empty title (its +54h is a pointer, never copied): this file draws the lines. The picture
+        // (+848h, its feet) and the text (+858h) move down by the added lines; the panel already has them (the
+        // placeholder's extra lines), so the answers and the arrows, placed from +858h below, move with them.
+        VF2EventPopupPointer(0x54) = (void *)"";
+        if (VF2EventPopupPointer(0x838)) VF2EventPopupField(0x848) += titleExtra * lineHeight;
+        VF2EventPopupField(0x858) += titleExtra * lineHeight;
+    }
 
     // The choices: this file's buttons right under the text; OK comes back once one is clicked.
     int panelWidth = VF2EventPopupField(0x1C) - VF2EventPopupField(0x14);

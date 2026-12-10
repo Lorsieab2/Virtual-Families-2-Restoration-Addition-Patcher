@@ -190,7 +190,7 @@ def test_the_popup_measures_every_answer_and_leaves_room_for_the_taller_ones():
     assert "labels[k] = popup->labels[k] ? popup->labels[k] : \"\";" in show
     measure = show.index("VF2TallMeasureLabel(s.tall[k], buttonGrid, labels[k], labelFont)")
     room = show.index("int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);")
-    build = show.index("VF2EventPopupPlaceholder(textLines + extraLines);")
+    build = show.index("VF2EventPopupPlaceholder(textLines + extraLines + titleExtra);")
     assert measure < room < build                              # measured before the dialog is sized
     assert "slots[k] = s.tall[k].slot;" in show
     place = show.index("VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);")
