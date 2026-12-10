@@ -12,6 +12,7 @@ the details screen for vf1 and vf2 depending on the game / separate pics for eac
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -145,6 +146,10 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
         assert pane.frame.master is app.picture_strength_scale.master.master
         assert int(pane.frame.grid_info()["row"]) > int(app.picture_strength_scale.master.grid_info()["row"])
         app.game_dir_var.set("")
+        assert pane._job is None and pane.photo is None          # nothing is drawn before the tab is shown
+        app.notebook.select(app.picture_holder)                   # the Picture tab chosen
+        root.update()
+        assert app.picture_preview_live
         deadline = time.time() + 60
         while pane.photo is None and time.time() < deadline:
             root.update()
@@ -156,5 +161,15 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
         assert str(app.picture_strength_scale.cget("state")) == "disabled"
         app.set_sharp_picture_style("ai-4k")
         assert str(app.picture_strength_scale.cget("state")) == "normal"
-    finally:
+        # closing while a preview is being drawn waits for it (on Tk's thread), so nothing is left running
+        app.set_sharp_picture_strength(30)
+        deadline = time.time() + 5
+        while pane._worker is None and time.time() < deadline:
+            root.update()
+            time.sleep(0.02)
+        worker = pane._worker
         root.destroy()
+        assert worker is None or not worker.is_alive()
+    finally:
+        with contextlib.suppress(tk.TclError):
+            root.destroy()

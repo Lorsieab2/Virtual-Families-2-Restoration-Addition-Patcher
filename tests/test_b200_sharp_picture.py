@@ -371,10 +371,14 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert (float(scale.cget("from")), float(scale.cget("to")), float(scale.cget("resolution"))) == (0, 100, 5)
         assert gui.PICTURE_STRENGTH_LABEL == "Strength: lower keeps the original pixel art; higher is smoother (more AI look)"
         assert app.picture_strength_var.get() == 50 and app.picture_strength_number.cget("text") == "50"
+        assert str(scale.cget("state")) == "disabled"                  # the AI 4K Filter's: greyed with Pixel-Sharp
+        app.set_sharp_picture_style("ai-4k")
+        assert str(scale.cget("state")) == "normal"
         scale.set(85)
         root.update()
         assert app.sharp_picture_strength == 85 and app.picture_strength_number.cget("text") == "85"
         assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_strength"] == 85
+        app.set_sharp_picture_style("pixel-sharp")
         app.select_owners_default_settings()                # ticks it: the AI 4K Filter at 50 with black bars
         assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
         assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50

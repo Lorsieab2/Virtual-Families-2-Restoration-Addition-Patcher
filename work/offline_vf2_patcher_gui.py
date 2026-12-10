@@ -1412,6 +1412,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.notebook.add(tools_holder, text="Tools")
         self.patches_tab = patches_tab
         self.picture_tab = picture_tab
+        self.picture_holder = picture_holder
         self.tools_tab = tools_tab
 
         self._build_file_section(patches_tab).grid(row=0, column=0, sticky="ew")
@@ -2686,9 +2687,11 @@ class VF2PatcherGUI(ToolsTabMixin):
             lambda: (self.sharp_picture_style, self.sharp_picture_strength, self.sharp_picture_fit == "stretch"),
             lambda: clean_path_text(self.game_dir_var.get()))
         self.picture_preview.frame.grid(row=row + 5, column=0, sticky="w")
+        self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
+        self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
+        self.picture_preview.frame.bind("<Destroy>", self._picture_preview_closing, add="+")
         self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
         self._picture_strength_state()
-        self._picture_preview_changed()
         words(tab, PICTURE_TAB_NOTE, row=2, column=0, pady=(10, 0)).configure(style="Muted.TLabel")
 
         def rewrap(event) -> None:
@@ -2702,11 +2705,34 @@ class VF2PatcherGUI(ToolsTabMixin):
         tab.bind("<Configure>", rewrap, add="+")
 
     def _picture_preview_changed(self) -> None:
-        """Redraw the Picture tab's preview (debounced by the pane) after a setting or the game folder changed."""
+        """Redraw the Picture tab's preview (debounced by the pane) after a setting or the game folder changed, once
+        the tab has been shown."""
         pane = getattr(self, "picture_preview", None)
-        if pane is not None:
+        if pane is not None and getattr(self, "picture_preview_live", False):
             with contextlib.suppress(tk.TclError):
                 pane.changed()
+
+    def _picture_preview_shown(self, event=None) -> None:
+        """The Picture tab is chosen: the preview is drawn now and after every change (no drawing before, so a
+        window that never shows the tab never starts the preview's worker)."""
+        if event is not None:
+            with contextlib.suppress(tk.TclError):
+                if self.notebook.select() != str(self.picture_holder):
+                    return
+        if not getattr(self, "picture_preview_live", False):
+            self.picture_preview_live = True
+            self._picture_preview_changed()
+
+    def _picture_preview_closing(self, event) -> None:
+        """The window is closing: a preview still being drawn is waited for here, on Tk's own thread, so the worker
+        never holds the last reference to the pane's Tk objects (freed on another thread, Tcl stops the process)."""
+        pane = getattr(self, "picture_preview", None)
+        if pane is None or event.widget is not pane.frame:
+            return
+        self.picture_preview_live = False
+        worker = getattr(pane, "_worker", None)
+        if worker is not None and worker.is_alive():
+            worker.join(timeout=60)
 
     def _picture_strength_state(self) -> None:
         """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
