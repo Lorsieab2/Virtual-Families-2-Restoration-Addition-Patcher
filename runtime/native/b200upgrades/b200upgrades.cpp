@@ -418,6 +418,33 @@ static void ShowResult(HWND owner, int row, int result) {
     Box(owner, text, MB_OK | MB_ICONINFORMATION);
 }
 
+// A row that was not bought, in the Family History log (vf2history_b200.dll's B200History_Purchase: 0 "Purchase
+// cancelled", 1 "Purchase refused"; the owner's rule, everything is logged; the VV-to-VF porting audit, 2026-12-10).
+// Nothing is paid before the purchase is made, so nothing is given back. English words (the log's).
+typedef void (__cdecl *HistPurchaseFn)(int what, const char *item, const char *event, int eventKind,
+                                       const char *detail, int price, int givenBack, const char *how);
+enum { PURCHASE_CANCELLED = 0, PURCHASE_REFUSED = 1 };
+static void LogNotBought(int what, int row, const char *how) {
+    HistPurchaseFn logged = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase");
+    if (!logged) return;
+    const char *item = row == ROW_YOUTH ? LogLine("Grant Youth") : row == ROW_RUNNING ? LogLine("Grant Running")
+                     : row == ROW_AGE18 ? LogLine("Set Age to 18") : LogLine("Change Appearance");
+    logged(what, item, 0, -1, 0, RowPrice(row), 0, how);
+}
+// The log's words for a result that bought nothing (0: none to log: bought, or logged with its own record).
+static const char *NotBoughtHow(int row, int result) {
+    switch (result) {
+    case RES_NO_CHANGE:
+        return row == ROW_YOUTH ? LogLine("already full of youth") : row == ROW_RUNNING ? LogLine("already likes Running")
+             : LogLine("no change was needed");
+    case RES_INSUFFICIENT: return LogLine("not enough money");
+    case RES_INVALID: return LogLine("no living family member was selected");
+    case RES_NO_SLOT: return LogLine("the Likes are full");
+    case RES_BAD_RECORD: return LogLine("the family member's record does not look right");
+    default: return 0;
+    }
+}
+
 // VV's ConfirmVV2Upgrade: OK / Cancel.
 static bool ConfirmBuy(HWND owner, int row) {
     wchar_t price[32], text[512];
@@ -530,11 +557,25 @@ static int BuyRunning(int slot) {
 
 // One row bought (after the window closed): the question, then the row. The result is shown.
 static int BuyRow(HWND owner, int slot, int row) {
-    if (!Living(Villager(slot))) { ShowResult(owner, row, RES_INVALID); return RES_INVALID; }
-    if (!ConfirmBuy(owner, row)) return RES_CANCELLED;
-    if (!Living(Villager(slot))) { ShowResult(owner, row, RES_INVALID); return RES_INVALID; }
+    if (!Living(Villager(slot))) {
+        LogNotBought(PURCHASE_REFUSED, row, NotBoughtHow(row, RES_INVALID));
+        ShowResult(owner, row, RES_INVALID);
+        return RES_INVALID;
+    }
+    if (!ConfirmBuy(owner, row)) {
+        LogNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the price question"));
+        return RES_CANCELLED;
+    }
+    if (!Living(Villager(slot))) {
+        LogNotBought(PURCHASE_REFUSED, row, NotBoughtHow(row, RES_INVALID));
+        ShowResult(owner, row, RES_INVALID);
+        return RES_INVALID;
+    }
     int result = row == ROW_RUNNING ? BuyRunning(slot) : BuyAge(owner, slot, row);
     if (result == RES_SUCCESS) ++B200Upgrades_Status.bought;
+    else if (result == RES_CANCELLED)
+        LogNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the at-your-own-risk warning"));
+    else if (const char *how = NotBoughtHow(row, result)) LogNotBought(PURCHASE_REFUSED, row, how);
     ShowResult(owner, row, result);
     return result;
 }
@@ -640,9 +681,13 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         return RES_BAD_RECORD;
     }
     if (head && Box(owner, TRW(L"Warning: This will change the family member's head genetics."),
-                    MB_OKCANCEL | MB_ICONWARNING) != IDOK) return RES_CANCELLED;
+                    MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
+        LogNotBought(PURCHASE_CANCELLED, ROW_APPEARANCE, LogLine("Cancel on the head genetics warning"));
+        return RES_CANCELLED;
+    }
     const int price = RowPrice(ROW_APPEARANCE);
     if ((head || body || look) && Balance() < (double)price) {
+        LogNotBought(PURCHASE_REFUSED, ROW_APPEARANCE, NotBoughtHow(ROW_APPEARANCE, RES_INSUFFICIENT));
         ShowResult(owner, ROW_APPEARANCE, RES_INSUFFICIENT);
         return RES_INSUFFICIENT;
     }
