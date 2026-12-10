@@ -658,6 +658,19 @@ static const char *LookWord(int look) {
     return look == LOOK_YOUNG ? LogLine("Young") : look == LOOK_OLD ? LogLine("Old") : LogLine("Auto");
 }
 
+// Change Appearance not bought: logged "Purchase refused" with the reason, then the message (the reviewer on #669:
+// everything is logged).
+static int RefuseLook(HWND owner, int result) {
+    if (const char *how = NotBoughtHow(ROW_APPEARANCE, result)) LogNotBought(PURCHASE_REFUSED, ROW_APPEARANCE, how);
+    ShowResult(owner, ROW_APPEARANCE, result);
+    return result;
+}
+// Cancel, Esc or the window's X in the chooser: "Purchase cancelled", as Virtual Families 1 logs it.
+static void LogChooserCancelled() {
+    LogNotBought(PURCHASE_CANCELLED, ROW_APPEARANCE,
+                 LogLine("Cancel, Esc or the window's X in the Change Appearance window"));
+}
+
 // OK in the chooser: VV's ShowVV2AppearanceChooser. Nothing changed: "unchanged", nothing written or paid. A new
 // head: the genetics warning first (Cancel: nothing written or paid). The price is paid once for a new head, body or
 // head look (VV and Virtual Families 1: the head look is part of the looks; the sex, the gender presentation and the
@@ -665,21 +678,16 @@ static const char *LookWord(int look) {
 // with no message (as VV). The chooser closes whatever OK did.
 static int CommitLook(HWND owner, int slot, const Look &want) {
     unsigned char *v = Villager(slot);
-    if (!Living(v)) { ShowResult(owner, ROW_APPEARANCE, RES_INVALID); return RES_INVALID; }
+    if (!Living(v)) return RefuseLook(owner, RES_INVALID);
     const Look was = Current(slot);
     const bool sex = want.sex != was.sex, head = want.head != was.head, body = want.body != was.body;
     const bool pres = want.presentation >= 0 && was.presentation >= 0 && want.presentation != was.presentation;
     const bool tone = want.tone > 0 && was.tone > 0 && want.tone != was.tone;
     bool look = want.headLook >= 0 && was.headLook >= 0 && want.headLook != was.headLook;
-    if (!sex && !head && !body && !pres && !tone && !look) {
-        ShowResult(owner, ROW_APPEARANCE, RES_NO_CHANGE);
-        return RES_NO_CHANGE;
-    }
+    if (!sex && !head && !body && !pres && !tone && !look) return RefuseLook(owner, RES_NO_CHANGE);
     if ((want.head < 0 || want.head >= UP_HEAD_COUNT) || !BodyValid(want.body) || (want.sex != 0 && want.sex != 1)
-        || (look && want.headLook > LOOK_OLD)) {
-        ShowResult(owner, ROW_APPEARANCE, RES_BAD_RECORD);
-        return RES_BAD_RECORD;
-    }
+        || (look && want.headLook > LOOK_OLD))
+        return RefuseLook(owner, RES_BAD_RECORD);
     if (head && Box(owner, TRW(L"Warning: This will change the family member's head genetics."),
                     MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
         LogNotBought(PURCHASE_CANCELLED, ROW_APPEARANCE, LogLine("Cancel on the head genetics warning"));
@@ -694,7 +702,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
     // Change sex and gender presentation through their own DLL (each writes its own record).
     if (sex) {
         SlotFn change = (SlotFn)Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex");
-        if (!change || change(slot) != 1) { ShowResult(owner, ROW_APPEARANCE, RES_BAD_RECORD); return RES_BAD_RECORD; }
+        if (!change || change(slot) != 1) return RefuseLook(owner, RES_BAD_RECORD);
     }
     if (pres) {
         if (SlotIntFn set = (SlotIntFn)Export(L"vf2gender_b200.dll", "B200Gender_SetPresentation"))
@@ -706,10 +714,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         SlotIntFn setLook = (SlotIntFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Set");
         if (!setLook || setLook(slot, want.headLook) != 1) {
             look = false;
-            if (!sex && !head && !body && !pres && !tone) {
-                ShowResult(owner, ROW_APPEARANCE, RES_BAD_RECORD);
-                return RES_BAD_RECORD;
-            }
+            if (!sex && !head && !body && !pres && !tone) return RefuseLook(owner, RES_BAD_RECORD);
         }
     }
     const bool paid = head || body || look;
@@ -1182,13 +1187,13 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             EndDialog(dlg, IDOK);
             return TRUE;
         }
-        case IDCANCEL: EndDialog(dlg, IDCANCEL); return TRUE;
+        case IDCANCEL: LogChooserCancelled(); EndDialog(dlg, IDCANCEL); return TRUE;
         default: return FALSE;
         }
         ShowChoice(dlg, *c);
         return TRUE;
     }
-    case WM_CLOSE: EndDialog(dlg, IDCANCEL); return TRUE;
+    case WM_CLOSE: LogChooserCancelled(); EndDialog(dlg, IDCANCEL); return TRUE;
     }
     return FALSE;
 }
@@ -1384,7 +1389,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, 
         case 'O': p.HeadLook(LOOK_OLD); break;
         case 'u': p.Undo(); break;
         case 'o': return CommitLook(0, slot, p.now);    // OK closes the chooser, whatever it did
-        case 'c': return RES_CANCELLED;
+        case 'c': LogChooserCancelled(); return RES_CANCELLED;
         }
     }
     return -1;

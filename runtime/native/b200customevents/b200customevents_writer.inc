@@ -357,7 +357,9 @@ static void CeFreeEvent(CeEvent &e) {
 
 #ifdef B200CUSTOMEVENTS_TEST
 static int gTestSaveFails;   // the harness makes the next save fail (a full disk, a locked file)
+static int gTestReplaceFails;   // ... or fail only at its end, after the new file was written (the old one kept)
 #endif
+static bool gCeWrittenKept;     // the damaged written file is copied aside already (CeSaveWritten)
 
 // The written events become `events` (n of them): the file is written whole (a new file beside it, then moved over
 // it, so a save cut short leaves the old one), then the written events in memory are read back from those very lines
@@ -372,31 +374,37 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
     if (gTestSaveFails) { --gTestSaveFails; return false; }
 #endif
     // A file that was not read whole is never written over (only the events before the damage are in memory): it is
-    // set aside first, beside it as "Written Events.dat.damaged" (then .damaged2 ...), kept for the player; when it
-    // cannot be set aside nothing is saved (the VV-to-VF porting audit, 2026-12-10).
-    if (gCeWrittenDamaged) {
-        bool aside = false;
-        for (int k = 1; k <= 99 && !aside; ++k) {
+    // COPIED first, beside it as "Written Events.dat.damaged" (then .damaged2 ...), kept for the player; when it
+    // cannot be copied nothing is saved. The file itself stays where it is until the new one replaces it, so a save
+    // that fails after the copy still leaves it (the VV-to-VF porting audit, 2026-12-10; the reviewer on #669). It is
+    // copied once: a save that failed after the copy does not copy it again.
+    if (gCeWrittenDamaged && !gCeWrittenKept) {
+        bool copied = GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;   // not there at all: nothing to keep
+        for (int k = 1; k <= 99 && !copied; ++k) {
             wchar_t kept[MAX_PATH];
             if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, k == 1 ? L"%s.damaged" : L"%s.damaged%d", path, k) <= 0)
                 return false;
             if (GetFileAttributesW(kept) != INVALID_FILE_ATTRIBUTES) continue;   // an earlier one: kept as it is
-            aside = MoveFileExW(path, kept, MOVEFILE_WRITE_THROUGH) != 0;
-            if (!aside && GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) aside = true;   // it is gone already
-            if (!aside) return false;
+            if (!CopyFileW(path, kept, TRUE)) return false;                     // never over another file
+            copied = true;
         }
-        if (!aside) return false;
-        gCeWrittenDamaged = false;
+        if (!copied) return false;
+        gCeWrittenKept = true;
     }
     HANDLE f = CreateFileW(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (f == INVALID_HANDLE_VALUE) return false;
     DWORD wrote = 0;
     bool ok = WriteFile(f, b.p, (DWORD)b.n, &wrote, 0) && wrote == (DWORD)b.n && FlushFileBuffers(f);
     CloseHandle(f);
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestReplaceFails) { --gTestReplaceFails; ok = false; }
+#endif
     if (!ok || !MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileW(temp);
         return false;
     }
+    gCeWrittenDamaged = false;      // replaced: the file is the events in memory now
+    gCeWrittenKept = false;
     // memory follows the file: the patcher's events stay as they are, the written ones are read again
     int kept = 0;
     for (int i = 0; i < gCustomEventCount; ++i) {

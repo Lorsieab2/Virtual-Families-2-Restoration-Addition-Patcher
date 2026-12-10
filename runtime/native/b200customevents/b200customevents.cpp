@@ -272,6 +272,9 @@ static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' fil
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
 // damage are in memory, so the next save first sets the file aside (CeSaveWritten), never writing over the rest.
 static bool gCeWrittenDamaged;
+#ifdef B200CUSTOMEVENTS_TEST
+static int gTestReadFails;    // the harness makes the written file unreadable (as if another program held it)
+#endif
 static int gCustomChecks[CE_MAX_EVENTS + CE_MAX_WRITTEN];   // the events' fingerprints (B200CustomEvents_CustomCheck)
 static int gCustomChecksMade = -1;   // for how many events (gCustomEventCount when they were made); -1: make them again
 
@@ -422,17 +425,36 @@ static void LoadCustomEvents() {
     for (int which = 0; which < 2; ++which) {
         wchar_t path[MAX_PATH];
         if (which == 0 ? !FolderFile(path, L"Custom Events.dat") : !CeWrittenPath(path, false)) continue;
+        // The written file is never written over unless it was read whole (CeSaveWritten sets a damaged one aside
+        // first): a file that is there but could not be opened or read, one too big to read, or one with a NUL inside
+        // it (the reader would stop there) counts as damaged. Only a file that is not there at all is a fresh start.
         HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-        if (f == INVALID_HANDLE_VALUE) continue;
+#ifdef B200CUSTOMEVENTS_TEST
+        if (which == 1 && gTestReadFails && f != INVALID_HANDLE_VALUE) {
+            CloseHandle(f);
+            f = INVALID_HANDLE_VALUE;
+            SetLastError(ERROR_SHARING_VIOLATION);
+        }
+#endif
+        if (f == INVALID_HANDLE_VALUE) {
+            DWORD why = GetLastError();
+            if (which == 1 && why != ERROR_FILE_NOT_FOUND && why != ERROR_PATH_NOT_FOUND) gCeWrittenDamaged = true;
+            continue;
+        }
         DWORD size = GetFileSize(f, 0), got = 0;
         char *data = size != INVALID_FILE_SIZE && size < (64u << 20) ? (char *)malloc(size + 1) : 0;
         bool read = data && ReadFile(f, data, size, &got, 0) && got == size;
         CloseHandle(f);
-        if (!read) { free(data); continue; }
+        if (!read) {
+            free(data);
+            if (which == 1) gCeWrittenDamaged = true;
+            continue;
+        }
         data[size] = 0;
+        const bool noNul = strlen(data) == size;   // before the reader, which cuts its lines in place
         int compiled = gCustomEventCount;
         bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1);
-        if (which == 1 && !whole) gCeWrittenDamaged = true;   // never written over: set aside first (CeSaveWritten)
+        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;
         free(data);
     }
 }
@@ -2011,7 +2033,8 @@ static int MxTrip(int person) {
     int offer = MxTripOffer(place, person, results);
     free(going);
     if (offer == CE_NOT_SHOWN) return -2;                 // not shown: no trip, nothing paid
-    if (offer != 0) return 1;                             // Maybe Next Year: "(no effect)"
+    if (offer == CE_UNANSWERED) return -1;                // never answered (the game was closed): no choice, nothing paid
+    if (offer != 0) return 1;                            // Maybe Next Year: "(no effect)"
     CeLogEffects(fx, 1, person);                          // the price's line, as the story says it
     CeApply(fx[0], person);                               // the price, paid as the family goes
     CeApplyAll(fx + 1, 2, person);
@@ -2237,13 +2260,22 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
 // Host version 3: the list only (the Special Upgrades row was bought). The picked event's number + 1, or 0 when none
 // was picked (the executable gives the money back). The executable plays it once the store is closed
 // (B200CustomEvents_CustomPlay), so nothing shows while the store is open.
+// Why the last B200CustomEvents_Choose picked none (B200CustomEvents_ChooseWhy), for the purchase's log record.
+enum { CE_WHY_CANCEL = 0, CE_WHY_CANCEL_NONE_LISTED, CE_WHY_NO_WINDOW, CE_WHY_NOT_STARTED };
+static int gCeChooseWhy;
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() {
+    gCeChooseWhy = CE_WHY_NOT_STARTED;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
     INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
+    gCeChooseWhy = picked < 0 ? CE_WHY_NO_WINDOW : gCustomEventCount ? CE_WHY_CANCEL : CE_WHY_CANCEL_NONE_LISTED;
     return picked < 2 ? 0 : (int)picked - 1;
 }
+
+// After B200CustomEvents_Choose gave 0: 0 Cancel (Esc, the window's X), 1 the same with no event to pick, 2 the list
+// could not be shown, 3 the DLL was not started (the reviewer on #669: the log says the real reason).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { return gCeChooseWhy; }
 
 // An event's fingerprint: FNV-1a of its title and its first page's text, never 0. The executable keeps it with a
 // waiting pick, so a pick plays only that same event, even when the player's Custom Events folder (or a newer DLL's

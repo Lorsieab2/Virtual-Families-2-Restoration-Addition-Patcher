@@ -436,7 +436,8 @@ def test_a_question_closed_without_an_answer_makes_no_effect(harness):
         assert effects(got[case]) == [], case
     assert [r for r in got["custom"] if r[0] == "R"] == [["R", "1"]]       # shown: it happened, nothing changed
     assert [r for r in got["more"] if r[0] == "R"] == [["R", "-1"]]        # no choice was made
-    assert [r for r in got["trip"] if r[0] == "R"] == [["R", "1"]]         # as Maybe Next Year: no trip, nothing paid
+    # no trip, nothing paid, and no choice: the record says none was made, never "Maybe Next Year" (the reviewer on #669)
+    assert [r for r in got["trip"] if r[0] == "R"] == [["R", "-1"]]
 
 
 def test_every_effect_line_format_is_registered_for_the_translation_checks():

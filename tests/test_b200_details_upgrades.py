@@ -369,6 +369,17 @@ def test_a_row_not_bought_is_logged_cancelled_or_refused(harness):
     out = harness("y", "money", "4999", "chooser", "0", "Ho")
     assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
                            "how not enough money"]
+    # the reviewer on #669: the chooser's Cancel (Esc, the window's X), OK with nothing changed, and a record that does
+    # not look right (here the sex change the harness has no Gender DLL for) are logged too
+    out = harness("y", "money", "5000", "chooser", "0", "hc")
+    assert logged(out) == ["LOG Purchase cancelled item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how Cancel, Esc or the window's X in the Change Appearance window"]
+    out = harness("y", "money", "5000", "chooser", "0", "o")
+    assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how no change was needed"]
+    out = harness("y", "money", "5000", "chooser", "0", "so")
+    assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how the family member's record does not look right"]
     # bought: its own record only; the Running dislike alone: its own Cheat record only
     out = harness("y", "money", "50000", "set", "0", "age", "200", "buy", "0", str(AGE18))
     assert logged(out) == []

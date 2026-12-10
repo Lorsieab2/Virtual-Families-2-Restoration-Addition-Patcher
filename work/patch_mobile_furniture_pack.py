@@ -21898,9 +21898,22 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
         if (!gVF2CustomEventsModule)
             VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid, "the list could not be shown");
-        else if (!chosen)
-            VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "Cancel, Esc or the window's X");
-        else
+        else if (!chosen) {
+            // the DLL says why none was picked (the reviewer on #669: the record gives the real reason)
+            int (__cdecl *why)() =
+                (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_ChooseWhy");
+            int reason = why ? why() : 0;
+            if (reason == 1)
+                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid,
+                               "Cancel, Esc or the window's X, with no event to pick");
+            else if (reason == 2)
+                VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid, "the list could not be shown");
+            else if (reason == 3)
+                VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid,
+                               "the Custom Events DLL was not started");
+            else
+                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "Cancel, Esc or the window's X");
+        } else
             VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, 0, paid, paid,
                            check ? gVF2PendingWhy : "the picked event could not be found");
         VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
