@@ -353,22 +353,28 @@ Changelog
   picture of the ten tones is drawn by the patcher from your own game's
   pictures and is never saved.
 
-- Sharp Full Screen Picture (4K Filter) (an Optional patch, off by default
-  and in Owner's Defaults; Select All ticks it; needs Fix Vanilla Game Bugs): the
+- Sharp Full Screen Picture (AI 4K Filter) (an Optional patch, off by default;
+  Owner's Defaults and Select All tick it; needs Fix Vanilla Game Bugs): the
   game's 1024x768 picture is drawn sharp at the window's own size, up to
-  3840x2160, with the Virtual Villagers Fun Patcher's own filter (an
+  3840x2160, with the Virtual Villagers Fun Patcher's own AI filter (an
   edge-directed 2x step, run twice for 4x when the picture is shown at more
-  than twice its size, then a Catmull-Rom fit; no art is replaced or
-  upscaled), on a Direct3D 9Ex device of its own on the game's window. Black
+  than twice its size, then a Catmull-Rom fit, redrawing every frame as the
+  game plays), on a Direct3D 9Ex device of its own on the game's window. Black
   bars keep the picture's shape (a click on a bar does nothing), or stretch
   fills the screen (the row's Settings... window). Over 20 ms of graphics time
   per frame it steps down to 2x for the session; any Direct3D failure and the
   game draws its picture as before. The game is not made DPI aware, so above
   100% Windows scaling Windows enlarges the finished picture. Not yet tested
   in a running game.
-  Installs vf2sharp_b200.dll and its choice (vf2sharp.ini, [SharpPicture]
-  Fit=bars or stretch) in the Virtual Families 2 Patcher Files folder only
-  while both settings are on; vf2outfits_b200.dll starts it. It replaces four
+  Installs vf2sharp_b200.dll and its choices ("Sharp Picture.ini", [Sharp
+  Picture] Style=ai-4k or pixel-sharp, Stretch=0 or 1 and Strength=0 to
+  100 in steps of 5 (the AI 4K Filter's Strength, 50 by default and in
+  Owner's Defaults: 0 is Pixel-Sharp, 100 the filter alone), from
+  the Picture tab; the picture kit's format). The Picture tab's preview
+  only reads the vanilla game folder's pictures to draw the Details screen
+  in the patcher's window; it writes nothing in the Virtual Families 2
+  Patcher Files folder only while both settings are on; vf2outfits_b200.dll
+  starts it. It replaces four
   entries of the game's import table (SDL_UpdateTexture, SDL_RenderClear,
   SDL_RenderCopy, SDL_RenderPresent) only after proving the game's frame
   calls them (no byte of the game or of SDL2.dll is written), and sets SDL's

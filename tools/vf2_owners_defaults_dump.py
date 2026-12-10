@@ -14,7 +14,7 @@ How it presses the button: the window class (offline_vf2_patcher_gui.VF2PatcherG
 the preset (select_owners_default_settings or select_default_settings), the tick rules it runs through
 (_bulk_setting_change, _on_setting_toggled, _normalize_setting_selection) and every setter the preset calls
 (set_slider_values, set_skin_tone_preference, set_skin_tone_random, set_more_events_replace_percent,
-set_sharp_picture_fit). Only the Tk widgets are left out: each patch's checkbox is a plain value that calls the same
+set_sharp_picture_fit, set_sharp_picture_style, set_sharp_picture_strength). Only the Tk widgets are left out: each patch's checkbox is a plain value that calls the same
 trace a Tk BooleanVar calls, and the starting values are the ones load_manifest_settings gives them. Nothing is drawn on
 the screen and no window takes the focus. The apply is built the way the Apply button builds it
 (build_apply_namespace with the window's values, as start_apply passes them) and run with patcher.apply_manifest.
@@ -27,7 +27,7 @@ What it never touches:
 What it writes: <work>\\dump.json and <work>\\dump.txt (the same, to read), and prints the text:
 - the window after the preset: every patch on or off, the eleven Difficulty Slider numbers, Skin Tones' Preferred
   skin tone and Random inheritance, More Events' replacement chance, the Content Filters, Sharp Full Screen Picture's
-  fit and Check logs automatically;
+  fit and style (the Picture tab) and Check logs automatically;
 - what the apply was given and what it wrote: the enabled patches, the slider numbers, every small settings file in
   the modded folder (.ini, .txt, .json, .cfg under 64 KB, word for word), the Difficulty Sliders' words in the modded
   executable, and every file written with its size and SHA-256.
@@ -107,6 +107,10 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w.custom_events_window = None
     w.skin_tone_window = None
     w.sharp_picture_fit = gui.load_saved_sharp_picture_fit()
+    if hasattr(gui, "load_saved_sharp_picture_style"):      # a bundle from before the Picture tab has none
+        w.sharp_picture_style = gui.load_saved_sharp_picture_style()
+    if hasattr(gui, "load_saved_sharp_picture_strength"):   # a bundle from before the Strength slider has none
+        w.sharp_picture_strength = gui.load_saved_sharp_picture_strength()
     w.sharp_picture_window = None
     w.check_logs_var = Value(gui.load_saved_check_logs())
     w.more_events_replace_percent = gui.load_saved_more_events_replace_percent()
@@ -183,11 +187,17 @@ def main(argv=None) -> int:
         "more_events_replace_percent": window.more_events_replace_percent,
         "content_filters": sorted(window.content_filters),
         "sharp_picture_fit": window.sharp_picture_fit,
+        "sharp_picture_style": getattr(window, "sharp_picture_style", None),
+        "sharp_picture_strength": getattr(window, "sharp_picture_strength", None),
         "check_logs_automatically": bool(window.check_logs_var.get()),
     }
     # the Apply button (start_apply's build_apply_namespace call, value for value)
     selected = {sid for sid, var in window.setting_vars.items() if var.get()}
     twins = {"skin_tone_twins": window.skin_tone_twins} if hasattr(window, "skin_tone_twins") else {}
+    if hasattr(window, "sharp_picture_style"):
+        twins["sharp_picture_style"] = window.sharp_picture_style
+    if hasattr(window, "sharp_picture_strength"):
+        twins["sharp_picture_strength"] = window.sharp_picture_strength
     apply_args = gui.build_apply_namespace(
         game_dir=str(copy), manifest=str(manifest_path), output_dir=str(modded), output_parent_dir="",
         backup_dir=str(work / "backups"), log=str(work / "apply log.json"), dry_run=False,
@@ -215,7 +225,8 @@ def main(argv=None) -> int:
             text_files[str(p.relative_to(modded))] = p.read_text(encoding="utf-8", errors="replace")
     namespace = {k: v for k, v in vars(apply_args).items()
                  if k in ("enable", "slider_values", "skin_tone_preference", "skin_tone_random_inheritance",
-                          "skin_tone_twins", "content_filters", "sharp_picture_fit", "check_logs_automatically",
+                          "skin_tone_twins", "content_filters", "sharp_picture_fit", "sharp_picture_style",
+                          "sharp_picture_strength", "check_logs_automatically",
                           "more_events_replace_percent")}
     dump = {
         "preset": args.preset,

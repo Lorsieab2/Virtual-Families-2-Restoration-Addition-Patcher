@@ -232,14 +232,23 @@ class Patcher:
 
 
 # Each window the patcher shows: how it is opened from the patcher (its own button or link).
-def _main_patches(p: Patcher):
-    p.app.notebook.select(0)
+def _tab(p: Patcher, text: str):
+    """The main window with its tab `text` shown (found by its name: the tabs' order may change)."""
+    notebook = p.app.notebook
+    notebook.select(next(tab for tab in notebook.tabs() if notebook.tab(tab, "text") == text))
     return p.root
+
+
+def _main_patches(p: Patcher):
+    return _tab(p, "Patches")
+
+
+def _main_picture(p: Patcher):
+    return _tab(p, "Picture")
 
 
 def _main_tools(p: Patcher):
-    p.app.notebook.select(1)
-    return p.root
+    return _tab(p, "Tools")
 
 
 def _apply_complete(p: Patcher):
@@ -296,6 +305,7 @@ import vf2_difficulty_sliders as _sliders  # noqa: E402
 
 WINDOWS = {
     "main-patches": _main_patches,
+    "main-picture": _main_picture,
     "main-tools": _main_tools,
     "apply-complete": _apply_complete,
     "patch-selection-settings": lambda p: p.app.open_patch_selection_settings(),

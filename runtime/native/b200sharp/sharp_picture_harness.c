@@ -1,4 +1,4 @@
-/* sharp_picture_harness -- vf2sharp_b200.dll (Sharp Full Screen Picture, the 4K filter) with Virtual Families 2's own
+/* sharp_picture_harness -- vf2sharp_b200.dll (Sharp Full Screen Picture, the AI 4K Filter) with Virtual Families 2's own
    frame code, the game's own SDL2.dll and Direct3D, before any live test.
 
    Ported from the Virtual Families 1 Fun Patcher's native/vf1sharp/sharp_picture_harness.c, itself the Virtual
@@ -6,7 +6,8 @@
    checks, for Virtual Families 2.
 
    usage: sharp_picture_harness.exe <SDL2.dll folder> <game exe> <companion test DLL> <frame.argb> <out prefix>
-                                    fixed|refused [stretch|bars] [<vf2fsmouse_b200 test DLL>]
+                                    fixed|refused [stretch|bars[:<strength 0..100>|:pixel-sharp]]
+                                    [<vf2fsmouse_b200 test DLL>]
 
    The game's executable (a copy of a B200 executable the patcher made) is mapped at its own base, 0x400000 (no
    relocation is needed there); its SDL2.dll imports are bound to the real SDL2.dll.  A window is made as
@@ -26,7 +27,11 @@
               the picture is not; the game's window size is the game's.  With the vf2fsmouse_b200 test DLL, the mouse
               maps onto the sharp picture.  The pictures are written to <out prefix>.<state>.<w>x<h>.argb.
      refused  one more call of the SDL_UpdateTexture thunk written into the mapped copy: nothing installed.
-   With "stretch", vf2sharp.ini beside the companion says [SharpPicture] Fit=stretch first (else it is removed).
+   "Sharp Picture.ini" beside the companion is written first (the picture kit's styles.ini_text): Style=ai-4k,
+   Stretch=1 with "stretch" (else 0), Strength=<strength> (100 when none is given: the AI 4K Filter alone, as before
+   picture kit v5, which the CPU reference is).  With ":pixel-sharp", Style=pixel-sharp.  The CPU reference is
+   checked only for the AI 4K Filter at Strength 100; other strengths and Pixel-Sharp only write their pictures (the
+   test compares them: 0 is Pixel-Sharp, 50 halfway between 0 and 100).
 
    Prints "ok <check>" / "FAIL <check>" and "== N check(s), M failure(s) ==".  Exit code 0 only with no failure. */
 #include <windows.h>
@@ -200,6 +205,9 @@ static int click_reaches_game(int x, int y) {
 }
 
 /* Run the game's frame code a few times; compare the companion's picture with the CPU reference. */
+static int g_reference = 1;   /* 0: another strength or Pixel-Sharp; the CPU reference is not this picture */
+static int g_pixel_sharp;     /* Pixel-Sharp: one pass, no 2x/4x stages (sp_render reports 0) */
+
 static void compare(const char *label, picture_fn picture, const vv4k_image *frame, const char *prefix, int stretch,
                     int want_stages) {
     static unsigned int buffer[4096 * 2400];
@@ -222,7 +230,11 @@ static void compare(const char *label, picture_fn picture, const vv4k_image *fra
         return;
     }
     sprintf_s(name, sizeof name, "%s: the picture is the window's size (%dx%d, the window %dx%d), %s", label, w, h, cw,
-              ch, stages == 2 ? "4x" : "2x");
+              ch, stages == 2 ? "4x" : (stages == 1 ? "2x" : "one pass"));
+    if (g_pixel_sharp) {
+        want_stages = 0;
+        check(stages == 0, "Pixel-Sharp: one pass");
+    }
     if (want_stages < 0) {
         /* 4x exactly when the picture is shown more than twice its size */
         int fx, fy, fw, fh;
@@ -277,7 +289,11 @@ static void compare(const char *label, picture_fn picture, const vv4k_image *fra
     }
     sprintf_s(name, sizeof name, "%s: the picture is the filter's (largest difference %d/255, %.4f%% of pixels over 2)",
               label, worst, 100.0 * (double)over / ((double)w * h));
-    check(worst <= 8 && over * 1000 < (long long)w * h, name);
+    if (g_reference) {
+        check(worst <= 8 && over * 1000 < (long long)w * h, name);
+    } else {
+        printf("   %s: largest difference from the AI 4K Filter at Strength 100: %d/255\n", label, worst);
+    }
     sprintf_s(path, sizeof path, "%s.%s.%dx%d.argb", prefix, label, w, h);
     if (fopen_s(&file, path, "wb") == 0 && file != NULL) {
         fwrite(buffer, 4, (size_t)w * h, file);
@@ -337,7 +353,7 @@ static void mouse_checks(const char *label, convert_fn convert, rect_fn rect, in
 
 static int run(int argc, char **argv) {
     char path[MAX_PATH * 2];
-    int fixed, stretch, installed;
+    int fixed, stretch, installed, strength = 100, pixel_sharp = 0;
     HMODULE fix, mouse = NULL;
     startup_fn startup;
     installed_fn is_installed;
@@ -394,11 +410,21 @@ static int run(int argc, char **argv) {
     }
     if (argc < 7) {
         printf("usage: sharp_picture_harness <SDL2.dll folder> <game exe> <companion> <frame.argb> <out prefix>"
-               " fixed|refused [stretch] [<vf2fsmouse_b200 test DLL>]\n");
+               " fixed|refused [stretch|bars[:<strength>|:pixel-sharp]] [<vf2fsmouse_b200 test DLL>]\n");
         return 2;
     }
     fixed = strcmp(argv[6], "fixed") == 0;
-    stretch = argc > 7 && strcmp(argv[7], "stretch") == 0;
+    stretch = argc > 7 && strncmp(argv[7], "stretch", 7) == 0;
+    if (argc > 7 && strchr(argv[7], ':') != NULL) {
+        const char *after = strchr(argv[7], ':') + 1;
+        if (strcmp(after, "pixel-sharp") == 0) {
+            pixel_sharp = 1;
+        } else {
+            strength = atoi(after);
+        }
+    }
+    g_reference = !pixel_sharp && strength == 100;
+    g_pixel_sharp = pixel_sharp;
     if (vv4k_alloc(&frame, GAME_W, GAME_H) != 0 || fopen_s(&file, argv[4], "rb") != 0 || file == NULL) {
         printf("FAIL read %s\n", argv[4]);
         return 3;
@@ -406,16 +432,17 @@ static int run(int argc, char **argv) {
     fread(frame.pixels, 4, (size_t)GAME_W * GAME_H, file);
     fclose(file);
     {
-        /* vf2sharp.ini beside the companion: [SharpPicture] Fit=stretch, or none (black bars) */
-        char ini[MAX_PATH * 2], *slash;
+        /* "Sharp Picture.ini" beside the companion (the picture kit's styles.ini_text): Style, Stretch, Strength */
+        char ini[MAX_PATH * 2], number[16], *slash;
         lstrcpynA(ini, argv[3], MAX_PATH);
         slash = strrchr(ini, '\\');
         if (slash != NULL) {
-            lstrcpyA(slash + 1, "vf2sharp.ini");
+            lstrcpyA(slash + 1, "Sharp Picture.ini");
             DeleteFileA(ini);
-            if (stretch) {
-                WritePrivateProfileStringA("SharpPicture", "Fit", "stretch", ini);
-            }
+            sprintf_s(number, sizeof number, "%d", strength);
+            WritePrivateProfileStringA("Sharp Picture", "Style", pixel_sharp ? "pixel-sharp" : "ai-4k", ini);
+            WritePrivateProfileStringA("Sharp Picture", "Stretch", stretch ? "1" : "0", ini);
+            WritePrivateProfileStringA("Sharp Picture", "Strength", number, ini);
         }
     }
     sprintf_s(path, sizeof path, "%s\\SDL2.dll", argv[1]);

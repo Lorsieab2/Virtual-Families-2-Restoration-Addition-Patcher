@@ -176,7 +176,7 @@ class ReadmeCountsTests(unittest.TestCase):
             # hairstyles always for sale. (Two from the 26 October 2026 update
             # of B204 through B205.)
             # Twenty-four since B211 (PREVIEW): B210's seven, the ten Difficulty Sliders (off for players),
-            # Learning Skills Never Fails, Skin Tones, Sharp Full Screen Picture (4K Filter), Content
+            # Learning Skills Never Fails, Skin Tones, Sharp Full Screen Picture (AI 4K Filter), Content
             # Filters, Content Notes, More Events and Every Random Event Can Happen.
             # Twenty-six since B212 (PREVIEW): B211's twenty-four, 0.1-10x Collectible Frequency (the eleventh
             # Difficulty Slider) and Change Sex and Gender Presentation.

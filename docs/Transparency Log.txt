@@ -768,13 +768,15 @@ Family History log (companion DLL, after B203; not live tested)
   name) to a slot that already has a log; it never starts one.
 - Static and emulated evidence only. No live test.
 
-Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live tested)
+Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live tested)
 ---------------------------------------------------------------------------------
 
-- Setting sharp_picture, Optional, off by default for players and in Owner's
-  Defaults; Select All ticks it (owner, 2026-12-08: "Turn the 4k filter off in
-  defaults and in owners defaults for all games please. But keep the big
-  windows patch"; it was ticked by Owner's Defaults from 2026-11-27/28). No
+- Setting sharp_picture, Optional, off by default for players (owner,
+  2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for
+  all games please. But keep the big windows patch"); Owner's Defaults and
+  Select All tick it (owner, 2026-12-09: "ok when you do the final release and
+  any updates in place = 50% strength 4k filter."), Owner's Defaults with the
+  AI 4K Filter at Strength 50 and black bars. No
   executable byte of its own: vf2outfits_b200.dll (Fix Vanilla
   Game Bugs) starts vf2sharp_b200.dll (runtime/native/b200sharp) first, before
   the two SDL fixes, when the file is there; the exporter's record requires
@@ -785,19 +787,37 @@ Sharp Full Screen Picture (4K Filter) (companion DLL, after B210; not live teste
   bytes), checks SDL 2.0.3, the four import entries holding SDL2.dll's own
   addresses, one SDL window with a 1024x768 logical size, then replaces those
   four import entries and sets SDL's event filter (chaining one already set).
-- The filter is the Virtual Villagers patcher's (sharp_picture.hlsl and the
+- The AI filter is the Virtual Villagers patcher's (native/common/
+  sharp_picture.hlsl, the picture kit's, with Pixel-Sharp added, and the
   CPU reference vv4k_filters.c/.h, byte for byte; fxc shader model 3): Direct3D
   9Ex from the d3d9.dll SDL already loaded, a dynamic texture of the picture,
   edge-directed 2x (twice for 4x above twice the picture's size), Catmull-Rom
   rows then columns into the window; timestamp queries step down to 2x over
-  20 ms a frame. vf2sharp.ini [SharpPicture] Fit=stretch fills the window;
+  20 ms a frame. "Sharp Picture.ini" [Sharp Picture] Stretch=1 fills the
+  window; Style=pixel-sharp draws Pixel-Sharp (the pixel_sharp shader: each
+  game pixel a square block, only the seams softened), any other style the
+  AI 4K Filter (the patcher offers ai-4k and pixel-sharp only); Strength=0
+  to 100 in steps of 5 (else 50; picture kit v5) is the AI 4K Filter's
+  Strength: fit_columns mixes Pixel-Sharp from the original frame (sampler
+  s1) with the filter, lerp(pixel_sharp, ai4k, Strength / 100), so 100 is
+  the filter alone, exactly as before, and 0 is Pixel-Sharp;
   anything else keeps black bars and drops a press (and its release) on a bar.
+- The Picture tab's live preview (picture kit v6, filter_preview.py: a CPU
+  copy of sharp_picture.hlsl, numpy optional) draws vf2_picture_preview.py's
+  scene: the Details screen (VD_BG_2.jpg, upgradeMeButton.png, the family
+  member at DrawDetailVillager(168, 253) by Picture Studio's details_plan,
+  the five meters, main_no-comm.png at y 722, Done 297 and arrows 353/354,
+  the text controls in Segoe32Bold), its places constants found once from
+  theVillagerScene's code, built at run time from the vanilla game folder;
+  no game art ships and nothing is written.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).
 - The window stays the game's 1024x768 and DPI-unaware (the DLL starts after
   the window exists).
 - Evidence: offline harness (runtime/native/b200sharp/sharp_picture_harness.c)
-  with the game's own frame code and SDL2.dll; no live test.
+  with the game's own frame code and SDL2.dll: Strength 100 matches the CPU
+  reference, Strength 0 is Pixel-Sharp's picture, Strength 50 is halfway;
+  no live test.
 
 Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not live tested)
 -----------------------------------------------------------------------------------------

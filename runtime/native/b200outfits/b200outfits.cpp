@@ -2,7 +2,7 @@
 // One fix, one DLL: nothing else is installed here. Part of the Fix Vanilla Game Bugs setting. It also starts the
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
 // Full Names on the Details Screen's vf2details_b200.dll (the same way), the e-mail hint's vf2mailhint_b200.dll,
-// Sharp Full Screen Picture (4K Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable
+// Sharp Full Screen Picture (AI 4K Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable
 // Item Slots' vf2slots_b200.dll when the patcher put them beside this one.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
@@ -1050,7 +1050,7 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     Folder[cut] = 0;
     Log("vf2outfits_b200 started");
 #ifndef B200OUTFITS_TEST
-    // Sharp Full Screen Picture (4K Filter): beside this DLL only while its own setting is on (and this one's, Fix
+    // Sharp Full Screen Picture (AI 4K Filter): beside this DLL only while its own setting is on (and this one's, Fix
     // Vanilla Game Bugs); started first, so that vf2fsmouse_b200.dll can ask it where the picture is.
     StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");
     StartFixCompanion(L"vf2winrestore_b200.dll", "B200WindowRestore_Startup");

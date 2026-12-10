@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from picture_kit import styles as picture_styles  # the picture kit (Sharp Picture.ini)
+
 
 BACKUP_MANIFEST = "vf2_patch_backup_manifest.json"
 DEFAULT_BACKUP_ROOT = ".vf2_patch_backups"
@@ -1425,86 +1427,177 @@ def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_se
                       output_file_path=f"{SKIN_TONES_FOLDER}/{vf2_skin_tones.TWINS_FILE}", weights=list(weights))
 
 
-# Sharp Full Screen Picture (4K Filter)'s one setting (the row's Settings... window; the owner, 2026-11-27, the same as
-# the Virtual Villagers patcher: "bars AND stretch, both as a choice"): how the picture fills a screen wider than the
-# game. Written beside its DLL as vf2sharp.ini, [SharpPicture] Fit=bars or stretch, read by the DLL when the game
-# starts (missing or anything else: black bars). --sharp-picture-fit sets it; when it is not given the file is kept.
+# Sharp Full Screen Picture (AI 4K Filter)'s settings, written beside its DLL as "Sharp Picture.ini" -- the Fish and
+# Plant Tycoon Fix Patcher's file and contract, written by its picture kit (picture_kit/styles.py; the owner,
+# 2026-12-09: "all chats need to coordinate so they have the same upscaling implementation, code etc!!!"):
+#   [Sharp Picture]
+#   Style=ai-4k | pixel-sharp | upscaled-art   the patcher's Picture tab (the owner, 2026-12-08: "I'd like options:
+#                                             Pixel-sharp / the 4k filter (rename to AI 4k filter) / the graphics
+#                                             replacement"); ai-4k when missing or unknown
+#   Stretch=0 | 1                             black bars (0, the default) or stretched to fill (1) (the owner,
+#                                             2026-11-27: "bars AND stretch, both as a choice")
+#   Strength=0..100, steps of 5               the AI 4K Filter's Strength (kit v5): 0 Pixel-Sharp, 100 the filter
+#                                             alone; 50 when missing or bad (the owner, 2026-12-09: "ok when you do
+#                                             the final release and any updates in place = 50% strength 4k filter.")
+# read by the DLL when the game starts. upscaled-art is drawn by its own companion, which Virtual Families 2 does not
+# have yet: vf2sharp_b200.dll draws the AI 4K Filter for it. --sharp-picture-fit, --sharp-picture-style and
+# --sharp-picture-strength set them;
+# when one is not given the folder's own is kept. The earlier vf2sharp.ini ([SharpPicture] Fit=) is read for the
+# kept fit once and taken out.
 SHARP_PICTURE_SETTING = "sharp_picture"
 SHARP_PICTURE_DLL = "vf2sharp_b200.dll"
-SHARP_PICTURE_INI = "vf2sharp.ini"
+SHARP_PICTURE_INI = picture_styles.INI_NAME                # "Sharp Picture.ini" (the picture kit's styles.py)
+OLD_SHARP_PICTURE_INI = "vf2sharp.ini"
 SHARP_PICTURE_FITS = ("bars", "stretch")
+# The styles offered: the AI 4K Filter (the default) and Pixel-Sharp. The kit's third, upscaled-art, is held (the owner,
+# 2026-12-09: "hold on the upscale work until I say so"): a folder or settings file that has it gets the AI 4K Filter.
+SHARP_PICTURE_STYLES = (picture_styles.AI_4K, picture_styles.PIXEL_SHARP)
+
+
+def offered_sharp_picture_style(style) -> str:
+    """`style` when it is offered (SHARP_PICTURE_STYLES), else the AI 4K Filter."""
+    return style if style in SHARP_PICTURE_STYLES else picture_styles.AI_4K
 
 
 def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
-    """The fit this run writes ("bars" or "stretch"), or None to leave the file as it is."""
+    """The fit this run writes ("bars" or "stretch"), or None to leave the folder's own."""
     value = getattr(args, "sharp_picture_fit", None)
     if value is None:
         return None
     if value not in SHARP_PICTURE_FITS:
-        raise PatchError(f"Sharp Full Screen Picture (4K Filter): the fit must be \"bars\" or \"stretch\", not "
+        raise PatchError(f"Sharp Full Screen Picture (AI 4K Filter): the fit must be \"bars\" or \"stretch\", not "
                          f"{value!r}. Nothing was written.")
     return value
 
 
-def sharp_picture_fit_text(fit: str) -> str:
-    """vf2sharp.ini's text for a fit."""
-    return f"[SharpPicture]\r\nFit={'stretch' if fit == 'stretch' else 'bars'}\r\n"
+def sharp_picture_style_for(args: argparse.Namespace) -> str | None:
+    """The Picture tab's style this run writes (SHARP_PICTURE_STYLES), or None to leave the folder's own."""
+    value = getattr(args, "sharp_picture_style", None)
+    if value is None:
+        return None
+    if value not in SHARP_PICTURE_STYLES:
+        raise PatchError(f"Sharp Full Screen Picture (AI 4K Filter): the style must be one of "
+                         f"{', '.join(SHARP_PICTURE_STYLES)}, not {value!r}. Nothing was written.")
+    return value
+
+
+def sharp_picture_strength_for(args: argparse.Namespace) -> int | None:
+    """The AI 4K Filter's Strength this run writes (0..100 in steps of 5), or None to leave the folder's own."""
+    value = getattr(args, "sharp_picture_strength", None)
+    if value is None:
+        return None
+    if (isinstance(value, bool) or not isinstance(value, int) or not picture_styles.STRENGTH_MIN <= value <=
+            picture_styles.STRENGTH_MAX or value % picture_styles.STRENGTH_STEP):
+        raise PatchError(f"Sharp Full Screen Picture (AI 4K Filter): the Strength must be a whole number from "
+                         f"{picture_styles.STRENGTH_MIN} to {picture_styles.STRENGTH_MAX} in steps of "
+                         f"{picture_styles.STRENGTH_STEP}, not {value!r}. Nothing was written.")
+    return value
+
+
+def sharp_picture_ini_text(fit: str, style: str | None = None,
+                           strength: int = picture_styles.STRENGTH_DEFAULT) -> bytes:
+    """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
+    Strength is 50)."""
+    return picture_styles.ini_text(style, fit == "stretch", strength)
 
 
 def sharp_picture_fit_path() -> str:
-    """vf2sharp.ini, relative to the game folder (backed up with every apply that may change it)."""
+    """"Sharp Picture.ini", relative to the game folder (backed up with every apply that may change it)."""
     return f"{SKIN_TONES_FOLDER}/{SHARP_PICTURE_INI}"
+
+
+def _sharp_picture_values(output_dir: Path | None) -> dict[str, str]:
+    """{key (lower case): value} of the folder's "Sharp Picture.ini", or of the earlier vf2sharp.ini when there is no
+    new one; {} when neither can be read."""
+    if output_dir is None:
+        return {}
+    for name in (SHARP_PICTURE_INI, OLD_SHARP_PICTURE_INI):
+        try:
+            text = (output_dir / SKIN_TONES_FOLDER / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        values = {}
+        for line in text.splitlines():
+            key, sep, value = line.partition("=")
+            if sep and not key.strip().startswith(";"):
+                values[key.strip().casefold()] = value.strip().casefold()
+        return values
+    return {}
 
 
 def read_sharp_picture_fit(output_dir: Path | None) -> str | None:
     """The fit the folder has now ("bars" or "stretch"), or None when it has none or it cannot be read. Read before the
     output folder is refreshed, which removes it, so an apply without --sharp-picture-fit keeps it."""
-    if output_dir is None:
-        return None
-    try:
-        text = (output_dir / SKIN_TONES_FOLDER / SHARP_PICTURE_INI).read_text(encoding="ascii")
-    except (OSError, UnicodeDecodeError):
-        return None
-    for line in text.splitlines():
-        key, _, value = line.partition("=")
-        if key.strip().casefold() == "fit":
-            return "stretch" if value.strip().casefold() == "stretch" else "bars"
+    values = _sharp_picture_values(output_dir)
+    if "stretch" in values:
+        return "stretch" if values["stretch"] == "1" else "bars"
+    if "fit" in values:                                   # vf2sharp.ini
+        return "stretch" if values["fit"] == "stretch" else "bars"
     return None
 
 
+def read_sharp_picture_style(output_dir: Path | None) -> str | None:
+    """The Picture tab's style the folder has now, or None (none, or it cannot be read)."""
+    value = _sharp_picture_values(output_dir).get("style")
+    if value in picture_styles.KEYS:
+        return offered_sharp_picture_style(value)          # upscaled-art (held): the AI 4K Filter
+    return None
+
+
+def read_sharp_picture_strength(output_dir: Path | None) -> int | None:
+    """The AI 4K Filter's Strength the folder has now, or None (none, or it cannot be read; a bad one is 50)."""
+    values = _sharp_picture_values(output_dir)
+    if "strength" not in values:
+        return None
+    return picture_styles.strength_or_default(values["strength"])
+
+
 def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
-    """vf2sharp.ini, for the run's backup, when the run may change it: the setting is ticked (it may be written) or the
-    file is there (it may be rewritten or removed)."""
-    rel = sharp_picture_fit_path()
-    if SHARP_PICTURE_SETTING in enabled_settings or resolve_under_game_dir(output_dir, rel).is_file():
-        return (rel,)
-    return ()
+    """"Sharp Picture.ini" (and an earlier vf2sharp.ini that is there), for the run's backup, when the run may change
+    it: the setting is ticked (it may be written) or the file is there (it may be rewritten or removed)."""
+    found = []
+    for rel in (sharp_picture_fit_path(), f"{SKIN_TONES_FOLDER}/{OLD_SHARP_PICTURE_INI}"):
+        if resolve_under_game_dir(output_dir, rel).is_file() or (
+                rel == sharp_picture_fit_path() and SHARP_PICTURE_SETTING in enabled_settings):
+            found.append(rel)
+    return tuple(found)
 
 
 def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
-                            process_log: list[dict[str, Any]], kept: str | None = None) -> None:
-    """With Sharp Full Screen Picture installed, vf2sharp.ini beside its DLL; without it, that file taken out. `kept`:
-    the folder's own choice from before the run (read_sharp_picture_fit), used when the run names none (and black bars
-    when there is none either)."""
+                            process_log: list[dict[str, Any]], kept: str | None = None,
+                            kept_style: str | None = None, kept_strength: int | None = None) -> None:
+    """With Sharp Full Screen Picture installed, "Sharp Picture.ini" beside its DLL; without it, that file taken out
+    (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength`: the folder's own choices from
+    before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength), used when the run
+    names none (black bars, the AI 4K Filter and Strength 50 when there are none either)."""
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / SHARP_PICTURE_INI
+    old = folder / OLD_SHARP_PICTURE_INI
     fit = sharp_picture_fit_for(args) or kept or "bars"
+    style = sharp_picture_style_for(args) or kept_style or SHARP_PICTURE_STYLES[0]
+    strength = sharp_picture_strength_for(args)
+    if strength is None:
+        strength = picture_styles.STRENGTH_DEFAULT if kept_strength is None else kept_strength
     installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
     try:
+        if old.is_file():
+            old.unlink()
+            log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
+                              output_file_path=f"{SKIN_TONES_FOLDER}/{OLD_SHARP_PICTURE_INI}")
         if not installed:
             if target.is_file():
                 target.unlink()
                 log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
                                   output_file_path=sharp_picture_fit_path())
             return
-        data = sharp_picture_fit_text(fit).encode("ascii")
+        data = sharp_picture_ini_text(fit, style, strength)
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
     except OSError as exc:
-        raise PatchError(f"Could not write Sharp Full Screen Picture's fit ({target}): {exc}") from exc
+        raise PatchError(f"Could not write Sharp Full Screen Picture's settings ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="success",
-                      output_file_path=sharp_picture_fit_path(), fit=fit)
+                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength)
 
 
 # Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
@@ -4851,7 +4944,11 @@ def apply_manifest(args: argparse.Namespace) -> int:
         kept_skin_tone_twins = read_skin_tone_twins(output_dir)
         skin_tone_twins_for(args)   # sliders out of range are refused before anything is written
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
+        kept_sharp_picture_style = read_sharp_picture_style(output_dir)
+        kept_sharp_picture_strength = read_sharp_picture_strength(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
+        sharp_picture_style_for(args)   # and an unknown style
+        sharp_picture_strength_for(args)   # and a Strength off the steps
         kept_check_logs = read_check_logs(output_dir)
         check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
@@ -4997,7 +5094,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
-            write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit)
+            write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit,
+                                kept_sharp_picture_style, kept_sharp_picture_strength)
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
@@ -5432,9 +5530,26 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument(
         "--sharp-picture-fit",
         choices=SHARP_PICTURE_FITS,
-        help="Sharp Full Screen Picture (4K Filter): the picture's shape kept with black bars at the sides (bars, the "
-             "default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
+        help="Sharp Full Screen Picture (AI 4K Filter): the picture's shape kept with black bars at the sides (bars, "
+             "the default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
              "omitted, the folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-style",
+        choices=SHARP_PICTURE_STYLES,
+        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default) or "
+             "pixel-sharp (each game pixel a crisp square block, only the seams softened); written as Style= in "
+             "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
+             "is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-strength",
+        type=int,
+        metavar="0-100",
+        help="Sharp Full Screen Picture's AI 4K Filter Strength (the Picture tab), 0 to 100 in steps of 5: lower keeps "
+             "the original pixel art, higher is smoother (more AI look); 50 is the default. Written as Strength= in "
+             "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
+             "is kept.",
     )
     apply_cmd.add_argument(
         "--check-logs-automatically",

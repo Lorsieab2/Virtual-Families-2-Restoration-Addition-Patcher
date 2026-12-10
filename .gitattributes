@@ -3,3 +3,8 @@ work/assets/holiday_collectibles/*.png binary
 work/assets/holiday_collectibles/collection/*.png binary
 runtime/word-lists/** -text
 runtime/fonts/** -text
+
+# the picture kit is copied byte for byte from the Fish and Plant Tycoon Fix Patcher (SHA256SUMS): never convert
+# its line endings
+src/picture_kit/** -text
+work/picture_kit/** -text

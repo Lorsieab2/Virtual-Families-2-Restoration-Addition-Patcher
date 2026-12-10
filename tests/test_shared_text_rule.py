@@ -348,6 +348,10 @@ class SourceScanTests(unittest.TestCase):
     def test_no_module_uses_another_codec_for_save_text(self):
         found = {}
         for path in sorted((ROOT / "src").rglob("*.py")):
+            if "picture_kit" in path.parts:
+                # the picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte, never edited here) reads no
+                # save or log text: its ascii is waifu2x's file names and SHA256SUMS
+                continue
             for codec in self.codecs_in(path):
                 if codec.replace("_", "-") in ("utf-8", "utf8", "utf-8-sig"):
                     continue

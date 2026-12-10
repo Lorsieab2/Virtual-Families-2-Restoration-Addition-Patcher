@@ -25,8 +25,7 @@ SIZES = (("1x", 1), ("2x", 2), ("4x", 4))
 MAX_SIDE = 8192                 # the largest picture the Picture Maker writes (a custom size is capped)
 
 
-class PictureError(Exception):
-    """A picture that cannot be drawn or read, in words for the player."""
+from picture_kit import PictureError  # noqa: E402  (the picture kit's: a picture that cannot be drawn or read)
 
 
 # ------------------------------------------------------------------ the image
@@ -47,6 +46,11 @@ class Image:
 
     def to_png(self) -> bytes:
         return encode_png(self)
+
+    @classmethod
+    def from_png(cls, data: bytes) -> "Image":
+        """A PNG's pixels (the picture kit's image contract: from_png / to_png / resized / sub)."""
+        return decode_png(data)
 
     def copy(self) -> "Image":
         return Image(self.width, self.height, self.data)
@@ -556,10 +560,17 @@ def load_png(path, fast: bool = True) -> Image:
 # ------------------------------------------------------------------ export
 
 
-def export(image: Image, *, scale: int = 1, size=None, margin: int = MARGIN, crop: bool = True) -> Image:
+def export(image: Image, *, scale: int = 1, size=None, margin: int = MARGIN, crop: bool = True,
+           waifu2x: int = 0) -> Image:
     """Crop to the drawn pixels plus `margin` (0: none), unless `crop` is False (the picture keeps its whole size);
-    then scale: `scale` crisply (nearest neighbour) or `size=(w, h)` smoothly; a 0 in size keeps the shape."""
+    then scale: `scale` crisply (nearest neighbour), `size=(w, h)` smoothly (a 0 in size keeps the shape), or
+    `waifu2x` 2 or 4 times with waifu2x (the picture kit's waifu2x.py, transparency kept)."""
     out = image.cropped(max(0, int(margin))) if crop else image.copy()
+    if waifu2x:
+        from picture_kit import waifu2x as kit_waifu2x
+        if out.width * int(waifu2x) > MAX_SIDE or out.height * int(waifu2x) > MAX_SIDE:
+            raise PictureError(f"A picture can be at most {MAX_SIDE} pixels wide or high.")
+        return kit_waifu2x.upscale(out, int(waifu2x))
     if size is not None:
         w, h = (int(v or 0) for v in size)
         if w <= 0 and h <= 0:

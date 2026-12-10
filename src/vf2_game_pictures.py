@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 import vf2_picture_image as pi
+from picture_kit import studio as kit_studio  # Picture Studio's Upscaled Art 4x
 
 DATA_FILE = Path(__file__).resolve().parent / "vf2_game_pictures.json"
 TREE_PICTURES = Path(__file__).resolve().parent / "family_tree_backgrounds"
@@ -418,18 +419,31 @@ def tinted(image: pi.Image, rgb: tuple) -> pi.Image:
 
 
 def layer_image(files: GameFiles, layer) -> pi.Image:
+    """The layer's pixels; with the picture kit's Upscaled Art on (kit_studio.upscaling() 4), 4x: a cell cut from the
+    bundled 4x art (cut4), a made picture (text, shading) drawn at the game's size and enlarged smoothly."""
+    f = kit_studio.upscaling()
     if isinstance(layer, Fill):
-        image = pi.Image(max(0, layer.w), max(0, layer.h))
+        image = pi.Image(max(0, layer.w) * f, max(0, layer.h) * f)
         image.data[:] = bytes(layer.rgba) * (image.width * image.height)
         return image
     if layer.make is not None:
-        return layer.make(files)
+        if f == 1:
+            return layer.make(files)
+        with kit_studio.suspended():
+            made = layer.make(files)
+        return kit_studio.enlarged(made)
     sheet = files.image(layer.file)
     left, top, right, bottom = layer.rect
     if layer.percent < 100:
         image = pi.game_scaled_cell(sheet, (left, top, right, bottom), layer.percent)
     else:
         image = sheet.sub(left, top, right - left, bottom - top)
+    if f != 1:
+        if layer.file.startswith("patcher:"):           # the patcher's own pictures: no game art, enlarged smoothly
+            big = kit_studio.enlarged(sheet.sub(left, top, right - left, bottom - top))
+        else:
+            big = kit_studio.cut4(layer.file, sheet, (left, top, right, bottom))
+        image = big if layer.percent >= 100 else big.resized(max(1, image.width * f), max(1, image.height * f))
     if layer.tint is not None and tuple(layer.tint[:3]) != (255, 255, 255):
         image = tinted(image, layer.tint)
     return faded(image, layer.alpha)
@@ -438,9 +452,10 @@ def layer_image(files: GameFiles, layer) -> pi.Image:
 def render(files: GameFiles, art: Art) -> pi.Image:
     """The picture as the game draws it, on a clear canvas as big as all its draws."""
     pieces = []
+    f = kit_studio.upscaling()                   # Upscaled Art 4x: every draw at 4x its place
     for layer in art.layers:
         image = layer_image(files, layer)
-        pieces.append((image, layer.x, layer.y))
+        pieces.append((image, layer.x * f, layer.y * f))
     pieces = [p for p in pieces if p[0].width and p[0].height]
     if not pieces:
         return pi.Image(1, 1)
