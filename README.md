@@ -1118,7 +1118,7 @@ release bundle, like almost everything else)
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in
   both presets; `Strength=` in the ini, `--sharp-picture-strength` on the command line): the last pass mixes
   Pixel-Sharp and the filter, so 0 is Pixel-Sharp and 100 the filter alone, exactly as before. Below them a live
-  preview (picture kit v6's `filter_preview.py`, a CPU copy of the shader; numpy is used when present, else a smaller
+  preview (picture kit v7's `filter_preview.py`, a CPU copy of the shader; numpy is used when present, else a smaller
   plain-Python preview) shows the game's Details screen with one family member (the owner, 2026-12-09: "make the pic
   a screenshot of the details screen with a villager on it! for each individual games"), drawn at run time from the
   vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Over 20 ms of GPU time per frame it steps

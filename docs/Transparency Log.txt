@@ -802,7 +802,7 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   s1) with the filter, lerp(pixel_sharp, ai4k, Strength / 100), so 100 is
   the filter alone, exactly as before, and 0 is Pixel-Sharp;
   anything else keeps black bars and drops a press (and its release) on a bar.
-- The Picture tab's live preview (picture kit v6, filter_preview.py: a CPU
+- The Picture tab's live preview (picture kit v7, filter_preview.py: a CPU
   copy of sharp_picture.hlsl, numpy optional) draws vf2_picture_preview.py's
   scene: the Details screen (VD_BG_2.jpg, upgradeMeButton.png, the family
   member at DrawDetailVillager(168, 253) by Picture Studio's details_plan,
