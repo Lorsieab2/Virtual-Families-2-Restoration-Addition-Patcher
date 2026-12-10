@@ -3,7 +3,7 @@
  "executables": 32,
  "get_string_calls": 707,
  "copies": 501,
- "unresolved_copies": 31,
+ "unresolved_copies": 30,
  "strncpy_room": {
   "6": 38,
   "18": 38,
