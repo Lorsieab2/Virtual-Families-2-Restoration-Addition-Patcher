@@ -43,6 +43,19 @@ def table() -> str:
            f"SkinShadowChroma = {d(art.SHADOW_CHROMA)};",
            f"static const double SkinSheenMax = {d(art.SHEEN_MAX)}, SkinSheenPower = {d(art.SHEEN_POWER)}, "
            f"SkinSheenChroma = {d(art.SHEEN_CHROMA)};",
+           f"static const double SkinShadowShading = {d(art.SHADOW_SHADING)}, SkinShadowFloor = {d(art.SHADOW_FLOOR)}, "
+           f"SkinFeatureGive = {d(art.FEATURE_GIVE)};",
+           f"static const double SkinLipHueFrom = {d(art.LIP_HUES[0])}, SkinLipHueTo = {d(art.LIP_HUES[1])}, "
+           f"SkinLipChroma = {d(art.LIP_C)}, SkinLipLow = {d(art.LIP_LOW)}, SkinLipReach = {d(art.LIP_REACH)};",
+           f"static const double SkinLipHigh = {d(art.LIP_HIGH)}, SkinLipShare = {d(art.LIP_SHARE)}, "
+           f"SkinLipEyeL = {d(art.LIP_EYE_L)}, SkinLipEyeC = {d(art.LIP_EYE_C)};",
+           f"static const double SkinLipLightFirst = {d(art.LIP_LIGHT_FIRST)}, SkinLipLift = {d(art.LIP_LIFT)}, "
+           f"SkinLipWarm = {d(art.LIP_WARM)}, SkinLipWarmC = {d(art.LIP_WARM_C)};",
+           f"static const double SkinLipStandL = {d(art.LIP_STAND_L)}, SkinLipStandC = {d(art.LIP_STAND_C)}, "
+           f"SkinLipMargin = {d(art.LIP_MARGIN)}, SkinLipCrown = {d(art.LIP_CROWN)};",
+           f"static const int SkinLipEdge = {art.LIP_EDGE}, SkinLipEyeRows = {art.LIP_EYE_ROWS}, "
+           f"SkinLipPull = {art.LIP_PULL}, SkinLipEyeTall = {art.LIP_EYE_TALL}, SkinLipEyeGap = {art.LIP_EYE_GAP}, SkinLipNear = {art.LIP_NEAR};",
+           f"static const unsigned SkinLipSteps = {art.LIP_STEPS}, SkinHeadMin = {art.HEAD_MIN};",
            f"static const unsigned SkinPercentiles[3] = {{ {', '.join(str(q) for q in art.PERCENTILES)} }};",
            f"static const unsigned SkinSolid = {art.SOLID};",
            f"static const unsigned SkinAnchorSteps = {art.ANCHOR_STEPS}, SkinFrameFull = {art.FRAME_FULL};", "",
