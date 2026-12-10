@@ -307,6 +307,10 @@ PICTURE_STYLES = tuple(style for style in picture_styles.STYLES if style[0] in p
 PICTURE_TAB_INTRO = picture_styles.TAB_INTRO
 PICTURE_TAB_NOTE = "Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab."
 PICTURE_FIT_TITLE = "Black bars or stretch"
+# The AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "ok when you do the final release and any updates
+# in place = 50% strength 4k filter."): 0..100 in steps of 5, 50 by default and in both presets.
+SHARP_PICTURE_STRENGTH_KEY = "sharp_picture_strength"
+PICTURE_STRENGTH_LABEL = picture_styles.STRENGTH_LABEL
 SHARP_PICTURE_SETTINGS_INTRO = "How the sharp picture fills a screen wider than the game. Patch again after a change."
 SHARP_PICTURE_BARS_LABEL = "Keep the picture's shape: black bars at the sides (a click on a bar does nothing)"
 SHARP_PICTURE_STRETCH_LABEL = "Stretch the picture to fill the whole screen"
@@ -323,6 +327,34 @@ def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
     """The Picture tab's style the settings file keeps (the AI 4K Filter when it keeps none it offers)."""
     data = _read_settings_file(settings_path or local_settings_path())
     return patcher.offered_sharp_picture_style(data.get(SHARP_PICTURE_STYLE_KEY))
+
+
+def picture_strength(value) -> int:
+    """A Strength the Picture tab can hold: `value` to the nearest step of 5, kept to 0..100; 50 when it is no
+    number."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return picture_styles.STRENGTH_DEFAULT
+    if number != number:       # NaN
+        return picture_styles.STRENGTH_DEFAULT
+    step = picture_styles.STRENGTH_STEP
+    number = int(round(number / step)) * step
+    return max(picture_styles.STRENGTH_MIN, min(picture_styles.STRENGTH_MAX, number))
+
+
+def load_saved_sharp_picture_strength(settings_path: Path | None = None) -> int:
+    """The AI 4K Filter's Strength the settings file keeps (50 when it keeps none or a bad one)."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return picture_styles.strength_or_default(data.get(SHARP_PICTURE_STRENGTH_KEY))
+
+
+def save_saved_sharp_picture_strength(strength, settings_path: Path | None = None) -> None:
+    """Keep the AI 4K Filter's Strength in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SHARP_PICTURE_STRENGTH_KEY] = picture_strength(strength)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def save_saved_sharp_picture_style(style: str, settings_path: Path | None = None) -> None:
@@ -615,6 +647,7 @@ def build_apply_namespace(
     check_logs_automatically: bool | None = None,
     sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
+    sharp_picture_strength: int | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -659,6 +692,8 @@ def build_apply_namespace(
         # folder's own); written beside its DLL ("Sharp Picture.ini") only while the row is ticked.
         sharp_picture_fit=sharp_picture_fit,
         sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
+        # and the AI 4K Filter's Strength, 0..100 in steps of 5 (None keeps the folder's own)
+        sharp_picture_strength=None if sharp_picture_strength is None else picture_strength(sharp_picture_strength),
         # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
@@ -1207,6 +1242,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # local settings file.
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
+        self.sharp_picture_strength: int = load_saved_sharp_picture_strength()
         self.sharp_picture_window: tk.Toplevel | None = None
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
@@ -2016,6 +2052,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
+        self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
@@ -2076,6 +2113,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
+        self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
@@ -2579,9 +2617,9 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     # -- the Picture tab --------------------------------------------------------
     def _build_picture_tab(self, tab: ttk.Frame) -> None:
-        """The Picture tab: the picture's style (the picture kit's three: AI 4K Filter, Pixel-Sharp, Upscaled Art),
-        each with its one line, and black bars or stretch. Sized to its words: each explanation wraps to the tab's
-        width."""
+        """The Picture tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
+        kit's Upscaled Art is held), each with its one line, and black bars or stretch. Sized to its words: each
+        explanation wraps to the tab's width."""
         tab.columnconfigure(0, weight=1)
         wrapped: list[ttk.Label] = []
         # until the tab has its width: about 70 characters of the font in use (it grows with Windows scaling)
@@ -2611,6 +2649,24 @@ class VF2PatcherGUI(ToolsTabMixin):
             self.picture_style_radios[value] = radio
             words(box, about, row=row + 1, column=0, padx=(22, 0))
             row += 2
+            if value == picture_styles.AI_4K:
+                # the AI 4K Filter's Strength, under its line: 0 to 100 in steps of 5, the number beside it
+                words(box, PICTURE_STRENGTH_LABEL, row=row, column=0, padx=(22, 0), pady=(4, 0))
+                line = ttk.Frame(box)
+                line.grid(row=row + 1, column=0, sticky="w", padx=(22, 0))
+                ttk.Label(line, text=str(picture_styles.STRENGTH_MIN)).pack(side="left")
+                self.picture_strength_var = tk.IntVar(master=self.root, value=self.sharp_picture_strength)
+                self.picture_strength_scale = tk.Scale(
+                    line, variable=self.picture_strength_var, orient="horizontal", from_=picture_styles.STRENGTH_MIN,
+                    to=picture_styles.STRENGTH_MAX, resolution=picture_styles.STRENGTH_STEP, length=240,
+                    showvalue=False, command=lambda _value: self.set_sharp_picture_strength(
+                        self.picture_strength_var.get()))
+                self.picture_strength_scale.pack(side="left", padx=4)
+                ttk.Label(line, text=str(picture_styles.STRENGTH_MAX)).pack(side="left")
+                self.picture_strength_number = ttk.Label(line, text=str(self.sharp_picture_strength), width=4,
+                                                         anchor="e")
+                self.picture_strength_number.pack(side="left", padx=(8, 0))
+                row += 2
         ttk.Separator(box).grid(row=row, column=0, sticky="ew", pady=8)
         ttk.Label(box, text=PICTURE_FIT_TITLE).grid(row=row + 1, column=0, sticky="w")
         self.picture_fit_var = tk.StringVar(master=self.root, value=self.sharp_picture_fit)
@@ -2642,6 +2698,24 @@ class VF2PatcherGUI(ToolsTabMixin):
         variable = getattr(self, "picture_style_var", None)
         if variable is not None and variable.get() != chosen:
             variable.set(chosen)
+        return chosen
+
+    def set_sharp_picture_strength(self, strength) -> int:
+        """Choose the AI 4K Filter's Strength (to the nearest 5, 0..100), save it, and show it on the tab."""
+        chosen = picture_strength(strength)
+        if chosen != self.sharp_picture_strength:
+            self.sharp_picture_strength = chosen
+            try:
+                save_saved_sharp_picture_strength(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save the AI 4K Filter's Strength: {exc}\n")
+        variable = getattr(self, "picture_strength_var", None)
+        with contextlib.suppress(tk.TclError):
+            if variable is not None and variable.get() != chosen:
+                variable.set(chosen)
+            number = getattr(self, "picture_strength_number", None)
+            if number is not None:
+                number.configure(text=str(chosen))
         return chosen
 
     # -- Sharp Full Screen Picture (AI 4K Filter)'s Settings window -----------------
@@ -2960,6 +3034,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 content_filters=self.content_filters,
                 sharp_picture_fit=self.sharp_picture_fit,
                 sharp_picture_style=self.sharp_picture_style,
+                sharp_picture_strength=self.sharp_picture_strength,
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
             )

@@ -55,14 +55,15 @@ VV_FILES = {
     "vv4k_filters.c": "453FA2A4CF9CB35A2B2548CEBCC7433F5700841DF96EE2D516F6EA48FF7A9403",
     "vv4k_filters.h": "967B3515C2BF3E565D96EEB2CA7109D9D1DAD8CBBC7238D3C26CF0BF0BEC9735",
 }
-# The picture kit's native side (v2, the Fish and Plant Tycoon Fix Patcher's feat/picture-options at 3f31703, in
+# The picture kit's native side (v5, the Fish and Plant Tycoon Fix Patcher's feat/picture-options at 7c39a10, in
 # native/common at the repository's top; the owner, 2026-12-09: "all chats need to coordinate so they have the same
 # upscaling implementation, code etc!!!"), CRLF read as LF. Its shader is the Virtual Villagers patcher's with the
-# pixel_sharp entry added. src/picture_kit/SHA256SUMS pins them too (tests/test_picture_kit.py).
+# pixel_sharp entry and v5's Strength (fit_columns mixes Pixel-Sharp from the frame on s1) added.
+# src/picture_kit/SHA256SUMS pins them too (tests/test_picture_kit.py).
 COMMON = ROOT / "native" / "common"
 FP_FILES = {
-    "sharp_picture.hlsl": "0B45034647DBD22454E7F6660E062EA4148E17F14524F53DFF8A261E36B01CE0",
-    "sharp_picture.h": "BBF3F348F6D53BF0440D7CF70C721FA96FFC4BC289AB49B86F9929B61674697E",
+    "sharp_picture.hlsl": "ABF7192265DADE7783143013C1CD8442367466A1E46DF762CFFB5031F3371618",
+    "sharp_picture.h": "171E5BA4122D9490B9B1DF12CB4F373840B5B1C201353533ADBAB6CA8967C24A",
 }
 ROW_ID = "sharp_picture"
 FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
@@ -141,17 +142,17 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     log: list = []
     assert patcher.SHARP_PICTURE_INI == "Sharp Picture.ini"
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
     assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch" and log[-1]["style"] == "ai-4k"
     assert patcher.read_sharp_picture_fit(out) == "stretch" and patcher.read_sharp_picture_style(out) == "ai-4k"
     # not given: the folder's own choices are kept; none at all: the AI 4K Filter with black bars
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_style="pixel-sharp"), out, {ROW_ID}, log, kept="stretch")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch", kept_style="pixel-sharp")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
     target.unlink()
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\n"
     assert patcher.read_sharp_picture_fit(out) == "bars"
     # the bytes are the picture kit's, for every style
     from picture_kit import styles
@@ -168,6 +169,22 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     assert target.read_bytes() == styles.ini_text("ai-4k", True)
     with pytest.raises(patcher.PatchError):
         patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art"))
+    # the AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "50% strength 4k filter"): given, kept, 50
+    assert patcher.read_sharp_picture_strength(out) == 50
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_strength=75), out, {ROW_ID}, log)
+    assert target.read_bytes() == styles.ini_text("ai-4k", False, 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
+    assert log[-1]["strength"] == 75 and patcher.read_sharp_picture_strength(out) == 75
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept_strength=patcher.read_sharp_picture_strength(out))
+    assert b"\r\nStrength=75\r\n" in target.read_bytes()                              # kept
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_strength=0), out, {ROW_ID}, log, kept_strength=75)
+    assert b"\r\nStrength=0\r\n" in target.read_bytes() and patcher.read_sharp_picture_strength(out) == 0
+    target.write_bytes(target.read_bytes().replace(b"Strength=0", b"Strength=33"))         # off the steps: 50
+    assert patcher.read_sharp_picture_strength(out) == 50
+    target.write_bytes(styles.ini_text("ai-4k", False).replace(b"Strength=50\r\n", b""))   # an older file: none
+    assert patcher.read_sharp_picture_strength(out) is None
+    for bad in (-5, 101, 33, True, "50"):
+        with pytest.raises(patcher.PatchError):
+            patcher.sharp_picture_strength_for(Namespace(sharp_picture_strength=bad))
     # the row off: the file is taken out with the DLL
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {"revive"}, log)
     assert not target.exists() and log[-1]["status"] == "removed"
@@ -180,7 +197,7 @@ def test_an_older_fit_file_is_read_once_and_replaced(tmp_path):
     old.write_bytes(b"[SharpPicture]\r\nFit=stretch\r\n")
     assert patcher.read_sharp_picture_fit(out) == "stretch"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, [], kept=patcher.read_sharp_picture_fit(out))
-    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\n"
+    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
 
 
 def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
@@ -201,6 +218,10 @@ def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
     assert parser.parse_args(base).sharp_picture_style is None
     with pytest.raises(SystemExit):
         parser.parse_args(base + ["--sharp-picture-style", "blurry"])
+    assert parser.parse_args(base + ["--sharp-picture-strength", "25"]).sharp_picture_strength == 25
+    assert parser.parse_args(base).sharp_picture_strength is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--sharp-picture-strength", "strong"])
 
 
 def _bundle(tmp_path):
@@ -247,11 +268,15 @@ def test_an_apply_writes_keeps_and_removes_the_fit(tmp_path):
     ini = game / patcher.SKIN_TONES_FOLDER / patcher.SHARP_PICTURE_INI
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch",
-           "--sharp-picture-style", "pixel-sharp")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"
+           "--sharp-picture-style", "pixel-sharp", "--sharp-picture-strength", "80")
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\n"          # kept
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"          # kept
+    with pytest.raises(patcher.PatchError):                       # off the steps: refused before anything is written
+        _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+               "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-strength", "33")
+    assert b"\r\nStrength=80\r\n" in ini.read_bytes()
     _apply("--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", ROW_ID)                     # reconfiguring the patched folder without Fix Vanilla Game Bugs
     assert not ini.exists() and not (ini.parent / patcher.SHARP_PICTURE_DLL).exists()
@@ -284,6 +309,18 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_style="pixel-sharp")
     assert args.sharp_picture_style == "pixel-sharp"
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_style is None
+    # and the AI 4K Filter's Strength: 50 when none is kept, to the nearest 5 within 0..100
+    assert gui.load_saved_sharp_picture_strength(path) == 50
+    gui.save_saved_sharp_picture_strength(35, path)
+    assert gui.load_saved_sharp_picture_strength(path) == 35
+    assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_style"] == "ai-4k"     # every other key kept
+    for value, want in ((37, 35), (38, 40), (-10, 0), (250, 100), ("x", 50), (None, 50)):
+        assert gui.picture_strength(value) == want, value
+    path.write_text(json.dumps({"sharp_picture_strength": 33}), encoding="utf-8")
+    assert gui.load_saved_sharp_picture_strength(path) == 50
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_strength=70
+                                     ).sharp_picture_strength == 70
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_strength is None
 
 
 def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
@@ -329,9 +366,19 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert app.open_sharp_picture_settings() is window                 # a second click brings it forward
         app.clear_all_settings()
         app.set_sharp_picture_style("pixel-sharp")
-        app.select_owners_default_settings()                # ticks it: the AI 4K Filter with black bars
+        # the Picture tab's Strength slider (the AI 4K Filter's), 0 to 100 in steps of 5, its number beside it
+        scale = app.picture_strength_scale
+        assert (float(scale.cget("from")), float(scale.cget("to")), float(scale.cget("resolution"))) == (0, 100, 5)
+        assert gui.PICTURE_STRENGTH_LABEL == "Strength: lower keeps the original pixel art; higher is smoother (more AI look)"
+        assert app.picture_strength_var.get() == 50 and app.picture_strength_number.cget("text") == "50"
+        scale.set(85)
+        root.update()
+        assert app.sharp_picture_strength == 85 and app.picture_strength_number.cget("text") == "85"
+        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_strength"] == 85
+        app.select_owners_default_settings()                # ticks it: the AI 4K Filter at 50 with black bars
         assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
-        assert app.sharp_picture_style == "ai-4k"
+        assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
+        assert app.picture_strength_var.get() == 50
         assert app.setting_vars["fix_vanilla_game_bugs"].get()                 # Big Game Window stays on
         assert window._vf2_choice.get() == "bars"
         # the Picture tab offers the AI 4K Filter and Pixel-Sharp only (Upscaled Art is held)
@@ -340,10 +387,11 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert app.sharp_picture_style == "ai-4k"
         app.set_sharp_picture_fit("stretch")
         app.set_sharp_picture_style("pixel-sharp")
+        app.set_sharp_picture_strength(10)
         app.setting_vars[ROW_ID].set(True)
         app.select_default_settings()
         assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
-        assert app.sharp_picture_style == "ai-4k"
+        assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
         window._vf2_close()
     finally:
         root.destroy()
@@ -354,11 +402,14 @@ def test_the_guides():
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
     assert any("Off by default; Owner's Defaults and Select All tick it." in line for line in data[ROW_ID]["guide"])
-    assert any("Sharp Full Screen Picture is on (AI 4K Filter, black bars)." in line
+    assert any("Sharp Full Screen Picture is on (AI 4K Filter at 50, black bars)." in line
                for line in data["owners_defaults"]["guide"])
     text = json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + json.dumps(data["picture_maker"])
     assert "Upscaled Art" not in text and "waifu2x" not in text                 # held: not offered
     assert any("Pixel-Sharp" in line for line in data["picture_tab"]["guide"])
+    assert any("lower keeps the original pixel art; higher is smoother (more AI look)" in line
+               for line in data["picture_tab"]["guide"])
+    assert any("AI 4K Filter at Strength 50" in line for line in data["picture_tab"]["guide"])
     assert any("Picture tab" in line for line in data[ROW_ID]["guide"])
     assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \
         (ROOT / "src" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n")
@@ -536,7 +587,7 @@ def harness(tmp_path_factory):
 
 def run(out: Path, mode: str, fit: str = "bars", mouse: bool = True) -> str:
     args = [str(out / "sharp_picture_harness.exe"), str(out / "sdl"), str(out / "game.exe"),
-            str(out / "co" / "vf2sharp_b200.dll"), str(out / "frame.argb"), str(out / f"vf2.{mode}.{fit}"), mode, fit]
+            str(out / "co" / "vf2sharp_b200.dll"), str(out / "frame.argb"), str(out / f"vf2.{mode}.{fit.replace(':', '-')}"), mode, fit]
     if mouse:
         args.append(str(out / "co" / "vf2fsmouse_b200.dll"))
     r = subprocess.run(args, capture_output=True, text=True, timeout=300)
@@ -593,6 +644,42 @@ def test_stretch(harness):
     assert "ok window: the picture fills the window (stretch)" in text
     assert "black bar" not in text
     assert re.search(r"== \d+ check\(s\), 0 failure\(s\) ==", text)
+
+
+def _pictures(out: Path, fit: str) -> dict:
+    """The pictures one run wrote, by state: (width, height, RGB bytes)."""
+    found = {}
+    for path in out.glob(f"vf2.fixed.{fit.replace(':', '-')}.*.argb"):
+        label, size = path.name.split(".")[-3:-1]
+        w, h = (int(n) for n in size.split("x"))
+        found[label] = (w, h, path.read_bytes())
+    return found
+
+
+def test_the_strength(harness):
+    """Picture kit v5's Strength (the owner, 2026-12-09: "50% strength 4k filter"), drawn by the shipped code with the
+    game's own frame: 100 is the AI 4K Filter exactly as before (the CPU reference's checks pass); 0 is Pixel-Sharp;
+    50 is halfway between them; 0 and 100 differ."""
+    np = pytest.importorskip("numpy")
+    texts = {s: run(harness, "fixed", f"bars:{s}") for s in ("100", "0", "50", "pixel-sharp")}
+    _common(texts["100"])
+    for s in ("0", "50", "pixel-sharp"):
+        assert "is the filter's (largest difference" not in texts[s], s         # no reference check, no FAIL
+        assert "largest difference from the AI 4K Filter at Strength 100" in texts[s], s
+    pictures = {s: _pictures(harness, f"bars:{s}") for s in texts}
+    assert set(pictures["100"]) == {"window", "screen", "screen-2x"}
+    for label in pictures["100"]:
+        w, h, _ = pictures["100"][label]
+        arrays = {}
+        for s in texts:
+            pw, ph, data = pictures[s][label]
+            assert (pw, ph) == (w, h), (s, label)
+            arrays[s] = np.frombuffer(data, dtype=np.uint8).reshape(h, w, 4)[:, :, :3].astype(np.int16)
+        assert np.abs(arrays["0"] - arrays["pixel-sharp"]).max() <= 1, label          # 0 is Pixel-Sharp
+        middle = np.abs(2 * arrays["50"] - arrays["0"] - arrays["100"])
+        assert middle.max() <= 4 and middle.mean() < 1.0, label                      # 50 is halfway
+        apart = (np.abs(arrays["0"] - arrays["100"]).max(axis=2) > 2).sum()
+        assert apart * 1000 > w * h, label                                           # and they differ
 
 
 def test_one_more_caller_installs_nothing(harness):

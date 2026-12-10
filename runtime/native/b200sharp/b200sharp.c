@@ -474,7 +474,8 @@ static void __cdecl sp_render_present(void *renderer) {
 /* ---- start -------------------------------------------------------------------------------------------------------- */
 
 /* "Sharp Picture.ini" beside this DLL (the patcher writes it; the Picture tab), [Sharp Picture]: Stretch=1 stretches
-   (else black bars); Style=pixel-sharp is Pixel-Sharp (else the AI 4K Filter, sp_read_style). */
+   (else black bars); Style=pixel-sharp is Pixel-Sharp (else the AI 4K Filter, sp_read_style); Strength=0..100 is the
+   AI 4K Filter's Strength (else 50; sp_read_style reads it, and sp_render binds the frame on s1 to mix it). */
 static void sp_read_settings(void) {
     wchar_t path[MAX_PATH];
     DWORD n = GetModuleFileNameW(g_self, path, MAX_PATH);

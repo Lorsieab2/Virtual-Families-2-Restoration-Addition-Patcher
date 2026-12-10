@@ -330,7 +330,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    with black bars at the sides (a click on a bar does nothing), or fills the
    whole screen: choose in the patch's Settings... window or on the Picture
    tab. The Picture tab also picks the look: AI 4K Filter (the default) or
-   Pixel-Sharp (each game pixel a crisp square block). On slow graphics it
+   Pixel-Sharp (each game pixel a crisp square block), and the AI 4K Filter's
+   Strength: lower keeps the original pixel art; higher is smoother (more AI
+   look); 0 to 100 in steps of 5, 50 by default and in Owner's Defaults. On
+   slow graphics it
    switches to a lighter version by itself; if the graphics card cannot run it
    at all, the game draws as before. With Windows display scaling above 100%,
    Windows enlarges the finished picture a little, so it is sharpest at 100%.
