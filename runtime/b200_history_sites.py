@@ -271,7 +271,10 @@ PINS = [
         "8BCEE80B1E00008BCEE85489000068D80000008D87DC0000006A0050E89170010083C40CB908306600E8C4E7F9FF"
     ), SEARCH, "The patcher's Divorce Spouse (generated, in every variant): DetachAll(spouse) (+2h), "
                "Reset(spouse), the current record's parent 2 (+DCh, D8h bytes) zeroed, then "
-               "UpdateCurrentFamilyRecord (+29h)."),
+               "UpdateCurrentFamilyRecord (+29h). The registers the compiler picks are wildcards: the spouse is "
+               "esi and the record edi under MSVC 14.51 (8B CE, 8D 87), edi and ebx under MSVC 14.52 (8B CF, "
+               "8D 83); the ModR/M bytes at +1h, +8h and +14h. The DLL hooks only the call at +2h, which takes the "
+               "spouse in ecx either way.", wild=((0x1, 1), (0x8, 1), (0x14, 1))),
     Pin("v_detach_all", 0x4BB380, (
         "558BEC51568BF183BE30BC0100007E238B86D4BB01008BCE8945FC8D45FC50FFB6D0BB0100E826FFFFFF83BE30BC0100"
         "007FDD5E8BE55DC3"

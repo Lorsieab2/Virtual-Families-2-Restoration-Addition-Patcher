@@ -26,6 +26,11 @@ def newest_release_zip():
     file rather than the newest release -- downloading B173 after B174 would
     have left the current artifact unchecked. Ordering is by parsed release
     number, with point releases (B155.5) sorting after their base.
+
+    And only the CURRENT release's ZIP -- the one the newest committed identities file names: today's verifier holds
+    today's contract (its required runners, its records), which an older release kept in outputs/ (the release build
+    hard-links B179..B211 there for the gate) rightly does not meet. With the current release's ZIP not built yet,
+    the newest older one is no evidence about this tree: None, and the tests that need a ZIP skip.
     """
     best = None
     for path in (ROOT / "outputs").glob("VF2-B*-Release.zip"):
@@ -35,7 +40,13 @@ def newest_release_zip():
         key = (int(match.group(1)), int(match.group(2) or 0))
         if best is None or key > best[0]:
             best = (key, path)
-    return best[1] if best else None
+    current = newest_identities_on_disk()
+    if best is None or current is None:
+        return best[1] if best else None
+    label = re.match(r"^release-identities-B(\d+)(?:\.(\d+))?\.json$", current.name)
+    if best[0] != (int(label.group(1)), int(label.group(2) or 0)):
+        return None
+    return best[1]
 
 
 def newest_release_identities():

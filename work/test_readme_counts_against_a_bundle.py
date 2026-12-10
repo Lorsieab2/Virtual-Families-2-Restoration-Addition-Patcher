@@ -182,9 +182,11 @@ class ReadmeCountsTests(unittest.TestCase):
             # Difficulty Slider) and Change Sex and Gender Presentation.
             # Twenty-seven since B212's final build (#627): All Children Collect Together (off by default,
             # on in Owner's Defaults).
+            # Twenty-eight since B212's in-place update: Revive is off by default too (the owner, 2026-12-08, as
+            # the Virtual Villagers patcher's Revive).
             self.assertEqual(
-                27, off,
-                "the legend names exactly twenty-seven default-off settings; update it "
+                28, off,
+                "the legend names exactly twenty-eight default-off settings; update it "
                 "if the bundle ever ships a different number",
             )
 

@@ -207,6 +207,21 @@ HEX_hol_detail_impl = (
     "741185C00F94C18D0C4DFFFFFFFFEB0383C9FF837C2434008B6C24440F849500000085FF0F84CB00000085C90F888500"
     "00008D45CE83F803777D8D45CE8D04888944241083F807776EFF348518D35400"
 )
+# The same two generated helpers as MSVC 14.52 compiles them (the B212 core built from main 9924aa75: 0x4C4220 and
+# 0x4C4400). Same arguments and tables, other registers and bounds checks; the tables' fields move.
+HEX_hol_scene_impl_1452 = (
+    "83EC1853555657E8F46EFDFF8B5C24308BF885FF743F85DB743B0F2805D091550033F60F11442410C744242046020000"
+    "C7442424470200000F1F840000000000FF74B4108BCFE8B570FDFF3BD874094683FE0672EB83CEFF8B44242C8B4C243C"
+    "85C00F84F400000085FF0F84EC00000085F60F88E400000083F9320F8CDB00000083F9360F8DE5000000B856555555F7"
+    "EE8BEAC1ED1F03EA8B5424408D046D0000000003C52BF085D20F88BC0000003B14B55C7C55000F8DAF0000008D41CE8D"
+    "04A88D0CC5000000002BC88B04B5507C55008D34C803F20F888E00000081FEC00100000F8D82000000FF34B5687C5500"
+    "8BCFE80970FDFF"
+)
+HEX_hol_detail_impl_1452 = (
+    "83EC20535556578B7C2444E8106DFDFF8B6C24388BD885DB742A85ED74266A168BCBE8F96EFDFF3BE875198B4C244833"
+    "C083F901741185C90F94C08D0445FFFFFFFFEB0383C8FF837C2434000F84A400000085DB0F84DB00000085C00F889400"
+    "000083FF320F8C8B00000083FF360F8D820000008D0485CEFFFFFF03C789442410787383F8087D6EFF348568835500"
+)
 HEX_event = (
     "558BEC83EC38807D1800B802000000538BD9B905000000560F45C18BCB57A33CB15900E8C86C0000D84D148B83546A00"
     "00F30F1015F05D4F00D95DFC3D180100007D22660F6EC00F5BC0F30F5E05B0E15400F30F5805B8E15400F30F5EC2F30F"
@@ -330,9 +345,14 @@ class Pin:
     skip: leading bytes that are wildcards because another companion DLL writes its 5-byte jmp there (this DLL
           never writes them).
     wild: (offset, length) runs that are wildcards because the patch build changes them.
+    alt_of: the pin this one stands in for when another compiler built the executable. It is found the same way
+          (`how` is the primary's), only where the primary's bytes do not match, and exactly one of the two must
+          match. Its `va` is its address in the build named in its note, not in the core variant; its wildcards
+          are its call/jmp displacements and `wild` (every relocated field of that build: the prover checks them
+          against the relocations of each executable it resolves).
     """
 
-    def __init__(self, name, va, hexbytes, how, note, skip=0, wild=()):
+    def __init__(self, name, va, hexbytes, how, note, skip=0, wild=(), alt_of=None):
         self.name = name
         self.va = va
         self.bytes = bytes.fromhex("".join(hexbytes) if isinstance(hexbytes, tuple) else hexbytes)
@@ -340,6 +360,7 @@ class Pin:
         self.note = note
         self.skip = skip
         self.wild = wild
+        self.alt_of = alt_of
 
 
 SEARCH = "search"
@@ -372,6 +393,13 @@ PINS = [
     Pin("hol_detail_impl", 0x4BB450, HEX_hol_detail_impl, ("call", "hol_detail_thunk", 0x18),
         "VF2DrawVillagerBodyFrameImpl head (generated): a portrait body 50..53 from kDetailImageIds[sex * 4 + body] "
         "(+7Ch; female first)."),
+    Pin("hol_scene_impl_1452", 0x4C4220, HEX_hol_scene_impl_1452, ("call", "hol_scene_thunk", 0x18),
+        "hol_scene_impl as MSVC 14.52 compiles it (the B212 core built from main 9924aa75): the same function, "
+        "kImageIds at +ECh, kRoleFrameCounts at +B2h, kRoleOffsets at +CEh, the index below 1C0h.",
+        wild=((0x1D, 4), (0xB2, 4), (0xCE, 4), (0xEC, 4)), alt_of="hol_scene_impl"),
+    Pin("hol_detail_impl_1452", 0x4C4400, HEX_hol_detail_impl_1452, ("call", "hol_detail_thunk", 0x18),
+        "hol_detail_impl as MSVC 14.52 compiles it (the B212 core built from main 9924aa75): kDetailImageIds at "
+        "+8Bh.", wild=((0x8B, 4),), alt_of="hol_detail_impl"),
     Pin("event", 0x4BBF10, HEX_event, SEARCH,
         "CVillager::DrawEventVillager(int, int, EBodyPosition, float, bool) whole: an event pop-up's portrait and the "
         "main screen's; the body through the Holiday helper (+18Dh). Entry hook (6 bytes)."),
@@ -467,6 +495,16 @@ GLOBAL_ALSO = {
     "FAMILY_TREE": (("impregnate", 0x0C), ("vs_rename_message", 0x0A), ("vs_rename_selection", 0x0A)),
     "VILLAGER_MANAGER": (("ad_draw", 0x17),),
     "IMAGE_TABLE": (("gm_find_image", 0x21), ("gm_find_image", 0x27)),
+    # the alternative pins' fields (an alternative that did not match gives no derivation)
+    "HOL_FRAME_IDS": (("hol_scene_impl_1452", 0xEC),),
+    "HOL_ROLE_FRAMES": (("hol_scene_impl_1452", 0xB2),),
+    "HOL_ROLE_OFFSETS": (("hol_scene_impl_1452", 0xCE),),
+    "HOL_DETAIL_IDS": (("hol_detail_impl_1452", 0x8B),),
+}
+# Function entries also derived from an alternative pin: name -> the alternatives.
+FUNCTION_ALSO = {
+    "HOL_SCENE_IMPL": ("hol_scene_impl_1452",),
+    "HOL_DETAIL_IMPL": ("hol_detail_impl_1452",),
 }
 # Core-variant values (evidence, checked by the prover; never given to the DLL).
 CORE_VALUES = {

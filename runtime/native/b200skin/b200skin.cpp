@@ -288,10 +288,11 @@ static unsigned PinAt[kPinCount];
 
 static bool Resolve() {
     if (!ExecutableSections() || !CodeCount) return false;
-    for (unsigned i = 0; i < kPinCount; ++i) PinAt[i] = 0;
+    bool done[kPinCount];
+    for (unsigned i = 0; i < kPinCount; ++i) { PinAt[i] = 0; done[i] = false; }
     for (unsigned i = 0; i < kPinCount; ++i) {
         const SkinPin &pin = SKIN_PINS[i];
-        if (pin.parent >= 0) continue;
+        if (pin.parent >= 0 || pin.alt_of >= 0) continue;
         unsigned hits = 0, at = 0;
         for (unsigned r = 0; r < CodeCount && hits < 2; ++r) {
             unsigned h = 0;
@@ -301,28 +302,42 @@ static bool Resolve() {
         }
         if (hits != 1) { Log("a pin was not found exactly once"); return false; }
         PinAt[i] = at;
+        done[i] = true;
     }
+    // A pin found through a call: its own bytes, or one of its alternatives' (another compiler's build of the same
+    // function, gen_b200_skin_sites.locate); exactly one of them matches. The one that matched holds the address,
+    // the others stay 0 and give no derivation.
     for (unsigned pass = 0; pass < kPinCount; ++pass) {
         for (unsigned i = 0; i < kPinCount; ++i) {
             const SkinPin &pin = SKIN_PINS[i];
-            if (pin.parent < 0 || PinAt[i] || !PinAt[pin.parent]) continue;
+            if (pin.parent < 0 || pin.alt_of >= 0 || done[i] || !PinAt[pin.parent]) continue;
             unsigned target = 0;
             if (!CallTarget(PinAt[pin.parent] + pin.call_offset, &target)) { Log("a pin's parent has no call there"); return false; }
-            if (!Inside(target, pin.len)) { Log("a pin lies outside the code"); return false; }
-            for (unsigned k = 0; k < pin.len; ++k) {
-                if (!pin.mask[k] && ((const unsigned char *)target)[k] != pin.bytes[k]) {
-                    Log("a call target's bytes differ");
-                    return false;
-                }
+            unsigned matched = 0, which = 0;
+            for (unsigned j = 0; j < kPinCount; ++j) {
+                const SkinPin &cand = SKIN_PINS[j];
+                if (j != i && cand.alt_of != (int)i) continue;
+                if (!Inside(target, cand.len)) continue;
+                bool same = true;
+                for (unsigned k = 0; k < cand.len && same; ++k)
+                    if (!cand.mask[k] && ((const unsigned char *)target)[k] != cand.bytes[k]) same = false;
+                if (same) { ++matched; which = j; }
             }
-            PinAt[i] = target;
+            if (matched != 1) {
+                Log(matched ? "more than one alternative matches a call target" : "a call target's bytes differ");
+                return false;
+            }
+            PinAt[which] = target;
+            done[i] = true;
         }
     }
-    for (unsigned i = 0; i < kPinCount; ++i) if (!PinAt[i]) { Log("a pin never resolved"); return false; }
+    for (unsigned i = 0; i < kPinCount; ++i)
+        if (SKIN_PINS[i].alt_of < 0 && !done[i]) { Log("a pin never resolved"); return false; }
     bool have[SKIN_SITE_COUNT];
     for (unsigned i = 0; i < SKIN_SITE_COUNT; ++i) have[i] = false;
     for (unsigned e = 0; e < sizeof(SKIN_EVIDENCE) / sizeof(SKIN_EVIDENCE[0]); ++e) {
         const SkinEvidence &ev = SKIN_EVIDENCE[e];
+        if (!PinAt[ev.pin]) continue;                  // the one of a pin and its alternatives that did not match
         unsigned at = PinAt[ev.pin] + ev.offset;
         unsigned v = ev.kind == 'L' ? at : *(const unsigned *)at;
         if (have[ev.site] && Sites[ev.site] != v) { Log("two derivations of a site disagree"); return false; }
@@ -333,6 +348,7 @@ static bool Resolve() {
     for (unsigned c = 0; c < sizeof(SKIN_CALLS) / sizeof(SKIN_CALLS[0]); ++c) {
         const SkinCall &call = SKIN_CALLS[c];
         unsigned target = 0;
+        if (!PinAt[call.pin]) continue;
         if (!CallTarget(PinAt[call.pin] + call.offset, &target)) { Log("a call is not a call"); return false; }
         if (target != Sites[call.function]) { Log("a call targets another function"); return false; }
     }
@@ -3106,7 +3122,8 @@ static HookWrite *AddWrite(Plan &plan, unsigned va, unsigned len, bool data) {
 
 static unsigned PinOfSite(unsigned site) {
     for (unsigned e = 0; e < sizeof(SKIN_EVIDENCE) / sizeof(SKIN_EVIDENCE[0]); ++e)
-        if (SKIN_EVIDENCE[e].site == site && SKIN_EVIDENCE[e].kind == 'L' && SKIN_EVIDENCE[e].offset == 0)
+        if (SKIN_EVIDENCE[e].site == site && SKIN_EVIDENCE[e].kind == 'L' && SKIN_EVIDENCE[e].offset == 0 &&
+            PinAt[SKIN_EVIDENCE[e].pin])
             return SKIN_EVIDENCE[e].pin;
     return 0xFFFFFFFFu;
 }
