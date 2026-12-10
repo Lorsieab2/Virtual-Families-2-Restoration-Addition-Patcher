@@ -91,7 +91,8 @@ def test_the_b209_core_has_the_site_and_its_five_callers():
 
 def test_every_b212_matrix_executable_has_the_site_once_and_the_six_callers():
     """VF2_B200_MATRIX_GLOB set to the 32 B212 matrix executables: each one has the wrapper exactly once, its call
-    reaches the twelve-argument function, and the six callers (the core's at the module's addresses)."""
+    reaches the twelve-argument function, and the six callers (the core's at the module's addresses: B212's first
+    build, MSVC 14.51, or its in-place update, MSVC 14.52)."""
     pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
     exes = [e for e in sorted(glob.glob(pattern)) if "B212" in Path(e).name] if pattern else []
     if not exes:
@@ -102,7 +103,9 @@ def test_every_b212_matrix_executable_has_the_site_once_and_the_six_callers():
         assert head == SP.TARGET_HEAD, exe
         assert len(callers) == len(SP.B212_CALLERS), (exe, [hex(c) for c in callers])
         if "matrix-core" in exe:
-            assert wrapper == SP.B212_VA and set(callers) == set(SP.B212_CALLERS)
+            assert (wrapper, set(callers)) in ((SP.B212_VA, set(SP.B212_CALLERS)),
+                                               (SP.B212_UPDATE_VA, set(SP.B212_UPDATE_CALLERS))), \
+                (exe, hex(wrapper), [hex(c) for c in sorted(callers)])
 
 
 def _staff_site(path):
@@ -136,7 +139,7 @@ def test_the_visiting_workers_site_is_in_every_executable():
     for exe in exes:
         function = _staff_site(exe)
         if "matrix-core" in exe:
-            assert function == ST.B212_VA
+            assert function in (ST.B212_VA, ST.B212_UPDATE_VA), (exe, hex(function))
 
 
 # ===================================================================== the DLL, emulated

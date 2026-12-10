@@ -363,6 +363,75 @@ def test_every_matrix_executable_resolves():
     assert len(exes) == 32
 
 
+def _linker_minor(data: bytes) -> int:
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    return data[pe + 24 + 3]
+
+
+def test_the_alternative_pins_stand_in_for_the_generated_helpers_only():
+    """MSVC 14.52 (Visual Studio 18 from 2026-12-08) compiles the generated Holiday helpers with other registers and
+    bounds checks: their tables' fields move. Each has an alternative pin, found through the same thunk call; the rest
+    of the DLL never relies on a pin with alternatives."""
+    import gen_b200_skin_sites as G
+    by_name = {p.name: p for p in S.PINS}
+    G.check_alternatives(by_name)
+    alts = {p.name: p for p in S.PINS if p.alt_of}
+    assert {p.alt_of for p in alts.values()} == {"hol_scene_impl", "hol_detail_impl"}
+    for name, p in alts.items():
+        mask = G.pin_mask(p, G._NoRelocations)
+        rel32 = set()
+        for i in G._md().disasm(p.bytes, p.va):
+            if i.mnemonic == "call" or i.mnemonic.startswith("j"):
+                if i.size >= 5:
+                    rel32 |= set(range(i.address - p.va + i.size - 4, i.address - p.va + i.size))
+        wild = {off + k for off, n in p.wild for k in range(n)}
+        assert {k for k, m in enumerate(mask) if m} == rel32 | wild, name
+    # the fields each alternative derives are the primary's, at its own offsets
+    for site in ("HOL_FRAME_IDS", "HOL_ROLE_FRAMES", "HOL_ROLE_OFFSETS", "HOL_DETAIL_IDS"):
+        pin, _off = S.GLOBALS[site]
+        assert [a for a, _ in S.GLOBAL_ALSO[site]] == [n for n, p in alts.items() if p.alt_of == pin]
+
+
+def test_every_later_matrix_executable_resolves_whichever_compiler_built_it():
+    """VF2_B200_MATRIX_GLOB set to a later matrix (B211, B212's first build with MSVC 14.51, or its in-place update
+    with MSVC 14.52): every executable resolves, a 14.52 one through the alternative pins, and an alternative pin's
+    relocated fields are exactly its wildcards (validate_variant)."""
+    import gen_b200_skin_sites as G
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    exes = [e for e in sorted(glob.glob(pattern)) if "B209" not in Path(e).name] if pattern else []
+    if not exes:
+        pytest.skip("VF2_B200_MATRIX_GLOB names no executable after B209")
+    model = G.validate(core_exe().read_bytes())
+    alts = [i for i, e in enumerate(model.pins) if e["alt_of"] >= 0]
+    for exe in exes:
+        data = Path(exe).read_bytes()
+        assert set(G.validate_variant(data, model)) == set(S.ADDRESS_CONSTANTS), exe
+        loc = G.locate(G.Exe(data), model)
+        used = [model.pins[i]["name"] for i in alts if loc[i] is not None]
+        assert used == ([model.pins[i]["name"] for i in alts] if _linker_minor(data) >= 52 else []), exe
+
+
+def test_a_damaged_alternative_is_refused():
+    """A byte of an alternative's fixed bytes changed in a 14.52 executable: neither the primary nor the alternative
+    matches, and the executable is refused."""
+    import gen_b200_skin_sites as G
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    exes = [e for e in sorted(glob.glob(pattern)) if "B209" not in Path(e).name] if pattern else []
+    exes = [e for e in exes if _linker_minor(Path(e).read_bytes()) >= 52]
+    if not exes:
+        pytest.skip("VF2_B200_MATRIX_GLOB names no MSVC 14.52 executable")
+    import pefile
+    model = G.validate(core_exe().read_bytes())
+    data = bytearray(Path(exes[0]).read_bytes())
+    loc = G.locate(G.Exe(bytes(data)), model)
+    i = G._pin_index("hol_scene_impl_1452")
+    k = next(j for j, m in enumerate(model.pins[i]["mask"]) if not m and j > 0x40)
+    pe = pefile.PE(data=bytes(data), fast_load=True)
+    data[pe.get_offset_from_rva(loc[i] + k - pe.OPTIONAL_HEADER.ImageBase)] ^= 0xFF
+    with pytest.raises(G.SiteError):
+        G.validate_variant(bytes(data), model)
+
+
 def skin_written(data: bytes) -> bytes:
     """The executable as it is in memory after this DLL's install: its 6 entry jmps, 6 call retargets and the random
     new people's and the visiting workers' call retargets (each to an address outside the image)."""

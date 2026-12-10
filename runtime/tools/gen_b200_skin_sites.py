@@ -52,10 +52,15 @@ def _pin_index(name: str) -> int:
     raise SiteError(f"no pin {name}")
 
 
+class _NoRelocations:
+    """An alternative pin is not in the core variant: its relocated fields are its own `wild` runs."""
+    relocs = ()
+
+
 def build_model(core: Exe) -> Model:
     m = Model()
     for p in S.PINS:
-        mask = pin_mask(p, core)
+        mask = pin_mask(p, _NoRelocations if p.alt_of else core)
         if p.how == S.SEARCH:
             parent, off = -1, 0
         else:
@@ -64,10 +69,12 @@ def build_model(core: Exe) -> Model:
                 raise SiteError(f"{p.name}: unknown locator {p.how}")
             parent = _pin_index(parent_name)
         m.pins.append({"name": p.name, "bytes": p.bytes, "mask": mask, "parent": parent, "offset": off,
-                       "va": p.va})
+                       "va": p.va, "alt_of": _pin_index(p.alt_of) if p.alt_of else -1})
     for si, name in enumerate(m.sites):
         if name in S.FUNCTIONS:
             m.evidence.append((si, "L", _pin_index(S.FUNCTIONS[name]), 0))
+            for alt in S.FUNCTION_ALSO.get(name, ()):
+                m.evidence.append((si, "L", _pin_index(alt), 0))
         elif name in S.RETURNS:
             pin, off = S.RETURNS[name]
             m.evidence.append((si, "L", _pin_index(pin), off))
@@ -88,15 +95,28 @@ def build_model(core: Exe) -> Model:
     return m
 
 
-def locate(exe: Exe, model: Model) -> list[int]:
+def _matches(exe: Exe, va: int, e: dict) -> bool:
+    try:
+        live = exe.read(va, len(e["bytes"]))
+    except SiteError:
+        return False
+    return not any(not w and a != b for a, b, w in zip(live, e["bytes"], e["mask"]))
+
+
+def locate(exe: Exe, model: Model) -> list[int | None]:
+    """Where each pin is; None for an alternative that did not match (its primary did) or a primary that did not
+    (its alternative did). Exactly one of a pin and its alternatives matches, or SiteError."""
     code = exe.executable()
-    loc = [None] * len(model.pins)
-    pending = list(range(len(model.pins)))
+    loc: list[int | None] = [None] * len(model.pins)
+    alts = {i: [j for j, a in enumerate(model.pins) if a["alt_of"] == i] for i in range(len(model.pins))}
+    pending = [i for i, e in enumerate(model.pins) if e["alt_of"] < 0]
     while pending:
         progress = False
         for i in list(pending):
             e = model.pins[i]
             if e["parent"] < 0:
+                if alts[i]:
+                    raise SiteError(f"{e['name']}: a searched pin with an alternative")
                 hits = find_all(code, e["bytes"], e["mask"])
                 if len(hits) != 1:
                     raise SiteError(f"{e['name']}: found {len(hits)} times")
@@ -104,10 +124,13 @@ def locate(exe: Exe, model: Model) -> list[int]:
             else:
                 if loc[e["parent"]] is None:
                     continue
-                loc[i] = call_target(exe, loc[e["parent"]] + e["offset"])
-                live = exe.read(loc[i], len(e["bytes"]))
-                if any(not w and a != b for a, b, w in zip(live, e["bytes"], e["mask"])):
+                target = call_target(exe, loc[e["parent"]] + e["offset"])
+                matched = [j for j in [i] + alts[i] if _matches(exe, target, model.pins[j])]
+                if not matched:
                     raise SiteError(f"{e['name']}: the call target's bytes differ")
+                if len(matched) > 1:
+                    raise SiteError(f"{e['name']}: more than one alternative matches the call target")
+                loc[matched[0]] = target
             pending.remove(i)
             progress = True
         if not progress:
@@ -139,11 +162,18 @@ def resolve(exe: Exe, model: Model) -> dict[str, int]:
     loc = locate(exe, model)
     value = {}
     for si, kind, pi, off in model.evidence:
+        if loc[pi] is None:                    # the one of a pin and its alternatives that did not match
+            continue
         v = loc[pi] + off if kind == "L" else exe.u32(loc[pi] + off)
         name = model.sites[si]
         if value.setdefault(name, v) != v:
             raise SiteError(f"{name}: derivations disagree ({value[name]:#x} vs {v:#x})")
+    missing = [n for n in model.sites if n not in value]
+    if missing:
+        raise SiteError(f"underived: {', '.join(missing)}")
     for pi, off, func in model.calls:
+        if loc[pi] is None:
+            continue
         target = call_target(exe, loc[pi] + off)
         if target != value[model.sites[func]]:
             raise SiteError(f"{model.pins[pi]['name']}+{off:#x}: not a call to {model.sites[func]}")
@@ -254,12 +284,13 @@ def validate(exe_bytes: bytes) -> Model:
         if pin.name in names:
             raise SiteError(f"duplicate pin {pin.name}")
         names.add(pin.name)
-        if core.read(pin.va, len(pin.bytes)) != pin.bytes:
+        if not pin.alt_of and core.read(pin.va, len(pin.bytes)) != pin.bytes:
             raise SiteError(f"{pin.name} at {pin.va:#x}: the executable's bytes differ from the pinned bytes")
         insns = list(_md().disasm(pin.bytes, pin.va))
         if sum(i.size for i in insns) != len(pin.bytes):
             raise SiteError(f"{pin.name}: pinned bytes are not whole instructions")
     by_name = {p.name: p for p in S.PINS}
+    check_alternatives(by_name)
     for name, values in _cross_checks().items():
         got = _operands(by_name[name])
         for want in values:
@@ -267,6 +298,10 @@ def validate(exe_bytes: bytes) -> Model:
                 raise SiteError(f"{name}: no operand {want:#x}")
     model = build_model(core)
     for e in model.pins:
+        if e["alt_of"] >= 0:
+            if sum(1 for w in e["mask"] if not w) < 16:
+                raise SiteError(f"{e['name']}: too few fixed bytes to tell it")
+            continue                            # not in the core variant: proved on the executables it matches
         if e["parent"] < 0:
             if sum(1 for w in e["mask"] if not w) < 16:
                 raise SiteError(f"{e['name']}: too few fixed bytes to search for")
@@ -324,9 +359,51 @@ def validate(exe_bytes: bytes) -> Model:
     return model
 
 
+def check_alternatives(by_name: dict) -> None:
+    """An alternative stands in for one call-located pin that nothing else is found through, hooks or is returned
+    to, and derives what its primary derives (the same functions and globals, at its own offsets)."""
+    for pin in S.PINS:
+        if not pin.alt_of:
+            continue
+        primary = by_name.get(pin.alt_of)
+        if primary is None or primary.alt_of:
+            raise SiteError(f"{pin.name}: stands in for {pin.alt_of}, which is no primary pin")
+        if pin.how != primary.how or pin.how == S.SEARCH:
+            raise SiteError(f"{pin.name}: not found as {pin.alt_of} is (through the same call)")
+        if pin.skip:
+            raise SiteError(f"{pin.name}: an alternative with hooked leading bytes")
+        users = [p.name for p in S.PINS if p.how != S.SEARCH and p.how[1] in (pin.name, primary.name)]
+        users += [n for n, (p, _o, _f) in S.CALL_HOOKS.items() if p in (pin.name, primary.name)]
+        users += [f"{p}+{o:#x}" for p, o, _f in S.CALLS if p in (pin.name, primary.name)]
+        users += [n for n, (p, _o) in S.RETURNS.items() if p in (pin.name, primary.name)]
+        users += [n for n in S.ENTRY_HOOKS if S.FUNCTIONS.get(n) in (pin.name, primary.name)]
+        if users:
+            raise SiteError(f"{pin.name}: {', '.join(users)} rely on a pin with alternatives")
+        for name, p in S.FUNCTIONS.items():
+            if (p == primary.name) != (pin.name in S.FUNCTION_ALSO.get(name, ())):
+                raise SiteError(f"{pin.name}: does not derive {name} as {primary.name} does")
+        for name, (p, _o) in S.GLOBALS.items():
+            if (p == primary.name) != any(a == pin.name for a, _ in S.GLOBAL_ALSO.get(name, ())):
+                raise SiteError(f"{pin.name}: does not derive {name} as {primary.name} does")
+
+
 def validate_variant(exe_bytes: bytes, model: Model) -> dict[str, int]:
-    """Prove another executable: every pin located, every derivation agrees."""
-    return resolve(Exe(exe_bytes), model)
+    """Prove another executable: every pin located, every derivation agrees, and an alternative pin that matched
+    has its relocated fields exactly where its `wild` runs say."""
+    exe = Exe(exe_bytes)
+    value = resolve(exe, model)
+    loc = locate(exe, model)
+    by_name = {p.name: p for p in S.PINS}
+    for i, e in enumerate(model.pins):
+        if e["alt_of"] < 0 or loc[i] is None:
+            continue
+        at, n = loc[i], len(e["bytes"])
+        relocated = {r - at for r in exe.relocs if at <= r < at + n}
+        wild = {off for off, length in by_name[e["name"]].wild if length == 4}
+        if relocated != wild or any(length != 4 for _off, length in by_name[e["name"]].wild):
+            raise SiteError(f"{e['name']}: relocated fields at {sorted(map(hex, relocated))}, wildcards at "
+                            f"{sorted(map(hex, wild))}")
+    return value
 
 
 # ---------------------------------------------------------------- header
@@ -348,6 +425,8 @@ def render_header(model: Model) -> str:
         "    const char *name; unsigned len; const unsigned char *bytes; const unsigned char *mask;",
         "    int parent;           // -1: searched for; else the pin whose call at call_offset targets it",
         "    unsigned call_offset; // offset of that E8 byte in the parent",
+        "    int alt_of;           // -1; else the pin this one stands in for when another compiler built the",
+        "                          // executable: tried at the same call target, exactly one of them must match",
         "};",
         "struct SkinEvidence { unsigned char site; char kind; unsigned char pin; unsigned offset; };",
         "struct SkinCall { unsigned char pin; unsigned offset; unsigned char function; };",
@@ -374,7 +453,7 @@ def render_header(model: Model) -> str:
     out.append("static const SkinPin SKIN_PINS[] = {")
     for e in model.pins:
         out.append(f'    {{ "{e["name"]}", {len(e["bytes"])}u, spin_{e["name"]}, smask_{e["name"]}, '
-                   f'{e["parent"]}, 0x{e["offset"]:X}u }},')
+                   f'{e["parent"]}, 0x{e["offset"]:X}u, {e["alt_of"]} }},')
     out.append("};")
     out.append("")
     out.append("static const SkinEvidence SKIN_EVIDENCE[] = {")

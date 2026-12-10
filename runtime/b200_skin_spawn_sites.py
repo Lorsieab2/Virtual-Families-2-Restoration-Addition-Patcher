@@ -62,6 +62,11 @@ B212_CALLERS = {
     0x48C9A5: "CScrollingStoreScene::HandleUpgrade: Adoption Services",
     0x4BCD8B: "Revive (VF2ReviveBringBack)",
 }
+# The same in B212's in-place update, whose executables MSVC 14.52 builds (the first build's MSVC 14.51): the game's
+# own five callers stay where they were, the wrapper and Revive's generated caller move (reference only too).
+B212_UPDATE_VA = 0x4D0820
+B212_UPDATE_CALLERS = {**{va: what for va, what in B212_CALLERS.items() if va != 0x4BCD8B},
+                       0x4BDE1A: "Revive (VF2ReviveBringBack)"}
 HEADER = "b200skin_spawn.h"
 
 
