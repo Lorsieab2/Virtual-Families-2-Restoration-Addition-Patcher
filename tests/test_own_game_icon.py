@@ -44,6 +44,10 @@ VF1_ICON = {
     64: "72f0bbbe5ef33897edaf05a9eec89499f5cce0d91de2737fbedfb50aedcf4d17",
     256: "7c04b2b8cf149ca70ad99aa4db6057b48b6322668d609027a7726a4b8eccd2e1",
 }
+# The 32x32 size has 1-, 4- and 8-bit frames (ico_frames below keys Pillow's pick by size). The picture beside the
+# title is the 8-bit one (the owner: "use 32 px icons"), Pillow's ico.getimage((32, 32), bpp=8).
+VF2_ICON_32_8BIT = "bd7f5009f6e1989f501d159188fd3d8818904e6fc55fec8429d5eb350bf8943a"
+VF1_ICON_32_8BIT = "4f95ab04658c6b35095d58f6dae922ea8a0b0342d89ad6ad88a7ed4572497db5"
 
 
 def pixels(image) -> str:
@@ -109,10 +113,12 @@ def test_the_kept_hashes_are_the_vanilla_exes_icon():
 
 @pytest.mark.parametrize("folder", FOLDERS, ids=["src", "work"])
 def test_the_icon_files_are_virtual_families_2s_own(folder):
-    """patcher_icon.ico is the game's icon group, frame for frame; patcher_icon.png (beside the title) its 48x48."""
+    """patcher_icon.ico is the game's icon group, frame for frame; patcher_icon.png (beside the title) its 8-bit
+    32x32 frame, pixel for pixel."""
     assert ico_frames((folder / gui.PATCHER_ICON_ICO).read_bytes()) == VF2_ICON
+    frame = Image.open(folder / gui.PATCHER_ICON_ICO).ico.getimage((32, 32), bpp=8)
     png = Image.open(folder / gui.PATCHER_ICON_PNG)
-    assert png.size == (48, 48) and pixels(png) == VF2_ICON[48]
+    assert png.size == (32, 32) and pixels(png) == pixels(frame) == VF2_ICON_32_8BIT
 
 
 def test_the_release_ships_the_same_icon(tmp_path):
@@ -127,7 +133,7 @@ def test_the_release_ships_the_same_icon(tmp_path):
 def test_no_picture_the_patcher_shows_is_another_games_icon():
     """No picture in the patcher's folders (its icons, the Family Tree's pictures, src and work) is a frame of
     Virtual Families 1's icon."""
-    other = set(VF1_ICON.values())
+    other = set(VF1_ICON.values()) | {VF1_ICON_32_8BIT}
     for top in (ROOT / "src", ROOT / "work" / "assets", ROOT / "work" / "family_tree_backgrounds"):
         for path in top.rglob("*"):
             if path.suffix.lower() not in (".png", ".ico", ".bmp", ".gif", ".jpg"):
@@ -186,7 +192,7 @@ class Var:
 def test_the_patcher_window_loads_the_games_icon(tk_root, monkeypatch):
     """The patcher's window and title, as VF2PatcherGUI.__init__ loads them (the PNG with the saved paths, then the
     .ico): both from src\\assets, the PNG the default of every window it opens, and the picture beside the title
-    the 48x48 frame at its own size. Under pytest only, Tk's first photo image in a fresh interpreter now and then
+    the 32x32 frame at its own size, never scaled. Under pytest only, Tk's first photo image in a fresh interpreter now and then
     fails with an empty TclError and the GUI goes on to the next place it looks (work\\assets, the same bytes:
     test_the_icon_files_are_virtual_families_2s_own), so either folder's PNG is this game's."""
     monkeypatch.setattr(gui, "load_saved_paths", lambda: {})
@@ -198,7 +204,8 @@ def test_the_patcher_window_loads_the_games_icon(tk_root, monkeypatch):
     gui.VF2PatcherGUI._load_icons(probe)
     assert [c[:2] for c in probe.root.calls] == [("iconphoto", True), ("iconbitmap", ASSETS / gui.PATCHER_ICON_ICO)]
     assert probe.root.calls[0][2] in [folder / gui.PATCHER_ICON_PNG for folder in FOLDERS]
-    assert (probe.title_icon_image.width(), probe.title_icon_image.height()) == (48, 48)
+    assert probe.title_icon_image is probe.window_icon_image
+    assert (probe.title_icon_image.width(), probe.title_icon_image.height()) == (32, 32)
 
 
 def test_the_close_check_prompt_has_the_games_icon(tk_root, monkeypatch):
