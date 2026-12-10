@@ -466,8 +466,8 @@ MUTATIONS = [
      "case ID_TC_FAST: ChooseSpeed(B200TC_SPEED_SLOW);"),
     ("speed: 10x is 5x", "b200time_time.inc", "case ID_TC_X10: ChooseSpeed(B200TC_SPEED_10X);",
      "case ID_TC_X10: ChooseSpeed(B200TC_SPEED_5X);"),
-    ("dialog: warp without asking", "b200time_time.inc", "MB_YESNO | MB_ICONQUESTION) != IDYES) return;",
-     "MB_YESNO | MB_ICONQUESTION) != IDYES && false) return;"),
+    ("dialog: warp without asking", "b200time_time.inc", "MB_YESNO | MB_ICONQUESTION) != IDYES) {",
+     "MB_YESNO | MB_ICONQUESTION) != IDYES && false) {"),
     # the price is the store's CalcPrice since #554 (GetPrice alone missed the cheats and the sliders)
     ("price: built in", "b200time_time.inc", "    return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);",
      "    return 2 * 1000;"),
