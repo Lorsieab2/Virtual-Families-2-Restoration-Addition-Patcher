@@ -72,10 +72,11 @@ PRESET_BUTTONS = (
 # same day: it was the reverse before).
 # Content Filters stays off there too: the Virtual Villagers Fun Patcher's filters are off everywhere.
 # Learning Skills Never Fails stays off there as well, as in the Virtual Villagers patcher (the owner, 2026-12-03).
-# Sharp Full Screen Picture (AI 4K Filter) stays off there too (the owner, 2026-12-08: "Turn the 4k filter off in
-# defaults and in owners defaults for all games please. But keep the big windows patch").
+# Sharp Full Screen Picture (AI 4K Filter) is ON there (the owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), the AI 4K Filter with
+# black bars; Default Patches leaves it off (2026-12-08: "Turn the 4k filter off in defaults ... But keep the big
+# windows patch").
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
-                                            difficulty_sliders.NEVER_FAILS_SETTING_ID, "sharp_picture"})
+                                            difficulty_sliders.NEVER_FAILS_SETTING_ID})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players; Owner's Defaults ticks them and
 # sets each to its Owner's Defaults number (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default
@@ -298,14 +299,13 @@ SHARP_PICTURE_SETTING_ID = "sharp_picture"
 SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
 # The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
 # the graphics replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"):
-# the picture's style while Sharp Full Screen Picture is ticked. Its three styles, their words and the ini are the
-# picture kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is
-# this patcher's.
+# the picture's style while Sharp Full Screen Picture is ticked. The styles, their words and the ini are the picture
+# kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is this
+# patcher's. Upscaled Art is not offered: the owner, 2026-12-09: "hold on the upscale work until I say so".
 SHARP_PICTURE_STYLE_KEY = "sharp_picture_style"
-PICTURE_STYLES = picture_styles.STYLES
+PICTURE_STYLES = tuple(style for style in picture_styles.STYLES if style[0] in patcher.SHARP_PICTURE_STYLES)
 PICTURE_TAB_INTRO = picture_styles.TAB_INTRO
-PICTURE_TAB_NOTE = ("Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab. Upscaled "
-                    "Art is drawn as the AI 4K Filter until its art is built for Virtual Families 2.")
+PICTURE_TAB_NOTE = "Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab."
 PICTURE_FIT_TITLE = "Black bars or stretch"
 SHARP_PICTURE_SETTINGS_INTRO = "How the sharp picture fills a screen wider than the game. Patch again after a change."
 SHARP_PICTURE_BARS_LABEL = "Keep the picture's shape: black bars at the sides (a click on a bar does nothing)"
@@ -320,16 +320,16 @@ def load_saved_sharp_picture_fit(settings_path: Path | None = None) -> str:
 
 
 def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
-    """The Picture tab's style the settings file keeps (the AI 4K Filter when it keeps none it knows)."""
+    """The Picture tab's style the settings file keeps (the AI 4K Filter when it keeps none it offers)."""
     data = _read_settings_file(settings_path or local_settings_path())
-    return picture_styles.style_or_default(data.get(SHARP_PICTURE_STYLE_KEY))
+    return patcher.offered_sharp_picture_style(data.get(SHARP_PICTURE_STYLE_KEY))
 
 
 def save_saved_sharp_picture_style(style: str, settings_path: Path | None = None) -> None:
     """Keep the Picture tab's style in the settings file (every other key is kept)."""
     path = settings_path or local_settings_path()
     data = _read_settings_file(path)
-    data[SHARP_PICTURE_STYLE_KEY] = picture_styles.style_or_default(style)
+    data[SHARP_PICTURE_STYLE_KEY] = patcher.offered_sharp_picture_style(style)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -2632,7 +2632,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def set_sharp_picture_style(self, style: str) -> str:
         """Choose the Picture tab's style, save it, and show it on the tab."""
-        chosen = picture_styles.style_or_default(style)
+        chosen = patcher.offered_sharp_picture_style(style)
         if chosen != self.sharp_picture_style:
             self.sharp_picture_style = chosen
             try:

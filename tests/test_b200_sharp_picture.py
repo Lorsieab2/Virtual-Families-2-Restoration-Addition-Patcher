@@ -88,17 +88,17 @@ def test_the_row_is_off_by_default_and_names_its_need():
     assert "3840x2160" in r["description"] and "1024x768" in r["description"]
 
 
-def test_off_in_default_patches_and_owners_defaults_select_all_ticks_it():
+def test_off_in_default_patches_on_in_owners_defaults_select_all_ticks_it():
     # the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games please. But
-    # keep the big windows patch"
+    # keep the big windows patch"; 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."
     import offline_vf2_patcher_gui as gui
-    assert ROW_ID in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and ROW_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
+    assert ROW_ID not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS and ROW_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
     setting = patcher.PatchSetting(id=ROW_ID, label="x", description="d", default=False, category="optional")
     fix = patcher.PatchSetting(id="fix_vanilla_game_bugs", label="x", description="d", default=True,
                                category="optional")
-    assert gui.owners_default_selection({ROW_ID: setting, fix.id: fix}) == {fix.id}
+    assert gui.owners_default_selection({ROW_ID: setting, fix.id: fix}) == {ROW_ID, fix.id}
     assert row()["default"] is False
-    assert "Off by default and in Owner's Defaults; Select All ticks it." in row()["description"]
+    assert "Off by default; Owner's Defaults and Select All tick it." in row()["description"]
 
 
 def test_the_exporters_record_needs_both_settings(tmp_path):
@@ -155,10 +155,19 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     assert patcher.read_sharp_picture_fit(out) == "bars"
     # the bytes are the picture kit's, for every style
     from picture_kit import styles
-    for style in styles.KEYS:
+    assert patcher.SHARP_PICTURE_STYLES == ("ai-4k", "pixel-sharp")
+    for style in patcher.SHARP_PICTURE_STYLES:
         patcher.write_sharp_picture_fit(Namespace(sharp_picture_style=style), out, {ROW_ID}, log)
         assert target.read_bytes() == styles.ini_text(style, False)
         assert patcher.read_sharp_picture_style(out) == style
+    # Upscaled Art is held (the owner, 2026-12-09: "hold on the upscale work until I say so"): a folder that has it gets the AI 4K Filter
+    target.write_bytes(styles.ini_text("upscaled-art", True))
+    assert patcher.read_sharp_picture_style(out) == "ai-4k"
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept=patcher.read_sharp_picture_fit(out),
+                                    kept_style=patcher.read_sharp_picture_style(out))
+    assert target.read_bytes() == styles.ini_text("ai-4k", True)
+    with pytest.raises(patcher.PatchError):
+        patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art"))
     # the row off: the file is taken out with the DLL
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {"revive"}, log)
     assert not target.exists() and log[-1]["status"] == "removed"
@@ -268,8 +277,12 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
     path.write_text(json.dumps({"sharp_picture_style": "blurry"}), encoding="utf-8")
     assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
-    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_style="upscaled-art")
-    assert args.sharp_picture_style == "upscaled-art"
+    path.write_text(json.dumps({"sharp_picture_style": "upscaled-art"}), encoding="utf-8")   # held: not offered
+    assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
+    gui.save_saved_sharp_picture_style("upscaled-art", path)
+    assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_style"] == "ai-4k"
+    args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_style="pixel-sharp")
+    assert args.sharp_picture_style == "pixel-sharp"
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_style is None
 
 
@@ -315,11 +328,16 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
         assert app.open_sharp_picture_settings() is window                 # a second click brings it forward
         app.clear_all_settings()
-        app.setting_vars[ROW_ID].set(True)
-        app.select_owners_default_settings()                                # leaves it off, back to black bars
-        assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
-        assert app.setting_vars["fix_vanilla_game_bugs"].get()
+        app.set_sharp_picture_style("pixel-sharp")
+        app.select_owners_default_settings()                # ticks it: the AI 4K Filter with black bars
+        assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        assert app.sharp_picture_style == "ai-4k"
+        assert app.setting_vars["fix_vanilla_game_bugs"].get()                 # Big Game Window stays on
         assert window._vf2_choice.get() == "bars"
+        # the Picture tab offers the AI 4K Filter and Pixel-Sharp only (Upscaled Art is held)
+        assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp"]
+        app.set_sharp_picture_style("upscaled-art")
+        assert app.sharp_picture_style == "ai-4k"
         app.set_sharp_picture_fit("stretch")
         app.set_sharp_picture_style("pixel-sharp")
         app.setting_vars[ROW_ID].set(True)
@@ -335,9 +353,11 @@ def test_the_guides():
     data = json.loads((ROOT / "src" / "vf2_how_to_use.json").read_text(encoding="utf-8"))["controls"]
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
-    assert any("Off by default and in Owner's Defaults; Select All ticks it." in line for line in data[ROW_ID]["guide"])
-    assert any("Learning Skills Never Fails and Sharp Full Screen Picture (AI 4K Filter)." in line
+    assert any("Off by default; Owner's Defaults and Select All tick it." in line for line in data[ROW_ID]["guide"])
+    assert any("Sharp Full Screen Picture is on (AI 4K Filter, black bars)." in line
                for line in data["owners_defaults"]["guide"])
+    text = json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + json.dumps(data["picture_maker"])
+    assert "Upscaled Art" not in text and "waifu2x" not in text                 # held: not offered
     assert any("Pixel-Sharp" in line for line in data["picture_tab"]["guide"])
     assert any("Picture tab" in line for line in data[ROW_ID]["guide"])
     assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \

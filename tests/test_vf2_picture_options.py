@@ -201,6 +201,8 @@ def test_save_all_with_waifu2x_missing_names_every_picture(tmp_path, monkeypatch
 
 
 def test_the_studio_window_offers_the_sizes(monkeypatch, tmp_path):
+    """Held (the owner, 2026-12-09: "hold on the upscale work until I say so"): no waifu2x or Upscaled Art size is
+    offered, even with the art there; with OFFER_UPSCALING they come back."""
     tk = pytest.importorskip("tkinter")
     try:
         root = tk.Tk()
@@ -208,6 +210,12 @@ def test_the_studio_window_offers_the_sizes(monkeypatch, tmp_path):
         pytest.skip("no display available for Tk")
     root.withdraw()
     try:
+        assert pm.OFFER_UPSCALING is False
+        monkeypatch.setattr(upscaled, "available", lambda: True)
+        studio_window = pm.PictureMaker(root, [])
+        assert list(studio_window.size_radios) == ["1x", "2x", "4x", "custom"]
+        studio_window.window.destroy()
+        monkeypatch.setattr(pm, "OFFER_UPSCALING", True)
         for present in (False, True):
             monkeypatch.setattr(upscaled, "available", lambda present=present: present)
             studio_window = pm.PictureMaker(root, [])
@@ -220,7 +228,8 @@ def test_the_studio_window_offers_the_sizes(monkeypatch, tmp_path):
         root.destroy()
 
 
-def test_the_guides_name_the_new_sizes():
+def test_the_guides_do_not_offer_the_held_sizes():
     data = json.loads((ROOT / "src" / "vf2_how_to_use.json").read_text(encoding="utf-8"))["controls"]
     lines = " ".join(data["picture_maker"]["guide"])
-    assert "waifu2x 2x or 4x" in lines and "Upscaled Art 4x" in lines and "Upscaled Art 4x" in lines and "Tools\\waifu2x" in lines
+    assert "waifu2x" not in lines and "Upscaled Art" not in lines
+    assert "Save PNG: game size, 2x, 4x or your own size." in lines

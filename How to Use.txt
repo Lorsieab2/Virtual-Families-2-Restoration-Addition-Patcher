@@ -47,9 +47,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Events, Every Random Event Can Happen and the eleven Difficulty
      Sliders, whose numbers go back to 1x (the bank to 10%).
    - Owner's Defaults: every patch except Up to 28 Children, Content
-     Filters, Learning Skills Never Fails and Sharp Full Screen Picture
-     (AI 4K Filter), the cheats and
-     both invisible-furniture patches included; of the two text settings it
+     Filters and Learning Skills Never Fails, the cheats, Sharp Full Screen
+     Picture (AI 4K Filter) and both invisible-furniture patches included; of the two text settings it
      ticks Render Unicode with In-Game Fonts (Use Unicode Font stays off).
      It also ticks the eleven Difficulty Sliders at the owner's numbers
      (Prices, Sickness Speed and Food Eaten 2x, Salary Payouts 0.5x,
@@ -322,18 +321,16 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    two small DLLs in the same folder (vf2upgrades_b200.dll,
    vf2headlook_b200.dll) and is not yet tested in a running game.
 
-   Sharp Full Screen Picture (AI 4K Filter) (off by default and in Owner's
-   Defaults; Select All ticks it) draws the game's picture sharp at your screen's
+   Sharp Full Screen Picture (AI 4K Filter) (off by default; Owner's Defaults
+   and Select All tick it) draws the game's picture sharp at your screen's
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
    own AI filter, which redraws the picture as you play: smooth, crisp edges and
    text instead of blocky or blurred. The window keeps the game's own
    1024x768; full screen uses the whole screen. The picture keeps its shape
    with black bars at the sides (a click on a bar does nothing), or fills the
    whole screen: choose in the patch's Settings... window or on the Picture
-   tab. The Picture tab also picks the look: AI 4K Filter (the default),
-   Pixel-Sharp (each game pixel a crisp square block) or Upscaled Art (drawn
-   as the AI 4K Filter until that art is ready for this game). On slow
-   graphics it
+   tab. The Picture tab also picks the look: AI 4K Filter (the default) or
+   Pixel-Sharp (each game pixel a crisp square block). On slow graphics it
    switches to a lighter version by itself; if the graphics card cannot run it
    at all, the game draws as before. With Windows display scaling above 100%,
    Windows enlarges the finished picture a little, so it is sharpest at 100%.

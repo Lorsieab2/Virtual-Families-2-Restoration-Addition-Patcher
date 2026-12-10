@@ -1445,7 +1445,14 @@ SHARP_PICTURE_DLL = "vf2sharp_b200.dll"
 SHARP_PICTURE_INI = picture_styles.INI_NAME                # "Sharp Picture.ini" (the picture kit's styles.py)
 OLD_SHARP_PICTURE_INI = "vf2sharp.ini"
 SHARP_PICTURE_FITS = ("bars", "stretch")
-SHARP_PICTURE_STYLES = picture_styles.KEYS                 # ai-4k, pixel-sharp, upscaled-art (the picture kit's)
+# The styles offered: the AI 4K Filter (the default) and Pixel-Sharp. The kit's third, upscaled-art, is held (the owner,
+# 2026-12-09: "hold on the upscale work until I say so"): a folder or settings file that has it gets the AI 4K Filter.
+SHARP_PICTURE_STYLES = (picture_styles.AI_4K, picture_styles.PIXEL_SHARP)
+
+
+def offered_sharp_picture_style(style) -> str:
+    """`style` when it is offered (SHARP_PICTURE_STYLES), else the AI 4K Filter."""
+    return style if style in SHARP_PICTURE_STYLES else picture_styles.AI_4K
 
 
 def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
@@ -1513,7 +1520,9 @@ def read_sharp_picture_fit(output_dir: Path | None) -> str | None:
 def read_sharp_picture_style(output_dir: Path | None) -> str | None:
     """The Picture tab's style the folder has now, or None (none, or it cannot be read)."""
     value = _sharp_picture_values(output_dir).get("style")
-    return value if value in SHARP_PICTURE_STYLES else None
+    if value in picture_styles.KEYS:
+        return offered_sharp_picture_style(value)          # upscaled-art (held): the AI 4K Filter
+    return None
 
 
 def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) -> tuple[str, ...]:
@@ -5496,9 +5505,8 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument(
         "--sharp-picture-style",
         choices=SHARP_PICTURE_STYLES,
-        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default), pixel-sharp "
-             "(each game pixel a crisp square block, only the seams softened) or upscaled-art (the game's art redrawn "
-             "4x; drawn as the AI 4K Filter until its companion is built for this game); written as Style= in "
+        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default) or "
+             "pixel-sharp (each game pixel a crisp square block, only the seams softened); written as Style= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
     )

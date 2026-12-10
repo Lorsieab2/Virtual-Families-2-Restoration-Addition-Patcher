@@ -235,9 +235,9 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Revive (the owner, 2026-12-08: "use the same defaults as vv"): off by default, ticked by Owner's Defaults and
     # Select All, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers.
     REVIVE_EXCEPTIONS = frozenset({"revive"})
-    # Sharp Full Screen Picture (AI 4K Filter): off by default and in Owner's Defaults, ticked by Select All (the owner,
-    # 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games please. But keep the big
-    # windows patch"; test_b200_sharp_picture.py).
+    # Sharp Full Screen Picture (AI 4K Filter): off by default (the owner, 2026-12-08: "Turn the 4k filter off in
+    # defaults ..."), ticked by Owner's Defaults (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter.") and Select All;
+    # test_b200_sharp_picture.py).
     PICTURE_EXCEPTIONS = frozenset({"sharp_picture"})
 
     @property

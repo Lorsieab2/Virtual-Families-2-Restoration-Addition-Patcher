@@ -24,10 +24,9 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
   held babies' own tone, drawn as vf2skin_b200.dll draws them (vf2_skin_art.Toner). "Pictures": as the game
   folder has them, or the stock game's (where My pictures put the player's own over a game picture, the original
   it keeps). Make your own also draws an outfit as the tool tray shows it, at every age below 14.
-* PNGs: clear, cut to the drawn pixels with a small margin (or none), at the game's size, 2x or 4x (crisp),
-  waifu2x 2x or 4x (the picture kit's waifu2x.py, transparency kept), Upscaled Art 4x (drawn from the bundled 4x
-  art at 4x the game's layout, the picture kit's studio.py; offered only while the art is in the patcher) or any
-  width and height (smooth). The preview stays at the game's size.
+* PNGs: clear, cut to the drawn pixels with a small margin (or none), at the game's size, 2x or 4x (crisp) or any
+  width and height (smooth). The waifu2x 2x / 4x sizes (the picture kit's waifu2x.py) and Upscaled Art 4x (the
+  picture kit's studio.py) are built but not offered (OFFER_UPSCALING; the owner, 2026-12-09: "hold on the upscale work until I say so").
 
 * "My pictures" (vf2_my_pictures_tab, vf2_my_pictures): yours in place of one of the game's pictures -- from a
   picture file, text in the game's fonts or another tab's picture, fitted to its size -- kept in the patcher's own
@@ -62,6 +61,8 @@ WAIFU2X_SIZES = {"w2x2": 2, "w2x4": 4}
 # Upscaled Art 4x (the owner, 2026-12-09: "make sure picture studio can have the upscaled art too"): drawn from the
 # patcher's bundled 4x game art (the picture kit's studio.py, vf2_upscaled_art), only while that art is there.
 UPSCALED_ART_SIZE = upscaled.SIZE_KEY
+# Neither is offered for now (the owner, 2026-12-09: "hold on the upscale work until I say so").
+OFFER_UPSCALING = False
 PREVIEW = 300                          # the preview area's side, in pixels
 WIDTH, HEIGHT = 1100, 760
 MIN_WIDTH, MIN_HEIGHT = 760, 520
@@ -869,14 +870,16 @@ class PictureMaker:
         self.look_box.current(0)
         self.look_box.pack(side="left", padx=(4, 18))
         self.look_box.bind("<<ComboboxSelected>>", lambda _e: self._game_changed())
-        # The PNG sizes on their own line (seven or eight of them: the waifu2x and Upscaled Art sizes too).
+        # The PNG sizes on their own line (with the waifu2x and Upscaled Art sizes, when they are offered).
         sizes = ttk.Frame(outer)
         sizes.pack(fill="x", pady=(4, 0), padx=(10, 0))
         ttk.Label(sizes, text="PNG size:").pack(side="left")
         choices = [("Game size", "1x"), ("2x", "2x"), ("4x", "4x")]
-        if upscaled.available():                # only while the patcher has the bundled 4x art
+        if OFFER_UPSCALING and upscaled.available():     # only while the patcher has the bundled 4x art
             choices.append((upscaled.SIZE_LABEL, UPSCALED_ART_SIZE))
-        choices += [("waifu2x 2x", "w2x2"), ("waifu2x 4x", "w2x4"), ("Custom:", "custom")]
+        if OFFER_UPSCALING:
+            choices += [("waifu2x 2x", "w2x2"), ("waifu2x 4x", "w2x4")]
+        choices.append(("Custom:", "custom"))
         self.size_radios = {}
         for label, value in choices:
             self.size_radios[value] = ttk.Radiobutton(sizes, text=label, value=value, variable=self.size_var)

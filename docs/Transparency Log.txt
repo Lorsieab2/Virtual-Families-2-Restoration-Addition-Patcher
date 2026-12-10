@@ -771,10 +771,12 @@ Family History log (companion DLL, after B203; not live tested)
 Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live tested)
 ---------------------------------------------------------------------------------
 
-- Setting sharp_picture, Optional, off by default for players and in Owner's
-  Defaults; Select All ticks it (owner, 2026-12-08: "Turn the 4k filter off in
-  defaults and in owners defaults for all games please. But keep the big
-  windows patch"; it was ticked by Owner's Defaults from 2026-11-27/28). No
+- Setting sharp_picture, Optional, off by default for players (owner,
+  2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for
+  all games please. But keep the big windows patch"); Owner's Defaults and
+  Select All tick it (owner, 2026-12-09: "ok when you do the final release and
+  any updates in place = 50% strength 4k filter."), Owner's Defaults with the
+  AI 4K Filter and black bars. No
   executable byte of its own: vf2outfits_b200.dll (Fix Vanilla
   Game Bugs) starts vf2sharp_b200.dll (runtime/native/b200sharp) first, before
   the two SDL fixes, when the file is there; the exporter's record requires
@@ -794,7 +796,7 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   20 ms a frame. "Sharp Picture.ini" [Sharp Picture] Stretch=1 fills the
   window; Style=pixel-sharp draws Pixel-Sharp (the pixel_sharp shader: each
   game pixel a square block, only the seams softened), any other style the
-  AI 4K Filter (Upscaled Art has no art for this game yet);
+  AI 4K Filter (the patcher offers ai-4k and pixel-sharp only);
   anything else keeps black bars and drops a press (and its release) on a bar.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).

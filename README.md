@@ -600,7 +600,7 @@ verified against the shipped `manifest.json`.
 Sex and Gender Presentation, Content Notes, Content Filters and the Difficulty Sliders other than 0.1-10x Sickness Speed
 and 0.1-10x Food Eaten, whose numbers it leaves as they are; Learning Skills Never Fails is ticked),
 **Default Patches** (the defaults below, every Difficulty Slider back to 1x), **Owner's Defaults** (everything except Up to 28 Children, Content
-Filters, Learning Skills Never Fails and Sharp Full Screen Picture (AI 4K Filter): every cheat and both invisible-furniture settings, the transparent
+Filters and Learning Skills Never Fails: every cheat and both invisible-furniture settings, the transparent
 swap overriding the visible graphics; of the two text settings Render Unicode with In-Game Fonts, so Use
 Unicode Font stays off) and **Deselect All Patches**. **Patch Selection
 Settings...** opens a window with a search box and one tick box per patch; **Tick These** / **Untick These**
@@ -1105,17 +1105,17 @@ release bundle, like almost everything else)
   game is closed (free; Reset to birth tone puts the birth tone back); a newborn's Birth record notes its tone. The tones live beside each save (Virtual Families 2 Patcher
   Data\Skin Tones). The masks are black and white shapes; the DLL also takes soft (8-bit grey) masks the Virtual
   Villagers way. Design and evidence: docs/SKIN_TONES.md. Not yet tested in a running game.
-- **Sharp Full Screen Picture (AI 4K Filter)** (an Optional patch, **off by default** for players and **off in Owner's
-  Defaults** (the owner, 2026-12-08: "Turn the 4k filter off in defaults and in owners defaults for all games
-  please"), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
+- **Sharp Full Screen Picture (AI 4K Filter)** (an Optional patch, **off by default** for players (the owner, 2026-12-08:
+  "Turn the 4k filter off in defaults and in owners defaults for all games please"), **on in Owner's Defaults** with
+  the AI 4K Filter and black bars (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own AI filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit, redrawing every frame as the game plays) draws the game's 1024x768
   picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
   stretch, chosen in the row's **Settings...** window or the **Picture** tab (`Sharp Picture.ini`, the Fish and Plant
   Tycoon Fix Patcher's picture kit's format). The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
-  the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default),
-  Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's shader)
-  or Upscaled Art (drawn as the AI 4K Filter until the 4x art is built for this game). Over 20 ms of GPU time per frame it steps
+  the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
+  or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
+  shader). Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
