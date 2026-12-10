@@ -77,6 +77,13 @@ extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int 
     printf("LOG Appearance slot %d head %d->%d body %d->%d sex %d->%d how %s\n", slot, oldHead, newHead, oldBody,
            newBody, oldSex, newSex, how ? how : "");
 }
+extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, const char *item, const char *event,
+                                                                  int eventKind, const char *detail, int price,
+                                                                  int givenBack, const char *how) {
+    printf("LOG Purchase %s item %s event %s kind %d detail %s price %d back %d how %s\n",
+           what == 0 ? "cancelled" : what == 1 ? "refused" : what == 2 ? "refunded" : "?", item ? item : "",
+           event ? event : "", eventKind, detail ? detail : "", price, givenBack, how ? how : "");
+}
 extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *stored, char *out, int cap) {
     int n = 0;
     while (stored[n] && n + 1 < cap) { out[n] = stored[n]; ++n; }
