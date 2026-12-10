@@ -11758,6 +11758,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.some_letters_in_this_event_cannot_be_sho",
+   "english": "Some letters in this event cannot be shown by the game without the Unicode text patch (they would show as \"?\"). Turn on the Unicode patch in the patcher, or use other letters.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 525 letters",
+   "max_length": 525,
+   "is_format": null
+  },
+  {
    "name": "customevents.somebody_brought_half_of_destination_hom",
    "english": "Somebody brought half of {DESTINATION} home in their shoes, which is how you know it was a good trip.",
    "wide": true,

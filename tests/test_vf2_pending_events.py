@@ -125,9 +125,12 @@ extern "C" void *__cdecl VF2ReviveStoreScene() { return (void *)0x77; }
 extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) { return price; }
 extern "C" volatile unsigned char gVF2FreeGuaranteedCheats = 0;
 static void *gVF2CustomEventsModule = (void *)1;
-static int gChosen;
+static int gChosen, gChooseWhy;
 static int __cdecl TestChoose() { return gChosen; }
-static void *TestGetProc(const char *) { return (void *)&TestChoose; }
+static int __cdecl TestChooseWhy() { return gChooseWhy; }
+static void *TestGetProc(const char *name) {
+    return !strcmp(name, "B200CustomEvents_ChooseWhy") ? (void *)&TestChooseWhy : (void *)&TestChoose;
+}
 '''
 
 MAIN = r'''
@@ -238,6 +241,17 @@ int main() {
     CHECK(Money.total == 4000 && gVF2PendingCount == 0);
     CHECK(gBought == 2 && gBoughtWhat == kVF2PurchaseCancelled && !strcmp(gBoughtItem, "Custom Events"));
     CHECK(gBoughtBack == 2000 && !strcmp(gBoughtHow, "Cancel, Esc or the window's X"));
+    // the reviewer on #669: none picked for another reason says that reason, never "Cancel"
+    gChooseWhy = 1; VF2PurchaseCustomEvent();                     // nothing to pick in the list
+    CHECK(gBought == 3 && gBoughtWhat == kVF2PurchaseCancelled);
+    CHECK(!strcmp(gBoughtHow, "Cancel, Esc or the window's X, with no event to pick"));
+    gChooseWhy = 2; VF2PurchaseCustomEvent();                     // the list's window could not be made
+    CHECK(gBought == 4 && gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtHow, "the list could not be shown"));
+    gChooseWhy = 3; VF2PurchaseCustomEvent();                     // the DLL was not started
+    CHECK(gBought == 5 && gBoughtWhat == kVF2PurchaseRefunded);
+    CHECK(!strcmp(gBoughtHow, "the Custom Events DLL was not started"));
+    CHECK(Money.total == 10000);
+    gChooseWhy = 0;
 
     // The pick can't be written to disk: it is not kept (the purchase refunds), nothing is left behind.
     Reset();
@@ -342,6 +356,9 @@ def harness(tmp_path_factory):
     choose = 'GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose")'
     assert choose in text
     text = text.replace(choose, 'TestGetProc("B200CustomEvents_Choose")')
+    why = 'GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_ChooseWhy")'
+    assert why in text
+    text = text.replace(why, 'TestGetProc("B200CustomEvents_ChooseWhy")')
     for key, value in (("__VF2_PENDING_EVENTS_RELATIVE_PATH__", "Pending Events.dat"),
                        ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "0x2001"),
                        ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "0x2002"),

@@ -67,6 +67,30 @@ int main() {
     wrap("Hello there goodbye \xe2\x80\x9d Next", 200);
     wrap("One\n\nTwo three", 200);
     wrap("Don't \"quote\" me", 60);
+    // a run of closing marks longer than the box (broken into box-wide pieces, as VF2EventPopupBreakWords does): the
+    // glue never takes a line past the box
+    static char marks[512];
+    int m = 0;
+    for (const char *h = "Hello "; *h; ++h) marks[m++] = *h;
+    for (int piece = 0; piece < 15; ++piece) {
+        for (int k = 0; k < 20; ++k) marks[m++] = '.';
+        if (piece < 14) marks[m++] = ' ';
+    }
+    marks[m] = 0;
+    int ms[64], ml[64];
+    int mn = VF2PopupWrap(marks, 200, &Measure, 0, ms, ml, 64);
+    printf("G");
+    for (int i = 0; i < mn; ++i) printf("|%.*s", ml[i], marks + ms[i]);
+    printf("\n");
+    // answers too tall for the screen: their labels in the text, the buttons only their letters
+    const char *labels[4] = { "Go to the very long party", "Stay", "Call a friend", "Sleep" };
+    int need = VF2PopupLetteredText("What now?", labels, 4, 0, 0);
+    static char lettered[256], cut[16];
+    int wrote = VF2PopupLetteredText("What now?", labels, 4, lettered, (int)sizeof(lettered));
+    VF2PopupLetteredText("What now?", labels, 4, cut, (int)sizeof(cut));
+    printf("A|%d|%d|%d|", need, wrote, (int)strlen(lettered));
+    for (const char *c = lettered; *c; ++c) { if (*c == '\n') printf("\\n"); else putchar(*c); }
+    printf("|%d|%d\n", (int)strlen(cut), strncmp(cut, lettered, 15) == 0 ? 1 : 0);   // a short buffer: its start
     int lines[][3] = { { 4, 0, 3 }, { 4, 9, 3 }, { 1, 9, 3 }, { 2, 2, 3 }, { 1, 2, 3 }, { 0, 0, 3 } };
     for (int c = 0; c < 6; ++c)
         printf("B|%d|%d|%d\n", lines[c][0], lines[c][1], VF2PopupBoxLines(lines[c][0], lines[c][1], lines[c][2]));
@@ -80,6 +104,16 @@ int main() {
     int end = VF2PopupAnswerTops(300, tall, 4, 50, tops);
     printf("T|tall|4|%d|%d|%d|%d|%d|L%d\n", end, tops[0], tops[1], tops[2], tops[3],
            VF2PopupAnswerLines(tall, 4, 50, 44, 19));
+    // titles: one that fits is the game's (1 line); a wider one is wrapped at the box's width, every byte kept
+    const char *titles[3] = { "A short title", "", "The Very Long Title Of An Event That Never Fits One Line" };
+    for (int t = 0; t < 3; ++t) {
+        int ts[64], tl[64];
+        int n = VF2PopupTitleLines(titles[t], 200, &Measure, 0, ts, tl, 64);
+        printf("H|%d", n);
+        for (int i = 0; n > 1 && i < n; ++i) printf("|%.*s", tl[i], titles[t] + ts[i]);
+        printf("\n");
+    }
+    printf("X|%d|%d\n", VF2PopupTitleLineX(false, 40, 352, 200), VF2PopupTitleLineX(true, 40, 352, 200));
     return 0;
 }
 '''
@@ -117,6 +151,72 @@ def test_a_closing_quote_or_stop_never_starts_a_line_alone(pure):
     assert short == ["Don't", '"quote"', "me"]                    # an opening quote starts a line as usual
     for row in pure["W"]:
         assert all(not re.fullmatch(r"[\"'.,;:!?)\]\u00e2\u0080\u009d\u0099\u00a6]+", line) for line in row), row
+
+
+def test_a_run_of_closing_marks_never_takes_a_line_past_the_box(pure):
+    """The VV-to-VF porting audit (2026-12-10): the closing-mark glue chained a whole run of stops onto the word before
+    it with no width check ("Hello " and 300 stops made a 3,100 px line in a 620 px box, cut at 511 bytes). The glue
+    now stops where the box ends; nothing is dropped (the owner's rule: never drop text for length)."""
+    (row,) = pure["G"]
+    assert all(len(line) * 10 <= 200 for line in row), row
+    assert "".join(row).replace(" ", "") == "Hello" + "." * 300
+    assert row[0].startswith("Hello")
+
+
+def test_answers_too_tall_for_the_screen_go_in_the_text_with_their_letters(pure):
+    """The VV-to-VF porting audit (2026-12-10): four wrapped answers could make the popup taller than the screen even
+    with the shortest (scrolling) text box. Then their labels go in the text, "A: ..." each on a line of its own, and
+    the buttons say only "A".."D": every word is still shown and the popup fits."""
+    (row,) = pure["A"]
+    need, wrote, length, text, cut, same = row
+    want = "What now?\\n\\nA: Go to the very long party\\nB: Stay\\nC: Call a friend\\nD: Sleep"
+    assert text == want
+    assert int(need) == int(wrote) == int(length) == len(want.replace("\\n", "\n"))
+    assert (cut, same) == ("15", "1")                  # never past the buffer, always ended
+    show = func(helper_cpp(), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    assert "VF2PopupLetteredText(popup->text, labels, s.choices" in show
+    assert "for (int k = 0; k < s.choices; ++k) labels[k] = kLetters[k];" in show
+    assert "->SetText(labels[k], white, white, white, labelFont);" in show
+    # only when the shortest box is still too tall and some answer wraps
+    assert "if (!built || pass > 0 || height <= limit || s.choices <= 0 || !anyTall) break;" in show
+
+
+def test_a_title_wider_than_the_box_is_wrapped_and_everything_under_it_moves_down(pure):
+    """The reviewer on #669 (as Virtual-Families-1-Fun-Patcher #211): the game's dialog draws an event's title as ONE
+    line, however wide, so a long one ran past the panel. A title that fits is still the game's own; a wider one is
+    wrapped at the text box's width and drawn by the popup, each line with the game's own text draw, font and color;
+    the picture, the text, the answers and the panel move down by the added lines."""
+    short, empty, long = pure["H"]
+    assert short == ["1"] and empty == ["1"]                       # the game's own draw, unchanged
+    n, *lines = long
+    assert int(n) == len(lines) > 1
+    assert all(len(line) * 10 <= 200 for line in lines)
+    assert " ".join(lines) == "The Very Long Title Of An Event That Never Fits One Line"   # nothing cut
+    assert pure["X"] == [["252", "40"]]                            # centered as the game centers it; an e-mail's left
+    show = func(helper_cpp(), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    code = code_only(show)
+    assert "VF2PopupTitleLines(s.title.words, kVF2EventPopupTextWidth, &VF2EventPopupMeasure, font," in code
+    assert "VF2EventPopupPlaceholder(textLines + extraLines + titleExtra);" in code       # the panel that much taller
+    moved = code.index("VF2EventPopupField(0x858) += titleExtra * lineHeight;")
+    assert 'VF2EventPopupPointer(0x54) = (void *)"";' in code                   # the game draws an empty title
+    assert "if (VF2EventPopupPointer(0x838)) VF2EventPopupField(0x848) += titleExtra * lineHeight;" in code
+    assert moved < code.index("int textTop = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);")  # answers follow
+    draw = code_only(func(helper_cpp(), "static void VF2EventPopupDrawTitle() {"))
+    assert "ldwGameWindow::Get()->DrawString(line, x, VF2EventPopupField(0x850) + i * s.lineHeight, color, font);" in draw
+    assert "(ldwFont *)VF2EventPopupPointer(0x82C)" in draw and "VF2EventPopupField(0x834)" in draw
+    whole = code_only(func(helper_cpp(), "static void __fastcall VF2EventPopupDraw(void *dialog, void *) {"))
+    assert whole.index("s.nativeVtable[0x34 / 4]") < whole.index("VF2EventPopupDrawTitle();")
+
+
+def test_a_question_closed_without_an_answer_is_not_answered():
+    """The VV-to-VF porting audit (2026-12-10): closing the game window while a question was up returned choice 0, which
+    the DLL made. Now -3 (never answered); the DLL then makes no choice's effects (tests/test_vf2_event_effect_lines)."""
+    show = func(helper_cpp(), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    tail = show[show.index("VF2EventPopupDoModalSymbol)(gVF2EventPopupDialog"):]
+    assert tail.index("if (!s.choices) return 0;") < tail.index("if (!s.answered) return -3;") \
+        < tail.index("return choice >= 0 && choice < s.choices ? choice : 0;")
+    message = func(helper_cpp(), "static bool __fastcall VF2EventPopupMessage(")
+    assert "s.answered = true;" in message
 
 
 def test_the_text_box_is_the_first_pages_and_a_longer_result_scrolls(pure):
@@ -197,6 +297,21 @@ def test_the_dialog_built_with_only_ok_puts_an_emails_text_under_its_title():
     assert ("sub", "edi, 0x14") in ops
 
 
+def test_the_dialogs_own_draw_puts_its_one_title_line_where_the_wrapped_lines_start():
+    """The game's DrawNoFadeScene draws the title from the pointer at +54h, at y +850h: at x +854h (DrawString) for an
+    e-mail, else centered on +84Ch (DrawStringCentered); the picture at (+844h, +848h). The wrapped title's lines start
+    there, and the picture and the text move down by the added lines."""
+    draw = _dialog_code("?DrawNoFadeScene@CIslandEventDialog@@MAEXXZ", 0xbc)
+    ops = [(m, o, t) for _a, m, o, t in draw]
+    picture = next(i for i, x in enumerate(ops) if x[2].startswith("?DrawEventVillager@CVillager"))
+    assert ("push", "dword ptr [esi + 0x848]", "") in ops[picture - 4:picture]
+    left = next(i for i, x in enumerate(ops) if x[2].startswith("?DrawString@ldwGameWindow"))
+    centered = next(i for i, x in enumerate(ops) if x[2].startswith("?DrawStringCentered@ldwGameWindow"))
+    assert ops[left - 2:left] == [("push", "dword ptr [esi + 0x854]", ""), ("push", "dword ptr [esi + 0x54]", "")]
+    assert ops[centered - 2:centered] == [("push", "dword ptr [esi + 0x84c]", ""), ("push", "dword ptr [esi + 0x54]", "")]
+    assert ("push", "dword ptr [esi + 0x850]", "") in ops[left - 8:left]
+
+
 def test_the_dialogs_own_draw_justifies_its_text_buffer():
     """DrawNoFadeScene draws +58h with DrawStringJustified (a short line's words spread apart): the popup keeps only
     empty lines there and draws every line itself."""
@@ -245,9 +360,9 @@ def test_every_line_is_drawn_left_aligned_never_justified():
 def test_the_box_is_the_first_pages_and_the_answers_sit_right_under_the_text():
     block = code_only(popup_block())
     show = func(block, "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
-    assert "int textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);" in show
+    assert "textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);" in show
     assert "if (i > 0 && s.texts[i].lineCount > tallest) tallest = s.texts[i].lineCount;" in show
-    assert "VF2EventPopupPlaceholder(textLines + extraLines);" in show
+    assert "VF2EventPopupPlaceholder(textLines + extraLines + titleExtra);" in show
     assert "if (s.texts[i].lineCount > s.visibleLines) s.scroll = true;" in show
     assert "int textTop = VF2EventPopupField(0x858) - VF2EventPopupField(0x18);" in show
     assert "VF2PopupAnswerTops(textTop + s.visibleLines * lineHeight, slots, s.choices, buttonHeight, tops);" in show

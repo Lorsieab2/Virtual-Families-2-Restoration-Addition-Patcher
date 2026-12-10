@@ -73,6 +73,25 @@ static unsigned CeEffectFilters(const CeEffect &x) { return x.code == CE_SICK ? 
 static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting the food to 0
     return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_FOOD_SET && x.a == 0);
 }
+static bool CeWeightValid(int weight) { return weight >= 1 && weight <= CE_MAX_WEIGHT; }
+// An effect as the compiler's _effect and CeEffectRead allow it (a file's line is checked again when it is read).
+static bool CeEffectValid(const CeEffect &x) {
+    if (x.target != 0 && x.target != 1) return false;
+    switch (x.code) {
+    case CE_MONEY: case CE_FOOD: {
+        int limit = x.code == CE_MONEY ? CE_MAX_MONEY : CE_MAX_FOOD;
+        return x.target == 0 && x.a <= x.b && x.a >= -limit && x.b <= limit && (x.a != 0 || x.b != 0);
+    }
+    case CE_FOOD_SET: return x.target == 0 && x.a >= 0 && x.a <= CE_MAX_FOOD;
+    case CE_HAPPINESS: case CE_HEALTH: case CE_ENERGY: case CE_FED:
+        return x.a >= -CE_MAX_STAT && x.a <= CE_MAX_STAT && x.a != 0;
+    case CE_SICK: return x.a == CE_SYMPTOM_STOMACH || x.a == CE_SYMPTOM_RASH || x.a == CE_SYMPTOM_NOSE;
+    case CE_CURE: case CE_PROMOTE: return true;
+    case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
+    case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: return x.target == 0;
+    default: return false;
+    }
+}
 
 // How many characters a text has, as the compiler counts them (Python's len: a letter outside the Basic Multilingual
 // Plane, two UTF-16 units, is one).
@@ -168,6 +187,26 @@ static void CeRefuse(HWND owner, const wchar_t *text) { CeMessage(owner, text, M
 struct WOutcome { int weight; wchar_t *result; int effectCount; CeEffect effects[CE_MAX_EFFECTS]; };
 struct WAnswer { wchar_t *label; int outcomeCount; WOutcome outcomes[CE_MAX_OUTCOMES]; };
 struct WEvent { wchar_t *title; wchar_t *text; int answerCount; WAnswer answers[CE_MAX_CHOICES]; };
+
+// Every word the game will draw: without the Unicode text patch the game draws Windows-1252 (CeGameText), so a letter
+// that code page does not have would show as "?". Such an event is refused before it is saved (the VV-to-VF porting
+// audit, 2026-12-10); with the Unicode text patch every letter is drawn.
+static bool MeUnicodeText();
+static bool CeDrawable(const wchar_t *s) {
+    if (!s || !s[0] || MeUnicodeText()) return true;
+    BOOL lost = FALSE;
+    int n = WideCharToMultiByte(1252, WC_NO_BEST_FIT_CHARS, s, -1, 0, 0, 0, &lost);
+    return n > 0 && !lost;
+}
+static bool CeEventDrawable(const wchar_t *title, const wchar_t *text, const WEvent &e) {
+    if (!CeDrawable(title) || !CeDrawable(text)) return false;
+    for (int a = 0; a < e.answerCount; ++a) {
+        if (!CeDrawable(e.answers[a].label)) return false;
+        for (int o = 0; o < e.answers[a].outcomeCount; ++o)
+            if (!CeDrawable(e.answers[a].outcomes[o].result)) return false;
+    }
+    return true;
+}
 
 static void WFreeOutcome(WOutcome &o) { free(o.result); o.result = 0; }
 static void WFreeAnswer(WAnswer &a) {
@@ -318,7 +357,9 @@ static void CeFreeEvent(CeEvent &e) {
 
 #ifdef B200CUSTOMEVENTS_TEST
 static int gTestSaveFails;   // the harness makes the next save fail (a full disk, a locked file)
+static int gTestReplaceFails;   // ... or fail only at its end, after the new file was written (the old one kept)
 #endif
+static bool gCeWrittenKept;     // the damaged written file is copied aside already (CeSaveWritten)
 
 // The written events become `events` (n of them): the file is written whole (a new file beside it, then moved over
 // it, so a save cut short leaves the old one), then the written events in memory are read back from those very lines
@@ -332,15 +373,45 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestSaveFails) { --gTestSaveFails; return false; }
 #endif
+    // A file that was not read whole is never written over (only the events before the damage are in memory): it is
+    // COPIED first, beside it as "Written Events.dat.damaged" (then .damaged2 ...), kept for the player; when it
+    // cannot be copied nothing is saved. The file itself stays where it is until the new one replaces it, so a save
+    // that fails after the copy still leaves it (the VV-to-VF porting audit, 2026-12-10; the reviewer on #669). It is
+    // copied once: a save that failed after the copy does not copy it again.
+    if (gCeWrittenDamaged && !gCeWrittenKept) {
+        // Not there at all: nothing to keep. Any other reason its attributes cannot be read (access denied, for
+        // example) is not "not there": nothing is saved, so it is never written over without a copy.
+        bool copied = false;
+        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+            DWORD why = GetLastError();
+            if (why != ERROR_FILE_NOT_FOUND && why != ERROR_PATH_NOT_FOUND) return false;
+            copied = true;
+        }
+        for (int k = 1; k <= 99 && !copied; ++k) {
+            wchar_t kept[MAX_PATH];
+            if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, k == 1 ? L"%s.damaged" : L"%s.damaged%d", path, k) <= 0)
+                return false;
+            if (GetFileAttributesW(kept) != INVALID_FILE_ATTRIBUTES) continue;   // an earlier one: kept as it is
+            if (!CopyFileW(path, kept, TRUE)) return false;                     // never over another file
+            copied = true;
+        }
+        if (!copied) return false;
+        gCeWrittenKept = true;
+    }
     HANDLE f = CreateFileW(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (f == INVALID_HANDLE_VALUE) return false;
     DWORD wrote = 0;
     bool ok = WriteFile(f, b.p, (DWORD)b.n, &wrote, 0) && wrote == (DWORD)b.n && FlushFileBuffers(f);
     CloseHandle(f);
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestReplaceFails) { --gTestReplaceFails; ok = false; }
+#endif
     if (!ok || !MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileW(temp);
         return false;
     }
+    gCeWrittenDamaged = false;      // replaced: the file is the events in memory now
+    gCeWrittenKept = false;
     // memory follows the file: the patcher's events stay as they are, the written ones are read again
     int kept = 0;
     for (int i = 0; i < gCustomEventCount; ++i) {
@@ -349,7 +420,9 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
     }
     for (int i = kept; i < gCustomEventCount; ++i) memset(&gCustomEvents[i], 0, sizeof(gCustomEvents[i]));
     gCustomEventCount = kept;
-    CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true);
+    // the same rules wrote it, so it reads whole; were an event ever refused, memory would hold fewer than the file,
+    // so the file counts as damaged and is copied aside before it is next written over
+    gCeWrittenDamaged = !CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true);
     gCustomChecksMade = -1;     // the fingerprints are made again (a waiting pick plays only that same event)
     return true;
 }
@@ -1079,6 +1152,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             else if (!text[0] || CeLength(text) > CE_MAX_TEXT) refused = TRW(L"The text must be 1 to 20,000 characters long.");
             else if (s->e.answerCount > 1 && CeOtherIsOk(s->e, -1))
                 refused = TRW(L"Only an event's one answer can be left without words. Write the button's words.");
+            if (!refused && !CeEventDrawable(title, text, s->e))
+                refused = TRW(L"Some letters in this event cannot be shown by the game without the Unicode text "
+                              L"patch (they would show as \"?\"). Turn on the Unicode patch in the patcher, or "
+                              L"use other letters.");
             if (!refused) {
                 unsigned blocked = 0;
                 for (int a = 0; a < s->e.answerCount; ++a)

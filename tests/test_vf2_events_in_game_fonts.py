@@ -103,7 +103,8 @@ def test_the_games_own_dialog_uses_font_1_for_its_words_and_font_2_for_its_butto
     # ... and the popup gives every label (the dialog's two buttons and the added third and fourth) that same font
     show = func(code_only(event_block()), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
     assert "ldwFont *labelFont = strings->GetFont((FontId)2);" in show
-    assert "for (int k = 0; k < s.choices; ++k)" in show and "white, white, white,\n" in show and "labelFont);" in show
+    assert "for (int k = 0; k < s.choices; ++k)" in show
+    assert "->SetText(labels[k], white, white, white, labelFont);" in show
 
 
 def test_the_font_ids_are_these_font_pictures_and_the_words_are_the_canvas_color():
@@ -207,7 +208,9 @@ def test_the_dll_never_falls_back_to_its_window_with_the_games_popup():
     ask_end = DLL.index("\n}\n", ask_start)
     assert all(c == definition + len("static int ") or ask_start < c < ask_end for c in calls)
     # an event the game could not show has no effect and is not counted
-    assert "if (pick == CE_NOT_SHOWN) {" in func(DLL, "static int MePlay(int index, int person) {")
+    me = func(DLL, "static int MePlay(int index, int person) {")
+    assert "if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {" in me
+    assert "return pick == CE_UNANSWERED ? -1 : CE_NOT_SHOWN;" in me     # not answered: shown, no effect
     happen = func(DLL, "static int MeHappen(int index, int person) {")
     assert happen.index("if (choice == CE_NOT_SHOWN) return 0;") < happen.index("gHost->effect(ME_EVENT_DONE")
 

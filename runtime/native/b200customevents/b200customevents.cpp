@@ -88,7 +88,8 @@ struct VF2CustomEventsHost {
     int (__cdecl *query)(int what, int slot);           // version 2: what the game is now (ME_Q_*)
     const char *(__cdecl *familyName)();                // version 2: the save's player name (the family's name)
     // version 3: the event in the game's own island-event dialog; the choice made (0 the first; 0 with only OK), or
-    // -1 when the dialog could not be made (this DLL's window shows it then)
+    // -1 when the dialog could not be made (this DLL's window shows it then), or -3 when its question was never
+    // answered (the game window was closed while it was up: CE_UNANSWERED)
     int (__cdecl *popup)(const VF2CustomEventsPopup *popup);
 };
 static const VF2CustomEventsHost *gHost;
@@ -268,6 +269,12 @@ static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
 static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' file (b200customevents_writer.inc)
+// The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
+// damage are in memory, so the next save first sets the file aside (CeSaveWritten), never writing over the rest.
+static bool gCeWrittenDamaged;
+#ifdef B200CUSTOMEVENTS_TEST
+static int gTestReadFails;    // the harness makes the written file unreadable (as if another program held it)
+#endif
 static int gCustomChecks[CE_MAX_EVENTS + CE_MAX_WRITTEN];   // the events' fingerprints (B200CustomEvents_CustomCheck)
 static int gCustomChecksMade = -1;   // for how many events (gCustomEventCount when they were made); -1: make them again
 
@@ -308,9 +315,16 @@ static int CeFields(char *line, char **field, int *len, int max) {
     return k;
 }
 
+// The rules the Write an Event window and the patcher's compiler keep (b200customevents_writer.inc): a file's values
+// are checked again as it is read, never trusted (the VV-to-VF porting audit, 2026-12-10).
+static bool CeEffectValid(const CeEffect &x);
+static bool CeEffectRisky(const CeEffect &x);
+static bool CeWeightValid(int weight);
+
 // One file's events (its whole text, `data`, changed in place), after those already read, up to `limit` events in
-// all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay).
-static void CeParseEvents(char *data, int limit, bool written) {
+// all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay). True when the whole
+// file was read; false when the reading stopped early (the rest of the file was not read).
+static bool CeParseEvents(char *data, int limit, bool written) {
     const int first = gCustomEventCount;
     char *line = data, *field[6];
     int len[6];
@@ -374,14 +388,15 @@ static void CeParseEvents(char *data, int limit, bool written) {
             outcome->effects = count ? (CeEffect *)calloc(count, sizeof(CeEffect)) : 0;
             outcome->effectCount = 0;
             effects = count;
-            if (outcome->weight < 1 || outcome->next < -1 || outcome->next >= CE_MAX_PAGES || !outcome->result
-                || (count && !outcome->effects))
+            if (!CeWeightValid(outcome->weight) || outcome->next < -1 || outcome->next >= CE_MAX_PAGES
+                || !outcome->result || (count && !outcome->effects))
                 bad = true;
         } else if (kind == 'X' && n == 5 && outcome && effects) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
             --effects;
             x->code = atoi(field[1]); x->a = atoi(field[2]); x->b = atoi(field[3]); x->target = atoi(field[4]);
-            if (x->code < CE_MONEY || x->code > CE_CLEAN_YARD) bad = true;
+            if (!CeEffectValid(*x)) bad = true;
+            else if (ev && CeEffectRisky(*x)) ev->risky = true;   // asked at the player's own risk, whatever the file says
         } else if (n == 1 && len[0] == 0) {
             // a blank line
         } else {
@@ -396,8 +411,10 @@ static void CeParseEvents(char *data, int limit, bool written) {
         for (int p = 0; p < v.pageCount; ++p)
             for (int c = 0; c < v.pages[p].choiceCount; ++c)
                 for (int o = 0; o < v.pages[p].choices[c].outcomeCount; ++o)
-                    if (v.pages[p].choices[c].outcomes[o].next >= v.pageCount) { gCustomEventCount = e; return; }
+                    if (v.pages[p].choices[c].outcomes[o].next >= v.pageCount) { gCustomEventCount = e; return false; }
     }
+    // read to its end: every line read and no event left half-read (a file cut inside an event is not whole)
+    return !bad && !*line && !ev;
 }
 
 // Reads, once: the patcher's compiled "Custom Events.dat" (beside this DLL), then the events the player wrote in the
@@ -408,16 +425,36 @@ static void LoadCustomEvents() {
     for (int which = 0; which < 2; ++which) {
         wchar_t path[MAX_PATH];
         if (which == 0 ? !FolderFile(path, L"Custom Events.dat") : !CeWrittenPath(path, false)) continue;
+        // The written file is never written over unless it was read whole (CeSaveWritten sets a damaged one aside
+        // first): a file that is there but could not be opened or read, one too big to read, or one with a NUL inside
+        // it (the reader would stop there) counts as damaged. Only a file that is not there at all is a fresh start.
         HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-        if (f == INVALID_HANDLE_VALUE) continue;
+#ifdef B200CUSTOMEVENTS_TEST
+        if (which == 1 && gTestReadFails && f != INVALID_HANDLE_VALUE) {
+            CloseHandle(f);
+            f = INVALID_HANDLE_VALUE;
+            SetLastError(ERROR_SHARING_VIOLATION);
+        }
+#endif
+        if (f == INVALID_HANDLE_VALUE) {
+            DWORD why = GetLastError();
+            if (which == 1 && why != ERROR_FILE_NOT_FOUND && why != ERROR_PATH_NOT_FOUND) gCeWrittenDamaged = true;
+            continue;
+        }
         DWORD size = GetFileSize(f, 0), got = 0;
         char *data = size != INVALID_FILE_SIZE && size < (64u << 20) ? (char *)malloc(size + 1) : 0;
         bool read = data && ReadFile(f, data, size, &got, 0) && got == size;
         CloseHandle(f);
-        if (!read) { free(data); continue; }
+        if (!read) {
+            free(data);
+            if (which == 1) gCeWrittenDamaged = true;
+            continue;
+        }
         data[size] = 0;
+        const bool noNul = strlen(data) == size;   // before the reader, which cuts its lines in place
         int compiled = gCustomEventCount;
-        CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1);
+        bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1);
+        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;
         free(data);
     }
 }
@@ -892,6 +929,9 @@ static int (*gTestGamePopup)(const VF2CustomEventsPopup *popup);
 #endif
 
 static const int CE_NOT_SHOWN = -2;   // CeAsk: the game's popup could not show it (nothing happened)
+// CeAsk: the question was shown but never answered (the game window was closed while it was up; the executable's
+// popup says -3): no choice's effects are made, and the event was shown (the VV-to-VF porting audit, 2026-12-10)
+static const int CE_UNANSWERED = -3;
 
 // One question: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
 // is one popup (the result replaces the text after the click, as in the game's own events); without it, this DLL's
@@ -933,6 +973,7 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
         }
         for (int k = 0; k < 2 + 2 * CE_MAX_CHOICES; ++k) free(owned[k]);
         if (pick >= 0) return count ? (pick < count ? pick : 0) : 0;
+        if (pick == CE_UNANSWERED && count > 0) return CE_UNANSWERED;
         // The owner's rule: every event is drawn in the game's own fonts, never a Windows font. With the game's popup
         // (host version 3) an event it could not show is not shown at all (CE_NOT_SHOWN): the caller makes none of
         // its effects, and the executable gives the money back or lets the game's own event come.
@@ -1139,7 +1180,12 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         page = -1;
         int count = p.choiceCount < CE_MAX_CHOICES ? p.choiceCount : CE_MAX_CHOICES;
         if (count <= 0) {
-            if (CeAsk(ev.title, p.text, person, false, 0, 0, 0) == CE_NOT_SHOWN && steps == 0) return false;
+            // no choices: the event ends here with nothing changed, and its popup says so as the log does ("(no
+            // effect)", never after a text that already ends with it; the VV-to-VF porting audit, 2026-12-10)
+            wchar_t *said = CeEndsNoEffect(p.text) ? 0 : CeWithResult(p.text, TRW(L"(no effect)"));
+            int shownNone = CeAsk(ev.title, said ? said : p.text, person, false, 0, 0, 0);
+            free(said);
+            if (shownNone == CE_NOT_SHOWN && steps == 0) return false;
             break;
         }
         bool labelled = p.choices[0].label[0] != 0;
@@ -1161,10 +1207,10 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
         int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
                             : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
-        if (pick == CE_NOT_SHOWN) {                    // not shown: none of this page's effects
+        if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // not shown, or not answered: none of its effects
             free(joined);
             for (int c = 0; c < count; ++c) free(shown[c]);
-            return steps > 0;
+            return pick == CE_UNANSWERED || steps > 0;
         }
         if (pick < 0 || pick >= count) pick = 0;
         const CeOutcome &o = outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kNothing;
@@ -1734,12 +1780,12 @@ static int MePlay(int index, int person) {
     gMeFill = true;
     int pick = labelled ? CeAsk(title, withNote ? withNote : text, person, email, choiceCount, labels, results)
                         : CeAsk(title, joined ? joined : withNote ? withNote : text, person, email, 0, 0, 0);
-    if (pick == CE_NOT_SHOWN) {                // the game's popup refused it: nothing happened
+    if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // refused (nothing happened) or not answered (no effect)
         gMeFill = false;
         free(joined);
         free(withNote);
         for (int k = 0; k < choiceCount; ++k) free(shown[k]);
-        return CE_NOT_SHOWN;
+        return pick == CE_UNANSWERED ? -1 : CE_NOT_SHOWN;
     }
     if (pick < 0 || pick >= choiceCount) pick = 0;
     if (choiceCount > 0 && outcome[pick] >= 0) {
@@ -1987,7 +2033,8 @@ static int MxTrip(int person) {
     int offer = MxTripOffer(place, person, results);
     free(going);
     if (offer == CE_NOT_SHOWN) return -2;                 // not shown: no trip, nothing paid
-    if (offer != 0) return 1;                             // Maybe Next Year: "(no effect)"
+    if (offer == CE_UNANSWERED) return -1;                // never answered (the game was closed): no choice, nothing paid
+    if (offer != 0) return 1;                            // Maybe Next Year: "(no effect)"
     CeLogEffects(fx, 1, person);                          // the price's line, as the story says it
     CeApply(fx[0], person);                               // the price, paid as the family goes
     CeApplyAll(fx + 1, 2, person);
@@ -2213,13 +2260,22 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
 // Host version 3: the list only (the Special Upgrades row was bought). The picked event's number + 1, or 0 when none
 // was picked (the executable gives the money back). The executable plays it once the store is closed
 // (B200CustomEvents_CustomPlay), so nothing shows while the store is open.
+// Why the last B200CustomEvents_Choose picked none (B200CustomEvents_ChooseWhy), for the purchase's log record.
+enum { CE_WHY_CANCEL = 0, CE_WHY_CANCEL_NONE_LISTED, CE_WHY_NO_WINDOW, CE_WHY_NOT_STARTED };
+static int gCeChooseWhy;
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() {
+    gCeChooseWhy = CE_WHY_NOT_STARTED;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
     INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
+    gCeChooseWhy = picked < 0 ? CE_WHY_NO_WINDOW : gCustomEventCount ? CE_WHY_CANCEL : CE_WHY_CANCEL_NONE_LISTED;
     return picked < 2 ? 0 : (int)picked - 1;
 }
+
+// After B200CustomEvents_Choose gave 0: 0 Cancel (Esc, the window's X), 1 the same with no event to pick, 2 the list
+// could not be shown, 3 the DLL was not started (the reviewer on #669: the log says the real reason).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { return gCeChooseWhy; }
 
 // An event's fingerprint: FNV-1a of its title and its first page's text, never 0. The executable keeps it with a
 // waiting pick, so a pick plays only that same event, even when the player's Custom Events folder (or a newer DLL's

@@ -635,12 +635,37 @@ int wmain(int argc, wchar_t **argv) {
         Dump();
         return 0;
     }
+    if (!wcscmp(argv[1], L"replacefails")) {    // a damaged file; the first save fails at its very end, then one works
+        LoadCustomEvents();
+        printf("loaded %d\n", gCustomEventCount);
+        static WEvent add;
+        add.title = CeDup(L"Added");
+        add.text = CeDup(L"New words.");
+        gTestReplaceFails = 1;
+        printf("at %d\n", CeCommit(-1, &add));
+        File();
+        printf("at %d\n", CeCommit(-1, &add));
+        return 0;
+    }
+    if (!wcscmp(argv[1], L"damaged") || !wcscmp(argv[1], L"unreadable")) {   // read, then one more event saved
+        gTestReadFails = !wcscmp(argv[1], L"unreadable");   // there, but it could not be read
+        LoadCustomEvents();
+        printf("loaded %d\n", gCustomEventCount);
+        for (int i = 0; i < gCustomEventCount; ++i) printf("risky %d\n", gCustomEvents[i].risky ? 1 : 0);
+        static WEvent add;
+        add.title = CeDup(L"Added");
+        add.text = CeDup(L"New words.");
+        printf("at %d\n", CeCommit(-1, &add));
+        printf("loaded %d\n", gCustomEventCount);
+        return 0;
+    }
     if (!wcscmp(argv[1], L"dialogs")) {
         B200CustomEvents_Startup(&gTestHost);
         gContentFilters = CE_FILTER_F08;        // Content Filters: F08 ticked
         gTestMessage = Message;
         gTestDialog = Step;
         printf("CHOSEN|%d\n", B200CustomEvents_Choose());
+        printf("WHY|%d\n", B200CustomEvents_ChooseWhy());
         return 0;
     }
     return 1;
@@ -729,6 +754,117 @@ def test_a_written_event_is_saved_in_exactly_the_compilers_lines_and_reads_back(
     assert not (tmp_path / "written" / "Written Events.dat.new").exists()  # the new file was moved over the old
 
 
+GOOD_EVENT = "E\tFirst\t0\t1\nP\tHello.\t1\nC\tGo\t1\nO\t1\t-1\t1\tFine.\nX\t1\t5\t5\t0\n"
+LATER_EVENT = "E\tThird\t0\t1\nP\tLater.\t0\n"
+
+
+def test_a_written_file_that_did_not_read_whole_is_set_aside_never_written_over(writer_harness, tmp_path):
+    """The VV-to-VF porting audit (2026-12-10): a damaged Written Events.dat was read up to the damage, and the next
+    save wrote only those events over it, so every event after the damage was lost. A file not read whole is now set
+    aside first ("Written Events.dat.damaged", kept as it was; an earlier one is never replaced), then saved."""
+    folder = tmp_path / "written"
+    folder.mkdir()
+    damaged = ("VF2CE\t1\n" + GOOD_EVENT + "E\tSecond\t0\t1\nP\tBroken.\t1\nC\tGo\t1\nO\t1\t-1\t1\t\nX\t99\t1\t1\t0\n"
+               + LATER_EVENT).encode("utf-8")
+    (folder / "Written Events.dat").write_bytes(damaged)
+    (folder / "Written Events.dat.damaged").write_bytes(b"an earlier one")
+    run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[0] == "loaded 1" and "at 1" in out and out[-1] == "loaded 2"
+    assert (folder / "Written Events.dat.damaged").read_bytes() == b"an earlier one"
+    assert (folder / "Written Events.dat.damaged2").read_bytes() == damaged          # every event kept, as it was
+    saved = (folder / "Written Events.dat").read_text(encoding="utf-8")
+    assert "E\tFirst\t" in saved and "E\tAdded\t" in saved
+    # a whole file is written over as before (nothing set aside)
+    whole = tmp_path / "whole"
+    whole.mkdir()
+    (whole / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + LATER_EVENT).encode("utf-8"))
+    run = subprocess.run([str(writer_harness), "damaged", str(whole)], capture_output=True, timeout=60)
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[0] == "loaded 2" and out[-1] == "loaded 3"
+    assert sorted(p.name for p in whole.iterdir()) == ["Written Events.dat"]
+
+
+DAMAGED = ("VF2CE\t1\n" + GOOD_EVENT + "E\tSecond\t0\t1\nP\tBroken.\t1\nC\tGo\t1\nO\t1\t-1\t1\t\nX\t99\t1\t1\t0\n"
+           + LATER_EVENT).encode("utf-8")
+
+
+def test_a_damaged_file_stays_in_place_when_the_save_fails_after_it_was_kept(writer_harness, tmp_path):
+    """The reviewer on #669: the damaged file was MOVED aside before the new one was written, so a save that failed
+    after that (the new file not made, not written, not moved over) left no "Written Events.dat" at all. It is copied
+    now, it stays until the new one replaces it, and a save that fails and is made again copies it only once."""
+    folder = tmp_path / "written"
+    folder.mkdir()
+    (folder / "Written Events.dat").write_bytes(DAMAGED)
+    run = subprocess.run([str(writer_harness), "replacefails", str(folder)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode("utf-8")
+    assert out.startswith("loaded 1\nat -1\n")
+    assert file_block(out).encode("utf-8") == DAMAGED                     # the failed save left the file as it was
+    assert out.rstrip().endswith("at 1")
+    assert sorted(p.name for p in folder.iterdir()) == ["Written Events.dat", "Written Events.dat.damaged"]
+    assert (folder / "Written Events.dat.damaged").read_bytes() == DAMAGED
+    saved = (folder / "Written Events.dat").read_text(encoding="utf-8")
+    assert "E\tFirst\t" in saved and "E\tAdded\t" in saved
+
+
+def test_a_written_file_that_could_not_be_read_whole_is_never_written_over(writer_harness, tmp_path):
+    """The reviewer on #669: a written file that was there but could not be opened or read, one of 64 MB or more, or
+    one with a NUL inside it (the reader stopped there and called it whole) was not marked damaged, so the next save
+    wrote the events in memory (none, or those before the NUL) over the player's whole file. Each is kept now."""
+    cases = {
+        "unreadable": ("unreadable", ("VF2CE\t1\n" + GOOD_EVENT + LATER_EVENT).encode("utf-8")),
+        "nul_inside": ("damaged", ("VF2CE\t1\n" + GOOD_EVENT).encode("utf-8") + b"\0" + LATER_EVENT.encode("utf-8")),
+        "too_big": ("damaged", ("VF2CE\t1\n" + GOOD_EVENT).encode("utf-8") + b"\n" * (64 << 20)),
+    }
+    for name, (mode, data) in cases.items():
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "Written Events.dat").write_bytes(data)
+        run = subprocess.run([str(writer_harness), mode, str(folder)], capture_output=True, timeout=120)
+        assert run.returncode == 0, (name, run.stderr)
+        assert sorted(p.name for p in folder.iterdir()) == ["Written Events.dat", "Written Events.dat.damaged"], name
+        assert (folder / "Written Events.dat.damaged").read_bytes() == data, name
+    # a file that is not there at all is a fresh start: nothing to keep
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    run = subprocess.run([str(writer_harness), "damaged", str(fresh)], capture_output=True, timeout=60)
+    assert run.stdout.decode("utf-8").splitlines() == ["loaded 0", "at 0", "loaded 1"]
+    assert sorted(p.name for p in fresh.iterdir()) == ["Written Events.dat"]
+
+
+def test_a_files_amounts_and_risk_are_checked_again_when_it_is_read(writer_harness, tmp_path):
+    """The VV-to-VF porting audit (2026-12-10): the reader took a file's amounts and its risky flag as written. A value
+    the editor and the compiler refuse (money past 1,000,000, a weight past 1,000, a target that is not person or
+    everyone) now stops the reading there, as a damaged line does; and an event that can lower health or set the food
+    to 0 always asks at the player's own risk, whatever its flag says."""
+    cases = {
+        "money": "X\t1\t5\t2000000000\t0\n",
+        "weight": None,
+        "target": "X\t4\t5\t0\t7\n",
+        "food_set_everyone": "X\t3\t0\t0\t1\n",
+    }
+    for name, effect in cases.items():
+        folder = tmp_path / name
+        folder.mkdir()
+        if name == "weight":
+            event = "E\tBad\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t5000\t-1\t0\tOk.\n"
+        else:
+            event = "E\tBad\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t1\t-1\t1\tOk.\n" + effect
+        (folder / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + event).encode("utf-8"))
+        run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+        out = run.stdout.decode("utf-8").splitlines()
+        assert out[0] == "loaded 1", (name, out)
+    folder = tmp_path / "risky"
+    folder.mkdir()
+    risky = "E\tSneaky\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t1\t-1\t1\tOuch.\nX\t5\t-30\t0\t0\n"
+    (folder / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + risky).encode("utf-8"))
+    run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[:3] == ["loaded 2", "risky 0", "risky 1"]
+
+
 def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
     run = subprocess.run([str(writer_harness), "templates"], capture_output=True, timeout=60)
     assert run.returncode == 0, run.stderr
@@ -800,7 +936,9 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     assert "BACK|4|1|1" in lines and "BACK|5|0|0" in lines
     assert file_block(out, 4) == "VF2CE\t1\r\n"
     # the window's own Cancel: no event chosen, so the executable gives the money back
-    assert lines[-1] == "CHOSEN|0"
+    assert lines[-2] == "CHOSEN|0"
+    # ... and why, for the purchase's record: Cancel with no event left to pick (the reviewer on #669)
+    assert lines[-1] == "WHY|1"
 
 
 def test_the_writer_checks_exactly_the_compilers_rules():
