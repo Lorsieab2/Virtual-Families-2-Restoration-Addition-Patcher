@@ -20764,8 +20764,13 @@ static int VF2PopupWrap(const char *s, int width, VF2PopupMeasureFn measure, voi
                     int next = wordEnd;
                     while (next < end && s[next] == ' ') ++next;
                     if (next >= end || !VF2PopupGlued(s, next, end)) break;
-                    wordEnd = next;
-                    while (wordEnd < end && s[wordEnd] != ' ') ++wordEnd;
+                    int glued = next;
+                    while (glued < end && s[glued] != ' ') ++glued;
+                    // ... while the word and its marks still fit the box: a longer run of marks (a run of stops
+                    // longer than the box) goes on the next lines, never past the box (the VV-to-VF porting audit,
+                    // 2026-12-10)
+                    if (measure(font, s + wordStart, glued - wordStart) > width) break;
+                    wordEnd = glued;
                 }
                 if (lineEnd > start && measure(font, s + start, wordEnd - start) > width) break;
                 lineEnd = wordEnd;
@@ -20808,6 +20813,31 @@ static int VF2PopupAnswerLines(const int *slots, int n, int bh, int okHeight, in
     int need = n * (bh / 2) - 2 * okHeight;
     for (int k = 0; k < n; ++k) need += slots[k];
     return need > 0 ? (need + lineHeight - 1) / lineHeight : 0;
+}
+
+// The text with the answers' labels under it, "A: label" each on a line of its own: for a popup whose wrapped answers
+// would still be taller than the screen with the shortest text box (the VV-to-VF porting audit, 2026-12-10), the
+// labels go in the scrolling text and the buttons say only "A", "B", "C", "D", so every word is still shown (the
+// owner's rule: never drop text for length) and the popup fits. Writes at most `cap` - 1 bytes and a 0 (when cap > 0);
+// returns the length the whole text needs.
+static int VF2PopupLetteredText(const char *text, const char *const *labels, int n, char *out, int cap) {
+    int at = 0;
+    struct Put {
+        static void Add(char *o, int c, int &a, const char *s) {
+            for (; s && *s; ++s, ++a)
+                if (a < c - 1) o[a] = *s;
+        }
+    };
+    Put::Add(out, cap, at, text);
+    for (int k = 0; k < n && k < 4; ++k) {
+        const char letter[4] = { '\n', (char)('A' + k), ':', ' ' };
+        if (k == 0) Put::Add(out, cap, at, "\n");
+        for (int c = 0; c < 4; ++c, ++at)
+            if (at < cap - 1) out[at] = letter[c];
+        Put::Add(out, cap, at, labels[k]);
+    }
+    if (cap > 0) out[at < cap - 1 ? at : cap - 1] = '\0';
+    return at;
 }
 // ---- end of the pure event-popup part
 
@@ -21343,7 +21373,8 @@ static void VF2EventPopupPlaceholder(int lines) {
     gVF2EventPopup.placeholder[lines] = '\0';
 }
 
-// The popup, shown modally over `scene`: the choice made (0 with only OK), or -1 when it was not shown.
+// The popup, shown modally over `scene`: the choice made (0 with only OK), -1 when it was not shown, or -3 when its
+// question was never answered.
 static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     VF2EventPopupState &s = gVF2EventPopup;
     if (s.active || !scene || !popup || popup->size < (int)sizeof(VF2CustomEventsPopup) || !popup->title || !popup->text)
@@ -21393,32 +21424,61 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     ldwRect okCell = { 0, 0, 0, 0 };
     if (okGrid) okGrid->GetCellRect(0, okCell);
     int okHeight = okCell.bottom - okCell.top > 0 ? okCell.bottom - okCell.top : buttonHeight;
-    // Each answer's height: the button's own, or, for a label that wraps, its lines (VF2TallButton).
-    int slots[4] = { buttonHeight, buttonHeight, buttonHeight, buttonHeight };
-    for (int k = 0; k < s.choices; ++k)
-        if (VF2TallMeasureLabel(s.tall[k], buttonGrid, popup->labels[k] ? popup->labels[k] : "", labelFont))
-            slots[k] = s.tall[k].slot;
-    int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);
-    int textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);
+    // Each answer's label: its own, or (lettered, below) only its letter with the label in the text.
+    static const char *const kLetters[4] = { "A", "B", "C", "D" };
+    const char *labels[4] = { "", "", "", "" };
+    for (int k = 0; k < s.choices; ++k) labels[k] = popup->labels[k] ? popup->labels[k] : "";
+    int slots[4];
+    int textLines = 0;
     int limit = window->GetHeight() - 24;
-
     bool built = false;
-    for (int attempt = 0; attempt < 4 && !built; ++attempt) {
-        VF2EventPopupPlaceholder(textLines + extraLines);
-        ((VF2EventPopupCtorFn)(void *)&VF2EventPopupDialogCtorSymbol)(gVF2EventPopupDialog, 0, &gVF2EventPopupCarrier);
-        if (!gVF2EventPopupDialog[0x4C]) {                // not built (the dialog's DoModal gate): nothing shown
+    for (int pass = 0; pass < 2; ++pass) {
+        // Each answer's height: the button's own, or, for a label that wraps, its lines (VF2TallButton).
+        bool anyTall = false;
+        for (int k = 0; k < 4; ++k) slots[k] = buttonHeight;
+        for (int k = 0; k < s.choices; ++k)
+            if (VF2TallMeasureLabel(s.tall[k], buttonGrid, labels[k], labelFont)) {
+                slots[k] = s.tall[k].slot;
+                anyTall = true;
+            }
+        int extraLines = VF2PopupAnswerLines(slots, s.choices, buttonHeight, okHeight, lineHeight);
+        textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);
+        int height = 0;
+        built = false;
+        for (int attempt = 0; attempt < 4 && !built; ++attempt) {
+            VF2EventPopupPlaceholder(textLines + extraLines);
+            ((VF2EventPopupCtorFn)(void *)&VF2EventPopupDialogCtorSymbol)(gVF2EventPopupDialog, 0, &gVF2EventPopupCarrier);
+            if (!gVF2EventPopupDialog[0x4C]) {                // not built (the dialog's DoModal gate): nothing shown
+                ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
+                break;
+            }
+            height = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
+            if (height <= limit || textLines <= kVF2EventPopupMinimumLines || attempt == 3) {
+                built = true;
+                break;
+            }
+            // Taller than the screen: a shorter text box, which scrolls.
             ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
-            break;
+            textLines -= (height - limit + lineHeight - 1) / lineHeight;
+            if (textLines < kVF2EventPopupMinimumLines) textLines = kVF2EventPopupMinimumLines;
         }
-        int height = VF2EventPopupField(0x20) - VF2EventPopupField(0x18);
-        if (height <= limit || textLines <= kVF2EventPopupMinimumLines || attempt == 3) {
-            built = true;
-            break;
-        }
-        // Taller than the screen: a shorter text box, which scrolls.
+        // Still taller than the screen with the shortest text box: the wrapped answers are too tall. Their labels go
+        // in the (scrolling) text, "A: ..." each, and the buttons say only their letters (VF2PopupLetteredText; the
+        // VV-to-VF porting audit, 2026-12-10: four tall answers made a popup taller than the screen).
+        if (!built || pass > 0 || height <= limit || s.choices <= 0 || !anyTall) break;
         ((VF2EventPopupDtorFn)(void *)&VF2EventPopupDialogDtorSymbol)(gVF2EventPopupDialog, 0);
-        textLines -= (height - limit + lineHeight - 1) / lineHeight;
-        if (textLines < kVF2EventPopupMinimumLines) textLines = kVF2EventPopupMinimumLines;
+        int need = VF2PopupLetteredText(popup->text, labels, s.choices, 0, 0);
+        char *lettered = new char[need + 1];
+        VF2PopupLetteredText(popup->text, labels, s.choices, lettered, need + 1);
+        delete[] s.texts[0].words;
+        delete[] s.texts[0].lineStart;
+        delete[] s.texts[0].lineLength;
+        s.texts[0].lineStart = s.texts[0].lineLength = 0;
+        s.texts[0].words = VF2EventPopupBreakWords(lettered, font, kVF2EventPopupTextWidth - 8);
+        delete[] lettered;
+        VF2EventPopupWrap(s.texts[0], font, kVF2EventPopupTextWidth);
+        for (int k = 0; k < s.choices; ++k) labels[k] = kLetters[k];
+        built = false;
     }
     if (!built) {
         VF2EventPopupFreeTexts();
@@ -21443,8 +21503,7 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
             }
             VF2EventPopupControl((void *)&VF2EventPopupAddControlSymbol, s.buttons[k]);
             s.buttonShown[k] = true;
-            ((ldwButton *)s.buttons[k])->SetText(popup->labels[k] ? popup->labels[k] : "", white, white, white,
-                                                 labelFont);
+            ((ldwButton *)s.buttons[k])->SetText(labels[k], white, white, white, labelFont);
         }
         if (!made) {                                      // an answer that can't be clicked: nothing is shown
             for (int k = 0; k < 4; ++k) VF2EventPopupDeleteButton(s.buttons[k], s.buttonShown[k]);
@@ -21502,6 +21561,9 @@ static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {
     VF2EventPopupFreeTexts();
     s.popup = 0;
     if (!s.choices) return 0;
+    // A question left without an answer (the game window closed while it was up): -3, so the DLL makes no choice's
+    // effects (choice 0's were made, and saved as the game closed: the VV-to-VF porting audit, 2026-12-10).
+    if (!s.answered) return -3;
     return choice >= 0 && choice < s.choices ? choice : 0;
 }
 

@@ -635,6 +635,17 @@ int wmain(int argc, wchar_t **argv) {
         Dump();
         return 0;
     }
+    if (!wcscmp(argv[1], L"damaged")) {         // the file the test wrote, read, then one more event saved
+        LoadCustomEvents();
+        printf("loaded %d\n", gCustomEventCount);
+        for (int i = 0; i < gCustomEventCount; ++i) printf("risky %d\n", gCustomEvents[i].risky ? 1 : 0);
+        static WEvent add;
+        add.title = CeDup(L"Added");
+        add.text = CeDup(L"New words.");
+        printf("at %d\n", CeCommit(-1, &add));
+        printf("loaded %d\n", gCustomEventCount);
+        return 0;
+    }
     if (!wcscmp(argv[1], L"dialogs")) {
         B200CustomEvents_Startup(&gTestHost);
         gContentFilters = CE_FILTER_F08;        // Content Filters: F08 ticked
@@ -727,6 +738,69 @@ def test_a_written_event_is_saved_in_exactly_the_compilers_lines_and_reads_back(
     assert after.startswith("2\nE|Zo") and "E|Only OK" not in after and "E|OK with effects|0|1|1" in after
     assert (tmp_path / "written" / "Written Events.dat").is_file()
     assert not (tmp_path / "written" / "Written Events.dat.new").exists()  # the new file was moved over the old
+
+
+GOOD_EVENT = "E\tFirst\t0\t1\nP\tHello.\t1\nC\tGo\t1\nO\t1\t-1\t1\tFine.\nX\t1\t5\t5\t0\n"
+LATER_EVENT = "E\tThird\t0\t1\nP\tLater.\t0\n"
+
+
+def test_a_written_file_that_did_not_read_whole_is_set_aside_never_written_over(writer_harness, tmp_path):
+    """The VV-to-VF porting audit (2026-12-10): a damaged Written Events.dat was read up to the damage, and the next
+    save wrote only those events over it, so every event after the damage was lost. A file not read whole is now set
+    aside first ("Written Events.dat.damaged", kept as it was; an earlier one is never replaced), then saved."""
+    folder = tmp_path / "written"
+    folder.mkdir()
+    damaged = ("VF2CE\t1\n" + GOOD_EVENT + "E\tSecond\t0\t1\nP\tBroken.\t1\nC\tGo\t1\nO\t1\t-1\t1\t\nX\t99\t1\t1\t0\n"
+               + LATER_EVENT).encode("utf-8")
+    (folder / "Written Events.dat").write_bytes(damaged)
+    (folder / "Written Events.dat.damaged").write_bytes(b"an earlier one")
+    run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[0] == "loaded 1" and "at 1" in out and out[-1] == "loaded 2"
+    assert (folder / "Written Events.dat.damaged").read_bytes() == b"an earlier one"
+    assert (folder / "Written Events.dat.damaged2").read_bytes() == damaged          # every event kept, as it was
+    saved = (folder / "Written Events.dat").read_text(encoding="utf-8")
+    assert "E\tFirst\t" in saved and "E\tAdded\t" in saved
+    # a whole file is written over as before (nothing set aside)
+    whole = tmp_path / "whole"
+    whole.mkdir()
+    (whole / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + LATER_EVENT).encode("utf-8"))
+    run = subprocess.run([str(writer_harness), "damaged", str(whole)], capture_output=True, timeout=60)
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[0] == "loaded 2" and out[-1] == "loaded 3"
+    assert sorted(p.name for p in whole.iterdir()) == ["Written Events.dat"]
+
+
+def test_a_files_amounts_and_risk_are_checked_again_when_it_is_read(writer_harness, tmp_path):
+    """The VV-to-VF porting audit (2026-12-10): the reader took a file's amounts and its risky flag as written. A value
+    the editor and the compiler refuse (money past 1,000,000, a weight past 1,000, a target that is not person or
+    everyone) now stops the reading there, as a damaged line does; and an event that can lower health or set the food
+    to 0 always asks at the player's own risk, whatever its flag says."""
+    cases = {
+        "money": "X\t1\t5\t2000000000\t0\n",
+        "weight": None,
+        "target": "X\t4\t5\t0\t7\n",
+        "food_set_everyone": "X\t3\t0\t0\t1\n",
+    }
+    for name, effect in cases.items():
+        folder = tmp_path / name
+        folder.mkdir()
+        if name == "weight":
+            event = "E\tBad\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t5000\t-1\t0\tOk.\n"
+        else:
+            event = "E\tBad\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t1\t-1\t1\tOk.\n" + effect
+        (folder / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + event).encode("utf-8"))
+        run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+        out = run.stdout.decode("utf-8").splitlines()
+        assert out[0] == "loaded 1", (name, out)
+    folder = tmp_path / "risky"
+    folder.mkdir()
+    risky = "E\tSneaky\t0\t1\nP\tHi.\t1\nC\tGo\t1\nO\t1\t-1\t1\tOuch.\nX\t5\t-30\t0\t0\n"
+    (folder / "Written Events.dat").write_bytes(("VF2CE\t1\n" + GOOD_EVENT + risky).encode("utf-8"))
+    run = subprocess.run([str(writer_harness), "damaged", str(folder)], capture_output=True, timeout=60)
+    out = run.stdout.decode("utf-8").splitlines()
+    assert out[:3] == ["loaded 2", "risky 0", "risky 1"]
 
 
 def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):

@@ -208,6 +208,45 @@ int wmain(int argc, wchar_t **argv) {
             }
         return 0;
     }
+    if (!wcscmp(what, L"nochoice")) {               // a page with no choices at all: it ends the event
+        static CePage plain = { (wchar_t *)L"Just words.", 0, 0 }, said = { (wchar_t *)L"Words. (no effect)", 0, 0 };
+        gCustomEventsLoaded = true;
+        gCustomEvents[0].title = (wchar_t *)L"Plain"; gCustomEvents[0].pageCount = 1; gCustomEvents[0].pages = &plain;
+        gCustomEvents[1].title = (wchar_t *)L"Said"; gCustomEvents[1].pageCount = 1; gCustomEvents[1].pages = &said;
+        gCustomEventCount = 2;
+        gAnswer = 0; printf("N|plain\n"); PlayCustomEvent(0);
+        gAnswer = 0; printf("N|said\n"); PlayCustomEvent(1);
+        return 0;
+    }
+    if (!wcscmp(what, L"drawable")) {                // the editor's check (no Unicode text DLL here: Windows-1252)
+        static WEvent e;
+        memset(&e, 0, sizeof(e));
+        static wchar_t label[] = L"Café – yes", result[] = L"“Fine” €5";
+        e.answerCount = 1; e.answers[0].label = label; e.answers[0].outcomeCount = 1;
+        e.answers[0].outcomes[0].result = result;
+        printf("D|cp1252|%d\n", CeEventDrawable(L"Naïve", L"{name} smiles.", e) ? 1 : 0);
+        printf("D|title|%d\n", CeEventDrawable(L"Ω day", L"Words.", e) ? 1 : 0);
+        printf("D|text|%d\n", CeEventDrawable(L"Day", L"你好", e) ? 1 : 0);
+        static wchar_t arrow[] = L"Go →";
+        e.answers[0].label = arrow;
+        printf("D|label|%d\n", CeEventDrawable(L"Day", L"Words.", e) ? 1 : 0);
+        static wchar_t smile[] = L"Fun \U0001F600";
+        e.answers[0].label = label; e.answers[0].outcomes[0].result = smile;
+        printf("D|result|%d\n", CeEventDrawable(L"Day", L"Words.", e) ? 1 : 0);
+        return 0;
+    }
+    if (!wcscmp(what, L"unanswered")) {              // the game window closed while the question was up
+        gAnswer = -3;
+        gCustomEventsLoaded = true;
+        gCustomEvents[0].title = (wchar_t *)L"Test Event"; gCustomEvents[0].pageCount = 1; gCustomEvents[0].pages = gPages;
+        gCustomEventCount = 1;
+        gCount = 1;
+        printf("U|custom\n"); printf("R|%d\n", PlayCustomEvent(0) ? 1 : 0);
+        gMoreOn = true;
+        printf("U|more\n"); printf("R|%d\n", MePlay(Find(L"Neighborhood Yard Sale"), 5));
+        printf("U|trip\n"); printf("R|%d\n", MxPlay(MX_TRIP, 5));
+        return 0;
+    }
     if (!wcscmp(what, L"mixers")) {
         gMoreOn = true;
         gCount = 2;
@@ -363,6 +402,41 @@ def test_a_20000_letter_result_with_every_effect_is_shown_whole(harness):
         [p] = popups(got[case])                        # one popup: an OK-only page's result is under its text
         shown = p[4] if case == "labelled" else p[2]
         assert shown == (text if case == "labelled" else "Plain.\\n\\n" + text), case
+
+
+def test_a_page_with_no_choices_says_no_effect_in_its_popup(harness):
+    """The VV-to-VF porting audit (2026-12-10): a custom event page with no choices ends the event with no effect, and
+    the log said "(no effect)" but its popup did not. The popup now says it too (once: never after a text that already
+    ends with it), as every other ending with nothing changed does."""
+    got = blocks(run(harness, "nochoice"), "N")
+    [p] = popups(got["plain"])
+    assert p[2] == "Just words.\\n\\n(no effect)" and effects(got["plain"]) == []
+    [p] = popups(got["said"])
+    assert p[2] == "Words. (no effect)"
+
+
+def test_letters_the_game_cannot_draw_are_refused_before_saving(harness):
+    """The VV-to-VF porting audit (2026-12-10): without the Unicode text patch the game draws Windows-1252, so a letter
+    outside it showed as "?" in the popup. Write an Event now refuses such an event before it is saved (title, text,
+    every button and every result); Windows-1252's own letters (accents, dashes, curly quotes, the euro) still save."""
+    got = {r[1]: r[2] for r in run(harness, "drawable") if r[0] == "D"}
+    assert got == {"cp1252": "1", "title": "0", "text": "0", "label": "0", "result": "0"}
+    writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8")
+    ok = writer[writer.index("if (id == IDOK) {\n            wchar_t *title = CeControlText"):]
+    assert ok.index("CeEventDrawable(title, text, s->e)") < ok.index("CeCommit(s->index, &s->e)")
+
+
+def test_a_question_closed_without_an_answer_makes_no_effect(harness):
+    """The VV-to-VF porting audit (2026-12-10): closing the game window while an event's question was up gave the
+    DLL choice 0, and choice 0's effects were made (and saved as the game closed). The executable now says the question
+    was not answered (-3): no choice's effects are made, and the event still counts as shown (it was)."""
+    got = blocks(run(harness, "unanswered"), "U")
+    for case in ("custom", "more", "trip"):
+        assert len(popups(got[case])) == 1, case
+        assert effects(got[case]) == [], case
+    assert [r for r in got["custom"] if r[0] == "R"] == [["R", "1"]]       # shown: it happened, nothing changed
+    assert [r for r in got["more"] if r[0] == "R"] == [["R", "-1"]]        # no choice was made
+    assert [r for r in got["trip"] if r[0] == "R"] == [["R", "1"]]         # as Maybe Next Year: no trip, nothing paid
 
 
 def test_every_effect_line_format_is_registered_for_the_translation_checks():

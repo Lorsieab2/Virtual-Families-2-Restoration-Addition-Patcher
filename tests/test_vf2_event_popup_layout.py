@@ -67,6 +67,30 @@ int main() {
     wrap("Hello there goodbye \xe2\x80\x9d Next", 200);
     wrap("One\n\nTwo three", 200);
     wrap("Don't \"quote\" me", 60);
+    // a run of closing marks longer than the box (broken into box-wide pieces, as VF2EventPopupBreakWords does): the
+    // glue never takes a line past the box
+    static char marks[512];
+    int m = 0;
+    for (const char *h = "Hello "; *h; ++h) marks[m++] = *h;
+    for (int piece = 0; piece < 15; ++piece) {
+        for (int k = 0; k < 20; ++k) marks[m++] = '.';
+        if (piece < 14) marks[m++] = ' ';
+    }
+    marks[m] = 0;
+    int ms[64], ml[64];
+    int mn = VF2PopupWrap(marks, 200, &Measure, 0, ms, ml, 64);
+    printf("G");
+    for (int i = 0; i < mn; ++i) printf("|%.*s", ml[i], marks + ms[i]);
+    printf("\n");
+    // answers too tall for the screen: their labels in the text, the buttons only their letters
+    const char *labels[4] = { "Go to the very long party", "Stay", "Call a friend", "Sleep" };
+    int need = VF2PopupLetteredText("What now?", labels, 4, 0, 0);
+    static char lettered[256], cut[16];
+    int wrote = VF2PopupLetteredText("What now?", labels, 4, lettered, (int)sizeof(lettered));
+    VF2PopupLetteredText("What now?", labels, 4, cut, (int)sizeof(cut));
+    printf("A|%d|%d|%d|", need, wrote, (int)strlen(lettered));
+    for (const char *c = lettered; *c; ++c) { if (*c == '\n') printf("\\n"); else putchar(*c); }
+    printf("|%d|%d\n", (int)strlen(cut), strncmp(cut, lettered, 15) == 0 ? 1 : 0);   // a short buffer: its start
     int lines[][3] = { { 4, 0, 3 }, { 4, 9, 3 }, { 1, 9, 3 }, { 2, 2, 3 }, { 1, 2, 3 }, { 0, 0, 3 } };
     for (int c = 0; c < 6; ++c)
         printf("B|%d|%d|%d\n", lines[c][0], lines[c][1], VF2PopupBoxLines(lines[c][0], lines[c][1], lines[c][2]));
@@ -117,6 +141,45 @@ def test_a_closing_quote_or_stop_never_starts_a_line_alone(pure):
     assert short == ["Don't", '"quote"', "me"]                    # an opening quote starts a line as usual
     for row in pure["W"]:
         assert all(not re.fullmatch(r"[\"'.,;:!?)\]\u00e2\u0080\u009d\u0099\u00a6]+", line) for line in row), row
+
+
+def test_a_run_of_closing_marks_never_takes_a_line_past_the_box(pure):
+    """The VV-to-VF porting audit (2026-12-10): the closing-mark glue chained a whole run of stops onto the word before
+    it with no width check ("Hello " and 300 stops made a 3,100 px line in a 620 px box, cut at 511 bytes). The glue
+    now stops where the box ends; nothing is dropped (the owner's rule: never drop text for length)."""
+    (row,) = pure["G"]
+    assert all(len(line) * 10 <= 200 for line in row), row
+    assert "".join(row).replace(" ", "") == "Hello" + "." * 300
+    assert row[0].startswith("Hello")
+
+
+def test_answers_too_tall_for_the_screen_go_in_the_text_with_their_letters(pure):
+    """The VV-to-VF porting audit (2026-12-10): four wrapped answers could make the popup taller than the screen even
+    with the shortest (scrolling) text box. Then their labels go in the text, "A: ..." each on a line of its own, and
+    the buttons say only "A".."D": every word is still shown and the popup fits."""
+    (row,) = pure["A"]
+    need, wrote, length, text, cut, same = row
+    want = "What now?\\n\\nA: Go to the very long party\\nB: Stay\\nC: Call a friend\\nD: Sleep"
+    assert text == want
+    assert int(need) == int(wrote) == int(length) == len(want.replace("\\n", "\n"))
+    assert (cut, same) == ("15", "1")                  # never past the buffer, always ended
+    show = func(helper_cpp(), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    assert "VF2PopupLetteredText(popup->text, labels, s.choices" in show
+    assert "for (int k = 0; k < s.choices; ++k) labels[k] = kLetters[k];" in show
+    assert "->SetText(labels[k], white, white, white, labelFont);" in show
+    # only when the shortest box is still too tall and some answer wraps
+    assert "if (!built || pass > 0 || height <= limit || s.choices <= 0 || !anyTall) break;" in show
+
+
+def test_a_question_closed_without_an_answer_is_not_answered():
+    """The VV-to-VF porting audit (2026-12-10): closing the game window while a question was up returned choice 0, which
+    the DLL made. Now -3 (never answered); the DLL then makes no choice's effects (tests/test_vf2_event_effect_lines)."""
+    show = func(helper_cpp(), "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
+    tail = show[show.index("VF2EventPopupDoModalSymbol)(gVF2EventPopupDialog"):]
+    assert tail.index("if (!s.choices) return 0;") < tail.index("if (!s.answered) return -3;") \
+        < tail.index("return choice >= 0 && choice < s.choices ? choice : 0;")
+    message = func(helper_cpp(), "static bool __fastcall VF2EventPopupMessage(")
+    assert "s.answered = true;" in message
 
 
 def test_the_text_box_is_the_first_pages_and_a_longer_result_scrolls(pure):
@@ -245,7 +308,7 @@ def test_every_line_is_drawn_left_aligned_never_justified():
 def test_the_box_is_the_first_pages_and_the_answers_sit_right_under_the_text():
     block = code_only(popup_block())
     show = func(block, "static int VF2EventPopupShow(void *scene, const VF2CustomEventsPopup *popup) {")
-    assert "int textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);" in show
+    assert "textLines = VF2PopupBoxLines(s.texts[0].lineCount, tallest, kVF2EventPopupMinimumLines);" in show
     assert "if (i > 0 && s.texts[i].lineCount > tallest) tallest = s.texts[i].lineCount;" in show
     assert "VF2EventPopupPlaceholder(textLines + extraLines);" in show
     assert "if (s.texts[i].lineCount > s.visibleLines) s.scroll = true;" in show
