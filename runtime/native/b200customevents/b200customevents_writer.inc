@@ -379,7 +379,14 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
     // that fails after the copy still leaves it (the VV-to-VF porting audit, 2026-12-10; the reviewer on #669). It is
     // copied once: a save that failed after the copy does not copy it again.
     if (gCeWrittenDamaged && !gCeWrittenKept) {
-        bool copied = GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;   // not there at all: nothing to keep
+        // Not there at all: nothing to keep. Any other reason its attributes cannot be read (access denied, for
+        // example) is not "not there": nothing is saved, so it is never written over without a copy.
+        bool copied = false;
+        if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) {
+            DWORD why = GetLastError();
+            if (why != ERROR_FILE_NOT_FOUND && why != ERROR_PATH_NOT_FOUND) return false;
+            copied = true;
+        }
         for (int k = 1; k <= 99 && !copied; ++k) {
             wchar_t kept[MAX_PATH];
             if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, k == 1 ? L"%s.damaged" : L"%s.damaged%d", path, k) <= 0)
@@ -413,7 +420,9 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
     }
     for (int i = kept; i < gCustomEventCount; ++i) memset(&gCustomEvents[i], 0, sizeof(gCustomEvents[i]));
     gCustomEventCount = kept;
-    CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true);
+    // the same rules wrote it, so it reads whole; were an event ever refused, memory would hold fewer than the file,
+    // so the file counts as damaged and is copied aside before it is next written over
+    gCeWrittenDamaged = !CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true);
     gCustomChecksMade = -1;     // the fingerprints are made again (a waiting pick plays only that same event)
     return true;
 }
