@@ -225,6 +225,34 @@ def render_header(core: Exe) -> str:
 GET_STRING_WINDOW = 40
 
 
+def anchored_calls(read, start: int, at: int, anchors: set[int]) -> set[int]:
+    """Where a `call rel32` to one of `anchors` stands, whole, in [start, at)."""
+    window = read(start, at - start)
+    out = set()
+    for p in range(len(window) - 4):
+        if window[p] == 0xE8 and (start + p + 5 + struct.unpack_from("<i", window, p + 1)[0]) & 0xFFFFFFFF in anchors:
+            out.add(start + p)
+    return out
+
+
+def decode_ending_at(md, read, at: int, anchors: set[int] = frozenset(), most: int = 40) -> list:
+    """The instructions that end exactly at `at`, decoded from as far back as `most` bytes. A decode that starts in
+    the middle of an instruction can still end at `at` (x86 decoding falls back into step), so the longest clean
+    decode is taken only if it also starts an instruction at every call to an anchor in its window: one that cuts
+    through `call Get` reads a push out of the call's own offset (the id 0xC88BFFFF from E8 92 68 FF FF 8B C8 in the
+    MSVC 14.52 B212 builds with Behavior Patches, where the real push is 0F0h). Without such a decode, the longest
+    clean one, as before."""
+    first = None
+    for back in range(most, 0, -1):
+        decoded = list(md.disasm(read(at - back, back), at - back))
+        if decoded and decoded[-1].address + decoded[-1].size == at and sum(i.size for i in decoded) == back:
+            if first is None:
+                first = decoded
+            if anchored_calls(read, at - back, at, anchors) <= {i.address for i in decoded}:
+                return decoded
+    return first or []
+
+
 def scan_limits(exe_bytes: bytes, core_bytes: bytes | None = None) -> dict:
     """Every GetString call and what the code does with the line (see the module notes)."""
     from capstone import CS_ARCH_X86, CS_MODE_32, Cs
@@ -254,12 +282,12 @@ def scan_limits(exe_bytes: bytes, core_bytes: bytes | None = None) -> dict:
     unresolved: list[dict] = []
     copies = 0
 
+    # Calls to these functions are real instructions wherever their bytes stand before a GetString call (the
+    # manager's Get above all: `push id; call Get; mov ecx, eax; call GetString`).
+    anchors = {sites["STRING_MANAGER_GET"], GET, SPRINTF, STRNCPY, STRNCAT}
+
     def decode_before(at: int):
-        for back in range(40, 0, -1):
-            decoded = list(md.disasm(rd(at - back, back), at - back))
-            if decoded and decoded[-1].address + decoded[-1].size == at and sum(i.size for i in decoded) == back:
-                return decoded
-        return []
+        return decode_ending_at(md, rd, at, anchors)
 
     def count_before(at: int):
         """strncpy's count when the compiler pushed it BEFORE the GetString call (the patches' generated code:
@@ -486,6 +514,10 @@ def merge_limits(scans: list[dict]) -> dict:
             limit[k] = min(limit.get(k, 1 << 30), v)
         english |= s["english_length"]
         formats |= s["format"]
+    # the DLL's tables hold unsigned short ids: an id that is no string record is a misread, never written
+    bad = sorted(i for i in set(limit) | english | formats if not 1 <= i <= 0xFFFF)
+    if bad:
+        raise SiteError(f"ids that are no string record: {', '.join(hex(i) for i in bad)}")
     sprintf_room: dict[bytes, int] = {}
     unproved: set[bytes] = set()
     for s in scans:

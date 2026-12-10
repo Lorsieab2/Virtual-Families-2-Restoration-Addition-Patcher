@@ -287,6 +287,37 @@ def test_every_id_in_the_table_fits_the_games_own_index():
         assert inside <= {index + 4}, (path, sorted(map(hex, inside)))
 
 
+def test_the_id_push_is_read_from_whole_instructions_not_from_inside_the_managers_call():
+    """The 40 bytes before a GetString call in the MSVC 14.52 B212 builds with Behavior Patches (0x4B2078 in the
+    holiday_ornaments_behavior_patches variant): push 92h; call; cmp [esp+1Ch], 92h; jne; push esi; push 0F0h;
+    call Get (E8 92 68 FF FF); mov ecx, eax. Decoded from 40 bytes back, x86 falls into step inside `call Get` and
+    reads `push 0C88BFFFFh` out of its offset, which the room table once got as a line id."""
+    gen = pytest.importorskip("gen_b200_translations_sites")
+    capstone = pytest.importorskip("capstone")
+    start = 0x4B2078
+    code = bytes.fromhex("04ff306892000000e81b45fbff817c241c920000000f850203000056"
+                         "68f0000000e89268ffff8bc8" "e82b6affff")
+    at = start + 40
+    get = start + 38 + struct.unpack_from("<i", code, 34)[0]      # the manager's Get: `call Get` is at +33
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+
+    def read(va, n):
+        return code[va - start:va - start + n]
+
+    def last_push(decoded):
+        return [i.op_str for i in decoded if i.mnemonic == "push"][-1]
+
+    assert last_push(gen.decode_ending_at(md, read, at)) == "0xc88bffff"      # the old reading
+    fixed = gen.decode_ending_at(md, read, at, {get})
+    assert last_push(fixed) == "0xf0"
+    assert [i.mnemonic for i in fixed[-3:]] == ["push", "call", "mov"] and fixed[-2].address == at - 7
+    # and an id that is no string record is refused, never written into the DLL's unsigned short table
+    scan = {"strncpy_room": {0xC88BFFFF: 38}, "english_length": set(), "format": set(), "sprintf_room": {},
+            "sprintf_unproved": set(), "get_string_calls": 1, "copies": 1, "unresolved": 0}
+    with pytest.raises(gen.SiteError):
+        gen.merge_limits([scan])
+
+
 def test_the_committed_limits_cover_the_executables_scan():
     gen = pytest.importorskip("gen_b200_translations_sites")
     core = core_exe()
