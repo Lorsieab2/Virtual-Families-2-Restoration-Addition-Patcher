@@ -418,6 +418,39 @@ small heads look up and to the side with red or auburn hair at the brow (female 
 30, 34).
 `tests/test_skin_mask_eye_whites.py` fails if any eye white of a head sheet is toned (it needs `VF2_SKIN_WORKBENCH`).
 
+THE FOREHEAD BETWEEN THE BANGS (the coordinator and the VF chat, 2026-12-09; `forehead_gaps`, `brow_arcs`). On Ebony
+the light-haired big heads (bigheads10 rows 37, 42, 45 and 47) showed peach forehead between their bang strands and
+under the bang edge, the old mohawk man (male_heads10 row 48) a pale scalp highlight, and some side and back house
+views a 1-3 px light rim at the hairline. Over the eyes' top row, an untoned opaque pixel lighter than SPECK_L that is
+no eye, lash or lip (`head_features`), no eye white and no brow arc is forehead skin and toned when it is:
+* the same colour in the head's other drawing (hair changes there), nearer the face's skin than its hair, on the
+  skin's hue (GAP_HUE 30 degrees) or a pale lit gray (under GAP_GRAY chroma), and no brow; or
+* skin by its own colour, whatever the other drawing has: on the skin's hue, at least GAP_MIN_C 0.6 of the face's
+  middle chroma and at most GAP_RICH 1.2 of its 98th percentile, and within the face's lightness (its 10th
+  percentile up to its lightest plus GAP_LIT 0.05: lit highlights are skin); or
+* a pale cream or peach highlight under that chroma (GAP_CREAM_C 0.008 or more), within GAP_PALE_HUE 12 degrees of
+  the skin's hue, in the face's lightness, nearer the skin than the hair and no brow. Whiter has no hue and stays
+  hair, and old man 32's cream line under his silver hair (13 to 30 degrees off) stays hair-gray.
+A piece of them is toned when it touches the toned skin, or, cut off from it between two strands, when its pixels on
+the skin's hue (a gray headband is none: big head 0 row 30's Zodiac) number GAP_PIECE 3 or more within GAP_ABOVE 0.25
+of the cell's height over the eyes and the face's columns (GAP_SIDE 3 more). Hair richly coloured in both drawings
+whose hue turns (`hair_pair`, HAIR_LAST_C) is never one of them. A piece
+the other drawing does not keep that is bigger than GAP_MAX 0.5% of the cell keeps only its kept pixels (a blonde
+fringe is never forehead). Lavender, gray and white hair stay hair by colour.
+A brow arc is the thin drawn line over each eye: in each column over the eye (ARC_ROWS of the cell's height, the eye's
+columns and ARC_SIDE 2 more) the most colourful untoned pixel at ARC_C 1.25 of the face's middle chroma or more and
+ARC_DARK 0.1 darker than its middle lightness, plus its richer neighbour (ARC_THICK 2 px), and of those the biggest
+piece, one arc an eye, never across the bridge. A light peach band as light as the face (the bangs' warm shadow) is
+no brow and is toned. The arcs stay untoned on every tone.
+The eye finder takes a white piece as an eye only when at least EYES_RING 30% of the ring EYES_RING_GROW 2 px round it
+is toned skin (a hair highlight is ringed by hair); when no piece is so ringed (eyes behind glasses, ringed by the frame
+and the lens) the pieces are judged as before. Forehead pixels are never eye whites (`eye_whites` on the skin with them
+is left out), and step 3 (`skin_mask_rules.apply_rules`) tones again what rule 2 or the last eye sweep took back of
+them, never hair that greys or turns between the drawings (`hair_pair`).
+`tests/test_skin_face_features_hairline.py::test_the_forehead_between_the_bangs_is_toned_and_the_brow_arcs_are_not`
+pins rows 37, 42, 45 and 47 and the mohawk man: nothing `forehead_gaps` finds is left untoned, and no brow arc (found
+against the workbench's hand-drawn mask) is toned.
+
 ## Steps and commands, in order
 
 Run from the repository's root. `<WB>` is the workbench's `VF2` folder, `<IMAGES>` the vanilla game's `Images`

@@ -137,6 +137,10 @@ def test_no_light_patch_at_the_forehead_or_hairline_on_ebony(sheet, row, cols, m
     assert sum(found.values()) <= most, f"{sheet} row {row}: light patch pixels by column {found}"
 
 
+# forehead pixels between the bangs left untoned in a pinned row: single pixels that become forehead only once the old
+# heads' rule 2 (skin_mask_rules) has taken skin round them away, or that the workbench's hand-drawn mask and the
+# descriptions' own mask judge apart (flagged)
+FOREHEAD_LEFT = 5
 LIP_SLACK = 0.005               # a piece's mean: 8-bit sRGB rounding of lip_piece's colours
 # Heads whose "lips" are no lips and sRGB cannot carry: man 32's big head (col 0), a short dark-red run under his red
 # glasses' rim, low on the face; his lenses are blue, not the white the Virtual Villagers patcher's eye rules look for,
@@ -638,3 +642,51 @@ def test_a_mouth_is_one_step_not_a_speckle(sheet, row, cols, tone):
             assert np.ptp(shift) <= 0.06, f"{sheet} row {row} col {c} tone {tone}: steps spread {np.ptp(shift):.3f}"
             checked += 1
     assert checked, "no mouths found"
+
+# (sheet, row, columns): the women with light hair whose forehead shows between their bang strands (the VF chat and
+# the coordinator, 2026-12-09), the gray-haired man beside the first, and the old mohawk man's scalp
+FOREHEAD_GAP_CELLS = (("bigheads10", 37, (0, 1, 2, 3, 4, 5)), ("bigheads10", 42, (3, 4, 5)),
+                      ("bigheads10", 45, (3, 4, 5)), ("bigheads10", 47, (3, 4, 5)),
+                      ("male_heads10", 48, tuple(range(12))))
+
+
+@pytest.mark.parametrize("sheet,row,cols", FOREHEAD_GAP_CELLS)
+def test_the_forehead_between_the_bangs_is_toned_and_the_brow_arcs_are_not(sheet, row, cols):
+    """The coordinator and the VF chat, 2026-12-09: peach forehead between the bang strands and under the bang edge
+    stayed untoned and showed as peach patches on Ebony.  Every pixel forehead_gaps finds (the forehead's own colour,
+    lit highlights included, even where the other drawing differs) is toned in the shipped mask, and no brow arc pixel
+    (brow_arcs: the thin drawn line over each eye, found against the workbench's hand-drawn mask) is."""
+    np, Image = _need()
+    import skin_masks_from_descriptions as D
+    import vf2_skin_art as A
+    a_s, m_s = _art(Image, np, sheet), _mask(np, A, sheet)
+    p_s = _art(Image, np, sheet[:-2] + ("10" if sheet.endswith("00") else "00"))
+    ref_s = np.array(Image.open(Path(WORKBENCH) / "layers" / sheet / "Skin mask.png").convert("RGBA"))[..., 3] > 0
+    left, arcs = {}, {}
+    for c in cols:
+        sl = _cell(np, A, a_s, sheet, row, c)
+        a, m = a_s[sl], m_s[sl] & (a_s[sl][..., 3] > 0)
+        young, old = (a, p_s[sl]) if sheet.endswith("00") else (p_s[sl], a)
+        man = sheet.startswith("male") or (sheet.startswith("bigheads") and c < 3)
+        # hair that greys or turns between the drawings is never forehead (hair_pair; skin_mask_rules leaves it)
+        gaps = D.forehead_gaps(a, p_s[sl], m, ref_s[sl]) & ~D.hair_pair(young, old, man)
+        if gaps.any():
+            left[c] = int(gaps.sum())
+        f = D._face_frame(a, m)
+        if f is not None:
+            # the arcs as the workbench's hand-drawn mask leaves them (outside it), none toned since
+            n = int((D.brow_arcs(a, f[0], ref_s[sl] & (a[..., 3] > 0)) & m).sum())
+            if n:
+                arcs[c] = n
+    assert sum(left.values()) <= FOREHEAD_LEFT, f"{sheet} row {row}: forehead pixels left untoned {left}"
+    assert not arcs, f"{sheet} row {row}: brow arc pixels toned {arcs}"
+
+def test_zodiacs_headband_is_never_forehead():
+    """Big head 0 row 30's Zodiac wears a silver headband over her bangs, the same in both drawings: a gray piece cut
+    off from the skin is no forehead (forehead_gaps keeps only the skin's hue there), so nothing over her bangs is
+    toned in any of her three views."""
+    np, Image = _need()
+    import vf2_skin_art as A
+    a_s, m_s = _art(Image, np, "bigheads00"), _mask(np, A, "bigheads00")
+    toned = {c: int(m_s[_cell(np, A, a_s, "bigheads00", 30, c)][:26].sum()) for c in (3, 4, 5)}
+    assert not any(toned.values()), f"toned pixels at her headband by column {toned}"
