@@ -285,4 +285,22 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
         # a soft edge pixel (alpha under 128) beside the rule's skin keeps its share, as VV's edges keep theirs
         soft = (alphas[stem] > 0) & (alphas[stem] < 128) & dilate(skin)
         out[stem] = np.where((skin | soft) & ~white, alphas[stem], 0).astype(np.uint8)
+    # last, the masks-from-descriptions eye whites on what is left (THE SWEEP, the coordinator 2026-12-08: no black
+    # beads): taking skin away above can bare a white beside it, so until none is left
+    import skin_masks_from_descriptions as D
+    for stem, (cols, rows) in layout.items():
+        if stem not in out or stem not in arts:
+            continue
+        a = out[stem].copy()
+        cw, ch = cell_size(a.shape, cols, rows)
+        for r in range(rows):
+            for c in range(cols):
+                sl = slice(r * ch, (r + 1) * ch), slice(c * cw, (c + 1) * cw)
+                for _ in range(4):
+                    on = a[sl] > 0
+                    e = D.eye_whites(arts[stem][sl], on) & on
+                    if not e.any():
+                        break
+                    a[sl][e] = 0
+        out[stem] = a
     return out

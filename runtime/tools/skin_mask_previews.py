@@ -135,6 +135,8 @@ def main(argv=None) -> int:
             band = art[r * h:(r + 1) * h]
             changed_cols = [c for c in range(cols)
                             if (added | removed | softened)[r * h:(r + 1) * h, c * w:(c + 1) * w].any()]
+            if not changed_cols:            # a row the tool touched that ends as it was: nothing to show
+                continue
             pick = changed_cols if len(changed_cols) <= FRAMES else \
                 [changed_cols[int(i * (len(changed_cols) - 1) / (FRAMES - 1))] for i in range(FRAMES)]
             for which, vals in (("before", old), ("after", new)):

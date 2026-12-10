@@ -102,6 +102,7 @@ EYE_LIT_Q = 75            # ... the lit face around it: this percentile of that 
 EYE_RIM_C = 1.25          # ... and its iris has under this many times that skin's median chroma (hair has more)
 EYE_PUPIL_SPAN = 4        # ... and its pupil spans at most this many pixels each way
 EYE_GRAY_WHITE = 8       # ... in a white (near-white or gray) of at least this many pixels
+EYE_WHITE_REACH = 12      # ... and a true white joined to the eye's white this near its pupil or iris is white too
 EYE_GRAY_L = 0.7          # ... a gray white: at least this light with no hue, joined to the eye within EYE_NEAR px
 HOLIDAY_BARE_FEET = {("f", 53), ("m", 53)}  # VF2 Holiday outfits with bare feet (as seen: the pyjamas)
 HOLIDAY_ANCHOR = 0.85   # a Holiday piece is kept only if it reaches where this share of the stock outfits is skin
@@ -174,6 +175,17 @@ FILL_STEP = 0.1         # ... a blend is this much darker than the skin, and its
 PAIR_MIN = 6            # HAIR PAIR: a piece of hair (grey in one of a head's young and old drawings) at least this big ...
 PAIR_MEN_TOP = 0.55     # ... and on a man's head only in this top share of the head (his old head grows a grey beard)
 PAIR_IOU = 0.95         # ... where the young and old outlines overlap this much (intersection over union)
+PAIR_HUE = 45.0         # ... or a colour in both drawings whose hue turns by more than this (blond hair to lavender)
+BROW_ZONE = 1.0         # BROWS: the band above an eye, this many times the eye's height (at least BROW_ZONE_MIN px) ...
+BROW_ZONE_MIN = 3
+BROW_SIDE = 2           # ... and this many pixels wider than the eye on each side
+BROW_C = 1.4            # ... an arc there this many times richer than the skin's median chroma (any hue) is a brow
+HAIR_LAST_C = 0.07      # HAIR LAST: a toned pixel this colourful in both drawings whose hue turns (PAIR_HUE) is hair
+BROW_EDGE_C = 1.1       # ... with its edge pixels at least this rich (grown twice)
+BROW_PIECE = 15         # ... in broad pieces: at least this many pixels ...
+BROW_CORE = 2           # ... with at least this many pixels whose 8 neighbours are all of the piece
+BROW_DL = 0.15          # ... never darker than this under the skin (an eyelid crease is skin); a gray brow: a pixel
+                        # this much darker than the skin in the other drawing, here without the skin's hue
 LEFT_HAIR = 4           # HAIR LEFTOVERS: a toned pixel with this many hair neighbours (of eight) ...
 LEFT_SKIN = 2           # ... and at most this many toned neighbours (a one-pixel line; a face's corner has 3) is hair ...
 LEFT_ROUNDS = 3         # ... taken this many times over, from a line's ends in
@@ -182,6 +194,41 @@ EAR_RING = 0.7          # ... with at least this share of the pixels around it t
 EAR_LOW = 0.75          # ... its middle in the top EAR_LOW of the face (a strand of hair under the chin never)
 MIDRIFF_DE = 0.08       # MIDRIFF: the belly's lit middle, this near (OKLab) the belly's own toned colours, joined to it
 FACE_HOLE_MAX = 40     # FACE_HOLES: an untoned piece of a face this small, enclosed, touching no feature, is skin
+FH_PAIR_DL = 0.08       # FOREHEAD (forehead_and_hairline): skin is as light in the young and old drawing within this
+FH_JUMP = 6             # ... and the face reaches it in steps of at most this many pixels (over a glasses bridge)
+FH_WALL_DE = 0.06       # ... never across hair: a pixel this far (OKLab) from itself in the other drawing (a hair
+                        # flower above the bangs, big head row 18, is never reached)
+FH_BLEND_ROUNDS = 2     # BLEND: this many rings of mixed skin-and-hair pixels around the finished face
+FH_MIX_DE = 0.03        # ... a mix: within this (OKLab) of the line from a skin pixel to another pixel within 2 px
+FH_MIX_T = 0.3          # ... at least this far along it toward the skin
+FH_MIX_DL = 0.05        # ... and lighter than that other pixel by this much (a darker blend already reads as hair)
+FH_PAIR_SLACK = 1.5     # ... the same pixel of the other drawing lies within this many FH_MIX_DE of its own line ...
+FH_PAIR_DT = 0.3        # ... and as far along it, within this (a hair strand's pixel is all hair in the other drawing)
+FH_NO_EYES_TOP = 0.45   # FOREHEAD: with no eyes to see, the forehead is in this top share of the face
+BAND_TOP, BAND_BOTTOM, BAND_SIDE = 6, 2, 2  # BROW BAND (VV's brows pass): rows over an eye white's top, columns past it
+BAND_DARK, BAND_SOFT, BAND_GRAY, BAND_HUE = 0.15, 0.05, 0.5, 25.0  # ... brow-coloured against the middle skin
+BAND_WHITE_L, BAND_WHITE_C = 0.75, 0.06    # ... an eye white's own edge: light and hueless, untoned, joined to it
+OFF_HUE = 3 * GROW_HUE  # BLEND and SPECKS: a colourful pixel this many degrees off the skin's hue (a leaf, an iris)
+HAIR_OUTLINE_ROUNDS = 2  # HAIR OUTLINE: rings of a strand's dark outline taken out of the forehead (hair_outline)
+HAIR_OUTLINE_DL = 0.05   # ... at least this much darker again than FEATURE_DARK under the skin (a hairline BLEND is not)
+EYES_SHARE, EYES_ROWS = 0.25, 8  # THE EYES (main_eyes): a white piece this share of the biggest, its top this near
+SHADOW, SHADOW_EYES = 0.20, 0.30  # HAIR SHADOW (VV's scalp pass): this much darker than the face, over the eyes / temples
+SHADOW_GUARD, SHADOW_BROW = 3, 8  # ... never this near an eye white, nor in the brow rows this far over one
+SCALP_MIN, SCALP_ROOM, SCALP_L = 6, 4, 0.70  # THE CROWN (VV's scalp pass): pixels, rows over the eyes, lightness
+SCALP_C, SCALP_HUE = (0.04, 0.16), (50.0, 100.0)  # ... its chroma and hue (OKLCh degrees)
+# the crowns: (sheet, row, column) of each pale scalp inside a hair ring, looked at one by one (a pale streak on hair
+# is shine, never a crown)
+CROWNS = {("bigheads10", 25, 3)}
+LINE_HUE, LINE_C, LINE_L = (95.0, 140.0), 0.09, (0.65, 0.93)  # FACE LINES (VV's crow's feet): yellow-green, light
+LINE_MAX, LINE_NEAR, LINE_BELOW = 4, 3, 4  # ... pixels in a piece, marked pixels round one, rows under the eyes
+LINE_WHITE_L, LINE_WHITE_C = 0.85, 0.07    # ... the eye's other near-white pixels
+LID_DARK, LID_ABOVE, LID_SHARE = 0.15, 4, 0.5  # LIT SKIN UNDER A BROW (lid_light): the dark stroke over an arc
+SWEEP_HUE, SWEEP_L = 25.0, 0.08  # THE SWEEP (light_forehead): on the face's hue, near its lightness
+SPECK_L = 0.35          # NO LIGHT SPECKS: a pixel lighter than this in the art is lighter than the darkest tones' skin
+SPECK_BACK, SPECK_ROUNDS = 4, 3  # NO LIGHT SPECKS: toned neighbours (of 8) that put a taken pixel back; rounds
+LID_C, LID_MOST = 1.65, 80  # ... its mean chroma under this many times the skin's; its pixels at most
+FH_SPECK_DE = 0.04     # SPECKS: a light speck is the same colour (OKLab) in the young and old drawing within this ...
+FH_SPECK_RING = 0.5     # ... and at least this share of the pixels around it is the face
 SPECK_MAX = 3           # ... a toned speck is a piece of fewer pixels than this
 ISLAND_DE = 0.06        # CLOTH ISLANDS: an enclosed toned piece this close in colour to the cloth around it is cloth
 SWEEP_SIDES = 6         # SWEEP: a pixel whose 8 neighbours are this many the other way follows them (twice, as in VV)
@@ -811,6 +858,16 @@ def eye_whites(art, skin) -> np.ndarray:
                 eye |= grow
             out |= eye & white
         out |= rim
+        # and the rest of a white the eye already has (Logino, big head row 36, 2026-12-08: the lower half of his
+        # whites, past the iris's own reach, was toned and his eyes went dark on Ebony): a true white (near-white with
+        # no hue, chroma under PATH_WHITE_C) joined to that white within EYE_WHITE_REACH px of the pupil or iris
+        whole = near_white & (C < R.PATH_WHITE_C)
+        reach = dilate(centre, EYE_WHITE_REACH)
+        while True:
+            grow = whole & eight(out) & reach & ~out
+            if not grow.any():
+                break
+            out |= grow
     return out
 
 
@@ -980,15 +1037,568 @@ def four(m):
     return g
 
 
+def eight(m):
+    """m grown by one pixel, 8-connected."""
+    g = four(m)
+    g[1:, 1:] |= m[:-1, :-1]
+    g[1:, :-1] |= m[:-1, 1:]
+    g[:-1, 1:] |= m[1:, :-1]
+    g[:-1, :-1] |= m[1:, 1:]
+    return g
+
+
+def forehead_and_hairline(art, pair, skin, ref):
+    """THE OWNER (2026-12-07, VF2 man 32 in Ebony, red hair and glasses, the whole forehead band under the hairline
+    left pale; then of the Family Tree's big heads: "fix the light pixels in the hairlines"): every forehead pixel is
+    toned right up to the hair, under the bangs, at the temples, ears and nape, and a pixel of overlap into the hair
+    beats a light gap.  One finished head cell (`art`), the same cell of its other drawing (`pair`: the old head for a
+    young one, the young head for an old one), its skin and `ref` (the workbench's own mask of the cell, which sets
+    the skin colour the features are measured against, as in head_features); returns (forehead, blend), the pixels to
+    add.  run() then leaves out any of them the final features check would call a brow, a lash, a pupil, the lips or an
+    iris once toned.
+
+    FOREHEAD (anatomy: the head's two drawings).  A head's young and old drawings are the same drawing, and only the
+    hair turns gray (hair_pair), so skin is a pixel with a hue (chroma GROW_MIN_C or more) in both drawings, on the same
+    hue in both (within GROW_HUE degrees) and nearly as light (FH_PAIR_DL).  Of those, the ones on the face's own hue
+    (2 GROW_HUE of its median or lit hue), no darker than FEATURE_DARK under the skin, within EDGE_DE (OKLab) of its
+    colours and never an eye, a brow or the lips (head_features, eye_whites) are the forehead's when the face reaches
+    them, stepping at most FH_JUMP px over what both drawings share (the frame of a pair of glasses), never over hair
+    (FH_WALL_DE: a hair flower above the bangs keeps its colour in both drawings too, big head row 18), above the eyes
+    (an earring keeps its colour in both drawings too): the cream forehead above man 32's glasses, which every rule
+    before took for light hair because no other head is skin up there.  SPECKS: a light highlight or cream speck the
+    same in
+    both drawings (FH_SPECK_DE), at least as light as the skin and at least FH_SPECK_RING ringed by it, is skin too.
+
+    BLEND (position: between the face and what lies beside it).  Then FH_BLEND_ROUNDS rings: an untoned pixel touching
+    the face (8 ways), never an eye, a brow, the lips or within 1 px of an eye white or iris, that is a mix of the skin
+    beside it and the hair (or brow, or hat) beside it -- in OKLab within FH_MIX_DE of the line between a skin pixel and
+    another pixel within 2 px, at least FH_MIX_T of the way toward the skin -- lighter than that other pixel by
+    FH_MIX_DL (or darker by FH_MIX_DL than gray or white hair beside it, an old head's hairline) and no darker than
+    FEATURE_DARK under the skin: the light anti-aliased pixels along a hairline and under bangs, which kept the game's
+    own light skin.  A darker blend pixel reads as hair already and is left alone.  A blend is told from hair texture
+    by the head's other drawing: it blends only from skin that keeps its hue in both drawings, and the same pixel there
+    must be the same mix of the same two pixels (within FH_PAIR_SLACK and FH_PAIR_DT), where a strand of hair turns
+    into the other drawing's hair.  Without the other drawing no blend is made."""
+    none = np.zeros(skin.shape, bool)
+    alpha = art[..., 3]
+    op = alpha >= 128
+    solid = skin & op
+    if solid.sum() < 20:
+        return none, none
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    hue0, c0, _cm, l0 = skin_stats(lab, solid)
+    near_hue = np.minimum(np.abs(hue_off(lab, hue0)), np.abs(hue_off(lab, lit_hue(lab, solid))))
+    dark, lips, iris = head_features(art, alpha > 0, ref)
+    whites = eye_whites(art, skin)
+    off = dark | lips | iris | whites
+    inner = solid & ~dilate(~solid, 1)
+    refs = np.unique(np.round(lab[inner if inner.sum() >= 6 else solid], 3), axis=0)
+    # FOREHEAD
+    have = skin.copy()
+    o0, o1 = op, pair[..., 3] >= 128
+    union = (o0 | o1).sum()
+    lab1 = None
+    if union and (o0 & o1).sum() / union >= PAIR_IOU:
+        lab1 = oklab(pair[..., :3])
+        C1 = np.hypot(lab1[..., 1], lab1[..., 2])
+        dhue = np.abs((np.degrees(np.arctan2(lab[..., 2], lab[..., 1]) - np.arctan2(lab1[..., 2], lab1[..., 1]))
+                       + 180) % 360 - 180)
+        same = o0 & o1 & (C >= GROW_MIN_C) & (C1 >= GROW_MIN_C) & (dhue <= GROW_HUE) & \
+            (np.abs(L - lab1[..., 0]) <= FH_PAIR_DL)
+        look = same & ~skin & ~off & (near_hue <= 2 * GROW_HUE) & (L >= l0 - FEATURE_DARK)
+        # a forehead is above the eyes (an earring or a necklace keeps its colour in both drawings too)
+        eyes = np.nonzero((iris | whites) & dilate(solid, 1))[0]
+        face_rows = np.nonzero(solid.any(axis=1))[0]
+        eye_line = (np.percentile(eyes, 10) if len(eyes) >= 4
+                    else face_rows[0] + FH_NO_EYES_TOP * (face_rows[-1] - face_rows[0]))
+        look[int(np.ceil(eye_line)):] = False
+        ys, xs = np.nonzero(look)
+        if len(ys):
+            ds = np.min(np.linalg.norm(lab[ys, xs][:, None, :] - refs[None, :, :], axis=2), axis=1)
+            look[ys[ds > EDGE_DE], xs[ds > EDGE_DE]] = False
+        seed = solid & ~off
+        lbl, n = components(seed)
+        if n:
+            sizes = np.bincount(lbl.ravel(), minlength=n + 1)
+            sizes[0] = 0
+            seed = sizes[lbl] >= FACE_HOLE_MAX
+        # a jump crosses what both drawings share (a glasses frame, a bridge strip), never hair, which the other
+        # drawing grays or turns lavender (FH_WALL_DE): a hair flower above the bangs is never reached
+        wall = (o0 != o1) | (o0 & o1 & (np.linalg.norm(lab - lab1, axis=-1) > FH_WALL_DE))
+        wall &= dilate(~dilate(~wall, 1), 1)      # a strand of hair (two pixels or thinner) is stepped over still
+        grown = seed.copy()
+        while True:
+            reach = grown.copy()
+            for _ in range(FH_JUMP):
+                reach |= dilate(reach, 1) & ~wall
+            step = reach & look & ~grown
+            if not step.any():
+                break
+            grown |= step
+        have |= grown & look
+        # SPECKS: a light highlight or cream speck of the forehead or brow ridge (no hue to speak of, so not grown
+        # above), the same in both drawings, at least as light as the skin and mostly ringed by it
+        speck = (o0 & o1 & (np.linalg.norm(lab - lab1, axis=-1) <= FH_SPECK_DE) & ~have & ~off
+                 & ~dilate(whites | iris, 1) & (L >= l0)
+                 & ~((C >= GROW_MIN_C) & (near_hue > OFF_HUE)))   # no colourful speck off the skin's hue
+        lbl, n = components(speck)
+        for k in range(1, n + 1):
+            piece = lbl == k
+            if piece.sum() > FACE_HOLE_MAX:
+                continue
+            ring = dilate(piece, 1) & ~piece & op
+            if ring.any() and (ring & have).sum() >= FH_SPECK_RING * ring.sum():
+                have |= piece
+    forehead = have & ~skin
+    # BLEND
+    blend = none.copy()
+    keep_out = off | dilate(whites | iris, 1)
+    h, w = skin.shape
+    # blend only from skin that is skin in both drawings (a hue in both, the same hue): a toned pixel that grays or
+    # turns lavender in the other drawing is hair the mask took earlier, never skin to blend from
+    kept = np.zeros(skin.shape, bool)
+    # a colourful pixel off the skin's hue is a blend only with hair (a pixel the other drawing changes: red hair
+    # going gray), never with what both drawings share (a green iris, an earring, a hair clip's leaf)
+    colour_off = (C >= GROW_MIN_C) & (near_hue > OFF_HUE)
+    if lab1 is not None:
+        kept = o0 & o1 & (C >= GROW_MIN_C) & (C1 >= GROW_MIN_C) & (dhue <= 2 * GROW_HUE)
+        hairish = o0 & o1 & (np.linalg.norm(lab - lab1, axis=-1) > FH_WALL_DE)
+    for _ in range(FH_BLEND_ROUNDS):
+        face = have & op & ~off & kept
+        cand = eight(face) & ~have & (alpha > 0) & ~keep_out & (L >= l0 - FEATURE_DARK)
+        ys, xs = np.nonzero(cand)
+        took = []
+        for y, x in zip(ys, xs):
+            y0, y1, x0, x1 = max(0, y - 2), min(h, y + 3), max(0, x - 2), min(w, x + 3)
+            win_face = face[y0:y1, x0:x1]
+            win_other = op[y0:y1, x0:x1] & ~have[y0:y1, x0:x1] & ~cand[y0:y1, x0:x1]
+            if not win_face.any() or not win_other.any():
+                continue
+            if lab1 is None:                # no old (or young) drawing to tell a hair strand from a blend
+                continue
+            p = lab[y, x]
+            s = lab[y0:y1, x0:x1][win_face]
+            o = lab[y0:y1, x0:x1][win_other]
+            # darker hair (or a brow, a hat), or gray and white hair lighter than the mix (an old head's hairline)
+            keep = ((o[:, 0] <= p[0] - FH_MIX_DL)
+                    | ((o[:, 0] >= p[0] + FH_MIX_DL) & (np.hypot(o[:, 1], o[:, 2]) < GROW_MIN_C)))
+            if colour_off[y, x]:        # it changes with the hair, and mixes with hair
+                if not hairish[y, x]:
+                    continue
+                keep &= hairish[y0:y1, x0:x1][win_other]
+            if not keep.any():
+                continue
+            o = o[keep]
+            t, res = _mix(p, s, o)
+            ok = (res <= FH_MIX_DE) & (t >= FH_MIX_T)
+            if not ok.any():
+                continue
+            # the same pixel in the head's other drawing is the same mix of the same two pixels there: a hair
+            # strand's pixel turns into the other drawing's hair (gray, or the young colour), a blend keeps its
+            # share of skin (the young and old drawings are one drawing; hair_pair)
+            t1, res1 = _mix(lab1[y, x], lab1[y0:y1, x0:x1][win_face], lab1[y0:y1, x0:x1][win_other][keep])
+            if (ok & (res1 <= FH_MIX_DE * FH_PAIR_SLACK) & (t1 >= FH_MIX_T)
+                    & (np.abs(t1 - t) <= FH_PAIR_DT)).any():
+                took.append((y, x))
+        if not took:
+            break
+        for y, x in took:
+            have[y, x] = True
+            blend[y, x] = True
+    return forehead, blend
+
+
+def hair_outline(art, skin):
+    """HAIR OUTLINE (the VF chat, 2026-12-08: black streaks on Jessiana's Ebony forehead under her bangs): the dark
+    outline of a strand of hair drawn over the forehead belongs to the hair.  A toned pixel above the eyes, more than
+    FEATURE_DARK darker than the skin's median and touching (8 ways) an opaque untoned pixel (the hair, a brow), never
+    within 1 px of an eye white or iris (the lash line stays skin), is taken out, ring by ring (HAIR_OUTLINE_ROUNDS).
+    On every tone it keeps the game's own dark brown, the hair's outline, where the tone's shading took it to black."""
+    none = np.zeros(skin.shape, bool)
+    op = art[..., 3] >= 128
+    solid = skin & op
+    if solid.sum() < 20:
+        return none
+    lab = oklab(art[..., :3])
+    L = lab[..., 0]
+    l0 = skin_stats(lab, solid)[3]
+    _dark, _lips, iris = head_features(art, art[..., 3] > 0, skin)
+    whites = eye_whites(art, skin)
+    eyes = np.nonzero((iris | whites) & dilate(solid, 1))[0]
+    face_rows = np.nonzero(solid.any(axis=1))[0]
+    eye_line = (np.percentile(eyes, 10) if len(eyes) >= 4
+                else face_rows[0] + FH_NO_EYES_TOP * (face_rows[-1] - face_rows[0]))
+    above = np.zeros(skin.shape, bool)
+    above[:int(np.ceil(eye_line))] = True
+    look = solid & above & (L < l0 - FEATURE_DARK - HAIR_OUTLINE_DL) & ~dilate(whites | iris, 1)
+    out = none.copy()
+    left = skin.copy()
+    for _ in range(HAIR_OUTLINE_ROUNDS):
+        take = look & left & eight(op & ~left)
+        if not take.any():
+            break
+        out |= take
+        left &= ~take
+    return out
+
+
+def brow_band(art, skin):
+    """THE BROW BAND (the Virtual Villagers patcher's release-gate brows pass, VV #965 6d3180115,
+    scripts/skin_gate_brows_2026_12_08.py, rule for rule; the owner's rule: a brow is never skin).  Of one head cell:
+    the toned pixels BAND_TOP to BAND_BOTTOM rows over an eye white's top row (eye_whites; each 8-connected white),
+    across its columns and BAND_SIDE more on either side, that are brow-coloured against the cell's middle skin (the
+    median of the toned pixels): BAND_DARK or more darker, or BAND_SOFT darker and either grayer (chroma under BAND_GRAY
+    of the skin's median) or BAND_HUE degrees or more off its hue.  A piece of them (8-connected) touching the eye's
+    whole white (the white grown through the light, hueless untoned pixels joined to it: BAND_WHITE_L, BAND_WHITE_C) is
+    the lash line, which stays toned."""
+    none = np.zeros(skin.shape, bool)
+    op = art[..., 3] > 0
+    m = skin & op
+    if m.sum() < 15:
+        return none
+    eyes = main_eyes(eye_whites(art, skin))
+    if not eyes.any():
+        return none
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    H = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
+    mid, mid_c = np.median(L[m]), np.median(C[m])
+    mid_h = np.degrees(np.arctan2(np.median(lab[..., 2][m]), np.median(lab[..., 1][m]))) % 360
+    off = np.abs((H - mid_h + 180) % 360 - 180)
+    coloured = (L <= mid - BAND_DARK) | ((L <= mid - BAND_SOFT) & ((C < BAND_GRAY * mid_c) | (off >= BAND_HUE)))
+    band = none.copy()
+    lbl, n = components(eyes)
+    for k in range(1, n + 1):
+        ys, xs = np.nonzero(lbl == k)
+        y0 = ys.min()
+        band[max(0, y0 - BAND_TOP):max(0, y0 - BAND_BOTTOM + 1),
+             max(0, xs.min() - BAND_SIDE):xs.max() + BAND_SIDE + 1] = True
+    cand = m & band & coloured
+    pieces, n = components(cand)
+    if not n:
+        return none
+    # the whole white (eye_whites can stop a row short of its edge): the light hueless untoned pixels joined to it
+    joinable = eyes | (op & ~m & (L >= BAND_WHITE_L) & (C < BAND_WHITE_C))
+    wl, wn = components(joinable)
+    whole = np.isin(wl, np.unique(wl[eyes])) & joinable
+    lash = np.unique(pieces[eight(whole)])
+    return cand & ~np.isin(pieces, lash[lash > 0])
+
+
+def main_eyes(eyes):
+    """THE EYES of one head cell: of eye_whites' pieces (8-connected), the ones at least EYES_SHARE the size of the
+    biggest whose top row is within EYES_ROWS of its top.  A gray head's silver highlight high on the scalp is no eye
+    (big head row 34's receding old man): VF2's own guard, as VV's heads draw no such highlight."""
+    lbl, n = components(eyes)
+    if not n:
+        return eyes
+    size = np.bincount(lbl.ravel(), minlength=n + 1)
+    size[0] = 0
+    big = int(size.argmax())
+    top = int(np.nonzero(lbl == big)[0].min())
+    keep = [k for k in range(1, n + 1) if size[k] >= EYES_SHARE * size[big]
+            and abs(int(np.nonzero(lbl == k)[0].min()) - top) <= EYES_ROWS]
+    return np.isin(lbl, keep)
+
+
+def eye_guard(eyes):
+    """The eyes grown SHADOW_GUARD pixels (8-neighbour), and the SHADOW_BROW rows over each across its columns and
+    SHADOW_GUARD more: where the lashes and brows are."""
+    guard = eyes
+    for _ in range(SHADOW_GUARD):
+        guard = eight(guard)
+    lbl, n = components(eyes)
+    for k in range(1, n + 1):
+        ys, xs = np.nonzero(lbl == k)
+        guard[max(0, ys.min() - SHADOW_BROW):ys.min(), max(0, xs.min() - SHADOW_GUARD):xs.max() + SHADOW_GUARD + 1] = True
+    return guard
+
+
+def nearer_skin(art, skin):
+    """The pixels whose art colour is nearer (OKLab) the head's skin colour (the middle of the face) than its hair
+    colour (the middle of its untoned opaque pixels over the eyes): every pixel when the head shows no hair there."""
+    f = _face_frame(art, skin)
+    if f is None:
+        return np.zeros(skin.shape, bool)
+    eyes, _L, _C, _H, _mid, top, bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    hair = (art[..., 3] >= 200) & ~m & (yy < top)
+    face = m & (yy >= top) & (yy < bottom + 8) & ~eyes
+    if not hair.any() or not face.any():
+        return np.ones(skin.shape, bool)
+    lab = oklab(art[..., :3])
+    return (np.linalg.norm(lab - np.median(lab[face], axis=0), axis=-1)
+            < np.linalg.norm(lab - np.median(lab[hair], axis=0), axis=-1))
+
+
+def _toned_round(skin):
+    """How many of each pixel's 8 neighbours are toned."""
+    h, w = skin.shape
+    pad = np.pad(skin, 1)
+    return sum(pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w].astype(int)
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+
+
+def _skin_hue(art, face):
+    """The face's middle hue in degrees (OKLab)."""
+    lab = oklab(art[..., :3])
+    return float(np.degrees(np.arctan2(np.median(lab[..., 2][face]), np.median(lab[..., 1][face]))) % 360)
+
+
+def light_forehead(art, pair, skin, ref):
+    """THE SWEEP, a light forehead or hairline left untoned (the coordinator, 2026-12-08; a light patch on Ebony under
+    white or light hair): an untoned opaque pixel over the eyes (above their top row, so never a lid's rim), on the face's hue (within SWEEP_HUE),
+    within SWEEP_L of the face's middle lightness in the art, that the head's other drawing keeps (OKLab within
+    FH_SPECK_DE: not hair, which changes), with SPECK_BACK or more toned neighbours, never an eye, brow, lash or lip
+    (head_features), never a brow ARC (brows) and never an eye white."""
+    none = np.zeros(skin.shape, bool)
+    f = _face_frame(art, skin)
+    if f is None:
+        return none
+    eyes, L, C, H, mid, top, bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    face = m & (yy >= top) & (yy < bottom + 8) & ~eyes
+    if not face.any():
+        return none
+    off = np.abs((H - _skin_hue(art, face) + 180) % 360 - 180)
+    same = (pair[..., 3] >= 128) & (np.linalg.norm(oklab(art[..., :3]) - oklab(pair[..., :3]), axis=-1) <= FH_SPECK_DE)
+    op = art[..., 3] >= 128
+    out = op & ~m & (yy < top - 1) & (off <= SWEEP_HUE) & (np.abs(L - mid) <= SWEEP_L) & same \
+        & (_toned_round(m) >= SPECK_BACK)
+    if out.any():
+        out &= ~np.logical_or.reduce(head_features(art, art[..., 3] > 0, ref)) & ~brows(art, pair, ref) \
+            & ~eye_whites(art, m | (dilate(m, 3) & op))
+    return out
+
+
+def _face_frame(art, skin):
+    """(eyes, L, C, H, the face's middle lightness, the eyes' top row, their bottom row, row numbers) of one head cell,
+    or None: the face is the mark from the eyes' top row to 8 rows under their bottom (VV's scalp pass)."""
+    m = skin & (art[..., 3] > 0)
+    eyes = main_eyes(eye_whites(art, skin))
+    if not eyes.any() or m.sum() < 15:
+        return None
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    H = np.degrees(np.arctan2(lab[..., 2], lab[..., 1])) % 360
+    rows = np.nonzero(eyes.any(1))[0]
+    top, bottom = int(rows.min()), int(rows.max())
+    band = np.zeros_like(m)
+    band[top:bottom + 8] = True
+    v = L[m & band & ~eyes]
+    mid = float(np.median(v)) if v.size else float(np.median(L[m]))
+    return eyes, L, C, H, mid, top, bottom, np.mgrid[:m.shape[0], :m.shape[1]][0]
+
+
+def hair_shadow(art, skin):
+    """HAIR SHADOW (the Virtual Villagers patcher's release-gate scalp pass, VV #965 a9c6207c7,
+    scripts/skin_gate_scalp_2026_12_08.py): a toned pixel over the eyes' top row SHADOW or more darker than the face,
+    or down to their bottom row (the temples) SHADOW_EYES darker, joined to the hair (the untoned opaque pixels)
+    directly or through other such pixels, is the hair's shadow or a gap between strands, never skin (toned, it goes to
+    the floor and reads black on Ebony).  Never within SHADOW_GUARD of an eye white, and (VF2's own guard: VF2's big
+    heads draw their brows that far over the whites, and a brow is never hair) never in the SHADOW_BROW rows over one,
+    across its columns and SHADOW_GUARD more."""
+    none = np.zeros(skin.shape, bool)
+    f = _face_frame(art, skin)
+    if f is None:
+        return none
+    eyes, L, _C, _H, mid, top, bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    guard = eye_guard(eyes)
+    dark =m & ~guard & (((L <= mid - SHADOW) & (yy < top)) | ((L <= mid - SHADOW_EYES) & (yy <= bottom)))
+    hair = (art[..., 3] >= 200) & ~m & ~guard
+    # VF2's own rule (the coordinator, 2026-12-08: Logino's bangs showed tan specks on Ebony): VV's hair shadow is near
+    # black hair; VF2's is often the skin's own dark shading.  Only a pixel nearer (OKLab) the head's hair colour (the
+    # middle of its untoned opaque pixels over the eyes) than its skin colour (the middle of the face) is hair's
+    hair_top = hair & (yy < top)
+    face = m & (yy >= top) & (yy < bottom + 8) & ~eyes
+    if not hair_top.any() or not face.any():
+        return none
+    lab = oklab(art[..., :3])
+    hair_c = np.median(lab[hair_top], axis=0)
+    skin_c = np.median(lab[face], axis=0)
+    dark &= np.linalg.norm(lab - hair_c, axis=-1) < np.linalg.norm(lab - skin_c, axis=-1)
+    take = none.copy()
+    while True:
+        new = dark & ~take & eight(hair | take)
+        if not new.any():
+            return take
+        take |= new
+
+
+def scalp_crown(art, skin):
+    """THE CROWN (VV's scalp pass, as above; only on the heads in CROWNS): an untoned opaque piece (8-connected) of
+    SCALP_MIN or more pixels, SCALP_ROOM or more rows over the eyes, SCALP_L light, of SCALP_C chroma and a SCALP_HUE
+    hue (the pale crown inside a hair ring) is skin, whole, with what was toned of it; never an eye white."""
+    none = np.zeros(skin.shape, bool)
+    f = _face_frame(art, skin)
+    if f is None:
+        return none
+    eyes, L, C, H, _mid, top, _bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    cand = (art[..., 3] == 255) & (yy < top - SCALP_ROOM) & (L >= SCALP_L) & (C >= SCALP_C[0]) & (C <= SCALP_C[1]) \
+        & (H >= SCALP_HUE[0]) & (H <= SCALP_HUE[1]) & ~eye_whites(art, skin) & ~hair_shadow(art, skin)
+    lbl, n = components(cand)
+    if not n:
+        return none
+    size = np.bincount(lbl.ravel(), weights=(~m).ravel().astype(float), minlength=n + 1)
+    return (size[lbl] >= SCALP_MIN) & (lbl > 0)
+
+
+def face_lines(art, skin):
+    """FACE LINES (VV's crow's-feet pass, VV #965 a9c6207c7, scripts/skin_gate_face_lines_2026_12_08.py): an untoned
+    opaque yellow-green piece (LINE_HUE, LINE_C or more colourful; 8-connected, at most LINE_MAX pixels) from the eyes'
+    top row to LINE_BELOW rows under their bottom, LINE_L light, with LINE_NEAR or more toned pixels round one of its
+    pixels and none of it beside an eye white, is a wrinkle line drawn on the skin, so skin; only when nothing but the
+    skin, the eye's whites (and its other near-white pixels, LINE_WHITE_L under LINE_WHITE_C) and the see-through edge
+    (under half opaque) surrounds it, with two or more toned pixels: never hair, a brow, a strand or face paint."""
+    none = np.zeros(skin.shape, bool)
+    f = _face_frame(art, skin)
+    if f is None:
+        return none
+    eyes, L, C, H, _mid, top, bottom, yy = f
+    alpha = art[..., 3]
+    op = alpha >= 200
+    m = skin & (alpha > 0)
+    white = eyes | ((L >= LINE_WHITE_L) & (C < LINE_WHITE_C) & op)
+    near = sum(np.pad(m, 1)[1 + dy:1 + dy + m.shape[0], 1 + dx:1 + dx + m.shape[1]].astype(int)
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+    green = op & ~m & (H >= LINE_HUE[0]) & (H <= LINE_HUE[1]) & (C >= LINE_C)
+    light = (L >= LINE_L[0]) & (L <= LINE_L[1])
+    seed = green & light & ~eight(white & ~m) & (near >= LINE_NEAR) & (yy >= top) & (yy <= bottom + LINE_BELOW)
+    lbl, n = components(green)
+    if not n:
+        return none
+    size = np.bincount(lbl.ravel(), minlength=n + 1)
+    out = none.copy()
+    for k in np.unique(lbl[seed & (size[lbl] <= LINE_MAX)]):
+        if k == 0:
+            continue
+        p = (lbl == k) & light & ~eyes
+        ring = eight(p) & ~p
+        if p.any() and (ring <= (m | white | (alpha < 128))).all() and (ring & m).sum() >= 2:
+            out |= p
+    return out
+
+
+def brows(art, pair, ref, lids=False):
+    """THE OWNER'S RULE: inside a face only the eyes, brows, lips and hair stay untoned, so a brow is never skin, even
+    where the head's two drawings agree (the coordinator 2026-12-08).  head_features finds the dark brows; this finds
+    the others, by place first: the band above each eye (BROW_ZONE times the eye's height, BROW_SIDE px wider), where
+    the brow is drawn.  There an ARC richer than the face's skin (BROW_C times its median chroma, its edge BROW_EDGE_C,
+    of any hue, in broad pieces of BROW_PIECE px with BROW_CORE inner pixels; the big heads' orange, tan and blond
+    brows, never the thin light line along a dark brow) is a brow, and so is a GRAY BROW: a pixel the other drawing
+    shows BROW_DL darker than the skin that has no skin hue here (the old man's grayed brows over his young dark ones;
+    the two drawings differ there by more than FH_SPECK_DE).  An eyelid crease, darker than the skin by BROW_DL, is
+    skin and stays.  One head cell (`art`), the same cell of its other drawing (`pair`) and `ref` (the workbench's own
+    mask of the cell, which sets the skin colour); returns the brow pixels."""
+    none = np.zeros(art.shape[:2], bool)
+    alpha = art[..., 3]
+    op = alpha >= 128
+    solid = ref & op
+    if solid.sum() < 20:
+        return none
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    hue0, c0, _cm, l0 = skin_stats(lab, solid)
+    on_hue = np.abs(hue_off(lab, hue0)) <= 2 * GROW_HUE
+    iris = head_features(art, alpha > 0, ref)[2]
+    lbl, n = components(iris | eye_whites(art, ref))
+    zone = none.copy()
+    for k in range(1, n + 1):
+        ys, xs = np.nonzero(lbl == k)
+        if len(ys) < 4:
+            continue
+        top = ys.min()
+        reach = max(BROW_ZONE_MIN, int(round(BROW_ZONE * (ys.max() - top + 1))))
+        zone[max(0, top - reach):top, max(0, xs.min() - BROW_SIDE):xs.max() + BROW_SIDE + 1] = True
+    zone &= op & ~dilate(alpha < 128)
+    if not zone.any():
+        return none
+    lit = zone & (L >= l0 - BROW_DL)
+    arc = lit & (C >= BROW_C * c0)
+    # a brow arc is a broad piece; a thin light line along a dark brow is the brow's blend with the skin, toned on
+    # purpose (the owner 2026-12-06: no light outline at the brows)
+    core = arc & ~eight(~arc)
+    lbl, n = components(arc)
+    if n:
+        sizes = np.bincount(lbl.ravel(), minlength=n + 1)
+        cores = np.bincount(lbl[core], minlength=n + 1)
+        keep = (sizes >= BROW_PIECE) & (cores >= BROW_CORE)
+        keep[0] = False
+        arc = keep[lbl]
+    for _ in range(2):
+        arc |= dilate(arc) & lit & (C >= BROW_EDGE_C * c0)
+    lid = lid_light(art, ref, arc)
+    if lids:
+        return lid
+    arc &= ~lid
+    gray = none
+    o1 = pair[..., 3] >= 128
+    union = (op | o1).sum()
+    if union and (op & o1).sum() / union >= PAIR_IOU:
+        lab1 = oklab(pair[..., :3])
+        changed = np.linalg.norm(lab - lab1, axis=-1) > FH_SPECK_DE      # not the same in both drawings
+        # grayed: lighter than (or as light as) the other drawing's dark brow, never darker (young dark hair)
+        gray = (zone & o1 & changed & (lab1[..., 0] < l0 - BROW_DL) & (L >= lab1[..., 0])
+                & ((C < GROW_MIN_C) | ~on_hue))
+    return arc | gray
+
+
+def lid_light(art, ref, arc):
+    """LIT SKIN UNDER A BROW (the coordinator, 2026-12-08: Jessiana's pale yellow-orange arc under her brow stayed
+    untoned and showed as a big light patch on the dark tones): of the brow ARC's pieces (8-connected), one with the
+    brow's dark stroke over it (a pixel LID_DARK or more darker than the skin within LID_ABOVE rows over its top pixel,
+    in at least LID_SHARE of its columns), of at most LID_MOST pixels and a mean chroma under LID_C times the skin's (an
+    orange or blond bang is bigger and richer), is the lid or brow bone lit, so skin; only the dark stroke is the brow.
+    `ref` sets the skin (the workbench's own mask of the cell)."""
+    none = np.zeros(art.shape[:2], bool)
+    op = art[..., 3] >= 128
+    solid = ref & op
+    if not arc.any() or solid.sum() < 20:
+        return none
+    lab = oklab(art[..., :3])
+    L, C = lab[..., 0], np.hypot(lab[..., 1], lab[..., 2])
+    c0 = float(np.median(C[solid]))
+    dark = op & (L <= float(np.median(L[solid])) - LID_DARK)
+    out = none.copy()
+    lbl, n = components(arc)
+    for k in range(1, n + 1):
+        ys, xs = np.nonzero(lbl == k)
+        if len(ys) > LID_MOST or C[lbl == k].mean() >= LID_C * c0:
+            continue
+        cols = sorted(set(xs.tolist()))
+        under = 0
+        for x in cols:
+            y0 = int(ys[xs == x].min())
+            if dark[max(0, y0 - LID_ABOVE):y0, x].any():
+                under += 1
+        if under >= LID_SHARE * len(cols):
+            out |= lbl == k
+    return out
+
+
+def _mix(p, s, o):
+    """(t, residual) of pixel colour `p` against every line from another pixel's colour (rows of `o`) to a skin
+    colour (rows of `s`), OKLab: t is how far along toward the skin p lies (0..1), the residual how far off the line."""
+    d = s[:, None, :] - o[None, :, :]
+    t = np.einsum("ijk,ijk->ij", p[None, None, :] - o[None, :, :], d) / np.maximum(np.einsum("ijk,ijk->ij", d, d), 1e-9)
+    t = np.clip(t, 0.0, 1.0)
+    return t, np.linalg.norm(o[None, :, :] + t[..., None] * d - p[None, None, :], axis=2)
+
+
 def hair_pair(young, old, man):
     """THE OWNER: hair is never skin (blond, light-brown, ginger and light-grey hair included; the full audit,
     2026-12-06, found whole long hair toned on VF2's big heads).  A head's young and old drawings (sheets 00 and 10,
     same row and turn) are the same drawing, outline for outline, and the old head's hair is grey: a pixel opaque in
     both that has no hue in one (chroma under GROW_MIN_C) and a colour in the other (at least twice that) is hair that
     greyed, whatever its colour, in pieces of at least PAIR_MIN pixels.  Skin keeps its hue in both, and the eyes,
-    teeth and glasses are alike in both.  A man's old head also grows a grey beard and stubble over his young face, so
-    on a man only the top PAIR_MEN_TOP of the head counts.  The pair is used only where the two outlines match
-    (PAIR_IOU)."""
+    teeth and glasses are alike in both.  The big heads' old hair is often lavender, not gray (the coordinator
+    2026-12-08: blond and orange bangs toned dark on Ebony): a pixel with a colour in both drawings whose hue turns by
+    more than PAIR_HUE is hair too, as skin never changes hue between them.  A man's old head also grows a grey beard
+    and stubble over his young face, so on a man only the top PAIR_MEN_TOP of the head counts.  The pair is used only
+    where the two outlines match (PAIR_IOU)."""
     none = np.zeros(young.shape[:2], bool)
     o0, o1 = young[..., 3] >= 128, old[..., 3] >= 128
     union = (o0 | o1).sum()
@@ -997,7 +1607,10 @@ def hair_pair(young, old, man):
     l0, l1 = oklab(young[..., :3]), oklab(old[..., :3])
     c0, c1 = np.hypot(l0[..., 1], l0[..., 2]), np.hypot(l1[..., 1], l1[..., 2])
     g = GROW_MIN_C
-    hair = o0 & o1 & (((c1 < g) & (c0 >= 2 * g)) | ((c0 < g) & (c1 >= 2 * g)))
+    dhue = np.abs((np.degrees(np.arctan2(l0[..., 2], l0[..., 1]) - np.arctan2(l1[..., 2], l1[..., 1])) + 180)
+                  % 360 - 180)
+    hair = o0 & o1 & (((c1 < g) & (c0 >= 2 * g)) | ((c0 < g) & (c1 >= 2 * g))
+                      | ((c0 >= g) & (c1 >= g) & (dhue > PAIR_HUE)))
     if man:
         ys = np.nonzero((o0 & o1).any(1))[0]
         hair[ys[0] + int(PAIR_MEN_TOP * (ys[-1] - ys[0] + 1)):] = False
@@ -1907,6 +2520,95 @@ def run(game: str, workbench: Path, images: Path, out: Path) -> dict:
         new_skin[sheet][sl] |= add
         n_ear += int(add.sum())
     feats["ear pixels toned"] = n_ear
+    # FOREHEAD AND HAIRLINE on every head (forehead_and_hairline; the owner 2026-12-07: "beware of light patches in the
+    # hairline", "fix the light pixels in the hairlines"): the forehead the two drawings agree is skin, then the mixed
+    # skin-and-hair ring.  Every head of both drawings is decided from the drawings as they are now.
+    n_fh = n_blend = 0
+    fh_add = []
+    fh_forehead = {}
+    for sex_o, sheet, r, c, _others, sl in each_cell("head"):
+        pair = sheet[:-2] + ("10" if sheet.endswith("00") else "00")
+        if pair not in sheets:
+            continue
+        a, ref = sheets[sheet][0][sl], sheets[sheet][2][sl]
+        f, b = forehead_and_hairline(a, sheets[pair][0][sl], new_skin[sheet][sl], ref)
+        # never a pixel the final features check (below) would call a brow, a lash, a pupil, the lips or an iris
+        # (nor one that lets that check's brown-iris search reach a pixel it did not reach before)
+        base = np.logical_or.reduce(head_features(a, new_skin[sheet][sl] & ~filled[sheet][sl], ref))
+        for _ in range(6):
+            bad = np.logical_or.reduce(head_features(a, (new_skin[sheet][sl] | f | b) & ~filled[sheet][sl], ref))
+            extra = bad & ~base
+            if not extra.any():
+                break
+            f, b = f & ~dilate(extra, 1), b & ~dilate(extra, 1)
+        fh_add.append((sheet, sl, f | b))
+        fh_forehead[(sheet, r, c)] = f
+        n_fh += int(f.sum())
+        n_blend += int(b.sum())
+    for sheet, sl, add in fh_add:
+        new_skin[sheet][sl] |= add
+    feats["forehead pixels toned up to the hair"] = n_fh
+    feats["mixed hairline pixels toned"] = n_blend
+    # for NO LIGHT SPECKS below: what the brow band, the hair outline and the hair shadow take out
+    taken = {s: np.zeros(new_skin[s].shape, bool) for s in new_skin if LAYOUT[s][2] == "head"}
+    # BROWS AND HAIR LAST on every head (brows; the owner's rule, the coordinator 2026-12-08): a brow is never skin, even
+    # where the two drawings agree, and neither is hair: a toned pixel richly coloured in both drawings (HAIR_LAST_C)
+    # whose hue turns between them (PAIR_HUE: blond or orange bangs gone lavender) is hair whatever added it
+    n_brow = n_hair = n_lid = 0
+    for sex_o, sheet, r, c, _others, sl in each_cell("head"):
+        pair = sheet[:-2] + ("10" if sheet.endswith("00") else "00")
+        if pair not in sheets:
+            continue
+        a, p = sheets[sheet][0][sl], sheets[pair][0][sl]
+        # and VV's brow band (brow_band); the forehead wins a half-light hairline pixel FOREHEAD took
+        band = brow_band(a, new_skin[sheet][sl]) & ~fh_forehead.get((sheet, r, c), np.zeros(a.shape[:2], bool))
+        b = (brows(a, p, sheets[sheet][2][sl]) | band) & new_skin[sheet][sl]
+        taken[sheet][sl] |= band & new_skin[sheet][sl]
+        new_skin[sheet][sl] &= ~b
+        n_brow += int(b.sum())
+        # the lit lid or brow bone under a brow's dark stroke is skin (lid_light; the coordinator, 2026-12-08)
+        lid = brows(a, p, sheets[sheet][2][sl], lids=True) & (a[..., 3] >= 128) & ~band & ~new_skin[sheet][sl]
+        if lid.any():       # never an eye, a lash or a lip (head_features)
+            lid &= ~np.logical_or.reduce(head_features(a, a[..., 3] > 0, sheets[sheet][2][sl]))
+        new_skin[sheet][sl] |= lid
+        n_lid += int(lid.sum())
+        young, old = (a, p) if sheet.endswith("00") else (p, a)
+        la, lp = oklab(a[..., :3]), oklab(p[..., :3])
+        rich = (np.hypot(la[..., 1], la[..., 2]) >= HAIR_LAST_C) & (np.hypot(lp[..., 1], lp[..., 2]) >= HAIR_LAST_C)
+        h = hair_pair(young, old, sex_o == "m") & rich & new_skin[sheet][sl]
+        new_skin[sheet][sl] &= ~h
+        n_hair += int(h.sum())
+    feats["brow pixels no longer toned"] = n_brow
+    feats["lit lid pixels under a brow toned"] = n_lid
+    feats["hair whose hue turns, no longer toned (last)"] = n_hair
+    # HAIR OUTLINE on every head (hair_outline; the VF chat, 2026-12-08): a strand's dark outline over the forehead is
+    # the hair's, never skin the dark tones take to black
+    n_outline = 0
+    for _sex, sheet, r, c, _others, sl in each_cell("head"):
+        o = hair_outline(sheets[sheet][0][sl], new_skin[sheet][sl])
+        new_skin[sheet][sl] &= ~o
+        taken[sheet][sl] |= o
+        n_outline += int(o.sum())
+    # HAIR SHADOW, THE CROWN and FACE LINES on every head (VV's scalp and crow's-feet passes, VV #965 a9c6207c7): the
+    # hair's shadow over the eyes is hair; a pale crown inside a hair ring (CROWNS) and a wrinkle line beside the eyes
+    # are skin
+    n_shadow = n_crown = n_lines = 0
+    for _sex, sheet, r, c, _others, sl in each_cell("head"):
+        a = sheets[sheet][0][sl]
+        t = hair_shadow(a, new_skin[sheet][sl])
+        new_skin[sheet][sl] &= ~t
+        taken[sheet][sl] |= t
+        n_shadow += int(t.sum())
+        if (sheet, r, c) in CROWNS:
+            k = scalp_crown(a, new_skin[sheet][sl]) & ~new_skin[sheet][sl]
+            new_skin[sheet][sl] |= k
+            n_crown += int(k.sum())
+        ln = face_lines(a, new_skin[sheet][sl])
+        new_skin[sheet][sl] |= ln
+        n_lines += int(ln.sum())
+    feats["hair-shadow pixels over the eyes no longer toned"] = n_shadow
+    feats["pale crown pixels toned"] = n_crown
+    feats["face-line pixels toned"] = n_lines
     # eye whites are never toned, last of all (eye_whites), on every cell as the shipped masks have it.  The pale-cheek
     # test measures the skin's path on the cell's skin, and the patcher's own rules (R.apply_rules, run when the masks
     # are built) still take an old head's hair out, which moves that path a little; so each round looks at the skin
@@ -1927,10 +2629,80 @@ def run(game: str, workbench: Path, images: Path, out: Path) -> dict:
                     w = (eye_whites(a, skin) | eye_whites(a, built[sheet][sl] >= 128)) & skin
                     new_skin[sheet][sl] &= ~w
                     n_round += int(w.sum())
-        n_white += n_round
+                    n_white += int(w.sum())
+                    # and a strand's dark outline left over (hair_outline, as above), on both skins as well
+                    o = hair_outline(a, new_skin[sheet][sl]) | (hair_outline(a, built[sheet][sl] >= 128)
+                                                                & new_skin[sheet][sl])
+                    new_skin[sheet][sl] &= ~o
+                    taken[sheet][sl] |= o
+                    n_round += int(o.sum())
+                    n_outline += int(o.sum())
         if not n_round:
             break
     feats["eye-white pixels no longer toned"] = n_white
+    feats["dark hair-outline pixels over the forehead no longer toned"] = n_outline
+    # NO LIGHT SPECKS (the owner's standing rule, no light hairline pixels; the coordinator, 2026-12-08: Logino's bangs and
+    # brows showed tan specks on Ebony): every pixel the brow band, the hair outline or the hair shadow took out is
+    # lighter in the art than the darkest tones' skin, so untoned it is a light pixel on them.  One left sitting in the
+    # skin (SPECK_BACK or more of its 8 neighbours toned), lighter than SPECK_L (a brow's dark stroke never is), down to
+    # the eyes' bottom row and never an eye white or iris, is toned
+    # again, as it was before those passes; a brow's or a strand's own pixels, among their own, stay out.  Toned on
+    # purpose: counted with FACE FILL's ring
+    # Then THE SWEEP of every head (the coordinator, 2026-12-08, the owner's rules for all games): a light forehead or
+    # hairline left untoned under light hair is toned (light_forehead); light hair toned as skin was looked for on
+    # every head on Ebony and none found (its candidates were the skin's own edge at a part); eye whites untoned last
+    n_back = n_fore = n_eyes = 0
+    for _sex, sheet, r, c, _others, sl in each_cell("head"):
+        a, now = sheets[sheet][0][sl], new_skin[sheet][sl]
+        f = _face_frame(a, now)
+        if f is None:
+            continue
+        op = a[..., 3] >= 128
+        ref = sheets[sheet][2][sl]
+        near = now | (dilate(now, 3) & op)
+        keep_out = eye_whites(a, near) | head_features(a, a[..., 3] > 0, ref)[2]
+        gone = taken[sheet][sl] & ~now & op & (f[7] <= f[6]) & (f[1] > SPECK_L) & ~keep_out
+        # the coordinator's rule (2026-12-08): a pixel leaves the mark only if its colour is nearer the hair's than the
+        # skin's, and is not a brow; every other one stays toned skin, as on main (the tan dots along Logino's bangs)
+        back = gone & nearer_skin(a, now)
+        if back.any():
+            back &= ~np.logical_or.reduce(head_features(a, a[..., 3] > 0, ref))
+        # ... and by eye (Logino on Ebony): the hair's lit tips along the bangs, over the forehead away from the eyes and
+        # brows (eye_guard), are lighter than the dark tones' skin and read as tan dots once untoned, so they stay
+        # toned as on main; only darker ones (SPECK_L) leave, which are dark either way
+        bangs = gone & (f[7] < f[5]) & ~eye_guard(f[0])
+        if bangs.any():
+            pair = sheet[:-2] + ("10" if sheet.endswith("00") else "00")
+            if pair in sheets:
+                bangs &= ~brows(a, sheets[pair][0][sl], ref)
+            bangs &= ~brow_band(a, now)
+        back |= bangs
+        if back.any():
+            now |= back
+            filled[sheet][sl] |= back
+            n_back += int(back.sum())
+        for _ in range(SPECK_ROUNDS):
+            back = gone & ~now & (_toned_round(now) >= SPECK_BACK)
+            if not back.any():
+                break
+            now |= back
+            filled[sheet][sl] |= back
+            n_back += int(back.sum())
+        pair = sheet[:-2] + ("10" if sheet.endswith("00") else "00")
+        if pair in sheets:
+            p = sheets[pair][0][sl]
+            for _ in range(SPECK_ROUNDS):
+                fore = light_forehead(a, p, now, ref) & ~keep_out
+                if not fore.any():
+                    break
+                now |= fore
+                n_fore += int(fore.sum())
+        e = eye_whites(a, now) & now        # (the irises: the check below, "left after")
+        now &= ~e
+        n_eyes += int(e.sum())
+    feats["light specks at the hairline and brows toned again"] = n_back
+    feats["light forehead and hairline pixels toned (sweep)"] = n_fore
+    feats["eye-white and iris pixels no longer toned (sweep)"] = n_eyes
     record["features"] = feats
     # the owner's rule for arms and legs: hands join the arms, feet the legs, unless bracelets or anklets were named
     limb_counts = {"limb pixels added": 0, "hole pixels added": 0}
@@ -2055,6 +2827,15 @@ def run(game: str, workbench: Path, images: Path, out: Path) -> dict:
     # and lashes): it is counted on its own, and every other feature pixel must be untoned
     feats_left = feats_blend = 0
     for _sex, sheet, r, c, _others, sl in each_cell("head"):
+        # THE SWEEP's eye whites, last of all (no black beads on the dark tones), until none is left
+        for _ in range(4):
+            on = new_skin[sheet][sl] | soft_on[sheet][sl]
+            e = eye_whites(sheets[sheet][0][sl], on) & on
+            if not e.any():
+                break
+            new_skin[sheet][sl] &= ~e
+            soft_on[sheet][sl] &= ~e
+            record["features"]["eye-white and iris pixels no longer toned (sweep)"] += int(e.sum())
         toned = new_skin[sheet][sl] | soft_on[sheet][sl]
         art, ref, ring = sheets[sheet][0][sl], sheets[sheet][2][sl], filled[sheet][sl]
         feats_blend += int((np.logical_or.reduce(head_features(art, toned, ref)) & ring).sum())
