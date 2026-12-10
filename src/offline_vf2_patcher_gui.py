@@ -2680,7 +2680,9 @@ class VF2PatcherGUI(ToolsTabMixin):
                 row=row + 2 + k, column=0, sticky="w", pady=(2, 0))
         # the live preview (picture kit v6; the owner, 2026-12-09: "make the pic a screenshot of the details screen
         # with a villager on it! for each individual games"): Virtual Families 2's Details screen with one family
-        # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one
+        # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one.
+        # Since kit v7 the pane's worker thread holds only the scene function (a plain module function, no Tk
+        # object), and the pane stops by itself when the window closes, so nothing here waits for it.
         ttk.Separator(box).grid(row=row + 4, column=0, sticky="ew", pady=8)
         self.picture_preview = filter_preview.PreviewPane(
             box, vf2_picture_preview.preview_scene,
@@ -2689,7 +2691,6 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.picture_preview.frame.grid(row=row + 5, column=0, sticky="w")
         self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
-        self.picture_preview.frame.bind("<Destroy>", self._picture_preview_closing, add="+")
         self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
         self._picture_strength_state()
         words(tab, PICTURE_TAB_NOTE, row=2, column=0, pady=(10, 0)).configure(style="Muted.TLabel")
@@ -2722,17 +2723,6 @@ class VF2PatcherGUI(ToolsTabMixin):
         if not getattr(self, "picture_preview_live", False):
             self.picture_preview_live = True
             self._picture_preview_changed()
-
-    def _picture_preview_closing(self, event) -> None:
-        """The window is closing: a preview still being drawn is waited for here, on Tk's own thread, so the worker
-        never holds the last reference to the pane's Tk objects (freed on another thread, Tcl stops the process)."""
-        pane = getattr(self, "picture_preview", None)
-        if pane is None or event.widget is not pane.frame:
-            return
-        self.picture_preview_live = False
-        worker = getattr(pane, "_worker", None)
-        if worker is not None and worker.is_alive():
-            worker.join(timeout=60)
 
     def _picture_strength_state(self) -> None:
         """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix

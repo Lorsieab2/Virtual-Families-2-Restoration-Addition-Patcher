@@ -1,4 +1,4 @@
-"""The Picture tab's live preview (picture kit v6, src/picture_kit/filter_preview.py, the Fish and Plant Tycoon Fix
+"""The Picture tab's live preview (picture kit v7, src/picture_kit/filter_preview.py, the Fish and Plant Tycoon Fix
 Patcher's, byte for byte) with Virtual Families 2's own scene (src/vf2_picture_preview.py). The owner, 2026-12-09:
 "make the pic a screenshot of the details screen with a villager on it! for each individual games" and "for vf: use
 the details screen for vf1 and vf2 depending on the game / separate pics for each game".
@@ -161,7 +161,10 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
         assert str(app.picture_strength_scale.cget("state")) == "disabled"
         app.set_sharp_picture_style("ai-4k")
         assert str(app.picture_strength_scale.cget("state")) == "normal"
-        # closing while a preview is being drawn waits for it (on Tk's thread), so nothing is left running
+        # the scene the worker runs is a plain module function holding no Tk object (picture kit v7)
+        assert pane.scene is scene.preview_scene and pane.scene.__closure__ is None
+        assert not hasattr(app, "_picture_preview_closing")              # v7 stops the pane itself on close
+        # closing while a preview is being drawn: the pane stops itself and the worker just finishes
         app.set_sharp_picture_strength(30)
         deadline = time.time() + 5
         while pane._worker is None and time.time() < deadline:
@@ -169,7 +172,70 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
             time.sleep(0.02)
         worker = pane._worker
         root.destroy()
-        assert worker is None or not worker.is_alive()
+        assert pane._closed
+        if worker is not None:
+            worker.join(120)
+            assert not worker.is_alive()
     finally:
         with contextlib.suppress(tk.TclError):
             root.destroy()
+
+
+# Closing the patcher while the preview is drawing, without numpy (as on CI), in a separate Python: with picture kit
+# v6 the worker thread could hold the last reference to the pane's Tk objects, and Tcl aborts the whole process when
+# one is freed off the main thread.
+_CLOSE_MID_DRAW = r"""
+import gc, json, pathlib, sys, threading, tkinter as tk
+sys.modules["numpy"] = None                          # numpy blocked: the plain-Python preview
+sys.path.insert(0, sys.argv[1])
+import offline_vf2_patcher_gui as gui
+import vf2_picture_preview
+from picture_kit import filter_preview
+assert filter_preview.np is None
+started, release = threading.Event(), threading.Event()
+
+def slow(folder):                                    # a Tk-free scene that is still drawing when the window closes
+    started.set()
+    release.wait(60)
+    return None                                      # then the test picture, drawn in plain Python
+
+vf2_picture_preview.preview_scene = slow
+settings = pathlib.Path(sys.argv[2])
+settings.write_text(json.dumps({}), encoding="utf-8")
+gui.local_settings_path = lambda base_dir=None: settings
+root = tk.Tk()
+root.withdraw()
+app = gui.VF2PatcherGUI(root)
+pane = app.picture_preview
+app.game_dir_var.set("X:/slow")
+app.notebook.select(app.picture_holder)              # the Picture tab chosen: drawing starts
+root.update()
+if pane._job is not None:
+    pane.frame.after_cancel(pane._job)
+    pane._job = None
+pane.draw()
+assert started.wait(60)
+worker = pane._worker
+held = [c.cell_contents for c in worker._target.__closure__ or ()]
+assert all(h is not pane and not hasattr(h, "tk") for h in held), held   # the worker holds no pane, no Tk object
+del held
+root.destroy()                                       # closed mid-draw
+assert pane._closed
+del pane, app, root
+gc.collect()
+release.set()                                        # the worker finishes after the window is gone
+worker.join(120)
+assert not worker.is_alive()
+gc.collect()
+print("survived")
+"""
+
+
+def test_closing_mid_draw_without_numpy_survives(tmp_path):
+    pytest.importorskip("tkinter")
+    import subprocess
+    run = subprocess.run([sys.executable, "-c", _CLOSE_MID_DRAW, str(ROOT / "src"), str(tmp_path / "s.json")],
+                         capture_output=True, text=True, timeout=300, cwd=str(tmp_path))
+    if "display" in run.stderr.lower() and "survived" not in run.stdout:
+        pytest.skip("no display available for Tk")
+    assert run.returncode == 0 and run.stdout.strip().endswith("survived"), (run.returncode, run.stdout, run.stderr)

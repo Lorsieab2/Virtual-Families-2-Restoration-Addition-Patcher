@@ -55,7 +55,8 @@ VV_FILES = {
     "vv4k_filters.c": "453FA2A4CF9CB35A2B2548CEBCC7433F5700841DF96EE2D516F6EA48FF7A9403",
     "vv4k_filters.h": "967B3515C2BF3E565D96EEB2CA7109D9D1DAD8CBBC7238D3C26CF0BF0BEC9735",
 }
-# The picture kit's native side (v5, the Fish and Plant Tycoon Fix Patcher's feat/picture-options at 7c39a10, in
+# The picture kit's native side (unchanged since v5 through kit v7, the Fish and Plant Tycoon Fix Patcher's
+# feat/picture-options at b1f334e, in
 # native/common at the repository's top; the owner, 2026-12-09: "all chats need to coordinate so they have the same
 # upscaling implementation, code etc!!!"), CRLF read as LF. Its shader is the Virtual Villagers patcher's with the
 # pixel_sharp entry and v5's Strength (fit_columns mixes Pixel-Sharp from the frame on s1) added.
@@ -64,6 +65,8 @@ COMMON = ROOT / "native" / "common"
 FP_FILES = {
     "sharp_picture.hlsl": "ABF7192265DADE7783143013C1CD8442367466A1E46DF762CFFB5031F3371618",
     "sharp_picture.h": "171E5BA4122D9490B9B1DF12CB4F373840B5B1C201353533ADBAB6CA8967C24A",
+    "upscaled_art.hlsl": "D91CA0E48A1102E579565F5C10B94F1758879CE6C707409403B52E4E661256F6",
+    "upscaled_art.h": "E8C536B29154F7C709032A39CA7AA11A6F7AC480628818FE12DA5495BBFAA418",
 }
 ROW_ID = "sharp_picture"
 FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
