@@ -33,6 +33,9 @@ DEFAULT_BACKUP_ROOT = ".vf2_patch_backups"
 # Kept when a modded output folder is refreshed: the Unicode Font tool's choice and font file
 # (src/vf2_unicode_font.py), so patching the same folder again keeps the player's font.
 KEPT_ON_REFRESH = ("Virtual Families 2 Patcher Files", "Unicode Font")
+# Kept there too: the Pick an Event / Custom Events picks the player has already paid for and that still wait to show
+# (work/patch_mobile_furniture_pack.py PENDING_EVENTS_FILE_NAME). Deleting it would lose them and their money.
+PENDING_EVENTS_ON_REFRESH = "Pending Events.dat"
 DEFAULT_EXE_NAME = "Virtual Families 2.exe"
 DESKTOP_RUNTIME_SOURCE_FILENAME_RE = re.compile(r"DESKTOP-[A-Za-z0-9]+", flags=re.IGNORECASE)
 EXECUTABLE_OVERLAY_SETTINGS = {
@@ -2508,11 +2511,16 @@ def prepare_output_dir(
             if child.name == DEFAULT_BACKUP_ROOT:
                 continue
             kept = child / KEPT_ON_REFRESH[1]
-            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not child.is_symlink() and kept.is_dir() \
-                    and not kept.is_symlink():
-                # the font chosen with the Tools tab's Unicode Font (vf2_unicode_font): the player's own choice
+            picks = child / PENDING_EVENTS_ON_REFRESH
+            keep_font = kept.is_dir() and not kept.is_symlink()
+            keep_picks = picks.is_file() and not picks.is_symlink()
+            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not child.is_symlink() \
+                    and (keep_font or keep_picks):
+                # the font chosen with the Tools tab's Unicode Font (vf2_unicode_font): the player's own choice;
+                # Pending Events.dat: events the player has already paid for, still waiting to show
                 for inner in child.iterdir():
-                    if inner.name != KEPT_ON_REFRESH[1]:
+                    if not ((inner.name == KEPT_ON_REFRESH[1] and keep_font)
+                            or (inner.name == PENDING_EVENTS_ON_REFRESH and keep_picks)):
                         remove_output_entry(inner)
                 continue
             remove_output_entry(child)

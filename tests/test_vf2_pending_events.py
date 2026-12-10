@@ -356,6 +356,46 @@ def harness(tmp_path_factory):
     return out / "pending.exe"
 
 
+def test_patching_the_same_folder_again_keeps_the_paid_picks(tmp_path):
+    """Pending Events.dat holds picks the player has already paid for (the VV-to-VF porting audit, 2026-12-10): patching
+    the same modded folder again must keep it, or every waiting pick is lost with its money (nothing refunds it). The
+    rest of the patcher's own files still go, as before; the Unicode Font folder is kept as before."""
+    import argparse
+    import sys
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT / "work"))
+    import offline_vf2_patcher as patcher
+    import patch_mobile_furniture_pack as G
+    assert G.PENDING_EVENTS_FILE_NAME == "Pending Events.dat" == patcher.PENDING_EVENTS_ON_REFRESH
+    assert G.TIME_CONTROLS_PATCHER_FOLDER == patcher.KEPT_ON_REFRESH[0]
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "Virtual Families 2.exe").write_bytes(b"MZ")
+    args = argparse.Namespace(json=False, quiet=True)
+    picks = b"VF2PE\x01\x00\x00" + b"\x01\x00\x00\x00" + bytes(60)
+    for with_font in (False, True):
+        out = tmp_path / f"VF2-Modded-{int(with_font)}"
+        (out / patcher.DEFAULT_BACKUP_ROOT).mkdir(parents=True)
+        files = out / G.TIME_CONTROLS_PATCHER_FOLDER
+        files.mkdir()
+        (files / G.PENDING_EVENTS_FILE_NAME).write_bytes(picks)
+        (files / "Custom Events.dat").write_bytes(b"old")
+        if with_font:
+            (files / "Unicode Font").mkdir()
+            (files / "Unicode Font" / "Unicode Font.ini").write_bytes(b"font")
+        patcher.prepare_output_dir(game, out, set(), args)
+        assert (files / G.PENDING_EVENTS_FILE_NAME).read_bytes() == picks, with_font
+        assert not (files / "Custom Events.dat").exists(), with_font
+        assert (files / "Unicode Font" / "Unicode Font.ini").is_file() == with_font
+    # with nothing kept, the patcher's folder goes as before
+    out = tmp_path / "VF2-Modded-none"
+    (out / patcher.DEFAULT_BACKUP_ROOT).mkdir(parents=True)
+    (out / G.TIME_CONTROLS_PATCHER_FOLDER).mkdir()
+    (out / G.TIME_CONTROLS_PATCHER_FOLDER / "x.dll").write_bytes(b"x")
+    patcher.prepare_output_dir(game, out, set(), args)
+    assert not (out / G.TIME_CONTROLS_PATCHER_FOLDER).exists()
+
+
 def test_picked_events_wait_and_play_where_the_game_shows_them(harness):
     r = subprocess.run([str(harness)], cwd=harness.parent, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "== 0 failure(s) ==" in r.stdout, r.stdout + r.stderr
