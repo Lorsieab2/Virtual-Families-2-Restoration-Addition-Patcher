@@ -6,7 +6,9 @@ waifu2x.upscale_many, transparency kept), written in the kit's layout (upscaled_
     build_vf2_upscaled_art.py --game "<vanilla VF2 folder>" --out "<folder>" [--limit N] [--budget-mpx 8]
 
 Developer PC only (waifu2x-ncnn-vulkan: --waifu2x, $WAIFU2X_EXE or a Tools\\waifu2x folder; Pillow reads the JPEG,
-BMP and GIF pictures). The game folder is only read. The kit's own build() sends 80 pictures to waifu2x at a time;
+BMP and GIF pictures). The game folder is only read. Point --game at the PATCHED game folder: the owner wants every
+picture the game shows upscaled (2026-12-11: "UPSCALE EVERY SINGLE GRAPHIC USED EVERYWHERE IF IT APPEARS IN GAME NO
+EXCEPTIONS"), the patcher's own pictures included; a picture that cannot be read or made stops the build. The kit's own build() sends 80 pictures to waifu2x at a time;
 Virtual Families 2's sheets are far bigger than the Fish and Plant Tycoon pictures (a body sheet is 2912x4550, 848 MB
 at 4x), so here the pictures go in groups of at most --budget-mpx million source pixels (a bigger one alone), so
 the build fits a PC with little free memory. A picture already made from the same source bytes is kept, so a build
@@ -78,6 +80,18 @@ def groups(todo: dict, budget: int) -> list[list[str]]:
     return out
 
 
+def upscale(pictures: dict, exe: Path | None = None) -> dict:
+    """THE upscaler, the one place to swap it: {name: pi.Image} -> {name: the image kit.FACTOR times bigger, its
+    transparency kept}. Now the kit's waifu2x; when the kit's one-pass 4x model lands, this calls the kit's own
+    function for it instead (never a copy of its own)."""
+    return waifu2x.upscale_many(pictures, kit.FACTOR, exe)
+
+
+class Unreadable(RuntimeError):
+    """A picture of the game this builder cannot read. The owner (2026-12-11): every picture the game shows gets its
+    art, no exceptions, so the build stops here for it to be fixed instead of leaving it out."""
+
+
 def build(game: Path, out: Path, limit: int = 0, budget_mpx: float = 8.0, exe: Path | None = None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     found = sources(game)
@@ -96,8 +110,8 @@ def build(game: Path, out: Path, limit: int = 0, budget_mpx: float = 8.0, exe: P
         try:
             w, h = measure(todo[n])
             pictures[n] = type("Size", (), {"width": w, "height": h})
-        except Exception as exc:                 # a picture this reader cannot read: the game's own is drawn
-            print(f"skipped {n}: {exc}", flush=True)
+        except Exception as exc:
+            raise Unreadable(f"{n}: {exc}") from exc
     started = time.time()
     done = 0
     for chunk in groups(pictures, int(budget_mpx * 1_000_000)):
@@ -106,8 +120,11 @@ def build(game: Path, out: Path, limit: int = 0, budget_mpx: float = 8.0, exe: P
             try:
                 made[n] = decode(n, todo[n])
             except Exception as exc:
-                print(f"skipped {n}: {exc}", flush=True)
-        big = waifu2x.upscale_many(made, kit.FACTOR, exe)
+                raise Unreadable(f"{n}: {exc}") from exc
+        big = upscale(made, exe)
+        missing = sorted(set(made) - set(big))
+        if missing:
+            raise Unreadable(f"the upscaler made no art for {', '.join(missing)}")
         del made
         for name, image in big.items():
             file = name + ".png"
