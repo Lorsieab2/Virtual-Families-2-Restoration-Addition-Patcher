@@ -2398,6 +2398,16 @@ static __declspec(naked) void BlitHook() {
     }
 }
 
+// HD Upscaled Art (vf2hdart_b200.dll, started after this DLL): it goes between BlitHook and the game's own
+// BlitRectWithAlpha, so it sees the arguments after the swap (a toned row is a surface it has no art for: drawn from
+// the screen, never in the wrong colors). `handler` is entered exactly as BlitRectWithAlpha (BlitHook jumps, the
+// game's frame and ecx unchanged); the return is where the blit goes on (the game's own code), which it calls.
+// 0 (nothing changed) while the blit hook is not in.
+extern "C" __declspec(dllexport) void *__cdecl B200Skin_ChainBlit(void *handler) {
+    if (!B200Skin_Status.installed || !handler) return 0;
+    return InterlockedExchangePointer(&EntryNext[E_BLIT], handler);
+}
+
 // Each hook: work out the tone, note it (keeping the one before), run the game's own function with the very same
 // stack, put the tone before back.
 #define TONED_CALL(k)                                                       \

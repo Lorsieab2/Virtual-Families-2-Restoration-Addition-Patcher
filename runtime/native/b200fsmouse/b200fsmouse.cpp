@@ -295,8 +295,17 @@ typedef int(__cdecl *fm_picture_fn)(int *, int *, int *, int *);
 // While vf2sharp_b200.dll (Sharp Full Screen Picture, the AI 4K Filter) draws the game's picture itself, the picture's
 // place in the window is its own (black bars or stretched), not SDL's viewport: it says where (x, y, w, h in window
 // pixels). As the Virtual Villagers Fun Patcher's "VVFP Fullscreen Mouse.dll" asks "VVFP Sharp Picture.dll".
+// While vf2hdart_b200.dll (HD Upscaled Art) shows the 4x picture, it is asked first (B200HdArt_Rect: the rectangle
+// it shows the picture in).
 static int fm_picture(int *x, int *y, int *w, int *h) {
-    static fm_picture_fn picture;
+    static fm_picture_fn picture, hd;
+    static bool hd_tried;
+    if (!hd_tried) {
+        HMODULE art = GetModuleHandleA("vf2hdart_b200.dll");   // only if it is already loaded
+        if (art != NULL) hd = (fm_picture_fn)GetProcAddress(art, "B200HdArt_Rect");
+        hd_tried = art != NULL;
+    }
+    if (hd != NULL && hd(x, y, w, h) && *w > 0 && *h > 0) return 1;
     if (picture == NULL) {
         HMODULE sharp = GetModuleHandleA("vf2sharp_b200.dll");   // only if it is already loaded
         if (sharp == NULL) return 0;
