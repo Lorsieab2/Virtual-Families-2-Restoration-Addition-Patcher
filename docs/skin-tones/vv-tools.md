@@ -29,8 +29,8 @@ skin), pinned in `masks.json`.  The adapter gives the VV tools what they read th
 
 | Tool | What it does | Writes |
 | --- | --- | --- |
-| `skin_gate_audit.py` | The release gate's numeric audit (a_in, a_edge, b_eye, b_brow, b_lip, c_bleed, c_odd, d_part per cell, and eyes_owner: the owner's reviewed eye smears of 2026-12-10, recorded and never flagged; `cells.csv`, `sheets.csv`) and its contact sheets: per row art / Porcelain / Ebony, red box = audit flag, yellow = cloth- or hair-like toned. `--out` must be outside the repo. | only `--out` |
-| `skin_marks_audit.py` | The per-sheet counts: part shares, light left out, eye whites, dark, lips and odd hues toned, and the reviewed eye smears the owner approved (2026-12-10) apart. | nothing |
+| `skin_gate_audit.py` | The release gate's numeric audit (a_in, a_edge, b_eye, b_brow, b_lip, c_bleed, c_odd, d_part per cell, fh_light: the owner's forehead light pixels of 2026-12-10, and eyes_owner: the owner's reviewed eye smears of 2026-12-10, both recorded and never flagged; `cells.csv`, `sheets.csv`) and its contact sheets: per row art / Porcelain / Ebony, red box = audit flag, yellow = cloth- or hair-like toned. `--out` must be outside the repo. | only `--out` |
+| `skin_marks_audit.py` | The per-sheet counts: part shares, light left out, eye whites, dark, lips and odd hues toned, and the forehead light pixels and reviewed eye smears the owner approved (2026-12-10) apart. | nothing |
 | `skin_release_gate.py` | The gate's cell fixes (fill, free, cloth, hair, brows, bald, chin) for the cells listed in `ITEMS`. `ITEMS` is empty here until the owner lists Virtual Families cells (VV's list is kept as `VV_ITEMS`). | `--write` |
 | `skin_heads_full.py` | Port of `skin_vv45_heads_full.py`: every head pixel whole skin, eye whites out. | `--write` |
 | `skin_gate_eyes_2026_12_07.py` | Every head's whole eye (white, iris, rim) out of the mask. | `--write` |
