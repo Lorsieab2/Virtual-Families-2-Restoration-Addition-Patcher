@@ -255,9 +255,6 @@ LIGHT_WHITE = 0.8       # ... gray hair, a gray beard or a glasses frame (the sk
 # ... and the cells looked at by eye whose only light pixel is not skin, left untoned: (sheet, row, column): what it is
 LIGHT_NOT_SKIN = {("bigheads00", 9, 3): "the glasses frame's edge by the lens",
                   ("bigheads10", 46, 3): "the top of the tortoiseshell glasses frame"}
-# BOTH EYES ALIKE (the owner, 2026-12-10): a head cell's (height, width), for the reviewed eye list
-HEAD_CELLS = {**{f"{s}_heads{a}": (56, 56) for s in ("male", "female") for a in ("00", "10")},
-              "bigheads00": (94, 99), "bigheads10": (94, 99)}
 ISLAND_DE = 0.06        # CLOTH ISLANDS: an enclosed toned piece this close in colour to the cloth around it is cloth
 SWEEP_SIDES = 6         # SWEEP: a pixel whose 8 neighbours are this many the other way follows them (twice, as in VV)
 
@@ -1535,31 +1532,6 @@ def forehead_gaps(art, pair, skin, ref):
     if out.any():
         out &= ~eye_whites(art, skin | out)
     return out
-
-
-EYES_FILE = Path(__file__).resolve().with_name("skin_eyes_reviewed_2026_12_10.json")
-
-
-def _eyes_reviewed(path=EYES_FILE):
-    """{(sheet, row, column): (tone, untone)}: BOTH EYES ALIKE (the owner, 2026-12-10, quoted in the file), the
-    reviewed pixels of each head cell as boolean pictures of the cell's size (HEAD_CELLS)."""
-    out = {}
-    if not path.is_file():
-        return out
-    for key, v in json.loads(path.read_text(encoding="utf-8"))["cells"].items():
-        sheet, r, c = key.split()
-        planes = []
-        for k in ("tone", "untone"):
-            p = np.zeros(HEAD_CELLS[sheet], bool)
-            for yx in v[k].split():
-                y, x = yx.split(":")
-                p[int(y), int(x)] = True
-            planes.append(p)
-        out[(sheet, int(r), int(c))] = tuple(planes)
-    return out
-
-
-EYES_REVIEWED = _eyes_reviewed()
 
 
 def _eye_area(op, m, eyes, top, bottom, yy):

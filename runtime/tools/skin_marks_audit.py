@@ -21,10 +21,7 @@ The owner, 2026-12-05: "Check all the heads and bodies for the release."  Per ga
 - forehead light (owner) (heads): an eye white or inner odd hue as above that is a light toned pixel (L 0.6 or
   more) on the forehead, away from the eyes (skin_masks_from_descriptions.forehead_light_zone).  The owner,
   2026-12-10: "fix the light pixels on the foreheads. the eye whites are already correct so the rest of the light
-  pixels are skin".  Recorded as an approved exception, and counted as neither;
-- eyes alike (owner) (heads): the same for a pixel of the reviewed eye list toned beside an eye
-  (skin_eyes_reviewed_2026_12_10.json; the owner, 2026-12-10: "fix this guy's eyes. the right one should be like
-  the left. same for all heads").
+  pixels are skin".  Recorded as an approved exception, and counted as neither.
 
 Dark and odd-hue pixels on the edge of the mark (touching an unmarked pixel) are counted apart: those are the
 sprite's dark outline and the blended pixels where skin meets cloth, and the toner keeps their shading.  Near-white
@@ -55,8 +52,7 @@ import skin_vf_marks as M  # noqa: E402
 S = M
 N8 = np.ones((3, 3), bool)
 COUNTS = ("part shares", "light left out", "eye whites toned", "dark toned", "lips toned", "odd hue toned",
-          "dark toned on the edge", "odd hue toned on the edge", "white left out", "forehead light (owner)",
-          "eyes alike (owner)")
+          "dark toned on the edge", "odd hue toned on the edge", "white left out", "forehead light (owner)")
 
 
 def _hue(lc):
@@ -115,19 +111,13 @@ def audit_sheet(game, spec, marks):
                 # the owner, 2026-12-10: "the eye whites are already correct so the rest of the light pixels are
                 # skin": a light toned pixel on the forehead (D.forehead_light_zone) is recorded, never counted
                 approved = m & (L >= D.LIGHT_L) & D.forehead_light_zone(a[ys, xs], m)
-            eyes_ok = np.zeros(m.shape, bool)
-            reviewed = D.EYES_REVIEWED.get((stem, y0 // ch, x0 // cw)) if heads else None
-            if reviewed is not None and reviewed[0].shape == m.shape:
-                # the owner, 2026-12-10, both eyes alike: the reviewed smear pixels toned beside an eye
-                eyes_ok = m & reviewed[0] & ~approved
-            out["odd hue toned"] += int((odd_in & ~approved & ~eyes_ok).sum())
+            out["odd hue toned"] += int((odd_in & ~approved).sum())
             out["dark toned on the edge"] += int((edge & dark).sum())
             out["odd hue toned on the edge"] += int((edge & odd).sum())
             if heads:
                 ew = m & eye_whites(l, op, big=spec["big"])
-                out["eye whites toned"] += int((ew & ~approved & ~eyes_ok).sum())
+                out["eye whites toned"] += int((ew & ~approved).sum())
                 out["forehead light (owner)"] += int((approved & (ew | odd_in)).sum())
-                out["eyes alike (owner)"] += int((eyes_ok & (ew | odd_in)).sum())
                 da = l[..., 1] - float(np.median(l[..., 1][m]))
                 db = float(np.median(l[..., 2][m])) - l[..., 2]
                 pinker = (da >= 0.04) & ((db >= 0.03) | (da >= 0.08))

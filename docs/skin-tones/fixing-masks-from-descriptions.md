@@ -479,20 +479,6 @@ forehead pixel that the rule finds, no eye white is toned, and seven cells' dots
 purple bangs, the cream tips between row 7's blue bangs, the mohawk man's scalp and single dots at the hairline) are
 toned.
 
-BOTH EYES ALIKE (the owner, 2026-12-10: "fix this guy's eyes. the right one should be like the left. same for all
-heads", then "i mean the right eye is not a neat circle like the left one. and the smeared eye too."; VF too). On a dark
-tone one eye of many heads showed a chipped white (stock eye-white pixels toned into the skin) or a light smear beside
-it that the other eye has as skin. `runtime/tools/skin_eyes_reviewed_2026_12_10.json` is the explicit, reviewed list:
-per head cell, the pixels (row:column in the cell) put back as eye white ("untone": stock gray-white, light and nearly
-hueless, inside the other eye's white mirrored) and the light smear pixels toned as skin ("tone"). `apply_rules` applies
-it after everything else in step 3, so a regeneration keeps it. The proposals came from a mirror rule (frontal faces:
-the two irises paired at one height, each eye's white compared with the other's mirrored; never the iris, pupil, brow,
-lashes or lid line, never above the iris top, never 3/4 views), and every cell was looked at on Ebony before and
-after; the cells rejected by eye (3/4 views, blocky bars, hair, glasses, a white on one side only) are not listed.
-The audits record the listed toned pixels apart (`eyes alike (owner)`, `eyes_owner`), never as eye whites or odd hues.
-`tests/test_skin_eyes_alike.py` pins the list's counts, checks the shipped masks follow it, and pins four faces whose
-eyes now match better (male_heads00 r7c5 and r13c5, bigheads00 r13c1, bigheads10 r43c1).
-
 ## Steps and commands, in order
 
 Run from the repository's root. `<WB>` is the workbench's `VF2` folder, `<IMAGES>` the vanilla game's `Images`
