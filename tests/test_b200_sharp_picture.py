@@ -68,7 +68,8 @@ FP_FILES = {
     "sharp_picture.h": "20977873B0DFF0F8E814CEF1667D80576485E8996DB2948F29B2DB890BA7D7F0",
     # kit 8.0-pre (the Fish and Plant Tycoon Fix Patcher's feat/kit-v8 at 717e9f4): Upscaled Art, drawn on the GPU
     "upscaled_art.hlsl": "FA37E39D65D2A9B0EACA2F5E8540E8A33ADBFB041B7D8F61D8CBCA4A872A8F72",
-    "upscaled_art.h": "62F2F718619663E44D5E16B2A2D124D034CB3579960528AA352906CE71BE9184",
+    # feat/kit-v8 at e30a517: ua_toned (skin toned from the hd_mask / hd_lut / hd_cells files), the GPU budget
+    "upscaled_art.h": "6F02702B922DB594A4908E0D54753DFDEA90E69EB88DAD5CBB2154CFCEECAA33",
 }
 ROW_ID = "sharp_picture"
 FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
@@ -456,8 +457,8 @@ def test_the_guides():
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
     assert any("Off by default; Owner's Defaults and Select All tick it." in line for line in data[ROW_ID]["guide"])
-    assert any("Sharp Full Screen Picture is on (Upscaled Art, lossless, with the AI 4K Filter at 50 where it falls "
-               "back; black bars)." in line for line in data["owners_defaults"]["guide"])
+    assert any("Picture: Upscaled Art (lossless), the AI 4K Filter at 50, black bars." in line
+               for line in data["owners_defaults"]["guide"])
     text = json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + json.dumps(data["picture_maker"])
     assert "Upscaled Art" in text and "Compressed art (for weak computers)" in text
     assert "waifu2x" not in json.dumps(data["picture_maker"])          # the Picture Studio's upscaling is still held

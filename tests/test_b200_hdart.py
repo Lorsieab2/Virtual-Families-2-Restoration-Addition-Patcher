@@ -114,6 +114,22 @@ def test_skin_tones_lets_it_in_between_its_hook_and_the_game():
     assert "jmp dword ptr [EntryNext + 4 * E_BLIT]" in hook
 
 
+def test_skin_tones_names_each_toned_row_to_the_kit():
+    # a made row: the sheet's art toned from (0, y0) on (the kit's ua_toned); a dropped row: forgotten before it is
+    # freed (Skin Tones frees it past the exe's SDL_FreeSurface, which this DLL hooks)
+    row_for = SKIN[SKIN.index("static SdlSurface *RowFor("):]
+    row_for = row_for[:row_for.index("\n}\n")]
+    assert row_for.index("MakeRow(") < row_for.index("HdToned(made, from, tone, 0, y0);") < row_for.index(
+        "free_->surface = made;")
+    drop = SKIN[SKIN.index("static void DropOldest("):]
+    drop = drop[:drop.index("\n}\n")]
+    assert drop.index("HdToned(oldest->surface, 0, 0, 0, 0);") < drop.index("FreeSurface(oldest->surface);")
+    toned = SOURCE[SOURCE.index("B200HdArt_Toned(void *surface, void *base, int tone, int bx, int by) {"):]
+    toned = toned[:toned.index("\n}\n")]
+    assert "if (!g_installed || surface == NULL) return;" in toned
+    assert "ua_forget(surface);" in toned and "ua_toned(surface, base, tone, bx, by);" in toned
+
+
 # ===================================================================== the pins
 def _exes() -> list[Path]:
     found = []
@@ -167,7 +183,7 @@ def test_the_dll_builds_with_its_exports_and_nothing_for_debugging(built):
     pe = pefile.PE(str(built))
     assert pe.FILE_HEADER.Machine == 0x14C
     exports = {e.name.decode() for e in pe.DIRECTORY_ENTRY_EXPORT.symbols if e.name}
-    assert exports == {"B200HdArt_Startup", "B200HdArt_Rect", "B200HdArt_Status"}
+    assert exports == {"B200HdArt_Startup", "B200HdArt_Rect", "B200HdArt_Status", "B200HdArt_Toned"}
     imports = {(d.dll.decode().lower(), (i.name or b"").decode()) for d in pe.DIRECTORY_ENTRY_IMPORT for i in d.imports}
     # (the static C runtime's own IsDebuggerPresent is no debug output)
     assert not [n for _d, n in imports if n.startswith("OutputDebugString")], imports

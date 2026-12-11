@@ -1690,13 +1690,13 @@ def write_upscaled_art(args: argparse.Namespace, output_dir: Path, enabled_setti
         images = target / "images"
         stamp = images / HD_SKIN_STAMP
         key = _hd_skin_key(output_dir)
-        if stamp.is_file() and stamp.read_text(encoding="ascii").strip() == key:
+        if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == key:
             return
         import vf2_hd_skin_data
         import vf2_people_pictures
         made = vf2_hd_skin_data.write(vf2_people_pictures.GameArt(output_dir), images,
                                       workers=max(1, min(10, (os.cpu_count() or 2) // 2)))
-        stamp.write_text(key + "\n", encoding="ascii")
+        stamp.write_text(key + "\n", encoding="utf-8")
         log_process_event(process_log, phase="apply", kind="upscaled_art_skin", status="success",
                           output_file_path=f"{rel}/images", sheets=sorted(s for s, c in made.items() if c is not None),
                           collisions=sum(c for c in made.values() if c))

@@ -50,7 +50,21 @@ def decode(name: str, data: bytes) -> pi.Image:
     return pi.Image(image.width, image.height, bytearray(image.tobytes()))
 
 
-def groups(todo: dict[str, pi.Image], budget: int) -> list[list[str]]:
+def measure(data: bytes):
+    """(width, height) from the picture's header, without decoding it."""
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as image:
+        return image.size
+
+
+def write_png(image: pi.Image, path: Path) -> None:
+    """Pillow encodes in pieces: one 4x sheet is too big for a whole-file zlib buffer on a PC with little memory."""
+    from PIL import Image
+    Image.frombuffer("RGBA", (image.width, image.height), image.data, "raw", "RGBA", 0, 1).save(
+        path, format="PNG", compress_level=9)
+
+
+def groups(todo: dict, budget: int) -> list[list[str]]:
     out, cur, size = [], [], 0
     for name in sorted(todo, key=lambda n: todo[n].width * todo[n].height):
         px = todo[name].width * todo[name].height
@@ -77,20 +91,28 @@ def build(game: Path, out: Path, limit: int = 0, budget_mpx: float = 8.0, exe: P
         todo[name] = data
         digests[name] = digest
     names = sorted(todo)[:limit] if limit else sorted(todo)
-    pictures = {}
+    pictures = {}                                # only sizes: each group is decoded when its turn comes
     for n in names:
         try:
-            pictures[n] = decode(n, todo[n])
+            w, h = measure(todo[n])
+            pictures[n] = type("Size", (), {"width": w, "height": h})
         except Exception as exc:                 # a picture this reader cannot read: the game's own is drawn
             print(f"skipped {n}: {exc}", flush=True)
     started = time.time()
     done = 0
     for chunk in groups(pictures, int(budget_mpx * 1_000_000)):
-        big = waifu2x.upscale_many({n: pictures[n] for n in chunk}, kit.FACTOR, exe)
+        made = {}
+        for n in chunk:
+            try:
+                made[n] = decode(n, todo[n])
+            except Exception as exc:
+                print(f"skipped {n}: {exc}", flush=True)
+        big = waifu2x.upscale_many(made, kit.FACTOR, exe)
+        del made
         for name, image in big.items():
             file = name + ".png"
             (out / file).parent.mkdir(parents=True, exist_ok=True)
-            (out / file).write_bytes(image.to_png())
+            write_png(image, out / file)
             listing[name] = {"file": file, "sha256": digests[name], "size": [pictures[name].width,
                                                                               pictures[name].height],
                              "upscaled": [image.width, image.height]}

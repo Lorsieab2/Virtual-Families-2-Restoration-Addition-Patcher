@@ -83,7 +83,7 @@ def test_carrying_png_data_matches_the_dll_where_lumas_are_its_own(tmp_path):
     for tone in range(1, 11):
         lut = (tmp_path / f"hd_lut_{tone:02d}_carrying.png.png").read_bytes()
         assert struct.unpack(">II", lut[16:24]) == (256, 13 * 7)
-    assert (tmp_path / "hd_cells_carrying.png.txt").read_text(encoding="ascii") == f"{data.cw} {data.ch}"
+    assert (tmp_path / "hd_cells_carrying.png.txt").read_text(encoding="utf-8") == f"{data.cw} {data.ch}"
 
 
 # ===================================================================== the patcher installs the art and the data

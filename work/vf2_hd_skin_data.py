@@ -137,7 +137,7 @@ def _one(job):
     (folder / f"hd_mask_{name}.png").write_bytes(data.mask_png())
     for tone in data.luts:
         (folder / f"hd_lut_{tone:02d}_{name}.png").write_bytes(data.lut_png(tone))
-    (folder / f"hd_cells_{name}.txt").write_text(data.cells_text(), encoding="ascii")
+    (folder / f"hd_cells_{name}.txt").write_text(data.cells_text(), encoding="utf-8")
     return sheet, data.collisions
 
 

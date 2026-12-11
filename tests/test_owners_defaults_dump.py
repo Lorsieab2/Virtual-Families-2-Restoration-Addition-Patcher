@@ -84,13 +84,17 @@ class HeadlessPresetTests(unittest.TestCase):
 
     def test_both_presets_set_the_ai_4k_filter_at_strength_50(self):
         # the owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."
-        for preset in (self.window.select_owners_default_settings, self.window.select_default_settings):
+        # 2026-12-10: "Owners defaults = 50% 4k filter + lossless art": Upscaled Art, the filter at 50 its fallback.
+        for preset, style in ((self.window.select_owners_default_settings, "upscaled-art"),
+                              (self.window.select_default_settings, "ai-4k")):
             self.window.set_sharp_picture_style("pixel-sharp")
             self.window.set_sharp_picture_strength(85)
+            self.window.set_sharp_picture_compressed(True)
             self.assertEqual(self.window.sharp_picture_strength, 85)
             preset()
             self.assertEqual((self.window.sharp_picture_style, self.window.sharp_picture_strength,
-                              self.window.sharp_picture_fit), ("ai-4k", 50, "bars"))
+                              self.window.sharp_picture_fit, self.window.sharp_picture_compressed),
+                             (style, 50, "bars", False))
 
     def test_a_tick_runs_the_windows_tick_rules(self):
         self.window.setting_vars["use_unicode_font"].set(True)        # excludes the other text setting

@@ -478,6 +478,18 @@ __declspec(dllexport) int __cdecl B200HdArt_Rect(int *x, int *y, int *w, int *h)
     return g_sharp_rect(x, y, w, h);
 }
 
+/* For vf2skin_b200.dll (the game's thread): `surface` is its toned copy (tone 1..99) of the loaded sheet `base` from
+   (bx, by) on, so its art is the sheet's art toned (the kit's ua_toned, from the hd_mask / hd_lut / hd_cells files
+   beside the art); base NULL: Skin Tones frees `surface` itself, past the exe's SDL_FreeSurface, so it is forgotten. */
+__declspec(dllexport) void __cdecl B200HdArt_Toned(void *surface, void *base, int tone, int bx, int by) {
+    if (!g_installed || surface == NULL) return;
+    if (base == NULL) {
+        ua_forget(surface);
+        return;
+    }
+    ua_toned(surface, base, tone, bx, by);
+}
+
 /* ---- start ------------------------------------------------------------------------------------------------------ */
 
 static int hd_install(void) {
