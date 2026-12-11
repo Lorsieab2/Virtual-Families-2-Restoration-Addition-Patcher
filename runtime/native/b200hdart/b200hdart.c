@@ -31,9 +31,8 @@
    so the mouse and a click on a bar act exactly as with the filter).  On any failure of our device the kit stops
    for the session (ua_fail) and Sharp's AI 4K Filter draws from the next frame on.
 
-   STARTED by vf2outfits_b200.dll right after vf2sharp_b200.dll (theGame::Init, the game's own thread), only while
-   this file is beside it, which the patcher does only while the Picture tab's style is Upscaled Art.  It installs
-   only when "Sharp Picture.ini" beside it says Style=upscaled-art, the "Upscaled Art" folder is there, SDL is 2.0.3,
+   STARTED by vf2outfits_b200.dll right after vf2sharp_b200.dll (theGame::Init, the game's own thread) while this
+   file is beside it (the patcher ships it with Sharp Full Screen Picture).  It installs only when "Sharp Picture.ini" beside it says Style=upscaled-art, the "Upscaled Art" folder is there, SDL is 2.0.3,
    Sharp is installed, every pin is found exactly once and every hooked entry holds its proved bytes: all or nothing.
    Game files and saves are untouched; the kit keeps its art cache in %LOCALAPPDATA%\picture_kit.  No text, no debug
    output. */

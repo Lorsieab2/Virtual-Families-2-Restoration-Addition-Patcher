@@ -77,9 +77,56 @@ def test_carrying_png_data_matches_the_dll_where_lumas_are_its_own(tmp_path):
     # the files: the mask at 1x (r = g = b = a), a table row per cell, "cw ch"
     written = hd.write(ga, tmp_path, ["carrying.png"])
     assert written == {"carrying.png": data.collisions}
-    mask = (tmp_path / "hd_mask_carrying.png").read_bytes()
+    # named after the art file without its last ".png": the art of images/carrying.png is carrying.png.png
+    mask = (tmp_path / "hd_mask_carrying.png.png").read_bytes()
     assert struct.unpack(">II", mask[16:24]) == (pic.width, pic.height)
     for tone in range(1, 11):
-        lut = (tmp_path / f"hd_lut_{tone:02d}_carrying.png").read_bytes()
+        lut = (tmp_path / f"hd_lut_{tone:02d}_carrying.png.png").read_bytes()
         assert struct.unpack(">II", lut[16:24]) == (256, 13 * 7)
-    assert (tmp_path / "hd_cells_carrying.txt").read_text(encoding="ascii") == f"{data.cw} {data.ch}"
+    assert (tmp_path / "hd_cells_carrying.png.txt").read_text(encoding="ascii") == f"{data.cw} {data.ch}"
+
+
+# ===================================================================== the patcher installs the art and the data
+def test_the_patcher_installs_the_art_and_writes_the_skin_data_once(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    from argparse import Namespace
+
+    import offline_vf2_patcher as patcher
+    import vf2_upscaled_art
+    bundled = tmp_path / "bundled"
+    (bundled / "images").mkdir(parents=True)
+    png = b"\x89PNG stand-in"
+    (bundled / "images" / "carrying.png.png").write_bytes(png)
+    (bundled / "upscaled_art.json").write_text(json.dumps({"images/carrying.png": {
+        "file": "images/carrying.png.png", "sha256": "x", "size": [728, 392], "upscaled": [2912, 1568],
+        "png_sha256": hashlib.sha256(png).hexdigest(), "png_size": len(png)}}), encoding="utf-8")
+    monkeypatch.setattr(vf2_upscaled_art, "art_folder", lambda: bundled)
+    calls = []
+
+    def fake_write(game_art, folder, sheets=None, workers=1):
+        calls.append((Path(game_art.folder), Path(folder), workers))
+        return {"carrying.png": 3}
+    monkeypatch.setattr(hd, "write", fake_write)
+    out = tmp_path / "game"
+    folder = out / patcher.SKIN_TONES_FOLDER
+    folder.mkdir(parents=True)
+    (folder / patcher.HD_ART_DLL).write_bytes(b"MZ")
+    target = folder / "Upscaled Art"
+    on = {patcher.SHARP_PICTURE_SETTING, "skin_tones"}
+    log: list = []
+    patcher.write_upscaled_art(Namespace(sharp_picture_style="upscaled-art"), out, on, log)
+    assert (target / "images" / "carrying.png.png").read_bytes() == png
+    assert calls == [(out, target / "images", calls[0][2])] and calls[0][2] >= 1
+    assert (target / "images" / patcher.HD_SKIN_STAMP).is_file()
+    assert [e["kind"] for e in log] == ["upscaled_art", "upscaled_art_skin"] and log[-1]["collisions"] == 3
+    patcher.write_upscaled_art(Namespace(), out, on, log, kept_style="upscaled-art")      # nothing changed: kept
+    assert len(calls) == 1 and len(log) == 2
+    patcher.write_upscaled_art(Namespace(), out, {patcher.SHARP_PICTURE_SETTING}, log, kept_style="upscaled-art")
+    assert len(calls) == 1                                                        # Skin Tones off: no skin data
+    # another style, or no bundled art: the folder is taken out
+    patcher.write_upscaled_art(Namespace(sharp_picture_style="ai-4k"), out, on, log)
+    assert not target.exists() and log[-1]["status"] == "removed"
+    monkeypatch.setattr(vf2_upscaled_art, "art_folder", lambda: None)
+    patcher.write_upscaled_art(Namespace(sharp_picture_style="upscaled-art"), out, on, log)
+    assert not target.exists()

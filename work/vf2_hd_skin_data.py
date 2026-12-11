@@ -119,16 +119,36 @@ def sheet_data(game_art, sheet: str, tone_count: int = tones.TONE_COUNT) -> Shee
     return SheetData(game_art.picture(relative), entry, weights, tone_count)
 
 
-def write(game_art, folder: Path, sheets=None) -> dict[str, int]:
-    """Every sheet's files into `folder` (beside the sheets' art: "<folder>\\<sheet>.png"); {sheet: collisions}."""
+def art_name(sheet: str) -> str:
+    """<sheet> in the files' names: the art file's name without its last ".png". The kit names a picture's art after
+    the picture ("images/female_heads00.png" -> "images/female_heads00.png.png"), so this is the picture's own name."""
+    return sheet
+
+
+def _one(job):
+    folder, game, sheet = job
+    import vf2_people_pictures as pp
+    try:
+        data = sheet_data(pp.GameArt(Path(game)), sheet)
+    except art.PreviewError:        # not the very picture its mask was made from: the DLL draws it as it is
+        return sheet, None
+    name = art_name(sheet)
+    folder = Path(folder)
+    (folder / f"hd_mask_{name}.png").write_bytes(data.mask_png())
+    for tone in data.luts:
+        (folder / f"hd_lut_{tone:02d}_{name}.png").write_bytes(data.lut_png(tone))
+    (folder / f"hd_cells_{name}.txt").write_text(data.cells_text(), encoding="ascii")
+    return sheet, data.collisions
+
+
+def write(game_art, folder: Path, sheets=None, workers: int = 1) -> dict[str, int]:
+    """Every sheet's files into `folder`, the folder its art is in ("<folder>\\<sheet>.png"); {sheet: collisions,
+    or None for a sheet the DLL does not tone (not the game's own picture)}.
+    `workers` > 1 makes the sheets side by side (one process each)."""
     folder.mkdir(parents=True, exist_ok=True)
-    out = {}
-    for sheet in sheets or sorted(art.mask_info()):
-        data = sheet_data(game_art, sheet)
-        stem = Path(sheet).stem
-        (folder / f"hd_mask_{stem}.png").write_bytes(data.mask_png())
-        for tone in data.luts:
-            (folder / f"hd_lut_{tone:02d}_{stem}.png").write_bytes(data.lut_png(tone))
-        (folder / f"hd_cells_{stem}.txt").write_text(data.cells_text(), encoding="ascii")
-        out[sheet] = data.collisions
-    return out
+    jobs = [(str(folder), str(game_art.folder), sheet) for sheet in (sheets or sorted(art.mask_info()))]
+    if workers > 1 and len(jobs) > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(min(workers, len(jobs))) as pool:
+            return dict(pool.map(_one, jobs))
+    return dict(_one(job) for job in jobs)

@@ -1053,7 +1053,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // Sharp Full Screen Picture (AI 4K Filter): beside this DLL only while its own setting is on (and this one's, Fix
     // Vanilla Game Bugs); started first, so that vf2fsmouse_b200.dll can ask it where the picture is.
     StartFixCompanion(L"vf2sharp_b200.dll", "B200SharpPicture_Startup");
-    // HD Upscaled Art (the Picture tab's Upscaled Art style): beside this DLL only while that style is chosen. Right
+    // HD Upscaled Art (the Picture tab's Upscaled Art style): beside this DLL with Sharp; it installs itself only while
+    // that style is chosen and its art is there. Right
     // after Sharp, whose frame wrappers it goes in front of (it shows the 4x picture at Sharp's own rectangle, and
     // Sharp's AI 4K Filter draws whenever it cannot), and after Skin Tones (the executable's loader starts that one
     // first), between whose blit hook and the game it goes.

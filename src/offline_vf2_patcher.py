@@ -1633,6 +1633,77 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
                       compressed=compressed)
 
 
+# HD Upscaled Art (the Picture tab's Upscaled Art; the owner, 2026-12-10: the LDW Ultimate HD Remaster): with
+# vf2hdart_b200.dll installed and the style Upscaled Art, the patcher's bundled 4x art (assets/vf2_upscaled_art, the
+# picture kit's layout) is copied to "Upscaled Art" beside the DLL, every file checked (the kit's install), and with
+# Skin Tones on, the skin data the kit's ua_toned reads (vf2_hd_skin_data: a mask, a tone table for each tone and the
+# cell size of each toned sheet) is written beside each sheet's art from the game's own pictures. Both are kept while
+# nothing they were made from changed (the listing; HD_SKIN_STAMP), so applying again costs nothing. Any other
+# choice takes the folder out. Without bundled art nothing is written: vf2hdart_b200.dll then installs nothing and
+# the AI 4K Filter draws.
+HD_ART_DLL = "vf2hdart_b200.dll"
+HD_SKIN_STAMP = "hd_skin_data.txt"
+
+
+def _hd_skin_key(output_dir: Path) -> str:
+    """What the skin data is made from: the writer, the masks' listing and each toned sheet of the game folder."""
+    import vf2_hd_skin_data
+    import vf2_skin_art
+    digest = hashlib.sha256(Path(vf2_hd_skin_data.__file__).read_bytes())
+    digest.update(Path(vf2_skin_art.__file__).read_bytes())
+    digest.update(vf2_skin_art.MASKS_INFO.read_bytes())
+    for sheet in sorted(vf2_skin_art.mask_info()):
+        path = output_dir / "Images" / sheet
+        digest.update(sheet.encode("utf-8") + (hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b"-"))
+    return digest.hexdigest()
+
+
+def write_upscaled_art(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
+                       process_log: list[dict[str, Any]], kept_style: str | None = None) -> None:
+    """"Upscaled Art" beside vf2hdart_b200.dll (the bundled 4x art, and the skin data with Skin Tones on), or that
+    folder taken out."""
+    import shutil
+
+    import vf2_upscaled_art
+    from picture_kit import upscaled_art as kit_art
+    folder = output_dir / SKIN_TONES_FOLDER
+    target = folder / kit_art.FOLDER
+    style = sharp_picture_style_for(args) or kept_style or SHARP_PICTURE_STYLES[0]
+    bundled = vf2_upscaled_art.art_folder()
+    wanted = (SHARP_PICTURE_SETTING in enabled_settings and (folder / HD_ART_DLL).is_file()
+              and style == picture_styles.UPSCALED_ART and bundled is not None)
+    rel = f"{SKIN_TONES_FOLDER}/{kit_art.FOLDER}"
+    try:
+        if not wanted:
+            if target.is_dir():
+                shutil.rmtree(target)
+                log_process_event(process_log, phase="apply", kind="upscaled_art", status="removed",
+                                  output_file_path=rel)
+            return
+        listing = (bundled / kit_art.LISTING).read_bytes()
+        if not ((target / kit_art.LISTING).is_file() and (target / kit_art.LISTING).read_bytes() == listing):
+            count = kit_art.install(bundled, target)
+            log_process_event(process_log, phase="apply", kind="upscaled_art", status="success",
+                              output_file_path=rel, pictures=count)
+        if "skin_tones" not in enabled_settings:
+            return
+        images = target / "images"
+        stamp = images / HD_SKIN_STAMP
+        key = _hd_skin_key(output_dir)
+        if stamp.is_file() and stamp.read_text(encoding="ascii").strip() == key:
+            return
+        import vf2_hd_skin_data
+        import vf2_people_pictures
+        made = vf2_hd_skin_data.write(vf2_people_pictures.GameArt(output_dir), images,
+                                      workers=max(1, min(10, (os.cpu_count() or 2) // 2)))
+        stamp.write_text(key + "\n", encoding="ascii")
+        log_process_event(process_log, phase="apply", kind="upscaled_art_skin", status="success",
+                          output_file_path=f"{rel}/images", sheets=sorted(s for s, c in made.items() if c is not None),
+                          collisions=sum(c for c in made.values() if c))
+    except OSError as exc:
+        raise PatchError(f"Could not write HD Upscaled Art's art ({target}): {exc}") from exc
+
+
 # Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
 # Patcher's setting of that name, and the Virtual Families 1 patcher's): written into the game when it is patched, as
 # vf2checklogs.ini beside the Family History log's DLL, [CheckLogs] Automatic=1 or 0, with the Python that runs this
@@ -5137,6 +5208,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit,
                                 kept_sharp_picture_style, kept_sharp_picture_strength,
                                 kept_sharp_picture_compressed)
+            write_upscaled_art(args, output_dir, enabled_settings, process_log, kept_sharp_picture_style)
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
