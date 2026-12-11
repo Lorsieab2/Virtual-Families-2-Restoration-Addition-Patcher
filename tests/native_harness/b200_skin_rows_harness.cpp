@@ -204,6 +204,11 @@ static SdlSurface *DrawRow(int i, SdlSurface *live, int cellHeight, int row, uns
                   CellWidth(i, live->w), PersonWidth(i, live->w), SkinColumns[i].lips);
 }
 
+static void WarmRowOf(int i, SdlSurface *live, int cellHeight, int row, unsigned tone, unsigned *bytes) {   // as WarmQueue
+    WarmAdd(i, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight, CellWidth(i, live->w),
+            PersonWidth(i, live->w), SkinColumns[i].lips, -1, bytes);
+}
+
 static void Warm(const char *sheets, int step) {
     StartWarm();
     if (!WarmWake) { printf("noworker\n"); return; }
@@ -226,7 +231,7 @@ static void Warm(const char *sheets, int step) {
             int keys[2][32], count = 0;
             for (int k = first; k < total && count < 32; ++k) { keys[0][count] = all[0][k]; keys[1][count++] = all[1][k]; }
             unsigned bytes = 0;
-            for (int k = 0; k < count; ++k) WarmAdd(i, &live, cellHeight, keys[0][k], (unsigned)keys[1][k], &bytes);
+            for (int k = 0; k < count; ++k) WarmRowOf(i, &live, cellHeight, keys[0][k], (unsigned)keys[1][k], &bytes);
             WarmCsr = _mm_getcsr();
             SetEvent(WarmWake);
             // every fourth row the game draws at once, while the worker may be on it: made here, never waited for
@@ -260,7 +265,7 @@ static void Warm(const char *sheets, int step) {
     SdlSurface live = { 0, &HarnessFormat, w, h, w * 4, pixels };
     PictureReady(2);
     unsigned bytes = 0;
-    for (int r = 0; r < 20; ++r) WarmAdd(2, &live, h / SkinSheetInfos[2].rows, r, 3, &bytes);
+    for (int r = 0; r < 20; ++r) WarmRowOf(2, &live, h / SkinSheetInfos[2].rows, r, 3, &bytes);
     SetEvent(WarmWake);
     Sleep(5);
     DropWarm();
