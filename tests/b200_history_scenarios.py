@@ -85,11 +85,38 @@ def s32(v):
     return struct.unpack("<i", struct.pack("<I", v & 0xFFFFFFFF))[0]
 
 
+class _Files(dict):
+    """The files, each with a last-write time: a clock tick at every change (GetFileAttributesExA)."""
+
+    def __init__(self):
+        super().__init__()
+        self.times = {}
+        self.clock = 0
+
+    def __setitem__(self, k, v):
+        self.clock += 1
+        self.times[k] = self.clock
+        super().__setitem__(k, v)
+
+    def update(self, *args, **kw):
+        for k, v in dict(*args, **kw).items():
+            self[k] = v
+
+    def __delitem__(self, k):
+        self.times.pop(k, None)
+        super().__delitem__(k)
+
+    def pop(self, k, *default):
+        self.times.pop(k, None)
+        return super().pop(k, *default)
+
+
 class FileSystem:
     """The DLL's Win32 file imports over a dict (case-insensitive paths)."""
 
     def __init__(self):
-        self.files = {}
+        self.files = _Files()
+        self.locked = set()             # paths another program holds open (sharing violation)
         self.dirs = set()
         self.handles = {}
         self.finds = {}
@@ -130,6 +157,11 @@ class FileSystem:
         k = self.key(folder) + "\\"
         return sorted(f for f in self.files if f.startswith(k))
 
+    def touch(self, path):
+        """Another program saved the file unchanged: only its last-write time moves."""
+        k = self.key(path)
+        self.files[k] = self.files[k]
+
     def bind(self, emu):
         fs = self
 
@@ -138,6 +170,9 @@ class FileSystem:
             access, disposition = e.arg(1), e.arg(4)
             k = fs.key(path)
             fs.log.append(("CreateFileA", path, access, disposition))
+            if k in fs.locked:
+                fs.last_error = 32                  # ERROR_SHARING_VIOLATION
+                return INVALID, 28
             if disposition == 3:            # OPEN_EXISTING
                 if k not in fs.files:
                     fs.last_error = ERROR_FILE_NOT_FOUND if fs.parent(path) in fs.dirs else ERROR_PATH_NOT_FOUND
@@ -188,6 +223,17 @@ class FileSystem:
                 return 0x10, 4
             fs.last_error = ERROR_FILE_NOT_FOUND
             return INVALID, 4
+
+        def attributes_ex(e):                       # GetFileAttributesExA(path, GetFileExInfoStandard, data)
+            k = fs.key(e.cstr(e.arg(0)))
+            if k in fs.files:
+                e.write(e.arg(2), struct.pack("<I8x8xQII", 0x80, fs.files.times[k], 0, len(fs.files[k])))
+                return 1, 12
+            if k in fs.dirs:
+                e.write(e.arg(2), struct.pack("<I8x8x8xII", 0x10, 0, 0))
+                return 1, 12
+            fs.last_error = ERROR_FILE_NOT_FOUND
+            return 0, 12
 
         def mkdir(e):
             path = e.cstr(e.arg(0))
@@ -276,7 +322,7 @@ class FileSystem:
 
         emu.imports.update({
             "CreateFileA": create, "ReadFile": read_file, "WriteFile": write_file, "CloseHandle": close,
-            "GetFileAttributesA": attributes, "CreateDirectoryA": mkdir, "DeleteFileA": delete,
+            "GetFileAttributesA": attributes, "GetFileAttributesExA": attributes_ex, "CreateDirectoryA": mkdir, "DeleteFileA": delete,
             "RemoveDirectoryA": rmdir, "SetFileAttributesA": lambda e: (1, 8), "FindFirstFileA": find_first,
             "FindNextFileA": find_next, "FindClose": find_close, "GetLastError": lambda e: (fs.last_error, 0),
             "GetLocalTime": local_time, "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
@@ -1658,6 +1704,62 @@ def scenario_numbers_continue_across_files(w: HistoryWorld):
     assert w.last()[0] == "Death 42" and STAMP + "Death 42" in w.lines(2)
 
 
+def _history_reads(w: HistoryWorld):
+    """The DLL's opens of a Family History file for reading so far (the whole-log reads the kept counters replace)."""
+    return sum(1 for entry in w.fs.log
+               if entry[0] == "CreateFileA" and entry[3] == 3 and "family history" in entry[1].lower())
+
+
+def scenario_the_counters_follow_changes_by_others(w: HistoryWorld):
+    """The counters kept in memory are trusted only while every file is as the DLL last wrote it: anything else
+    that changed a file, a new or removed file, a failed write, a revival and another slot read the files again."""
+    founded(w)
+    one, two = w.history_path(1), w.history_path(2)
+    w.random_event(0x900)
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 2"
+    # another program appends a record to the newest file
+    w.fs.write(one, w.fs.read(one) + f"{STAMP}Random Event 50\r\n  Generation: 1\r\n\r\n".encode())
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 51"
+    # a newer file appears: records go there
+    w.fs.write(two, f"Family: Ana Player (Save 1)\r\n{STAMP}Random Event 60\r\n  Generation: 1\r\n\r\n".encode())
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 61" and "] Random Event 61\r\n" in w.history(2)
+    # an older file changed to the same size: only its last-write time says so
+    w.fs.write(one, w.fs.read(one).replace(b"Random Event 50\r\n", b"Random Event 90\r\n"))
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 91"
+    # the newest file removed: records go back to the first
+    w.fs.files.pop(w.fs.key(two))
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 91" and "] Random Event 91\r\n" in w.history(1)
+    # a failed write: nothing written or counted; the next record reads the files again
+    w.fs.locked.add(w.fs.key(one))
+    w.random_event(0x900)
+    w.fs.locked.clear()
+    assert w.last()[0] == "Random Event 91"
+    before = _history_reads(w)
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 92" and _history_reads(w) > before
+    # a revival reads the files again
+    w.e.call(w.e.dll_export("B200History_Revived"), (5,))
+    before = _history_reads(w)
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 93" and _history_reads(w) > before
+    # another slot has its own log; back in this slot the numbers go on
+    w.set_slot(2)
+    w.random_event(0x900)
+    assert w.last(slot=2)[0] == "Random Event 1"
+    w.set_slot(1)
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 94"
+    # a record right after the kept ones reads nothing
+    before = _history_reads(w)
+    w.random_event(0x900)
+    assert w.last()[0] == "Random Event 95" and _history_reads(w) == before
+
+
 def scenario_family_story_end_to_end(w: HistoryWorld):
     """One family through every hook, one log."""
     founded(w)
@@ -2142,7 +2244,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_start_over_outlives_the_game_being_closed,
        scenario_a_revived_person_who_dies_again_is_logged_again, scenario_the_log_name_for_revive_is_the_whole_name,
        scenario_a_load_with_no_family_writes_nothing, scenario_the_log_rolls_after_2000_records,
-       scenario_numbers_continue_across_files, scenario_family_story_end_to_end]
+       scenario_numbers_continue_across_files, scenario_the_counters_follow_changes_by_others,
+       scenario_family_story_end_to_end]
 
 
 # ====================================================================== the setting off

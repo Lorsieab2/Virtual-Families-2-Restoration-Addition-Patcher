@@ -480,9 +480,10 @@ MUTATIONS = [
     ("no roll", "records >= HIST_HISTORY_RECORDS_PER_FILE ? newest + 1 : newest;",
      "records >= HIST_HISTORY_RECORDS_PER_FILE + 1 ? newest + 1 : newest;",
      "scenario_the_log_rolls_after_2000_records"),
-    ("numbers restart in each file", "            if (v > highest && (j >= got",
-     "            if (v > highest && slot < 0 && (j >= got", "scenario_numbers_continue_across_files"),
-    ("installs with the setting off", '    return GetPrivateProfileIntW(L"Patches", L"FamilyHistory", 0, path) == 1;',
+    ("numbers restart in each file", "        if (d == e && v) NoteKind(b + j, s - 1 - j, v);",
+     "        if (d == e && v && i > got) NoteKind(b + j, s - 1 - j, v);", "scenario_numbers_continue_across_files"),
+    ("a file another program changed is trusted", "!Stamp(path, &now) || !SameStamp(now, Known.stamps[k]))",
+     "!Stamp(path, &now))", "scenario_the_counters_follow_changes_by_others"),    ("installs with the setting off", '    return GetPrivateProfileIntW(L"Patches", L"FamilyHistory", 0, path) == 1;',
      '    return GetPrivateProfileIntW(L"Patches", L"FamilyHistory", 0, path) == 0;',
      "scenario_setting_off_writes_nothing"),
 ]
@@ -554,3 +555,75 @@ def test_a_save_hands_over_the_family_at_home(built):
     assert [(s, a, n) for s, _f, a, n in got] == [(0, 25, "Ana"), (1, 26, "Ben"), (2, 5, "Kid")]
     assert len(set(fps.values())) >= 2 and all(fps.values())
     w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
+
+
+# ---- the counters kept in memory: a record costs its append, not a read of every file of the log (the changes by
+# others that make the DLL read the files again: b200_history_scenarios.scenario_the_counters_follow_changes_by_others)
+def _purchase(w, what, item_text=b"Pick an Event", price=2000):
+    e = w.e
+    item, how = e.alloc(64), e.alloc(64)
+    e.write(item, item_text + b"\0")
+    e.write(how, b"Cancel (or Esc)\0")
+    e.call(e.dll_export("B200History_Purchase"), (what, item, 0, 0xFFFFFFFF, 0, price, price, how))
+
+
+def _old_log(scen, w, records):
+    """Records an earlier session wrote, after the founding ones: numbers out of order, headings NextNumber does not
+    count, a kind longer than any the DLL keeps in memory."""
+    kinds = ("Random Event", "Purchase cancelled", "Purchase made",
+             "A record kind far longer than any the log keeps in its memory")
+    out = []
+    for i in range(records - 4):
+        out.append(f"{scen.STAMP}{kinds[i % len(kinds)]} {(i * 7919) % 900 + 1}\r\n  Generation: 1\r\n\r\n")
+    out.append(f"{scen.STAMP}Random Event 950 and more\r\n  Generation: 1\r\n\r\n")       # not counted
+    out.append(f"{scen.STAMP}Random Event 0960\r\n  Generation: 1\r\n\r\n")              # counted as 960
+    out.append(f"[backfilled, no date] Purchase cancelled 970\r\n  Generation: 1\r\n\r\n")
+    out.append(f"{scen.STAMP}Random Events 990\r\n  Generation: 1\r\n\r\n")              # another kind
+    path = w.history_path(1)
+    w.fs.write(path, w.fs.read(path) + "".join(out).encode("latin-1"))
+
+
+def _some_records(w, start, count, before_each=None):
+    for i in range(start, start + count):
+        if before_each:
+            before_each(w)
+        k = i % 4
+        if k == 0:
+            w.random_event(0x900)
+        elif k == 1:
+            _purchase(w, 0)
+        elif k == 2:
+            _purchase(w, 1, b"Choose Time Skip Amount")
+        else:
+            _purchase(w, 2)
+
+
+def test_the_counters_kept_in_memory_write_the_same_log_as_reading_every_file(built):
+    """A log near the 2000-record rollover: 24 records (pop-up events among them) with the counters kept in memory,
+    and the same 24 with every file read again before each one (another program touches the files), are the same
+    bytes: the same numbers, the same rollover into "Family History 2.txt", the same text. Kept in memory, no record
+    after the first reads the files again."""
+    scen = _scen()
+    logs = {}
+    for fresh in (False, True):
+        w = scen.HistoryWorld(CORE_EXE, built["test"], 0)
+        scen.founded(w)
+        _old_log(scen, w, 1988 - len(w.records(files=1)))
+
+        def touch_all(w):
+            for f in w.fs.under(scen.ROOT + "1\\Logs\\Family History"):
+                w.fs.touch(f)
+        _some_records(w, 0, 1, touch_all if fresh else None)
+        first = scen._history_reads(w)
+        _some_records(w, 1, 23, touch_all if fresh else None)
+        if fresh:
+            assert scen._history_reads(w) - first >= 23             # every record read the files again
+        else:
+            assert first >= 1 and scen._history_reads(w) == first   # none since the first
+        logs[fresh] = {f: w.fs.files[f] for f in w.fs.under(scen.ROOT + "1\\Logs\\Family History")}
+        assert len(w.records(files=1)) == 2000 and len(w.records()) == 2012
+        heads = [h for h, _b in w.records()[-24:]]
+        assert heads[:4] == ["Random Event 961", "Purchase cancelled 971", "Purchase refused 1", "Purchase refunded 1"]
+        assert heads[-4:] == ["Random Event 966", "Purchase cancelled 976", "Purchase refused 6", "Purchase refunded 6"]
+        assert w.lines(2)[0] == "Family: Ana Player (Save 1)" and w.fs.guards_intact()
+    assert logs[False] == logs[True]
