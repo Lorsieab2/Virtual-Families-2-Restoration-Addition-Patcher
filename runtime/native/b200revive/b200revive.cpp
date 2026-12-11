@@ -166,7 +166,7 @@ static bool WriteReplace(const char *path, const unsigned char *data, unsigned l
     DWORD written = 0;
     BOOL ok = WriteFile(h, data, len, &written, 0) && written == len && FlushFileBuffers(h);
     CloseHandle(h);
-    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileA(tmp);
         return false;
     }

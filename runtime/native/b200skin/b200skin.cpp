@@ -1252,7 +1252,7 @@ static const Picture *Published(int pic) {
     const LONG from = PictureFrom[pic];
     return from ? &PictureCopies[from - 1][pic] : 0;
 }
-static unsigned char FrameState[SKIN_HOLIDAY_FRAME_COUNT + SKIN_HOLIDAY_PORTRAIT_COUNT];   // the file: PIC_*
+static volatile LONG FrameState[SKIN_HOLIDAY_FRAME_COUNT + SKIN_HOLIDAY_PORTRAIT_COUNT];   // the file: PIC_*
 
 static unsigned EntryCache[0x800];        // image id -> its table entry (0 unread, 1 none)
 
@@ -2302,37 +2302,53 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
 
 // ---------------------------------------------------------------- the pre-warm
 // One worker thread (StartWarm, at start-up) reads every sheet's mask ahead of the first draw, and after each load
-// (Prewarm) makes the rows the family's toned people will be drawn from, with the very same ToneCells on its own tables
-// (SkinWork), from a copy of the game's pixels the game's thread made when it queued the row, into that copy's own
-// memory: it never touches the game's memory, Rows, SDL or a file other than the sheets and masks it reads. The
-// game's thread takes a finished one when it first draws that row (TakeWarm: a copy into a surface of its own, then
-// into Rows as if it had made it); one not finished yet it makes itself, as without the worker, and never waits.
+// (Prewarm) checks the Holiday outfits the family wears (their files and masks) and makes the rows the family's toned
+// people will be drawn from -- the house, the Details screen and the Family Tree -- with the very same ToneCells on its
+// own tables (SkinWork), from a copy of the game's pixels the game's thread made when it queued the row: it never
+// touches the game's memory, Rows, SDL or a file other than the pictures and masks it checks. The game's thread takes
+// a finished one when it first draws that row (TakeWarm: a copy into a surface of its own, then into Rows as if it had
+// made it); one not finished yet it makes itself, as without the worker, and never waits.
 // A row's state: who may touch it. FREE, WAITING and READY rows are the game thread's to change; MAKING ones the
-// worker's (the game may only mark one DROPPED: the worker then throws it away).
+// worker's (the game may only mark one DROPPED: the worker then throws it away). Whoever lets a row go frees its `in`
+// and `pixels` (each 0 or a VirtualAlloc).
 enum { WARM_FREE = 0, WARM_WAITING = 1, WARM_MAKING = 2, WARM_READY = 3, WARM_DROPPED = 4, WARM_TAKEN = 5 };
-enum { WARM_MOST = 256 };
-static const unsigned WARM_BYTES_MOST = 64u << 20;     // queued rows' copies and made rows, at most
+enum { WARM_MOST = 512 };
+static const unsigned WARM_BYTES_MOST = 48u << 20;     // a load's queued rows (each counted twice: copy and made row)
 struct WarmRow {
     volatile LONG state;
-    int pic, row, height;
-    unsigned tone;
+    int pic, row, height, frame;  // frame: the Holiday file the row is drawn from (FrameFileReady), -1 for a sheet
+    unsigned tone, mx0, my0;      // as RowFor's
+    int cellWidth, personWidth;
+    bool lips;
     SdlFormat format;
     const unsigned char *source;  // the game's picture the row was copied from (its first line): only compared
     int width, sourcePitch;
-    unsigned char *in;            // the row's own VirtualAlloc: the copy of the game's pixels, width * 4 bytes a line,
-    unsigned char *pixels;        // then the made row, the same size (whoever lets the row go frees `in`)
+    unsigned char *in;            // the copy of the game's pixels, width * 4 bytes a line (freed once the row is made)
+    unsigned char *pixels;        // the made row, the same size
 };
 static WarmRow WarmRows[WARM_MOST];
 static HANDLE WarmWake;                    // set: the worker has something to do (0: there is no worker)
 static volatile LONG WarmSheets;           // bit i: the worker reads sheet i
+static volatile LONG WarmOutfits;          // bit k: the worker checks Holiday outfit k (sex * BODIES + body - 50)
 static volatile unsigned WarmCsr;          // the game thread's SSE control word, the worker's too
 static bool PictureReady(int pic);
+static bool FrameFileReady(unsigned k);
 
-// Row `r` of a sheet, made into `out` (width * 4 bytes a line) as SwapBlit's RowFor makes it.
-static bool WarmTone(const WarmRow &r, unsigned char *out) {
-    const SdlSurface from = { 0, (SdlFormat *)&r.format, r.width, r.height, r.width * 4, (void *)r.in };
-    return ToneCells(*Published(r.pic), 0, (unsigned)(r.row * r.height), &from, 0, r.height, CellWidth(r.pic, r.width),
-                     PersonWidth(r.pic, r.width), r.tone, SkinColumns[r.pic].lips, out, r.width * 4);
+static void WarmFree(WarmRow &r) {
+    if (r.in) VirtualFree(r.in, 0, MEM_RELEASE);
+    if (r.pixels) VirtualFree(r.pixels, 0, MEM_RELEASE);
+    r.in = r.pixels = 0;
+}
+
+static bool WarmTone(WarmRow &r) {
+    if ((r.frame >= 0 && !FrameFileReady((unsigned)r.frame)) || !PictureReady(r.pic) || r.cellWidth <= 0
+        || r.personWidth <= 0 || (r.personWidth + r.cellWidth - 1) / r.cellWidth > SKIN_MOST_FRAMES)
+        return false;
+    r.pixels = (unsigned char *)VirtualAlloc(0, (unsigned)r.width * 4u * (unsigned)r.height, MEM_COMMIT | MEM_RESERVE,
+                                             PAGE_READWRITE);
+    const SdlSurface from = { 0, &r.format, r.width, r.height, r.width * 4, r.in };
+    return r.pixels && ToneCells(*Published(r.pic), r.mx0, r.my0, &from, 0, r.height, r.cellWidth, r.personWidth, r.tone,
+                                 r.lips, r.pixels, r.width * 4);
 }
 
 static DWORD WINAPI WarmMain(void *) {
@@ -2346,15 +2362,23 @@ static DWORD WINAPI WarmMain(void *) {
                 PictureReady(i);
                 _InterlockedAnd(&WarmSheets, ~(1L << i));
             }
+        for (int k = 0; k < 2 * (int)SKIN_HOLIDAY_BODIES; ++k)
+            if (WarmOutfits & (1L << k)) {
+                for (unsigned f = 0; f < SKIN_HOLIDAY_FRAMES_PER_BODY; ++f)
+                    FrameFileReady((unsigned)k * SKIN_HOLIDAY_FRAMES_PER_BODY + f);
+                FrameFileReady(SKIN_HOLIDAY_FRAME_COUNT + (unsigned)k);
+                PictureReady(PIC_HOLIDAY + k);
+                PictureReady(PIC_PORTRAIT + k);
+                _InterlockedAnd(&WarmOutfits, ~(1L << k));
+            }
         for (int k = 0; k < WARM_MOST; ++k) {
             WarmRow &r = WarmRows[k];
             if (_InterlockedCompareExchange(&r.state, WARM_MAKING, WARM_WAITING) != WARM_WAITING) continue;
-            const int cellWidth = CellWidth(r.pic, r.width), personWidth = PersonWidth(r.pic, r.width);
-            const bool made = PictureReady(r.pic) && cellWidth > 0 && personWidth > 0
-                && (personWidth + cellWidth - 1) / cellWidth <= SKIN_MOST_FRAMES && WarmTone(r, r.pixels);
+            const bool made = WarmTone(r);
+            VirtualFree(r.in, 0, MEM_RELEASE);                  // the copy: done with
+            r.in = 0;
             if (made && _InterlockedCompareExchange(&r.state, WARM_READY, WARM_MAKING) == WARM_MAKING) continue;
-            VirtualFree(r.in, 0, MEM_RELEASE);                  // not made, or no longer wanted (DROPPED)
-            r.in = r.pixels = 0;
+            WarmFree(r);                                        // not made, or no longer wanted (DROPPED)
             _InterlockedExchange(&r.state, WARM_FREE);
         }
         WaitForSingleObject(WarmWake, INFINITE);
@@ -2387,8 +2411,7 @@ static void DropWarm() {
         if (_InterlockedCompareExchange(&r.state, WARM_DROPPED, WARM_MAKING) == WARM_MAKING) continue;
         if (_InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_WAITING) == WARM_WAITING
             || _InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_READY) == WARM_READY) {
-            VirtualFree(r.in, 0, MEM_RELEASE);
-            r.in = r.pixels = 0;
+            WarmFree(r);
             _InterlockedExchange(&r.state, WARM_FREE);
         }
     }
@@ -2403,12 +2426,13 @@ static bool Cached(int pic, int row, unsigned tone) {
     return false;
 }
 
-// Row `row` of sheet `pic` (the game's picture `live`, its cells `height` high) in tone `tone` for the worker to make,
-// unless it is made or queued already or the queue is full. `bytes`: what is queued so far.
-static void WarmAdd(int pic, const SdlSurface *live, int height, int row, unsigned tone, unsigned *bytes) {
-    const SkinSheetInfo &info = SkinSheetInfos[pic];
-    if (row < 0 || tone < 1 || tone > SKIN_TONE_COUNT || !live || live->w != info.width || live->h != info.height
-        || height <= 0 || live->format->bytes != 4 || (row + 1) * height > live->h || Cached(pic, row, tone))
+// RowFor(pic, row, tone, mx0, my0, live, y0, height, cellWidth, personWidth, lips)'s row, the Holiday file `frame`'s
+// (-1: a sheet), for the worker to make, unless it is made or queued already or the queue is full. `bytes`: what is
+// queued so far.
+static void WarmAdd(int pic, int row, unsigned tone, unsigned mx0, unsigned my0, const SdlSurface *live, int y0,
+                    int height, int cellWidth, int personWidth, bool lips, int frame, unsigned *bytes) {
+    if (row < 0 || tone < 1 || tone > SKIN_TONE_COUNT || !live || !live->pixels || live->format->bytes != 4
+        || y0 < 0 || height <= 0 || y0 + height > live->h || Cached(pic, row, tone))
         return;
     const unsigned size = (unsigned)live->w * 4u * (unsigned)height;
     if (*bytes + 2 * size > WARM_BYTES_MOST) return;
@@ -2420,43 +2444,77 @@ static void WarmAdd(int pic, const SdlSurface *live, int height, int row, unsign
         if (state != WARM_DROPPED && r.pic == pic && r.row == row && r.tone == tone) return;
     }
     if (!free_) return;
-    unsigned char *own = (unsigned char *)VirtualAlloc(0, 2 * size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    unsigned char *own = (unsigned char *)VirtualAlloc(0, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!own) return;
-    const unsigned char *source = (const unsigned char *)live->pixels + row * height * live->pitch;
+    const unsigned char *source = (const unsigned char *)live->pixels + y0 * live->pitch;
     for (int y = 0; y < height; ++y)
         Copy(own + (unsigned)y * (unsigned)live->w * 4u, source + y * live->pitch, (unsigned)live->w * 4u);
     free_->pic = pic;
     free_->row = row;
     free_->tone = tone;
+    free_->mx0 = mx0;
+    free_->my0 = my0;
     free_->height = height;
+    free_->cellWidth = cellWidth;
+    free_->personWidth = personWidth;
+    free_->lips = lips;
+    free_->frame = frame;
     free_->format = *live->format;
     free_->source = source;
     free_->width = live->w;
     free_->sourcePitch = live->pitch;
     free_->in = own;
-    free_->pixels = own + size;
+    free_->pixels = 0;
     *bytes += 2 * size;
     _InterlockedExchange(&free_->state, WARM_WAITING);
 }
 
 static SdlSurface *LiveSurface(unsigned image, unsigned part, const unsigned char **gridOut);
 
+// Row `row` of sheet `pic` as SwapBlit draws it.
 static void WarmQueue(int pic, int row, unsigned tone, unsigned *bytes) {
+    const SkinSheetInfo &info = SkinSheetInfos[pic];
     const unsigned char *grid = 0;
-    const SdlSurface *live = LiveSurface(SkinSheetInfos[pic].image, SkinSheetInfos[pic].part, &grid);
-    if (live) WarmAdd(pic, live, *(const int *)(grid + SKIN_GRID_CELL_HEIGHT), row, tone, bytes);
+    const SdlSurface *live = LiveSurface(info.image, info.part, &grid);
+    if (!live || live->w != info.width || live->h != info.height) return;
+    const int cellHeight = *(const int *)(grid + SKIN_GRID_CELL_HEIGHT);
+    if (cellHeight <= 0) return;
+    WarmAdd(pic, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight,
+            CellWidth(pic, live->w), PersonWidth(pic, live->w), SkinColumns[pic].lips, -1, bytes);
 }
 
-// After a load: the rows of everybody in the house who is drawn in a tone, the Details screen's first, then the heads,
-// the actions and sitting, and the bodies. The sheets, rows and columns are vf2_people_pictures.py's (one row per head
-// or body value; the ..10 head sheets from age 900); a Holiday outfit (bodies 50 to 53) has pictures of its own, made
-// when first drawn.
+// Holiday outfit `k` (sex * BODIES + body - 50) as SwapHoliday draws it: its Details picture, or its frames (those the
+// game has loaded).
+static void WarmOutfit(int k, unsigned tone, bool portrait, unsigned *bytes) {
+    const unsigned char *grid = 0;
+    if (portrait) {
+        const SdlSurface *live = LiveSurface(((const unsigned *)SITE(HOL_DETAIL_IDS))[k], 0, &grid);
+        if (live && live->w == SKIN_PORTRAIT && live->h == SKIN_PORTRAIT)
+            WarmAdd(PIC_PORTRAIT + k, 0, tone, 0, 0, live, 0, live->h, live->w, live->w, false,
+                    (int)SKIN_HOLIDAY_FRAME_COUNT + k, bytes);
+        return;
+    }
+    for (int f = 0; f < (int)SKIN_HOLIDAY_FRAMES_PER_BODY; ++f) {
+        const unsigned at = (unsigned)k * SKIN_HOLIDAY_FRAMES_PER_BODY + (unsigned)f;
+        const SdlSurface *live = LiveSurface(((const unsigned *)SITE(HOL_FRAME_IDS))[at], 0, &grid);
+        if (live && live->w == SKIN_FRAME && live->h == SKIN_FRAME)
+            WarmAdd(PIC_HOLIDAY + k, f, tone, (unsigned)f * SKIN_FRAME, 0, live, 0, live->h, live->w, live->w, false,
+                    (int)at, bytes);
+    }
+}
+
+// After a load: the rows of everybody in the house who is drawn in a tone -- the Details screen's first, then the
+// heads, the actions and sitting, and the bodies (a Holiday outfit's own pictures for bodies 50 to 53) -- then the
+// Family Tree's people. The sheets, rows and columns are vf2_people_pictures.py's: one row per head or body value; the
+// ..10 head sheets from age 900; the Family Tree draws the young big head and the big body, row 49 for an outfit past
+// it. Nothing else: a row nobody in this family is drawn with is never made ahead.
 static void Prewarm() {
     if (!WarmWake || Suspended) return;
     DropWarm();
     enum { F_HEADS = 0, F_BODIES = 2, F_ACTIONS = 3, F_SIT = 4, M_HEADS = 5, M_BODIES = 7, M_ACTIONS = 8, M_SIT = 9,
-           BIG_HEADS = 10, BIG_BODIES = 12 };
+           BIG_HEADS = 10, BIG_BODIES = 12, LAST_ROW = 49 };
     unsigned bytes = 0;
+    LONG outfits = 0;
     for (int pass = 0; pass < 4; ++pass)
         for (int slot = 0; slot < (int)SKIN_HOUSEHOLD_SLOTS; ++slot) {
             const unsigned packed = Exists(slot) ? ToneForSlot(slot) : 0;
@@ -2465,19 +2523,33 @@ static void Prewarm() {
             const unsigned char *v = Villager(slot);
             const bool female = (packed & 0x100u) != 0, old = I32(v, SKIN_VILLAGER_AGE) >= 900;
             const int head = I32(v, SKIN_VILLAGER_HEAD), body = (int)((packed >> 16) & 0xFF);
-            const bool stockBody = body < (int)SKIN_HOLIDAY_FIRST_BODY;
+            const int outfit = body >= (int)SKIN_HOLIDAY_FIRST_BODY
+                && body < (int)(SKIN_HOLIDAY_FIRST_BODY + SKIN_HOLIDAY_BODIES)
+                ? (female ? 0 : 1) * (int)SKIN_HOLIDAY_BODIES + body - (int)SKIN_HOLIDAY_FIRST_BODY : -1;
+            if (outfit >= 0) outfits |= 1L << outfit;
             if (pass == 0) {
                 WarmQueue(BIG_HEADS + (old ? 1 : 0), head, tone, &bytes);
-                if (stockBody) WarmQueue(BIG_BODIES, body, tone, &bytes);
+                if (outfit >= 0) WarmOutfit(outfit, tone, true, &bytes);
+                else WarmQueue(BIG_BODIES, body, tone, &bytes);
             } else if (pass == 1) {
                 WarmQueue((female ? F_HEADS : M_HEADS) + (old ? 1 : 0), head, tone, &bytes);
-            } else if (stockBody && pass == 2) {
+            } else if (outfit >= 0) {
+                if (pass == 2) WarmOutfit(outfit, tone, false, &bytes);
+            } else if (pass == 2) {
                 WarmQueue(female ? F_ACTIONS : M_ACTIONS, body, tone, &bytes);
                 WarmQueue(female ? F_SIT : M_SIT, body, tone, &bytes);
-            } else if (stockBody) {
+            } else {
                 WarmQueue(female ? F_BODIES : M_BODIES, body, tone, &bytes);
             }
         }
+    for (unsigned k = 0; k < EntryCount; ++k) {
+        const Entry &e = Entries[k];
+        const unsigned tone = Drawn(&e);
+        if (!tone || !e.gen[0]) continue;
+        WarmQueue(BIG_HEADS, e.head, tone, &bytes);
+        WarmQueue(BIG_BODIES, e.body < LAST_ROW ? e.body : LAST_ROW, tone, &bytes);
+    }
+    _InterlockedOr(&WarmOutfits, outfits);
     WarmCsr = _mm_getcsr();
     SetEvent(WarmWake);
 }
@@ -2485,7 +2557,6 @@ static void Prewarm() {
 // A row the worker made for this draw (0: none; the game's thread then makes it itself). Never waits: one still
 // queued is taken off the queue, one being made is let go.
 static SdlSurface *TakeWarm(int pic, int row, unsigned tone, const SdlSurface *from, int y0, int height) {
-    if (pic >= SKIN_SHEET_COUNT) return 0;
     for (int k = 0; k < WARM_MOST; ++k) {
         WarmRow &r = WarmRows[k];
         for (;;) {
@@ -2494,8 +2565,7 @@ static SdlSurface *TakeWarm(int pic, int row, unsigned tone, const SdlSurface *f
                 break;
             if (state == WARM_WAITING) {
                 if (_InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_WAITING) != WARM_WAITING) continue;
-                VirtualFree(r.in, 0, MEM_RELEASE);
-                r.in = r.pixels = 0;
+                WarmFree(r);
                 _InterlockedExchange(&r.state, WARM_FREE);
                 return 0;
             }
@@ -2517,8 +2587,7 @@ static SdlSurface *TakeWarm(int pic, int row, unsigned tone, const SdlSurface *f
             }
             for (int y = 0; made && y < height; ++y)
                 Copy((unsigned char *)made->pixels + y * made->pitch, r.pixels + y * from->w * 4, (unsigned)from->w * 4u);
-            VirtualFree(r.in, 0, MEM_RELEASE);
-            r.in = r.pixels = 0;
+            WarmFree(r);
             _InterlockedExchange(&r.state, WARM_FREE);
             if (made) ++B200Skin_Status.made;
             return made;
@@ -2581,16 +2650,17 @@ static bool PictureReady(int pic) {
 }
 
 // A Holiday picture's own file (frame k of the helpers' table, or portrait k after them) is the one its mask was
-// made from.
+// made from. Checked once a session, by whichever thread wants it first (the pre-warm worker, ahead of the first draw
+// of an outfit the family wears); the first answer is the one kept.
 static bool FrameFileReady(unsigned k) {
-    unsigned char &s = FrameState[k];
-    if (s == PIC_UNREAD) {
+    if (FrameState[k] == PIC_UNREAD) {
         const SkinFrameInfo &info = k < SKIN_HOLIDAY_FRAME_COUNT ? SkinHolidayFrames[k]
                                                                 : SkinHolidayPortraits[k - SKIN_HOLIDAY_FRAME_COUNT];
-        s = (unsigned char)(SameFile(info.file, info.fileSize, info.fileHash) ? PIC_READY : PIC_REFUSED);
-        if (s == PIC_REFUSED) _InterlockedIncrement((volatile LONG *)&B200Skin_Status.refused);
+        const LONG s = SameFile(info.file, info.fileSize, info.fileHash) ? PIC_READY : PIC_REFUSED;
+        if (_InterlockedCompareExchange(&FrameState[k], s, PIC_UNREAD) == PIC_UNREAD && s == PIC_REFUSED)
+            _InterlockedIncrement((volatile LONG *)&B200Skin_Status.refused);
     }
-    return s == PIC_READY;
+    return FrameState[k] == PIC_READY;
 }
 
 // ================================================================ the hooks
@@ -2958,7 +3028,7 @@ static unsigned Get32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2
 
 enum { FILE_MISSING = 0, FILE_OK = 1, FILE_DAMAGED = -1, FILE_SHUT = -2, FILE_FOREIGN = -3 };
 static const unsigned kOpenTries = 5;
-static const DWORD kOpenWaitMs = 250;
+static const DWORD kOpenWaitMs[4] = { 10, 40, 200, 750 };   // about a second in all, as before; a short hold waits 10 ms, not 250
 
 static bool Transient(DWORD e) { return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED; }
 
@@ -2968,7 +3038,7 @@ static HANDLE OpenForRead(const char *path, DWORD *error) {
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
-        Sleep(kOpenWaitMs);
+        Sleep(kOpenWaitMs[k]);
     }
 }
 
@@ -3113,7 +3183,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     if (ok) ok = FlushFileBuffers(h);
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(temp); return false; }
     return true;
 }
 
