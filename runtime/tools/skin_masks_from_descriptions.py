@@ -247,6 +247,32 @@ FH_SPECK_RING = 0.5     # ... and at least this share of the pixels around it is
 SPECK_MAX = 3           # ... a toned speck is a piece of fewer pixels than this
 ISLAND_DE = 0.06        # CLOTH ISLANDS: an enclosed toned piece this close in colour to the cloth around it is cloth
 SWEEP_SIDES = 6         # SWEEP: a pixel whose 8 neighbours are this many the other way follows them (twice, as in VV)
+# BOTH EYES ALIKE (the owner, 2026-12-10): a head cell's (height, width), for the reviewed eye list
+HEAD_CELLS = {**{f"{s}_heads{a}": (56, 56) for s in ("male", "female") for a in ("00", "10")},
+              "bigheads00": (94, 99), "bigheads10": (94, 99)}
+EYES_FILE = Path(__file__).resolve().with_name("skin_eyes_reviewed_2026_12_10.json")
+
+
+def _eyes_reviewed(path=EYES_FILE):
+    """{(sheet, row, column): (tone, untone)}: BOTH EYES ALIKE (the owner, 2026-12-10, quoted in the file), the
+    reviewed pixels of each head cell as boolean pictures of the cell's size (HEAD_CELLS)."""
+    out = {}
+    if not path.is_file():
+        return out
+    for key, v in json.loads(path.read_text(encoding="utf-8"))["cells"].items():
+        sheet, r, c = key.split()
+        planes = []
+        for k in ("tone", "untone"):
+            p = np.zeros(HEAD_CELLS[sheet], bool)
+            for yx in v[k].split():
+                y, x = yx.split(":")
+                p[int(y), int(x)] = True
+            planes.append(p)
+        out[(sheet, int(r), int(c))] = tuple(planes)
+    return out
+
+
+EYES_REVIEWED = _eyes_reviewed()
 
 # sheet: (columns, rows, kind); kind "body" (pose columns), "head", "baby"
 LAYOUT = {

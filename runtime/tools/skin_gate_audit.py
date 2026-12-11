@@ -13,6 +13,9 @@ bodies for the release", every game, numeric and by eye; VF1 and VF2, the same f
    b_lip    toned lips: marked red, darker and pinker than the face (skin_marks_audit's rule)  [heads]
    c_bleed  toned pixels nearer the row's cloth or hair than its skin (under 0.6 times, and over 0.05 from skin)
    c_odd    toned inner pixels of a hue no skin has (blue, green, purple; chroma 0.05 or more)
+   eyes_owner b_eye or c_odd pixels of the reviewed eye list toned beside an eye (skin_eyes_reviewed_2026_12_10.json;
+            the owner, 2026-12-10: "fix this guy's eyes. the right one should be like the left. same for all heads").
+            An approved exception: recorded here, never flagged
    d_part   marked pixels that are only part skin (skin_vf_marks.part_shares: the game's light color shows through)
    VV's d_diff (a tone layer differing from mask.png) has no VF counterpart: a VF sheet has one mask, no layers.
    Writes <out>/cells.csv (one line per cell with any count) and <out>/sheets.csv (one line per sheet).
@@ -44,11 +47,12 @@ from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import skin_anatomy as SA  # noqa: E402
+import skin_masks_from_descriptions as D  # noqa: E402
 import skin_vf_marks as M  # noqa: E402
 
 N8 = np.ones((3, 3), bool)
 K = np.ones((3, 3), int)
-COUNTS = ("a_in", "a_edge", "b_eye", "b_brow", "b_lip", "c_bleed", "c_odd")
+COUNTS = ("a_in", "a_edge", "b_eye", "b_brow", "b_lip", "c_bleed", "c_odd", "eyes_owner")
 Z = 2                    # contact sheets: 2x (3x for the 56 x 56 heads)
 BG = (104, 142, 78)      # the game's green behind the art
 WRAP = 16                # a row of more frames than this wraps
@@ -148,10 +152,16 @@ def audit_sheet(spec, a, values):
                 c_bleed[mm] = (drm < 0.6 * dsm) & (l3[mm][:, 0] >= medL - 0.15) & (dsm > 0.05)
             edge = m & ~ndimage.binary_erosion(m, N8)
             c_odd = m & ~edge & odd
+            eyes_owner = np.zeros_like(m)
+            reviewed = D.EYES_REVIEWED.get((spec["stem"], r, c)) if heads else None
+            if reviewed is not None and reviewed[0].shape == m.shape:
+                # the owner, 2026-12-10, both eyes alike: the reviewed smear pixels toned beside an eye
+                eyes_owner = m & reviewed[0] & (b_eye | c_odd)
+                b_eye, c_odd = b_eye & ~eyes_owner, c_odd & ~eyes_owner
             cells.append(dict(game=M.GAME, sheet=spec["stem"], row=r, col=c, mask_px=int(m.sum()),
                               a_in=int(a_in.sum()), a_edge=int(a_edge.sum()), b_eye=int(b_eye.sum()),
                               b_brow=int(b_brow.sum()), b_lip=int(b_lip.sum()), c_bleed=int(c_bleed.sum()),
-                              c_odd=int(c_odd.sum())))
+                              c_odd=int(c_odd.sum()), eyes_owner=int(eyes_owner.sum())))
             f = flag[ys][:, xs]
             f[a_edge] = 2
             f[a_in] = 1
