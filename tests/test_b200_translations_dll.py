@@ -126,11 +126,13 @@ def test_the_limits_are_a_table_of_the_games_copies():
     assert [LIMITS["strncpy_room"][str(i)] for i in (0xFFF, 0x1000)] == [62, 62]
     assert all(str(i) not in LIMITS["strncpy_room"] and i not in LIMITS["english_length"]
                for i in (0xFFB, 0xFFC, 0xFFD, 0xFFE, 0x1001, 0x1002, 0x1003))
-    # Pick an Event (B211): the "That event can't happen right now" line is copied no longer than the English. Its
-    # Pick This Event button (4103) was the same strncpy(.., 63) as Revive's until Pick an Event became one Windows
-    # dialog (54334a36, B212's in-place update): the dialog takes the text whole (VF2PickWide), no executable copies
-    # it into a fixed field, so it has no room of its own.
-    assert "4103" not in LIMITS["strncpy_room"] and 0x100B in LIMITS["english_length"]
+    # Pick an Event: its Pick This Event button (4103) was the same strncpy(.., 63) as Revive's until Pick an Event
+    # became one Windows dialog (54334a36, B212's in-place update): the dialog takes the text whole (VF2PickWide), no
+    # executable copies it into a fixed field, so it has no room of its own. Its "That event can't happen right now"
+    # line (0x100B) is shown whole in the game's message box (VF2ReviveMessage), as Revive's lines are, so it is not cut
+    # to the English length either. (The reader once took a copy after it for its own; since #667 logs the refund
+    # first, the reader sees the message box call it really is.)
+    assert "4103" not in LIMITS["strncpy_room"] and 0x100B not in LIMITS["english_length"]
     # Set Age to 18 (B212): its Yes and No buttons (0x1012, 0x1013) are the same strncpy(.., 63) (62 bytes); the
     # question (0x1011) has no room of its own and is not cut to the English length
     assert [LIMITS["strncpy_room"].get(str(i)) for i in (0x1011, 0x1012, 0x1013)] == [None, 62, 62]

@@ -3,6 +3,7 @@
 the ones a companion DLL uses as printf formats.
 
     gen_vf2_patch_strings.py --vanilla "<original folder>\\Virtual Families 2.exe" --exes <patched exe> ... [--write]
+    gen_vf2_patch_strings.py --literals-only [--write]     (only `literals`: no executable needed)
 
 * `table`: a line is the patcher's when its id is in a patched executable's string table and not in the original's;
 * `changed`: a stock line is rewritten when EVERY patched executable gives it the same, other words (a translation only
@@ -12,7 +13,8 @@ the ones a companion DLL uses as printf formats.
   Windows dialog or message box) or TRA("...", room) (narrow: drawn by the game), and the text of generated
   executable code (LITERALS below). The DLL asks vf2tr_b200.dll for each by its English (B200Tr_TextW / B200Tr_TextA).
   And the original game's own words its code hands over itself, not as table records (GAME_WORDS below): vf2tr_b200.dll
-  points the game's code at their translation (runtime/native/b200tr/b200tr_game_words.h).
+  points the game's code at their translation (runtime/native/b200tr/b200tr_game_words.h). And the patcher window's
+  own words a translation can give: the picture kit's preview (preview_word_rows below).
 
 The tool reads the tables with src/vf2_translation_strings.read_table, the very reader the Translations window uses.
 It also writes runtime/native/b200tr/b200tr_patch_formats.h: the hashes of the texts a DLL fills with %s places (the DLL
@@ -109,6 +111,34 @@ def game_word_rows() -> list[dict]:
         out.append({"name": name, "english": english, "wide": False, "where": where, "note": note,
                     "max_length": room, "is_format": True if fmt else None})
     return out
+
+
+# The patcher window's own words a translation can give: the Sharp Picture tab's live preview (the picture kit's
+# PreviewPane, kit 7.1, asks the patcher for each of its TEXTS by key; offline_vf2_patcher_gui.picture_preview_text
+# looks up `patch/preview.<key>` in the translation chosen in the Translations window). Their English is the kit's own.
+PREVIEW_WHERE = "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)"
+
+
+def preview_word_rows() -> list[dict]:
+    """The picture kit's preview strings (picture_kit.filter_preview.TEXTS) as `literals` rows."""
+    from picture_kit import filter_preview
+    out = []
+    for key, english in filter_preview.TEXTS.items():
+        room = min(WIDE_MAX, max(WIDE_MIN, 3 * len(english.encode("utf-8"))))
+        note = f"the patcher's own window, at most {room} letters"
+        if "{error}" in english:
+            note += "; keep {error}: the reason the picture could not be drawn is put there"
+        out.append({"name": f"preview.{key}", "english": english, "wide": True, "where": PREVIEW_WHERE,
+                    "note": note, "max_length": room, "is_format": None})
+    return out
+
+
+def literal_rows() -> list[dict]:
+    """Every `literals` row, sorted by name: the DLLs' marked texts, LITERALS, GAME_WORDS and the preview's words."""
+    literals = marked_texts() + [
+        {"name": n, "english": e, "wide": False, "where": w, "note": note, "max_length": m, "is_format": None}
+        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows() + preview_word_rows()
+    return sorted(literals, key=lambda r: r["name"])
 
 
 def _c_text(s: str) -> str:
@@ -220,9 +250,6 @@ def build(vanilla: bytes, patched: list[bytes]) -> dict:
         words = {t[i][1] for t in tables if i in t}
         if len(words) == 1 and next(iter(words)) != base[i][1] and all(i in t for t in tables):
             changed.append({"id": i, "english": next(iter(words)).decode("cp1252"), "vanilla": base[i][1].decode("cp1252")})
-    literals = marked_texts() + [
-        {"name": n, "english": e, "wide": False, "where": w, "note": note, "max_length": m, "is_format": None}
-        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows()
     return {
         "comment": "Written by runtime/tools/gen_vf2_patch_strings.py from the original executable and the patched "
                    "ones; do not edit.",
@@ -230,7 +257,7 @@ def build(vanilla: bytes, patched: list[bytes]) -> dict:
         "original_ids_to": max(base),
         "changed": changed,
         "table": table,
-        "literals": sorted(literals, key=lambda r: r["name"]),
+        "literals": literal_rows(),
     }
 
 
@@ -247,11 +274,20 @@ def formats_header(data: dict) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vanilla", required=True, type=Path)
-    ap.add_argument("--exes", nargs="+", required=True, type=Path)
+    ap.add_argument("--vanilla", type=Path)
+    ap.add_argument("--exes", nargs="+", type=Path)
+    ap.add_argument("--literals-only", action="store_true",
+                    help="rewrite only `literals` (the texts that are no table record), keeping the executables' "
+                         "lines already in the file: no executable is read")
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
-    data = build(args.vanilla.read_bytes(), [p.read_bytes() for p in args.exes])
+    if args.literals_only:
+        data = json.loads(OUT.read_text(encoding="utf-8"))
+        data["literals"] = literal_rows()
+    elif args.vanilla is None or not args.exes:
+        ap.error("--vanilla and --exes are needed (or --literals-only)")
+    else:
+        data = build(args.vanilla.read_bytes(), [p.read_bytes() for p in args.exes])
     text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
     header = formats_header(data)
     words = game_words_header()

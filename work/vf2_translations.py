@@ -405,6 +405,27 @@ def chosen_path(game: str, choices: dict[str, str] | None = None, folder: Path |
     return path if path.is_file() else None
 
 
+def patcher_text(game: str, choices: dict[str, str] | None = None, folder: Path | None = None):
+    """The patcher window's own words in the translation chosen in the Translations window: a function
+    text(name, english) -> the translation of the `patch/<name>` line with that English, else the English (no choice,
+    an unreadable file, an untranslated line or one whose English has changed since). The file is read once, here."""
+    words: dict[str, str] = {}
+    path = chosen_path(game, choices, folder)
+    if path is not None:
+        try:
+            if path.stat().st_size <= MAX_FILE:
+                words = tfmt.parse_bytes(path.read_bytes(), game).translations()
+        except (OSError, ValueError):
+            words = {}
+
+    def text(name: str, english: str) -> str:
+        try:
+            return words.get(tfmt.make_key("patch", name, english)) or english
+        except ValueError:          # a name no key can have
+            return english
+    return text
+
+
 def relative_name(path: Path, folder: Path | None = None) -> str:
     """How a choice is remembered: its source and name together, never the bare name. "vf1/fr.tsv" (came
     with the patcher or from GitHub) and "Virtual Families - Français.txt" (the player's own) can never be

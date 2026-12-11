@@ -802,7 +802,7 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   s1) with the filter, lerp(pixel_sharp, ai4k, Strength / 100), so 100 is
   the filter alone, exactly as before, and 0 is Pixel-Sharp;
   anything else keeps black bars and drops a press (and its release) on a bar.
-- The Picture tab's live preview (picture kit v7, filter_preview.py: a CPU
+- The Picture tab's live preview (picture kit v7.1, filter_preview.py: a CPU
   copy of sharp_picture.hlsl, numpy optional) draws vf2_picture_preview.py's
   scene: the Details screen (VD_BG_2.jpg, upgradeMeButton.png, the family
   member at DrawDetailVillager(168, 253) by Picture Studio's details_plan,
@@ -810,6 +810,10 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   the text controls in Segoe32Bold), its places constants found once from
   theVillagerScene's code, built at run time from the vanilla game folder;
   no game art ships and nothing is written.
+- The preview's words (its heading, the 1x / 2x buttons and its notes) can
+  be translated (kit v7.1, 2026-12-10): each is a patch/preview.* line of
+  the Translations template, shown in the translation chosen in the
+  Translations window, else in English.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).
 - The window stays the game's 1024x768 and DPI-unaware (the DLL starts after

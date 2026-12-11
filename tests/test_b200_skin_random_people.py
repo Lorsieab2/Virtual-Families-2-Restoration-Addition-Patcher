@@ -104,7 +104,8 @@ def test_every_b212_matrix_executable_has_the_site_once_and_the_six_callers():
         assert len(callers) == len(SP.B212_CALLERS), (exe, [hex(c) for c in callers])
         if "matrix-core" in exe:
             assert (wrapper, set(callers)) in ((SP.B212_VA, set(SP.B212_CALLERS)),
-                                               (SP.B212_UPDATE_VA, set(SP.B212_UPDATE_CALLERS))), \
+                                               (SP.B212_UPDATE_VA, set(SP.B212_UPDATE_CALLERS)),
+                                               (SP.B212_UPDATE2_VA, set(SP.B212_UPDATE2_CALLERS))), \
                 (exe, hex(wrapper), [hex(c) for c in sorted(callers)])
 
 
