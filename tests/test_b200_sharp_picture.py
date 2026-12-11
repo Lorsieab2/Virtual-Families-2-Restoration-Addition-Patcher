@@ -65,8 +65,9 @@ COMMON = ROOT / "native" / "common"
 FP_FILES = {
     "sharp_picture.hlsl": "ABF7192265DADE7783143013C1CD8442367466A1E46DF762CFFB5031F3371618",
     "sharp_picture.h": "171E5BA4122D9490B9B1DF12CB4F373840B5B1C201353533ADBAB6CA8967C24A",
-    "upscaled_art.hlsl": "D91CA0E48A1102E579565F5C10B94F1758879CE6C707409403B52E4E661256F6",
-    "upscaled_art.h": "E8C536B29154F7C709032A39CA7AA11A6F7AC480628818FE12DA5495BBFAA418",
+    # kit 8.0-pre (the Fish and Plant Tycoon Fix Patcher's feat/kit-v8 at 717e9f4): Upscaled Art, drawn on the GPU
+    "upscaled_art.hlsl": "FA37E39D65D2A9B0EACA2F5E8540E8A33ADBFB041B7D8F61D8CBCA4A872A8F72",
+    "upscaled_art.h": "62F2F718619663E44D5E16B2A2D124D034CB3579960528AA352906CE71BE9184",
 }
 ROW_ID = "sharp_picture"
 FRAME_NAMES = ("SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy", "SDL_RenderPresent")
@@ -145,37 +146,56 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     log: list = []
     assert patcher.SHARP_PICTURE_INI == "Sharp Picture.ini"
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\nHDCompressed=0\r\n"
     assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch" and log[-1]["style"] == "ai-4k"
     assert patcher.read_sharp_picture_fit(out) == "stretch" and patcher.read_sharp_picture_style(out) == "ai-4k"
     # not given: the folder's own choices are kept; none at all: the AI 4K Filter with black bars
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_style="pixel-sharp"), out, {ROW_ID}, log, kept="stretch")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\nHDCompressed=0\r\n"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch", kept_style="pixel-sharp")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\nHDCompressed=0\r\n"
     target.unlink()
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\nHDCompressed=0\r\n"
     assert patcher.read_sharp_picture_fit(out) == "bars"
-    # the bytes are the picture kit's, for every style
+    # the bytes are the picture kit's, for every style, then HDCompressed (kit v8's upscaled_art.h reads it there)
     from picture_kit import styles
-    assert patcher.SHARP_PICTURE_STYLES == ("ai-4k", "pixel-sharp")
+
+    def kit(style, stretch, strength=50, compressed=False):
+        return styles.ini_text(style, stretch, strength) + (b"HDCompressed=1\r\n" if compressed
+                                                           else b"HDCompressed=0\r\n")
+    assert patcher.SHARP_PICTURE_STYLES == ("ai-4k", "pixel-sharp", "upscaled-art")
     for style in patcher.SHARP_PICTURE_STYLES:
         patcher.write_sharp_picture_fit(Namespace(sharp_picture_style=style), out, {ROW_ID}, log)
-        assert target.read_bytes() == styles.ini_text(style, False)
+        assert target.read_bytes() == kit(style, False)
         assert patcher.read_sharp_picture_style(out) == style
-    # Upscaled Art is held (the owner, 2026-12-09: "hold on the upscale work until I say so"): a folder that has it gets the AI 4K Filter
-    target.write_bytes(styles.ini_text("upscaled-art", True))
-    assert patcher.read_sharp_picture_style(out) == "ai-4k"
+    # Upscaled Art (the owner, 2026-12-10: the LDW Ultimate HD Remaster) is kept like any style
+    target.write_bytes(kit("upscaled-art", True))
+    assert patcher.read_sharp_picture_style(out) == "upscaled-art"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept=patcher.read_sharp_picture_fit(out),
                                     kept_style=patcher.read_sharp_picture_style(out))
-    assert target.read_bytes() == styles.ini_text("ai-4k", True)
+    assert target.read_bytes() == kit("upscaled-art", True)
+    assert patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art")) == "upscaled-art"
+    # its "Compressed art (for weak computers)": off (lossless) unless given or kept; written as HDCompressed=
+    assert patcher.read_sharp_picture_compressed(out) is False
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_compressed="on"), out, {ROW_ID}, log,
+                                    kept_style="upscaled-art")
+    assert target.read_bytes() == kit("upscaled-art", False, compressed=True) and log[-1]["compressed"] is True
+    assert patcher.read_sharp_picture_compressed(out) is True
+    patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept_style="upscaled-art",
+                                    kept_compressed=patcher.read_sharp_picture_compressed(out))
+    assert b"\r\nHDCompressed=1\r\n" in target.read_bytes()                          # kept
+    patcher.write_sharp_picture_fit(Namespace(sharp_picture_compressed="off"), out, {ROW_ID}, log,
+                                    kept_compressed=True)
+    assert target.read_bytes() == kit("ai-4k", False)
     with pytest.raises(patcher.PatchError):
-        patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art"))
+        patcher.sharp_picture_compressed_for(Namespace(sharp_picture_compressed="maybe"))
+    target.write_bytes(styles.ini_text("ai-4k", False))                                  # an older file: none
+    assert patcher.read_sharp_picture_compressed(out) is None
     # the AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "50% strength 4k filter"): given, kept, 50
     assert patcher.read_sharp_picture_strength(out) == 50
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_strength=75), out, {ROW_ID}, log)
-    assert target.read_bytes() == styles.ini_text("ai-4k", False, 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
+    assert target.read_bytes() == kit("ai-4k", False, 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
     assert log[-1]["strength"] == 75 and patcher.read_sharp_picture_strength(out) == 75
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept_strength=patcher.read_sharp_picture_strength(out))
     assert b"\r\nStrength=75\r\n" in target.read_bytes()                              # kept
@@ -200,7 +220,7 @@ def test_an_older_fit_file_is_read_once_and_replaced(tmp_path):
     old.write_bytes(b"[SharpPicture]\r\nFit=stretch\r\n")
     assert patcher.read_sharp_picture_fit(out) == "stretch"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, [], kept=patcher.read_sharp_picture_fit(out))
-    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
+    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\nHDCompressed=0\r\n"
 
 
 def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
@@ -225,6 +245,11 @@ def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
     assert parser.parse_args(base).sharp_picture_strength is None
     with pytest.raises(SystemExit):
         parser.parse_args(base + ["--sharp-picture-strength", "strong"])
+    assert parser.parse_args(base + ["--sharp-picture-style", "upscaled-art"]).sharp_picture_style == "upscaled-art"
+    assert parser.parse_args(base + ["--sharp-picture-compressed", "on"]).sharp_picture_compressed == "on"
+    assert parser.parse_args(base).sharp_picture_compressed is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(base + ["--sharp-picture-compressed", "yes"])
 
 
 def _bundle(tmp_path):
@@ -272,10 +297,10 @@ def test_an_apply_writes_keeps_and_removes_the_fit(tmp_path):
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch",
            "--sharp-picture-style", "pixel-sharp", "--sharp-picture-strength", "80")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\nHDCompressed=0\r\n"
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"          # kept
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\nHDCompressed=0\r\n"          # kept
     with pytest.raises(patcher.PatchError):                       # off the steps: refused before anything is written
         _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
                "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-strength", "33")
@@ -305,10 +330,21 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
     path.write_text(json.dumps({"sharp_picture_style": "blurry"}), encoding="utf-8")
     assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
-    path.write_text(json.dumps({"sharp_picture_style": "upscaled-art"}), encoding="utf-8")   # held: not offered
-    assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
-    gui.save_saved_sharp_picture_style("upscaled-art", path)
+    path.write_text(json.dumps({"sharp_picture_style": "upscaled-art"}), encoding="utf-8")   # offered (2026-12-10)
+    assert gui.load_saved_sharp_picture_style(path) == "upscaled-art"
+    gui.save_saved_sharp_picture_style("ai-4k", path)
     assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_style"] == "ai-4k"
+    # Upscaled Art's compressed art: off unless kept as True; passed as "on" / "off"
+    assert gui.load_saved_sharp_picture_compressed(path) is False
+    gui.save_saved_sharp_picture_compressed(True, path)
+    assert gui.load_saved_sharp_picture_compressed(path) is True
+    assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_style"] == "ai-4k"     # every other key kept
+    gui.save_saved_sharp_picture_compressed(False, path)
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_compressed=True
+                                     ).sharp_picture_compressed == "on"
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_compressed=False
+                                     ).sharp_picture_compressed == "off"
+    assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_compressed is None
     args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_style="pixel-sharp")
     assert args.sharp_picture_style == "pixel-sharp"
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_style is None
@@ -382,16 +418,26 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         assert app.sharp_picture_strength == 85 and app.picture_strength_number.cget("text") == "85"
         assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_strength"] == 85
         app.set_sharp_picture_style("pixel-sharp")
-        app.select_owners_default_settings()                # ticks it: the AI 4K Filter at 50 with black bars
+        app.set_sharp_picture_compressed(True)
+        # ticks it: Upscaled Art, lossless, with the AI 4K Filter at 50 where it falls back, black bars (the owner,
+        # 2026-12-10: "Owners defaults = 50% 4k filter + lossless art")
+        app.select_owners_default_settings()
         assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
-        assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
+        assert app.sharp_picture_style == "upscaled-art" and app.sharp_picture_strength == 50
+        assert app.sharp_picture_compressed is False and app.picture_compressed_var.get() is False
         assert app.picture_strength_var.get() == 50
+        assert str(scale.cget("state")) == "normal"                 # Upscaled Art falls back to the AI 4K Filter
+        assert "disabled" not in app.picture_compressed_check.state()
         assert app.setting_vars["fix_vanilla_game_bugs"].get()                 # Big Game Window stays on
         assert window._vf2_choice.get() == "bars"
-        # the Picture tab offers the AI 4K Filter and Pixel-Sharp only (Upscaled Art is held)
-        assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp"]
-        app.set_sharp_picture_style("upscaled-art")
-        assert app.sharp_picture_style == "ai-4k"
+        # the Picture tab offers all three, the compressed box under Upscaled Art (its alone)
+        assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp", "upscaled-art"]
+        assert app.picture_compressed_check.cget("text") == "Compressed art (for weak computers)"
+        app.picture_compressed_check.invoke()
+        assert app.sharp_picture_compressed is True
+        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_compressed"] is True
+        app.set_sharp_picture_style("ai-4k")
+        assert "disabled" in app.picture_compressed_check.state()
         app.set_sharp_picture_fit("stretch")
         app.set_sharp_picture_style("pixel-sharp")
         app.set_sharp_picture_strength(10)
@@ -399,6 +445,7 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
         app.select_default_settings()
         assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
         assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
+        assert app.sharp_picture_compressed is False                           # off in both presets
         window._vf2_close()
     finally:
         root.destroy()
@@ -409,10 +456,11 @@ def test_the_guides():
     assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
     assert any("Off by default; Owner's Defaults and Select All tick it." in line for line in data[ROW_ID]["guide"])
-    assert any("Sharp Full Screen Picture is on (AI 4K Filter at 50, black bars)." in line
-               for line in data["owners_defaults"]["guide"])
+    assert any("Sharp Full Screen Picture is on (Upscaled Art, lossless, with the AI 4K Filter at 50 where it falls "
+               "back; black bars)." in line for line in data["owners_defaults"]["guide"])
     text = json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + json.dumps(data["picture_maker"])
-    assert "Upscaled Art" not in text and "waifu2x" not in text                 # held: not offered
+    assert "Upscaled Art" in text and "Compressed art (for weak computers)" in text
+    assert "waifu2x" not in json.dumps(data["picture_maker"])          # the Picture Studio's upscaling is still held
     assert any("Pixel-Sharp" in line for line in data["picture_tab"]["guide"])
     assert any("lower keeps the original pixel art; higher is smoother (more AI look)" in line
                for line in data["picture_tab"]["guide"])
@@ -430,10 +478,18 @@ def test_the_outfit_pictures_dll_starts_it_first():
     assert startup.count(sharp) == 1
     assert startup.index(sharp) < startup.index('StartFixCompanion(L"vf2winrestore_b200.dll"')
     assert startup.index(sharp) < startup.index('StartFixCompanion(L"vf2fsmouse_b200.dll"')
+    # HD Upscaled Art right after it (it goes in front of Sharp's frame wrappers)
+    hd = 'StartFixCompanion(L"vf2hdart_b200.dll", "B200HdArt_Startup");'
+    assert startup.count(hd) == 1
+    assert startup.index(sharp) < startup.index(hd) < startup.index('StartFixCompanion(L"vf2winrestore_b200.dll"')
 
 
 def test_the_mouse_fix_asks_it_where_the_picture_is():
     assert 'GetModuleHandleA("vf2sharp_b200.dll")' in MOUSE and '"B200SharpPicture_Rect"' in MOUSE
+    # HD Upscaled Art's rectangle first, while it shows the 4x picture
+    body = MOUSE[MOUSE.index("static int fm_picture("):]
+    body = body[:body.index("\n}\n")]
+    assert body.index('"B200HdArt_Rect"') < body.index('"B200SharpPicture_Rect"')
     for fn in ("static void fm_to_game(", "static void fm_to_window("):
         body = MOUSE[MOUSE.index(fn):]
         body = body[:body.index("\n}\n")]

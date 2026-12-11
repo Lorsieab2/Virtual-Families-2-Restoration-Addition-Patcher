@@ -163,6 +163,11 @@ def main() -> int:
     parser.add_argument("--sharp-picture-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2sharp_b200.dll"),
                         help="Built vf2sharp_b200.dll shipped behind the sharp_picture setting")
+    # HD Upscaled Art (the Picture tab's Upscaled Art): vf2outfits_b200.dll starts it right after Sharp
+    # (build_b200hdart.bat); no executable byte of its own.
+    parser.add_argument("--hd-art-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2hdart_b200.dll"),
+                        help="Built vf2hdart_b200.dll shipped beside vf2sharp_b200.dll")
     # Scrollable Item Slots (like the Decorate tab): vf2outfits_b200.dll starts it when it is there
     # (build_b200slots.bat); no executable byte of its own.
     parser.add_argument("--scrollable-slots-dll",
@@ -286,6 +291,7 @@ def main() -> int:
                         ("--red-ball-dll", args.red_ball_dll),
                         ("--details-upgrades-dll", args.details_upgrades_dll),
                         ("--sharp-picture-dll", args.sharp_picture_dll),
+                        ("--hd-art-dll", args.hd_art_dll),
                         ("--scrollable-slots-dll", args.scrollable_slots_dll),
                         ("--furniture-layering-dll", args.furniture_layering_dll),
                         ("--free-placement-dll", args.free_placement_dll),

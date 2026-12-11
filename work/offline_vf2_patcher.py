@@ -1442,9 +1442,12 @@ def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_se
 #   Strength=0..100, steps of 5               the AI 4K Filter's Strength (kit v5): 0 Pixel-Sharp, 100 the filter
 #                                             alone; 50 when missing or bad (the owner, 2026-12-09: "ok when you do
 #                                             the final release and any updates in place = 50% strength 4k filter.")
-# read by the DLL when the game starts. upscaled-art is drawn by its own companion, which Virtual Families 2 does not
-# have yet: vf2sharp_b200.dll draws the AI 4K Filter for it. --sharp-picture-fit, --sharp-picture-style and
-# --sharp-picture-strength set them;
+#   HDCompressed=0 | 1                        Upscaled Art's "Compressed art (for weak computers)" (kit v8; the
+#                                             owner, 2026-12-10: lossless by default, the box off in both presets)
+# read by the DLLs when the game starts. upscaled-art (HD Upscaled Art, the LDW Ultimate HD Remaster) is drawn by its
+# own companion, vf2hdart_b200.dll, installed beside vf2sharp_b200.dll; wherever it cannot draw, vf2sharp_b200.dll
+# draws the AI 4K Filter at the Strength above. --sharp-picture-fit, --sharp-picture-style, --sharp-picture-strength
+# and --sharp-picture-compressed set them;
 # when one is not given the folder's own is kept. The earlier vf2sharp.ini ([SharpPicture] Fit=) is read for the
 # kept fit once and taken out.
 SHARP_PICTURE_SETTING = "sharp_picture"
@@ -1452,9 +1455,11 @@ SHARP_PICTURE_DLL = "vf2sharp_b200.dll"
 SHARP_PICTURE_INI = picture_styles.INI_NAME                # "Sharp Picture.ini" (the picture kit's styles.py)
 OLD_SHARP_PICTURE_INI = "vf2sharp.ini"
 SHARP_PICTURE_FITS = ("bars", "stretch")
-# The styles offered: the AI 4K Filter (the default) and Pixel-Sharp. The kit's third, upscaled-art, is held (the owner,
-# 2026-12-09: "hold on the upscale work until I say so"): a folder or settings file that has it gets the AI 4K Filter.
-SHARP_PICTURE_STYLES = (picture_styles.AI_4K, picture_styles.PIXEL_SHARP)
+# The styles offered: the AI 4K Filter (the default), Pixel-Sharp and Upscaled Art (the LDW Ultimate HD Remaster, the
+# owner, 2026-12-10; the AI 4K Filter is its fallback).
+SHARP_PICTURE_STYLES = (picture_styles.AI_4K, picture_styles.PIXEL_SHARP, picture_styles.UPSCALED_ART)
+# Upscaled Art's "Compressed art (for weak computers)": off (lossless art) unless chosen.
+SHARP_PICTURE_COMPRESSED_CHOICES = ("on", "off")
 
 
 def offered_sharp_picture_style(style) -> str:
@@ -1497,11 +1502,23 @@ def sharp_picture_strength_for(args: argparse.Namespace) -> int | None:
     return value
 
 
+def sharp_picture_compressed_for(args: argparse.Namespace) -> bool | None:
+    """Upscaled Art's compressed art this run writes (True / False), or None to leave the folder's own."""
+    value = getattr(args, "sharp_picture_compressed", None)
+    if value is None:
+        return None
+    if value not in SHARP_PICTURE_COMPRESSED_CHOICES:
+        raise PatchError(f"Sharp Full Screen Picture (Upscaled Art): compressed art must be \"on\" or \"off\", not "
+                         f"{value!r}. Nothing was written.")
+    return value == "on"
+
+
 def sharp_picture_ini_text(fit: str, style: str | None = None,
-                           strength: int = picture_styles.STRENGTH_DEFAULT) -> bytes:
+                           strength: int = picture_styles.STRENGTH_DEFAULT, compressed: bool = False) -> bytes:
     """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
-    Strength is 50)."""
-    return picture_styles.ini_text(style, fit == "stretch", strength)
+    Strength is 50), then HDCompressed=0|1 in the same section (the kit's upscaled_art.h reads it there)."""
+    return picture_styles.ini_text(style, fit == "stretch", strength) + (
+        b"HDCompressed=1\r\n" if compressed else b"HDCompressed=0\r\n")
 
 
 def sharp_picture_fit_path() -> str:
@@ -1543,8 +1560,16 @@ def read_sharp_picture_style(output_dir: Path | None) -> str | None:
     """The Picture tab's style the folder has now, or None (none, or it cannot be read)."""
     value = _sharp_picture_values(output_dir).get("style")
     if value in picture_styles.KEYS:
-        return offered_sharp_picture_style(value)          # upscaled-art (held): the AI 4K Filter
+        return offered_sharp_picture_style(value)
     return None
+
+
+def read_sharp_picture_compressed(output_dir: Path | None) -> bool | None:
+    """Upscaled Art's compressed art as the folder has it now, or None (none, or it cannot be read)."""
+    value = _sharp_picture_values(output_dir).get("hdcompressed")
+    if value is None:
+        return None
+    return value == "1"
 
 
 def read_sharp_picture_strength(output_dir: Path | None) -> int | None:
@@ -1568,11 +1593,13 @@ def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) ->
 
 def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
                             process_log: list[dict[str, Any]], kept: str | None = None,
-                            kept_style: str | None = None, kept_strength: int | None = None) -> None:
+                            kept_style: str | None = None, kept_strength: int | None = None,
+                            kept_compressed: bool | None = None) -> None:
     """With Sharp Full Screen Picture installed, "Sharp Picture.ini" beside its DLL; without it, that file taken out
     (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength`: the folder's own choices from
-    before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength), used when the run
-    names none (black bars, the AI 4K Filter and Strength 50 when there are none either)."""
+    before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength), and
+    `kept_compressed` (read_sharp_picture_compressed), used when the run names none (black bars, the AI 4K Filter,
+    Strength 50 and lossless art when there are none either)."""
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / SHARP_PICTURE_INI
     old = folder / OLD_SHARP_PICTURE_INI
@@ -1581,6 +1608,9 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
     strength = sharp_picture_strength_for(args)
     if strength is None:
         strength = picture_styles.STRENGTH_DEFAULT if kept_strength is None else kept_strength
+    compressed = sharp_picture_compressed_for(args)
+    if compressed is None:
+        compressed = bool(kept_compressed)
     installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
     try:
         if old.is_file():
@@ -1593,14 +1623,15 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
                 log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
                                   output_file_path=sharp_picture_fit_path())
             return
-        data = sharp_picture_ini_text(fit, style, strength)
+        data = sharp_picture_ini_text(fit, style, strength, compressed)
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
     except OSError as exc:
         raise PatchError(f"Could not write Sharp Full Screen Picture's settings ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="success",
-                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength)
+                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength,
+                      compressed=compressed)
 
 
 # Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
@@ -4957,6 +4988,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         sharp_picture_style_for(args)   # and an unknown style
         sharp_picture_strength_for(args)   # and a Strength off the steps
+        kept_sharp_picture_compressed = read_sharp_picture_compressed(output_dir)
+        sharp_picture_compressed_for(args)   # and an unknown compressed choice
         kept_check_logs = read_check_logs(output_dir)
         check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
@@ -5103,7 +5136,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit,
-                                kept_sharp_picture_style, kept_sharp_picture_strength)
+                                kept_sharp_picture_style, kept_sharp_picture_strength,
+                                kept_sharp_picture_compressed)
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
@@ -5545,8 +5579,9 @@ def build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument(
         "--sharp-picture-style",
         choices=SHARP_PICTURE_STYLES,
-        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default) or "
-             "pixel-sharp (each game pixel a crisp square block, only the seams softened); written as Style= in "
+        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default), "
+             "pixel-sharp (each game pixel a crisp square block, only the seams softened) or upscaled-art (HD "
+             "Upscaled Art: the game's art redrawn 4x, the AI 4K Filter where it cannot be drawn); written as Style= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
     )
@@ -5558,6 +5593,13 @@ def build_parser() -> argparse.ArgumentParser:
              "the original pixel art, higher is smoother (more AI look); 50 is the default. Written as Strength= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-compressed",
+        choices=SHARP_PICTURE_COMPRESSED_CHOICES,
+        help="Upscaled Art's \"Compressed art (for weak computers)\" (the Picture tab): on uses less video memory, off "
+             "(the default) keeps the art lossless. Written as HDCompressed= in \"Sharp Picture.ini\"; used only while "
+             "sharp_picture is enabled. When omitted, the folder's own choice is kept.",
     )
     apply_cmd.add_argument(
         "--check-logs-automatically",

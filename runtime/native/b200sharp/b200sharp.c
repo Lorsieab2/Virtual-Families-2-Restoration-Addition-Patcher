@@ -57,7 +57,9 @@
    Patcher's picture kit (v2), native/common/sharp_picture.h and sharp_picture.hlsl at the repository's top, byte for
    byte (src/picture_kit/SHA256SUMS pins them; this file keeps only this game's hooks).  "Sharp Picture.ini" beside this DLL, [Sharp Picture]: Style=pixel-sharp draws Pixel-Sharp (each game
    pixel a whole-number block, only the seams blended); anything else -- ai-4k, or upscaled-art, which its own
-   companion draws and which is not built for this game yet -- the AI 4K Filter.  Stretch=1 stretches; else bars. */
+   companion (vf2hdart_b200.dll, started right after this one) draws in front of this one's frame wrappers, at the
+   rectangle B200SharpPicture_Rect gives -- the AI 4K Filter, which also draws whenever Upscaled Art cannot.
+   Stretch=1 stretches; else bars. */
 
 /* sharp_picture.h is shared with the Fish and Plant Tycoon Fix Patcher unchanged: the parts this companion does not
    call (sp_show, which uploads and draws in one call, and sp_start_upscaled_art) are left out by the compiler. */
