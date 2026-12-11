@@ -1,8 +1,8 @@
 {
  "comment": "Written by runtime/tools/gen_b200_translations_sites.py from the B200 executables; do not edit.",
  "executables": 32,
- "get_string_calls": 712,
- "copies": 498,
+ "get_string_calls": 716,
+ "copies": 497,
  "unresolved_copies": 30,
  "strncpy_room": {
   "6": 38,
@@ -449,8 +449,7 @@
   1976,
   1977,
   2604,
-  4106,
-  4107
+  4106
  ],
  "never": {
   "36": "the decimal point (eString_Decimal): numbers are written with it"
@@ -471,22 +470,22 @@
   1915
  ],
  "sprintf_room": {
-  "\n\n%s,\n%s": 276,
+  "\n\n%s,\n%s": 278,
   "%d%s": 143,
   "%d%s12": 143,
-  "%s %i": 136,
+  "%s %i": 135,
   "%s (%i)": 256,
   "%s%d%d%s": 919,
   "%s%d.ldw": 143,
-  "%s%s": 134,
+  "%s%s": 132,
   "%s, %d": 256,
   "%sX%01dY%01d.jpg": 32,
   "Anim Direction: %s  Head Direction: %s": 219,
   "Feet link point for anim frame %s = (%d,%d)": 4,
   "Version 1.2.4, %s": 187,
   "W:aypoint: %s": 7,
-  "id=\"%s\"": 77,
-  "login.php?id=%s&platform=%s&game=vf2&sku=%s": 143,
+  "id=\"%s\"": 87,
+  "login.php?id=%s&platform=%s&game=vf2&sku=%s": 138,
   "markmessage.php?session=%s&message=%d": 143,
   "message.php?session=%s&game=%s&platform=%s": 143,
   "poll.php?session=%s": 143,
