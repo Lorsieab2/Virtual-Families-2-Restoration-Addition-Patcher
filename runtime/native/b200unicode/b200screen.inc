@@ -15,9 +15,51 @@
 
 static const unsigned char kEllipsis[] = { 0xE2, 0x80, 0xA6, 0 };             // "…" (U+2026, UTF-8)
 
+// vf2tr_b200.dll loads after this DLL, so it is looked for until found; but only again once some DLL has loaded since
+// the last look (Windows' loader tells LdrRegisterDllNotification's callback, which only raises a flag). Where that
+// cannot be asked (or Windows says no), it is looked for at every draw, as before.
+typedef long (__stdcall *DllNotifyRegisterFn)(unsigned long flags, void *callback, void *context, void **cookie);
+typedef long (__stdcall *DllNotifyUnregisterFn)(void *cookie);
+static volatile LONG DllsLoaded = 1;                       // a DLL may have loaded since the last look (1: never looked)
+static int DllWatch;                                       // 0: not asked yet, 1: watching, -1: cannot
+static void *DllWatchCookie;
+static DllNotifyUnregisterFn DllWatchStop;
+
+static void __stdcall OnDllNotification(unsigned long reason, const void *, void *) {
+    if (reason == 1) DllsLoaded = 1;                                        // LDR_DLL_NOTIFICATION_REASON_LOADED
+}
+
+// Whether a look now could find a DLL the last one did not.
+static bool DllsMayHaveLoaded() {
+    if (!DllWatch) {
+        DllWatch = -1;
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        DllNotifyRegisterFn reg = nt ? (DllNotifyRegisterFn)GetProcAddress(nt, "LdrRegisterDllNotification") : 0;
+        DllNotifyUnregisterFn unreg =
+            nt ? (DllNotifyUnregisterFn)GetProcAddress(nt, "LdrUnregisterDllNotification") : 0;
+        void *cookie = 0;
+        if (reg && unreg && reg(0, (void *)&OnDllNotification, 0, &cookie) >= 0 && cookie) {
+            DllWatchCookie = cookie;
+            DllWatchStop = unreg;
+            DllWatch = 1;
+        }
+    }
+    if (DllWatch < 0) return true;
+    return InterlockedExchange(&DllsLoaded, 0) != 0;
+}
+
+// DllMain, when this DLL is unloaded while the process goes on: the loader no longer calls into it.
+static void StopDllWatch() {
+    if (DllWatch != 1) return;
+    DllWatchStop(DllWatchCookie);
+    DllWatch = 0;
+    DllWatchCookie = 0;
+    DllsLoaded = 1;
+}
+
 static bool TranslationChosen() {
-    static const volatile unsigned *status;                // vf2tr_b200.dll loads after this DLL: looked for until found
-    if (!status) {
+    static const volatile unsigned *status;
+    if (!status && DllsMayHaveLoaded()) {
         HMODULE tr = GetModuleHandleW(L"vf2tr_b200.dll");
         status = tr ? (const volatile unsigned *)GetProcAddress(tr, "B200Tr_Status") : 0;
     }

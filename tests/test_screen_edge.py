@@ -49,6 +49,12 @@ def test_wrap_to_fit_breaks_long_lines_and_never_a_placeholder():
 # ---------------------------------------------------------------------------------------------- the game, emulated
 @pytest.fixture(scope="module")
 def world(exe, dlls, tmp_path_factory):
+    return _make_world(exe, dlls, tmp_path_factory)
+
+
+def _make_world(exe, dlls, tmp_path_factory, loader=False):
+    """loader: ntdll.dll's LdrRegisterDllNotification is there (w.dll_callback: the callback the DLL gave it);
+    without it (the other worlds), GetModuleHandleW(L"ntdll.dll") finds none and the DLL looks at every draw."""
     if not (GAME_IMAGES / "Segoe24.png").is_file():
         pytest.skip("no original game folder (work/vanilla_runtime_payload)")
     import vf2_glyph_maker as M
@@ -74,10 +80,27 @@ def world(exe, dlls, tmp_path_factory):
         return w.english.get(em.arg(0), 0), 0
     e.seam_live(english_of, english)
     module = e.imports["GetModuleHandleW"]
+    w.tr_looks, w.dll_callback, w.dll_registered, w.dll_unregistered = 0, 0, 0, 0
+    ntdll = 0x7500_0000
+    register, unregister = e.fake_code(b"\xC3"), e.fake_code(b"\xC3")
+
+    def on_register(em):                               # (flags, callback, context, &cookie)
+        w.dll_callback, w.dll_registered = em.arg(1), w.dll_registered + 1
+        em.w32(em.arg(3), 0x5A5A0001)
+        return 0, 16
+
+    def on_unregister(em):
+        w.dll_unregistered += 1
+        return 0, 4
+    e.seam_live(register, on_register)
+    e.seam_live(unregister, on_unregister)
 
     def get_module(em):
         if em.arg(0) and em.wstr(em.arg(0)).lower() == "vf2tr_b200.dll":
+            w.tr_looks += 1
             return (w.tr_handle if w.tr_on else 0), 4
+        if em.arg(0) and em.wstr(em.arg(0)).lower() == "ntdll.dll":
+            return (ntdll if loader else 0), 4
         return module(em)
     proc = e.imports["GetProcAddress"]
 
@@ -85,6 +108,9 @@ def world(exe, dlls, tmp_path_factory):
         if em.arg(0) == w.tr_handle:
             name = em.cstr(em.arg(1))
             return {"B200Tr_Status": w.tr_status, "B200Tr_EnglishOf": english_of}[name], 8
+        if loader and em.arg(0) == ntdll:
+            name = em.cstr(em.arg(1))
+            return {"LdrRegisterDllNotification": register, "LdrUnregisterDllNotification": unregister}[name], 8
         return proc(em)
     e.imports.update({"GetModuleHandleW": get_module, "GetProcAddress": get_proc})
     return w, M.load_fonts(GAME_IMAGES)
@@ -132,8 +158,10 @@ def test_stock_english_is_untouched_without_a_translation_and_kept_on_screen_wit
     text = "Plain English text " * 8
     w.tr_on = False
     raw = T.encode(text)
+    looks = w.tr_looks
     off = _draw(w, "Segoe24", raw, SW - 50, 10)
     assert off[0][0] == SW - 50 and not _on_screen(off)                  # the stock game: as before
+    assert w.tr_looks == looks + 1 and not w.dll_registered               # no ntdll here: a look at every draw
     w.tr_on = True
     try:
         on = _draw(w, "Segoe24", raw, SW - 50, 10)
@@ -142,6 +170,41 @@ def test_stock_english_is_untouched_without_a_translation_and_kept_on_screen_wit
         _same(on, _model(font, sheet, text, SW - 50, 10, translation=True), "translation chosen")
     finally:
         w.tr_on = False
+
+
+@pytest.fixture(scope="module")
+def loader_world(exe, dlls, tmp_path_factory):
+    return _make_world(exe, dlls, tmp_path_factory, loader=True)
+
+
+def test_with_loader_notifications_translations_are_looked_for_only_after_a_dll_loads(loader_world):
+    """The stock English with no translation chosen: vf2tr_b200.dll is looked for once, then again only after Windows'
+    loader says a DLL loaded (LdrRegisterDllNotification's callback), never at every draw; once it has loaded, the
+    next draw finds it and keeps the text on the screen exactly as the world that looks at every draw does."""
+    w, fonts = loader_world
+    font, sheet = fonts["Segoe24"]
+    text = "Plain English text " * 8
+    raw = T.encode(text)
+    w.tr_on = False
+    for _ in range(6):
+        off = _draw(w, "Segoe24", raw, SW - 50, 10)
+        assert off[0][0] == SW - 50 and not _on_screen(off)              # the stock game: as before
+    assert w.dll_registered == 1 and w.dll_callback and w.tr_looks == 1
+    data = w.e.alloc(0x20)
+    w.e.call(w.dll_callback, (2, data, 0))                               # a DLL unloaded: nothing to look for
+    _draw(w, "Segoe24", raw, SW - 50, 10)
+    w.e.call(w.dll_callback, (1, data, 0))                               # some other DLL loaded: one more look
+    _draw(w, "Segoe24", raw, SW - 50, 10)
+    _draw(w, "Segoe24", raw, SW - 50, 10)
+    assert w.tr_looks == 2
+    w.tr_on = True                                                       # vf2tr_b200.dll loads
+    w.e.call(w.dll_callback, (1, data, 0))
+    on = _draw(w, "Segoe24", raw, SW - 50, 10)
+    assert w.tr_looks == 3 and _on_screen(on)
+    from test_colour_emoji import _same
+    _same(on, _model(font, sheet, text, SW - 50, 10, translation=True), "translation chosen")
+    _draw(w, "Segoe24", raw, SW - 50, 10)
+    assert w.tr_looks == 3 and w.dll_registered == 1                     # found: never looked for again
 
 
 def _rooms():

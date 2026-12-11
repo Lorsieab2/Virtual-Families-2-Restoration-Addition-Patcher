@@ -2021,11 +2021,12 @@ extern "C" int __stdcall B200Unicode_UnicodeTextActive(void) {
 #pragma comment(linker, "/EXPORT:B200Unicode_UnicodeTextActive=_B200Unicode_UnicodeTextActive@0")
 #endif
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         ThisModule = instance;
         DisableThreadLibraryCalls(instance);
     }
+    if (reason == DLL_PROCESS_DETACH && !reserved) StopDllWatch();      // unloaded (FreeLibrary), not process exit
     return TRUE;
 }
 

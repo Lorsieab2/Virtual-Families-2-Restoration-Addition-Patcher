@@ -395,3 +395,166 @@ def test_fit_tries_every_start(lib):
     for room in (16, 17, 19, 20, 21, 22, 30):
         k = lib.UtFit(raw, len(raw), room, out)
         assert out.raw[:k] == T.fit("a" * 16 + "Ã©é", room), room
+
+
+# ------------------------------------------------------------------ the remembered breaks and the kept ICU iterator
+def _flags_all(lib, raw: bytes, fresh: bool) -> bytes:
+    fn = lib.UtBreaksFresh if fresh else lib.UtBreaksAll
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+    fn.restype = None
+    flags = ctypes.create_string_buffer(4097)
+    fn(raw, len(raw), flags, 4097)
+    return flags.raw
+
+
+def _long_texts():
+    rng = random.Random(4242)
+    out = [T.encode(_random_break_text(rng) * 120)[:5000], T.encode(WORD_SAMPLES[0][0] * 60),
+           T.encode("\u65e5\u672c\u8a9e " * 400)]
+    return [r for r in out if b"\0" not in r]
+
+
+def _modes(lib):
+    """ICU off with the word lists, ICU off with no lists, and ICU on (when this Windows has icu.dll)."""
+    lib.UtIcu.argtypes = [ctypes.c_int]
+    lib.UtIcu.restype = ctypes.c_int
+    lib.UtIcu(0)
+    lib.UtWords(str(WORD_LISTS) + "\\")
+    yield "table+words"
+    lib.UtWords("")
+    yield "table"
+    lib.UtWords(str(WORD_LISTS) + "\\")
+    if lib.UtIcu(1):
+        yield "icu"
+    lib.UtIcu(0)
+
+
+def test_remembered_breaks_are_byte_identical_to_breaks_computed_afresh(lib):
+    """ComputeBreaks remembers the breaks of the last texts: the whole break array (all 4097 places) is byte for byte
+    the one the old code computed, the first time a text is seen, when it is looked up again, after more texts than
+    the cache holds pushed it out, for texts longer than the cache takes, and after ICU or the word lists change."""
+    raws = [r.split(b"\0", 1)[0] for r in _all_raws()] + _long_texts()
+    for mode in _modes(lib):
+        for raw in raws:
+            fresh = _flags_all(lib, raw, True)
+            assert _flags_all(lib, raw, False) == fresh, (mode, raw)
+            assert _flags_all(lib, raw, False) == fresh, (mode, raw)          # looked up
+        for raw in raws[:200]:                                                # again, after being pushed out
+            assert _flags_all(lib, raw, False) == _flags_all(lib, raw, True), (mode, raw)
+
+def test_remembered_breaks_follow_icu_and_the_word_lists(lib, tmp_path):
+    """The same text, looked up right after ICU or the word lists changed, is never given the breaks of before: each
+    change below is one the key must see (another folder with the same functions, ICU on with nothing else changed),
+    and the breaks before and after differ, so a key that missed it would fail here."""
+    text = T.encode(WORD_SAMPLES[0][0] + " \u65e5\u672c\u8a9e\u3002")
+    lists, empty = str(WORD_LISTS) + "\\", str(tmp_path) + "\\"
+
+    def table_words():
+        lib.UtIcu(0)
+        lib.UtWords(lists)
+
+    def other_folder():                       # the same lookup functions, a folder without the lists
+        lib.UtWords(empty)
+
+    def no_lists():
+        lib.UtWords("")
+
+    def icu_alone():                          # only ICU changes (no lists before or after)
+        return lib.UtIcu(1)
+
+    lib.UtIcu.argtypes = [ctypes.c_int]
+    lib.UtIcu.restype = ctypes.c_int
+    try:
+        steps = [table_words, other_folder, no_lists, icu_alone, table_words]
+        before = None
+        for _round in range(2):
+            for i, step in enumerate(steps):
+                if step() == 0 and step is icu_alone:
+                    continue                              # this Windows has no icu.dll
+                got = _flags_all(lib, text, False)
+                assert got == _flags_all(lib, text, True), step.__name__
+                if step in (other_folder, icu_alone):
+                    assert got != before, step.__name__   # the change matters for this text
+                before = got
+    finally:
+        lib.UtIcu(0)
+        lib.UtWords(lists)
+
+
+# Pairs of texts of the same length with the same FNV-1a hash (the cache's hash): each must get its own breaks.
+HASH_TWINS = [
+    ("\u3002ab\u300c\u65e5\u672c \u300c bb\u300c", "bab\u672c\u300d\u300c\u300d a\u300d\u300d "),
+    ("   \u300d\u65e5\u672cab\u65e5 \u65e5\u300d", " \u672c a\u672c\u300cb  \u65e5\u300c\u65e5"),
+    ("\u300c\u65e5aa\u672c\u300db  \u300c\u3002 ", "\u672cab\u3002a\u672c\u300d a \u300c\u65e5"),
+    ("a a\u300ca\u3002\u65e5\u300d \u300c \u672c", "\u300c \u300ca\u300ca\u672c \u65e5a\u672cb"),
+    (" aa\u3002\u65e5\u65e5\u300c ab\u300d\u300d", "\u65e5\u300da a\u300c\u672cb\u300c b\u300c"),
+]
+
+
+def _fnv1a(raw: bytes) -> int:
+    h = 2166136261
+    for b in raw:
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def test_texts_with_the_same_hash_keep_their_own_breaks(lib):
+    lib.UtIcu(0)
+    differ = 0
+    for a, b in HASH_TWINS:
+        ra, rb = T.encode(a), T.encode(b)
+        assert len(ra) == len(rb) and _fnv1a(ra) == _fnv1a(rb) and ra != rb
+        fa, fb = _flags_all(lib, ra, True), _flags_all(lib, rb, True)
+        for _ in range(2):
+            assert _flags_all(lib, ra, False) == fa and _flags_all(lib, rb, False) == fb, (a, b)
+        differ += fa != fb
+    assert differ >= 3
+
+
+def test_lines_are_the_same_when_wrapped_again(lib):
+    """GetNextJustifiedLine over a popup's text line by line, frame after frame (the remembered breaks are used from
+    the second frame on): every line, length and flag the same as the first frame and as the Python model."""
+    rng = random.Random(99)
+    texts = [T.encode(_random_break_text(rng) * 3) for _ in range(60)] + [T.encode(s) for s in BREAK_SAMPLES]
+    for mode in _modes(lib):
+        first = []
+        for frame in range(3):
+            lines = []
+            for raw in texts:
+                at = 0
+                while at < len(raw):
+                    out = ctypes.create_string_buffer(len(raw) + 16)
+                    dbl = ctypes.c_int()
+                    used = lib.UtNextLine(raw[at:], out, 200, 60, 0, 1.0, 1, ctypes.byref(dbl))
+                    lines.append((out.value, used, dbl.value))
+                    if mode == "table+words":                    # the model's own setting (no ICU, the lists)
+                        assert (out.value, used, bool(dbl.value)) == \
+                            T.next_justified_line(FakeFont(1), raw[at:], 200, 60, False), (mode, raw[at:])
+                    if not used:
+                        break
+                    at += used
+            if frame == 0:
+                first = lines
+            assert lines == first, (mode, frame)
+
+
+def test_the_kept_icu_iterator_breaks_as_a_new_one(lib):
+    """icu::Boundaries keeps one line break iterator and gives it each text (ubrk_setText): the same places as a new
+    iterator per text (the code before), text after text, including empty and one-character texts."""
+    lib.UtIcuBoundaries.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p]
+    lib.UtIcuBoundaries.restype = ctypes.c_int
+    rng = random.Random(31)
+    texts = ["", "a", "\u0e01"] + [_random_break_text(rng) for _ in range(800)] + \
+        [t for t, _w in WORD_SAMPLES.values()] + BREAK_SAMPLES
+    checked = 0
+    for text in texts:
+        units16 = len(text.encode("utf-16-le")) // 2
+        fresh = ctypes.create_string_buffer(units16 + 2)
+        kept = ctypes.create_string_buffer(units16 + 2)
+        r = lib.UtIcuBoundaries(text, units16, fresh, kept)
+        if r == 0:
+            pytest.skip("this Windows has no icu.dll")
+        assert r in (1, 2) and fresh.raw == kept.raw, text
+        checked += 1
+    lib.UtIcuKeeps.restype = ctypes.c_int
+    assert checked == len(texts) and lib.UtIcuKeeps() == 1
