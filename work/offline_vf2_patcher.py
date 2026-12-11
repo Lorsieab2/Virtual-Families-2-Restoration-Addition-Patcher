@@ -1516,9 +1516,8 @@ def sharp_picture_compressed_for(args: argparse.Namespace) -> bool | None:
 def sharp_picture_ini_text(fit: str, style: str | None = None,
                            strength: int = picture_styles.STRENGTH_DEFAULT, compressed: bool = False) -> bytes:
     """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
-    Strength is 50), then HDCompressed=0|1 in the same section (the kit's upscaled_art.h reads it there)."""
-    return picture_styles.ini_text(style, fit == "stretch", strength) + (
-        b"HDCompressed=1\r\n" if compressed else b"HDCompressed=0\r\n")
+    Strength is 50; HDCompressed=0|1 since kit v8)."""
+    return picture_styles.ini_text(style, fit == "stretch", strength, compressed is True)
 
 
 def sharp_picture_fit_path() -> str:

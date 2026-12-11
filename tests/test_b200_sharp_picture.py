@@ -64,7 +64,8 @@ VV_FILES = {
 COMMON = ROOT / "native" / "common"
 FP_FILES = {
     "sharp_picture.hlsl": "ABF7192265DADE7783143013C1CD8442367466A1E46DF762CFFB5031F3371618",
-    "sharp_picture.h": "171E5BA4122D9490B9B1DF12CB4F373840B5B1C201353533ADBAB6CA8967C24A",
+    # kit 8.0-pre (feat/kit-v8 at 3f94c09): the frame goes into a ring of three textures (the upload ring)
+    "sharp_picture.h": "20977873B0DFF0F8E814CEF1667D80576485E8996DB2948F29B2DB890BA7D7F0",
     # kit 8.0-pre (the Fish and Plant Tycoon Fix Patcher's feat/kit-v8 at 717e9f4): Upscaled Art, drawn on the GPU
     "upscaled_art.hlsl": "FA37E39D65D2A9B0EACA2F5E8540E8A33ADBFB041B7D8F61D8CBCA4A872A8F72",
     "upscaled_art.h": "62F2F718619663E44D5E16B2A2D124D034CB3579960528AA352906CE71BE9184",
@@ -158,12 +159,11 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
     assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\nHDCompressed=0\r\n"
     assert patcher.read_sharp_picture_fit(out) == "bars"
-    # the bytes are the picture kit's, for every style, then HDCompressed (kit v8's upscaled_art.h reads it there)
+    # the bytes are the picture kit's, for every style (HDCompressed since kit v8)
     from picture_kit import styles
 
     def kit(style, stretch, strength=50, compressed=False):
-        return styles.ini_text(style, stretch, strength) + (b"HDCompressed=1\r\n" if compressed
-                                                           else b"HDCompressed=0\r\n")
+        return styles.ini_text(style, stretch, strength, compressed)
     assert patcher.SHARP_PICTURE_STYLES == ("ai-4k", "pixel-sharp", "upscaled-art")
     for style in patcher.SHARP_PICTURE_STYLES:
         patcher.write_sharp_picture_fit(Namespace(sharp_picture_style=style), out, {ROW_ID}, log)
@@ -190,7 +190,7 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     assert target.read_bytes() == kit("ai-4k", False)
     with pytest.raises(patcher.PatchError):
         patcher.sharp_picture_compressed_for(Namespace(sharp_picture_compressed="maybe"))
-    target.write_bytes(styles.ini_text("ai-4k", False))                                  # an older file: none
+    target.write_bytes(styles.ini_text("ai-4k", False).replace(b"HDCompressed=0\r\n", b""))  # an older file: none
     assert patcher.read_sharp_picture_compressed(out) is None
     # the AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "50% strength 4k filter"): given, kept, 50
     assert patcher.read_sharp_picture_strength(out) == 50
@@ -203,7 +203,7 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     assert b"\r\nStrength=0\r\n" in target.read_bytes() and patcher.read_sharp_picture_strength(out) == 0
     target.write_bytes(target.read_bytes().replace(b"Strength=0", b"Strength=33"))         # off the steps: 50
     assert patcher.read_sharp_picture_strength(out) == 50
-    target.write_bytes(styles.ini_text("ai-4k", False).replace(b"Strength=50\r\n", b""))   # an older file: none
+    target.write_bytes(kit("ai-4k", False).replace(b"Strength=50\r\n", b""))   # an older file: none
     assert patcher.read_sharp_picture_strength(out) is None
     for bad in (-5, 101, 33, True, "50"):
         with pytest.raises(patcher.PatchError):
