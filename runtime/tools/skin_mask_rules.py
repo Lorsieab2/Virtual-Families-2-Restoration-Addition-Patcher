@@ -321,7 +321,7 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
                         a[sl][g] = alphas[stem][sl][g]
                         on = a[sl] > 0
                         a[sl][D.eye_whites(arts[stem][sl], on) & on] = 0
-                    # FOREHEAD LIGHT, last of all (the owner, 2026-12-10: "fix the light pixels on the foreheads. the
+                    # FOREHEAD LIGHT (the owner, 2026-12-10: "fix the light pixels on the foreheads. the
                     # eye whites are already correct so the rest of the light pixels are skin"): the light dots left
                     # untoned at the hairline, in its gaps and between the brows are whole skin; never an eye white
                     # (forehead_light keeps clear of each eye's whole area), hair, a brow, a lip or a headband
@@ -331,5 +331,14 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
                         if not sure.any():
                             break
                         a[sl][sure] = 255
+                # BOTH EYES ALIKE, after everything (the owner, 2026-12-10: "fix this guy's eyes. the right one should
+                # be like the left. same for all heads" / "i mean the right eye is not a neat circle like the left
+                # one. and the smeared eye too."): the reviewed list (D.EYES_REVIEWED) puts back each chipped stock
+                # eye-white pixel and tones each light smear beside an eye
+                eyes = D.EYES_REVIEWED.get((stem, r, c))
+                if eyes and eyes[0].shape == a[sl].shape:
+                    tone, untone = eyes
+                    a[sl][tone & (arts[stem][sl][..., 3] > 0)] = 255
+                    a[sl][untone] = 0
         out[stem] = a
     return out
