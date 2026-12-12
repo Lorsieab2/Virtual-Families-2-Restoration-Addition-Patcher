@@ -1035,7 +1035,7 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     assert lines[3:5] == ["CHOSEN|0", "WHY|0"]
     # what was typed is kept for the next time (VV's draft); From the library... opens the list
     assert lines[5] == "EDITOR|2|Draft one|0|2|0"
-    # the list opens with no events at all, Play greyed out
+    # the list opens with no events at all, Play grayed out
     assert lines[6] == "LIST|0|0"
     # the first writer was cancelled: nothing saved, no file, no event
     assert lines[7] == "BACK|1|0|0" and file_block(out, 0) == "(none)"

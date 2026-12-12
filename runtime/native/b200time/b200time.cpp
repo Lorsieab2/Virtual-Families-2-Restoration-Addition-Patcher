@@ -394,7 +394,7 @@ extern "C" __declspec(dllexport) void __cdecl B200Time_Startup() {
 // ---------------------------------------------------------------- the Details screen's Upgrade Me!
 // Upgrade Me!'s Upgrades window (vf2upgrades_b200.dll) has the Choose Time Skip Amount row too (area 1 spec: the owner,
 // 2026-12-11, put it in Upgrade Me!, priced in money), and it is this module's purchase. Its price for the label: -2
-// while Time Controls is not installed (the row is greyed out), -1 when the price cannot be read, 0 free (Free and
+// while Time Controls is not installed (the row is grayed out), -1 when the price cannot be read, 0 free (Free and
 // Guaranteed Cheats), else the store's Time Warp price.
 extern "C" __declspec(dllexport) int __cdecl B200Time_TimeSkipPrice() {
     if (!SkipReady) return -2;

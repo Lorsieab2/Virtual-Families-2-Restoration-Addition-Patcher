@@ -270,8 +270,10 @@ int main() {
     CHECK(gChooseForPaid == 2000 && gVF2PendingCount == 1 && Money.total == 0);
     CHECK(gSaids == 1 && gSaidQueued == 1 && gSaidPaid == 2000 && gMessages == 0 && gBought == 0);
     gChosen = 0;
-    static const char *const kHow[] = { "No on the price question", "Cancel on the question to go on at your own risk",
-                                        "the Content Filters keep the event's sickness out (F08)" };
+    // the reviewer on #679: the editor's reasons are sentences
+    static const char *const kHow[] = { "The player pressed No on the price question.",
+                                        "The player pressed Cancel on the question to go on at their own risk.",
+                                        "The Content Filters keep the event's sickness out (F08)." };
     for (int why = 4; why <= 6; ++why) {
         gChooseWhy = why;
         VF2PurchaseCustomEvent();
@@ -286,6 +288,19 @@ int main() {
     VF2EventsDeliverPending(0, 0);
     CHECK(gSaids == 5 && gSaidQueued == 2 && gSaidPaid == 2000 && gMessages == 0 && Money.total == 8000);
     CHECK(gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtHow, "it could not happen when it was due"));
+    gEditorDll = false; gSaids = 0; gChooseForPaid = -99;
+
+    // The reviewer on #679: with 32 bought events waiting, the editor never opens (nothing written for nothing).
+    Reset();
+    gEditorDll = true;
+    for (int i = 0; i < kVF2PendingMax; ++i) CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 0));
+    CHECK(gVF2PendingCount == kVF2PendingMax);
+    Money.total = -2000;                                          // the store took the price
+    VF2PurchaseCustomEvent();
+    CHECK(gChooseForPaid == -99 && gVF2PendingCount == kVF2PendingMax);   // the editor was not opened
+    CHECK(Money.total == 0 && gSaids == 1 && gSaidQueued == 3 && gSaidPaid == 2000 && gMessages == 0);
+    CHECK(gBought == 1 && gBoughtWhat == kVF2PurchaseRefused && gBoughtBack == 2000);
+    CHECK(!strcmp(gBoughtHow, "32 bought events already wait to happen, so the Custom Event window was not opened."));
     gEditorDll = false; gSaids = 0; gChooseForPaid = -99;
 
     // The pick can't be written to disk: it is not kept (the purchase refunds), nothing is left behind.

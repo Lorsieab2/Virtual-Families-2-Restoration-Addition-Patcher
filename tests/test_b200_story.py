@@ -538,7 +538,7 @@ static int Layout(const DLGTEMPLATE *page) {
                       || r[i].y + r[i].cy <= r[j].y || r[j].y + r[j].cy <= r[i].y;
             CHECK(group || apart, "controls %d and %d overlap", i, j);
             // one id, one control (GetDlgItem finds the first: the Owned Upgrades button shared 830 with the Looks
-            // line, so it was never greyed out)
+            // line, so it was never grayed out)
             CHECK(r[i].id == 0xFFFF || r[i].id != r[j].id, "controls %d and %d share the id %d", i, j, r[i].id);
         }
     printf("layout: %d controls\n", count);

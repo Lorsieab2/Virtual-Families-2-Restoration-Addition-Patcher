@@ -1057,7 +1057,7 @@ release bundle, like almost everything else)
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
   Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
-  time skip for the whole family, at the Time Warp's price; greyed out without Time Controls), and **Upgrade Me!
+  time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
   (the store)**, the game's own page as before. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'

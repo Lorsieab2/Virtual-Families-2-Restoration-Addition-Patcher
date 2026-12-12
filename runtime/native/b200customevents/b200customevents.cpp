@@ -2628,14 +2628,20 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() { return 
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { return gCeChooseWhy; }
 
 // What the purchase came to, in a Windows box (the area 1 spec): `what` 1 queued, "Your custom event is on its way.";
-// 0 none was queued, 2 a queued one could not happen when it was due: the money given back (`paid`), or nothing
-// charged. 1 when it was said.
+// 0 none was queued, 2 a queued one could not happen when it was due, 3 32 bought events already wait, so the editor
+// was not opened: the money given back (`paid`), or nothing charged. 1 when it was said.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int paid) {
     if (!gHost) return 0;
     wchar_t text[400], dollars[24];
     CeDollars(paid, dollars, 24);
     if (what == 1)
         wcsncpy_s(text, 400, TRW(L"Your custom event is on its way."), _TRUNCATE);
+    else if (what == 3 && paid > 0)
+        _snwprintf_s(text, 400, _TRUNCATE, TRW(L"32 bought events are already waiting to happen, so no more can be "
+                                               L"queued now. Your %s was given back."), dollars);
+    else if (what == 3)
+        wcsncpy_s(text, 400, TRW(L"32 bought events are already waiting to happen, so no more can be queued now. "
+                                 L"Nothing was charged."), _TRUNCATE);
     else if (what == 2 && paid > 0)
         _snwprintf_s(text, 400, _TRUNCATE, TRW(L"Your custom event could not happen, so it was not played. Your %s "
                                                L"was given back."), dollars);

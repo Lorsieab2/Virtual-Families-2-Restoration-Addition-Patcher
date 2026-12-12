@@ -223,6 +223,7 @@ static void TimeSkipDrop();
 // Its file beside the slot's save (it survives a quit): written at every save, read back at a load.
 static void SkipSaved(void *state, int slot);
 static void SkipLoaded(void *state, int slot);
+static void SkipDroppedAtLoad();   // an unpaid skip a load drops: its record waits for the next aging call
 
 // Replaces the call to CVillagerBio::IncrementAge(int) inside
 // AllVillagersTimeflowUpkeep (thiscall: ecx = &age, one stack argument, ret 4).
@@ -313,7 +314,10 @@ static bool __fastcall GameStateLoadSlot(void *state, void *, int slot) {
     bool ok = NativeGameStateLoad(state, slot);
     if (!ok || !slot || !state) return ok;
     // A different village (or the same one, later): no queued warp carries over, and no time skip either, but the
-    // slot's own file (a paid skip its save holds) is read back, to go on if it is the same family.
+    // slot's own file (a paid skip its save holds) is read back, to go on if it is the same family. A skip bought but
+    // not yet started (nothing charged, never in a file) is dropped with a record (the reviewer on #679), written at
+    // the next aging call: Family History writes nothing during a load (its hook is around this one).
+    SkipDroppedAtLoad();
     TimeSkipDrop();
     WarpPending = 0;
     WarpTicks = 0;
@@ -625,15 +629,21 @@ static void SkipYearsWords(wchar_t *out, int cap, int years, const wchar_t *one,
 }
 
 // ---- the skip's file, beside the slot's save (it survives a quit: VV's story_queue.inc)
-// <save folder>\Virtual Families 2 Patcher Data\Time Skip\<save file>.dat, 156 bytes, little-endian 32-bit words:
-//   "VF2TSKIP", version 1, years asked for, years lived, years left, money charged, free (1 / 0), the 30 household
-//   slots' ages when it was written (-1: not at home), then an FNV-1a hash of all of that.
-static const unsigned kSkipFileVersion = 1, kSkipFileBytes = 156;
+// <save folder>\Virtual Families 2 Patcher Data\Time Skip\<save file>.dat, 164 bytes, little-endian 32-bit words:
+//   "VF2TSKIP", version 2, years asked for, years lived, years left, money charged, free (1 / 0), the 30 household
+//   slots' ages when it was written (-1: not at home), the step under way's years and the slots not yet given it
+//   (bit i: slot i; 0 and 0: no step under way), then an FNV-1a hash of all of that. Years lived counts a step under
+//   way; the slots not yet given it get it when the save is loaded again (the reviewer on #679: a save made while a
+//   step was half given never gives it twice to those who had it). Version 1 (156 bytes, no step words: its years
+//   lived already left out a step under way) is still read.
+static const unsigned kSkipFileVersion = 2, kSkipFileBytes = 164, kSkipFileBytesV1 = 156;
 typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
 
 struct SkipFile {
     int years, done, left, charged, free;
     int age[30];
+    int stepYears;          // the step under way when it was written (0: none)
+    unsigned pending;       // the slots that had not yet been given it
 };
 
 static struct {
@@ -692,13 +702,21 @@ static bool SkipFileRead(const char *path, SkipFile &f) {
     BOOL ok = ReadFile(h, b, kSkipFileBytes + 1, &got, 0);
     CloseHandle(h);
     static const unsigned char magic[8] = { 'V', 'F', '2', 'T', 'S', 'K', 'I', 'P' };
-    if (!ok || got != kSkipFileBytes) return false;
+    if (!ok || (got != kSkipFileBytes && got != kSkipFileBytesV1)) return false;
     for (unsigned k = 0; k < 8; ++k) if (b[k] != magic[k]) return false;
-    if (Get32(b + 8) != kSkipFileVersion || Get32(b + kSkipFileBytes - 4) != SkipHash(b, kSkipFileBytes - 4)) return false;
+    unsigned version = got == kSkipFileBytes ? kSkipFileVersion : 1;
+    if (Get32(b + 8) != version || Get32(b + got - 4) != SkipHash(b, got - 4)) return false;
     f.years = (int)Get32(b + 12); f.done = (int)Get32(b + 16); f.left = (int)Get32(b + 20);
     f.charged = (int)Get32(b + 24); f.free = (int)Get32(b + 28);
     for (int i = 0; i < 30; ++i) f.age[i] = (int)Get32(b + 32 + 4 * i);
-    return f.years >= kSkipMinYears && f.years <= kSkipMaxYears && f.done >= 0 && f.left >= 1
+    f.stepYears = version >= 2 ? (int)Get32(b + 152) : 0;
+    f.pending = version >= 2 ? Get32(b + 156) : 0;
+    bool step = f.stepYears != 0 || f.pending != 0;
+    if (step && (f.stepYears < 1 || f.stepYears > kSkipStepYears || f.stepYears > f.done || f.pending == 0 ||
+                 (f.pending >> 30) != 0))
+        return false;
+    // years left is 0 only while the last step is under way
+    return f.years >= kSkipMinYears && f.years <= kSkipMaxYears && f.done >= 0 && f.left >= (step ? 0 : 1)
            && f.done + f.left == f.years && f.charged >= 0 && (f.free == 0 || f.free == 1);
 }
 
@@ -715,6 +733,7 @@ static bool SkipFileWrite(const char *path, const SkipFile &f) {
     Put32(b + 12, (unsigned)f.years); Put32(b + 16, (unsigned)f.done); Put32(b + 20, (unsigned)f.left);
     Put32(b + 24, (unsigned)f.charged); Put32(b + 28, (unsigned)f.free);
     for (int i = 0; i < 30; ++i) Put32(b + 32 + 4 * i, (unsigned)f.age[i]);
+    Put32(b + 152, (unsigned)f.stepYears); Put32(b + 156, f.pending);
     Put32(b + kSkipFileBytes - 4, SkipHash(b, kSkipFileBytes - 4));
     HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
@@ -726,16 +745,19 @@ static bool SkipFileWrite(const char *path, const SkipFile &f) {
     return true;
 }
 
-// theGameState::Save of `slot` has written the save: the slot's file says the same. A paid skip under way is written
-// (a step queued but not yet given is not lived in this save); none removes the file. A file read at the last load
-// and not yet compared with the family stays as it is.
+// theGameState::Save of `slot` has written the save: the slot's file says the same. A paid skip under way is written,
+// with the step under way and the slots not yet given it (those given it have it in this save: never twice); none
+// removes the file. A file read at the last load and not yet compared with the family stays as it is.
 static void SkipSaved(void *state, int slot) {
     if (Restore.pending) return;
     char path[MAX_PATH + 64];
     if (!SkipFilePath(state, slot, path, sizeof(path), Skip.active && Skip.charged)) return;
     if (!(Skip.active && Skip.charged)) { DeleteFileA(path); return; }
     SkipFile f;
-    f.done = Skip.done - (WarpPending ? Skip.stepYears : 0);
+    unsigned pending = WarpUnderWay() ? WarpPending & Skip.members : 0;
+    f.stepYears = pending ? Skip.stepYears : 0;
+    f.pending = pending;
+    f.done = Skip.done;                              // counts the step under way (its rest given at the load)
     f.years = Skip.years;
     f.left = Skip.years - f.done;
     f.charged = Skip.price;
@@ -787,6 +809,19 @@ static void SkipRestore() {
     Skip.stepYears = 0;
     Skip.settled = true;                             // the next step waits as any other: from now
     Skip.settledAt = GetTickCount();
+    unsigned rest = f.pending & members;
+    if (f.stepYears > 0 && rest) {
+        // the step under way at the save: only the family members not yet given it get it now (no new record: the
+        // step's Time Warp record was written when it was queued)
+        int ticks = f.stepYears * kSkipTicksPerYear;
+        StartTimeWarp(ticks);
+        WarpPending &= rest;
+        if (!WarpPending) WarpTicks = 0;
+        Skip.stepYears = f.stepYears;
+        for (int i = 0; i < 30; ++i)                 // as TimeSkipQueue left them: each one's age before the step
+            if ((members & (1u << i)) && !(rest & (1u << i))) Skip.ageAt[i] -= ticks;
+        Skip.settled = !WarpPending;
+    }
     SkipLooksOn();
 }
 
@@ -861,7 +896,21 @@ static void TimeSkipNoMoney() {
 // the first too, is queued here, never by the button, and only when the game has run unpaused with none of its own
 // dialogs up for kSkipSettleMs since the last step was given and since anything last held it. The first aging call
 // after a load first compares the slot's file with the family (SkipRestore).
+static struct { bool waiting; int price; } SkipUnpaidDropped;
+
+static void SkipDroppedAtLoad() {
+    if (!Skip.active || Skip.charged) return;
+    SkipUnpaidDropped.waiting = true;
+    SkipUnpaidDropped.price = Skip.price;
+}
+
 static void TimeSkipStep() {
+    if (SkipUnpaidDropped.waiting) {
+        SkipUnpaidDropped.waiting = false;
+        LogPurchase(kPurchaseRefused, kSkipItem, 0, SkipUnpaidDropped.price,
+                    LOG_TEXT("A save was loaded before the first Time Warp was due, so the time skip bought before it "
+                             "did not start. Nothing was charged."));
+    }
     if (Restore.pending) SkipRestore();
     if (!Skip.active) return;
     SkipObserve();

@@ -1720,12 +1720,26 @@ def _skip_file_system(w: World, folder: str = "C:\\Saves"):
     return lambda slot: f"{folder}\\Virtual Families 2 Patcher Data\\Time Skip\\slot{slot}.sav.dat"
 
 
-def _skip_file(data: bytes):
-    """(years, done, left, charged, free, ages) of a time skip file."""
+def _skip_file(data: bytes, step: bool = False):
+    """(years, done, left, charged, free, ages) of a time skip file (version 2), and with `step` the step under way's
+    (years, slots not yet given it)."""
     import struct as _s
-    assert len(data) == 156 and data[:8] == b"VF2TSKIP"
-    v = _s.unpack("<8sI5I30iI", data)
-    return v[2:7] + (list(v[7:37]),)
+    assert len(data) == 164 and data[:8] == b"VF2TSKIP"
+    v = _s.unpack("<8sI5I30iiII", data)
+    assert v[1] == 2
+    out = v[2:7] + (list(v[7:37]),)
+    return out + ((v[37], v[38]),) if step else out
+
+
+def _skip_file_v1(data: bytes) -> bytes:
+    """The same skip as a version 1 file (156 bytes, no step words: what an older DLL wrote)."""
+    import struct as _s
+    body = bytearray(data[:152])
+    body[8:12] = _s.pack("<I", 1)
+    h = 2166136261
+    for b in body:
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return bytes(body) + _s.pack("<I", h)
 
 
 def _save(w: World, slot: int):
@@ -1755,6 +1769,27 @@ def scenario_time_skip_drops_at_a_load(w: World):
     assert len(w.messages()) == shown
 
 
+def scenario_time_skip_unpaid_dropped_at_a_load_is_logged(w: World):
+    """The reviewer on #679: a skip bought but not yet started (nothing charged, never in a file) that a load drops gets
+    a "Purchase refused" record, at the next aging call (Family History writes nothing during a load), once."""
+    _skip_logs(w)
+    bought = []
+    w.e.dyn_procs["B200History_Purchase"] = lambda emu: (
+        bought.append((emu.arg(0), w.e.cstr(emu.arg(1)), emu.arg(5), emu.arg(6), w.e.cstr(emu.arg(7)))), (0, 0))[1]
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 9)
+    _load(w, 1)
+    assert bought == [], "nothing during the load"
+    _pass(w)
+    _pass(w, 1_000)
+    assert bought == [(1, "Choose Time Skip Amount", 2000, 0,
+                       "A save was loaded before the first Time Warp was due, so the time skip bought before it did "
+                       "not start. Nothing was charged.")], bought
+    assert w.money() == 10_000.0 and w.test_time(9) == -1
+
+
 def scenario_time_skip_survives_a_quit(w: World):
     """VV's story_queue.inc (area 1 spec): every save writes the paid skip under way to the slot's own file in the
     Patcher Data folder (whole, then moved over the old file); loading the slot goes on with the rest for the same
@@ -1770,9 +1805,10 @@ def scenario_time_skip_survives_a_quit(w: World):
     _first_step(w)
     assert w.money() == 8_000.0 and w.test_time(9) == 3
     _save(w, 2)
-    years, done, left, charged, free, ages = _skip_file(w.e.files[path(2)])
+    years, done, left, charged, free, ages, step = _skip_file(w.e.files[path(2)], step=True)
     assert (years, done, left, charged, free) == (9, 3, 6, 2000, 0)
     assert ages[:3] == [162, 162, 162] and ages[3:] == [-1] * 27
+    assert step == (0, 0), "the step was given to everyone: none under way"
     moves = [c for c in w.e.calls if c[0] == "MoveFileExA"]
     assert moves[-1] == ("MoveFileExA", path(2) + ".new", path(2), 0x9), moves      # REPLACE_EXISTING | WRITE_THROUGH
     assert path(2) + ".new" not in w.e.files
@@ -1840,6 +1876,39 @@ def scenario_time_skip_dropped_for_another_family(w: World):
     assert skips == [(9, 0, 3, "stopped early. Another family was loaded.")], skips
     assert path(3) not in other.e.files
     # one of three at the age it holds is not most of them; two of three are
+    # an older DLL's version 1 file (no step words) is still read: the same family goes on
+    o = World(w.exe_path, w.dll_path, w.delta, install=True)
+    _skip_logs(o)
+    _skip_file_system(o)
+    o.e.files = {path(3): _skip_file_v1(saved)}
+    _three_at_home(o)
+    for k in (0, 1, 2):
+        o.set_villager(k, age=162)
+    _load(o, 3)
+    _pass(o)
+    assert o.test_time(9) == 3, o.test_time(9)
+    # the reviewer on #679: a save made while a step was half given (slot 1 not yet given it) gives the rest of the
+    # step to slot 1 only at the load, never a second time to slots 0 and 2, and writes no second Time Warp record
+    import struct as _s
+    half = bytearray(saved[:152])
+    half[8:12] = _s.pack("<I", 2)
+    half[32 + 4:32 + 8] = _s.pack("<i", 102)                       # slot 1: 60 ticks (3 years) behind
+    half += _s.pack("<iI", 3, 1 << 1)
+    h = 2166136261
+    for b in half:
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    half += _s.pack("<I", h)
+    o = World(w.exe_path, w.dll_path, w.delta, install=True)
+    owarps, _oskips, _c = _skip_logs(o)
+    _skip_file_system(o)
+    o.e.files = {path(3): bytes(half)}
+    _three_at_home(o)
+    for k, age in ((0, 162), (1, 102), (2, 162)):
+        o.set_villager(k, age=age)
+    _load(o, 3)
+    _pass(o)
+    assert o.age(1) - o.age(0) == 0 and o.age(2) == o.age(0), [o.age(k) for k in (0, 1, 2)]
+    assert owarps == [] and o.test_time(9) == 3, (owarps, o.test_time(9))
     for same, kept in ((1, False), (2, True)):
         o = World(w.exe_path, w.dll_path, w.delta, install=True)
         _skip_logs(o)
@@ -2023,6 +2092,7 @@ ALL = [
     scenario_purchases_that_did_not_happen_are_logged,
     scenario_time_skip_blocks_the_time_warp,
     scenario_time_skip_survives_a_quit,
+    scenario_time_skip_unpaid_dropped_at_a_load_is_logged,
     scenario_time_skip_dropped_for_another_family,
     scenario_story_page_button,
     scenario_time_skip_stops_when_nobody_is_left,

@@ -8728,7 +8728,7 @@
   {
    "id": 4110,
    "key": "eString_CustomEventsNone",
-   "english": "No custom event was played. Nothing was charged.",
+   "english": "No custom event was played, so it cost you nothing. Any money paid for it was given back.",
    "source": "Custom Events"
   },
   {
@@ -8821,6 +8821,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.32_bought_events_are_already_waiting_to",
+   "english": "32 bought events are already waiting to happen, so no more can be queued now. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 303 letters; the %s places are filled with the words shown",
+   "max_length": 303,
+   "is_format": true
+  },
+  {
+   "name": "customevents.32_bought_events_are_already_waiting_to_2",
+   "english": "32 bought events are already waiting to happen, so no more can be queued now. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 294 letters",
+   "max_length": 294,
    "is_format": null
   },
   {

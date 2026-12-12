@@ -876,7 +876,7 @@ public:
 // ---- Choose Time Skip Amount (area 1 spec: the owner, 2026-12-11, put it in Upgrade Me!, priced in money; it stays on
 // Time Controls too). It is Time Controls' purchase (vf2time_b200.dll): B200Time_TimeSkipPrice for the label (-2 Time
 // Controls is not installed, -1 the price cannot be read, 0 free, else the store's Time Warp price) and
-// B200Time_ChooseTimeSkip for the click (its years box, price question, refusals and log records). The row is greyed
+// B200Time_ChooseTimeSkip for the click (its years box, price question, refusals and log records). The row is grayed
 // out without Time Controls. Nothing is bought or logged here.
 typedef int (__cdecl *TimeSkipPriceFn)();
 typedef int (__cdecl *ChooseTimeSkipFn)(HWND owner);
@@ -904,7 +904,7 @@ static int BuyTimeSkip(HWND owner) {
 enum { ID_UP_NAME = 1100, ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006 };
 static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE };
 
-// lp: Time Controls' time skip price (-2: not installed, the row is greyed out).
+// lp: Time Controls' time skip price (-2: not installed, the row is grayed out).
 static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
         EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);

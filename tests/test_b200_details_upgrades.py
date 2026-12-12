@@ -542,7 +542,7 @@ def test_choose_time_skip_amount_is_an_upgrade_me_row(harness):
     assert label("timeskip", "2000", "0") == ["Choose Time Skip Amount ($2,000)..."]
     assert label("timeskip", "0", "0") == ["Choose Time Skip Amount (free)..."]
     assert label("timeskip", "-1", "0") == ["Choose Time Skip Amount (unavailable)..."]
-    assert label("timeskip", "-2", "0") == ["Choose Time Skip Amount..."]      # no Time Controls: greyed out
+    assert label("timeskip", "-2", "0") == ["Choose Time Skip Amount..."]      # no Time Controls: grayed out
     for result in ("1", "0"):
         out = harness("", "money", "5000", "timeskip", "2000", result, "skip", "dump", "0")
         assert f"TIMESKIP owner 0 result {result}" in out and results(out) == [int(result)]
@@ -551,7 +551,7 @@ def test_choose_time_skip_amount_is_an_upgrade_me_row(harness):
 
 def test_the_time_skip_row_is_in_the_upgrades_window_only():
     code = _c(SOURCE)
-    assert "EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);" in code          # greyed out: no Time Controls
+    assert "EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);" in code          # grayed out: no Time Controls
     assert "UpgradesProc, (LPARAM)skipPrice);" in code
     assert "if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }" in code
     on = code[code.index("static int __cdecl OnUpgradeMe("):]

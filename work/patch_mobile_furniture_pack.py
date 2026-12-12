@@ -7300,7 +7300,7 @@ PATCH_TEXT_ROWS = (
     ("eString_CustomEventsDescription", "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in "
      "this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, "
      "your money is given back."),
-    ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
+    ("eString_CustomEventsNone", "No custom event was played, so it cost you nothing. Any money paid for it was given back."),
     # Story / Cheat Upgrades (VF2PurchaseStory): the Special Upgrades row (the page is the DLL's window)
     ("eString_StoryTitle", "Story / Cheat Upgrades"),
     ("eString_StoryDescription", "Set one family member's exact age, health, happiness, energy and Fed, and open "
@@ -21919,7 +21919,8 @@ static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {
 }
 
 // The Custom Events DLL's own box for how a purchase ended (B200CustomEvents_Said; the area 1 spec): 1 queued ("on its
-// way"), 0 none queued, 2 it could not happen; `paid` given back. 0 when the DLL has none (then the game's message).
+// way"), 0 none queued, 2 it could not happen, 3 the queue was full before the editor opened; `paid` given back. 0 when
+// the DLL has none (then the game's message).
 static int VF2CustomEventsSaid(int what, int paid) {
     if (!gVF2CustomEventsModule) return 0;
     int (__cdecl *said)(int, int) =
@@ -21973,6 +21974,18 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
 extern "C" void __cdecl VF2PurchaseCustomEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__);
+    // 32 bought events already wait: said before the editor opens (the reviewer on #679), never after an event was
+    // written and its questions answered
+    VF2PendingSync();
+    if (gVF2PendingCount >= kVF2PendingMax) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        VF2PurchaseLog(kVF2PurchaseRefused, "Custom Events", 0, -1, paid, paid,
+                       "32 bought events already wait to happen, so the Custom Event window was not opened.");
+        if (!VF2CustomEventsSaid(3, paid))
+            VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+        theGameState::Get()->SaveCurrentGame();
+        return;
+    }
     int chosen = 0;
     // The DLL's Custom Event editor (the area 1 spec, 2026-12-11): it asks the price question for `paid` itself, and
     // says how the purchase ended (VF2CustomEventsSaid). An older DLL: its list, and the game's message.
@@ -22007,13 +22020,14 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
                 VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid,
                                "the Custom Events DLL was not started");
             else if (reason == 4)
-                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "No on the price question");
+                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid,
+                               "The player pressed No on the price question.");
             else if (reason == 5)
                 VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid,
-                               "Cancel on the question to go on at your own risk");
+                               "The player pressed Cancel on the question to go on at their own risk.");
             else if (reason == 6)
                 VF2PurchaseLog(kVF2PurchaseRefused, "Custom Events", 0, -1, paid, paid,
-                               "the Content Filters keep the event's sickness out (F08)");
+                               "The Content Filters keep the event's sickness out (F08).");
             else
                 VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "Cancel, Esc or the window's X");
         } else
