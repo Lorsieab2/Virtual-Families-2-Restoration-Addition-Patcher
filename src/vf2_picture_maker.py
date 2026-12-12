@@ -994,6 +994,9 @@ class PictureMaker:
         buttons.pack(fill="x")
         ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(anchor="w")
         ttk.Button(buttons, text="Save all in this group...", command=self.save_all).pack(anchor="w", pady=(6, 0))
+        # After "Save all in this group...", as the Virtual Villagers patcher's "Save the whole village..."
+        # (vv_picture_studio.py:510-513; there the three are in one row, here they are stacked as the other two are).
+        ttk.Button(buttons, text="Save the whole family...", command=self.save_family).pack(anchor="w", pady=(6, 0))
         self.save_tree.bind("<<TreeviewSelect>>", lambda _e: self._picked_saved())
 
     def _build_custom_tab(self) -> None:
@@ -1711,6 +1714,83 @@ class PictureMaker:
         late = saver.finish()
         saved -= len(late)
         failed += late
+        text = f"{saved} picture(s) saved in {target}."
+        if failed:
+            text += "\nNot saved:\n" + "\n".join(failed[:10])
+        self._tell("info", text)
+        return target
+
+    # "Save the whole family...": the Virtual Villagers patcher's "Save the whole village..." (vv_picture_studio.py
+    # save_village and _save_many, :714-740, with the helpers they call, :677-704), step for step and in its order.
+    def _new_folder(self, folder: Path, name: str) -> Path:
+        """folder/name made new, or "name (2)", "name (3)"... when that is taken (vv_picture_studio.py:677-684)."""
+        target = Path(folder) / pi.safe_file_name(name)
+        n = 2
+        while target.exists():
+            target = Path(folder) / pi.safe_file_name(f"{name} ({n})")
+            n += 1
+        target.mkdir(parents=True)
+        return target
+
+    def _family_label(self) -> str:
+        """The family's name, from the Family box's "Save N: <name>" (vv_picture_studio.py:703-704, _village_label).
+        VV falls back to "Save" when no save is picked (never reached here: nobody is listed then); VF2's own word
+        for a family without a name is "Family", as its Family box and save_all say."""
+        return self.slot_var.get().split(": ", 1)[-1] if self.current_slot() is not None else "Family"
+
+    def save_family(self, folder: str | None = None) -> Path | None:
+        """Everyone in From my save, a folder for each group, in a new folder "<family> - Virtual Families 2"."""
+        # 1) Nobody listed (vv_picture_studio.py:715-717).
+        if not self.items:
+            self._tell("info", "Pick a save with family members in it first.")
+            return None
+        # 2) A bad Custom size (vv_picture_studio.py:721-725).
+        try:
+            options = self.export_choice()
+        except pi.PictureError as exc:
+            self._tell("warning", str(exc))
+            return None
+        # 3) The folder dialog; Cancel does nothing (vv_picture_studio.py:726-729).
+        if folder is None:
+            folder = filedialog.askdirectory(parent=self.window, title="Save the pictures in...")
+        if not folder:
+            return None
+        # 4) A new folder "<family> - <game title>" (vv_picture_studio.py:718, :730-734; VV's GAMES[self.game] is
+        # one of its five games, here the one game).
+        try:
+            target = self._new_folder(Path(folder), f"{self._family_label()} - Virtual Families 2")
+        except OSError as exc:
+            self._tell("warning", f"The folder could not be made: {exc}")
+            return None
+        # 5) A subfolder for each group, each picture "<row label>.png", "(2)" when taken (vv_picture_studio.py:686-701,
+        # _save_items with by_group). VV's groups are the list's locations; VF2's are the list's groups (GROUPS: At
+        # home, Left home, Died, In the Family Tree, Tool tray), so every generation is in them. VV draws everyone with
+        # the pose choices shown; VF2 draws everyone with the choices shown too, the picked one in the way shown and
+        # everyone else in the first way the game draws them, in their own skin tone (as save_all does: the "Drawn
+        # as:" choice is each entry's own). VV catches OSError and PictureError; VF2's drawing can also raise KeyError
+        # and ValueError (as _show_saved and save_all catch). VV makes a group's subfolder outside its try, so a
+        # subfolder that cannot be made stops the saving with no message; here it is that picture's "Not saved" line.
+        # The Saver and upscaled.drawing are VF2's own (waifu2x and Upscaled Art, as save_all; not offered for now).
+        saved, failed = 0, []
+        folders: dict[str, Path] = {}
+        picked = self.selected_item()
+        saver = Saver(options)
+        for item in self.items:
+            try:
+                where = folders.get(item.group)
+                if where is None:
+                    where = folders[item.group] = self._new_folder(target, item.group)
+                view = self.saved_view(item) if item is picked else item.drawn_in[0]
+                with upscaled.drawing(bool(options.get("upscaled_art"))):
+                    image = self.render_saved(item, view, own_tones=item is not picked)
+                saver.add(image, pi.unique_path(where, pi.safe_file_name(item.label)), item.label)
+                saved += 1
+            except (OSError, pi.PictureError, KeyError, ValueError) as exc:
+                failed.append(f"{item.label}: {exc}")
+        late = saver.finish()
+        saved -= len(late)
+        failed += late
+        # 6) The message: how many, where, and up to 10 that were not saved (vv_picture_studio.py:736-739).
         text = f"{saved} picture(s) saved in {target}."
         if failed:
             text += "\nNot saved:\n" + "\n".join(failed[:10])
