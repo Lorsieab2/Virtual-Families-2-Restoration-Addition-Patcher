@@ -114,7 +114,7 @@ GUI_TOOL_FILES = (
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
-    # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Picture tab's styles and "Sharp Picture.ini".
+    # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
     "picture_kit/__main__.py",
     "picture_kit/studio.py",
@@ -756,7 +756,7 @@ SETTINGS = [
     {
         "id": "sharp_picture",
         "label": "Sharp Full Screen Picture (AI 4K Filter)",
-        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Picture tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Upscaling tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
         # Off by default and in Owner's Defaults, on in Select All (the owner, 2026-12-08: "Turn the 4k filter off in
         # defaults and in owners defaults for all games please. But keep the big windows patch").
         "default": False,
@@ -3199,7 +3199,7 @@ def sharp_picture_asset_patches(
     """Sharp Full Screen Picture (AI 4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
     Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
     while the .vf2bugs byte is 1, starts it when the file is there. Its style, Strength and bars-or-stretch choice ("Sharp Picture.ini")
-    is written by the patcher from the Picture tab and the row's Settings... window, not shipped. A build without the Outfit Pictures loader
+    is written by the patcher from the Upscaling tab and the row's Settings... window, not shipped. A build without the Outfit Pictures loader
     (no OutfitPictures contract) gets no records."""
     if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
         return []

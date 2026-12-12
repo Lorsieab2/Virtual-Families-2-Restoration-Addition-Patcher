@@ -1139,9 +1139,16 @@ release bundle, like almost everything else)
   the AI 4K Filter at Strength 50 and black bars (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own AI filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit, redrawing every frame as the game plays) draws the game's 1024x768
-  picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
-  stretch, chosen in the row's **Settings...** window or the **Picture** tab (`Sharp Picture.ini`, the Fish and Plant
-  Tycoon Fix Patcher's picture kit's format). The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Every picture setting lives on the
+  **Upscaling** tab and only there, as on the Virtual Villagers Fun Patcher's (the owner, 2026-12-11): the row is not
+  on the Patches tab; its tick is the tab's **AI 4K Filter** switch. **Picture size** is Off or Stretch to Screen (the
+  owner, 2026-12-12: "i want two settings mutually exclusive: Stretch to Screen, and off"), kept as `upscaling_fits`
+  (`{"vf2": "off" | "stretch"}`) in the local settings file (an older `sharp_picture_fit` is read: `stretch` is Stretch
+  to Screen, `bars` is Off), and Off in Default Patches, Select All, Owner's Defaults and Deselect All. The four builds:
+  filter off + Off installs nothing; filter off + Stretch to Screen installs the DLL with `Style=pixel-sharp`,
+  `Stretch=1` (it needs Fix Vanilla Game Bugs; a patch without it says so and writes nothing); filter on + Off writes
+  `Stretch=0` (black bars); filter on + Stretch to Screen writes `Stretch=1` (`Sharp Picture.ini`, the Fish and Plant
+  Tycoon Fix Patcher's picture kit's format). The tab keeps an empty place for HD art. The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
   the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in

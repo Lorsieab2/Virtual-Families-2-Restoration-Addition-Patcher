@@ -113,10 +113,10 @@ def game_word_rows() -> list[dict]:
     return out
 
 
-# The patcher window's own words a translation can give: the Sharp Picture tab's live preview (the picture kit's
+# The patcher window's own words a translation can give: the Upscaling tab's live preview (the picture kit's
 # PreviewPane, kit 7.1, asks the patcher for each of its TEXTS by key; offline_vf2_patcher_gui.picture_preview_text
 # looks up `patch/preview.<key>` in the translation chosen in the Translations window). Their English is the kit's own.
-PREVIEW_WHERE = "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)"
+PREVIEW_WHERE = "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)"
 
 
 def preview_word_rows() -> list[dict]:

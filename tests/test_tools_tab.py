@@ -76,7 +76,7 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_patches_and_tools_are_separate_tabs(self):
         names = [self.app.notebook.tab(tab, "text") for tab in self.app.notebook.tabs()]
-        self.assertEqual(names, ["Patches", "Picture", "Tools"])     # the Picture tab (the picture kit's styles)
+        self.assertEqual(names, ["Patches", "Upscaling", "Tools"])     # the Upscaling tab (the picture kit's styles)
         self.assertIs(self.app.settings_canvas.winfo_toplevel(), self.root)
         self.assertTrue(str(self.app.settings_canvas).startswith(str(self.app.patches_tab)))
 
@@ -129,7 +129,10 @@ class ToolsTabTests(unittest.TestCase):
         # A setting's guide has its "?" on the setting's row (see the next test); every other guide's "?" is
         # there from the start, but the Difficulty presets' (it is on the line above the first Difficulty Slider row,
         # so it comes with the manifest's rows: tests/test_difficulty_presets.py).
-        controls = set(guides.keys()) - set(guides.setting_keys()) - {"difficulty_presets"}
+        # The Upscaling tab's Picture size and AI 4K Filter switch have their "?" from the start too (the switch is
+        # Sharp Full Screen Picture's tick, which has no row on the Patches tab).
+        controls = set(guides.keys()) - set(guides.setting_keys()) - {"difficulty_presets"} | {
+            "sharp_picture", "sharp_picture_fit"}
         self.assertEqual(self.app.help_keys - {"getting_started"}, controls - {"getting_started"})
         self.assertEqual(self.app.help_keys, controls)
         for key in guides.keys():

@@ -1525,8 +1525,8 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         from tkinter import ttk
 
         self.assertEqual(set(gui.SETTINGS_IMPORTANT_ENDINGS), set(gui.difficulty_sliders.SETTING_IDS) | {
-            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID, gui.SHARP_PICTURE_SETTING_ID,
-            gui.SKIN_TONES_SETTING_ID, gui.MORE_EVENTS_SETTING_ID})
+            gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
+            gui.SKIN_TONES_SETTING_ID, gui.MORE_EVENTS_SETTING_ID})     # the AI 4K Filter's: on the Upscaling tab
         self.assertEqual(gui.setting_important_line("prices_slider"),
                          "**IMPORTANT: Before patching, please check Settings beside this patch's name to set how "
                          "much everything in the store costs.** ")
@@ -1556,7 +1556,7 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
                 self.assertFalse(description.startswith("IMPORTANT:"), description)
         # (this table has no slider records, so its slider rows have no Settings... button here)
         self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
-                                       gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID,
+                                       gui.SKIN_TONES_SETTING_ID,
                                        gui.MORE_EVENTS_SETTING_ID})
 
     def _show_offscreen(self, size="1000x1400"):
@@ -1582,7 +1582,9 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
         self.assertLess(tallest * 2, gui.SETTINGS_ROW_MAX_HEIGHT, tallest)
         self.assertLess(main_page * 2, 24000, main_page)
         # The row model: one row per patch, each with its category, in the page's order, ready for a search box.
-        self.assertEqual([row.setting_id for row in stack.rows if row.kind == "setting"], list(self.app.setting_vars))
+        # (Sharp Full Screen Picture's tick is the Upscaling tab's AI 4K Filter switch: no row here)
+        self.assertEqual([row.setting_id for row in stack.rows if row.kind == "setting"],
+                         [s for s in self.app.setting_vars if s != gui.SHARP_PICTURE_SETTING_ID])
         self.assertTrue(all(row.category for row in stack.rows))
 
     def test_five_hundred_patch_rows_scroll_wrap_and_filter(self):
@@ -1868,7 +1870,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         return self.search_state()
 
     def test_the_main_patch_search_filters_by_name_and_hides_empty_headings(self):
-        every = [row["label"] for row in self.rows]
+        # every patch's row, but Sharp Full Screen Picture's: its switch is on the Upscaling tab
+        every = [row["label"] for row in self.rows if row["id"] != gui.SHARP_PICTURE_SETTING_ID]
         rows, headings = self.search("")
         self.assertEqual(sorted(rows), sorted(every))
         self.assertEqual(headings, ["Main Patches", "Optional Patches", "Experimental"])

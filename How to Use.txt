@@ -326,11 +326,15 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    own size, up to 4K (3840x2160), with the Virtual Villagers Fun Patcher's
    own AI filter, which redraws the picture as you play: smooth, crisp edges and
    text instead of blocky or blurred. The window keeps the game's own
-   1024x768; full screen uses the whole screen. The picture keeps its shape
-   with black bars at the sides (a click on a bar does nothing), or fills the
-   whole screen: choose in the patch's Settings... window or on the Picture
-   tab. The Picture tab also picks the look: AI 4K Filter (the default) or
-   Pixel-Sharp (each game pixel a crisp square block), and the AI 4K Filter's
+   1024x768; full screen uses the whole screen. Its switch is on the
+   Upscaling tab, which holds every picture setting. Picture size there: Off
+   keeps the picture's shape, with black bars at the sides while the filter is
+   on (a click on a bar does nothing); Stretch to Screen fills the whole
+   screen, with the filter on or off (without the filter it needs Fix Vanilla
+   Game Bugs). Default Patches, Select All and Owner's Defaults set Picture
+   size to Off. The Upscaling tab also picks the look: AI 4K Filter (the
+   default) or Pixel-Sharp (each game pixel a crisp square block), grayed out
+   while the filter is off, and the AI 4K Filter's
    Strength: lower keeps the original pixel art; higher is smoother (more AI
    look); 0 to 100 in steps of 5, 50 by default and in Owner's Defaults. A
    live preview under those settings shows the game's Details screen with a
