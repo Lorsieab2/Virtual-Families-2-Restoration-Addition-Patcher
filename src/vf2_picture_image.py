@@ -1,4 +1,4 @@
-"""The Picture Maker's pictures: an RGBA image, a PNG reader and writer, the game's own scaled blit, and the
+"""Picture Studio's pictures: an RGBA image, a PNG reader and writer, the game's own scaled blit, and the
 export sizes. Standard library only (the patcher ships no Pillow); on Windows the game's big sprite sheets are
 read through GDI+ (vf2_gdiplus), which gives the same bytes as the pure reader here, only faster.
 
@@ -25,7 +25,7 @@ from pathlib import Path
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MARGIN = 4
 SIZES = (("1x", 1), ("2x", 2), ("4x", 4))
-MAX_SIDE = 8192                 # the largest picture the Picture Maker writes (a custom size is capped)
+MAX_SIDE = 8192                 # the largest picture Picture Studio writes (a custom size is capped)
 
 
 from picture_kit import PictureError  # noqa: E402  (the picture kit's: a picture that cannot be drawn or read)

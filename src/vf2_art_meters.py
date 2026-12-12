@@ -1,4 +1,4 @@
-"""The Picture Maker's "Meters and bars": every bar Virtual Families 2 draws, empty, full and at the levels where
+"""Picture Studio's "Meters and bars": every bar Virtual Families 2 draws, empty, full and at the levels where
 its look changes, each put together with what the game draws beneath it, in the game's order.
 
 Where the rules come from (the B200 desktop objects, work/desktop_obj_files; tests/test_art_meters.py runs every

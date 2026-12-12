@@ -389,7 +389,10 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   game. A save does not keep what anyone carries; the game draws carried items only in the house. Which values the
   game carries is read from every `PlanToCarry` call in the objects (`src/vf2_carried_items.json`, made by
   `scripts/build_vf2_carried_items.py` with `tests/vf2_carry_scan.py`). **Patched look** follows the game folder
-  chosen (on when it has the patcher's frames). PNGs
+  chosen (on when it has the patcher's frames). The window is shaped as the Virtual Villagers patcher's Picture
+  Studio: 1220 x 820 (at least 780 x 520), one top row with the save folder, the family, then **Game folder:** with
+  **Find game...**, a **PNG pictures** box (**Size:**, **Small clear margin**), a help window with a scroll bar
+  (Esc closes it), and it does not hold the patcher while open. PNGs
   are cut to the drawn pixels (with a small margin, or none) at the game's size, 2x or 4x (crisp) or a custom size
   (smooth). **Save PNG...**, **Save all in this group...** and **Save the whole family...** sit in one row under the
   choices, as the Virtual Villagers patcher's three: the group's pictures go into a new folder "<family> -
@@ -409,7 +412,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   (`tests/vf2_people_emu.py`): every draw planned is the game's (image, cell, place, size); the game's blitter
   `BlitRectWithAlpha` runs on real cells and every scaled pixel matches; whole pictures match a Pillow composite of
   the game's sheets pixel for pixel. Every carried value (0-174) is drawn by `DrawVillager` with `DrawCarriedItems`
-  in 10 frames, body positions, ages and sexes and must be the Picture Maker's draw, and whole pictures with carried
+  in 10 frames, body positions, ages and sexes and must be Picture Studio's draw, and whole pictures with carried
   items match a Pillow composite pixel for pixel. Not checked against the game: the expansion outfits' placement (taken from the
   patcher's own generated drawing code, not run), an expansion outfit's tray picture, the patcher's ornament spawning
   (the ornaments' carried draw is the game's own), and anything in a running

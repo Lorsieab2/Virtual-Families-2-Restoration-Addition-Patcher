@@ -1,4 +1,4 @@
-r"""My pictures (the Picture Maker's "My pictures" tab): put a picture you made or chose in place of one of the
+r"""My pictures (Picture Studio's "My pictures" tab): put a picture you made or chose in place of one of the
 game's own pictures, in a modded game folder: the game file is replaced in the modded copy and the file it
 replaced is kept, so it can be put back.
 

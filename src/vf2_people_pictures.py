@@ -1,4 +1,4 @@
-"""The Picture Maker's family members, drawn exactly as Virtual Families 2 draws them.
+"""Picture Studio's family members, drawn exactly as Virtual Families 2 draws them.
 
 Every rule here is the game's own code (the B200 desktop object files, which keep their symbols), and
 tests/test_picture_maker.py runs that code under emulation (tests/vf2_people_emu.py) and compares:
@@ -835,7 +835,7 @@ class GameArt:
 
 
 def required_files() -> tuple:
-    """The game pictures the Picture Maker reads (Images\\...)."""
+    """The game pictures Picture Studio reads (Images\\...)."""
     names = []
     for name, cols, rows, across, down in IMAGES.values():
         if across * down == 1:

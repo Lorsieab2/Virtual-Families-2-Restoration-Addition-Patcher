@@ -297,7 +297,7 @@ class ToolsTabMixin:
         self._game_mechanics_window = window
         return window
 
-    # -- Picture Maker ------------------------------------------------------
+    # -- Picture Studio -----------------------------------------------------
 
     def picture_maker(self):
         """Picture Studio (vf2_picture_maker): the family in a save, and family members made from parts, drawn as the

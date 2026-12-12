@@ -1,4 +1,4 @@
-﻿"""The Picture Maker's interface pictures for Virtual Families 2: the buttons in every state the game draws, the
+﻿"""Picture Studio's interface pictures for Virtual Families 2: the buttons in every state the game draws, the
 check boxes, the Options dialog's choices and sliders, and the dialog backdrops built from their nine tiles at the
 sizes the game opens them -- each drawn as the game draws it.
 
@@ -228,7 +228,7 @@ def _dialog_arts(files: gp.GameFiles) -> list[Art]:
         tiled_backdrop(files, 351, w, h, alpha=POPUP_ALPHA), True,
         "The pop-up CAchievement::DrawAchievement shows when an achievement is earned: orange tiles 899 x 60, drawn "
         "at 70% of its fade (shown here fully faded in: 70%). Its words are text. The see-through pixels are the "
-        "Picture Maker's fade (each alpha times 0.7); on the screen the game's own blend can differ from it by 1 "
+        "Picture Studio's fade (each alpha times 0.7); on the screen the game's own blend can differ from it by 1 "
         "in a few pixels.", EMU_POPUP))
     return arts
 

@@ -1,4 +1,4 @@
-﻿"""The Picture Maker's effects and animations, animals and insects, furniture and objects and food pictures for
+﻿"""Picture Studio's effects and animations, animals and insects, furniture and objects and food pictures for
 Virtual Families 2, assembled as the game draws them, and whether the game ever draws each picture and cell (see
 vf2_game_pictures for the catalogue they join).
 

@@ -1291,6 +1291,35 @@ def test_the_everything_tab_reads_its_own_copy(tk_root):
     maker.close()
 
 
+# ---------------------------------------------------------------------- the window, as VV's Picture Studio
+def test_the_window_is_shaped_as_the_virtual_villagers_picture_studio(tk_root):
+    """VV's size (1220 x 820, at least 780 x 520 when the screen allows), one top row with the save and then
+    "Game folder:" with "Find game...", the "PNG pictures" box, and VV's help window (vv_picture_studio.py)."""
+    assert (pm.WIDTH, pm.HEIGHT, pm.MIN_WIDTH, pm.MIN_HEIGHT) == (1220, 820, 780, 520)
+    maker = pm.PictureMaker(tk_root, [], "")
+    w = maker.window
+    sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
+    assert tuple(w.minsize()) == (min(780, min(1220, sw - 60)), min(520, min(820, sh - 110)))
+    row = maker.find_button.master
+    texts = [c.cget("text") for c in row.pack_slaves() if c.winfo_class() in ("TLabel", "TButton")]
+    assert [t for t in texts if t != "?"] == ["Save folder:", "Other...", "Family:", "Game folder:", "Find game..."]
+    assert "?" in texts
+    boxes = [c for c in _widgets(w) if c.winfo_class() == "TLabelframe" and c.cget("text") == "PNG pictures"]
+    assert len(boxes) == 1
+    inside = [c.cget("text") for c in boxes[0].pack_slaves() if c.winfo_class() in ("TLabel", "TCheckbutton")]
+    assert inside[0] == "Size:" and "Small clear margin" in inside
+    help_window = maker.show_help()
+    text = help_window.help_text
+    assert text.winfo_class() == "Text" and str(text.cget("state")) == "disabled"
+    assert str(text.cget("yscrollcommand"))
+    import vf2_how_to_use
+    assert text.get("1.0", "end-1c") == "\n\n".join(vf2_how_to_use.guide("picture_maker").lines)
+    assert {b.cget("text") for b in _widgets(help_window) if b.winfo_class() == "TButton"} == {"Close"}
+    assert help_window.bind("<Escape>")                                       # Esc closes it
+    help_window.destroy()
+    maker.close()
+
+
 def test_what_is_not_checked_is_said():
     holiday = pp.Person(pp.FEMALE, 3, 51, 400)
     assert any(pm.NOT_CHECKED in n for n in pm.notes(pm.HOUSE, holiday, patched=True))

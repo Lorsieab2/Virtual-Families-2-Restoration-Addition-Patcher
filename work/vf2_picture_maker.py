@@ -1,4 +1,4 @@
-"""Picture Maker (Tools tab -> "Picture Maker..."): the family in a save, and family members you make yourself,
+"""Picture Studio (Tools tab -> "Picture Studio..."): the family in a save, and family members you make yourself,
 drawn exactly as Virtual Families 2 draws them, saved as PNG pictures with a clear (transparent) background.
 
 The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), made for this game:
@@ -935,7 +935,7 @@ class PictureMaker:
         self._load_folders()
         self._game_changed()
         # Wider where the controls need it: at a larger Windows display scaling the Options row's last controls
-        # (px, Small margin) were left off its right end.
+        # (px, Small clear margin) were left off its right end.
         fit_window(self.window, width, height, self.page)
 
     # ---- layout
@@ -955,12 +955,12 @@ class PictureMaker:
         self.slot_box.pack(side="left", padx=(4, 12))
         self.slot_box.bind("<<ComboboxSelected>>", lambda _e: self._fill_save_list())
         ttk.Button(top, text="?", width=2, command=self.show_help).pack(side="right")
-        game = ttk.Frame(outer)
-        game.pack(fill="x", pady=(6, 0))
-        ttk.Label(game, text="Game folder:").pack(side="left")
-        ttk.Entry(game, textvariable=self.game_var, width=60).pack(side="left", padx=(4, 6), fill="x", expand=True)
-        self.find_button = ttk.Button(game, text="Find game...", command=self.find_game)
-        self.find_button.pack(side="left")
+        # One row, as the Virtual Villagers patcher's top row (vv_picture_studio.py:258-273): the save, then the
+        # game folder with "Find game..." (VF2 keeps the folder's own box, and "Other..." for a save folder).
+        ttk.Label(top, text="Game folder:").pack(side="left")
+        ttk.Entry(top, textvariable=self.game_var, width=24).pack(side="left", padx=(4, 6), fill="x", expand=True)
+        self.find_button = ttk.Button(top, text="Find game...", command=self.find_game)
+        self.find_button.pack(side="left", padx=(0, 8))
         self.status = ttk.Label(outer, textvariable=self.status_var, foreground="#245a9a", wraplength=600,
                                 justify="left")
         self.status.pack(anchor="w", pady=(6, 0))
@@ -976,10 +976,11 @@ class PictureMaker:
         self.look_box.current(0)
         self.look_box.pack(side="left", padx=(4, 18))
         self.look_box.bind("<<ComboboxSelected>>", lambda _e: self._game_changed())
-        # The PNG sizes on their own line (with the waifu2x and Upscaled Art sizes, when they are offered).
-        sizes = ttk.Frame(outer)
-        sizes.pack(fill="x", pady=(4, 0), padx=(10, 0))
-        ttk.Label(sizes, text="PNG size:").pack(side="left")
+        # The PNG sizes in their own box, as the Virtual Villagers patcher's "PNG pictures" (vv_picture_studio.py:
+        # 276-285), with the waifu2x and Upscaled Art sizes when they are offered.
+        sizes = ttk.LabelFrame(outer, text="PNG pictures", padding=(10, 4))
+        sizes.pack(fill="x", pady=(6, 0))
+        ttk.Label(sizes, text="Size:").pack(side="left")
         choices = [("Game size", "1x"), ("2x", "2x"), ("4x", "4x")]
         if OFFER_UPSCALING and upscaled.available():     # only while the patcher has the bundled 4x art
             choices.append((upscaled.SIZE_LABEL, UPSCALED_ART_SIZE))
@@ -994,7 +995,7 @@ class PictureMaker:
         ttk.Label(sizes, text="x").pack(side="left", padx=2)
         ttk.Entry(sizes, textvariable=self.height_var, width=6).pack(side="left")
         ttk.Label(sizes, text="px").pack(side="left", padx=(2, 12))
-        ttk.Checkbutton(sizes, text="Small margin", variable=self.margin_var).pack(side="left")
+        ttk.Checkbutton(sizes, text="Small clear margin", variable=self.margin_var).pack(side="left")
 
         bottom = ttk.Frame(outer)
         bottom.pack(side="bottom", fill="x", pady=(8, 0))
@@ -1448,6 +1449,8 @@ class PictureMaker:
             self.window.destroy()
 
     def show_help(self) -> tk.Toplevel:
+        """The "?" guide, in the Virtual Villagers patcher's help window (vv_picture_studio.py show_help): the title,
+        the lines in a read-only text with a scroll bar, Close; Esc closes it."""
         import vf2_how_to_use
         guide = vf2_how_to_use.guide("picture_maker")
         window = tk.Toplevel(self.window)
@@ -1456,9 +1459,19 @@ class PictureMaker:
         frame = ttk.Frame(window, padding=16)
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
-        for line in guide.lines:
-            ttk.Label(frame, text=line, wraplength=480, justify="left").pack(anchor="w", pady=(0, 6))
-        ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(8, 0))
+        ttk.Button(frame, text="Close", command=window.destroy).pack(side="bottom", anchor="e", pady=(6, 0))
+        body = ttk.Frame(frame)
+        body.pack(fill="both", expand=True)
+        rows = max(10, min(30, (window.winfo_screenheight() - 200) // 17))
+        text = tk.Text(body, width=82, height=rows, wrap="word", font=("Segoe UI", 9), relief="flat", borderwidth=0,
+                       background=ttk.Style(window).lookup("TFrame", "background") or "#f0f0f0")
+        scroll = ttk.Scrollbar(body, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.insert("1.0", "\n\n".join(guide.lines))
+        text.configure(state="disabled")
+        window.help_text = text
         window.bind("<Escape>", lambda _e: window.destroy())
         return window
 

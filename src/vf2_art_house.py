@@ -1,4 +1,4 @@
-"""The Picture Maker's house, yard, weather and night pictures for Virtual Families 2, each drawn as the game draws
+"""Picture Studio's house, yard, weather and night pictures for Virtual Families 2, each drawn as the game draws
 it (see vf2_game_pictures for the catalogue they join).
 
 Where the rules come from (the B200 desktop objects, work/desktop_obj_files; tests/test_art_house.py runs every one
@@ -726,7 +726,7 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
                 "left out.",
                 CHECKED.format(code="CWeather::Draw, CSnow::Draw and ldwGameWindow::DrawScaled as far as "
                                     "BlitRectWithAlpha") + " The haze's pixels: ldwGameWindowImpl::FillRect run in "
-                "Unicorn. The scaled, faded flakes' pixels are the Picture Maker's own scaling and fading, not "
+                "Unicorn. The scaled, faded flakes' pixels are Picture Studio's own scaling and fading, not "
                 "checked against BlitRectWithAlpha (they can differ by a level or two).")
 
         # ---- night
