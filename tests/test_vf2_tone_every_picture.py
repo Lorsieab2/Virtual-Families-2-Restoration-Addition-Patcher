@@ -179,7 +179,7 @@ def test_save_all_draws_everyone_else_in_their_own_tone(tmp_path, monkeypatch):
         real = pi.save_png
 
         def keep(image, path, **options):
-            saved[Path(path).name.split(" - ")[0]] = image
+            saved[Path(path).stem] = image                       # "<name>.png", as VV names them
             return real(image, path, **options)
 
         monkeypatch.setattr(pi, "save_png", keep)

@@ -458,11 +458,16 @@ ticked check the families you played each time it closes. Only if Repair Saves
 changes nothing. It needs the Family History log patch, and Python and this
 patcher where they were when you patched. To turn it off, untick it and patch
 the game again.
-Game Text writes anything in the game's own four fonts and saves it as
-a PNG picture: type or paste any text, pick the font and colour, and add
-accents or any character from the picker. Letters the fonts lack are drawn in
-the fonts' own style and marked "(patcher-made)"; the preview is exactly what
-the game draws. Pick the game folder first (the letters come from it).
+Game Text opens Picture Studio on its Text tab: write anything in the game's
+own four fonts and save it as a PNG picture. Type or paste any text (Clear
+empties it), pick the font, Align, the color and Opacity, and add accents or
+any character from the picker. Letters the fonts lack are drawn in the fonts'
+own style and outlined in the preview (patcher-made, generated, emoji); the
+picture is exactly what the game draws. The letters come from the pictures
+Picture Studio reads (Find game...), and Save PNG uses its size and margin.
+Under the text, "As a family member's name" says how many bytes it takes as
+the game stores a name, and whether it fits: 1,200 with Render Unicode with
+In-Game Fonts or Use Unicode Font ticked, else the stock game's 18.
 Unicode Font chooses the font Use Unicode Font draws the game's text with:
 pick the modded game folder, then a font from the list or a font file. The
 preview shows the game's four text sizes as the game will draw them. Save;
@@ -502,8 +507,10 @@ Each line is marked VERIFIED-E (the game's own code was run and counted),
 VERIFIED-C (read from the game's own code) or UNCONFIRMED. It only shows text
 and changes nothing, so the game may be running.
 Picture Studio draws your family members exactly as the game draws them and
-saves them as PNG pictures with a clear background. Pick the game folder (the
-pictures come from it; nothing of the game ships with the patcher). From my
+saves them as PNG pictures with a clear background. Click Find game... and pick
+the game folder: its pictures are copied once into the Picture Studio Pictures
+folder beside the patcher and read from there (nothing of the game ships with
+the patcher; a folder that is not the game's is refused). From my
 save: choose the save folder and the family. Everyone, at home or not, can be
 drawn every way the game draws people: in the house (any body frame and head
 turn, with or without the shadow, a mother with the babies she is expecting),
@@ -519,8 +526,10 @@ your own: pick the sex, age, head
 turn old at 45, as in the game. A patched game shows the patcher's Holiday
 outfits; untick Patched look for the original game's look. Save PNG saves at
 the game's size, 2x or 4x (crisp) or your own size (smooth), with a small clear
-margin unless you untick it. Your saves are only read.
-Every picture (the third tab, as in the Virtual Families 1 patcher): every
+margin unless you untick it. Save all in this group saves everyone in the group
+picked; Save the whole family saves everyone, a folder for each group. Your
+saves are only read.
+Everything (the fourth tab, as in the Virtual Villagers patcher): every
 picture the game has, drawn as the game draws it, by category (meters and bars,
 buttons, dialogs, icons, fonts, house and yard, furniture, food, weather and
 night, effects, animals, people, store, collectibles, screens, the patcher's
@@ -528,18 +537,20 @@ own): every picture file whole and every cell and animation frame, buttons in
 each state, the bars empty and at their levels on their trough, dialogs tiled
 at the game's sizes, every font glyph, the house with its renovations, night.
 Find searches; Show picks used, unused, not-checked or the patcher's pictures.
-"(unused)" says why the game never shows it. Save all saves a group or
-everything shown, a folder per category, cut to the drawn pixels or at the
-picture's whole size.
-My pictures (the fourth tab): put your own picture in place of one of the
+"(unused)" says why the game never shows it; the Pictures column counts them.
+Save all of this saves the picked picture's group; Save all saves the category
+chosen beside it (or every category); Save all in this group and Save all shown
+save a group or everything shown. Each is a folder per category, cut to the
+drawn pixels or at the picture's whole size.
+My pictures (the fifth tab): put your own picture in place of one of the
 game's (furniture, posters, couches, upgrades, screens...). Pick the game's
 picture, then make yours from a picture file, from text in the game's own
 fonts, or from the picture on another tab; fit it into the whole picture or
 one cell, and see both side by side. Keep as my picture saves it in the
-patcher's own My Pictures folder. Put my pictures in this game folder puts
-them into a modded copy (never the original game), keeping each picture it
-replaces; Put the game's pictures back puts those back. Patching the folder
-again keeps your pictures in.
+patcher's own My Pictures folder. Put my pictures in this game folder asks
+first (Yes/No), then puts them into a modded copy (never the original game),
+keeping each picture it replaces; Put the game's pictures back puts those
+back. Patching the folder again keeps your pictures in.
 
 Crash capture QA only (optional):
 The patcher never changes Windows Error Reporting settings or launches the

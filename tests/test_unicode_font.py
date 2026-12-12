@@ -252,11 +252,12 @@ HAVE_FONTS = all((GAME_DIR / "Images" / f"{n}.png").is_file() for n in T.FONT_NA
 
 @needs_windows
 @pytest.mark.skipif(not HAVE_FONTS, reason="no original game folder (work/vanilla_runtime_payload)")
-def test_game_font_text_previews_use_unicode_font(tk_root):
-    import vf2_text_tool as tt
-    tool = tt.TextTool(tk_root, str(GAME_DIR))
+def test_game_text_previews_use_unicode_font(tk_root):
+    import vf2_picture_maker as pm
+    maker = pm.PictureMaker(tk_root, [], str(GAME_DIR))
+    tool = maker.text_tab
     try:
-        tool.quiet = True
+        maker.quiet = True
         tool.set_text("Hi Zoë")
         assert tool.current_font()[0].override is None
         tool.unicode_var.set(True)
@@ -273,7 +274,7 @@ def test_game_font_text_previews_use_unicode_font(tk_root):
         tool.refresh()
         assert "From the game font: 6." in tool.status_var.get()
     finally:
-        tool.close()
+        maker.close()
 
 
 # --------------------------------------------------------------------------- the DLL, under emulation, real GDI

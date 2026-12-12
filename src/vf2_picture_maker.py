@@ -1,4 +1,4 @@
-"""Picture Maker (Tools tab -> "Picture Maker..."): the family in a save, and family members you make yourself,
+"""Picture Studio (Tools tab -> "Picture Studio..."): the family in a save, and family members you make yourself,
 drawn exactly as Virtual Families 2 draws them, saved as PNG pictures with a clear (transparent) background.
 
 The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), made for this game:
@@ -9,15 +9,17 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
   event screen, as the main screen's portrait, in the Family Tree as a parent or as a child, and their outfit as
   the tool tray shows it), at home or not (the owner, 2026-12-07: "we should always be able to choose all the
   posings"); the list says where the game draws them now, and that is the way first shown. A way that cannot be
-  drawn for an entry (a person's way for a tool-tray outfit) stays in the list, greyed with its reason (why_not).
+  drawn for an entry (a person's way for a tool-tray outfit) stays in the list, grayed with its reason (why_not).
 * "Make your own": any sex, age, head (hairstyle) and outfit, in any of those ways.
-* "Every picture": every picture the game has (vf2_game_pictures and the vf2_art_*.py modules), the same tab as the
-  Virtual Families 1 patcher's: every picture file whole and every cell the game cuts from it, and the pictures the
-  game assembles (bars and meters at their levels, buttons in their states, dialogs, the house, weather and night,
-  pets and animations, screens, fonts), by category; Find and Show (used, unused, not checked, the patcher's);
-  "(unused)" says why the game never shows it. Save PNG, or Save all (shown, or one group) in a folder per category.
+* "Everything" (the Virtual Villagers patcher's name): every picture the game has (vf2_game_pictures and the
+  vf2_art_*.py modules), the same pictures as the Virtual Families 1 patcher's Every picture tab: every picture file
+  whole and every cell the game cuts from it, and the pictures the game assembles (bars and meters at their levels,
+  buttons in their states, dialogs, the house, weather and night, pets and animations, screens, fonts), by category,
+  with the count of pictures beside each line; Find and Show (used, unused, not checked, the patcher's); "(unused)"
+  says why the game never shows it. Save PNG, Save all of this (the picked one's group), Save all (a category, or
+  every category), Save all in this group, Save all shown, each in a folder per category.
 * Both people tabs: in the house, any item a family member can carry (every cell of carrying.png and
-  collectables_small.png, the ones the game never shows too, each labelled), in any body position (which sets the
+  collectables_small.png, the ones the game never shows too, each labeled), in any body position (which sets the
   frame and direction, as CVillager::StartWaiting does), facing any direction (CVillager+1BB90), alive or as the
   ghost the game draws when one dies. On every view, any skin tone of the patcher's Skin Tones (Default/Base Game and the
   ten, offered whether or not the patch is in the game; From my save starts at the tone its file keeps), and the
@@ -40,6 +42,7 @@ put into (or back in) a modded game folder: the save is only read.
 from __future__ import annotations
 
 import contextlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
 import tkinter as tk
@@ -52,7 +55,7 @@ import vf2_picture_image as pi
 import vf2_save_reader as reader
 import vf2_skin_tones as skin
 import vf2_upscaled_art as upscaled
-from vf2_scrollbars import fit_window, window_page
+from vf2_scrollbars import fit_window, horizontal_bar, window_page
 
 TITLE = "Picture Studio"
 # waifu2x sizes (the owner, 2026-12-08: "implement the waifu2x upscaling on the picture studio too!!!!!!!!"): redrawn
@@ -64,8 +67,8 @@ UPSCALED_ART_SIZE = upscaled.SIZE_KEY
 # Neither is offered for now (the owner, 2026-12-09: "hold on the upscale work until I say so").
 OFFER_UPSCALING = False
 PREVIEW = 300                          # the preview area's side, in pixels
-WIDTH, HEIGHT = 1100, 760
-MIN_WIDTH, MIN_HEIGHT = 760, 520
+WIDTH, HEIGHT = 1220, 820             # the Virtual Villagers patcher's Picture Studio (vv_picture_studio.py:222-224)
+MIN_WIDTH, MIN_HEIGHT = 780, 520
 
 HOUSE, DETAILS, EVENT, MAIN, TREE, TREE_CHILD, TRAY = ("house", "details", "event", "main", "tree", "tree_child",
                                                         "tray")
@@ -103,7 +106,7 @@ SAME_TONE = "same"                      # the babies: the family member's own to
 @dataclass(frozen=True)
 class SavedItem:
     """One entry of From my save. `views`: every way offered (ALL_VIEWS: always all of them, the ones that cannot
-    be drawn for this entry greyed with why_not's reason); `drawn_in`: the ways the game draws them now (the
+    be drawn for this entry grayed with why_not's reason); `drawn_in`: the ways the game draws them now (the
     list's "In the game" column, the first picked when they are clicked, and the way Save all draws them)."""
     id: str
     label: str
@@ -119,7 +122,7 @@ class SavedItem:
 
 
 def why_not(item: SavedItem, view: str) -> str:
-    """"" when `item` can be drawn `view`, else the short reason the choice is greyed out (never drawn some other
+    """"" when `item` can be drawn `view`, else the short reason the choice is grayed out (never drawn some other
     way instead). Every family member has every way: the game draws every age from the same cells (only smaller
     below 14, the head old from 45). A tool-tray outfit is a picture of an outfit, not of a person."""
     if view not in VIEW_NAMES:
@@ -133,7 +136,7 @@ def why_not(item: SavedItem, view: str) -> str:
 
 
 def view_label(item: SavedItem | None, view: str) -> str:
-    """A view's name in the Drawn as list: greyed (marked not available) when why_not has a reason."""
+    """A view's name in the Drawn as list: grayed (marked not available) when why_not has a reason."""
     if item is not None and why_not(item, view):
         return f"{VIEW_NAMES[view]} ({UNAVAILABLE})"
     if item is not None and item.drawn_in and view not in item.drawn_in:
@@ -626,7 +629,9 @@ def custom_name(spec: dict) -> str:
 # ------------------------------------------------------------------ export choices
 
 
-# Every picture: which pictures the list shows (the same choices as the Virtual Families 1 patcher).
+# Everything: which pictures the list shows (the same choices as the Virtual Families 1 patcher).
+EVERYTHING_TAB = "Everything"           # the tab, as the Virtual Villagers patcher's (vv_picture_studio_everything.py)
+ALL_CATEGORIES = "Every category"
 SHOW_CHOICES = ("Every picture", "Only pictures the game shows", "Only unused pictures",
                 "Only pictures not checked against the game", "Only the patcher's own pictures")
 CATEGORY_RANK = {c: k for k, c in enumerate(gp.CATEGORY_ORDER)}
@@ -768,22 +773,116 @@ class Saver:
         return failed
 
 
+# ------------------------------------------------------------------ where the pictures are read from
+# The Virtual Villagers patcher's way (vv_picture_image.py picture_source and build_cache, :903-1142, and its
+# Everything tab's, vv_pictures_assets.py:509-830): the pictures are copied once from the game folder (only read)
+# into "Picture Studio Pictures" beside the patcher, and read from there. The art source stays one object,
+# pp.GameArt(folder, look), with `folder` the copy: an HD source can be one more folder later, never a second
+# renderer.
+
+NOT_A_GAME_FOLDER = ("{folder} is not a Virtual Families 2 game folder: its Images folder does not have every "
+                     "picture the game draws family members with.")
+NONE_FOUND = ("The pictures come from your own copy of Virtual Families 2, and none was found yet: click \"Find "
+              "game...\" and pick its game folder (the one with the Images folder).")
+NOT_COPIED = "The pictures could not be copied: {why} They are read from the game folder while this window is open."
+EVERYTHING_KIND = " (Everything)"
+# The two files beside the exe the Everything tab draws (vf2_art_house.LSMAP, vf2_art_sheets: icon.bmp).
+EVERYTHING_ROOT_FILES = ("Assets/lsmap.dat", "icon.bmp")
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where the pictures are read from: `folder` is the copy in Picture Studio Pictures (made from `copied_from`),
+    or the game folder itself when no copy could be made (`problem` says why), or None."""
+    folder: Path | None
+    copied_from: str = ""
+    problem: str = ""
+
+
+def is_game_folder(folder) -> bool:
+    """A Virtual Families 2 game folder: its Images has every picture the game draws family members with."""
+    return folder is not None and pp.GameArt(folder).present()
+
+
+def _files_under(folder: Path, sub: str) -> list[str]:
+    """Every file under folder/sub, as paths relative to `folder` with "/" (only read)."""
+    root = Path(folder).joinpath(*sub.split("/"))
+    out = []
+    if root.is_dir():
+        for dirpath, _dirs, names in os.walk(root):
+            for name in names:
+                out.append((Path(dirpath) / name).relative_to(folder).as_posix())
+    return sorted(out, key=str.casefold)
+
+
+def people_required() -> list[str]:
+    return [f"Images/{name}" for name in pp.required_files()]
+
+
+def people_files(folder: Path) -> list[str]:
+    """What the people tabs and the Text tab read from a game folder, beyond people_required(): the game's four
+    font pictures, the patcher's expansion outfit frames, and My pictures' record with the originals it keeps (for
+    "Stock game")."""
+    import vf2_game_text as T
+    import vf2_my_pictures as mine
+    names = people_required() + [f"Images/{name}.png" for name in T.FONT_NAMES]
+    names += _files_under(folder, "Images/VillagerBodies") + _files_under(folder, "Images/VillagerDetailBodies")
+    names.append(mine.RECORD)
+    names += [f"{mine.ORIGINALS}/{name}" for name in list(names)]
+    return names
+
+
+def everything_files(folder: Path) -> list[str]:
+    """What the Everything tab reads from a game folder: every file of its Images, and the two beside the exe."""
+    return _files_under(folder, "Images") + list(EVERYTHING_ROOT_FILES)
+
+
+def people_copy() -> Path:
+    return pi.cache_root() / pi.GAME_TITLE
+
+
+def everything_copy() -> Path:
+    return pi.cache_root() / pi.EVERYTHING / pi.GAME_TITLE
+
+
+def picture_source(game_folder: Path | None, rebuild: bool = False, everything: bool = False) -> Source:
+    """The pictures (VV's picture_source): the copy, when it is whole and was made from this game folder (or no
+    game folder is given, or it is not one); else copied now from the game folder; else read from the game folder
+    itself, with why. `rebuild`: copied again (Find game..., and after My pictures wrote into the folder).
+    `everything`: the Everything tab's copy (every file of Images)."""
+    target, kind = (everything_copy(), EVERYTHING_KIND) if everything else (people_copy(), "")
+    required = people_required()
+    existing = pi.PictureCopy(target, required, kind)
+    if is_game_folder(game_folder):
+        if existing.ok and not rebuild and pi.same_folder(existing.built_from, game_folder):
+            return Source(target, existing.built_from)
+        names = everything_files(game_folder) if everything else people_files(game_folder)
+        built, why = pi.build_copy(game_folder, names, target, required, kind)
+        if built:
+            return Source(target, str(game_folder))
+        return Source(game_folder, "", NOT_COPIED.format(why=why))
+    if existing.ok:
+        return Source(target, existing.built_from)
+    return Source(game_folder)
+
+
 # ------------------------------------------------------------------ the window
 
 
 def open_picture_maker(app, folders: list[Path], game_folder: str = "") -> "PictureMaker":
-    """Open (or raise) the Picture Maker over the patcher window `app` (a VF2PatcherGUI)."""
+    """Open (or raise) Picture Studio beside the patcher window `app` (a VF2PatcherGUI). It does not hold the patcher:
+    the patcher stays usable while it is open, as the Virtual Villagers patcher's Picture Studio (owner,
+    2026-12-11)."""
     existing = getattr(app, "_picture_maker", None)
     if existing is not None:
         with contextlib.suppress(tk.TclError):
             if existing.window.winfo_exists():
                 existing.window.deiconify()
                 existing.window.lift()
+                existing.text_tab.follow_patcher(app)
                 return existing
     maker = PictureMaker(getattr(app, "root", app), folders, game_folder)
-    hold = getattr(app, "_hold", None)
-    if hold is not None:
-        hold(maker.window)
+    maker.text_tab.follow_patcher(app)            # the Text tab's name limit: the patcher's Unicode rows
     app._picture_maker = maker
     return maker
 
@@ -811,6 +910,12 @@ class PictureMaker:
         self.margin_var = tk.BooleanVar(master=self.window, value=True)
         self.patched_var = tk.BooleanVar(master=self.window, value=True)
         self.art = pp.GameArt(None)
+        self.game_folder: Path | None = None          # the game folder chosen (only read, but by My pictures)
+        self.source = Source(None)                    # where the people's pictures are read from
+        self.everything = Source(None)                # where the Everything tab's are
+        self.copy_failed: dict[str, str] = {}         # game folder -> why its pictures could not be copied
+        self.everything_failed: dict[str, str] = {}
+        self.everything_rebuild = False               # Find game...: the Everything tab copies again when shown
         self.items: list[SavedItem] = []
         self.item_nodes: dict[str, SavedItem] = {}
         self.group_nodes: dict[str, str] = {}
@@ -825,12 +930,14 @@ class PictureMaker:
         self.problems: list[str] = []
         self.quiet = False                            # tests: messages are kept, not shown
         self.last_message = ""
+        self.asked: list[str] = []                    # tests: the Yes/No questions asked while quiet
+        self.answer = True                            # tests: the reply to them
         self._build()
         self.game_var.trace_add("write", lambda *_a: self._game_changed())
         self._load_folders()
         self._game_changed()
         # Wider where the controls need it: at a larger Windows display scaling the Options row's last controls
-        # (px, Small margin) were left off its right end.
+        # (px, Small clear margin) were left off its right end.
         fit_window(self.window, width, height, self.page)
 
     # ---- layout
@@ -850,11 +957,12 @@ class PictureMaker:
         self.slot_box.pack(side="left", padx=(4, 12))
         self.slot_box.bind("<<ComboboxSelected>>", lambda _e: self._fill_save_list())
         ttk.Button(top, text="?", width=2, command=self.show_help).pack(side="right")
-        game = ttk.Frame(outer)
-        game.pack(fill="x", pady=(6, 0))
-        ttk.Label(game, text="Game folder (for the pictures):").pack(side="left")
-        ttk.Entry(game, textvariable=self.game_var, width=60).pack(side="left", padx=(4, 6), fill="x", expand=True)
-        ttk.Button(game, text="Choose...", command=self.choose_game).pack(side="left")
+        # One row, as the Virtual Villagers patcher's top row (vv_picture_studio.py:258-273): the save, then the
+        # game folder with "Find game..." (VF2 keeps the folder's own box, and "Other..." for a save folder).
+        ttk.Label(top, text="Game folder:").pack(side="left")
+        ttk.Entry(top, textvariable=self.game_var, width=24).pack(side="left", padx=(4, 6), fill="x", expand=True)
+        self.find_button = ttk.Button(top, text="Find game...", command=self.find_game)
+        self.find_button.pack(side="left", padx=(0, 8))
         self.status = ttk.Label(outer, textvariable=self.status_var, foreground="#245a9a", wraplength=600,
                                 justify="left")
         self.status.pack(anchor="w", pady=(6, 0))
@@ -870,10 +978,11 @@ class PictureMaker:
         self.look_box.current(0)
         self.look_box.pack(side="left", padx=(4, 18))
         self.look_box.bind("<<ComboboxSelected>>", lambda _e: self._game_changed())
-        # The PNG sizes on their own line (with the waifu2x and Upscaled Art sizes, when they are offered).
-        sizes = ttk.Frame(outer)
-        sizes.pack(fill="x", pady=(4, 0), padx=(10, 0))
-        ttk.Label(sizes, text="PNG size:").pack(side="left")
+        # The PNG sizes in their own box, as the Virtual Villagers patcher's "PNG pictures" (vv_picture_studio.py:
+        # 276-285), with the waifu2x and Upscaled Art sizes when they are offered.
+        sizes = ttk.LabelFrame(outer, text="PNG pictures", padding=(10, 4))
+        sizes.pack(fill="x", pady=(6, 0))
+        ttk.Label(sizes, text="Size:").pack(side="left")
         choices = [("Game size", "1x"), ("2x", "2x"), ("4x", "4x")]
         if OFFER_UPSCALING and upscaled.available():     # only while the patcher has the bundled 4x art
             choices.append((upscaled.SIZE_LABEL, UPSCALED_ART_SIZE))
@@ -888,7 +997,7 @@ class PictureMaker:
         ttk.Label(sizes, text="x").pack(side="left", padx=2)
         ttk.Entry(sizes, textvariable=self.height_var, width=6).pack(side="left")
         ttk.Label(sizes, text="px").pack(side="left", padx=(2, 12))
-        ttk.Checkbutton(sizes, text="Small margin", variable=self.margin_var).pack(side="left")
+        ttk.Checkbutton(sizes, text="Small clear margin", variable=self.margin_var).pack(side="left")
 
         bottom = ttk.Frame(outer)
         bottom.pack(side="bottom", fill="x", pady=(8, 0))
@@ -897,6 +1006,8 @@ class PictureMaker:
         self.notebook.pack(fill="both", expand=True, pady=(8, 0))
         self._build_save_tab()
         self._build_custom_tab()
+        import vf2_text_tool                       # "Text", between Make your own and Everything (as VV's)
+        vf2_text_tool.add_tab(self, self.notebook)
         self._build_all_tab()
         import vf2_my_pictures_tab
         vf2_my_pictures_tab.add_tab(self)
@@ -990,10 +1101,13 @@ class PictureMaker:
         self.save_names = {key: label for key, label, _values in rows}
         self.save_grayed = ttk.Label(ways, text="", wraplength=320, justify="left", foreground="#555555")
         self.save_grayed.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        # The three in one row, as the Virtual Villagers patcher's "Save PNG...", "Save all in this group..." and
+        # "Save the whole village..." (vv_picture_studio.py:510-513).
         buttons = ttk.Frame(pane, padding=(0, 6))
         buttons.pack(fill="x")
-        ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(anchor="w")
-        ttk.Button(buttons, text="Save all in this group...", command=self.save_all).pack(anchor="w", pady=(6, 0))
+        ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(side="left")
+        ttk.Button(buttons, text="Save all in this group...", command=self.save_all).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="Save the whole family...", command=self.save_family).pack(side="left", padx=(6, 0))
         self.save_tree.bind("<<TreeviewSelect>>", lambda _e: self._picked_saved())
 
     def _build_custom_tab(self) -> None:
@@ -1008,10 +1122,10 @@ class PictureMaker:
         ttk.Button(right, text="Save PNG...", command=lambda: self.save_png("custom")).pack(anchor="w", pady=(6, 0))
         self._fill_custom()
 
-    # ---- Every picture
+    # ---- Everything
     def _build_all_tab(self) -> None:
         tab = ttk.Frame(self.notebook, padding=6)
-        self.notebook.add(tab, text="Every picture")
+        self.notebook.add(tab, text=EVERYTHING_TAB)
         self.all_tab = tab
         self.catalogue: gp.Catalogue | None = None
         self.catalogue_files: gp.GameFiles | None = None
@@ -1023,6 +1137,7 @@ class PictureMaker:
         self.show_var = tk.StringVar(master=self.window, value=SHOW_CHOICES[0])
         self.whole_var = tk.BooleanVar(master=self.window, value=False)
         self.all_count_var = tk.StringVar(master=self.window)
+        self.category_var = tk.StringVar(master=self.window, value=ALL_CATEGORIES)
         self.cancel_saving = False
         top = ttk.Frame(tab)
         top.pack(fill="x")
@@ -1042,12 +1157,18 @@ class PictureMaker:
         right.pack(side="right", fill="y")             # first, so the list gives way when the window is small
         left = ttk.Frame(body)
         left.pack(side="left", fill="both", expand=True)
-        self.all_tree = ttk.Treeview(left, show="tree", selectmode="browse", height=18)
+        # As the Virtual Villagers patcher's Everything list (vv_picture_studio_everything.py:58-67): the count of
+        # pictures beside each line, and a horizontal scroll bar for the long names.
+        self.all_tree = ttk.Treeview(left, columns=("count",), show="tree headings", selectmode="browse", height=18)
+        self.all_tree.heading("#0", text="What the game draws")
+        self.all_tree.heading("count", text="Pictures")
         self.all_tree.column("#0", width=470)
+        self.all_tree.column("count", width=70, stretch=False, anchor="e")
         scroll = ttk.Scrollbar(left, orient="vertical", command=self.all_tree.yview)
         self.all_tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.all_tree.pack(side="left", fill="both", expand=True)
+        self.all_hbar = horizontal_bar(self.all_tree)
         self.all_tree.bind("<<TreeviewOpen>>", lambda _e: self._open_group(self.all_tree.focus()))
         self.all_tree.bind("<<TreeviewSelect>>", lambda _e: self._show_all())
         pane = right.inner
@@ -1056,7 +1177,17 @@ class PictureMaker:
         buttons.pack(fill="x")
         ttk.Checkbutton(buttons, text="Keep the picture's whole size (do not cut to the drawn pixels)",
                         variable=self.whole_var).pack(anchor="w")
-        ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("all")).pack(anchor="w", pady=(6, 0))
+        # The Virtual Villagers patcher's two rows (vv_picture_studio_everything.py:79-87), then VF2's own.
+        row = ttk.Frame(buttons)
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Button(row, text="Save PNG...", command=lambda: self.save_png("all")).pack(side="left")
+        ttk.Button(row, text="Save all of this...", command=self.save_this).pack(side="left", padx=(6, 0))
+        many = ttk.Frame(buttons)
+        many.pack(fill="x", pady=(6, 0))
+        self.category_box = ttk.Combobox(many, textvariable=self.category_var, values=[ALL_CATEGORIES],
+                                         state="readonly", width=26)
+        self.category_box.pack(side="left")
+        ttk.Button(many, text="Save all...", command=self.save_category).pack(side="left", padx=(6, 0))
         ttk.Button(buttons, text="Save all in this group...", command=lambda: self.save_every(group=True)).pack(
             anchor="w", pady=(6, 0))
         ttk.Button(buttons, text="Save all shown...", command=lambda: self.save_every(group=False)).pack(
@@ -1068,11 +1199,17 @@ class PictureMaker:
 
     def _tab_changed(self) -> None:
         with contextlib.suppress(tk.TclError):
-            if self.notebook.index(self.notebook.select()) == self.notebook.index(self.all_tab):
+            shown = self.notebook.index(self.notebook.select())
+            if shown == self.notebook.index(self.all_tab):
                 self._all_tab_shown()
+            elif shown == self.notebook.index(self.text_tab.frame):
+                self.text_tab.shown()
+
+    def _catalogue_stale(self) -> bool:
+        return self.catalogue is None or self.everything_rebuild or self.catalogue_folder != self.game_folder
 
     def _all_tab_shown(self) -> None:
-        if self.catalogue is None or self.catalogue_folder != self.art.folder:
+        if self._catalogue_stale():
             self.window.configure(cursor="watch")
             self.window.update_idletasks()
             try:
@@ -1082,13 +1219,25 @@ class PictureMaker:
             self._fill_all()
 
     def _make_catalogue(self) -> None:
-        self.catalogue_files = gp.GameFiles(self.art.folder)
+        """The Everything tab's pictures: its own copy in Picture Studio Pictures (every file of the game folder's
+        Images, copied the first time, as the Virtual Villagers patcher's Everything tab copies them), else the game
+        folder itself."""
+        folder = self.game_folder
+        failed = self.everything_failed.get(str(folder)) if folder is not None else None
+        if failed is not None and not self.everything_rebuild and is_game_folder(folder):
+            self.everything = Source(folder, "", failed)
+        else:
+            self.everything = picture_source(folder, rebuild=self.everything_rebuild, everything=True)
+            if self.everything.problem and folder is not None:
+                self.everything_failed[str(folder)] = self.everything.problem
+        self.everything_rebuild = False
+        self.catalogue_files = gp.GameFiles(self.everything.folder)
         self.catalogue = gp.catalogue(self.catalogue_files)
-        self.catalogue_folder = self.art.folder
+        self.catalogue_folder = folder
 
     def ensure_catalogue(self) -> gp.Catalogue:
         """The catalogue of the chosen game folder (the tests, and the tab when it is first shown)."""
-        if self.catalogue is None or self.catalogue_folder != self.art.folder:
+        if self._catalogue_stale():
             self._make_catalogue()
             self._fill_all()
         return self.catalogue
@@ -1112,11 +1261,22 @@ class PictureMaker:
             info.configure(text=" ".join(cat.problems), foreground="#a01010")
             self.all_count_var.set("")
             return
+        categories = list(dict.fromkeys(a.category.split("/")[0] for a in cat.arts))
+        categories.sort(key=lambda c: CATEGORY_RANK.get(c, 99))
+        self.category_box.configure(values=[ALL_CATEGORIES] + categories,
+                                    width=max(26, min(40, max(len(c) for c in categories) + 2)) if categories else 26)
+        if self.category_var.get() not in categories:
+            self.category_var.set(ALL_CATEGORIES)
         arts = self.shown_arts()
         self.all_count_var.set(f"{len(arts)} of {len(cat.arts)} pictures")
         groups: dict[str, list] = {}
+        counts: dict[str, int] = {}                    # category path -> pictures under it (shown)
         for art in arts:
             groups.setdefault(art.category, []).append(art)
+            parts = art.category.split("/")
+            for n in range(1, len(parts) + 1):
+                path = "/".join(parts[:n])
+                counts[path] = counts.get(path, 0) + 1
         nodes: dict[str, str] = {}
 
         def node_for(path: str) -> str:
@@ -1124,7 +1284,7 @@ class PictureMaker:
                 return nodes[path]
             parent_path, _, name = path.rpartition("/")
             parent = node_for(parent_path) if parent_path else ""
-            node = tree.insert(parent, "end", text=name, open=False)
+            node = tree.insert(parent, "end", text=name, values=(str(counts.get(path, 0)),), open=False)
             nodes[path] = node
             self.all_groups[node] = path
             return node
@@ -1136,6 +1296,8 @@ class PictureMaker:
         text = "Pick a picture to see it as the game draws it." if arts else "Nothing matches."
         if cat.problems:
             text += " Not listed: " + " ".join(cat.problems)
+        if self.everything.problem:
+            text += " " + self.everything.problem
         info.configure(text=text, foreground="")
 
     def _open_group(self, node: str) -> None:
@@ -1147,7 +1309,7 @@ class PictureMaker:
             if tree.item(child, "text") == "..." and child not in self.all_groups:
                 tree.delete(child)
         for art in arts:
-            item = tree.insert(node, "end", text=art.title)
+            item = tree.insert(node, "end", text=art.title, values=("1",))
             self.all_nodes[item] = art
 
     def open_all_groups(self) -> None:
@@ -1197,6 +1359,31 @@ class PictureMaker:
     def _stop_saving(self) -> None:
         self.cancel_saving = True
 
+    def save_this(self, folder: str | None = None) -> Path | None:
+        """"Save all of this...", as the Virtual Villagers patcher's (vv_picture_studio_everything.py:212-217): every
+        picture of the thing picked. A Virtual Villagers entry is one thing with all its pictures (a creature's
+        frames, a button's states); here each line is one picture, so "this" is every picture of the picked one's own
+        group (a button's states, a bar's fill levels), as it is in the game folder (Find and Show aside)."""
+        art = self.selected_art()
+        if art is None or self.catalogue is None:
+            self._tell("info", "Pick something in the list first.")
+            return None
+        arts = [a for a in self.catalogue.arts if a.category == art.category]
+        return self._save_arts_in(arts, folder, art.category.replace("/", " - "))
+
+    def save_category(self, folder: str | None = None, category: str | None = None) -> Path | None:
+        """"Save all...", as the Virtual Villagers patcher's (vv_picture_studio_everything.py:219-226): every picture
+        of the category chosen beside it (or of every category), each category in its own folder, in a new folder
+        "Virtual Families 2 - <category>" (or "- Everything")."""
+        category = category or self.category_var.get() or ALL_CATEGORIES
+        arts = [] if self.catalogue is None else [
+            a for a in self.catalogue.arts if category == ALL_CATEGORIES or a.category.split("/")[0] == category]
+        if not arts:
+            self._tell("info", "There is nothing to save for this game yet.")
+            return None
+        name = "Virtual Families 2 - " + (EVERYTHING_TAB if category == ALL_CATEGORIES else category)
+        return self._save_arts_in(arts, folder, name)
+
     def save_every(self, group: bool, folder: str | None = None) -> Path | None:
         """Save every picture shown (or, with `group`, every picture in the picked group) as PNGs in folders
         named after their categories."""
@@ -1217,6 +1404,11 @@ class PictureMaker:
         if not arts:
             self._tell("info", "There is nothing to save.")
             return None
+        return self._save_arts_in(arts, folder, f"Virtual Families 2 pictures - {title}")
+
+    def _save_arts_in(self, arts, folder: str | None, name: str) -> Path | None:
+        """`arts` saved in a new folder `name` (" (2)" when taken) in the folder picked, a folder for each
+        category."""
         try:
             options = self.export_choice()
         except pi.PictureError as exc:
@@ -1227,12 +1419,11 @@ class PictureMaker:
             folder = filedialog.askdirectory(parent=self.window, title="Save the pictures in...")
         if not folder:
             return None
-        stem = pi.safe_file_name(f"Virtual Families 2 pictures - {title}")
-        target = Path(folder) / stem
-        n = 2
-        while target.exists():
-            target = Path(folder) / f"{stem} ({n})"
-            n += 1
+        try:
+            target = self._new_folder(Path(folder), name)
+        except OSError as exc:
+            self._tell("warning", f"The folder could not be made: {exc}")
+            return None
         self.cancel_saving = False
         saved, failed, blank = save_arts(self.catalogue_files, arts, target, options, self._saving_progress)
         text = f"{saved} picture(s) saved in {target}, in a folder for each category."
@@ -1258,12 +1449,13 @@ class PictureMaker:
         return not self.cancel_saving
 
     def close(self) -> None:
-        with contextlib.suppress(tk.TclError):
-            self.window.grab_release()
+        self.text_tab.close()
         if self.window.winfo_exists():
             self.window.destroy()
 
     def show_help(self) -> tk.Toplevel:
+        """The "?" guide, in the Virtual Villagers patcher's help window (vv_picture_studio.py show_help): the title,
+        the lines in a read-only text with a scroll bar, Close; Esc closes it."""
         import vf2_how_to_use
         guide = vf2_how_to_use.guide("picture_maker")
         window = tk.Toplevel(self.window)
@@ -1272,28 +1464,80 @@ class PictureMaker:
         frame = ttk.Frame(window, padding=16)
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
-        for line in guide.lines:
-            ttk.Label(frame, text=line, wraplength=480, justify="left").pack(anchor="w", pady=(0, 6))
-        ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(8, 0))
+        ttk.Button(frame, text="Close", command=window.destroy).pack(side="bottom", anchor="e", pady=(6, 0))
+        body = ttk.Frame(frame)
+        body.pack(fill="both", expand=True)
+        rows = max(10, min(30, (window.winfo_screenheight() - 200) // 17))
+        text = tk.Text(body, width=82, height=rows, wrap="word", font=("Segoe UI", 9), relief="flat", borderwidth=0,
+                       background=ttk.Style(window).lookup("TFrame", "background") or "#f0f0f0")
+        scroll = ttk.Scrollbar(body, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.insert("1.0", "\n\n".join(guide.lines))
+        text.configure(state="disabled")
+        window.help_text = text
         window.bind("<Escape>", lambda _e: window.destroy())
         return window
 
-    # ---- the game folder
-    def choose_game(self, chosen: str | None = None) -> None:
+    # ---- the game folder and its pictures
+    def find_game(self, chosen: str | None = None) -> str:
+        """"Find game...": pick a game folder; its pictures are copied into Picture Studio Pictures (the game folder
+        is only read), as the Virtual Villagers patcher's find_game (vv_picture_studio.py:748-775): a folder that is
+        not the game's is refused, and a copy that cannot be made is said (the pictures are then read from the game
+        folder). Returns "" or what was said."""
         if chosen is None:
-            chosen = filedialog.askdirectory(parent=self.window, title="The game's folder (the one with Images in it)")
-        if chosen:
-            self.game_var.set(chosen)
+            chosen = filedialog.askdirectory(parent=self.window, title="Choose your Virtual Families 2 game folder")
+        if not chosen:
+            return ""
+        folder = Path(chosen)
+        if folder.name.lower() == "images":
+            folder = folder.parent
+        if not is_game_folder(folder):
+            result = NOT_A_GAME_FOLDER.format(folder=folder)
+            self._tell("warning", result)
+            return result
+        self.everything_rebuild = True                # the Everything tab copies from this folder when next shown
+        source = picture_source(folder, rebuild=True)
+        self.copy_failed.pop(str(folder), None)
+        if source.problem:
+            self.copy_failed[str(folder)] = source.problem
+            self._tell("warning", source.problem)
+        self.game_var.set(str(folder))                # _game_changed: the copy just made is used
+        return source.problem
 
     def _game_changed(self) -> None:
         text = self.game_var.get().strip()
         folder = Path(text) if text else None
         if folder is not None and folder.name.lower() == "images":
             folder = folder.parent
-        self.art = pp.GameArt(folder, self.look())
+        self.game_folder = folder
+        failed = self.copy_failed.get(str(folder)) if folder is not None else None
+        if failed is not None and is_game_folder(folder):
+            self.source = Source(folder, "", failed)
+        else:
+            self.source = picture_source(folder)
+            if self.source.problem and folder is not None:
+                self.copy_failed[str(folder)] = self.source.problem
+        self.art = pp.GameArt(self.source.folder, self.look())
         self._refresh_pictures()
+        self.text_tab.load_fonts()
         if hasattr(self, "my_pictures"):
             self.my_pictures.fill()
+
+    def copy_again(self) -> None:
+        """After My pictures wrote into the game folder: its pictures are copied again, so what is drawn is what
+        the folder has now."""
+        folder = self.game_folder
+        if folder is None or not pi.same_folder(self.source.copied_from, folder):
+            return
+        self.source = picture_source(folder, rebuild=True)
+        if self.source.problem:
+            self.copy_failed[str(folder)] = self.source.problem
+        self.everything_rebuild = True
+        self.art = pp.GameArt(self.source.folder, self.look())
+        self._refresh_pictures()
+        self.text_tab.load_fonts(again=True)
 
     def look(self) -> str:
         """"game" or "stock": the Pictures choice."""
@@ -1304,23 +1548,30 @@ class PictureMaker:
         return self.art.patched and bool(self.patched_var.get()) and self.art.look != "stock"
 
     def _status(self) -> None:
+        """The save, as the Virtual Villagers patcher says it (vv_picture_studio.py:394-396), then where the pictures
+        come from (VF2's own line)."""
         words = []
         if self.current_slot() is not None:
             words.append(f"{self.folder_var.get()}, {self.slot_var.get()}.")
         else:
-            words.append("No family chosen.")
+            words.append("No save of this game was found in Documents\\LDW.")
         missing = self.art.missing()
-        if self.art.folder is None:
-            words.append("Choose the game folder: the pictures are drawn from its Images.")
-        elif missing:
-            words.append(f"{self.art.folder} is not a Virtual Families 2 game folder the pictures can come from "
-                         f"(missing {', '.join(missing[:3])}{'...' if len(missing) > 3 else ''}).")
+        game = self.game_folder
+        if game is not None and not is_game_folder(game):
+            words.append(NOT_A_GAME_FOLDER.format(folder=game))
+        origin = self.source.copied_from or self.art.folder
+        copied = " (copied into Picture Studio Pictures)" if self.source.copied_from else ""
+        if self.art.folder is None or missing:
+            if game is None or is_game_folder(game):
+                words.append(NONE_FOUND)
         elif self.art.patched:
-            words.append("Drawn from the patched game in " + str(self.art.folder)
+            words.append(f"Drawn from the patched game in {origin}{copied}"
                          + (": the patcher's expansion outfits are shown." if self.patched_var.get()
                             else ", with Patched look off: as the original game draws them."))
         else:
-            words.append(f"Drawn from {self.art.folder}: the original game's pictures (no patcher outfits there).")
+            words.append(f"Drawn from {origin}{copied}: the original game's pictures (no patcher outfits there).")
+        if self.source.problem:
+            words.append(self.source.problem)
         if self.art.folder is not None and not missing:
             replaced = self.art.replaced()
             if self.art.look == "stock":
@@ -1467,22 +1718,22 @@ class PictureMaker:
         baby = item.baby_tone if o["baby_skin"] == SAVED_TONE else int(o["baby_skin"] or 0)
         return tone, baby
 
-    def _grey(self, boxes: dict, view: str, options: dict, unavailable: bool = False) -> dict:
+    def _gray(self, boxes: dict, view: str, options: dict, unavailable: bool = False) -> dict:
         """Gray out what the picked view does not use, and name each grayed choice with why under the choices
         (gray_reasons); returns {key: reason}."""
-        greys = gray_reasons(view, options, unavailable, keys=boxes)
+        grays = gray_reasons(view, options, unavailable, keys=boxes)
         for key, box in boxes.items():
             widget = box["box"] if isinstance(box, dict) else box
             if key == "view":
                 continue
             with contextlib.suppress(tk.TclError):
-                widget.configure(state="disabled" if key in greys else "readonly")
+                widget.configure(state="disabled" if key in grays else "readonly")
         line = self.save_grayed if boxes is self.save_controls else self.custom_grayed
         names = self.save_names if boxes is self.save_controls else \
             {k: b["field"].label for k, b in boxes.items() if isinstance(b, dict)}
         with contextlib.suppress(tk.TclError, AttributeError):
-            line.configure(text=grayed_text(greys, names))
-        return greys
+            line.configure(text=grayed_text(grays, names))
+        return grays
 
     def _show_saved(self) -> None:
         item = self.selected_item()
@@ -1494,7 +1745,7 @@ class PictureMaker:
         options = self.saved_options()
         view = self.saved_view(item)
         reason = why_not(item, view)
-        self._grey(self.save_controls, view, options, unavailable=bool(reason))
+        self._gray(self.save_controls, view, options, unavailable=bool(reason))
         if reason:
             self.shown.pop("save", None)
             self._show(self.save_preview, None, f"{item.label}: {VIEW_NAMES[view]} is not available: {reason}.")
@@ -1590,7 +1841,7 @@ class PictureMaker:
             return
         spec = self.custom_spec()
         view = spec.get("view", HOUSE)
-        self._grey(self.custom_boxes, view, spec)
+        self._gray(self.custom_boxes, view, spec)
         problems: list[str] = []
         try:
             image = render_custom(self.art, spec, patched=self.look_patched(), problems=problems)
@@ -1665,13 +1916,56 @@ class PictureMaker:
             return self.render_saved(item)
         return render_custom(self.art, self.custom_spec(), patched=self.look_patched())
 
-    def save_all(self, folder: str | None = None) -> Path | None:
-        item = self.selected_item()
+    # "Save all in this group..." and "Save the whole family...": the Virtual Villagers patcher's "Save all in this
+    # group..." and "Save the whole village..." (vv_picture_studio.py save_group, save_village, _save_many, _save_items,
+    # _new_folder and _village_label, :677-740), step for step and in its order, with its folder and file names.
+    def _new_folder(self, folder: Path, name: str) -> Path:
+        """folder/name made new, or "name (2)", "name (3)"... when that is taken (vv_picture_studio.py:677-684)."""
+        target = Path(folder) / pi.safe_file_name(name)
+        n = 2
+        while target.exists():
+            target = Path(folder) / pi.safe_file_name(f"{name} ({n})")
+            n += 1
+        target.mkdir(parents=True)
+        return target
+
+    def _family_label(self) -> str:
+        """The family's name, from the Family box's "Save N: <name>" (vv_picture_studio.py:703-704, _village_label).
+        VV falls back to "Save" when no save is picked (never reached here: nobody is listed then); VF2's own word
+        for a family without a name is "Family", as its Family box says."""
+        return self.slot_var.get().split(": ", 1)[-1] if self.current_slot() is not None else "Family"
+
+    def selected_group(self) -> str | None:
+        """The group picked in the list, or the group of the one picked (vv_picture_studio.py selected_location)."""
         selection = self.save_tree.selection()
-        group = item.group if item is not None else (self.save_tree.item(selection[0], "text") if selection else None)
-        if group is None:
-            self._tell("info", "Pick a group (or anyone in it) first.")
+        if not selection:
             return None
+        item = self.item_nodes.get(selection[0])
+        return item.group if item is not None else self.save_tree.item(selection[0], "text")
+
+    def save_all(self, folder: str | None = None) -> Path | None:
+        """"Save all in this group...": everyone in the group picked, "<name>.png" each, in a new folder
+        "<family> - <group>" (vv_picture_studio.py:706-712)."""
+        group = self.selected_group()
+        if group is None:
+            self._tell("info", "Pick a group in the list (or anyone in it) first.")
+            return None
+        return self._save_many([i for i in self.items if i.group == group], folder,
+                               f"{self._family_label()} - {group}", by_group=False)
+
+    def save_family(self, folder: str | None = None) -> Path | None:
+        """"Save the whole family...": everyone in From my save, a folder for each group, in a new folder
+        "<family> - Virtual Families 2" (vv_picture_studio.py:714-718; VV's GAMES[self.game] is one of its five games,
+        here the one game)."""
+        if not self.items:
+            self._tell("info", "Pick a save with family members in it first.")
+            return None
+        return self._save_many(self.items, folder, f"{self._family_label()} - Virtual Families 2", by_group=True)
+
+    def _save_many(self, items, folder, name: str, by_group: bool) -> Path | None:
+        """A bad Custom size is said first; then the folder dialog (Cancel does nothing); a new folder `name` (" (2)"
+        when taken); the pictures; the message: how many, where, and up to 10 that were not saved
+        (vv_picture_studio.py:720-740)."""
         try:
             options = self.export_choice()
         except pi.PictureError as exc:
@@ -1681,41 +1975,57 @@ class PictureMaker:
             folder = filedialog.askdirectory(parent=self.window, title="Save the pictures in...")
         if not folder:
             return None
-        family = self.slot_var.get().split(": ", 1)[-1] if self.current_slot() is not None else "Family"
-        base = pi.safe_file_name(f"{family} - {group}")
-        target, n = Path(folder) / base, 2
-        while target.exists():
-            target, n = Path(folder) / f"{base} ({n})", n + 1
         try:
-            target.mkdir(parents=True)
+            target = self._new_folder(Path(folder), name)
         except OSError as exc:
             self._tell("warning", f"The folder could not be made: {exc}")
             return None
-        saved, failed = 0, []
-        saver = Saver(options)
-        for each in self.items:
-            if each.group != group:
-                continue
-            view = self.saved_view(each) if each is item else each.drawn_in[0]
-            if why_not(each, view):
-                failed.append(f"{each.label}: {VIEW_NAMES[view]} is not available: {why_not(each, view)}")
-                continue
-            try:
-                with upscaled.drawing(bool(options.get("upscaled_art"))):
-                    image = self.render_saved(each, view, own_tones=each is not item)    # the tone picked: theirs only
-                saver.add(image, pi.unique_path(target, pi.safe_file_name(f"{each.label} - {VIEW_NAMES[view]}")),
-                          each.label)
-                saved += 1
-            except (OSError, pi.PictureError, KeyError, ValueError) as exc:
-                failed.append(f"{each.label}: {exc}")
-        late = saver.finish()
-        saved -= len(late)
-        failed += late
+        saved, failed = self._save_items(items, target, options, by_group)
         text = f"{saved} picture(s) saved in {target}."
         if failed:
             text += "\nNot saved:\n" + "\n".join(failed[:10])
         self._tell("info", text)
         return target
+
+    def _save_items(self, items, target: Path, options: dict, by_group: bool) -> tuple[int, list[str]]:
+        """Each picture "<row label>.png" ("(2)" when taken), with `by_group` in a subfolder for its group
+        (vv_picture_studio.py:686-701). VV's groups are its list's locations; VF2's are its list's groups (GROUPS: At
+        home, Left home, Died, In the Family Tree, Tool tray), so every generation is in them. VV draws everyone with
+        the pose choices shown; VF2 draws everyone with the choices shown too, the one picked in the way shown and
+        everyone else in the first way the game draws them, in their own skin tone (the "Drawn as:" choice is each
+        entry's own). VV catches OSError and PictureError; VF2's drawing can also raise KeyError and ValueError (as
+        _show_saved catches). VV makes a group's subfolder outside its try, so a subfolder that cannot be made stops
+        the saving with no message; here (VF2's own choice, kept by the owner, 2026-12-11) it is that picture's "Not
+        saved" line and the rest carry on. The Saver and upscaled.drawing are VF2's own (waifu2x and Upscaled Art;
+        not offered for now)."""
+        saved, failed = 0, []
+        folders: dict[str, Path] = {}
+        picked = self.selected_item()
+        saver = Saver(options)
+        for item in items:
+            try:
+                where = target
+                if by_group:
+                    where = folders.get(item.group)
+                    if where is None:
+                        where = folders[item.group] = self._new_folder(target, item.group)
+                view = self.saved_view(item) if item is picked else item.drawn_in[0]
+                with upscaled.drawing(bool(options.get("upscaled_art"))):
+                    image = self.render_saved(item, view, own_tones=item is not picked)
+                saver.add(image, pi.unique_path(where, pi.safe_file_name(item.label)), item.label)
+                saved += 1
+            except (OSError, pi.PictureError, KeyError, ValueError) as exc:
+                failed.append(f"{item.label}: {exc}")
+        late = saver.finish()
+        return saved - len(late), failed + late
+
+    def _ask(self, question: str) -> bool:
+        """A Yes/No in the patcher's own message box (title "Picture Studio"); No does nothing. Quiet (the tests):
+        the question is kept in `asked` and `answer` is the reply."""
+        if self.quiet:
+            self.asked.append(question)
+            return self.answer
+        return bool(messagebox.askyesno(TITLE, question, parent=self.window))
 
     def _tell(self, kind: str, text: str) -> None:
         self.last_message = text

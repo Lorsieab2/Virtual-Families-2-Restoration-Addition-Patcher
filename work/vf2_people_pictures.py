@@ -1,4 +1,4 @@
-"""The Picture Maker's family members, drawn exactly as Virtual Families 2 draws them.
+"""Picture Studio's family members, drawn exactly as Virtual Families 2 draws them.
 
 Every rule here is the game's own code (the B200 desktop object files, which keep their symbols), and
 tests/test_picture_maker.py runs that code under emulation (tests/vf2_people_emu.py) and compares:
@@ -226,7 +226,7 @@ class Layer:
     col: int = 0
     row: int = 0
     file: str | None = None
-    centre: bool = False            # the blitter's centring flag: a scaled picture keeps its unscaled centre
+    centre: bool = False            # the blitter's centring flag: a scaled picture keeps its unscaled center
     alpha: float = 1.0              # the surface alpha the draw passes (below 1: a ghost)
 
 
@@ -400,7 +400,7 @@ def tree_plan(person: Person, at: tuple = (0, 0), scale: float = 1.0) -> list[La
 
 def tray_outfit_plan(sex: int, picture: int, in_tray: bool = True, at: tuple = (0, 0)) -> list[Layer]:
     """CInventoryManager::DrawItem for a Male or Female Outfit (49h / 4Ah): column 14 of the sex's actions sheet,
-    the outfit's picture as the row, at 70% in the tool tray (100% in the store), centred on `at` by the cell's
+    the outfit's picture as the row, at 70% in the tool tray (100% in the store), centered on `at` by the cell's
     size and moved down 2."""
     image = 582 if sex == MALE else 578
     px, py = at
@@ -835,7 +835,7 @@ class GameArt:
 
 
 def required_files() -> tuple:
-    """The game pictures the Picture Maker reads (Images\\...)."""
+    """The game pictures Picture Studio reads (Images\\...)."""
     names = []
     for name, cols, rows, across, down in IMAGES.values():
         if across * down == 1:
@@ -876,7 +876,7 @@ def render(art: GameArt, plan: list[Layer], tone: int = 0, baby_tone=0,
 
 
 def where(art: GameArt, layer: Layer) -> tuple[int, int]:
-    """Where the blitter puts the layer's top-left: its place, moved by half the shrink when it centres
+    """Where the blitter puts the layer's top-left: its place, moved by half the shrink when it centers
     (BlitRectWithAlpha: x -= (w' - w) / 2 in C's division, w' = trunc(w * s))."""
     if not layer.centre or layer.percent == 100:
         return layer.x, layer.y

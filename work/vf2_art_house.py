@@ -1,4 +1,4 @@
-"""The Picture Maker's house, yard, weather and night pictures for Virtual Families 2, each drawn as the game draws
+"""Picture Studio's house, yard, weather and night pictures for Virtual Families 2, each drawn as the game draws
 it (see vf2_game_pictures for the catalogue they join).
 
 Where the rules come from (the B200 desktop objects, work/desktop_obj_files; tests/test_art_house.py runs every one
@@ -15,15 +15,15 @@ of these in Unicorn, see tests/vf2_house_emu.py):
   improvements bought, the doors, curtains, leaks, holes and things left lying around (the props' "on" bytes,
   CEnvironment +7Ch + 10h x prop), the fridge and the food (CFoodStore +78h), the full bin (theGameState +2Ch) and
   the sock pile (theGameState +148h). Each through ldwGameWindow::Draw(grid, x, y, cell, 1.0).
-* The weather (CWeather::Draw, after the people): by day the screen is filled grey 0.3 at the weather's haze
+* The weather (CWeather::Draw, after the people): by day the screen is filled gray 0.3 at the weather's haze
   (CWeather +1Ch, which moves to the target SetCurrent gives: 0.2 when cloudy, foggy or snowing, 0.3 in rain or a
   storm); then cloudy weather's sunbeams (CSunBeam::Draw), a storm's lightning (CLightning::Draw: a fill of
-  224, 240, 255 at alpha 127) and rain (CRain::Draw: grey lines, not pictures), fog (CFog::Draw: map_fog.png at
+  224, 240, 255 at alpha 127) and rain (CRain::Draw: gray lines, not pictures), fog (CFog::Draw: map_fog.png at
   4 depths), snow (CSnow::Draw). At night CNight::Draw instead.
 * The night (CNight::Draw): each lamp of Assets\\lsmap.dat copies the screen under it (CopyScreenRect) and takes its
   light mask's alpha (ldwImage::SetTransparencyMask: the mask's alpha byte, nothing else); the screen is filled
   dark blue (0, 0, 102) at alpha trunc(178 x darkness + 0.5) (ldwGameWindowImpl::FillRect's own blend: every
-  colour byte d becomes (d x (255 - A) >> 8) + (c x A >> 8)), and each lamp's copy is drawn back over it.
+  color byte d becomes (d x (255 - A) >> 8) + (c x A >> 8)), and each lamp's copy is drawn back over it.
   CNight::GetDarknessLevel is 0 by day, rises over the twilight, then 0.65 for the first two hours after sunset,
   0.85 after, and 1.0 from midnight to the morning twilight.
 The fills and the night are not plain draws: their pictures are `make=` layers (the pixel rules above, checked on
@@ -89,20 +89,20 @@ def f32(value: float) -> float:
 
 
 def fill_bytes(rgba: tuple) -> tuple[tuple[int, int, int], int]:
-    """FillRect(rect, r, g, b, a)'s colour bytes (each float x 255, truncated, through SDL_MapRGB) and its alpha
+    """FillRect(rect, r, g, b, a)'s color bytes (each float x 255, truncated, through SDL_MapRGB) and its alpha
     (a x 255 + 0.5, truncated)."""
     colour = tuple(int(f32(f32(c) * 255.0)) for c in rgba[:3])
     return colour, int(f32(f32(f32(rgba[3]) * 255.0) + 0.5))
 
 
 def colour_floats(value: int) -> tuple:
-    """ldwGameWindow::FillRect(rect, ldwColor): the colour dword's bytes (r, g, b, a from the lowest) / 255."""
+    """ldwGameWindow::FillRect(rect, ldwColor): the color dword's bytes (r, g, b, a from the lowest) / 255."""
     return tuple(f32(((value >> (8 * k)) & 0xFF) / 255.0) for k in range(4))
 
 
 def blend_fill(image: pi.Image, rgba: tuple) -> pi.Image:
-    """FillRect's blend over every pixel of an opaque screen: each colour byte d becomes
-    ((d x (255 - A)) >> 8) + ((c x A) >> 8), in a byte; at A = 255 (a = 1.0) SDL_FillRect paints the colour."""
+    """FillRect's blend over every pixel of an opaque screen: each color byte d becomes
+    ((d x (255 - A)) >> 8) + ((c x A) >> 8), in a byte; at A = 255 (a = 1.0) SDL_FillRect paints the color."""
     colour, a = fill_bytes(rgba)
     out = image.copy()
     if f32(rgba[3]) == 1.0:
@@ -116,7 +116,7 @@ def blend_fill(image: pi.Image, rgba: tuple) -> pi.Image:
     return out
 
 
-HAZE_GREY = (0.3, 0.3, 0.3)                 # CWeather::Draw: the haze's colour, 0.3 each (3E99999Ah)
+HAZE_GREY = (0.3, 0.3, 0.3)                 # CWeather::Draw: the haze's color, 0.3 each (3E99999Ah)
 HAZE = {1: 0.2, 2: 0.3, 3: 0.3, 4: 0.2, 5: 0.2}     # CWeather::SetCurrent: the haze each weather moves to
 WEATHER_NAMES = {0: "sunny", 1: "cloudy", 2: "raining", 3: "stormy", 4: "foggy", 5: "snowing"}
 FLASH = 0x7FFFF0E0                          # Lightning_c_sFlashColor (r, g, b, a = E0h, F0h, FFh, 7Fh)
@@ -128,7 +128,7 @@ def haze_fill(haze: float) -> tuple:
 
 
 def night_alpha(darkness: float) -> int:
-    """CNight::Draw: the colour's alpha byte B2h x darkness + 0.5, truncated (x87)."""
+    """CNight::Draw: the color's alpha byte B2h x darkness + 0.5, truncated (x87)."""
     return int(0xB2 * f32(darkness) + 0.5) & 0xFF
 
 
@@ -158,7 +158,7 @@ def lamps(files: gp.GameFiles) -> list[tuple[int, int, int, int]]:
 def night_plan(files: gp.GameFiles, screen=(0, 0, MAP_SIZE, MAP_SIZE), view=(0, 0)) -> list[dict]:
     """For each lamp CNight::PreDraw lights: the screen rectangle it copies (`copy`), the mask, the part of the mask
     over it (`rect`, in the mask) and where it is drawn back (x, y). A lamp at (x, y) covers the mask's cell
-    centred there (less half a cell, rounded toward zero), cut to the screen."""
+    centered there (less half a cell, rounded toward zero), cut to the screen."""
     out = []
     for kind, x, y, _who in lamps(files):
         name, cell = gp.cell_of(files, LIGHT_MASKS[kind], 0)
@@ -217,7 +217,7 @@ def night_image(files: gp.GameFiles, darkness: float, box=(0, 0, MAP_SIZE, MAP_S
 
 
 # ------------------------------------------------------------------ rain (CRain) and its lines
-RAIN_COLOUR = 0x007F7F7F                    # CRain::Draw: ldwColor 7F7F7Fh, grey
+RAIN_COLOUR = 0x007F7F7F                    # CRain::Draw: ldwColor 7F7F7Fh, gray
 RAIN_DROPS = 512                            # CRain: 512 drops; Draw draws intensity x 512 of them
 
 
@@ -243,7 +243,7 @@ def rain_drops(screen=(0, 0, 1024, 730), count: int = RAIN_DROPS, seed: int = 2)
 
 
 def rain_lines(drops, intensity: float = 1.0) -> list[tuple]:
-    """CRain::Draw: for each of the first intensity x 512 drops, DrawLine(x, y, x before, y before, grey, alpha
+    """CRain::Draw: for each of the first intensity x 512 drops, DrawLine(x, y, x before, y before, gray, alpha
     speed x 0.7 / 60 at the drop fading to 0 at its tail)."""
     out = []
     for k, (x, y, bx, by, _dx, speed) in enumerate(drops):
@@ -257,7 +257,7 @@ def draw_line(image: pi.Image, x0: int, y0: int, x1: int, y1: int, colour: int, 
               clip=None) -> None:
     """ldwGameWindowImpl::DrawLine(x0, y0, x1, y1, ldwColor, a0, a1) on an opaque screen, step for step: nothing
     if either end is outside the clipping rectangle (its right and bottom edges count as inside); a Bresenham line
-    from (x0, y0) to (x1, y1), both ends drawn, each pixel's colour bytes d becoming ((d x (255 - a)) >> 8) +
+    from (x0, y0) to (x1, y1), both ends drawn, each pixel's color bytes d becoming ((d x (255 - a)) >> 8) +
     ((c x a) >> 8) in a byte, the alpha a going from trunc(a0 x 255 + 0.5) in steps of
     trunc(|A0 - A1| x 256 / (2 x the longer side)) / 256 toward A1, in 8.8 fixed point."""
     left, top, right, bottom = clip or (0, 0, image.width, image.height)
@@ -330,7 +330,7 @@ SPLASH_IMAGE = 495                          # raindrops.png, 3 frames (CFloating
 
 
 def splash_draws(files: gp.GameFiles) -> list[tuple]:
-    """Each splash's frame as CFloatingAnim::Draw draws it: centred on the point (less half a cell, 11, 8)."""
+    """Each splash's frame as CFloatingAnim::Draw draws it: centered on the point (less half a cell, 11, 8)."""
     out = []
     for x, y, frame in SPLASH_POINTS:
         name, rect = gp.cell_of(files, SPLASH_IMAGE, frame)
@@ -358,7 +358,7 @@ def snow_flakes(screen=(0, 0, 1024, 730), seed: int = 5) -> list[list[tuple]]:
 
 
 def snow_draws(files: gp.GameFiles, flakes) -> list[gp.Draw]:
-    """Each flake as ldwGameWindow::DrawScaled(snowflake, x, y, alpha, percent, centred) hands it to the blitter: a
+    """Each flake as ldwGameWindow::DrawScaled(snowflake, x, y, alpha, percent, centered) hands it to the blitter: a
     scaled flake moved by half what it shrinks (ScaledClipRect, rounded toward zero)."""
     w, h = files.size("snowflake.png")
     out = []
@@ -653,14 +653,14 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
             add(f"house/weather/haze/{haze}", "Weather, day and night/Weather",
                 f"Daytime haze in {words} weather (over the map)",
                 [computed(f"haze/{haze}", whole, lambda f, h=haze: blend_fill(map_image(f), haze_fill(h)))], True,
-                f"By day CWeather::Draw fills the screen grey 76, 76, 76 at the weather's haze, which moves to "
+                f"By day CWeather::Draw fills the screen gray 76, 76, 76 at the weather's haze, which moves to "
                 f"{haze} in {words} weather (CWeather::SetCurrent).", weather_check)
         add("house/weather/lightning", "Weather, day and night/Weather",
             "Lightning flash in a daytime storm (over the map; the rain's lines left out)",
             [computed("lightning", whole, lambda f: blend_fill(blend_fill(map_image(f), haze_fill(0.3)),
                                                                colour_floats(FLASH)))], True,
             "In a storm, after the haze, CLightning::Draw fills the screen with 224, 240, 255 at alpha 127 while the "
-            "flash lasts; then CRain::Draw draws the rain as grey lines (not a picture).",
+            "flash lasts; then CRain::Draw draws the rain as gray lines (not a picture).",
             CHECKED.format(code="CWeather::Draw and CLightning::Draw") + " The fill's pixels: "
             "ldwGameWindowImpl::FillRect run in Unicorn on real pixels.")
         if files.has("sunbeam.png"):
@@ -701,10 +701,10 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
             splashes = splash_draws(files)
             for key, label, haze, flash, why in (
                     ("rain", "Rain over the house (a moment of rain at full strength)", 0.3, False,
-                     "In rain CRain::Update adds a splash (raindrops.png, 3 frames, centred) where a random point of "
+                     "In rain CRain::Update adds a splash (raindrops.png, 3 frames, centered) where a random point of "
                      "the view is ground of material 2 (on materials 4 and 5 a water ring instead; elsewhere none), "
                      "drawn in the scene under the weather; CWeather::Draw then fills the haze (0.3 here, its "
-                     "target) and CRain::Draw draws its 512 drops as grey lines from each drop back to where it was, "
+                     "target) and CRain::Draw draws its 512 drops as gray lines from each drop back to where it was, "
                      "fading from alpha speed x 0.7 / 60 to 0 (ldwGameWindowImpl::DrawLine)."),
                     ("storm", "A storm over the house, with the lightning flash", 0.3, True,
                      "As rain, with the storm's lightning flash (CLightning::Draw: 224, 240, 255 at alpha 127) "
@@ -721,12 +721,12 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
                 + snow_draws(files, flakes), True,
                 "In snow CWeather::Draw fills the haze (0.2, its target) and CSnow::Draw draws 4 layers of 32 flakes "
                 "(snowflake.png): the nearest whole, the others at 83%, 66% and 50% and alpha 0.87, 0.73 and 0.6, "
-                "each moved by half what it shrinks (ldwGameWindow::DrawScaled, centred). The flakes' places are a "
+                "each moved by half what it shrinks (ldwGameWindow::DrawScaled, centered). The flakes' places are a "
                 "fixed stand-in for the game's random numbers. The settling snow on the ground (CSnow::DrawIce) is "
                 "left out.",
                 CHECKED.format(code="CWeather::Draw, CSnow::Draw and ldwGameWindow::DrawScaled as far as "
                                     "BlitRectWithAlpha") + " The haze's pixels: ldwGameWindowImpl::FillRect run in "
-                "Unicorn. The scaled, faded flakes' pixels are the Picture Maker's own scaling and fading, not "
+                "Unicorn. The scaled, faded flakes' pixels are Picture Studio's own scaling and fading, not "
                 "checked against BlitRectWithAlpha (they can differ by a level or two).")
 
         # ---- night
