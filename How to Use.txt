@@ -519,7 +519,9 @@ your own: pick the sex, age, head
 turn old at 45, as in the game. A patched game shows the patcher's Holiday
 outfits; untick Patched look for the original game's look. Save PNG saves at
 the game's size, 2x or 4x (crisp) or your own size (smooth), with a small clear
-margin unless you untick it. Your saves are only read.
+margin unless you untick it. Save all in this group saves everyone in the group
+picked; Save the whole family saves everyone, a folder for each group. Your
+saves are only read.
 Every picture (the third tab, as in the Virtual Families 1 patcher): every
 picture the game has, drawn as the game draws it, by category (meters and bars,
 buttons, dialogs, icons, fonts, house and yard, furniture, food, weather and

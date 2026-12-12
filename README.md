@@ -387,7 +387,12 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `scripts/build_vf2_carried_items.py` with `tests/vf2_carry_scan.py`). **Patched look** follows the game folder
   chosen (on when it has the patcher's frames). PNGs
   are cut to the drawn pixels (with a small margin, or none) at the game's size, 2x or 4x (crisp) or a custom size
-  (smooth). The pictures come from the game folder; no game art ships. Saves and game folders are only read.
+  (smooth). **Save PNG...**, **Save all in this group...** and **Save the whole family...** sit in one row under the
+  choices, as the Virtual Villagers patcher's three: the group's pictures go into a new folder "<family> -
+  <group>", each "<name>.png" ("(2)" when taken); the whole family goes into a new folder "<family> - Virtual
+  Families 2", a folder for each group (a group folder that cannot be made is named under "Not saved" and the
+  rest are saved). The pictures come from the game folder; no game art ships. Saves and game folders are only
+  read.
   How it is checked (`tests/test_picture_maker.py`, with the B200 desktop objects and the original game): the game's
   own `CAnimManager::LoadAssets` builds the link points (`src/vf2_people_links.json`, made by
   `scripts/build_vf2_people_links.py`), and `DrawDetailVillager`, `DrawEventVillager`, `DrawVillager` with

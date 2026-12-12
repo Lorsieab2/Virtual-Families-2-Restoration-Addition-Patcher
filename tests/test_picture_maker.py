@@ -1118,6 +1118,74 @@ def test_the_whole_family_saves_every_picture(tk_root, tmp_path, monkeypatch):
     maker.close()
 
 
+def test_the_three_save_buttons_are_one_row(tk_root, monkeypatch):
+    """As the Virtual Villagers patcher's (vv_picture_studio.py:510-513): side by side, in this order."""
+    maker, _said, _asked = _family_window(tk_root, monkeypatch, [])
+    whole = next(w for w in _widgets(maker.window)
+                 if w.winfo_class() == "TButton" and w.cget("text") == "Save the whole family...")
+    row = whole.master.pack_slaves()
+    assert [b.cget("text") for b in row] == ["Save PNG...", "Save all in this group...", "Save the whole family..."]
+    assert [b.pack_info()["side"] for b in row] == ["left", "left", "left"]
+    maker.close()
+
+
+def test_save_all_in_this_group_nothing_picked(tk_root, tmp_path, monkeypatch):
+    maker, said, asked = _family_window(tk_root, monkeypatch, [_family_save(tmp_path / "saves")])
+    assert maker.items and maker.save_all() is None
+    assert said == [("info", "Picture Studio", "Pick a group in the list (or anyone in it) first.")] and asked == []
+    maker.close()
+
+
+@needs_game
+def test_save_all_in_this_group_uses_the_virtual_villagers_names(tk_root, tmp_path, monkeypatch):
+    """The folder "<family> - <group>" (" (2)" when taken) and each picture "<name>.png", as VV's save_group."""
+    out = tmp_path / "out"
+    out.mkdir()
+    maker, said, asked = _family_window(tk_root, monkeypatch, [_family_save(tmp_path / "saves")], str(GAME_DIR),
+                                        chosen=str(out))
+    family = maker.slot_var.get().split(": ", 1)[1]
+    group = maker.save_tree.get_children()[0]                     # a group's own row: everyone in it
+    maker.save_tree.selection_set(group)
+    home = [it for it in maker.items if it.group == "At home"]
+    target = maker.save_all()
+    assert asked == ["Save the pictures in..."] and target == out / pi.safe_file_name(f"{family} - At home")
+    assert sorted(p.name for p in target.iterdir()) == sorted(pi.safe_file_name(it.label) + ".png" for it in home)
+    assert said == [("info", "Picture Studio", f"{len(home)} picture(s) saved in {target}.")]
+    elsa = next(it for it in home if it.label == "Elsa")
+    assert pi.decode_png((target / "Elsa.png").read_bytes()) == pi.export(
+        pm.render_item(maker.art, elsa, elsa.drawn_in[0]), **maker.export_choice())
+    said.clear()
+    node = next(n for n, it in maker.item_nodes.items() if it is elsa)      # anyone in it: the same group
+    maker.save_tree.selection_set(node)
+    maker._picked_saved()
+    again = maker.save_all()
+    assert again == out / pi.safe_file_name(f"{family} - At home (2)")
+    assert len(list(again.glob("*.png"))) == len(home)
+    maker.close()
+
+
+@needs_game
+def test_a_group_folder_that_cannot_be_made_is_not_saved_and_the_rest_carry_on(tk_root, tmp_path, monkeypatch):
+    """VF2's own choice (kept by the owner, 2026-12-11): a "Not saved" line for each of its pictures, never a stop."""
+    out = tmp_path / "out"
+    out.mkdir()
+    maker, said, _asked = _family_window(tk_root, monkeypatch, [_family_save(tmp_path / "saves")], str(GAME_DIR),
+                                         chosen=str(out))
+    made = maker._new_folder
+
+    def new_folder(folder, name):
+        if name == "Tool tray":
+            raise OSError("no room")
+        return made(folder, name)
+    maker._new_folder = new_folder
+    target = maker.save_family()
+    tray = [it for it in maker.items if it.group == "Tool tray"]
+    assert tray and sorted(p.name for p in target.iterdir()) == ["At home"]
+    assert said == [("info", "Picture Studio", f"{len(maker.items) - len(tray)} picture(s) saved in {target}.\n"
+                                               "Not saved:\n" + "\n".join(f"{it.label}: no room" for it in tray))]
+    maker.close()
+
+
 def test_what_is_not_checked_is_said():
     holiday = pp.Person(pp.FEMALE, 3, 51, 400)
     assert any(pm.NOT_CHECKED in n for n in pm.notes(pm.HOUSE, holiday, patched=True))

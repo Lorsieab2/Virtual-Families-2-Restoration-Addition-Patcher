@@ -990,13 +990,13 @@ class PictureMaker:
         self.save_names = {key: label for key, label, _values in rows}
         self.save_grayed = ttk.Label(ways, text="", wraplength=320, justify="left", foreground="#555555")
         self.save_grayed.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        # The three in one row, as the Virtual Villagers patcher's "Save PNG...", "Save all in this group..." and
+        # "Save the whole village..." (vv_picture_studio.py:510-513).
         buttons = ttk.Frame(pane, padding=(0, 6))
         buttons.pack(fill="x")
-        ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(anchor="w")
-        ttk.Button(buttons, text="Save all in this group...", command=self.save_all).pack(anchor="w", pady=(6, 0))
-        # After "Save all in this group...", as the Virtual Villagers patcher's "Save the whole village..."
-        # (vv_picture_studio.py:510-513; there the three are in one row, here they are stacked as the other two are).
-        ttk.Button(buttons, text="Save the whole family...", command=self.save_family).pack(anchor="w", pady=(6, 0))
+        ttk.Button(buttons, text="Save PNG...", command=lambda: self.save_png("save")).pack(side="left")
+        ttk.Button(buttons, text="Save all in this group...", command=self.save_all).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text="Save the whole family...", command=self.save_family).pack(side="left", padx=(6, 0))
         self.save_tree.bind("<<TreeviewSelect>>", lambda _e: self._picked_saved())
 
     def _build_custom_tab(self) -> None:
@@ -1668,60 +1668,9 @@ class PictureMaker:
             return self.render_saved(item)
         return render_custom(self.art, self.custom_spec(), patched=self.look_patched())
 
-    def save_all(self, folder: str | None = None) -> Path | None:
-        item = self.selected_item()
-        selection = self.save_tree.selection()
-        group = item.group if item is not None else (self.save_tree.item(selection[0], "text") if selection else None)
-        if group is None:
-            self._tell("info", "Pick a group (or anyone in it) first.")
-            return None
-        try:
-            options = self.export_choice()
-        except pi.PictureError as exc:
-            self._tell("warning", str(exc))
-            return None
-        if folder is None:
-            folder = filedialog.askdirectory(parent=self.window, title="Save the pictures in...")
-        if not folder:
-            return None
-        family = self.slot_var.get().split(": ", 1)[-1] if self.current_slot() is not None else "Family"
-        base = pi.safe_file_name(f"{family} - {group}")
-        target, n = Path(folder) / base, 2
-        while target.exists():
-            target, n = Path(folder) / f"{base} ({n})", n + 1
-        try:
-            target.mkdir(parents=True)
-        except OSError as exc:
-            self._tell("warning", f"The folder could not be made: {exc}")
-            return None
-        saved, failed = 0, []
-        saver = Saver(options)
-        for each in self.items:
-            if each.group != group:
-                continue
-            view = self.saved_view(each) if each is item else each.drawn_in[0]
-            if why_not(each, view):
-                failed.append(f"{each.label}: {VIEW_NAMES[view]} is not available: {why_not(each, view)}")
-                continue
-            try:
-                with upscaled.drawing(bool(options.get("upscaled_art"))):
-                    image = self.render_saved(each, view, own_tones=each is not item)    # the tone picked: theirs only
-                saver.add(image, pi.unique_path(target, pi.safe_file_name(f"{each.label} - {VIEW_NAMES[view]}")),
-                          each.label)
-                saved += 1
-            except (OSError, pi.PictureError, KeyError, ValueError) as exc:
-                failed.append(f"{each.label}: {exc}")
-        late = saver.finish()
-        saved -= len(late)
-        failed += late
-        text = f"{saved} picture(s) saved in {target}."
-        if failed:
-            text += "\nNot saved:\n" + "\n".join(failed[:10])
-        self._tell("info", text)
-        return target
-
-    # "Save the whole family...": the Virtual Villagers patcher's "Save the whole village..." (vv_picture_studio.py
-    # save_village and _save_many, :714-740, with the helpers they call, :677-704), step for step and in its order.
+    # "Save all in this group..." and "Save the whole family...": the Virtual Villagers patcher's "Save all in this
+    # group..." and "Save the whole village..." (vv_picture_studio.py save_group, save_village, _save_many, _save_items,
+    # _new_folder and _village_label, :677-740), step for step and in its order, with its folder and file names.
     def _new_folder(self, folder: Path, name: str) -> Path:
         """folder/name made new, or "name (2)", "name (3)"... when that is taken (vv_picture_studio.py:677-684)."""
         target = Path(folder) / pi.safe_file_name(name)
@@ -1735,51 +1684,83 @@ class PictureMaker:
     def _family_label(self) -> str:
         """The family's name, from the Family box's "Save N: <name>" (vv_picture_studio.py:703-704, _village_label).
         VV falls back to "Save" when no save is picked (never reached here: nobody is listed then); VF2's own word
-        for a family without a name is "Family", as its Family box and save_all say."""
+        for a family without a name is "Family", as its Family box says."""
         return self.slot_var.get().split(": ", 1)[-1] if self.current_slot() is not None else "Family"
 
+    def selected_group(self) -> str | None:
+        """The group picked in the list, or the group of the one picked (vv_picture_studio.py selected_location)."""
+        selection = self.save_tree.selection()
+        if not selection:
+            return None
+        item = self.item_nodes.get(selection[0])
+        return item.group if item is not None else self.save_tree.item(selection[0], "text")
+
+    def save_all(self, folder: str | None = None) -> Path | None:
+        """"Save all in this group...": everyone in the group picked, "<name>.png" each, in a new folder
+        "<family> - <group>" (vv_picture_studio.py:706-712)."""
+        group = self.selected_group()
+        if group is None:
+            self._tell("info", "Pick a group in the list (or anyone in it) first.")
+            return None
+        return self._save_many([i for i in self.items if i.group == group], folder,
+                               f"{self._family_label()} - {group}", by_group=False)
+
     def save_family(self, folder: str | None = None) -> Path | None:
-        """Everyone in From my save, a folder for each group, in a new folder "<family> - Virtual Families 2"."""
-        # 1) Nobody listed (vv_picture_studio.py:715-717).
+        """"Save the whole family...": everyone in From my save, a folder for each group, in a new folder
+        "<family> - Virtual Families 2" (vv_picture_studio.py:714-718; VV's GAMES[self.game] is one of its five games,
+        here the one game)."""
         if not self.items:
             self._tell("info", "Pick a save with family members in it first.")
             return None
-        # 2) A bad Custom size (vv_picture_studio.py:721-725).
+        return self._save_many(self.items, folder, f"{self._family_label()} - Virtual Families 2", by_group=True)
+
+    def _save_many(self, items, folder, name: str, by_group: bool) -> Path | None:
+        """A bad Custom size is said first; then the folder dialog (Cancel does nothing); a new folder `name` (" (2)"
+        when taken); the pictures; the message: how many, where, and up to 10 that were not saved
+        (vv_picture_studio.py:720-740)."""
         try:
             options = self.export_choice()
         except pi.PictureError as exc:
             self._tell("warning", str(exc))
             return None
-        # 3) The folder dialog; Cancel does nothing (vv_picture_studio.py:726-729).
         if folder is None:
             folder = filedialog.askdirectory(parent=self.window, title="Save the pictures in...")
         if not folder:
             return None
-        # 4) A new folder "<family> - <game title>" (vv_picture_studio.py:718, :730-734; VV's GAMES[self.game] is
-        # one of its five games, here the one game).
         try:
-            target = self._new_folder(Path(folder), f"{self._family_label()} - Virtual Families 2")
+            target = self._new_folder(Path(folder), name)
         except OSError as exc:
             self._tell("warning", f"The folder could not be made: {exc}")
             return None
-        # 5) A subfolder for each group, each picture "<row label>.png", "(2)" when taken (vv_picture_studio.py:686-701,
-        # _save_items with by_group). VV's groups are the list's locations; VF2's are the list's groups (GROUPS: At
-        # home, Left home, Died, In the Family Tree, Tool tray), so every generation is in them. VV draws everyone with
-        # the pose choices shown; VF2 draws everyone with the choices shown too, the picked one in the way shown and
-        # everyone else in the first way the game draws them, in their own skin tone (as save_all does: the "Drawn
-        # as:" choice is each entry's own). VV catches OSError and PictureError; VF2's drawing can also raise KeyError
-        # and ValueError (as _show_saved and save_all catch). VV makes a group's subfolder outside its try, so a
-        # subfolder that cannot be made stops the saving with no message; here it is that picture's "Not saved" line.
-        # The Saver and upscaled.drawing are VF2's own (waifu2x and Upscaled Art, as save_all; not offered for now).
+        saved, failed = self._save_items(items, target, options, by_group)
+        text = f"{saved} picture(s) saved in {target}."
+        if failed:
+            text += "\nNot saved:\n" + "\n".join(failed[:10])
+        self._tell("info", text)
+        return target
+
+    def _save_items(self, items, target: Path, options: dict, by_group: bool) -> tuple[int, list[str]]:
+        """Each picture "<row label>.png" ("(2)" when taken), with `by_group` in a subfolder for its group
+        (vv_picture_studio.py:686-701). VV's groups are its list's locations; VF2's are its list's groups (GROUPS: At
+        home, Left home, Died, In the Family Tree, Tool tray), so every generation is in them. VV draws everyone with
+        the pose choices shown; VF2 draws everyone with the choices shown too, the one picked in the way shown and
+        everyone else in the first way the game draws them, in their own skin tone (the "Drawn as:" choice is each
+        entry's own). VV catches OSError and PictureError; VF2's drawing can also raise KeyError and ValueError (as
+        _show_saved catches). VV makes a group's subfolder outside its try, so a subfolder that cannot be made stops
+        the saving with no message; here (VF2's own choice, kept by the owner, 2026-12-11) it is that picture's "Not
+        saved" line and the rest carry on. The Saver and upscaled.drawing are VF2's own (waifu2x and Upscaled Art;
+        not offered for now)."""
         saved, failed = 0, []
         folders: dict[str, Path] = {}
         picked = self.selected_item()
         saver = Saver(options)
-        for item in self.items:
+        for item in items:
             try:
-                where = folders.get(item.group)
-                if where is None:
-                    where = folders[item.group] = self._new_folder(target, item.group)
+                where = target
+                if by_group:
+                    where = folders.get(item.group)
+                    if where is None:
+                        where = folders[item.group] = self._new_folder(target, item.group)
                 view = self.saved_view(item) if item is picked else item.drawn_in[0]
                 with upscaled.drawing(bool(options.get("upscaled_art"))):
                     image = self.render_saved(item, view, own_tones=item is not picked)
@@ -1788,14 +1769,7 @@ class PictureMaker:
             except (OSError, pi.PictureError, KeyError, ValueError) as exc:
                 failed.append(f"{item.label}: {exc}")
         late = saver.finish()
-        saved -= len(late)
-        failed += late
-        # 6) The message: how many, where, and up to 10 that were not saved (vv_picture_studio.py:736-739).
-        text = f"{saved} picture(s) saved in {target}."
-        if failed:
-            text += "\nNot saved:\n" + "\n".join(failed[:10])
-        self._tell("info", text)
-        return target
+        return saved - len(late), failed + late
 
     def _tell(self, kind: str, text: str) -> None:
         self.last_message = text

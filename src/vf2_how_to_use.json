@@ -1049,7 +1049,7 @@
         "House: carry any item (unused marked), direction, body position, ghost. Any skin tone. Grayed-out choices say why.",
         "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
         "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
-        "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",
+        "Save PNG: game size, 2x, 4x or your own size. Save all in this group, or Save the whole family: a folder for each group. Saves are read only.",
         "My pictures: yours for any game picture, from a file, game-font text or another tab. Keep it, then put it in a modded copy; the game's can go back."
       ]
     },
