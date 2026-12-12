@@ -300,8 +300,9 @@ class ToolsTabMixin:
     # -- Picture Maker ------------------------------------------------------
 
     def picture_maker(self):
-        """The Picture Maker (vf2_picture_maker): the family in a save, and family members made from parts, drawn
-        as the game draws them and saved as clear PNGs. One at a time: a second click brings it to the front."""
+        """Picture Studio (vf2_picture_maker): the family in a save, and family members made from parts, drawn as the
+        game draws them and saved as clear PNGs. One at a time: a second click brings it to the front. It does not hold
+        the patcher, as the Virtual Villagers patcher's Picture Studio does not."""
         import vf2_family_tree_window as tree_window
         import vf2_picture_maker
         folders = vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder())

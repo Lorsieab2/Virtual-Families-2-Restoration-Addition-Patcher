@@ -871,8 +871,12 @@ def test_the_tools_tab_opens_one_picture_maker(tk_root, tmp_path, monkeypatch):
     folder.mkdir(parents=True)
     monkeypatch.setattr(sb, "documents_folder", lambda: tmp_path / "Documents")
     app = gui.VF2PatcherGUI(tk_root)
+    held = []
+    monkeypatch.setattr(app, "_hold", lambda *args, **kwargs: held.append(args))
     maker = app.picture_maker()
     assert maker.window.title() == "Picture Studio" and "picture_maker" in app.help_keys
+    maker.window.update()
+    assert held == [] and tk_root.grab_current() is None    # not held: the patcher stays usable (VV's way)
     assert app.picture_maker() is maker                                     # one at a time
     assert [maker.notebook.tab(t, "text") for t in maker.notebook.tabs()] == ["From my save", "Make your own",
                                                                              "Every picture", "My pictures"]

@@ -772,7 +772,9 @@ class Saver:
 
 
 def open_picture_maker(app, folders: list[Path], game_folder: str = "") -> "PictureMaker":
-    """Open (or raise) the Picture Maker over the patcher window `app` (a VF2PatcherGUI)."""
+    """Open (or raise) Picture Studio beside the patcher window `app` (a VF2PatcherGUI). It does not hold the patcher:
+    the patcher stays usable while it is open, as the Virtual Villagers patcher's Picture Studio (owner,
+    2026-12-11)."""
     existing = getattr(app, "_picture_maker", None)
     if existing is not None:
         with contextlib.suppress(tk.TclError):
@@ -781,9 +783,6 @@ def open_picture_maker(app, folders: list[Path], game_folder: str = "") -> "Pict
                 existing.window.lift()
                 return existing
     maker = PictureMaker(getattr(app, "root", app), folders, game_folder)
-    hold = getattr(app, "_hold", None)
-    if hold is not None:
-        hold(maker.window)
     app._picture_maker = maker
     return maker
 
@@ -1261,8 +1260,6 @@ class PictureMaker:
         return not self.cancel_saving
 
     def close(self) -> None:
-        with contextlib.suppress(tk.TclError):
-            self.window.grab_release()
         if self.window.winfo_exists():
             self.window.destroy()
 
