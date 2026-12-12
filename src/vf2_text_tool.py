@@ -70,7 +70,7 @@ ALIGNMENTS = (
 # "Outline the letters that are not the game's own (preview only)": the Virtual Villagers patcher's dotted boxes and
 # legend (vv_pictures_text_tab.py MARK_COLOURS), for VF2's kinds of letter (vf2_game_text.Glyph.kind).
 MARK_COLORS = {"patcher": "#2a6fdb", "made": "#e07800", "emoji": "#a040d0", "missing": "#d02020"}
-MARK_OF = {"patcher": "patcher", "runtime": "made", "windows": "made", "run": "made", "colour": "emoji",
+MARK_OF = {"patcher": "patcher", "runtime": "made", "windows": "made", "run": "made", "color": "emoji",
            "box": "missing"}
 LEGEND = (("patcher", "patcher-made"), ("made", "generated"), ("emoji", "emoji"))
 

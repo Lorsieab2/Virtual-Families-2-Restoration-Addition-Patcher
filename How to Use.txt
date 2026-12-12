@@ -526,7 +526,7 @@ the game's size, 2x or 4x (crisp) or your own size (smooth), with a small clear
 margin unless you untick it. Save all in this group saves everyone in the group
 picked; Save the whole family saves everyone, a folder for each group. Your
 saves are only read.
-Everything (the third tab, as in the Virtual Villagers patcher): every
+Everything (the fourth tab, as in the Virtual Villagers patcher): every
 picture the game has, drawn as the game draws it, by category (meters and bars,
 buttons, dialogs, icons, fonts, house and yard, furniture, food, weather and
 night, effects, animals, people, store, collectibles, screens, the patcher's
@@ -539,15 +539,15 @@ Save all of this saves the picked picture's group; Save all saves the category
 chosen beside it (or every category); Save all in this group and Save all shown
 save a group or everything shown. Each is a folder per category, cut to the
 drawn pixels or at the picture's whole size.
-My pictures (the fourth tab): put your own picture in place of one of the
+My pictures (the fifth tab): put your own picture in place of one of the
 game's (furniture, posters, couches, upgrades, screens...). Pick the game's
 picture, then make yours from a picture file, from text in the game's own
 fonts, or from the picture on another tab; fit it into the whole picture or
 one cell, and see both side by side. Keep as my picture saves it in the
-patcher's own My Pictures folder. Put my pictures in this game folder puts
-them into a modded copy (never the original game), keeping each picture it
-replaces; Put the game's pictures back puts those back. Patching the folder
-again keeps your pictures in.
+patcher's own My Pictures folder. Put my pictures in this game folder asks
+first (Yes/No), then puts them into a modded copy (never the original game),
+keeping each picture it replaces; Put the game's pictures back puts those
+back. Patching the folder again keeps your pictures in.
 
 Crash capture QA only (optional):
 The patcher never changes Windows Error Reporting settings or launches the

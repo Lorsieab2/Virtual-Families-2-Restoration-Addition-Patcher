@@ -9,7 +9,7 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
   event screen, as the main screen's portrait, in the Family Tree as a parent or as a child, and their outfit as
   the tool tray shows it), at home or not (the owner, 2026-12-07: "we should always be able to choose all the
   posings"); the list says where the game draws them now, and that is the way first shown. A way that cannot be
-  drawn for an entry (a person's way for a tool-tray outfit) stays in the list, greyed with its reason (why_not).
+  drawn for an entry (a person's way for a tool-tray outfit) stays in the list, grayed with its reason (why_not).
 * "Make your own": any sex, age, head (hairstyle) and outfit, in any of those ways.
 * "Everything" (the Virtual Villagers patcher's name): every picture the game has (vf2_game_pictures and the
   vf2_art_*.py modules), the same pictures as the Virtual Families 1 patcher's Every picture tab: every picture file
@@ -19,7 +19,7 @@ The Fish and Plant Tycoon Fix Patcher's Picture Studio (src/picture_studio.py), 
   says why the game never shows it. Save PNG, Save all of this (the picked one's group), Save all (a category, or
   every category), Save all in this group, Save all shown, each in a folder per category.
 * Both people tabs: in the house, any item a family member can carry (every cell of carrying.png and
-  collectables_small.png, the ones the game never shows too, each labelled), in any body position (which sets the
+  collectables_small.png, the ones the game never shows too, each labeled), in any body position (which sets the
   frame and direction, as CVillager::StartWaiting does), facing any direction (CVillager+1BB90), alive or as the
   ghost the game draws when one dies. On every view, any skin tone of the patcher's Skin Tones (Default/Base Game and the
   ten, offered whether or not the patch is in the game; From my save starts at the tone its file keeps), and the
@@ -106,7 +106,7 @@ SAME_TONE = "same"                      # the babies: the family member's own to
 @dataclass(frozen=True)
 class SavedItem:
     """One entry of From my save. `views`: every way offered (ALL_VIEWS: always all of them, the ones that cannot
-    be drawn for this entry greyed with why_not's reason); `drawn_in`: the ways the game draws them now (the
+    be drawn for this entry grayed with why_not's reason); `drawn_in`: the ways the game draws them now (the
     list's "In the game" column, the first picked when they are clicked, and the way Save all draws them)."""
     id: str
     label: str
@@ -122,7 +122,7 @@ class SavedItem:
 
 
 def why_not(item: SavedItem, view: str) -> str:
-    """"" when `item` can be drawn `view`, else the short reason the choice is greyed out (never drawn some other
+    """"" when `item` can be drawn `view`, else the short reason the choice is grayed out (never drawn some other
     way instead). Every family member has every way: the game draws every age from the same cells (only smaller
     below 14, the head old from 45). A tool-tray outfit is a picture of an outfit, not of a person."""
     if view not in VIEW_NAMES:
@@ -136,7 +136,7 @@ def why_not(item: SavedItem, view: str) -> str:
 
 
 def view_label(item: SavedItem | None, view: str) -> str:
-    """A view's name in the Drawn as list: greyed (marked not available) when why_not has a reason."""
+    """A view's name in the Drawn as list: grayed (marked not available) when why_not has a reason."""
     if item is not None and why_not(item, view):
         return f"{VIEW_NAMES[view]} ({UNAVAILABLE})"
     if item is not None and item.drawn_in and view not in item.drawn_in:
@@ -928,6 +928,8 @@ class PictureMaker:
         self.problems: list[str] = []
         self.quiet = False                            # tests: messages are kept, not shown
         self.last_message = ""
+        self.asked: list[str] = []                    # tests: the Yes/No questions asked while quiet
+        self.answer = True                            # tests: the reply to them
         self._build()
         self.game_var.trace_add("write", lambda *_a: self._game_changed())
         self._load_folders()
@@ -1698,22 +1700,22 @@ class PictureMaker:
         baby = item.baby_tone if o["baby_skin"] == SAVED_TONE else int(o["baby_skin"] or 0)
         return tone, baby
 
-    def _grey(self, boxes: dict, view: str, options: dict, unavailable: bool = False) -> dict:
+    def _gray(self, boxes: dict, view: str, options: dict, unavailable: bool = False) -> dict:
         """Gray out what the picked view does not use, and name each grayed choice with why under the choices
         (gray_reasons); returns {key: reason}."""
-        greys = gray_reasons(view, options, unavailable, keys=boxes)
+        grays = gray_reasons(view, options, unavailable, keys=boxes)
         for key, box in boxes.items():
             widget = box["box"] if isinstance(box, dict) else box
             if key == "view":
                 continue
             with contextlib.suppress(tk.TclError):
-                widget.configure(state="disabled" if key in greys else "readonly")
+                widget.configure(state="disabled" if key in grays else "readonly")
         line = self.save_grayed if boxes is self.save_controls else self.custom_grayed
         names = self.save_names if boxes is self.save_controls else \
             {k: b["field"].label for k, b in boxes.items() if isinstance(b, dict)}
         with contextlib.suppress(tk.TclError, AttributeError):
-            line.configure(text=grayed_text(greys, names))
-        return greys
+            line.configure(text=grayed_text(grays, names))
+        return grays
 
     def _show_saved(self) -> None:
         item = self.selected_item()
@@ -1725,7 +1727,7 @@ class PictureMaker:
         options = self.saved_options()
         view = self.saved_view(item)
         reason = why_not(item, view)
-        self._grey(self.save_controls, view, options, unavailable=bool(reason))
+        self._gray(self.save_controls, view, options, unavailable=bool(reason))
         if reason:
             self.shown.pop("save", None)
             self._show(self.save_preview, None, f"{item.label}: {VIEW_NAMES[view]} is not available: {reason}.")
@@ -1821,7 +1823,7 @@ class PictureMaker:
             return
         spec = self.custom_spec()
         view = spec.get("view", HOUSE)
-        self._grey(self.custom_boxes, view, spec)
+        self._gray(self.custom_boxes, view, spec)
         problems: list[str] = []
         try:
             image = render_custom(self.art, spec, patched=self.look_patched(), problems=problems)
@@ -1998,6 +2000,14 @@ class PictureMaker:
                 failed.append(f"{item.label}: {exc}")
         late = saver.finish()
         return saved - len(late), failed + late
+
+    def _ask(self, question: str) -> bool:
+        """A Yes/No in the patcher's own message box (title "Picture Studio"); No does nothing. Quiet (the tests):
+        the question is kept in `asked` and `answer` is the reply."""
+        if self.quiet:
+            self.asked.append(question)
+            return self.answer
+        return bool(messagebox.askyesno(TITLE, question, parent=self.window))
 
     def _tell(self, kind: str, text: str) -> None:
         self.last_message = text

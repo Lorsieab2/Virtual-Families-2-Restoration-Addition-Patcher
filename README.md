@@ -418,7 +418,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/vf2_people_pictures.py` (the people as the game draws them), `src/vf2_picture_image.py` (the pictures, the
   PNG reader and writer, the game's scaled draw).
 
-  **Everything** (the third tab, named as the Virtual Villagers patcher's; the same pictures as the Virtual Families 1
+  **Everything** (the fourth tab, after Text; named as the Virtual Villagers patcher's; the same pictures as the Virtual Families 1
   patcher's Every picture tab) lists every picture the game
   has (about 16,700 with the original game), in VF1's 16 categories (meters and bars, buttons and controls, dialogs
   and panels, icons and cursors, fonts, house and yard, furniture and objects, food and cooking, weather, day and
@@ -440,7 +440,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
     progress bar; every button strip in its three states, check boxes, choices, the volume slider; 13 dialog
     backdrops tiled at the sizes the game opens them, message boxes with the life-event pictures, tips and their
     arrows, the play screen's tool tray, the family tree's frames; mouse pointers and the selected-villager ring;
-    the four fonts with every glyph and sample text in each colour the game uses; the yard and house from the 16
+    the four fonts with every glyph and sample text in each color the game uses; the yard and house from the 16
     map tiles, every renovation, yard hole, leak, door, curtain and home improvement; weather (haze, lightning, a
     sunbeam, fog) and night at each darkness level with the lamps of `lsmap.dat`; every pet in every animation
     frame and direction, birds, insects, butterflies, bubbles and every effect frame; every furniture item in every
@@ -470,7 +470,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   pictures the game draws faded or scaled are placed exactly, but a fade can differ by 1-2 levels from the game's
   blend and a picture drawn above its own size (birds, bubbles) is shown at 100%; interface text is not drawn.
 
-  **My pictures** (the fourth tab; the Virtual Villagers patcher's Picture Studio way of making a picture, for this
+  **My pictures** (the fifth tab; the Virtual Villagers patcher's Picture Studio way of making a picture, for this
   game's own picture slots, the same tab as the Virtual Families 1 patcher's) puts your own picture in place of one
   of the game's: any picture file of the game folder's Images and its subfolders (Images\DRM excepted; in a modded
   copy the patcher's own too, such as the LDW posters, the new couches and the custom map images), with its size
@@ -481,7 +481,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   over it, and gets a real baseline JPEG from the patcher's own writer). The game's picture and yours are shown
   side by side. **Keep as my picture** saves it at the slot's exact size and format in the patcher's own
   `My Pictures` folder (one kept before goes into `Earlier`, a removed one into `Removed`: nothing is deleted).
-  **Put my pictures in this game folder** writes them into a modded copy only, keeping each replaced file in
+  **Put my pictures in this game folder** asks first (Yes/No; No does nothing), then writes them into a modded
+  copy only, keeping each replaced file in
   `Virtual Families 2 Patcher Files\My Pictures\Originals` with a record of both SHA-256s; **Put the game's
   pictures back** moves each original back where the slot still holds your picture. Patching keeps them: before
   the offline patcher checks the folder it puts the originals back (so every SHA-256 it checks is its own file),

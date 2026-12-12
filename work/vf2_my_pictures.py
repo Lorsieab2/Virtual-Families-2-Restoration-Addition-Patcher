@@ -7,7 +7,7 @@ What a "slot" is
     furniture (in a modded copy the patcher's own too: the LDW posters, the new couches), the upgrades, the
     screens. The game loads each one by its name and cuts it into cells by its size (theGraphicsManager's image
     table, vf2_game_pictures.json), so a picture put in a slot must be exactly the size of the picture there
-    now: the tab fits yours to that size (stretched, fitted inside with clear edges, filled and cut, or centred
+    now: the tab fits yours to that size (stretched, fitted inside with clear edges, filled and cut, or centered
     at its own size), into the whole picture or one cell of it, and optionally drawn over the game's picture. A
     .jpg slot gets a JPEG file (encode_jpeg below; the game reads .jpg files with SDL2_image, vf2_jpeg), always
     drawn over the game's picture, since a JPEG has no clear parts.
@@ -64,7 +64,7 @@ FITS = (
     ("fit", "Fit inside (clear edges)"),
     ("stretch", "Stretch to fill"),
     ("fill", "Fill and cut the edges"),
-    ("centre", "Its own size, centred"),
+    ("center", "Its own size, centered"),
 )
 MAP_TILE = re.compile(r"^mapx\dy\d\.jpg$", re.IGNORECASE)
 
@@ -368,7 +368,7 @@ class _BitWriter:
 
 
 def encode_jpeg(image: pi.Image, quality: int = JPEG_QUALITY) -> bytes:
-    """A baseline JPEG (JFIF, 4:4:4, Huffman tables made for the picture) of `image`'s colours; alpha is
+    """A baseline JPEG (JFIF, 4:4:4, Huffman tables made for the picture) of `image`'s colors; alpha is
     ignored (draw the picture over an opaque one first)."""
     w, h = image.width, image.height
     if w < 1 or h < 1 or w > 65535 or h > 65535:
@@ -449,13 +449,13 @@ def encode_jpeg(image: pi.Image, quality: int = JPEG_QUALITY) -> bytes:
 # ------------------------------------------------------------------ making the picture for a slot
 
 def fit_picture(source: pi.Image, width: int, height: int, mode: str = "fit") -> pi.Image:
-    """`source` made `width` x `height`: stretched, fitted inside (clear edges), filled (cut edges) or centred."""
+    """`source` made `width` x `height`: stretched, fitted inside (clear edges), filled (cut edges) or centered."""
     if source.width < 1 or source.height < 1:
         raise MyPicturesError("The picture is empty.")
     out = pi.Image(width, height)
     if mode == "stretch":
         return _scale(source, width, height)
-    if mode == "centre":
+    if mode == "center":
         out.draw(source, (width - source.width) // 2, (height - source.height) // 2)
         return out
     ratio = (min if mode == "fit" else max)(width / source.width, height / source.height)

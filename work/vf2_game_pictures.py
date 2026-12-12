@@ -184,7 +184,7 @@ class Draw:
     """One draw the game makes: the rectangle `rect` (left, top, right, bottom; (0, 0, -1, -1) is the whole
     picture, see `resolve`) of the picture `file` at (x, y). `percent` below 100 is the game's scaled blit
     (vf2_picture_image.game_scaled_cell); `alpha` below 1 fades it (every pixel's alpha times `alpha`, as
-    BlitRectWithAlpha's opacity); `tint` (r, g, b, 0-255) a coloured copy (a font's colour); `make(files)` instead
+    BlitRectWithAlpha's opacity); `tint` (r, g, b, 0-255) a colored copy (a font's color); `make(files)` instead
     gives the pixels a module computes (a night fill, a haze). `file` names a picture in the game's Images folder,
     "root:<name>" a file beside the exe, or "patcher:<path>" one of the patcher's own."""
     file: str
@@ -199,7 +199,7 @@ class Draw:
 
 @dataclass(frozen=True)
 class Fill:
-    """A solid rectangle the game fills (x, y, width, height) with an RGBA colour (0-255 each)."""
+    """A solid rectangle the game fills (x, y, width, height) with an RGBA color (0-255 each)."""
     x: int
     y: int
     w: int
@@ -407,7 +407,7 @@ def faded(image: pi.Image, alpha: float) -> pi.Image:
 
 
 def tinted(image: pi.Image, rgb: tuple) -> pi.Image:
-    """A coloured copy: every pixel's colour times the tint (c * t / 255), its alpha kept."""
+    """A colored copy: every pixel's color times the tint (c * t / 255), its alpha kept."""
     out = image.copy()
     d = out.data
     r, g, b = rgb[:3]

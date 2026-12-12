@@ -7,9 +7,9 @@ function named here in Unicorn and checks these draws against the game's):
 * theContinuousVariableMeter (one object, made on first use by Get). Its constructor fetches eight pictures:
   +8 StatusBarSliceB.png (361), +0xC StatusBarSliceR.png (362), +0x10 VD_progressbar-blue.jpg (268),
   +0x14 VD_progressbar-red.jpg (269), +0x18 VD_fade-01.png (270), +0x1C VD_fade-02.png (271),
-  +0x20 VD_line-blue.jpg (272), +0x24 VD_line-red.jpg (273). Its one drawing function DrawPercentMeter(colour,
-  value) (a jump table for colours 8..13):
-    - the percent: colour 9 (career progress) clamps the value to 3,000 and divides by 30; the others clamp it
+  +0x20 VD_line-blue.jpg (272), +0x24 VD_line-red.jpg (273). Its one drawing function DrawPercentMeter(color,
+  value) (a jump table for colors 8..13):
+    - the percent: color 9 (career progress) clamps the value to 3,000 and divides by 30; the others clamp it
       to 100; below 0 is 0. The filled width w = percent * 290 / 100 (whole pixels, rounded down), so every
       percent draws a different width (2 or 3 pixels more);
     - it sets the window's clipping to (x0, y, x0 + w, y + 33) (ldwGameWindow::SetClipping), draws whole, each
@@ -17,29 +17,29 @@ function named here in Unicorn and checks these draws against the game's):
       end shading VD_fade-02 at (x0 + 271, y); then resets the clipping. So nothing shows at 0 percent, the
       edge line shows cut to 2 pixels at 1 percent and whole from 2 percent, and the end shading appears from
       94 percent (w 272 > 271).
-    - colour 9 uses the red fill and line, every other colour the blue ones. +8, +0xC and +0x18 are never read:
+    - color 9 uses the red fill and line, every other color the blue ones. +8, +0xC and +0x18 are never read:
       StatusBarSliceB / R and VD_fade-01 are fetched and never drawn by it.
-    - x0 is the colour's place (617 for 8..12, 375 for 13) plus theGameState::GetWideScreenOffsetX (0 on a
+    - x0 is the color's place (617 for 8..12, 375 for 13) plus theGameState::GetWideScreenOffsetX (0 on a
       4:3 screen; the pictures use 0).
 * The Details screen (theVillagerScene::DrawScene): VD_BG_2.jpg whole at (offset, 0) (it has the five empty
-  white troughs painted in), upgradeMeButton.png, the family member, then five bars: Progress (colour 9, y 188:
+  white troughs painted in), upgradeMeButton.png, the family member, then five bars: Progress (color 9, y 188:
   3,000 when the career level +0x6B90 is 7 or more, 0 without a career (+0x6B8C = -1), else the promotion
   points +0x6B94), Happiness (10, y 272, +0x6B2C), Fed (11, y 374, 100 - hunger +0x6B34), Energy (12, y 427,
   +0x6B28), Health (8, y 323, +0x6B00); then main_no-comm.png at (offset, 722). The words beside the bars are
   text controls the screen writes.
-* The loading screen (theLoadingScene::DrawScene): loading.jpg (cell 0, centred), the frame LoadSceneBarBG.png
-  at (375 + offset, 500), then the meter's colour 13 with the scene's counter (+0x28), then the distributor's
+* The loading screen (theLoadingScene::DrawScene): loading.jpg (cell 0, centered), the frame LoadSceneBarBG.png
+  at (375 + offset, 500), then the meter's color 13 with the scene's counter (+0x28), then the distributor's
   loading logo.
 * theSlicedVariableMeter and theVariableMeter: never used. Nothing in the game's code calls their
   DrawPercentMeter or their Get (tests/test_art_meters.py proves it over every object). Drawn here by their own
   code all the same: the sliced meter draws StatusBarSliceB.png every 2 pixels from x 473, value * 290 / 200
-  slices (colour 9 counts to 1,000); the variable meter (value 1..100) fills a rectangle (x + 7, y + 5) to
-  (x + 7 + value * 151 / 100, y + 28) for colours 0..2, or draws LoadColor.png every 8 pixels, value * 2 / 5 of
-  them, for colour 3.
+  slices (color 9 counts to 1,000); the variable meter (value 1..100) fills a rectangle (x + 7, y + 5) to
+  (x + 7 + value * 151 / 100, y + 28) for colors 0..2, or draws LoadColor.png every 8 pixels, value * 2 / 5 of
+  them, for color 3.
 * An achievement on the Awards screen (CAchievement::DrawAchievement, a row at (x, y)): achievement_box.png
   (achievement_complete_box.png when finished) at (x + 8, y); while the achievement is not finished and its goal
   (achievementList + 28 * index + 4) is more than 1, achievement_progress_box.png at (x + 680, y + 14), then,
-  when the percent (PercentCompleted: count * 100 / goal) is above 0, a solid fill of colour (216, 120, 10) from
+  when the percent (PercentCompleted: count * 100 / goal) is above 0, a solid fill of color (216, 120, 10) from
   (x + 682, y + 16), percent * 222 / 100 wide and 25 high (ldwGameWindow::FillRect). The words are text. The
   game marks an achievement finished the moment its count reaches the goal (IncrementProgress -> SetComplete),
   and a finished one shows no bar.
@@ -70,7 +70,7 @@ CONTINUOUS = {8: (617, 323), 9: (617, 188), 10: (617, 272), 11: (617, 374), 12: 
 SLICED_Y = {3: 223, 4: 265, 5: 308, 6: 351, 7: 392, 8: 272, 9: 165, 10: 232, 11: 312, 12: 351}
 VARIABLE_FILL = {0: (0.9, 0.5, 0.5, 0.9), 1: (0.5, 0.9, 0.5, 0.9), 2: (0.5, 0.5, 0.9, 0.9)}
 
-# The Details screen's bars in the order theVillagerScene::DrawScene draws them: colour, name, offsets read
+# The Details screen's bars in the order theVillagerScene::DrawScene draws them: color, name, offsets read
 DETAILS = (
     (9, "Progress", "how near the career's next promotion is: the promotion points (+0x6B94) out of 3,000; full "
                     "at career level 7 or more, empty without a career"),
@@ -106,7 +106,7 @@ CHECK_PIECE = "Checked against the game's own theContinuousVariableMeter::DrawPe
 
 # ------------------------------------------------------------------ the game's rules
 def percent(colour: int, value: int) -> int:
-    """DrawPercentMeter's percent for a value (colour 9: value / 30 of at most 3,000, rounded toward zero)."""
+    """DrawPercentMeter's percent for a value (color 9: value / 30 of at most 3,000, rounded toward zero)."""
     if colour == 9:
         value = min(value, 3000)
         p = int(value / 30) if value >= 0 else -(-value // 30)
@@ -171,7 +171,7 @@ def _f32(v: float) -> float:
 
 
 def fill_rgba(colour: tuple) -> tuple:
-    """ldwGameWindowImpl::FillRect's colour from (r, g, b, a) floats: each channel (int)(c * 255.0f); the alpha
+    """ldwGameWindowImpl::FillRect's color from (r, g, b, a) floats: each channel (int)(c * 255.0f); the alpha
     of a blended fill (int)(a * 255.0f + 0.5f)."""
     r, g, b = (int(_f32(_f32(c) * 255.0)) for c in colour[:3])
     a = int(_f32(_f32(_f32(colour[3]) * 255.0) + 0.5))
@@ -207,12 +207,12 @@ def layers(files: gp.GameFiles, calls: list) -> list:
 
 
 def details_value(colour: int, p: int) -> int:
-    """The value the Details screen hands the meter for its bar `colour` at p percent."""
+    """The value the Details screen hands the meter for its bar `color` at p percent."""
     return p * 30 if colour == 9 else p
 
 
 def details_numbers(colour: int, p: int) -> dict:
-    """The family member's numbers (offsets in CVillager) that make the Details bar `colour` show p percent; the
+    """The family member's numbers (offsets in CVillager) that make the Details bar `color` show p percent; the
     other bars at 50."""
     numbers = {0x6B00: 50, 0x6B28: 50, 0x6B2C: 50, 0x6B34: 50, 0x6B8C: 3, 0x6B90: 2, 0x6B94: 1500}
     field = {8: 0x6B00, 10: 0x6B2C, 12: 0x6B28}.get(colour)
@@ -226,7 +226,7 @@ def details_numbers(colour: int, p: int) -> dict:
 
 
 def trough_rect(colour: int) -> tuple:
-    """The part of the background under bar `colour` the pictures show: the bar and 6 pixels around it."""
+    """The part of the background under bar `color` the pictures show: the bar and 6 pixels around it."""
     x0, y = CONTINUOUS[colour]
     return x0 - 6, y - 6, x0 + 300 + 6, y + BAR_H + 6
 
@@ -291,7 +291,7 @@ def _details_arts(files: gp.GameFiles) -> list[Art]:
     for colour, name, what in DETAILS:
         for p in LEVELS:
             why = (f"The Details screen's {name} bar: {what}. Drawn {'red' if colour == 9 else 'blue'} by "
-                   f"theContinuousVariableMeter (colour {colour}) from theVillagerScene::DrawScene."
+                   f"theContinuousVariableMeter (color {colour}) from theVillagerScene::DrawScene."
                    + _level_note(p) + LEVEL_WORDS + TROUGH + WORDS.format(word=name))
             arts.append(Art(
                 f"meters/details/{name.lower()}/{p}", f"{CAT}/{name} bar", f"{name} bar, {_level_words(p)}",
@@ -308,7 +308,7 @@ def _loading_arts(files: gp.GameFiles) -> list[Art]:
         arts.append(Art(
             f"meters/loading/{p}", f"{CAT}/Loading bar", f"Loading bar, {_level_words(p)}", layers_, True,
             "The bar on the loading screen (theLoadingScene::DrawScene): the part of loading.jpg around it, the "
-            "frame LoadSceneBarBG.png at (375, 500), then theContinuousVariableMeter's blue bar (colour 13) at "
+            "frame LoadSceneBarBG.png at (375, 500), then theContinuousVariableMeter's blue bar (color 13) at "
             "the scene's loading counter." + _level_note(p) + LEVEL_WORDS, CHECK_LOADING))
     return arts
 
@@ -321,8 +321,8 @@ def _sliced_arts(files: gp.GameFiles) -> list[Art]:
             tuple(layers(files, sliced_calls(3, p))), False,
             "Unused: theSlicedVariableMeter is never used (no code calls its Get or DrawPercentMeter). Drawn by its "
             "own code all the same: StatusBarSliceB.png every 2 pixels, value x 290 / 200 slices (145 when "
-            "full). Every colour draws the same slices on its own row (colour 9 counts to 1,000); shown here "
-            "for colour 3.", CHECK_SLICED))
+            "full). Every color draws the same slices on its own row (color 9 counts to 1,000); shown here "
+            "for color 3.", CHECK_SLICED))
     return arts
 
 
@@ -330,7 +330,7 @@ def _variable_arts(files: gp.GameFiles) -> list[Art]:
     names = {0: "red", 1: "green", 2: "blue", 3: "LoadColor"}
     arts = []
     for colour in (0, 1, 2, 3):
-        # colour 3 draws its first slice at value 3 (3 x 2 / 5 = 1): below that it draws nothing
+        # color 3 draws its first slice at value 3 (3 x 2 / 5 = 1): below that it draws nothing
         for p in (VARIABLE_LEVELS if colour < 3 else (3, *VARIABLE_LEVELS[1:])):
             what = ("a see-through filled rectangle (ldwGameWindow::FillRect, alpha 0.9)" if colour < 3 else
                     "LoadColor.png every 8 pixels, value x 2 / 5 of them")
@@ -339,7 +339,7 @@ def _variable_arts(files: gp.GameFiles) -> list[Art]:
                 f"Percent meter, {names[colour]}, {_level_words(p)}",
                 tuple(layers(files, variable_calls(colour, 0, 0, p))), False,
                 "Unused: theVariableMeter is never used (no code calls its Get or DrawPercentMeter). Drawn by its "
-                f"own code all the same (colour {colour}): {what}. A fill's colour is shown as the game makes it; "
+                f"own code all the same (color {colour}): {what}. A fill's color is shown as the game makes it; "
                 "on the screen it would be blended with what is under it.", CHECK_VARIABLE))
     return arts
 
@@ -383,7 +383,7 @@ def _piece_arts(files: gp.GameFiles) -> list[Art]:
             (gp.cell(files, SLICE_BLUE, 0),), False, USAGE[SLICE_BLUE][1]),
         Art("meters/unused/status-slice-red", f"{CAT}/Unused bar pieces", "Red status bar slice",
             (gp.cell(files, SLICE_RED, 0),), False, USAGE[SLICE_RED][1]),
-        Art("meters/unused/load-colour", f"{CAT}/Unused bar pieces", "Loading bar colour slice",
+        Art("meters/unused/load-colour", f"{CAT}/Unused bar pieces", "Loading bar color slice",
             (gp.cell(files, LOAD_COLOUR, 0),), False, USAGE[LOAD_COLOUR][1]),
     ]
 

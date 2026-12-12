@@ -73,7 +73,7 @@ def test_the_slots_and_cells(modded):
                            fit="stretch")
     assert made.pixel(15, 4) == (255, 0, 0, 255) and made.pixel(2, 2) == (1, 2, 3, 255)
     tile = slots["Images/backdrop.jpg"]
-    over = mp.make_picture(tile, mp.current_picture(modded, tile), solid(2, 2, (0, 0, 255, 255)), fit="centre")
+    over = mp.make_picture(tile, mp.current_picture(modded, tile), solid(2, 2, (0, 0, 255, 255)), fit="center")
     assert over.pixel(0, 0)[3] == 255                            # a .jpg is always drawn over the game's picture
 
 
@@ -345,7 +345,14 @@ def test_the_tab(tk_root, modded, tmp_path):
         assert pi.decode_png(kept.read_bytes()) == tab.made
         copied = []
         maker.copy_again = lambda: copied.append(True)     # Picture Studio's copy of the pictures is made again
+        before = files(modded)
+        maker.answer = False                               # No: nothing is written, nothing is said
+        assert tab.install() is None and files(modded) == before and copied == []
+        assert maker.asked == [f"Put your kept pictures into the game folder {modded}?\n\nThe game's own pictures "
+                               "they replace are kept, and \"Put the game's pictures back\" returns them."]
+        maker.answer = True
         assert tab.install().done == ["Images/Furniture/Poster1Std.png"] and copied == [True]
+        assert len(maker.asked) == 2
         assert tab.put_back().done == ["Images/Furniture/Poster1Std.png"] and copied == [True, True]
         assert pi.decode_png((modded / "Images" / "Furniture" / "Poster1Std.png").read_bytes()) == \
             solid(20, 8, (1, 2, 3, 255))
@@ -388,7 +395,7 @@ def test_text_in_the_games_fonts(tk_root, tmp_path):
         tab = maker.my_pictures
         tab.library = tmp_path / "My Pictures"
         tab.select_slot("Images/sign.png")
-        tab.fit_var.set(dict(mp.FITS)["centre"])
+        tab.fit_var.set(dict(mp.FITS)["center"])
         tab.set_text("Hi")
         font, sheet = vf2_glyph_maker.load_fonts(game / "Images")[tab.font_var.get()]
         expected = vf2_text_tool.render_text(font, sheet, "Hi")

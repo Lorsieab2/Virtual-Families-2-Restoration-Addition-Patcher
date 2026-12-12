@@ -11,7 +11,7 @@ named here in Unicorn and compares the draws):
   normal, 1 mouse over, 2 pressed (HandleMouse sets 1 while the pointer is over it, 2 while it is also held
   down). A button not shown (+0x28) draws nothing. A disabled button (+0x29 = 0) would be drawn tinted
   (DrawTinted, cell 0), but the constructor sets +0x29 to 1 and nothing calls ldwButton::Enable or
-  SetDisabledTint, so no button is ever drawn greyed out. The label is text (pressed: 2 pixels lower and right).
+  SetDisabledTint, so no button is ever drawn grayed out. The label is text (pressed: 2 pixels lower and right).
 * Check boxes (ldwRadioButton, a strip of two cells): ldwRadioButton::Draw draws cell min(mouse state, columns/2
   - 1) + (ticked ? columns/2 : 0): with CheckboxStrip.png's two cells, cell 0 unticked and cell 1 ticked, whatever
   the mouse does.
@@ -276,7 +276,7 @@ def _message_arts(files: gp.GameFiles) -> list[Art]:
             f"ui/message/{name}", "Dialogs and panels/Message boxes", f"Life event message: {name} ({w} x {h})",
             message_box_layers(files, 351, image, EXAMPLE_TITLE, EXAMPLE_BODY_H), True,
             f"A message box with a picture (ShowMessageBox with a picture, canvas 0, as CLifeEvent::Show opens "
-            f"them): orange tiles, {gp.cell_of(files, image, 0)[0]} centred under the title, the message, then "
+            f"them): orange tiles, {gp.cell_of(files, image, 0)[0]} centered under the title, the message, then "
             "the green OK button (theMessageBoxDlg::Init and DrawNoFadeScene). Its size follows the words: shown "
             "for an example title one line (30 pixels) high and 400 wide and a message 3 lines (60 pixels) high. "
             "The title, the message and the button's label are text.", EMU_MESSAGE))
@@ -391,7 +391,7 @@ def _tip_arts(files: gp.GameFiles) -> list[Art]:
         "ui/tip/box", TIPS, f"Tip box ({w} x {h})", tip_box_layers(files, text_w, body_h, line_h), True,
         "A tip (theTipDialog, opened by CTutorialTip::Display for the tutorial and the game's hints, and by the "
         "family tree screen): orange tiles as wide as its text plus 72 pixels and as high as its text plus 36 "
-        "and twice the green OK button, the button centred at the bottom. Shown for an example text 400 pixels "
+        "and twice the green OK button, the button centered at the bottom. Shown for an example text 400 pixels "
         "wide and 3 lines (60 pixels) high. The words and the button's label are text. Its arrow, when it has "
         "one, is drawn on its own beside the thing it points at (below).", EMU_TIP))
     w, h = tip_geometry(files, text_w, body_h, line_h, True)["size"]

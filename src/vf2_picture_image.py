@@ -160,7 +160,7 @@ class Image:
 
     def resized(self, width: int, height: int) -> "Image":
         """Smooth scaling to width x height: a linear (triangle) filter, widened when shrinking so every source
-        pixel counts, on premultiplied colour so clear edges stay clean."""
+        pixel counts, on premultiplied color so clear edges stay clean."""
         width, height = int(width), int(height)
         if width < 1 or height < 1:
             raise ValueError("a picture must be at least 1 x 1")
@@ -270,8 +270,8 @@ def game_scaled_cell(sheet: Image, rect: tuple, percent: int) -> Image:
     average (every channel, alpha too, each sum divided with C's truncation) of the source block under it.
     The block edges come from a double that starts half a step before the cell and grows by w / width
     (h / height) one pixel at a time; a block ends at trunc(edge) + 1 (never past the cell) and the next
-    starts after it. The game blends a pixel onto the screen as (colour * a + 127 + under * (255 - a)) >> 8;
-    on a clear picture the pixel is kept as (colour, a)."""
+    starts after it. The game blends a pixel onto the screen as (color * a + 127 + under * (255 - a)) >> 8;
+    on a clear picture the pixel is kept as (color, a)."""
     left, top, right, bottom = rect
     w, h = right - left, bottom - top
     if percent == 100:
@@ -352,9 +352,9 @@ def surface_alpha_weight(alpha: float) -> int:
 
 def game_faded(piece: Image, alpha: float) -> Image:
     """A drawn cell with the surface alpha `alpha` (below 1: a ghost) as BlitRectWithAlpha applies it: each pixel's
-    alpha a becomes (a * A + 127) >> 8 with A = surface_alpha_weight(alpha), its colour kept; the game then blends
+    alpha a becomes (a * A + 127) >> 8 with A = surface_alpha_weight(alpha), its color kept; the game then blends
     it like any other pixel (game_blend). A pixel whose alpha comes out 0 is left clear (on the game's screen it
-    still rounds the colour behind it by at most one step; a clear picture has nothing behind it)."""
+    still rounds the color behind it by at most one step; a clear picture has nothing behind it)."""
     if alpha >= 1.0:
         return piece
     weight = surface_alpha_weight(alpha)
@@ -372,7 +372,7 @@ def game_faded(piece: Image, alpha: float) -> Image:
 
 
 def game_blend(under: tuple, pixel: tuple) -> tuple:
-    """One scaled pixel (colour, a) blended onto an opaque screen pixel as the game's blitter does."""
+    """One scaled pixel (color, a) blended onto an opaque screen pixel as the game's blitter does."""
     r, g, b, a = pixel
     if a == 0:
         return tuple(under)
@@ -435,8 +435,8 @@ def _unfilter(raw: bytes, height: int, bpp: int, row_bytes: int) -> bytearray:
 
 
 def decode_png(data: bytes) -> Image:
-    """A non-interlaced 8-bit RGBA, RGB, grey or grey+alpha PNG, or a palette PNG, as straight RGBA. The
-    colour profile and gamma chunks are ignored, as the game's loader ignores them: the bytes are the
+    """A non-interlaced 8-bit RGBA, RGB, gray or gray+alpha PNG, or a palette PNG, as straight RGBA. The
+    color profile and gamma chunks are ignored, as the game's loader ignores them: the bytes are the
     picture."""
     header, palette, trns, idat = None, b"", None, []
     for kind, body in _chunks(bytes(data)):
@@ -455,7 +455,7 @@ def decode_png(data: bytes) -> Image:
         raise PictureError("interlaced PNGs are not read")
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(colour)
     if channels is None or depth != 8:
-        raise PictureError("the PNG's colour format is not one the game uses")
+        raise PictureError("the PNG's color format is not one the game uses")
     try:
         raw = zlib.decompress(b"".join(idat))
     except zlib.error as exc:
@@ -487,7 +487,7 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 
 
 def encode_png(image: Image) -> bytes:
-    """An 8-bit RGBA PNG (colour type 6), every row unfiltered (Up for a row that repeats)."""
+    """An 8-bit RGBA PNG (color type 6), every row unfiltered (Up for a row that repeats)."""
     stride = image.width * 4
     raw = bytearray()
     prev = bytes(stride)
