@@ -524,7 +524,7 @@ the game's size, 2x or 4x (crisp) or your own size (smooth), with a small clear
 margin unless you untick it. Save all in this group saves everyone in the group
 picked; Save the whole family saves everyone, a folder for each group. Your
 saves are only read.
-Every picture (the third tab, as in the Virtual Families 1 patcher): every
+Everything (the third tab, as in the Virtual Villagers patcher): every
 picture the game has, drawn as the game draws it, by category (meters and bars,
 buttons, dialogs, icons, fonts, house and yard, furniture, food, weather and
 night, effects, animals, people, store, collectibles, screens, the patcher's
@@ -532,9 +532,11 @@ own): every picture file whole and every cell and animation frame, buttons in
 each state, the bars empty and at their levels on their trough, dialogs tiled
 at the game's sizes, every font glyph, the house with its renovations, night.
 Find searches; Show picks used, unused, not-checked or the patcher's pictures.
-"(unused)" says why the game never shows it. Save all saves a group or
-everything shown, a folder per category, cut to the drawn pixels or at the
-picture's whole size.
+"(unused)" says why the game never shows it; the Pictures column counts them.
+Save all of this saves the picked picture's group; Save all saves the category
+chosen beside it (or every category); Save all in this group and Save all shown
+save a group or everything shown. Each is a folder per category, cut to the
+drawn pixels or at the picture's whole size.
 My pictures (the fourth tab): put your own picture in place of one of the
 game's (furniture, posters, couches, upgrades, screens...). Pick the game's
 picture, then make yours from a picture file, from text in the game's own

@@ -292,7 +292,7 @@ def test_the_every_picture_tab(tk_root, tmp_path):
     maker.quiet = True
     try:
         assert [maker.notebook.tab(t, "text") for t in maker.notebook.tabs()] == [
-            "From my save", "Make your own", "Every picture", "My pictures"]
+            "From my save", "Make your own", "Everything", "My pictures"]
         cat = maker.ensure_catalogue()
         assert maker.all_count_var.get() == f"{len(cat.arts)} of {len(cat.arts)} pictures"
         tops = [maker.all_tree.item(n, "text") for n in maker.all_tree.get_children()]
@@ -326,5 +326,68 @@ def test_the_every_picture_tab(tk_root, tmp_path):
         maker.show_var.set(pm.SHOW_CHOICES[4])
         maker._fill_all()
         assert maker.all_count_var.get().startswith(f"{sum(1 for a in cat.arts if a.patcher)} of")
+    finally:
+        maker.close()
+
+
+def _buttons(widget):
+    out = []
+    for child in widget.winfo_children():
+        if child.winfo_class() == "TButton":
+            out.append(child)
+        out += _buttons(child)
+    return out
+
+
+@needs_game
+def test_the_everything_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
+    """The count column, the horizontal scroll bar, "Save all of this..." and the category box with "Save all..."
+    (vv_picture_studio_everything.py:58-87, 212-252), beside VF2's own Save all in this group / shown."""
+    maker = pm.PictureMaker(tk_root, [], str(GAME_DIR))
+    maker.quiet = True
+    try:
+        texts = [b.cget("text") for b in _buttons(maker.all_tab)]
+        assert texts == ["Find", "Save PNG...", "Save all of this...", "Save all...", "Save all in this group...",
+                         "Save all shown...", "Stop saving"]
+        this = next(b for b in _buttons(maker.all_tab) if b.cget("text") == "Save all of this...")
+        assert [b.pack_info()["side"] for b in this.master.pack_slaves()] == ["left", "left"]
+        assert maker.all_tree.heading("#0", "text") == "What the game draws"
+        assert maker.all_tree.heading("count", "text") == "Pictures"
+        assert str(maker.all_tree.cget("xscrollcommand")) and str(maker.all_hbar.cget("orient")) == "horizontal"
+        assert maker.save_this() is None and maker.last_message == "Pick something in the list first."
+        cat = maker.ensure_catalogue()
+        tops = maker.all_tree.get_children()
+        assert sum(int(maker.all_tree.set(n, "count")) for n in tops) == len(cat.arts)
+        values = maker.category_box.cget("values")
+        assert values[0] == "Every category" and maker.category_var.get() == "Every category"
+        assert list(values[1:]) == [maker.all_tree.item(n, "text") for n in tops]
+        maker.search_var.set("loading bar")                   # Find aside: "of this" is the whole group
+        maker._fill_all()
+        maker.open_all_groups()
+        art = next(a for a in maker.all_nodes.values() if a.category == "Meters and bars/Loading bar")
+        node = next(n for n, a in maker.all_nodes.items() if a is art)
+        assert maker.all_tree.set(node, "count") == "1"
+        maker.select_art(art.key)
+        group = [a for a in cat.arts if a.category == art.category]
+        target = maker.save_this(str(tmp_path))
+        assert target == tmp_path / "Meters and bars - Loading bar"
+        assert len(list(target.rglob("*.png"))) == len(group) > 1
+        maker.category_var.set("Meters and bars")
+        meters = [a for a in cat.arts if a.category.split("/")[0] == "Meters and bars"]
+        target = maker.save_category(str(tmp_path))
+        assert target == tmp_path / "Virtual Families 2 - Meters and bars"
+        assert len(list(target.rglob("*.png"))) == len([a for a in meters if a.layers])
+        assert maker.last_message.startswith(f"{len([a for a in meters if a.layers])} picture(s) saved in {target}")
+        assert maker.save_category(str(tmp_path)) == tmp_path / "Virtual Families 2 - Meters and bars (2)"
+    finally:
+        maker.close()
+
+
+def test_nothing_to_save_in_the_everything_tab(tk_root):
+    maker = pm.PictureMaker(tk_root, [], "")
+    maker.quiet = True
+    try:
+        assert maker.save_category() is None
+        assert maker.last_message == "There is nothing to save for this game yet."
     finally:
         maker.close()

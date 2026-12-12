@@ -1,4 +1,4 @@
-"""The Picture Maker's "Every picture" catalogue: every picture in Virtual Families 2's Images folder (and the
+"""Picture Studio's "Everything" catalogue: every picture in Virtual Families 2's Images folder (and the
 patcher's own), each file whole and cut into every cell the game cuts it into, and the pictures the game
 assembles from several draws (meters and bars, buttons in their states, dialogs, the house, weather and night,
 fonts), each drawn as the game draws it. Read from the chosen game folder at run time; no game art ships with

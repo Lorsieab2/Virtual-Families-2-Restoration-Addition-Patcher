@@ -17,7 +17,7 @@ import vf2_picture_image as pi
 
 TAB_TITLE = "My pictures"
 SOURCES = (("file", "A picture file"), ("text", "Text in the game's font"), ("tab", "The picture on another tab"))
-OTHER_TABS = (("save", "From my save"), ("custom", "Make your own"), ("all", "Every picture"))
+OTHER_TABS = (("save", "From my save"), ("custom", "Make your own"), ("all", "Everything"))
 WHOLE = "The whole picture"
 
 

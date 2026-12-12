@@ -414,14 +414,19 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/vf2_people_pictures.py` (the people as the game draws them), `src/vf2_picture_image.py` (the pictures, the
   PNG reader and writer, the game's scaled draw).
 
-  **Every picture** (the third tab; the same tab as the Virtual Families 1 patcher's) lists every picture the game
+  **Everything** (the third tab, named as the Virtual Villagers patcher's; the same pictures as the Virtual Families 1
+  patcher's Every picture tab) lists every picture the game
   has (about 16,700 with the original game), in VF1's 16 categories (meters and bars, buttons and controls, dialogs
   and panels, icons and cursors, fonts, house and yard, furniture and objects, food and cooking, weather, day and
   night, effects and animations, animals and insects, people, store, collectibles and collections, screens and
   backgrounds, the patcher's own pictures). **Find** searches; **Show** narrows the list to the pictures the game
-  shows, the unused ones, the ones not checked against the game, or the patcher's own. **Save PNG** saves one;
-  **Save all in this group** / **Save all shown** save into a folder per category (game size, 2x, 4x or custom; cut
-  to the drawn pixels, or kept at the picture's whole size), and saving can be stopped.
+  shows, the unused ones, the ones not checked against the game, or the patcher's own; the **Pictures** column counts
+  them, and a horizontal scroll bar shows the long names. **Save PNG** saves one; as in the Virtual Villagers
+  patcher, **Save all of this** saves every picture of the picked one's own group (a button's states, a bar's
+  levels; VF2 has one picture a line where VV has one thing a line) and **Save all** the category chosen beside it
+  ("Every category": all) into a new folder "Virtual Families 2 - <category>"; **Save all in this group** / **Save
+  all shown** save the picked group or what is shown. Each goes into a folder per category (game size, 2x, 4x or
+  custom; cut to the drawn pixels, or kept at the picture's whole size), and saving can be stopped.
   - **Every picture file**, whole, and every cell the game cuts from it: all 632 entries of `theGraphicsManager`'s
     image table, cut as `ldwImageGrid` and `GetCellRect` cut them (11,922 cells), every other Images file (the map
     tiles, fonts and splash screen the code loads by name), icon.bmp; the four table files the game lacks are
