@@ -374,9 +374,9 @@
       "guide": [
         "Adds Custom Events to the store's Special Upgrades: events you write yourself, played when you pick one.",
         "Write them in plain text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
-        "Buying the row opens the Custom Event window first, as Virtual Villagers' Custom Island Event does: Event title, Description, the answers, and Family member in the picture (Random or someone at home). Queue event asks first for a risky event, then the price, keeps the event on this computer, and it pops up once the store is closed. What you typed is kept until you queue it.",
-        "From the library... lists your Custom Events folder's events and the ones written in the game (Play This Event, Write a New Event..., Edit..., Delete); Not offered: says which cannot be played and why. Not in this game... lists what Virtual Villagers' events can do that this game cannot. Delete keeps a copy of the file first (Written Events.dat.before delete.bak).",
-        "Every window has Cancel: the Custom Event window's Cancel (or Esc, or its X), Cancel on the risk question or on the price queues nothing and gives the money back. Every outcome is written in the Family History log, and a played event's record names the buttons you chose.",
+        "Buying the row opens the Custom Event window: a title, the text, the answers, and who is in the picture. Queue event asks first if it is risky, then the price; it pops up once the store closes.",
+        "What you type is kept until it is queued. From the library... plays an event from the folder or one written in the game; Not in this game... lists what these events cannot do.",
+        "Cancel anywhere (or Esc, or the X) queues nothing and gives the money back. Delete keeps a copy of the file first.",
         "An event has its text, up to 4 choices, random outcomes and pages that branch, with money, food, happiness, health, sickness and the other effects the game's own events have.",
         "$2,000 each, like Pick an Event (free with Free and Guaranteed Cheats). Long text scrolls, never cut; playing none gives the money back.",
         "The game's own Random Events keep their odds: a custom event happens only when you pick it. On by default."
@@ -731,8 +731,8 @@
         "Pause and resume the game, choose Slow, Normal or Fast (the game's own speeds), or the extra 5x and 10x.",
         "Time Warp moves everyone at home three years on: birthdays, leaving home and old age still happen as usual.",
         "Time Warp costs the store's own Time Warp price ($2,000); a family that cannot afford it is told so. Free with Free and Guaranteed Cheats.",
-        "Choose Time Skip Amount (here and in the Details screen's Upgrade Me!) skips the 1 to 72 years you type, at most 3 years at a time. It cannot start while paused and waits while a game message or screen is up.",
-        "The time skip costs the store's Time Warp price once (free with Free and Guaranteed Cheats). It survives a quit: saving keeps the rest, and loading the same family goes on without paying again. Its start, its end and every step are in the Family History log.",
+        "Choose Time Skip Amount (here and in the Details screen's Upgrade Me!) skips 1 to 72 years, at most 3 at a time. It cannot start while paused and waits while a game message or screen is up.",
+        "It costs the store's Time Warp price once (free with Free and Guaranteed Cheats). It survives a quit: loading the same family goes on, unpaid. Every step is in the Family History log.",
         "The speed you pick is never saved: a family always comes back at normal speed. On by default."
       ]
     },
