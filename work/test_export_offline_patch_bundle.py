@@ -3748,6 +3748,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_copy_slot.py",
             "vf2_move_slot.py",
             "vf2_delete_slot.py",
+            "vf2_custom_event_library.py",
             "vf2_game_speed.py",
             "vf2_log_tools.py",
             "vf2_close_check.py",

@@ -215,6 +215,12 @@ class ToolsTabMixin:
         if not vf2_skin_tones.HELD_FOR_NEXT_RELEASE:    # offered again (owner, 2026-11-30); held for B210
             self._link(language, "Skin Tones...", self.skin_tones).pack(side="left", padx=(18, 0))
             self._help_button(language, "skin_tones_window").pack(side="left", padx=(3, 0))
+        # The Virtual Villagers patcher's Custom Island Event Library is a tool of its own on its Tools tab: here at
+        # the end of this row, as in the Virtual Families 1 patcher.
+        # The window opens it (offline_vf2_patcher_gui.VF2PatcherGUI.custom_event_library): looked up when clicked.
+        self._link(language, "Custom Event Library...", lambda: self.custom_event_library()).pack(
+            side="left", padx=(18, 0))
+        self._help_button(language, "custom_event_library").pack(side="left", padx=(3, 0))
         # The Virtual Villagers patcher's Backups..., Check Saves & Logs... and Repair Saves & Logs..., in its order, on
         # a row of their own (as the Virtual Families 1 patcher's), and its "Check logs automatically" under them.
         checks = ttk.Frame(box)

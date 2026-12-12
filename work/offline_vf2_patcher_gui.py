@@ -461,6 +461,9 @@ CUSTOM_EVENTS_INTRO = (
     "You can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are "
     "kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this "
     "folder, and are not listed below.")
+# The Virtual Villagers patcher's Custom Island Event Library (vf2_custom_event_library): in Custom Events' Settings
+# window and on the Tools tab, each with its "?".
+CUSTOM_EVENT_LIBRARY_BUTTON = "Custom Event Library..."
 # The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
 # a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
 # (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' line is the owner's
@@ -2935,6 +2938,13 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.destroy()
 
         check()
+        # The Virtual Villagers patcher's Custom Island Event Library button, with its "?", in the patch's Settings
+        # window; the list above is checked again when the library closes.
+        library = ttk.Frame(frame)
+        library.pack(fill="x", pady=(10, 0))
+        ttk.Button(library, text=CUSTOM_EVENT_LIBRARY_BUTTON,
+                   command=lambda: self.custom_event_library(dialog, check)).pack(side="left")
+        self._help_button(library, "custom_event_library").pack(side="left", padx=(3, 0))
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
         ttk.Button(buttons, text="Open the Custom Events Folder", command=open_folder).pack(side="left")
@@ -2944,10 +2954,25 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_report = box
         dialog._vf2_close = close
+        dialog._vf2_check = check
         self._center_dialog(dialog)
         with contextlib.suppress(tk.TclError):
             dialog.grab_set()
         return dialog
+
+    def custom_event_library(self, parent: tk.Misc | None = None, on_close=None) -> tk.Toplevel:
+        """The Custom Event Library window (vf2_custom_event_library): the Virtual Villagers patcher's Custom Island
+        Event Library, for the events of the Custom Events folder. One window at a time."""
+        import vf2_custom_event_library as library
+        existing = getattr(self, "_custom_event_library", None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        window = library.open_library(parent or self.root, vf2_custom_events.default_folder(), on_close)
+        self._custom_event_library = window
+        return window
 
     def select_category_settings(self, category: str) -> None:
         with self._bulk_setting_change():
