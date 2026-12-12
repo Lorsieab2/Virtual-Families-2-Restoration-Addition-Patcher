@@ -1024,13 +1024,15 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
 
 - After B212 (All Children Collect Together; Optional, off by default, on
   in Owner's Defaults; the owner, 2026-12-07): dropping a child on a
-  collectible in the yard gives every other child the player could pick up
-  right then one copy of it at once, through the game's own drop of a
+  collectible in the yard gives that child and every other child the
+  player could pick up right then one copy of it at once, through the game's own drop of a
   carried collectible (the Collection's count, its goals, a duplicate sold
-  for the game's own price). Each of them then runs over and bends down for
+  for the game's own price). The others then run over and bend down for
   it, only for show: an interrupted child keeps the copy, and nothing is
   carried or taken from the yard. The dropped child's own pickup is the
-  game's own. Each item is handed out once; adults never get one; fossils
+  game's own and takes the item (the owner, 2026-12-11). Nobody is paid
+  twice for one item (2026-12-12): a credited child's later pickup or
+  delivery of it pays nothing; adults never get one; fossils
   still need the Rock Hound Certificate. A Family History log gets a
   Collected Together record per drop. One dormant byte (.vf2coll) gates a
   retargeted call in CCollectable::ProcessNearbyCollectables. Tested with
