@@ -169,13 +169,13 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     assert patcher.read_sharp_picture_style(out) == "ai-4k"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept=patcher.read_sharp_picture_fit(out),
                                     kept_style=patcher.read_sharp_picture_style(out))
-    assert target.read_bytes() == styles.ini_text("ai-4k", True)
+    assert target.read_bytes() == patcher.sharp_picture_ini_text("stretch", "ai-4k")
     with pytest.raises(patcher.PatchError):
         patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art"))
     # the AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "50% strength 4k filter"): given, kept, 50
     assert patcher.read_sharp_picture_strength(out) == 50
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_strength=75), out, {ROW_ID}, log)
-    assert target.read_bytes() == styles.ini_text("ai-4k", False, 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
+    assert target.read_bytes() == patcher.sharp_picture_ini_text("bars", "ai-4k", 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
     assert log[-1]["strength"] == 75 and patcher.read_sharp_picture_strength(out) == 75
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept_strength=patcher.read_sharp_picture_strength(out))
     assert b"\r\nStrength=75\r\n" in target.read_bytes()                              # kept
