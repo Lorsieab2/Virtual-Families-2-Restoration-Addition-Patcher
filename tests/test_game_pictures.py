@@ -1,4 +1,4 @@
-"""The Picture Maker's "Every picture" tab (src/vf2_game_pictures.py, vf2_art_sheets.py, the tab in
+"""Picture Studio's "Everything" tab (src/vf2_game_pictures.py, vf2_art_sheets.py, the tab in
 src/vf2_picture_maker.py): the same tab as the Virtual Families 1 patcher's.
 
 Always run: the image table's shape, the 16 categories (VF1's, in its order), the file-name rules, the labels
