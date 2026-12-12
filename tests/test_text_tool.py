@@ -261,6 +261,28 @@ def _labels(widget, kind):
     return out
 
 
+def test_the_name_fit_line_shows_both_limits():
+    """VV's name-fit line (vv_pictures_text_tab.py _show_name_fit), for a family member's name: the bytes as the
+    game stores it, against the stock game's 24 (char[25]) and the Unicode settings' own limit (NAME_BOX_BYTES)."""
+    both = "the stock game (24) and Render Unicode with In-Game Fonts or Use Unicode Font (1,200)"
+    assert tt.NAME_LIMITS == (("the stock game", 24),
+                              ("Render Unicode with In-Game Fonts or Use Unicode Font", T.NAME_BOX_BYTES))
+    assert T.NAME_BOX_BYTES == 1200
+    assert tt.name_fit("Anna") == (f"As a family member's name: 4 bytes as the game stores it; fits {both}.", False)
+    assert tt.name_fit("x" * 24)[1] is False
+    assert tt.name_fit("é" * 24)[1] is False            # é is one byte as stored (vf2_game_text.encode)
+    line, too_long = tt.name_fit("x" * 25)
+    assert too_long and line == ("As a family member's name: 25 bytes as the game stores it; too long for the stock "
+                                 "game (24); fits Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
+    line, too_long = tt.name_fit("☃" * 9)               # 3 bytes each as stored
+    assert too_long and line.startswith("As a family member's name: 27 bytes")
+    line, too_long = tt.name_fit("x" * 1201)
+    assert too_long and line == ("As a family member's name: 1,201 bytes as the game stores it; too long for the "
+                                 "stock game (24), Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
+    assert tt.name_fit("a\nb") == ("As a family member's name: 3 bytes as the game stores it; a name is one line.",
+                                   True)
+
+
 def test_the_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
     """VV's wording (vv_pictures_text_tab.py), with American spelling, and its sample with accents and Clear."""
     maker = pm.PictureMaker(tk_root, [], str(tmp_path))
@@ -284,6 +306,10 @@ def test_the_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
     assert tab.save(str(tmp_path / "x.png")) is None and "Type some text first" in maker.last_message
     tab.set_text("Hi")
     assert tab.status_var.get().startswith("2 characters; stored size 2 bytes.")
+    assert tab.name_label.cget("text").startswith("As a family member's name: 2 bytes as the game stores it; fits ")
+    tab.set_text("x" * 25)
+    assert "too long for the stock game (24)" in tab.name_label.cget("text")
+    assert str(tab.name_label.cget("foreground")) == "#a01010"
     tab.set_text("")
     assert tab.get_text() == ""
     maker.close()

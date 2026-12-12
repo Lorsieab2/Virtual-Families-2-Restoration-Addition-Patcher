@@ -3,7 +3,8 @@
 then it was a window of its own, "Game Text"): type anything and see it drawn in Virtual Families 2's own fonts,
 exactly as the game draws text, then save it as a PNG with a clear background. Laid out as the Virtual Villagers
 patcher's Text tab (vv_pictures_text_tab.py): Font, Align, Color with Opacity, "Outline the letters that are not
-the game's own (preview only)" with its legend, a sample with accents and Clear, the Background list.
+the game's own (preview only)" with its legend, a sample with accents and Clear, the name-fit line ("As a family
+member's name: ..."), the Background list.
 
 * The text box takes any character Windows can type or paste: accents, other alphabets, symbols, emoji. A letter
   the game's font has is drawn from the game's own picture of it; one it lacks is a patcher-made letter in the
@@ -79,6 +80,16 @@ NOTE = ("Letters the game's font has are drawn from the game's own picture, exac
         "Anything else is made in the font's style: a patcher-made letter, or a letter from a Windows font shaded "
         "to match, emoji in full color.")
 NO_FONTS = "The game's fonts were not found: click \"Find game...\"."
+
+# The name-fit line under the text box, the Virtual Villagers patcher's (vv_pictures_text_tab.py _show_name_fit):
+# how many bytes the text takes as a family member's name, as a save stores it (vf2_game_text.encode), against both
+# limits, as the tab cannot tell which the player's game has. The stock game: the member's save field, char[25]
+# (vf2_looks_files), 24 bytes and its ending 0. Render Unicode with In-Game Fonts or Use Unicode Font: every name
+# box's own limit, vf2_game_text.NAME_BOX_BYTES (a longer name than the field is saved as its short form, the
+# whole name beside the save: src/vf2_names.py).
+STOCK_NAME_BYTES = 24
+NAME_LIMITS = (("the stock game", STOCK_NAME_BYTES),
+               ("Render Unicode with In-Game Fonts or Use Unicode Font", T.NAME_BOX_BYTES))
 
 
 # ====================================================================== accents
@@ -292,6 +303,24 @@ def file_name(text: str) -> str:
     return pi.safe_file_name(first or "text")
 
 
+def name_fit(text: str) -> tuple[str, bool]:
+    """(line, too long): the name-fit line, in the Virtual Villagers patcher's words, and whether the text cannot
+    be a family member's name in one of the NAME_LIMITS (or is more than one line)."""
+    text = clean_text(text)
+    used = len(T.encode(text))
+    over = [f"{label} ({limit:,})" for label, limit in NAME_LIMITS if used > limit]
+    fits = [f"{label} ({limit:,})" for label, limit in NAME_LIMITS if used <= limit]
+    lines = "\n" in text
+    if lines:
+        fit = "a name is one line"
+    elif not over:
+        fit = "fits " + " and ".join(fits)
+    else:
+        fit = "too long for " + ", ".join(over) + ("; fits " + " and ".join(fits) if fits else "")
+    return (f"As a family member's name: {used:,} bytes as the game stores it; {fit}.",
+            bool(over) or lines)
+
+
 def render_placed(font: T.GameFont, sheet, text: str, rgb=(255, 255, 255), wrap_width: int = 0,
                   align: str = ALIGN_LEFT, opacity: int = 255) -> tuple[pi.Image, list]:
     """(picture, boxes): the text as render_text draws it, its lines placed by `align` (left: exactly
@@ -444,11 +473,13 @@ class TextTab:
         buttons = ttk.Frame(left)
         buttons.pack(fill="x", pady=(6, 0))
         ttk.Button(buttons, text="Clear", command=lambda: self.set_text("")).pack(side="left")
+        self.name_label = ttk.Label(left, text="", wraplength=560, justify="left")
+        self.name_label.pack(anchor="w", pady=(6, 0))
         self.status = ttk.Label(left, textvariable=self.status_var, wraplength=560, justify="left")
         self.status.pack(anchor="w", pady=(6, 0))
         ttk.Label(left, text=NOTE, wraplength=560, justify="left", foreground="#555555").pack(anchor="w",
                                                                                               pady=(4, 0))
-        left.bind("<Configure>", lambda e: self.status.configure(wraplength=max(300, e.width - 10)))
+        left.bind("<Configure>", self._wrap_lines)
 
         self.picker = ttk.Notebook(left)
         self.picker.pack(fill="both", expand=True, pady=(8, 0))
@@ -708,10 +739,19 @@ class TextTab:
         with contextlib.suppress(tk.TclError):
             self._pending = self.window.after(DEBOUNCE_MS, self.refresh)
 
+    def _wrap_lines(self, event) -> None:
+        for label in (self.name_label, self.status):
+            label.configure(wraplength=max(300, event.width - 10))
+
+    def _show_name_fit(self) -> None:
+        line, too_long = name_fit(self.get_text())
+        self.name_label.configure(text=line, foreground="#a01010" if too_long else "")
+
     def refresh(self) -> None:
         """Draw the text again and say what it holds."""
         self._pending = None
         text = self.get_text()
+        self._show_name_fit()
         font, sheet = self.current_font()
         c = counts(font, text)
         said = status_text(c, font is not None, font.override if font is not None else None)
