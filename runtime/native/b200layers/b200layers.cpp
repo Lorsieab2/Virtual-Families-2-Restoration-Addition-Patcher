@@ -252,12 +252,12 @@ static int FindStep(int id, int item) {
     return 0;
 }
 
+// The index is made again only when a step is added or removed (a new step for one already listed keeps its place).
 static void SetStep(int id, int item, int step) {
-    StepIndexStale = true;
     for (unsigned i = 0; i < StepCount; ++i) {
         if (Steps[i].id != id || Steps[i].item != item) continue;
         if (step) Steps[i].step = step;
-        else Steps[i] = Steps[--StepCount];
+        else { Steps[i] = Steps[--StepCount]; StepIndexStale = true; }
         B200Layers_Status.steps = StepCount;
         return;
     }
@@ -266,6 +266,7 @@ static void SetStep(int id, int item, int step) {
         Steps[StepCount].item = item;
         Steps[StepCount].step = step;
         ++StepCount;
+        StepIndexStale = true;
     }
     B200Layers_Status.steps = StepCount;
 }

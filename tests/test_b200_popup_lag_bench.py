@@ -12,7 +12,8 @@ same in both, and the time per call of each is printed (run with -s to see the n
   loaded: looked for again only after a DLL has loaded, not at every call;
 * layers_*: Furniture Layering's FindStep for every piece in view, every frame: an index, not a search of the list.
 
-Needs VF2_VCVARS32 and git.
+Needs VF2_VCVARS32 and git. Release-only (scripts/release_only.py: several minutes): pytest --release or
+VF2_RELEASE=1.
 """
 from __future__ import annotations
 
