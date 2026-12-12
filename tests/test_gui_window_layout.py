@@ -244,7 +244,7 @@ def _main_patches(p: Patcher):
 
 
 def _main_picture(p: Patcher):
-    return _tab(p, "Picture")
+    return _tab(p, "Upscaling")
 
 
 def _main_tools(p: Patcher):
@@ -313,7 +313,6 @@ WINDOWS = {
        for setting_id in _sliders.SETTING_IDS},
     "skin-tone-settings": lambda p: p.app.open_skin_tone_settings(),
     "more-events-settings": lambda p: p.app.open_more_events_settings(),
-    "sharp-picture-settings": lambda p: p.app.open_sharp_picture_settings(),
     "content-filter-settings": lambda p: p.app.open_content_filter_settings(),
     "custom-events": lambda p: p.app.open_custom_events_window(),
     "back-up-saves": lambda p: p.app.back_up_saves(),
@@ -327,7 +326,7 @@ WINDOWS = {
     "last-names-random": _last_names_random,
     "game-mechanics": lambda p: p.app.game_mechanics(),
     "picture-studio": lambda p: p.app.picture_maker(),
-    "game-text": lambda p: p.app.game_font_text(),
+    "game-text": lambda p: p.app.game_text(),        # Picture Studio, on its Text tab
     "unicode-font": lambda p: p.app.unicode_font(),
     "translations": lambda p: p.app.translations(),
     "translation-editor-french": _translation_editor,

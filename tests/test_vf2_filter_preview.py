@@ -1,4 +1,4 @@
-"""The Picture tab's live preview (picture kit v7, src/picture_kit/filter_preview.py, the Fish and Plant Tycoon Fix
+"""The Upscaling tab's live preview (picture kit v7, src/picture_kit/filter_preview.py, the Fish and Plant Tycoon Fix
 Patcher's, byte for byte) with Virtual Families 2's own scene (src/vf2_picture_preview.py). The owner, 2026-12-09:
 "make the pic a screenshot of the details screen with a villager on it! for each individual games" and "for vf: use
 the details screen for vf1 and vf2 depending on the game / separate pics for each game".
@@ -7,7 +7,7 @@ the details screen for vf1 and vf2 depending on the game / separate pics for eac
   without them); the focus box is the family member, inside the picture; the same every time; no folder -> None.
 * numpy is optional: without it (the module loaded with numpy blocked) the plain-Python path draws the same picture,
   smaller; with numpy, the two agree.
-* The Picture tab: the pane is under the box's settings; with no game folder it shows the kit's test picture and its
+* The Upscaling tab: the pane is under the box's settings; with no game folder it shows the kit's test picture and its
   note; the Strength slider is greyed out with Pixel-Sharp; the scene and the kit's preview ship in the bundle.
 """
 from __future__ import annotations
@@ -142,12 +142,17 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
         app = gui.VF2PatcherGUI(root)
         pane = app.picture_preview
         assert isinstance(pane, fp.PreviewPane)
-        # in the game's box, below the Strength slider
-        assert pane.frame.master is app.picture_strength_scale.master.master
-        assert int(pane.frame.grid_info()["row"]) > int(app.picture_strength_scale.master.grid_info()["row"])
+        # in the game's box, below the AI 4K Filter's settings (its styles and Strength slider)
+        assert app.picture_strength_scale.master.master is app.upscaling_filter_box
+        assert pane.frame.master is app.upscaling_filter_box.master
+        assert int(pane.frame.grid_info()["row"]) > int(app.upscaling_filter_box.grid_info()["row"])
+        # the AI 4K Filter's switch on (it is Sharp Full Screen Picture's tick once a manifest is loaded)
+        switch = tk.BooleanVar(master=root, value=True)
+        app.setting_vars[gui.SHARP_PICTURE_SETTING_ID] = switch
+        app._bind_upscaling_filter(switch)
         app.game_dir_var.set("")
         assert pane._job is None and pane.photo is None          # nothing is drawn before the tab is shown
-        app.notebook.select(app.picture_holder)                   # the Picture tab chosen
+        app.notebook.select(app.picture_holder)                   # the Upscaling tab chosen
         root.update()
         assert app.picture_preview_live
         deadline = time.time() + 60
@@ -305,7 +310,7 @@ root.withdraw()
 app = gui.VF2PatcherGUI(root)
 pane = app.picture_preview
 app.game_dir_var.set("X:/slow")
-app.notebook.select(app.picture_holder)              # the Picture tab chosen: drawing starts
+app.notebook.select(app.picture_holder)              # the Upscaling tab chosen: drawing starts
 root.update()
 if pane._job is not None:
     pane.frame.after_cancel(pane._job)

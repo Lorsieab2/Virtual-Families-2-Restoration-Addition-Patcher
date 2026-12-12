@@ -1,8 +1,8 @@
-"""The Picture Maker's "My pictures" tab (vf2_my_pictures does the work): pick one of the game's pictures, make
+"""Picture Studio's "My pictures" tab (vf2_my_pictures does the work): pick one of the game's pictures, make
 yours for it -- from a picture file, from text in the game's own fonts, or from the picture shown on another tab
 -- see it beside the game's, keep it, and put your pictures into a modded game folder (or the game's back).
 
-The game folder is the one at the top of the Picture Maker. Your kept pictures live in the patcher's own
+The game folder is the one at the top of Picture Studio. Your kept pictures live in the patcher's own
 "My Pictures" folder; the game folder only changes when you press "Put my pictures in this game folder" or "Put
 the game's pictures back", and only a modded copy made by this patcher.
 """
@@ -17,7 +17,7 @@ import vf2_picture_image as pi
 
 TAB_TITLE = "My pictures"
 SOURCES = (("file", "A picture file"), ("text", "Text in the game's font"), ("tab", "The picture on another tab"))
-OTHER_TABS = (("save", "From my save"), ("custom", "Make your own"), ("all", "Every picture"))
+OTHER_TABS = (("save", "From my save"), ("custom", "Make your own"), ("text", "Text"), ("all", "Everything"))
 WHOLE = "The whole picture"
 
 
@@ -40,7 +40,7 @@ class MyPicturesTab:
         self.file_path = ""
         self.fonts = None
         self.fonts_for = None
-        self.colour = (255, 255, 255)
+        self.color = (255, 255, 255)
         self._pending = None
         self.source_var = tk.StringVar(master=self.window, value="file")
         self.fit_var = tk.StringVar(master=self.window, value=mp.FITS[0][1])
@@ -110,10 +110,10 @@ class MyPicturesTab:
         self.font_box = ttk.Combobox(text_options, textvariable=self.font_var, state="readonly", width=24)
         self.font_box.pack(anchor="w")
         self.font_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh())
-        colours = ttk.Frame(text_options)
-        colours.pack(anchor="w", pady=(4, 0))
-        ttk.Button(colours, text="Colour...", command=self.pick_colour).pack(side="left")
-        self.swatch = tk.Label(colours, width=3, background="#ffffff", relief="solid", borderwidth=1)
+        colors = ttk.Frame(text_options)
+        colors.pack(anchor="w", pady=(4, 0))
+        ttk.Button(colors, text="Color...", command=self.pick_color).pack(side="left")
+        self.swatch = tk.Label(colors, width=3, background="#ffffff", relief="solid", borderwidth=1)
         self.swatch.pack(side="left", padx=(6, 0))
         ttk.Label(make, text="Other tab:").grid(row=3, column=0, sticky="w", pady=(4, 0))
         other = ttk.Combobox(make, textvariable=self.tab_var, values=[label for _k, label in OTHER_TABS],
@@ -159,7 +159,8 @@ class MyPicturesTab:
 
     # ---------------------------------------------------------------- the slots
     def game_folder(self) -> Path | None:
-        return self.maker.art.folder
+        """The game folder chosen at the top (never Picture Studio's own copy of its pictures)."""
+        return self.maker.game_folder
 
     def fill(self) -> None:
         """List the game folder's pictures (called when the game folder changes)."""
@@ -279,14 +280,14 @@ class MyPicturesTab:
                 self.font_var.set(names[0])
         return self.fonts
 
-    def pick_colour(self, chosen=None) -> None:
+    def pick_color(self, chosen=None) -> None:
         if chosen is None:
-            r, g, b = self.colour
+            r, g, b = self.color
             chosen = colorchooser.askcolor(color=f"#{r:02x}{g:02x}{b:02x}", parent=self.window)[0]
         if not chosen:
             return
-        self.colour = tuple(int(v) for v in chosen)
-        self.swatch.configure(background="#%02x%02x%02x" % self.colour)
+        self.color = tuple(int(v) for v in chosen)
+        self.swatch.configure(background="#%02x%02x%02x" % self.color)
         self.refresh()
 
     def text_value(self) -> str:
@@ -316,7 +317,7 @@ class MyPicturesTab:
                 return None
             import vf2_text_tool
             font, sheet = fonts[self.font_var.get()]
-            return vf2_text_tool.render_text(font, sheet, text, self.colour)
+            return vf2_text_tool.render_text(font, sheet, text, self.color)
         which = dict((label, k) for k, label in OTHER_TABS).get(self.tab_var.get(), "custom")
         return self.maker.shown.get(which)
 
@@ -349,7 +350,7 @@ class MyPicturesTab:
                 return
             self.maker._show(self.yours_preview, None, {
                 "file": "Choose a picture file.",
-                "text": "Type the text, and pick the font and colour.",
+                "text": "Type the text, and pick the font and color.",
                 "tab": "Show a picture on that tab first."}[self.source_var.get()])
             return
         self.window.configure(cursor="watch")
@@ -400,12 +401,17 @@ class MyPicturesTab:
         if folder is None:
             self.maker._tell("info", "Choose the modded game folder at the top first.")
             return None
+        # A Yes/No first: this is the one thing Picture Studio writes into a game folder (owner, 2026-12-11).
+        if not self.maker._ask(f"Put your kept pictures into the game folder {folder}?\n\nThe game's own pictures "
+                               "they replace are kept, and \"Put the game's pictures back\" returns them."):
+            return None
         try:
             result = mp.install(folder, self.library)
         except (OSError, mp.MyPicturesError) as exc:
             self.maker._tell("warning", str(exc))
             return None
         self.fill()
+        self.maker.copy_again()
         self.maker._tell("info", result.text("put in " + str(folder)) + "\nThe game shows them from its next start.")
         return result
 
@@ -420,6 +426,7 @@ class MyPicturesTab:
             self.maker._tell("warning", str(exc))
             return None
         self.fill()
+        self.maker.copy_again()
         self.maker._tell("info", result.text("of the game's own put back") + "\nYour kept pictures stay in "
                          f"{self.library}.")
         return result

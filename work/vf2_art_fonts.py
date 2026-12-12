@@ -1,5 +1,5 @@
-"""The fonts: Virtual Families 2's four font pictures whole, every glyph the game cuts from them (labelled with its
-character), and a line of text in every colour the game's code draws each font in, laid out and coloured exactly
+"""The fonts: Virtual Families 2's four font pictures whole, every glyph the game cuts from them (labeled with its
+character), and a line of text in every color the game's code draws each font in, laid out and colored exactly
 as the game draws text.
 
 How the game does it (the B200 desktop objects; tests/test_art_fonts.py runs it in Unicorn, tests/vf2_fonts_emu.py):
@@ -13,11 +13,11 @@ How the game does it (the B200 desktop objects; tests/test_art_fonts.py runs it 
   right edge, so the loader's wrap moves none. ldwFontImpl::GetCharSourceRect gives a character's glyph.
 * theStringManager::LoadFonts makes the four and keeps them as font ids 0 (Segoe24), 1 (Segoe24Bold),
   2 (Segoe32Bold) and 3 (Segoe36Bold); Segoe32Bold is also the window's default font (ldwGameWindow::SetFont).
-* ldwGameWindowImpl::DrawString: a colour whose alpha byte is 0 means white. ldwFontImpl::GetImage gives the font
+* ldwGameWindowImpl::DrawString: a color whose alpha byte is 0 means white. ldwFontImpl::GetImage gives the font
   picture itself for white, else a copy whose every pixel is the picture's pixel AND SDL_MapRGBA(red, green, blue,
-  255): each colour channel ANDed with the colour's (the glyphs are white, so they come out in the colour), the
+  255): each color channel ANDed with the color's (the glyphs are white, so they come out in the color), the
   alpha kept. Then for each character: a newline moves down the font's height back to the first x; any other
-  character's glyph is drawn with its top left at the pen (SDL_UpperBlit for an opaque colour) and the pen moves
+  character's glyph is drawn with its top left at the pen (SDL_UpperBlit for an opaque color) and the pen moves
   right by the glyph's width plus the spacing (0); a glyph 0 wide is skipped.
 """
 from __future__ import annotations
@@ -121,10 +121,10 @@ _TABLES = {
     )),
 }
 
-# The colours the game's code passes with each font (0xAABBGGRR: red is the lowest byte), and where: every call
+# The colors the game's code passes with each font (0xAABBGGRR: red is the lowest byte), and where: every call
 # that asks theStringManager::GetFont for the font and then draws text with it (DrawString, DrawStringCentered,
-# DrawStringRight, DrawStringJustified), sets a button's text (ldwButton::SetText) or a text control's colours
-# (ldwTextControl::SetColors) (vf2_fonts_emu.font_colours finds them; cLdwNoColor, "no second colour", left out).
+# DrawStringRight, DrawStringJustified), sets a button's text (ldwButton::SetText) or a text control's colors
+# (ldwTextControl::SetColors) (vf2_fonts_emu.font_colours finds them; cLdwNoColor, "no second color", left out).
 WHITE, BLACK = 0xFFFFFFFF, 0xFF000000
 COLOURS = {
     "Segoe24Bold": (
@@ -145,7 +145,7 @@ COLOURS = {
         (0xFF804C05, "dark blue (5, 76, 128)", ("??0theLoadingScene",)),
         (0xFFAED2F0, "pale orange (240, 210, 174)", ("??0theVillagerScene",)),
         (0xFFBBB7E8, "pale pink (232, 183, 187)", ("??0theVillagerScene",)),
-        (0xFFC5CED8, "pale grey (216, 206, 197)", ("??0theVillagerScene",)),
+        (0xFFC5CED8, "pale gray (216, 206, 197)", ("??0theVillagerScene",)),
         (0xFFC8BC98, "pale blue (152, 188, 200)", ("??0theVillagerScene",)),
     ),
     "Segoe36Bold": (
@@ -168,7 +168,7 @@ WHOLE_CHECKED = "The file's own pixels, as the game's picture loader reads them.
 CHECK_GLYPH = ("Cut where the game's own font loader (ldwFont::Load -> ldwFontImpl::Load) and "
                "ldwFontImpl::GetCharSourceRect, run in Unicorn, cut it.")
 CHECK_LINE = ("Drawn as ldwGameWindowImpl::DrawString draws it, run in Unicorn with the font's real pixels: every "
-              "glyph, its place and its colour (ldwFontImpl::GetImage's AND) are the game's.")
+              "glyph, its place and its color (ldwFontImpl::GetImage's AND) are the game's.")
 
 
 def font_files() -> list[str]:
@@ -211,7 +211,7 @@ def char_name(ch: int) -> str:
 
 
 def tint(image: pi.Image, colour: int) -> pi.Image:
-    """ldwFontImpl::GetImage: each pixel's red, green and blue ANDed with the colour's; alpha kept. White is the
+    """ldwFontImpl::GetImage: each pixel's red, green and blue ANDed with the color's; alpha kept. White is the
     picture itself."""
     r, g, b = colour & 0xFF, (colour >> 8) & 0xFF, (colour >> 16) & 0xFF
     if (r, g, b) == (255, 255, 255):
@@ -233,7 +233,7 @@ def _tinted_glyph(file, rect, colour):
 
 
 def text_layers(files, name: str, text: str, colour: int, x: int = 0, y: int = 0) -> list:
-    """The draws ldwGameWindowImpl::DrawString makes for `text` (an opaque colour)."""
+    """The draws ldwGameWindowImpl::DrawString makes for `text` (an opaque color)."""
     height, _rows = table(name)
     file = files.relative(f"{name}.png".lower())
     if not (colour >> 24) & 0xFF:
@@ -281,6 +281,6 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
         for colour, words, sites in COLOURS.get(name, ()):
             out.append(gp.Art(f"fonts/{name}/line/{colour:08X}", cat, f"{name}: a line of text in {words}",
                               tuple(text_layers(files, name, SAMPLE_TEXT, colour)), True,
-                              f"The game draws {name} in {words} (colour {colour:08X}h) in "
+                              f"The game draws {name} in {words} (color {colour:08X}h) in "
                               f"{', '.join(s.lstrip('?') for s in sites)}. The words are a sample.", CHECK_LINE))
     return out

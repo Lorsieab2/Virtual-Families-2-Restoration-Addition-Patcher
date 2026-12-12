@@ -99,7 +99,7 @@ def _screens(files):
     no_comm = "main_no-comm.png across the bottom"
     out = [
         ("menu", "Main menu", [draw(files, BOXSHOT, 0, 0)],
-         "theMenuScene::DrawScene draws vf2_boxshot.jpg's cell centred across the window ((window width - cell "
+         "theMenuScene::DrawScene draws vf2_boxshot.jpg's cell centered across the window ((window width - cell "
          "width) / 2 = 0). The distributor's menu logo would go on it, but CDistributor::LoadAssets only loads one "
          "when the game folder has menu_logo.png, and the original game has none.",
          "theMenuScene::DrawScene"),
@@ -109,8 +109,8 @@ def _screens(files):
          "being drawn (theSplashScene::DrawScene draws CMoviePlayer instead while [this+19h] is clear).",
          "theSplashScene's constructor and DrawScene"),
         ("loading", "Loading screen", [draw(files, LOADING, 0, 0), draw(files, LOADBAR, 375, 500)],
-         "theLoadingScene::DrawScene draws loading.jpg centred, the loading bar's trough LoadSceneBarBG.png at "
-         "(375, 500) and the loading meter in it (theContinuousVariableMeter colour 13, empty here: at 0 its clipping "
+         "theLoadingScene::DrawScene draws loading.jpg centered, the loading bar's trough LoadSceneBarBG.png at "
+         "(375, 500) and the loading meter in it (theContinuousVariableMeter color 13, empty here: at 0 its clipping "
          "is 0 wide and nothing is drawn). The distributor's loading logo is only drawn when the folder has "
          "loading_logo.png, and the original game has none.",
          "theLoadingScene::DrawScene with theContinuousVariableMeter::DrawPercentMeter"),
@@ -163,7 +163,7 @@ TREE_CHILDREN = ((539, 189), (646, 189), (753, 189), (539, 357), (646, 357), (75
 GREY, BLACK = (100, 100, 100), (0, 0, 0)
 def _tree_lines():
     """The line from the first family's second child down to the second family's first parent: three lines side by
-    side, grey (FF646464h), black, grey."""
+    side, gray (FF646464h), black, gray."""
     out = []
     for d, colour in ((0, GREY), (1, BLACK), (2, GREY)):
         out.append((693 - d, 196, 693 - d, 190 + d, colour))
@@ -259,7 +259,7 @@ def store_box(files, image, cell_draw=False, owned=False):
     layers = [draw(files, STORE_BOX, 8, 0), draw(files, image, 30, 11)]
     if owned:
         w, h = files.size("checkmark_red.png")
-        # centred in the item's rectangle (x + 10, y + 5) - (x + 98h, y + 6Ch)
+        # centered in the item's rectangle (x + 10, y + 5) - (x + 98h, y + 6Ch)
         layers.append(draw(files, CHECKMARK, 10 + (0x98 - 10) // 2 - w // 2, 5 + (0x6C - 5) // 2 - h // 2))
     return layers
 
@@ -302,7 +302,7 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
         "CFamilyTreeScene::DrawScene with two families: a couple with three children, and the second child's own "
         "family (a couple with five children, four to a row). Each family's parents get familytree_parentframe.png "
         "(drawn 8 pixels left of the tree's view, which cuts that off) and each child familytree_childframe.png; "
-        "DrawConnectingLine joins the child to their own family with a grey-black-grey line three pixels wide. "
+        "DrawConnectingLine joins the child to their own family with a gray-black-gray line three pixels wide. "
         "The portraits in the frames (DrawPeep) are people and are left out, so the frames are empty; a missing "
         "person's frame would be darkened over (DrawTinted), not shown here. Then main_no-comm.png at y 722. "
         + NO_TEXT,
@@ -330,7 +330,7 @@ def arts(files: gp.GameFiles) -> list[gp.Art]:
         if k in OWNED_CHECK:
             add(f"store/iap/{k}/owned", cat, f"{name}, already bought (coins and services list)",
                 safe(store_box, image, False, True),
-                "As the box above, and when " + OWNED_CHECK[k] + " checkmark_red.png centred on the picture's place. "
+                "As the box above, and when " + OWNED_CHECK[k] + " checkmark_red.png centered on the picture's place. "
                 + NO_TEXT, "CScrollingStoreScene::DrawVisibleStoreItem")
     for table, (image_list, what) in enumerate(((MENU, "store menu"), (FURNITURE_MENU, "furniture menu"))):
         for k, image in enumerate(image_list):

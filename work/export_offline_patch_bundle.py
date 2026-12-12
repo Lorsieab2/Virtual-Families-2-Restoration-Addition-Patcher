@@ -54,6 +54,7 @@ GUI_TOOL_FILES = (
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
     "vf2_custom_events.py",  # Custom Events: the format, its checks, the Content Filters and the compiler
     "vf2_more_events.py",    # More Events: its forty events (built into the Custom Events DLL) and Game Mechanics
+    "vf2_custom_event_library.py",   # Custom Event Library: the window that writes the Custom Events folder's events
     "Custom Events/Example Custom Event (example, off).txt",   # Custom Events: the players' folder, its one example (off)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
@@ -115,7 +116,7 @@ GUI_TOOL_FILES = (
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
-    # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Picture tab's styles and "Sharp Picture.ini".
+    # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
     "picture_kit/__main__.py",
     "picture_kit/studio.py",
@@ -757,7 +758,7 @@ SETTINGS = [
     {
         "id": "sharp_picture",
         "label": "Sharp Full Screen Picture (AI 4K Filter)",
-        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Picture tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Upscaling tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
         # Off by default and in Owner's Defaults, on in Select All (the owner, 2026-12-08: "Turn the 4k filter off in
         # defaults and in owners defaults for all games please. But keep the big windows patch").
         "default": False,
@@ -947,7 +948,7 @@ SETTINGS = [
     {
         "id": "all_children_collect_together",
         "label": "All Children Collect Together",
-        "description": "Dropping a child on a collectible in the yard (not on a mess) gives every other child one of it too, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). Each of them then runs over to the spot and bends down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The child you dropped picks the item up just as in the original game. Each item is handed out once: dropping another child on the same item adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
+        "description": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
         "default": False,
         "category": "optional",
     },
@@ -3246,7 +3247,7 @@ def sharp_picture_asset_patches(
     """Sharp Full Screen Picture (AI 4K Filter): vf2sharp_b200.dll beside the game only while its own setting and Fix
     Vanilla Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll, which the executable's loader starts
     while the .vf2bugs byte is 1, starts it when the file is there. Its style, Strength and bars-or-stretch choice ("Sharp Picture.ini")
-    is written by the patcher from the Picture tab and the row's Settings... window, not shipped. A build without the Outfit Pictures loader
+    is written by the patcher from the Upscaling tab and the row's Settings... window, not shipped. A build without the Outfit Pictures loader
     (no OutfitPictures contract) gets no records."""
     if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
         return []
