@@ -1061,7 +1061,7 @@
         "Pick one of the game's four fonts, Align, a color (white, black, brown or your own), Opacity and, if you like, a wrap width in pixels (0: each line break starts a new line).",
         "Accents: choose a language, then click a letter to add it. Any character: type a name (snowman, heart) or a code (U+2603), click Find, then Insert. Clear empties the text.",
         "Letters the game's fonts do not have are made by the patcher in the font's style; the preview outlines them (patcher-made, generated, emoji). The line under the text counts each kind.",
-        "\"As a family member's name\" says whether the text fits as a family member's name, in the stock game and with Render Unicode with In-Game Fonts or Use Unicode Font.",
+        "\"As a family member's name\" says whether the text fits as a family member's name: with Render Unicode with In-Game Fonts or Use Unicode Font if one is ticked, else in the stock game.",
         "Tick \"As the stock game shows it\" to see the text as the original game shows it, or \"As Use Unicode Font draws it, with:\" and pick a font to see it as that setting draws it.",
         "The letters come from the pictures Picture Studio reads (Find game...). Save PNG uses Picture Studio's PNG size and margin."
       ]

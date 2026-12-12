@@ -349,8 +349,9 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/vf2_game_text.py`, `src/vf2_glyph_maker.py`, `src/vf2_glyph_render.py`, `src/vf2_game_fonts.json`.
   "As Use Unicode Font draws it, with:" previews the text in a chosen Windows font as that setting draws it.
   Under the text box, VV's name-fit line: "As a family member's name: N bytes as the game stores it", and
-  whether that fits the stock game (24 bytes, the save's char[25]) and Render Unicode with In-Game Fonts or Use
-  Unicode Font (`vf2_game_text.NAME_BOX_BYTES`, 1,200).
+  whether that fits the limit the ticked rows give: Render Unicode with In-Game Fonts or Use Unicode Font
+  (`vf2_game_text.NAME_BOX_BYTES`, 1,200), else the stock game's box (`vf2_names.MEMBER_ROOM`, 18). It follows the
+  rows while Picture Studio is open; opened without the patcher window it gives both, red past 18.
 - **Unicode Font...** picks the font **Use Unicode Font (overrides in-game fonts)** draws the game's text with
   (as VF1 v1.7's): the modded game folder, any installed font (with a search) or a .ttf/.otf/.ttc file, a
   preview of the game's four fonts drawn as the game will draw them, and Save. Code: `src/vf2_unicode_font.py`;

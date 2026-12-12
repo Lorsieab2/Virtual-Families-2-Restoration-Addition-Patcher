@@ -8,6 +8,7 @@ the PNG sizes, and the tab built off-screen (skipped without a display).
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 import sys
@@ -261,26 +262,116 @@ def _labels(widget, kind):
     return out
 
 
-def test_the_name_fit_line_shows_both_limits():
-    """VV's name-fit line (vv_pictures_text_tab.py _show_name_fit), for a family member's name: the bytes as the
-    game stores it, against the stock game's 24 (char[25]) and the Unicode settings' own limit (NAME_BOX_BYTES)."""
-    both = "the stock game (24) and Render Unicode with In-Game Fonts or Use Unicode Font (1,200)"
-    assert tt.NAME_LIMITS == (("the stock game", 24),
+def test_the_name_fit_line_without_the_patcher_gives_both_limits():
+    """VV's name-fit line (vv_pictures_text_tab.py _show_name_fit), for a family member's name, when Picture Studio
+    has no patcher rows to read: the bytes as the game stores it, against the stock game's box (vf2_names.MEMBER_ROOM,
+    18) and the Unicode settings' own limit (NAME_BOX_BYTES), red past the stock game's."""
+    import vf2_names
+    both = "the stock game (18) and Render Unicode with In-Game Fonts or Use Unicode Font (1,200)"
+    assert vf2_names.MEMBER_ROOM == 18 and T.NAME_BOX_BYTES == 1200 and not hasattr(tt, "STOCK_NAME_BYTES")
+    assert tt.NAME_LIMITS == (("the stock game", vf2_names.MEMBER_ROOM),
                               ("Render Unicode with In-Game Fonts or Use Unicode Font", T.NAME_BOX_BYTES))
-    assert T.NAME_BOX_BYTES == 1200
     assert tt.name_fit("Anna") == (f"As a family member's name: 4 bytes as the game stores it; fits {both}.", False)
-    assert tt.name_fit("x" * 24)[1] is False
-    assert tt.name_fit("é" * 24)[1] is False            # é is one byte as stored (vf2_game_text.encode)
-    line, too_long = tt.name_fit("x" * 25)
-    assert too_long and line == ("As a family member's name: 25 bytes as the game stores it; too long for the stock "
-                                 "game (24); fits Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
-    line, too_long = tt.name_fit("☃" * 9)               # 3 bytes each as stored
-    assert too_long and line.startswith("As a family member's name: 27 bytes")
+    assert tt.name_fit("x" * 18)[1] is False
+    assert tt.name_fit("é" * 18)[1] is False            # é is one byte as stored (vf2_game_text.encode)
+    line, too_long = tt.name_fit("x" * 19)
+    assert too_long and line == ("As a family member's name: 19 bytes as the game stores it; too long for the stock "
+                                 "game (18); fits Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
+    line, too_long = tt.name_fit("☃" * 7)               # 3 bytes each as stored
+    assert too_long and line.startswith("As a family member's name: 21 bytes")
     line, too_long = tt.name_fit("x" * 1201)
     assert too_long and line == ("As a family member's name: 1,201 bytes as the game stores it; too long for the "
-                                 "stock game (24), Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
+                                 "stock game (18), Render Unicode with In-Game Fonts or Use Unicode Font (1,200).")
     assert tt.name_fit("a\nb") == ("As a family member's name: 3 bytes as the game stores it; a name is one line.",
                                    True)
+
+
+class _Row:
+    """A patcher row's tick (a BooleanVar's get and set, without Tk)."""
+
+    def __init__(self, value: bool = False) -> None:
+        self.value = value
+
+    def get(self) -> bool:
+        return self.value
+
+    def set(self, value: bool) -> None:
+        self.value = value
+
+
+def test_the_name_limit_is_the_ticked_rows():
+    """The patcher's own rows, as ticked now: either Unicode row ticked, 1,200 bytes named by that row's label;
+    neither, the stock game's 18; red only past the limit that applies; no rows, no limit (both are given)."""
+    from types import SimpleNamespace
+    rows = {i: _Row() for i in tt.UNICODE_SETTINGS}
+    labels = {"render_unicode_in_game_fonts": "Render Unicode with In-Game Fonts",
+              "use_unicode_font": "Use Unicode Font (overrides in-game fonts)"}
+    patcher = SimpleNamespace(setting_vars=rows, settings={i: SimpleNamespace(label=t) for i, t in labels.items()})
+    assert tt.name_limit(patcher) == ("the stock game", 18)
+    for setting_id, label in labels.items():
+        rows[setting_id].set(True)
+        assert tt.name_limit(patcher) == (label, 1200)
+        rows[setting_id].set(False)
+    assert tt.name_limit(SimpleNamespace()) is None and tt.name_limit(SimpleNamespace(setting_vars={})) is None
+    stock, unicode = ("the stock game", 18), ("Render Unicode with In-Game Fonts", 1200)
+    assert tt.name_fit("x" * 18, stock) == (
+        "As a family member's name: 18 bytes as the game stores it (the stock game holds 18); fits.", False)
+    assert tt.name_fit("x" * 19, stock) == (
+        "As a family member's name: 19 bytes as the game stores it (the stock game holds 18); too long.", True)
+    assert tt.name_fit("x" * 19, unicode) == ("As a family member's name: 19 bytes as the game stores it (Render "
+                                              "Unicode with In-Game Fonts holds 1,200); fits.", False)
+    assert tt.name_fit("x" * 1201, unicode)[1] is True
+    assert tt.name_fit("a\nb", unicode)[0].endswith("; a name is one line.") and tt.name_fit("a\nb", unicode)[1]
+
+
+def test_the_name_fit_line_follows_the_patchers_rows(tk_root, tmp_path, monkeypatch):
+    """Picture Studio opened from the patcher reads its "Render Unicode with In-Game Fonts" and "Use Unicode Font"
+    rows, and says the line again when either changes while it is open, and when the Text tab is shown."""
+    import offline_vf2_patcher_gui as gui
+    import vf2_save_backup as sb
+    monkeypatch.setattr(sb, "documents_folder", lambda: tmp_path / "Documents")
+    app = gui.VF2PatcherGUI(tk_root)
+    sys.path.insert(0, str(ROOT / "work"))                   # the exporter lives in work/ only
+    import export_offline_patch_bundle as exporter
+    wanted = {"core_executable", *tt.UNICODE_SETTINGS}
+    settings = [dict(row) for row in exporter.SETTINGS if row["id"] in wanted]
+    assets = [{"file_path": f"Images/{row['id']}.png", "source_path": "payload/x", "source_sha256": "0" * 64,
+               "requires": [row["id"]]} for row in settings]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"manifest_version": 1, "settings": settings, "asset_patches": assets}),
+                        encoding="utf-8")
+    app.manifest_var.set(str(manifest))
+    assert app.load_manifest_settings()
+    rows = app.setting_vars
+    rows["render_unicode_in_game_fonts"].set(True)
+    rows["use_unicode_font"].set(False)
+    maker = app.game_text()
+    maker.quiet = True
+    tab = maker.text_tab
+    tab.set_text("x" * 25)
+
+    def line():
+        return tab.name_label.cget("text"), str(tab.name_label.cget("foreground"))
+    assert app.settings["render_unicode_in_game_fonts"].label == "Render Unicode with In-Game Fonts"
+    assert line() == ("As a family member's name: 25 bytes as the game stores it (Render Unicode with In-Game Fonts "
+                      "holds 1,200); fits.", "")
+    rows["render_unicode_in_game_fonts"].set(False)                     # unticked while open
+    assert line() == ("As a family member's name: 25 bytes as the game stores it (the stock game holds 18); "
+                      "too long.", "#a01010")
+    rows["use_unicode_font"].set(True)
+    assert line()[0].startswith(f"As a family member's name: 25 bytes as the game stores it "
+                                f"({app.settings['use_unicode_font'].label} holds 1,200); fits.")
+    tk_root.update()
+    tab.close()                                                         # no longer told: shown again reads them
+    monkeypatch.setattr(tab, "schedule", lambda: None)                  # and no redraw says it meanwhile
+    rows["use_unicode_font"].set(False)
+    assert "holds 1,200" in line()[0]
+    maker.notebook.select(maker.notebook.tabs()[0])
+    tk_root.update()
+    maker.notebook.select(tab.frame)
+    tk_root.update()
+    assert "(the stock game holds 18); too long." in line()[0]
+    maker.close()
 
 
 def test_the_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
@@ -307,8 +398,8 @@ def test_the_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
     tab.set_text("Hi")
     assert tab.status_var.get().startswith("2 characters; stored size 2 bytes.")
     assert tab.name_label.cget("text").startswith("As a family member's name: 2 bytes as the game stores it; fits ")
-    tab.set_text("x" * 25)
-    assert "too long for the stock game (24)" in tab.name_label.cget("text")
+    tab.set_text("x" * 19)
+    assert "too long for the stock game (18)" in tab.name_label.cget("text")
     assert str(tab.name_label.cget("foreground")) == "#a01010"
     tab.set_text("")
     assert tab.get_text() == ""

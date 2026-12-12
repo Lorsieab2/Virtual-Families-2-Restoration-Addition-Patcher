@@ -32,6 +32,7 @@ import tkinter as tk
 from tkinter import colorchooser, filedialog, ttk
 
 import vf2_game_text as T
+import vf2_names
 import vf2_picture_image as pi
 from vf2_scrollbars import horizontal_bar
 
@@ -82,13 +83,15 @@ NOTE = ("Letters the game's font has are drawn from the game's own picture, exac
 NO_FONTS = "The game's fonts were not found: click \"Find game...\"."
 
 # The name-fit line under the text box, the Virtual Villagers patcher's (vv_pictures_text_tab.py _show_name_fit):
-# how many bytes the text takes as a family member's name, as a save stores it (vf2_game_text.encode), against both
-# limits, as the tab cannot tell which the player's game has. The stock game: the member's save field, char[25]
-# (vf2_looks_files), 24 bytes and its ending 0. Render Unicode with In-Game Fonts or Use Unicode Font: every name
-# box's own limit, vf2_game_text.NAME_BOX_BYTES (a longer name than the field is saved as its short form, the
-# whole name beside the save: src/vf2_names.py).
-STOCK_NAME_BYTES = 24
-NAME_LIMITS = (("the stock game", STOCK_NAME_BYTES),
+# how many bytes the text takes as a family member's name, as a save stores it (vf2_game_text.encode), against the
+# limit the game will have: the patcher's own "Render Unicode with In-Game Fonts" and "Use Unicode Font" rows, as
+# ticked now. Either ticked: every name box's own limit, vf2_game_text.NAME_BOX_BYTES (a name longer than the save
+# field is saved as its short form, the whole name beside the save: src/vf2_names.py). Neither: the stock game's
+# box, vf2_names.MEMBER_ROOM (GetText(.., 13h): 18 bytes as typed; vf2_game_mechanics.py, "Typing a name").
+# Without the patcher's rows (Picture Studio opened on its own) the line gives both, red past the stock game's.
+STOCK_GAME = "the stock game"
+UNICODE_SETTINGS = ("render_unicode_in_game_fonts", "use_unicode_font")
+NAME_LIMITS = ((STOCK_GAME, vf2_names.MEMBER_ROOM),
                ("Render Unicode with In-Game Fonts or Use Unicode Font", T.NAME_BOX_BYTES))
 
 
@@ -303,22 +306,48 @@ def file_name(text: str) -> str:
     return pi.safe_file_name(first or "text")
 
 
-def name_fit(text: str) -> tuple[str, bool]:
-    """(line, too long): the name-fit line, in the Virtual Villagers patcher's words, and whether the text cannot
-    be a family member's name in one of the NAME_LIMITS (or is more than one line)."""
+def name_limit(patcher) -> tuple[str, int] | None:
+    """(what, bytes): the name limit the patcher window `patcher` will patch, from its "Render Unicode with
+    In-Game Fonts" and "Use Unicode Font" rows as ticked now (its setting_vars; the row's own label names it); None
+    when it has neither row."""
+    rows = getattr(patcher, "setting_vars", None) or {}
+    found = False
+    for setting_id in UNICODE_SETTINGS:
+        var = rows.get(setting_id)
+        if var is None:
+            continue
+        found = True
+        try:
+            ticked = bool(var.get())
+        except (tk.TclError, ValueError):
+            ticked = False
+        if ticked:
+            setting = (getattr(patcher, "settings", None) or {}).get(setting_id)
+            return getattr(setting, "label", None) or setting_id, T.NAME_BOX_BYTES
+    return (STOCK_GAME, vf2_names.MEMBER_ROOM) if found else None
+
+
+def name_fit(text: str, limit: tuple[str, int] | None = None) -> tuple[str, bool]:
+    """(line, too long): the name-fit line, in the Virtual Villagers patcher's words, for `limit` (name_limit's
+    (what, bytes)), and whether the text cannot be a family member's name there (or is more than one line).
+    Without a limit: both NAME_LIMITS, too long past the stock game's."""
     text = clean_text(text)
     used = len(T.encode(text))
-    over = [f"{label} ({limit:,})" for label, limit in NAME_LIMITS if used > limit]
-    fits = [f"{label} ({limit:,})" for label, limit in NAME_LIMITS if used <= limit]
     lines = "\n" in text
+    head = f"As a family member's name: {used:,} bytes as the game stores it"
+    if limit is not None:
+        what, most = limit
+        fit = "a name is one line" if lines else "fits" if used <= most else "too long"
+        return f"{head} ({what} holds {most:,}); {fit}.", used > most or lines
+    over = [f"{label} ({most:,})" for label, most in NAME_LIMITS if used > most]
+    fits = [f"{label} ({most:,})" for label, most in NAME_LIMITS if used <= most]
     if lines:
         fit = "a name is one line"
     elif not over:
         fit = "fits " + " and ".join(fits)
     else:
         fit = "too long for " + ", ".join(over) + ("; fits " + " and ".join(fits) if fits else "")
-    return (f"As a family member's name: {used:,} bytes as the game stores it; {fit}.",
-            bool(over) or lines)
+    return f"{head}; {fit}.", used > NAME_LIMITS[0][1] or lines
 
 
 def render_placed(font: T.GameFont, sheet, text: str, rgb=(255, 255, 255), wrap_width: int = 0,
@@ -396,6 +425,8 @@ class TextTab:
         self.found: list[int] = []
         self._pending = None
         self._photos: list = []
+        self.patcher = None                           # the patcher window whose Unicode rows set the name limit
+        self._traces: list = []                       # (variable, trace name) on those rows
         self._build()
         self.font_box.current(0)
         self.text.insert("1.0", SAMPLE)
@@ -604,7 +635,30 @@ class TextTab:
         self.results.bind("<Double-1>", lambda _e: self.insert_found())
         self.results.bind("<Return>", lambda _e: self.insert_found())
 
+    def follow_patcher(self, patcher) -> None:
+        """Take the name limit from the patcher window's "Render Unicode with In-Game Fonts" and "Use Unicode Font"
+        rows (name_limit), and say it again whenever either is ticked or unticked."""
+        self.patcher = patcher
+        self._show_name_fit()
+
+    def _watch_rows(self) -> None:
+        rows = getattr(self.patcher, "setting_vars", None) or {}
+        watched = [var for var, _name in self._traces]
+        for setting_id in UNICODE_SETTINGS:
+            var = rows.get(setting_id)
+            if var is not None and not any(var is w for w in watched):
+                with contextlib.suppress(tk.TclError, AttributeError):
+                    self._traces.append((var, var.trace_add("write", lambda *_a: self._show_name_fit())))
+
+    def shown(self) -> None:
+        """The tab was brought to the front: the patcher's rows may have changed."""
+        self._show_name_fit()
+
     def close(self) -> None:
+        for var, name in self._traces:
+            with contextlib.suppress(tk.TclError):
+                var.trace_remove("write", name)
+        self._traces = []
         if self._pending is not None:
             with contextlib.suppress(tk.TclError):
                 self.window.after_cancel(self._pending)
@@ -744,7 +798,11 @@ class TextTab:
             label.configure(wraplength=max(300, event.width - 10))
 
     def _show_name_fit(self) -> None:
-        line, too_long = name_fit(self.get_text())
+        limit = None
+        if self.patcher is not None:
+            self._watch_rows()
+            limit = name_limit(self.patcher)
+        line, too_long = name_fit(self.get_text(), limit)
         self.name_label.configure(text=line, foreground="#a01010" if too_long else "")
 
     def refresh(self) -> None:

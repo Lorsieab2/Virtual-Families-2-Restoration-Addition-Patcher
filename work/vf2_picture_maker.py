@@ -879,8 +879,10 @@ def open_picture_maker(app, folders: list[Path], game_folder: str = "") -> "Pict
             if existing.window.winfo_exists():
                 existing.window.deiconify()
                 existing.window.lift()
+                existing.text_tab.follow_patcher(app)
                 return existing
     maker = PictureMaker(getattr(app, "root", app), folders, game_folder)
+    maker.text_tab.follow_patcher(app)            # the Text tab's name limit: the patcher's Unicode rows
     app._picture_maker = maker
     return maker
 
@@ -1197,8 +1199,11 @@ class PictureMaker:
 
     def _tab_changed(self) -> None:
         with contextlib.suppress(tk.TclError):
-            if self.notebook.index(self.notebook.select()) == self.notebook.index(self.all_tab):
+            shown = self.notebook.index(self.notebook.select())
+            if shown == self.notebook.index(self.all_tab):
                 self._all_tab_shown()
+            elif shown == self.notebook.index(self.text_tab.frame):
+                self.text_tab.shown()
 
     def _catalogue_stale(self) -> bool:
         return self.catalogue is None or self.everything_rebuild or self.catalogue_folder != self.game_folder

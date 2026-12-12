@@ -466,8 +466,8 @@ own style and outlined in the preview (patcher-made, generated, emoji); the
 picture is exactly what the game draws. The letters come from the pictures
 Picture Studio reads (Find game...), and Save PNG uses its size and margin.
 Under the text, "As a family member's name" says how many bytes it takes as
-the game stores a name, and whether it fits the stock game (24) and Render
-Unicode with In-Game Fonts or Use Unicode Font (1,200).
+the game stores a name, and whether it fits: 1,200 with Render Unicode with
+In-Game Fonts or Use Unicode Font ticked, else the stock game's 18.
 Unicode Font chooses the font Use Unicode Font draws the game's text with:
 pick the modded game folder, then a font from the list or a font file. The
 preview shows the game's four text sizes as the game will draw them. Save;
