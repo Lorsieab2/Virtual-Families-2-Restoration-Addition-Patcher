@@ -244,7 +244,7 @@ def _main_patches(p: Patcher):
 
 
 def _main_picture(p: Patcher):
-    return _tab(p, "Picture")
+    return _tab(p, "Upscaling")
 
 
 def _main_tools(p: Patcher):

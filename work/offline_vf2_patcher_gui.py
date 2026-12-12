@@ -34,7 +34,7 @@ import vf2_more_events
 from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
-from picture_kit import styles as picture_styles  # the picture kit: the Picture tab's styles and ini
+from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
 
 APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
 PATCHER_RELEASES_URL = "https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/"
@@ -295,11 +295,11 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
 
 
 # Sharp Full Screen Picture (AI 4K Filter) (the Virtual Villagers Fun Patcher's, off by default and in Owner's
-# Defaults; Select All ticks it): black bars or stretch, chosen in the row's Settings... window or on the Picture tab,
+# Defaults; Select All ticks it): black bars or stretch, chosen in the row's Settings... window or on the Upscaling tab,
 # kept in the settings file and passed to the patcher, which writes it beside the DLL ("Sharp Picture.ini").
 SHARP_PICTURE_SETTING_ID = "sharp_picture"
 SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
-# The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
+# The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
 # the graphics replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"):
 # the picture's style while Sharp Full Screen Picture is ticked. The styles, their words and the ini are the picture
 # kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is this
@@ -326,13 +326,13 @@ def load_saved_sharp_picture_fit(settings_path: Path | None = None) -> str:
 
 
 def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
-    """The Picture tab's style the settings file keeps (the AI 4K Filter when it keeps none it offers)."""
+    """The Upscaling tab's style the settings file keeps (the AI 4K Filter when it keeps none it offers)."""
     data = _read_settings_file(settings_path or local_settings_path())
     return patcher.offered_sharp_picture_style(data.get(SHARP_PICTURE_STYLE_KEY))
 
 
 def picture_strength(value) -> int:
-    """A Strength the Picture tab can hold: `value` to the nearest step of 5, kept to 0..100; 50 when it is no
+    """A Strength the Upscaling tab can hold: `value` to the nearest step of 5, kept to 0..100; 50 when it is no
     number."""
     try:
         number = float(value)
@@ -360,7 +360,7 @@ def save_saved_sharp_picture_strength(strength, settings_path: Path | None = Non
 
 
 def save_saved_sharp_picture_style(style: str, settings_path: Path | None = None) -> None:
-    """Keep the Picture tab's style in the settings file (every other key is kept)."""
+    """Keep the Upscaling tab's style in the settings file (every other key is kept)."""
     path = settings_path or local_settings_path()
     data = _read_settings_file(path)
     data[SHARP_PICTURE_STYLE_KEY] = patcher.offered_sharp_picture_style(style)
@@ -690,7 +690,7 @@ def build_apply_namespace(
         content_filters=None if content_filters is None else [f for f in vf2_custom_events.FILTER_IDS
                                                               if f in content_filters],
         custom_events_dir=None,
-        # Sharp Full Screen Picture (AI 4K Filter)'s fit, bars or stretch, and the Picture tab's style (None keeps the
+        # Sharp Full Screen Picture (AI 4K Filter)'s fit, bars or stretch, and the Upscaling tab's style (None keeps the
         # folder's own); written beside its DLL ("Sharp Picture.ini") only while the row is ticked.
         sharp_picture_fit=sharp_picture_fit,
         sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
@@ -1240,7 +1240,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
         self.skin_tone_window: tk.Toplevel | None = None
-        # Sharp Full Screen Picture (AI 4K Filter)'s fit (bars or stretch) and the Picture tab's style, kept in the
+        # Sharp Full Screen Picture (AI 4K Filter)'s fit (bars or stretch) and the Upscaling tab's style, kept in the
         # local settings file.
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
@@ -1402,13 +1402,13 @@ class VF2PatcherGUI(ToolsTabMixin):
         patches_tab.columnconfigure(0, weight=1)
         patches_tab.rowconfigure(2, weight=1)
         # The Tools tab scrolls too (both ways), so its rows of links are never cut off the right edge; so does the
-        # Picture tab (its words wrap to its width), for a short screen.
+        # Upscaling tab (its words wrap to its width), for a short screen.
         tools_holder = ttk.Frame(self.notebook)
         tools_tab, self._tools_page_canvas, _set_least = scrolling_page(tools_holder, padding=14)
         picture_holder = ttk.Frame(self.notebook)
         picture_tab, self._picture_page_canvas, _set_picture_least = scrolling_page(picture_holder, padding=14)
         self.notebook.add(patches_holder, text="Patches")
-        self.notebook.add(picture_holder, text="Picture")
+        self.notebook.add(picture_holder, text="Upscaling")
         self.notebook.add(tools_holder, text="Tools")
         self.patches_tab = patches_tab
         self.picture_tab = picture_tab
@@ -1794,7 +1794,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.id == SHARP_PICTURE_SETTING_ID:
                         # Sharp Full Screen Picture (AI 4K Filter): black bars or stretch, in its own Settings...
-                        # window (the Picture tab has them too).
+                        # window (the Upscaling tab has them too).
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_sharp_picture_settings).grid(row=0, column=2, sticky="e",
                                                                                   padx=(4, 0))
@@ -2618,9 +2618,9 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.grab_set()                   # held the Windows way while open
         return dialog
 
-    # -- the Picture tab --------------------------------------------------------
+    # -- the Upscaling tab --------------------------------------------------------
     def _build_picture_tab(self, tab: ttk.Frame) -> None:
-        """The Picture tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
+        """The Upscaling tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
         kit's Upscaled Art is held), each with its one line, black bars or stretch, and a live preview (the picture
         kit's filter_preview.py) of the game's Details screen with those settings. Sized to its words: each
         explanation wraps to the tab's width."""
@@ -2712,7 +2712,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         tab.bind("<Configure>", rewrap, add="+")
 
     def _picture_preview_changed(self) -> None:
-        """Redraw the Picture tab's preview (debounced by the pane) after a setting or the game folder changed, once
+        """Redraw the Upscaling tab's preview (debounced by the pane) after a setting or the game folder changed, once
         the tab has been shown."""
         pane = getattr(self, "picture_preview", None)
         if pane is not None and getattr(self, "picture_preview_live", False):
@@ -2720,7 +2720,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 pane.changed()
 
     def _picture_preview_shown(self, event=None) -> None:
-        """The Picture tab is chosen: the preview is drawn now and after every change (no drawing before, so a
+        """The Upscaling tab is chosen: the preview is drawn now and after every change (no drawing before, so a
         window that never shows the tab never starts the preview's worker)."""
         if event is not None:
             with contextlib.suppress(tk.TclError):
@@ -2732,21 +2732,21 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _picture_strength_state(self) -> None:
         """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
-        Patcher's Picture tab)."""
+        Patcher's Upscaling tab)."""
         scale = getattr(self, "picture_strength_scale", None)
         if scale is not None:
             with contextlib.suppress(tk.TclError):
                 scale.configure(state="normal" if self.sharp_picture_style == picture_styles.AI_4K else "disabled")
 
     def set_sharp_picture_style(self, style: str) -> str:
-        """Choose the Picture tab's style, save it, and show it on the tab."""
+        """Choose the Upscaling tab's style, save it, and show it on the tab."""
         chosen = patcher.offered_sharp_picture_style(style)
         if chosen != self.sharp_picture_style:
             self.sharp_picture_style = chosen
             try:
                 save_saved_sharp_picture_style(chosen)
             except OSError as exc:
-                self._append_log(f"Could not save the Picture tab's style: {exc}\n")
+                self._append_log(f"Could not save the Upscaling tab's style: {exc}\n")
         variable = getattr(self, "picture_style_var", None)
         if variable is not None and variable.get() != chosen:
             variable.set(chosen)

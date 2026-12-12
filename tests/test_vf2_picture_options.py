@@ -1,5 +1,5 @@
 """The picture options the Fish and Plant Tycoon Fix Patcher's picture kit brings (src/picture_kit, byte for byte;
-tests/test_picture_kit.py): the Picture tab, and Picture Studio's waifu2x sizes and Upscaled Art 4x.
+tests/test_picture_kit.py): the Upscaling tab, and Picture Studio's waifu2x sizes and Upscaled Art 4x.
 
 The owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) / the graphics
 replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"; "implement the

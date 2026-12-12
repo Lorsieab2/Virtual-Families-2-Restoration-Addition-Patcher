@@ -27,7 +27,7 @@ What it never touches:
 What it writes: <work>\\dump.json and <work>\\dump.txt (the same, to read), and prints the text:
 - the window after the preset: every patch on or off, the eleven Difficulty Slider numbers, Skin Tones' Preferred
   skin tone and Random inheritance, More Events' replacement chance, the Content Filters, Sharp Full Screen Picture's
-  fit and style (the Picture tab) and Check logs automatically;
+  fit and style (the Upscaling tab) and Check logs automatically;
 - what the apply was given and what it wrote: the enabled patches, the slider numbers, every small settings file in
   the modded folder (.ini, .txt, .json, .cfg under 64 KB, word for word), the Difficulty Sliders' words in the modded
   executable, and every file written with its size and SHA-256.
@@ -107,7 +107,7 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w.custom_events_window = None
     w.skin_tone_window = None
     w.sharp_picture_fit = gui.load_saved_sharp_picture_fit()
-    if hasattr(gui, "load_saved_sharp_picture_style"):      # a bundle from before the Picture tab has none
+    if hasattr(gui, "load_saved_sharp_picture_style"):      # a bundle from before the Upscaling tab has none
         w.sharp_picture_style = gui.load_saved_sharp_picture_style()
     if hasattr(gui, "load_saved_sharp_picture_strength"):   # a bundle from before the Strength slider has none
         w.sharp_picture_strength = gui.load_saved_sharp_picture_strength()

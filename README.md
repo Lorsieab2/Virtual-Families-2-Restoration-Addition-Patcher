@@ -1112,8 +1112,8 @@ release bundle, like almost everything else)
   starts it): the Virtual Villagers Fun Patcher's own AI filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit, redrawing every frame as the game plays) draws the game's 1024x768
   picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
-  stretch, chosen in the row's **Settings...** window or the **Picture** tab (`Sharp Picture.ini`, the Fish and Plant
-  Tycoon Fix Patcher's picture kit's format). The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  stretch, chosen in the row's **Settings...** window or the **Upscaling** tab (`Sharp Picture.ini`, the Fish and Plant
+  Tycoon Fix Patcher's picture kit's format). The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
   the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in

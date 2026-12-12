@@ -290,13 +290,13 @@
         "An AI filter redraws the game's picture sharp at your screen's own size, up to 4K, as you play: smooth, crisp edges and text instead of blocky or blurred.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
         "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
-        "The Picture tab picks how it looks: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp.",
+        "The Upscaling tab picks how it looks: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp.",
         "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default; Owner's Defaults and Select All tick it. Not yet seen in a running game."
       ]
     },
     "picture_tab": {
       "section": "Patching",
-      "title": "The Picture tab",
+      "title": "The Upscaling tab",
       "guide": [
         "How the game's picture looks when Sharp Full Screen Picture (AI 4K Filter) is ticked and the window is bigger than the game.",
         "AI 4K Filter (the default): the picture redrawn sharp and smooth. Pixel-Sharp: each game pixel a crisp square block, only the seams softened.",

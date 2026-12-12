@@ -13804,7 +13804,7 @@
    "name": "preview.error",
    "english": "The preview could not be drawn: {error}",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 117 letters; keep {error}: the reason the picture could not be drawn is put there",
    "max_length": 117,
    "is_format": null
@@ -13813,7 +13813,7 @@
    "name": "preview.label",
    "english": "Preview: what the game will look like with these settings",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 171 letters",
    "max_length": 171,
    "is_format": null
@@ -13822,7 +13822,7 @@
    "name": "preview.note_fallback",
    "english": "The game's pictures could not be read (choose its vanilla folder), so a test picture is shown.",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 282 letters",
    "max_length": 282,
    "is_format": null
@@ -13831,7 +13831,7 @@
    "name": "preview.note_slow",
    "english": "A smaller preview: this Python has no numpy (pip install numpy for a bigger one).",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 243 letters",
    "max_length": 243,
    "is_format": null
@@ -13840,7 +13840,7 @@
    "name": "preview.note_upscaled",
    "english": "Upscaled Art is shown here as Pixel-Sharp: the preview does not draw the 4x art. In the game, the 4x art replaces the game's pictures where it is available.",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 468 letters",
    "max_length": 468,
    "is_format": null
@@ -13849,7 +13849,7 @@
    "name": "preview.zoom_1x",
    "english": "1x",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 80 letters",
    "max_length": 80,
    "is_format": null
@@ -13858,7 +13858,7 @@
    "name": "preview.zoom_2x",
    "english": "2x",
    "wide": true,
-   "where": "the patcher's Sharp Picture tab: the live preview of the picture (the patcher's window, not the game)",
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
    "note": "the patcher's own window, at most 80 letters",
    "max_length": 80,
    "is_format": null
