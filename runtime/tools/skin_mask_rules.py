@@ -289,6 +289,7 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
     # last, the masks-from-descriptions eye whites on what is left (THE SWEEP, the coordinator 2026-12-08: no black
     # beads): taking skin away above can bare a white beside it, so until none is left
     import skin_masks_from_descriptions as D
+    import skin_face_spots as FS
     for stem, (cols, rows) in layout.items():
         if stem not in out or stem not in arts:
             continue
@@ -331,6 +332,11 @@ def apply_rules(arts: dict, alphas: dict, layout: dict | None = None) -> dict:
                         if not sure.any():
                             break
                         a[sl][sure] = 255
+                # FACE SPOTS (the owner, 2026-12-11: "Make sure all light spots are covered on the face!!!"): the
+                # reviewed list (skin_face_spots.FACE_SPOTS) of the other light spots of a face, looked at on Ebony
+                spots = FS.listed("VF2", stem, r, c, a[sl].shape)
+                if spots.any():
+                    a[sl][spots & (arts[stem][sl][..., 3] > 0)] = 255
                 # BOTH EYES ALIKE, after everything (the owner, 2026-12-10: "fix this guy's eyes. the right one should
                 # be like the left. same for all heads" / "i mean the right eye is not a neat circle like the left
                 # one. and the smeared eye too."): the reviewed list (D.EYES_REVIEWED) puts back each chipped stock

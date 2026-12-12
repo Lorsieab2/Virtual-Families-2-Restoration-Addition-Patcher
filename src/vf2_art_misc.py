@@ -1,4 +1,4 @@
-﻿"""The Picture Maker's effects and animations, animals and insects, furniture and objects and food pictures for
+﻿"""Picture Studio's effects and animations, animals and insects, furniture and objects and food pictures for
 Virtual Families 2, assembled as the game draws them, and whether the game ever draws each picture and cell (see
 vf2_game_pictures for the catalogue they join).
 
@@ -7,7 +7,7 @@ tests/test_art_misc.py runs the drawing code in Unicorn through tests/vf2_misc_e
 
 * The effects: CFloatingAnim::m_sAnim is a table of 64 effects (16 bytes each: image, frames, random first frame;
   `ANIM_TABLE`). CFloatingAnim::LoadAssets turns each image into a picture grid. AddAnim(effect, place, delay, loop,
-  motion, priority, centred) starts one (effects 0xC and 0x10 take a fixed cell instead of a motion and fade it).
+  motion, priority, centered) starts one (effects 0xC and 0x10 take a fixed cell instead of a motion and fade it).
   CFloatingAnim::Update moves every effect on every 7th call, one frame each `delay` moves, to its last frame, then
   loops or ends. CFloatingAnim::Draw(index) draws cell `frame` of the grid through CSceneManager::Draw at alpha 1,
   or, for the fading two, the fixed cell at alpha max(0, 1 - frame x 0.1f); effects of priority 0xA are drawn on top
@@ -28,9 +28,9 @@ tests/test_art_misc.py runs the drawing code in Unicorn through tests/vf2_misc_e
 * The birds: CBird::Draw (bird.png and bird_shadow.png; `BIRD_POSES`); the ball: CBall::Draw (ball_shadow.png and
   InventoryItems.png cell 5).
 * The butterflies: theButterflyClass::DrawButterflies (the title screen) and CMiniButterflyClass::Draw (the yard)
-  draw butterflygreen.png cell row x 4 + frame (+2 moving right) through ldwGameWindow::DrawScaled, centred, at
+  draw butterflygreen.png cell row x 4 + frame (+2 moving right) through ldwGameWindow::DrawScaled, centered, at
   50-99% and 30-69%. The bubbles: CBubbles::Draw draws bubbles1.png / bubbles2.png frame by frame through
-  DrawScaled, not centred, at 81-120% (shown at 100%).
+  DrawScaled, not centered, at 81-120% (shown at 100%).
 * Not assembled here (their files are listed whole and cut by vf2_art_sheets): the pet bowls' own pictures,
   CDecal's food, work and upgrade props, the fridge, the lights and the air purifier.
 """
@@ -62,13 +62,13 @@ def f32(value: float) -> float:
 def game_alpha(a: int, opacity: float) -> int:
     """The alpha ldwGameWindowImpl::BlitRectWithAlpha (full size) blends a pixel of alpha `a` with at `opacity`:
     a x opacity (a float) to the nearest whole number, a half rounding down. With the game's blend
-    (colour x a + 127 + under x (255 - a)) >> 8 this is every screen pixel the game makes."""
+    (color x a + 127 + under x (255 - a)) >> 8 this is every screen pixel the game makes."""
     import math
     return max(0, math.ceil(a * f32(opacity) - 0.5))
 
 
 def game_faded(files, name: str, rect: tuple, opacity: float):
-    """A cell as BlitRectWithAlpha draws it at `opacity` (full size): its colours, each alpha game_alpha'd."""
+    """A cell as BlitRectWithAlpha draws it at `opacity` (full size): its colors, each alpha game_alpha'd."""
     left, top, right, bottom = rect
     out = files.image(name).sub(left, top, right - left, bottom - top).copy()
     d = out.data
@@ -449,7 +449,7 @@ PET_CHECK = CHECKED.format(code="CPetAnimManager::LoadAssets and CPetManager::Dr
 BIRD_CHECK = CHECKED.format(code="CBird::Draw")
 BALL_CHECK = CHECKED.format(code="CBall::Draw with CInventoryManager::ImageIndex")
 SCALED_NOTE = ("The shadow is drawn scaled; the picture's scaling matches the game's own blitter "
-               "(ldwGameWindowImpl::BlitRectWithAlpha) within two levels on each colour.")
+               "(ldwGameWindowImpl::BlitRectWithAlpha) within two levels on each color.")
 
 
 def animal_arts(files: gp.GameFiles) -> list[gp.Art]:
@@ -500,7 +500,7 @@ def animal_arts(files: gp.GameFiles) -> list[gp.Art]:
     return out
 
 # ------------------------------------------------------------------ butterflies and bubbles
-BUTTERFLY = 596                                    # butterflygreen.png: 4 columns, 5 rows (one colour a row)
+BUTTERFLY = 596                                    # butterflygreen.png: 4 columns, 5 rows (one color a row)
 BUTTERFLY_COLOURS = ("yellow", "orange", "gold", "white", "turquoise")   # the sheet's rows, as they look
 TITLE_PERCENTS = (50, 99)                          # theButterflyClass::SpawnButterflies: 50 + GetRandom(50)
 YARD_PERCENTS = (30, 69)                           # CMiniButterflyClass::SpawnButterflies: 30 + GetRandom(40)
@@ -519,8 +519,8 @@ def butterfly_cell(row: int, frame: int, facing_right: bool) -> int:
 
 
 def scaled_place(x: int, y: int, w: int, h: int, percent: int, centre: bool) -> tuple[int, int]:
-    """ldwGameWindow::DrawScaled (ldwGameWindowImpl::ScaledClipRect): a centred draw keeps the scaled picture
-    centred on the cell's full-size box: x less (int)((round(w x s) - w) / 2) (C's division), the same for y."""
+    """ldwGameWindow::DrawScaled (ldwGameWindowImpl::ScaledClipRect): a centered draw keeps the scaled picture
+    centered on the cell's full-size box: x less (int)((round(w x s) - w) / 2) (C's division), the same for y."""
     if percent == 100 or not centre:
         return x, y
     s = f32(percent / 100.0)
@@ -557,10 +557,10 @@ def insect_arts(files: gp.GameFiles) -> list[gp.Art]:
                             f"misc/butterfly/{kind}/{colour}/{side}/{frame}", sub,
                             f"{colour.capitalize()} butterfly moving {side}, wing frame {frame + 1} of 2",
                             (butterfly_draw(files, row, frame, right, percent),), True,
-                            f"{words}: {code} draws butterflygreen.png cell {cell + 1} (row {row + 1}, its colour, "
+                            f"{words}: {code} draws butterflygreen.png cell {cell + 1} (row {row + 1}, its color, "
                             f"picked at random when it is spawned; the wing frame flips between the row's first two "
                             "cells, the last two are used while it moves right) with ldwGameWindow::DrawScaled, "
-                            "centred, at the "
+                            "centered, at the "
                             f"butterfly's own size, {lo}% to {hi}% (shown at {percent}%). A landed butterfly keeps "
                             f"its side by its place in the list instead of its flight. {SCALED_NOTE}",
                             BUTTERFLY_CHECK.format(code=code)))
@@ -577,7 +577,7 @@ def insect_arts(files: gp.GameFiles) -> list[gp.Art]:
                 "generator, which adds one to three bubbles every tenth of a second (CBubbles::AddBubble picks "
                 "bubbles1.png or bubbles2.png at random, a first frame 0 to 4 and a size of 81% to 120%); "
                 "CBubbles::Update moves each one on a frame now and then until frame 10 ends it, and CBubbles::Draw "
-                f"draws cell {k + 1} with ldwGameWindow::DrawScaled (not centred). Shown at 100%.", BUBBLE_CHECK))
+                f"draws cell {k + 1} with ldwGameWindow::DrawScaled (not centered). Shown at 100%.", BUBBLE_CHECK))
     return out
 
 
@@ -671,7 +671,7 @@ def store_arts(files: gp.GameFiles) -> list[gp.Art]:
             out.append(gp.Art(f"misc/store/{item}/{state}", sub, f"{name}{words}", (layer,), True,
                               f"Item {item:#x} (eInventoryItem_{STORE_ITEM_CODE_NAMES[item]}): CInventoryManager::"
                               f"DrawItem draws {entry.file}" + (f" cell {c + 1}" if entry.kind != "image" else "")
-                              + " centred on its place, at full size.", STORE_CHECK))
+                              + " centered on its place, at full size.", STORE_CHECK))
     return out
 
 

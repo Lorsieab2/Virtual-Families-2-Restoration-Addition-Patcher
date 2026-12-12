@@ -1434,7 +1434,7 @@ def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_se
 # Plant Tycoon Fix Patcher's file and contract, written by its picture kit (picture_kit/styles.py; the owner,
 # 2026-12-09: "all chats need to coordinate so they have the same upscaling implementation, code etc!!!"):
 #   [Sharp Picture]
-#   Style=ai-4k | pixel-sharp | upscaled-art   the patcher's Picture tab (the owner, 2026-12-08: "I'd like options:
+#   Style=ai-4k | pixel-sharp | upscaled-art   the patcher's Upscaling tab (the owner, 2026-12-08: "I'd like options:
 #                                             Pixel-sharp / the 4k filter (rename to AI 4k filter) / the graphics
 #                                             replacement"); ai-4k when missing or unknown
 #   Stretch=0 | 1                             black bars (0, the default) or stretched to fill (1) (the owner,
@@ -1474,7 +1474,7 @@ def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
 
 
 def sharp_picture_style_for(args: argparse.Namespace) -> str | None:
-    """The Picture tab's style this run writes (SHARP_PICTURE_STYLES), or None to leave the folder's own."""
+    """The Upscaling tab's style this run writes (SHARP_PICTURE_STYLES), or None to leave the folder's own."""
     value = getattr(args, "sharp_picture_style", None)
     if value is None:
         return None
@@ -1497,11 +1497,16 @@ def sharp_picture_strength_for(args: argparse.Namespace) -> int | None:
     return value
 
 
+KIT_TAB_NOTE = b"(the Picture tab)"            # the picture kit's own words in its comment line (styles.ini_text)
+UPSCALING_TAB_NOTE = b"(the Upscaling tab)"     # this patcher's name for the tab
+
+
 def sharp_picture_ini_text(fit: str, style: str | None = None,
                            strength: int = picture_styles.STRENGTH_DEFAULT) -> bytes:
     """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
-    Strength is 50)."""
-    return picture_styles.ini_text(style, fit == "stretch", strength)
+    Strength is 50). The kit's comment line names the tab by its old name; the patcher's tab is called Upscaling (the
+    owner, 2026-12-11: "instead of calling the upscaling tab "Picture", call it "Upscaling"."), so its comment says so."""
+    return picture_styles.ini_text(style, fit == "stretch", strength).replace(KIT_TAB_NOTE, UPSCALING_TAB_NOTE, 1)
 
 
 def sharp_picture_fit_path() -> str:
@@ -1540,7 +1545,7 @@ def read_sharp_picture_fit(output_dir: Path | None) -> str | None:
 
 
 def read_sharp_picture_style(output_dir: Path | None) -> str | None:
-    """The Picture tab's style the folder has now, or None (none, or it cannot be read)."""
+    """The Upscaling tab's style the folder has now, or None (none, or it cannot be read)."""
     value = _sharp_picture_values(output_dir).get("style")
     if value in picture_styles.KEYS:
         return offered_sharp_picture_style(value)          # upscaled-art (held): the AI 4K Filter
@@ -5540,12 +5545,13 @@ def build_parser() -> argparse.ArgumentParser:
         choices=SHARP_PICTURE_FITS,
         help="Sharp Full Screen Picture (AI 4K Filter): the picture's shape kept with black bars at the sides (bars, "
              "the default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
-             "omitted, the folder's own choice is kept.",
+             "omitted, the folder's own choice is kept. (The window's Upscaling tab enables sharp_picture with "
+             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.)",
     )
     apply_cmd.add_argument(
         "--sharp-picture-style",
         choices=SHARP_PICTURE_STYLES,
-        help="Sharp Full Screen Picture's style (the Picture tab): ai-4k (the AI 4K Filter, the default) or "
+        help="Sharp Full Screen Picture's style (the Upscaling tab): ai-4k (the AI 4K Filter, the default) or "
              "pixel-sharp (each game pixel a crisp square block, only the seams softened); written as Style= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
@@ -5554,7 +5560,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--sharp-picture-strength",
         type=int,
         metavar="0-100",
-        help="Sharp Full Screen Picture's AI 4K Filter Strength (the Picture tab), 0 to 100 in steps of 5: lower keeps "
+        help="Sharp Full Screen Picture's AI 4K Filter Strength (the Upscaling tab), 0 to 100 in steps of 5: lower keeps "
              "the original pixel art, higher is smoother (more AI look); 50 is the default. Written as Strength= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",

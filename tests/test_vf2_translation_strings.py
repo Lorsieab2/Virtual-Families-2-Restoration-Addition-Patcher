@@ -88,7 +88,7 @@ def test_the_patch_data_is_well_formed():
     # the Time Controls dialog's texts, the Custom Events list and popups' (customevents.: its "Close" is shared with
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
-    # words its code hands over itself, and (picture kit 7.1) the patcher's own Picture tab preview
+    # words its code hands over itself, and (picture kit 7.1) the patcher's own Upscaling tab preview
     assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades.",
                                                      "layers.", "preview."))
                                     for r in data["literals"])
