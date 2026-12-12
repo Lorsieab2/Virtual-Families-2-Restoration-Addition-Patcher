@@ -176,6 +176,40 @@ def test_every_route_gives_the_new_person_a_tone_at_once(built, route):
     assert _tone(w, 5) == t and swapped(w.house(5, body_grid=0x241), w)
 
 
+@pytest.mark.parametrize("route", [0, 1], ids=list(B209_ROUTES[:2]))
+def test_the_candidates_first_portrait_is_already_toned_and_only_copies(built, route):
+    """The owner (2026-12-11): "loading skin tones on villagers should be instant in all cases: ... Marriage proposals,
+    Adoption screens for adults". The Adoption Certificate's candidate and the proposal's suitor, made through the
+    scene's own call: the portrait's big head and big body rows are made the moment the tone is rolled, so the scene's
+    FIRST draw of them is already in their tone and makes nothing (only kept rows are copied); and those rows are the
+    very pixels the draw itself makes for the same person and tone."""
+    w = family(world(built, preferred=4))
+    w.grid(0x16)                                   # the portrait pictures, loaded by an earlier portrait this session
+    w.grid(0x15)
+    via = w.spawn_callers()[route]
+    for _ in range(8):                             # Try Again / Reject until a tone other than Default/Base Game
+        before = w.status()["made"]
+        assert w.spawn(5, "Kim", 1, head=9, body=11, via=via) == 5
+        t = _tone(w, 5)
+        if t != 15:
+            break
+        assert w.status()["made"] == before        # Default/Base Game: the game's own picture, nothing made
+        w.deactivate(5)
+    assert 1 <= t <= 10, t
+    made = w.status()["made"]
+    assert made == before + 2                      # the big head's and the big body's rows, at the roll
+    first = w.detail(5)                            # the scene's first frame
+    assert w.status()["made"] == made, "the first frame made a row: the tone was not ready"
+    toned = swapped(first, w)
+    assert len(toned) == 2
+    # the same person and tone drawn by a DLL that makes the rows in the draw: the very same pixels
+    other = family(world(built))
+    other.set_villager(5, "Kim", 1, head=9, body=11, age=0)
+    assert other.tone_give(5, t, t) == 1
+    again = swapped(other.detail(5), other)
+    assert [w.pixels(b["surface"]) for b in toned] == [other.pixels(b["surface"]) for b in again]
+
+
 def test_skin_tones_off_gives_no_tone_and_changes_nothing(built):
     w = world(built, setting=0, install=False)
     assert w.install() == 0 and w.changed_code() == set()
