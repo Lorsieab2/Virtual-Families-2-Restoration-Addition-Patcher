@@ -179,8 +179,9 @@ def loader_world(exe, dlls, tmp_path_factory):
 
 def test_with_loader_notifications_translations_are_looked_for_only_after_a_dll_loads(loader_world):
     """The stock English with no translation chosen: vf2tr_b200.dll is looked for once, then again only after Windows'
-    loader says a DLL loaded (LdrRegisterDllNotification's callback), never at every draw; once it has loaded, the
-    next draw finds it and keeps the text on the screen exactly as the world that looks at every draw does."""
+    loader says vf2tr_b200.dll itself loaded (LdrRegisterDllNotification's callback; other DLLs are not looked for
+    again), at each draw until found, never at every draw otherwise; once it has loaded, the next draw finds it and
+    keeps the text on the screen exactly as the world that looks at every draw does."""
     w, fonts = loader_world
     font, sheet = fonts["Segoe24"]
     text = "Plain English text " * 8
@@ -190,21 +191,41 @@ def test_with_loader_notifications_translations_are_looked_for_only_after_a_dll_
         off = _draw(w, "Segoe24", raw, SW - 50, 10)
         assert off[0][0] == SW - 50 and not _on_screen(off)              # the stock game: as before
     assert w.dll_registered == 1 and w.dll_callback and w.tr_looks == 1
-    data = w.e.alloc(0x20)
-    w.e.call(w.dll_callback, (2, data, 0))                               # a DLL unloaded: nothing to look for
+
+    def notice(name: str) -> int:                    # LDR_DLL_NOTIFICATION_DATA: flags, &full name, &base name, ...
+        chars = name.encode("utf-16-le")
+        buffer = w.e.alloc(len(chars) + 2)
+        w.e.write(buffer, chars)
+        string = w.e.alloc(8)                        # UNICODE_STRING: length, maximum length (bytes), buffer
+        w.e.w32(string, len(chars) | (len(chars) + 2) << 16)
+        w.e.w32(string + 4, buffer)
+        data = w.e.alloc(0x14)
+        w.e.w32(data + 4, string)
+        w.e.w32(data + 8, string)
+        return data
+
+    other, tr_upper = notice("icu.dll"), notice("VF2TR_B200.DLL")
+    w.e.call(w.dll_callback, (1, other, 0))                              # another DLL loaded: no look
+    w.e.call(w.dll_callback, (2, other, 0))
+    w.e.call(w.dll_callback, (1, 0, 0))                                  # no data: nothing
+    for _ in range(3):
+        _draw(w, "Segoe24", raw, SW - 50, 10)
+    assert w.tr_looks == 1
+    w.e.call(w.dll_callback, (1, tr_upper, 0))                           # the loader says vf2tr loaded, but it cannot
+    _draw(w, "Segoe24", raw, SW - 50, 10)                                # be found yet: looked for at each draw
     _draw(w, "Segoe24", raw, SW - 50, 10)
-    w.e.call(w.dll_callback, (1, data, 0))                               # some other DLL loaded: one more look
+    assert w.tr_looks == 3
+    w.e.call(w.dll_callback, (2, tr_upper, 0))                           # it unloaded again (its load failed)
     _draw(w, "Segoe24", raw, SW - 50, 10)
-    _draw(w, "Segoe24", raw, SW - 50, 10)
-    assert w.tr_looks == 2
+    assert w.tr_looks == 3
     w.tr_on = True                                                       # vf2tr_b200.dll loads
-    w.e.call(w.dll_callback, (1, data, 0))
+    w.e.call(w.dll_callback, (1, notice("vf2tr_b200.dll"), 0))
     on = _draw(w, "Segoe24", raw, SW - 50, 10)
-    assert w.tr_looks == 3 and _on_screen(on)
+    assert w.tr_looks == 4 and _on_screen(on)
     from test_colour_emoji import _same
     _same(on, _model(font, sheet, text, SW - 50, 10, translation=True), "translation chosen")
     _draw(w, "Segoe24", raw, SW - 50, 10)
-    assert w.tr_looks == 3 and w.dll_registered == 1                     # found: never looked for again
+    assert w.tr_looks == 4 and w.dll_registered == 1                     # found: never looked for again
 
 
 def _rooms():

@@ -79,7 +79,7 @@ int main() {
     icu::Install();
     bool haveIcu = ut::Icu() != 0;
     printf("icu_present %d\n", haveIcu ? 1 : 0);
-    static unsigned char cjk[4096], thai[4096], latin[4096], english[4096];
+    static unsigned char cjk[4096], cjkLong[4096], thai[4096], latin[4096], english[4096];
     static const unsigned kCjk[] = { 0x65E5, 0x672C, 0x8A9E, 0x306E, 0x6587, 0x7AE0, 0x3067, 0x3059, 0x3002, 0x300C,
                                      0x5BB6, 0x65CF, 0x300D, 0x3001, 0x304D, 0x3083, 0x3063, 0x3068, 0x30FC, 0x0020 };
     static const unsigned kThai[] = { 0x0E2A, 0x0E27, 0x0E31, 0x0E2A, 0x0E14, 0x0E35, 0x0E04, 0x0E23, 0x0E31, 0x0E1A,
@@ -89,10 +89,12 @@ int main() {
     static const unsigned kEnglish[] = { 'T', 'h', 'e', ' ', 'S', 'm', 'i', 't', 'h', ' ', 'f', 'a', 'm', 'i', 'l',
                                          'y', ' ', 'i', 's', ' ', 'h', 'a', 'p', 'p', 'y', '.', ' ' };
     Text(kCjk, 20, 24, cjk, sizeof(cjk));
+    Text(kCjk, 20, 60, cjkLong, sizeof(cjkLong));                       // a long event: about 25 lines
     Text(kThai, 20, 16, thai, sizeof(thai));
     Text(kLatin, 23, 20, latin, sizeof(latin));
     Text(kEnglish, 27, 20, english, sizeof(english));
     Wrap("cjk", cjk, 300, 200);
+    Wrap("cjk_long", cjkLong, 300, 100);
     Wrap("thai", thai, 300, 200);
     Wrap("latin_accents", latin, 300, 200);
     Wrap("english_ascii", english, 300, 200);

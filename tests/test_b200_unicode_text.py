@@ -442,6 +442,7 @@ def test_remembered_breaks_are_byte_identical_to_breaks_computed_afresh(lib):
         for raw in raws[:200]:                                                # again, after being pushed out
             assert _flags_all(lib, raw, False) == _flags_all(lib, raw, True), (mode, raw)
 
+
 def test_remembered_breaks_follow_icu_and_the_word_lists(lib, tmp_path):
     """The same text, looked up right after ICU or the word lists changed, is never given the breaks of before: each
     change below is one the key must see (another folder with the same functions, ICU on with nothing else changed),
@@ -509,6 +510,30 @@ def test_texts_with_the_same_hash_keep_their_own_breaks(lib):
             assert _flags_all(lib, ra, False) == fa and _flags_all(lib, rb, False) == fb, (a, b)
         differ += fa != fb
     assert differ >= 3
+
+
+def test_remembered_breaks_stay_right_when_the_pool_wraps(lib):
+    """Texts of up to the longest the cache takes (8,192 bytes), together far more than its pool holds: new texts are
+    given the pool's oldest bytes and the entries that held them are forgotten, never read again. Every text, asked
+    in order and again, gets the breaks computed afresh, byte for byte."""
+    lib.UtIcu.argtypes = [ctypes.c_int]
+    lib.UtIcu.restype = ctypes.c_int
+    rng = random.Random(77)
+    raws = []
+    for k in range(90):
+        size, s = 1500 + (k * 997) % 6600, ""
+        while len(T.encode(s)) < size:
+            s += _random_break_text(rng) + " "
+        while len(T.encode(s)) > size:
+            s = s[:-1]
+        raw = T.encode(s)
+        if b"\0" not in raw and any(b >= 0x80 for b in raw):
+            raws.append(raw)
+    assert len(raws) > 60 and sum(len(r) for r in raws) > 256 * 1024
+    for mode in _modes(lib):
+        for _round in range(2):
+            for raw in raws + raws[::7]:
+                assert _flags_all(lib, raw, False) == _flags_all(lib, raw, True), (mode, len(raw))
 
 
 def test_lines_are_the_same_when_wrapped_again(lib):
