@@ -2396,7 +2396,10 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, con
         else t.S("  Charged: nothing").NL();
         ReasonLine(t, how);
         // every Pick an Event record ends so, as VV's Pick Island Event records (the reviewer on #680)
-        if (lstrcmpA(item, "Pick an Event") == 0) t.S("  Changed by: ").Name(item, 120).NL();
+        static const char kPick[] = "Pick an Event";     // compared here: no new import
+        int k = 0;
+        while (kPick[k] && item[k] == kPick[k]) ++k;
+        if (!kPick[k] && !item[k]) t.S("  Changed by: ").Name(item, 120).NL();
     }
     Generation(t, Generations());
     Write(slot, kKinds[what], Body);
