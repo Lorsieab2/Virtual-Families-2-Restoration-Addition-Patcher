@@ -486,7 +486,8 @@ MUTATIONS = [
      "    MoneySpend(Money, -(float)price, false);\n"
      "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {\n"),
     ("short: not refused", "b200time_time.inc", "if (!free && *Money < (double)price) {", "if (false) {"),
-    ("short: exactly enough refused", "b200time_time.inc", "*Money < (double)price", "*Money <= (double)price"),
+    ("short: exactly enough refused", "b200time_time.inc", "if (!free && *Money < (double)price)",
+     "if (!free && *Money <= (double)price)"),       # the Time Warp's (Choose Time Skip Amount has its own check)
     ("short: refused but still warps", "b200time_time.inc",
      "is not enough. Nothing was changed.\"), cost, have);\n        MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);"
      "\n        char how[80];",
