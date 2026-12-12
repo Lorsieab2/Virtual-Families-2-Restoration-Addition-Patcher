@@ -14,7 +14,7 @@ How it presses the button: the window class (offline_vf2_patcher_gui.VF2PatcherG
 the preset (select_owners_default_settings or select_default_settings), the tick rules it runs through
 (_bulk_setting_change, _on_setting_toggled, _normalize_setting_selection) and every setter the preset calls
 (set_slider_values, set_skin_tone_preference, set_skin_tone_random, set_more_events_replace_percent,
-set_sharp_picture_fit, set_sharp_picture_style, set_sharp_picture_strength). Only the Tk widgets are left out: each patch's checkbox is a plain value that calls the same
+set_upscaling_fit, set_sharp_picture_style, set_sharp_picture_strength). Only the Tk widgets are left out: each patch's checkbox is a plain value that calls the same
 trace a Tk BooleanVar calls, and the starting values are the ones load_manifest_settings gives them. Nothing is drawn on
 the screen and no window takes the focus. The apply is built the way the Apply button builds it
 (build_apply_namespace with the window's values, as start_apply passes them) and run with patcher.apply_manifest.
@@ -26,8 +26,8 @@ What it never touches:
 
 What it writes: <work>\\dump.json and <work>\\dump.txt (the same, to read), and prints the text:
 - the window after the preset: every patch on or off, the eleven Difficulty Slider numbers, Skin Tones' Preferred
-  skin tone and Random inheritance, More Events' replacement chance, the Content Filters, Sharp Full Screen Picture's
-  fit and style (the Upscaling tab) and Check logs automatically;
+  skin tone and Random inheritance, More Events' replacement chance, the Content Filters, the Upscaling tab's Picture
+  size and Sharp Full Screen Picture's style and Strength, and Check logs automatically;
 - what the apply was given and what it wrote: the enabled patches, the slider numbers, every small settings file in
   the modded folder (.ini, .txt, .json, .cfg under 64 KB, word for word), the Difficulty Sliders' words in the modded
   executable, and every file written with its size and SHA-256.
@@ -106,7 +106,10 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w.content_filter_window = None
     w.custom_events_window = None
     w.skin_tone_window = None
-    w.sharp_picture_fit = gui.load_saved_sharp_picture_fit()
+    if hasattr(gui, "load_saved_upscaling_fit"):            # the Upscaling tab's Picture size
+        w.upscaling_fit = gui.load_saved_upscaling_fit()
+    else:                                                   # a bundle from before it: the row's bars or stretch
+        w.sharp_picture_fit = gui.load_saved_sharp_picture_fit()
     if hasattr(gui, "load_saved_sharp_picture_style"):      # a bundle from before the Upscaling tab has none
         w.sharp_picture_style = gui.load_saved_sharp_picture_style()
     if hasattr(gui, "load_saved_sharp_picture_strength"):   # a bundle from before the Strength slider has none
@@ -186,7 +189,8 @@ def main(argv=None) -> int:
         "skin_tone_twins": list(getattr(window, "skin_tone_twins", ())) or None,
         "more_events_replace_percent": window.more_events_replace_percent,
         "content_filters": sorted(window.content_filters),
-        "sharp_picture_fit": window.sharp_picture_fit,
+        "upscaling_fit": getattr(window, "upscaling_fit", None),
+        "sharp_picture_fit": getattr(window, "sharp_picture_fit", None),
         "sharp_picture_style": getattr(window, "sharp_picture_style", None),
         "sharp_picture_strength": getattr(window, "sharp_picture_strength", None),
         "check_logs_automatically": bool(window.check_logs_var.get()),
@@ -198,13 +202,17 @@ def main(argv=None) -> int:
         twins["sharp_picture_style"] = window.sharp_picture_style
     if hasattr(window, "sharp_picture_strength"):
         twins["sharp_picture_strength"] = window.sharp_picture_strength
+    if hasattr(window, "upscaling_build"):                  # the Upscaling tab: the patches, style and fit it hands on
+        selected, twins["sharp_picture_style"], picture_fit = window.upscaling_build(selected)
+    else:
+        picture_fit = window.sharp_picture_fit
     apply_args = gui.build_apply_namespace(
         game_dir=str(copy), manifest=str(manifest_path), output_dir=str(modded), output_parent_dir="",
         backup_dir=str(work / "backups"), log=str(work / "apply log.json"), dry_run=False,
         settings=window.settings, selected_settings=selected, slider_values=window.slider_values,
         skin_tone_preference=window.skin_tone_preference,
         skin_tone_random_inheritance=window.skin_tone_random_percent if window.skin_tone_random_on else 0,
-        content_filters=window.content_filters, sharp_picture_fit=window.sharp_picture_fit,
+        content_filters=window.content_filters, sharp_picture_fit=picture_fit,
         check_logs_automatically=window.check_logs_var.get(),
         more_events_replace_percent=window.more_events_replace_percent, **twins,
     )

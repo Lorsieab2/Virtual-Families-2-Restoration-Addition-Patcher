@@ -142,9 +142,14 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
         app = gui.VF2PatcherGUI(root)
         pane = app.picture_preview
         assert isinstance(pane, fp.PreviewPane)
-        # in the game's box, below the Strength slider
-        assert pane.frame.master is app.picture_strength_scale.master.master
-        assert int(pane.frame.grid_info()["row"]) > int(app.picture_strength_scale.master.grid_info()["row"])
+        # in the game's box, below the AI 4K Filter's settings (its styles and Strength slider)
+        assert app.picture_strength_scale.master.master is app.upscaling_filter_box
+        assert pane.frame.master is app.upscaling_filter_box.master
+        assert int(pane.frame.grid_info()["row"]) > int(app.upscaling_filter_box.grid_info()["row"])
+        # the AI 4K Filter's switch on (it is Sharp Full Screen Picture's tick once a manifest is loaded)
+        switch = tk.BooleanVar(master=root, value=True)
+        app.setting_vars[gui.SHARP_PICTURE_SETTING_ID] = switch
+        app._bind_upscaling_filter(switch)
         app.game_dir_var.set("")
         assert pane._job is None and pane.photo is None          # nothing is drawn before the tab is shown
         app.notebook.select(app.picture_holder)                   # the Upscaling tab chosen

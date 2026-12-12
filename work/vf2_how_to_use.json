@@ -289,8 +289,8 @@
       "guide": [
         "An AI filter redraws the game's picture sharp at your screen's own size, up to 4K, as you play: smooth, crisp edges and text instead of blocky or blurred.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
-        "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
-        "The Upscaling tab picks how it looks: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp.",
+        "Its switch is on the Upscaling tab, with its style: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp. If the graphics card is too slow, a lighter version is used by itself.",
+        "Picture size there: Off keeps the picture's shape, with black bars at the sides (clicking a bar does nothing); Stretch to Screen fills the whole screen.",
         "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default; Owner's Defaults and Select All tick it. Not yet seen in a running game."
       ]
     },
@@ -298,23 +298,24 @@
       "section": "Patching",
       "title": "The Upscaling tab",
       "guide": [
-        "How the game's picture looks when Sharp Full Screen Picture (AI 4K Filter) is ticked and the window is bigger than the game.",
-        "AI 4K Filter (the default): the picture redrawn sharp and smooth. Pixel-Sharp: each game pixel a crisp square block, only the seams softened.",
+        "Every picture setting, in one place: how the game's picture fills your window or screen, and how it is drawn.",
+        "Picture size: Off (the game keeps its own shape) or Stretch to Screen (the whole screen; everything looks a little wider). Turning the filter on or off never changes it.",
+        "AI 4K Filter (Sharp Full Screen Picture): its switch. With it on, the picture is redrawn sharp at your screen's size, and Off keeps black bars at the sides.",
+        "Its styles: AI 4K Filter (the default), the picture redrawn sharp and smooth; Pixel-Sharp, each game pixel a crisp square block, only the seams softened. Grayed out while the filter is off.",
         "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
-        "Black bars or stretch is here too, the same choice as the row's Settings... window.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
-        "Each choice is saved at once and used the next time you apply the patches. Default Patches and Owner's Defaults put back the AI 4K Filter at Strength 50 and black bars."
+        "Each choice is saved at once and used the next time you apply the patches. Default Patches, Select All and Owner's Defaults put back Picture size Off, the AI 4K Filter style and Strength 50."
       ]
     },
     "sharp_picture_fit": {
       "section": "Patching",
-      "title": "Black bars or stretch",
+      "title": "Picture size",
       "setting": true,
       "guide": [
-        "In Sharp Full Screen Picture (AI 4K Filter)'s Settings... window: how the picture fills a screen wider than the game.",
-        "Black bars (the default) keep the picture's shape, with bars at the sides; a click on a bar does nothing.",
-        "Stretch fills the whole screen; everything looks a little wider.",
-        "It is saved at once and used the next time you apply the patches; Default Patches and Owner's Defaults put it back to black bars."
+        "On the Upscaling tab: how the game's picture fills a screen wider than the game.",
+        "Off (the default) keeps the game's own shape: as it is with the filter off; black bars at the sides with the AI 4K Filter on (a click on a bar does nothing).",
+        "Stretch to Screen fills the whole screen, with the filter on or off; everything looks a little wider. Without the filter it needs Fix Vanilla Game Bugs.",
+        "It is saved at once and used the next time you apply the patches; Default Patches, Select All and Owner's Defaults put it back to Off."
       ]
     },
     "scrollable_item_slots": {

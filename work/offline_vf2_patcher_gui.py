@@ -294,35 +294,91 @@ def save_saved_skin_tone_preference(value: int, settings_path: Path | None = Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-# Sharp Full Screen Picture (AI 4K Filter) (the Virtual Villagers Fun Patcher's, off by default and in Owner's
-# Defaults; Select All ticks it): black bars or stretch, chosen in the row's Settings... window or on the Upscaling tab,
-# kept in the settings file and passed to the patcher, which writes it beside the DLL ("Sharp Picture.ini").
+# Sharp Full Screen Picture (AI 4K Filter) (the Virtual Villagers Fun Patcher's, off by default; Owner's Defaults and
+# Select All tick it) and every other picture setting live on the Upscaling tab and only there (the owner, 2026-12-11,
+# as the Virtual Villagers Fun Patcher's Upscaling tab): Picture size (Off or Stretch to Screen), the AI 4K Filter's
+# switch (the row's tick; the row is not on the Patches tab), its style and Strength, a place for HD art, and the live
+# preview. Kept in the settings file and passed to the patcher, which writes them beside the DLL ("Sharp Picture.ini").
 SHARP_PICTURE_SETTING_ID = "sharp_picture"
-SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
 # The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
 # the graphics replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"):
-# the picture's style while Sharp Full Screen Picture is ticked. The styles, their words and the ini are the picture
-# kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is this
-# patcher's. Upscaled Art is not offered: the owner, 2026-12-09: "hold on the upscale work until I say so".
+# the styles, their words and the ini are the picture kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix
+# Patcher's, byte for byte); the tab's layout is the Virtual Villagers Fun Patcher's. Upscaled Art is not offered: the
+# owner, 2026-12-09: "hold on the upscale work until I say so".
 SHARP_PICTURE_STYLE_KEY = "sharp_picture_style"
 PICTURE_STYLES = tuple(style for style in picture_styles.STYLES if style[0] in patcher.SHARP_PICTURE_STYLES)
-PICTURE_TAB_INTRO = picture_styles.TAB_INTRO
-PICTURE_TAB_NOTE = "Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab."
-PICTURE_FIT_TITLE = "Black bars or stretch"
+UPSCALING_TAB_INTRO = ("How the game's picture fills your window or screen, and how it is drawn. Patch again after a "
+                       "change.")
 # The AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "ok when you do the final release and any updates
 # in place = 50% strength 4k filter."): 0..100 in steps of 5, 50 by default and in both presets.
 SHARP_PICTURE_STRENGTH_KEY = "sharp_picture_strength"
 PICTURE_STRENGTH_LABEL = picture_styles.STRENGTH_LABEL
-SHARP_PICTURE_SETTINGS_INTRO = "How the sharp picture fills a screen wider than the game. Patch again after a change."
-SHARP_PICTURE_BARS_LABEL = "Keep the picture's shape: black bars at the sides (a click on a bar does nothing)"
-SHARP_PICTURE_STRETCH_LABEL = "Stretch the picture to fill the whole screen"
-SHARP_PICTURE_SETTINGS_TEXTS = (SHARP_PICTURE_SETTINGS_INTRO, SHARP_PICTURE_BARS_LABEL, SHARP_PICTURE_STRETCH_LABEL)
+# Picture size: two choices, one or the other (the owner, 2026-12-12: "i want two settings mutually exclusive: Stretch
+# to Screen, and off"; "i want stretch to screen off in owners defaults"). Off keeps the game's own shape: the game as
+# it is with the filter off (nothing installed), black bars at the sides with the filter on (Stretch=0). Stretch to
+# Screen fills the screen with the filter on or off (Stretch=1); with the filter off it ships the companion in the
+# kit's plain Pixel-Sharp style. Turning the filter on or off never changes it, and Off is never grayed out.
+UPSCALING_FIT_LABEL = "Picture size:"
+UPSCALING_FIT_OFF = "Off (the game keeps its own shape)"
+UPSCALING_FIT_STRETCH = "Stretch to Screen"
+UPSCALING_FITS = (("off", UPSCALING_FIT_OFF), ("stretch", UPSCALING_FIT_STRETCH))
+UPSCALING_FILTER_LABEL = "AI 4K Filter (Sharp Full Screen Picture)"
+UPSCALING_FILTER_NOTE = ("With the filter on, Off keeps the picture's shape with black bars at the sides; Stretch to "
+                         "Screen fills the whole screen.")
+# Stretch to Screen without the filter installs Sharp Full Screen Picture's DLL, which needs Fix Vanilla Game Bugs
+# (its mouse fix puts the mouse on the right spot): a patch without it says so and writes nothing.
+UPSCALING_STRETCH_NEEDS = ("Stretch to Screen (the Upscaling tab) needs {needs}: tick it on the Patches tab, or set "
+                           "Picture size to Off. Nothing was written.")
+UPSCALING_TEXTS = (UPSCALING_TAB_INTRO, UPSCALING_FIT_LABEL, UPSCALING_FIT_OFF, UPSCALING_FIT_STRETCH,
+                   UPSCALING_FILTER_LABEL, UPSCALING_FILTER_NOTE)
+# The settings key every patcher shares ({game: "off" | "stretch"}); this patcher's one game.
+UPSCALING_FITS_KEY = "upscaling_fits"
+UPSCALING_GAME = "vf2"
+# The key an older patcher kept the fit in ("bars" or "stretch", from the row's Settings... window): read, not written.
+OLD_SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
 
 
-def load_saved_sharp_picture_fit(settings_path: Path | None = None) -> str:
-    """The fit the settings file keeps: "stretch" only when it says so, else "bars"."""
+def upscaling_fit_or_off(value) -> str:
+    """A Picture size: "stretch" only when it says so, else "off" (an older "bars" is Off)."""
+    return "stretch" if value == "stretch" else "off"
+
+
+def load_saved_upscaling_fit(settings_path: Path | None = None) -> str:
+    """The Picture size the settings file keeps ("upscaling_fits": {"vf2": "off" | "stretch"}). An older file has
+    only "sharp_picture_fit": "stretch" is Stretch to Screen, "bars" (black bars) is Off."""
     data = _read_settings_file(settings_path or local_settings_path())
-    return "stretch" if data.get(SHARP_PICTURE_FIT_KEY) == "stretch" else "bars"
+    saved = data.get(UPSCALING_FITS_KEY)
+    if isinstance(saved, dict):
+        return upscaling_fit_or_off(saved.get(UPSCALING_GAME))
+    if isinstance(saved, str):
+        return upscaling_fit_or_off(saved)
+    return upscaling_fit_or_off(data.get(OLD_SHARP_PICTURE_FIT_KEY))
+
+
+def save_saved_upscaling_fit(fit: str, settings_path: Path | None = None) -> None:
+    """Keep the Picture size in the settings file (the older key is dropped; every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[UPSCALING_FITS_KEY] = {UPSCALING_GAME: upscaling_fit_or_off(fit)}
+    data.pop(OLD_SHARP_PICTURE_FIT_KEY, None)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def upscaling_companion_needed(filter_on: bool, fit: str) -> bool:
+    """Whether the build installs Sharp Full Screen Picture's vf2sharp_b200.dll: the AI 4K Filter on, or Stretch to
+    Screen."""
+    return bool(filter_on) or fit == "stretch"
+
+
+def upscaling_style(filter_on: bool, chosen: str) -> str:
+    """The style written: the chosen one with the filter on, else the kit's plain Pixel-Sharp (the game's own pixels
+    made big, for Stretch to Screen without the filter)."""
+    return patcher.offered_sharp_picture_style(chosen) if filter_on else picture_styles.PIXEL_SHARP
+
+
+def upscaling_patcher_fit(fit: str) -> str:
+    """The patcher's fit for a Picture size: "stretch" (Stretch=1), else "bars" (Off: the picture's own shape)."""
+    return "stretch" if fit == "stretch" else "bars"
 
 
 def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
@@ -364,14 +420,6 @@ def save_saved_sharp_picture_style(style: str, settings_path: Path | None = None
     path = settings_path or local_settings_path()
     data = _read_settings_file(path)
     data[SHARP_PICTURE_STYLE_KEY] = patcher.offered_sharp_picture_style(style)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def save_saved_sharp_picture_fit(fit: str, settings_path: Path | None = None) -> None:
-    """Keep the fit in the settings file (every other key is kept)."""
-    path = settings_path or local_settings_path()
-    data = _read_settings_file(path)
-    data[SHARP_PICTURE_FIT_KEY] = "stretch" if fit == "stretch" else "bars"
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -484,7 +532,6 @@ SETTINGS_IMPORTANT_ENDINGS = {
     "collectible_frequency_slider": "choose how often collectibles come",
     CONTENT_FILTERS_SETTING_ID: "choose which kinds of content to keep out",
     CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
-    SHARP_PICTURE_SETTING_ID: "choose black bars or a stretched picture on wide screens",
     SKIN_TONES_SETTING_ID: "configure how skin tones work in-game",
     MORE_EVENTS_SETTING_ID: "choose how often its events replace the game's own",
 }
@@ -1240,12 +1287,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.content_filter_window: tk.Toplevel | None = None
         self.custom_events_window: tk.Toplevel | None = None
         self.skin_tone_window: tk.Toplevel | None = None
-        # Sharp Full Screen Picture (AI 4K Filter)'s fit (bars or stretch) and the Upscaling tab's style, kept in the
-        # local settings file.
-        self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
+        # The Upscaling tab's Picture size (Off or Stretch to Screen) and the AI 4K Filter's style and Strength, kept in
+        # the local settings file.
+        self.upscaling_fit: str = load_saved_upscaling_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
         self.sharp_picture_strength: int = load_saved_sharp_picture_strength()
-        self.sharp_picture_window: tk.Toplevel | None = None
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
         # More Events' replacement chance (0..100, steps of 5), kept in the local settings file.
@@ -1773,6 +1819,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                     informational = setting.id in self.informational_settings
                     var = tk.BooleanVar(value=informational or (setting.default and not setting.blocked))
                     self.setting_vars[setting.id] = var
+                    if setting.id == SHARP_PICTURE_SETTING_ID:
+                        # Sharp Full Screen Picture (AI 4K Filter): its tick is the Upscaling tab's AI 4K Filter
+                        # switch, with every other picture setting (the owner, 2026-12-11), so no row here.
+                        self._bind_upscaling_filter(var)
+                        continue
                     item = ttk.Frame(self.settings_inner, padding=(0, 2))
                     item.columnconfigure(0, weight=1)
                     checkbutton = ttk.Checkbutton(item, text=setting.label, variable=var)
@@ -1792,12 +1843,6 @@ class VF2PatcherGUI(ToolsTabMixin):
                         # Skin Tones: its Preferred skin tone is in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
-                    if setting.id == SHARP_PICTURE_SETTING_ID:
-                        # Sharp Full Screen Picture (AI 4K Filter): black bars or stretch, in its own Settings...
-                        # window (the Upscaling tab has them too).
-                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
-                                   command=self.open_sharp_picture_settings).grid(row=0, column=2, sticky="e",
-                                                                                  padx=(4, 0))
                     if setting.id == MORE_EVENTS_SETTING_ID:
                         # More Events: the replacement chance slider, in its own Settings... window.
                         ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
@@ -2053,7 +2098,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                 var.set(setting.default and not setting.blocked)
         # The normal game: every Difficulty Slider back to 1x (the bank to the game's 10%).
         self.set_slider_values({slider.key: slider.default_number for slider in difficulty_sliders.SLIDERS})
-        self.set_sharp_picture_fit("bars")
+        # The Upscaling tab: the filter off (the row's default), Picture size Off: nothing installed.
+        self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
@@ -2073,11 +2119,14 @@ class VF2PatcherGUI(ToolsTabMixin):
                 setting = self.settings[setting_id]
                 var.set(not setting.blocked and not setting.experimental
                         and setting_id not in SELECT_ALL_OFF_SETTING_IDS)
+        # the AI 4K Filter ticked above, Picture size Off (the owner, 2026-12-12), as in both defaults
+        self.set_upscaling_fit("off")
 
     def clear_all_settings(self) -> None:
         with self._bulk_setting_change():
             for var in self.setting_vars.values():
                 var.set(False)
+        self.set_upscaling_fit("off")             # Deselect All: nothing installed
 
     def select_difficulty_preset(self, name: str) -> None:
         """Easy, Normal or Hard: all eleven Difficulty Sliders set to the preset's numbers (saved at once, as the
@@ -2114,7 +2163,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Each Difficulty Slider at its Owner's Defaults number (Prices 2x, Salary 0.5x, Bank Interest Rate 1% ...).
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
-        self.set_sharp_picture_fit("bars")
+        # The Upscaling tab: the AI 4K Filter ticked above at Strength 50, Picture size Off (black bars) (the owner,
+        # 2026-12-12: "i want stretch to screen off in owners defaults").
+        self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
@@ -2620,10 +2671,11 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     # -- the Upscaling tab --------------------------------------------------------
     def _build_picture_tab(self, tab: ttk.Frame) -> None:
-        """The Upscaling tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
-        kit's Upscaled Art is held), each with its one line, black bars or stretch, and a live preview (the picture
-        kit's filter_preview.py) of the game's Details screen with those settings. Sized to its words: each
-        explanation wraps to the tab's width."""
+        """The Upscaling tab (the Virtual Villagers Fun Patcher's, the owner 2026-12-11: every picture setting here and
+        only here): Picture size (Off or Stretch to Screen), the AI 4K Filter's switch (Sharp Full Screen Picture's
+        tick) with its style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the kit's Upscaled Art is
+        held), a place for HD art, and a live preview (the picture kit's filter_preview.py) of the game's Details
+        screen with those settings. Sized to its words: each explanation wraps to the tab's width."""
         tab.columnconfigure(0, weight=1)
         wrapped: list[ttk.Label] = []
         # until the tab has its width: about 70 characters of the font in use (it grows with Windows scaling)
@@ -2638,25 +2690,49 @@ class VF2PatcherGUI(ToolsTabMixin):
         intro = ttk.Frame(tab)
         intro.grid(row=0, column=0, sticky="ew")
         intro.columnconfigure(0, weight=1)
-        words(intro, PICTURE_TAB_INTRO, row=0, column=0)
+        words(intro, UPSCALING_TAB_INTRO, row=0, column=0)
         self._help_button(intro, "picture_tab").grid(row=0, column=1, sticky="ne", padx=(6, 0))
-        self.picture_style_var = tk.StringVar(master=self.root, value=self.sharp_picture_style)
         box = ttk.LabelFrame(tab, text="Virtual Families 2", style="Section.TLabelframe", padding=10)
         box.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         box.columnconfigure(0, weight=1)
+        # Picture size: one line, Off or Stretch to Screen (never grayed out).
+        fit = ttk.Frame(box)
+        fit.grid(row=0, column=0, sticky="w")
+        ttk.Label(fit, text=UPSCALING_FIT_LABEL).pack(side="left", padx=(0, 6))
+        self.upscaling_fit_var = tk.StringVar(master=self.root, value=self.upscaling_fit)
+        self.upscaling_fit_buttons: list[ttk.Radiobutton] = []
+        for value, text in UPSCALING_FITS:
+            button = ttk.Radiobutton(fit, text=text, value=value, variable=self.upscaling_fit_var,
+                                     command=lambda: self.set_upscaling_fit(self.upscaling_fit_var.get()))
+            button.pack(side="left", padx=(0, 10))
+            self.upscaling_fit_buttons.append(button)
+        self._help_button(fit, "sharp_picture_fit").pack(side="left")
+        # The AI 4K Filter: its switch (Sharp Full Screen Picture's tick, bound when the manifest is loaded), then its
+        # style and Strength, grayed out while it is off.
+        switch = ttk.Frame(box)
+        switch.grid(row=1, column=0, sticky="w", pady=(8, 0))
+        self.upscaling_filter_check = ttk.Checkbutton(switch, text=UPSCALING_FILTER_LABEL, state="disabled")
+        self.upscaling_filter_check.pack(side="left")
+        self._help_button(switch, SHARP_PICTURE_SETTING_ID).pack(side="left", padx=(6, 0))
+        filter_box = ttk.Frame(box, padding=(20, 0, 0, 0))
+        filter_box.grid(row=2, column=0, sticky="ew")
+        filter_box.columnconfigure(0, weight=1)
+        self.upscaling_filter_box = filter_box
+        words(filter_box, UPSCALING_FILTER_NOTE, row=0, column=0)
+        self.picture_style_var = tk.StringVar(master=self.root, value=self.sharp_picture_style)
         self.picture_style_radios: dict[str, ttk.Radiobutton] = {}
-        row = 0
+        row = 1
         for value, label, about in PICTURE_STYLES:
-            radio = ttk.Radiobutton(box, text=label, value=value, variable=self.picture_style_var,
+            radio = ttk.Radiobutton(filter_box, text=label, value=value, variable=self.picture_style_var,
                                     command=lambda: self.set_sharp_picture_style(self.picture_style_var.get()))
-            radio.grid(row=row, column=0, sticky="w", pady=(4 if row else 0, 0))
+            radio.grid(row=row, column=0, sticky="w", pady=(4, 0))
             self.picture_style_radios[value] = radio
-            words(box, about, row=row + 1, column=0, padx=(22, 0))
+            words(filter_box, about, row=row + 1, column=0, padx=(22, 0))
             row += 2
             if value == picture_styles.AI_4K:
                 # the AI 4K Filter's Strength, under its line: 0 to 100 in steps of 5, the number beside it
-                words(box, PICTURE_STRENGTH_LABEL, row=row, column=0, padx=(22, 0), pady=(4, 0))
-                line = ttk.Frame(box)
+                words(filter_box, PICTURE_STRENGTH_LABEL, row=row, column=0, padx=(22, 0), pady=(4, 0))
+                line = ttk.Frame(filter_box)
                 line.grid(row=row + 1, column=0, sticky="w", padx=(22, 0))
                 ttk.Label(line, text=str(picture_styles.STRENGTH_MIN)).pack(side="left")
                 self.picture_strength_var = tk.IntVar(master=self.root, value=self.sharp_picture_strength)
@@ -2671,13 +2747,10 @@ class VF2PatcherGUI(ToolsTabMixin):
                                                          anchor="e")
                 self.picture_strength_number.pack(side="left", padx=(8, 0))
                 row += 2
-        ttk.Separator(box).grid(row=row, column=0, sticky="ew", pady=8)
-        ttk.Label(box, text=PICTURE_FIT_TITLE).grid(row=row + 1, column=0, sticky="w")
-        self.picture_fit_var = tk.StringVar(master=self.root, value=self.sharp_picture_fit)
-        for k, (value, text) in enumerate((("bars", SHARP_PICTURE_BARS_LABEL), ("stretch", SHARP_PICTURE_STRETCH_LABEL))):
-            ttk.Radiobutton(box, text=text, value=value, variable=self.picture_fit_var,
-                            command=lambda: self.set_sharp_picture_fit(self.picture_fit_var.get())).grid(
-                row=row + 2 + k, column=0, sticky="w", pady=(2, 0))
+        # HD art (the HD renderer, its own branch): an empty frame between the filter and the preview, for its
+        # "HD art" choice, as on the Virtual Villagers Fun Patcher's Upscaling tab.
+        self.upscaling_hd_frame = ttk.Frame(box)
+        self.upscaling_hd_frame.grid(row=3, column=0, sticky="ew")
         # the live preview (picture kit v6; the owner, 2026-12-09: "make the pic a screenshot of the details screen
         # with a villager on it! for each individual games"): Virtual Families 2's Details screen with one family
         # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one.
@@ -2688,28 +2761,84 @@ class VF2PatcherGUI(ToolsTabMixin):
         # chosen in the Translations window, else in English.
         import vf2_translations
         preview_words = vf2_translations.patcher_text("vf2")
-        ttk.Separator(box).grid(row=row + 4, column=0, sticky="ew", pady=8)
+        ttk.Separator(box).grid(row=4, column=0, sticky="ew", pady=8)
         self.picture_preview = filter_preview.PreviewPane(
-            box, vf2_picture_preview.preview_scene,
-            lambda: (self.sharp_picture_style, self.sharp_picture_strength, self.sharp_picture_fit == "stretch"),
+            box, vf2_picture_preview.preview_scene, self.upscaling_preview_settings,
             lambda: clean_path_text(self.game_dir_var.get()),
             text=lambda key, english: preview_words(f"preview.{key}", english))
-        self.picture_preview.frame.grid(row=row + 5, column=0, sticky="w")
+        self.picture_preview.frame.grid(row=5, column=0, sticky="w")
         self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
         self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
-        self._picture_strength_state()
-        words(tab, PICTURE_TAB_NOTE, row=2, column=0, pady=(10, 0)).configure(style="Muted.TLabel")
+        self._upscaling_filter_ticked()
 
         def rewrap(event) -> None:
             # the tab's width less its padding, the box's frame and padding and the explanations' indent
-            width = max(200, event.width - 100)
+            width = max(200, event.width - 120)
             for label in wrapped:
                 with contextlib.suppress(tk.TclError):
                     if int(label.cget("wraplength") or 0) != width:
                         label.configure(wraplength=width)
 
         tab.bind("<Configure>", rewrap, add="+")
+
+    def upscaling_filter_on(self) -> bool:
+        """Whether the AI 4K Filter's switch (Sharp Full Screen Picture's tick) is on."""
+        var = getattr(self, "setting_vars", {}).get(SHARP_PICTURE_SETTING_ID)
+        try:
+            return bool(var.get()) if var is not None else False
+        except tk.TclError:
+            return False
+
+    def upscaling_preview_settings(self) -> tuple[str, int, bool]:
+        """What the preview draws: (style, Strength, stretch) as the patch writes them (the plain Pixel-Sharp picture
+        with the filter off; for Off, the picture's own shape)."""
+        return (upscaling_style(self.upscaling_filter_on(), self.sharp_picture_style), self.sharp_picture_strength,
+                self.upscaling_fit == "stretch")
+
+    def upscaling_build(self, selected: set[str]) -> tuple[set[str], str, str]:
+        """What a patch applies for the Upscaling tab, from the ticked patches: (the patches, the style, the patcher's
+        fit).
+
+        | filter | Picture size      | vf2sharp_b200.dll | Style=              | Stretch= |
+        | off    | Off               | not installed     | -                   | -        |
+        | off    | Stretch to Screen | installed         | pixel-sharp         | 1        |
+        | on     | Off               | installed         | the chosen style    | 0        |
+        | on     | Stretch to Screen | installed         | the chosen style    | 1        |
+
+        Stretch to Screen without the filter adds Sharp Full Screen Picture to this patch only (its tick stays off); it
+        needs what the patch needs (Fix Vanilla Game Bugs), and a clear error says so when that is not ticked."""
+        selected = set(selected)
+        filter_on = SHARP_PICTURE_SETTING_ID in selected
+        if upscaling_companion_needed(filter_on, self.upscaling_fit) and not filter_on and \
+                SHARP_PICTURE_SETTING_ID in self.settings:
+            needs = self.setting_prerequisites.get(SHARP_PICTURE_SETTING_ID, frozenset())
+            missing = [self.settings[other].label for other in sorted(needs)
+                       if other in self.settings and other not in selected]
+            if missing:
+                raise patcher.PatchError(UPSCALING_STRETCH_NEEDS.format(needs=", ".join(missing)))
+            selected.add(SHARP_PICTURE_SETTING_ID)
+        return (selected, upscaling_style(filter_on, self.sharp_picture_style),
+                upscaling_patcher_fit(self.upscaling_fit))
+
+    def _bind_upscaling_filter(self, var: tk.BooleanVar) -> None:
+        """A loaded manifest's Sharp Full Screen Picture tick becomes the Upscaling tab's AI 4K Filter switch."""
+        check = getattr(self, "upscaling_filter_check", None)
+        if check is not None:
+            with contextlib.suppress(tk.TclError):
+                check.configure(variable=var, state="normal")
+        var.trace_add("write", lambda *_args: self._upscaling_filter_ticked())
+        self._upscaling_filter_ticked()
+
+    def _upscaling_filter_ticked(self) -> None:
+        """The filter's switch moved: its style and Strength are grayed out while it is off (Picture size is never
+        changed or grayed out: the owner, 2026-12-12); the preview follows."""
+        on = self.upscaling_filter_on()
+        for radio in getattr(self, "picture_style_radios", {}).values():
+            with contextlib.suppress(tk.TclError):
+                radio.state(["!disabled"] if on else ["disabled"])
+        self._picture_strength_state()
+        self._picture_preview_changed()
 
     def _picture_preview_changed(self) -> None:
         """Redraw the Upscaling tab's preview (debounced by the pane) after a setting or the game folder changed, once
@@ -2731,12 +2860,13 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._picture_preview_changed()
 
     def _picture_strength_state(self) -> None:
-        """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
-        Patcher's Upscaling tab)."""
+        """The Strength slider is the AI 4K Filter's: grayed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
+        Patcher's Upscaling tab) and while the filter's switch is off."""
         scale = getattr(self, "picture_strength_scale", None)
         if scale is not None:
+            on = self.upscaling_filter_on() and self.sharp_picture_style == picture_styles.AI_4K
             with contextlib.suppress(tk.TclError):
-                scale.configure(state="normal" if self.sharp_picture_style == picture_styles.AI_4K else "disabled")
+                scale.configure(state="normal" if on else "disabled")
 
     def set_sharp_picture_style(self, style: str) -> str:
         """Choose the Upscaling tab's style, save it, and show it on the tab."""
@@ -2773,69 +2903,21 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._picture_preview_changed()
         return chosen
 
-    # -- Sharp Full Screen Picture (AI 4K Filter)'s Settings window -----------------
-
-    def set_sharp_picture_fit(self, fit: str) -> str:
-        """Choose black bars or stretch, save it, and show it in an open window."""
-        chosen = "stretch" if fit == "stretch" else "bars"
-        if chosen != self.sharp_picture_fit:
-            self.sharp_picture_fit = chosen
+    def set_upscaling_fit(self, fit: str) -> str:
+        """Choose the Picture size (Off or Stretch to Screen), save it, and show it on the tab."""
+        chosen = upscaling_fit_or_off(fit)
+        if chosen != getattr(self, "upscaling_fit", None):
+            self.upscaling_fit = chosen
             try:
-                save_saved_sharp_picture_fit(chosen)
+                save_saved_upscaling_fit(chosen)
             except OSError as exc:
-                self._append_log(f"Could not save Sharp Full Screen Picture's fit: {exc}\n")
-        variable = getattr(self, "picture_fit_var", None)
-        if variable is not None and variable.get() != chosen:
-            variable.set(chosen)
-        self._picture_preview_changed()
-        window = self.sharp_picture_window
-        with contextlib.suppress(tk.TclError, AttributeError):
-            if window is not None and window.winfo_exists():
-                window._vf2_show()
-        return chosen
-
-    def open_sharp_picture_settings(self) -> tk.Toplevel:
-        """Sharp Full Screen Picture (AI 4K Filter)'s Settings window: black bars (the default) or stretch, and its "?"
-        guide. The choice is saved at once and used the next time the patches are applied."""
-        existing = self.sharp_picture_window
-        if existing is not None and existing.winfo_exists():
-            existing.deiconify()
-            existing.lift()
-            existing.focus_set()
-            return existing
-        label = (self.settings[SHARP_PICTURE_SETTING_ID].label if SHARP_PICTURE_SETTING_ID in self.settings
-                 else "Sharp Full Screen Picture (AI 4K Filter)")
-        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
-        self.sharp_picture_window = dialog
-        ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
-        line = ttk.Frame(frame)
-        line.pack(fill="x", anchor="w", pady=(4, 8))
-        ttk.Label(line, text=SHARP_PICTURE_SETTINGS_INTRO, wraplength=480, justify="left").pack(side="left")
-        self._help_button(line, "sharp_picture_fit").pack(side="left", padx=(4, 0))
-        choice = tk.StringVar(value=self.sharp_picture_fit)
-        for value, text in (("bars", SHARP_PICTURE_BARS_LABEL), ("stretch", SHARP_PICTURE_STRETCH_LABEL)):
-            ttk.Radiobutton(frame, text=text, value=value, variable=choice,
-                            command=lambda: self.set_sharp_picture_fit(choice.get())).pack(anchor="w", pady=(2, 0))
-
-        def show() -> None:
-            choice.set(self.sharp_picture_fit)
-
-        def close() -> None:
-            self.sharp_picture_window = None
-            dialog.destroy()
-
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
-        dialog.protocol("WM_DELETE_WINDOW", close)
-        dialog.bind("<Escape>", lambda _event: close())
-        dialog._vf2_show = show
-        dialog._vf2_choice = choice
-        dialog._vf2_close = close
-        self._center_dialog(dialog)
+                self._append_log(f"Could not save the Upscaling tab's Picture size: {exc}\n")
+        variable = getattr(self, "upscaling_fit_var", None)
         with contextlib.suppress(tk.TclError):
-            dialog.grab_set()                   # held the Windows way while open
-        return dialog
+            if variable is not None and variable.get() != chosen:
+                variable.set(chosen)
+        self._picture_preview_changed()
+        return chosen
 
     # -- Content Filters' and Custom Events' Settings windows ----------------------
 
@@ -3073,6 +3155,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._save_current_paths()
         selected = {setting_id for setting_id, var in self.setting_vars.items() if var.get()}
         try:
+            # the Upscaling tab: Stretch to Screen without the filter ships the companion in plain Pixel-Sharp
+            selected, picture_style, picture_fit = self.upscaling_build(selected)
             args = build_apply_namespace(
                 game_dir=self.game_dir_var.get(),
                 manifest=self.manifest_var.get(),
@@ -3088,8 +3172,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                 skin_tone_random_inheritance=self.skin_tone_random_percent if self.skin_tone_random_on else 0,
                 skin_tone_twins=self.skin_tone_twins,
                 content_filters=self.content_filters,
-                sharp_picture_fit=self.sharp_picture_fit,
-                sharp_picture_style=self.sharp_picture_style,
+                sharp_picture_fit=picture_fit,
+                sharp_picture_style=picture_style,
                 sharp_picture_strength=self.sharp_picture_strength,
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,

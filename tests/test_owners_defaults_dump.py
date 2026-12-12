@@ -88,9 +88,11 @@ class HeadlessPresetTests(unittest.TestCase):
             self.window.set_sharp_picture_style("pixel-sharp")
             self.window.set_sharp_picture_strength(85)
             self.assertEqual(self.window.sharp_picture_strength, 85)
+            self.window.set_upscaling_fit("stretch")
             preset()
+            # Picture size Off in both (the owner, 2026-12-12: "i want stretch to screen off in owners defaults")
             self.assertEqual((self.window.sharp_picture_style, self.window.sharp_picture_strength,
-                              self.window.sharp_picture_fit), ("ai-4k", 50, "bars"))
+                              self.window.upscaling_fit), ("ai-4k", 50, "off"))
 
     def test_a_tick_runs_the_windows_tick_rules(self):
         self.window.setting_vars["use_unicode_font"].set(True)        # excludes the other text setting

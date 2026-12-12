@@ -5545,7 +5545,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=SHARP_PICTURE_FITS,
         help="Sharp Full Screen Picture (AI 4K Filter): the picture's shape kept with black bars at the sides (bars, "
              "the default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
-             "omitted, the folder's own choice is kept.",
+             "omitted, the folder's own choice is kept. (The window's Upscaling tab enables sharp_picture with "
+             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.)",
     )
     apply_cmd.add_argument(
         "--sharp-picture-style",

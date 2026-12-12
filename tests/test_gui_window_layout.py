@@ -313,7 +313,6 @@ WINDOWS = {
        for setting_id in _sliders.SETTING_IDS},
     "skin-tone-settings": lambda p: p.app.open_skin_tone_settings(),
     "more-events-settings": lambda p: p.app.open_more_events_settings(),
-    "sharp-picture-settings": lambda p: p.app.open_sharp_picture_settings(),
     "content-filter-settings": lambda p: p.app.open_content_filter_settings(),
     "custom-events": lambda p: p.app.open_custom_events_window(),
     "back-up-saves": lambda p: p.app.back_up_saves(),

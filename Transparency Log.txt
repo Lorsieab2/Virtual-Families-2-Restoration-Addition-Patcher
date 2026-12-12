@@ -359,9 +359,12 @@ Changelog
   3840x2160, with the Virtual Villagers Fun Patcher's own AI filter (an
   edge-directed 2x step, run twice for 4x when the picture is shown at more
   than twice its size, then a Catmull-Rom fit, redrawing every frame as the
-  game plays), on a Direct3D 9Ex device of its own on the game's window. Black
-  bars keep the picture's shape (a click on a bar does nothing), or stretch
-  fills the screen (the row's Settings... window). Over 20 ms of graphics time
+  game plays), on a Direct3D 9Ex device of its own on the game's window. Its
+  switch and every picture setting are on the Upscaling tab: Picture size Off
+  keeps the picture's shape (black bars; a click on a bar does nothing), or
+  Stretch to Screen fills the screen (Stretch=1). Stretch to Screen with the
+  filter off installs it too, in the plain Pixel-Sharp style (Style=pixel-sharp,
+  Stretch=1). Over 20 ms of graphics time
   per frame it steps down to 2x for the session; any Direct3D failure and the
   game draws its picture as before. The game is not made DPI aware, so above
   100% Windows scaling Windows enlarges the finished picture. Not yet tested
@@ -373,7 +376,8 @@ Changelog
   the Upscaling tab; the picture kit's format). The Upscaling tab's preview
   only reads the vanilla game folder's pictures to draw the Details screen
   in the patcher's window; it writes nothing in the Virtual Families 2
-  Patcher Files folder only while both settings are on; vf2outfits_b200.dll
+  Patcher Files folder only while both settings are on (or Stretch to Screen
+  is chosen with Fix Vanilla Game Bugs on); vf2outfits_b200.dll
   starts it. It replaces four
   entries of the game's import table (SDL_UpdateTexture, SDL_RenderClear,
   SDL_RenderCopy, SDL_RenderPresent) only after proving the game's frame
