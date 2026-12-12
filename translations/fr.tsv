@@ -4117,7 +4117,7 @@ strings/4128~ede05e0b	Press OK to turn the override on, or Cancel.	Appuyez sur O
 strings/4129~77c2294b	Do you want to buy Pick an Event ({event}) for {price}?	Voulez-vous acheter Choisir un événement ({event}) pour {price} ?	eString_PickEventConfirm; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
 strings/4130~6268f993	Press OK to confirm, or Cancel.	Appuyez sur OK pour confirmer, ou sur Annuler.	eString_PickEventConfirmPress
 strings/4131~97670d21	{event} is on its way.	{event} est en route.	eString_PickEventOnItsWay; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
-strings/4132~eeb69826	Not enough money	Pas assez d'argent	eString_PickEventNoMoneyTitle
+strings/4132~06ab48c9	That event can't happen right now, so nothing happened. Nothing was charged.	Cet événement ne peut pas avoir lieu maintenant, il ne s'est donc rien passé. Rien n'a été payé.	eString_PickEventCannotFree
 strings/4133~21cc7988	This costs {price}, and your family has {money}.	Cela coûte {price}, et votre famille a {money}.	eString_PickEventNoMoney; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
 strings/4134~6084a90a	it needs a family member 14 or older who has a job, lives at home and is not pregnant	il faut un membre de la famille de 14 ans ou plus qui a un emploi, vit à la maison et n'est pas enceinte	eString_PickNeedsWorker
 strings/4135~51769595	it needs the family to have only one member	il faut que la famille n'ait qu'un seul membre	eString_PickNeedsOnlyMember

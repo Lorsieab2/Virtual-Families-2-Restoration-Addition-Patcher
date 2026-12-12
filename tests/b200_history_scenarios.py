@@ -1310,9 +1310,11 @@ def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
     rec = w.records()
     assert rec[-4:] == [
         ("Random Event 1", ["  Popup Event: The Little Visitor", "  Choice: A", "  Generation: 1"]),
-        ("Pick an Event 1", ["  Cost: $2000", "  Popup Event: The Little Visitor", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $2000", "  Popup Event: The Little Visitor", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
         ("Random Event 2", ["  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
-        ("Pick an Event 2", ["  Cost: $0", "  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
+        ("Pick an Event 2", ["  Cost: $0", "  Email Event: Subject: A Secret Admirer", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
     ]
 
 
@@ -1321,7 +1323,8 @@ def scenario_purchases_that_did_not_happen_are_logged(w: HistoryWorld):
     not happen gets a record of its own (B200History_Purchase, as Virtual Families 1's), the cancelled, the refused and
     the refunded kinds, so the Pick an Event count of the family statistics is unchanged. The why is a plain sentence
     after "Reason:" (VV's pl_reason_line; the area 1 spec, 2026-12-11), and a pick that was bought gets a "Purchase
-    made" record ("Override: on" when the override was used, and what changed it)."""
+    made" record ("Override: on" when the override was used). Every Pick an Event record ends "Changed by: Pick an
+    Event", as VV's Pick Island Event records (the reviewer on #680); the other rows' records do not."""
     founded(w)
     e = w.e
     item, event, detail, how = e.alloc(64), e.alloc(64), e.alloc(64), e.alloc(128)
@@ -1346,16 +1349,18 @@ def scenario_purchases_that_did_not_happen_are_logged(w: HistoryWorld):
     rec = w.records()
     assert rec[-7:] == [
         ("Purchase cancelled 1", ["  Item: Pick an Event", "  Price: $2000", "  Charged: $2000, given back",
-                                  "  Reason: Cancel (or Esc).", "  Generation: 1"]),
+                                  "  Reason: Cancel (or Esc).", "  Changed by: Pick an Event", "  Generation: 1"]),
         ("Purchase refunded 1", ["  Item: Pick an Event", "  Event: The Little Visitor (Popup Event)", "  Price: $2000",
-                                 "  Charged: $2000, given back", "  Reason: It could not happen now.", "  Generation: 1"]),
+                                 "  Charged: $2000, given back", "  Reason: It could not happen now.",
+                                 "  Changed by: Pick an Event", "  Generation: 1"]),
         ("Purchase refused 1", ["  Item: Choose Time Skip Amount", "  Years: 6", "  Price: $2000",
                                 "  Charged: nothing", "  Reason: Not enough money ($150).", "  Generation: 1"]),
         ("Purchase cancelled 2", ["  Item: Custom Events", "  Price: $0", "  Charged: nothing",
                                   "  Reason: Cancel, Esc or the window's X.", "  Generation: 1"]),
         ("Purchase refunded 2", ["  Item: Pick an Event", "  Event: Subject: A Secret Admirer (Email Event)",
                                  "  Price: $2000", "  Charged: $2000, given back",
-                                 "  Reason: It could not happen when its e-mail was read.", "  Generation: 1"]),
+                                 "  Reason: It could not happen when its e-mail was read.", "  Changed by: Pick an Event",
+                                 "  Generation: 1"]),
         ("Purchase made 1", ["  Item: Pick an Event", "  Event: The Little Visitor (Popup Event)", "  Price: $2000",
                              "  Charged: $2000", "  Override: on", "  Changed by: Pick an Event", "  Generation: 1"]),
         ("Purchase made 2", ["  Item: Pick an Event", "  Event: Subject: A Secret Admirer (Email Event)",
@@ -2008,7 +2013,8 @@ def scenario_added_and_custom_events_name_the_person_and_the_effects(w: HistoryW
     assert rec[-4:] == [
         ("Random Event 1", ["  Popup Event: A Day at the Beach", "  Person: Ana", "  Choice: B",
                             "  Effect: Ana gains 5 happiness.", "  Generation: 1"]),
-        ("Pick an Event 1", ["  Cost: $500", "  Popup Event: A Day at the Beach", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $500", "  Popup Event: A Day at the Beach", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
         ("Random Event 2", ["  Email Event: Subject: A Letter", "  Effect: (no effect)", "  Generation: 1"]),
         ("Custom Event 1", ["  Custom Event: Ana's Party", "  Person: Ana", "  Page: 1", "  Choice: Dance",
                             "  Effect: Ana gains 10 happiness.", "  Page: 2", "  Effect: (no effect)",

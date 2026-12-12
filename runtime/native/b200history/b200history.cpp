@@ -2336,6 +2336,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) 
     if (!Begin(t)) return;
     t.S("  Cost: $").I(cost < 0 ? 0 : cost).NL();
     t.S("  ").S(gEventKind).S(": ").Utf8(gEventTitle[0] ? gEventTitle : "(none)", 200).NL();
+    t.S("  Changed by: Pick an Event").NL();         // every Pick record, as VV's (the reviewer on #680)
     Generation(t, Generations());
     Write(slot, "Pick an Event", Body);
 }
@@ -2394,6 +2395,8 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, con
         if (givenBack > 0) t.S("  Charged: $").I(givenBack).S(", given back").NL();
         else t.S("  Charged: nothing").NL();
         ReasonLine(t, how);
+        // every Pick an Event record ends so, as VV's Pick Island Event records (the reviewer on #680)
+        if (lstrcmpA(item, "Pick an Event") == 0) t.S("  Changed by: ").Name(item, 120).NL();
     }
     Generation(t, Generations());
     Write(slot, kKinds[what], Body);

@@ -7328,7 +7328,9 @@ def _pick_rows():
     rows[52] = ("eString_PickNeedsNever", "eString_PickNeedsUnsafe", PICK_FORCE_OK)   # The Earthquake, traced safe
     rows[53] = ("eString_PickNeedsWeedsMoney750", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
     rows[61] = ("eString_PickNeedsMoney750", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
-    blocked((60,), "eString_PickNeedsTwoMembers")                     # two different people: never with one
+    # The Photo Contest: its CanFire is only Population() > 1, and its CalcAward and ImpactGame only roll and change the
+    # money (no family member is used), so it may be forced, as Virtual Families 1 forces it (the reviewer on #680)
+    rows[60] = ("eString_PickNeedsTwoMembers", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
     blocked((39,), "eString_PickNeedsFewWeeds")                       # its award goes below zero with more weeds
     blocked((57,), "eString_PickNeedsTv")                             # everyone goes to a TV that is not there
     blocked((58,), "eString_PickNeedsGrill")
@@ -7451,7 +7453,9 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventConfirm", "Do you want to buy Pick an Event ({event}) for {price}?"),
     ("eString_PickEventConfirmPress", "Press OK to confirm, or Cancel."),
     ("eString_PickEventOnItsWay", "{event} is on its way."),
-    ("eString_PickEventNoMoneyTitle", "Not enough money"),
+    # A free pick (Free and Guaranteed Cheats) took nothing, so its refund never says "Your $0 was given back"
+    # (Virtual Families 1's words; this place held an unused "Not enough money" title, so no other row's id moves)
+    ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. Nothing was charged."),
     ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
 ) + PICK_NEEDS_SENTENCES
 
@@ -17906,12 +17910,18 @@ static int VF2PickBox(void *owner, const char *text, int captionId, unsigned typ
 }
 
 // "That event can't happen right now, so nothing happened. Your $N was given back." (the area 1 spec), titled
-// "Pick an Event". False when no box could be shown.
+// "Pick an Event"; a free pick (nothing paid) says "Nothing was charged." instead, as Virtual Families 1 does.
+// False when no box could be shown.
 static bool VF2PickRefundMessage(int paid) {
     char price[32], text[600];
-    VF2PickDollars(price, sizeof(price), paid);
-    VF2PickFill(text, sizeof(text),
-                theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__), "{price}", price);
+    if (paid <= 0) {
+        VF2PickFill(text, sizeof(text),
+                    theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__), "{price}", "");
+    } else {
+        VF2PickDollars(price, sizeof(price), paid);
+        VF2PickFill(text, sizeof(text),
+                    theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__), "{price}", price);
+    }
     return VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x40) != 0;   // MB_ICONINFORMATION
 }
 
@@ -18433,8 +18443,11 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
                            "The list of events could not be shown.");
             char price[32], text[600];
             VF2PickDollars(price, sizeof(price), paid);
+            // a free pick took nothing: never "Your $0 was given back" (the reviewer on #680, as Virtual Families 1)
             VF2PickFill(text, sizeof(text),
-                        theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__), "{price}", price);
+                        theStringManager::Get()->GetString((StringId)(paid > 0 ? __VF2_PICK_EVENT_NONE_STRING_ID__
+                                                                                : __VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__)),
+                        "{price}", price);
             if (!VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x40)) VF2ReviveMessage(scene, text);
         }
     } else if (!VF2PendingAddPick(scene, picked, stockEnd, paid, gVF2PickForced)) {
@@ -23988,7 +24001,7 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_CONFIRM_STRING_ID__", "eString_PickEventConfirm"),
         ("__VF2_PICK_CONFIRM_PRESS_STRING_ID__", "eString_PickEventConfirmPress"),
         ("__VF2_PICK_ON_ITS_WAY_STRING_ID__", "eString_PickEventOnItsWay"),
-        ("__VF2_PICK_NO_MONEY_TITLE_STRING_ID__", "eString_PickEventNoMoneyTitle"),
+        ("__VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__", "eString_PickEventCannotFree"),
         ("__VF2_PICK_NO_MONEY_STRING_ID__", "eString_PickEventNoMoney"),
         ("__VF2_PICK_NEEDS_FIRST_STRING_ID__", PICK_NEEDS_KEYS[0]),
         ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),

@@ -8859,8 +8859,8 @@
   },
   {
    "id": 4132,
-   "key": "eString_PickEventNoMoneyTitle",
-   "english": "Not enough money",
+   "key": "eString_PickEventCannotFree",
+   "english": "That event can't happen right now, so nothing happened. Nothing was charged.",
    "source": "Pick an Event"
   },
   {

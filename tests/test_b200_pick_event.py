@@ -176,12 +176,21 @@ def test_the_dialogs_words_are_string_table_records():
                        ("eString_PickEventConfirm", "Do you want to buy Pick an Event ({event}) for {price}?"),
                        ("eString_PickEventConfirmPress", "Press OK to confirm, or Cancel."),
                        ("eString_PickEventOnItsWay", "{event} is on its way."),
-                       ("eString_PickEventNoMoneyTitle", "Not enough money"),
                        ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
                        ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Your "
-                                                   "{price} was given back.")):
+                                                   "{price} was given back."),
+                       ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. "
+                                                       "Nothing was charged.")):
         assert rows[key] == words, key
-    assert not [k for k, v in rows.items() if k.startswith("eString_Pick") and "Nothing was charged" in v]
+    # "Nothing was charged" only for a free pick (nothing paid); the unused "Not enough money" title is gone, its place
+    # (so no later row's id moves) taken by the free pick's refund
+    assert [k for k, v in rows.items() if k.startswith("eString_Pick") and "Nothing was charged" in v] == [
+        "eString_PickEventCannotFree"]
+    assert "eString_PickEventNoMoneyTitle" not in rows
+    assert keys.index("eString_PickEventCannotFree") == keys.index("eString_PickEventOnItsWay") + 1
+    refund = function(text, "static bool VF2PickRefundMessage(int paid) {")
+    assert "if (paid <= 0) {" in refund and "__VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__" in refund
+    assert "paid > 0 ? __VF2_PICK_EVENT_NONE_STRING_ID__" in text
     keys = keys[-4:] + added
     import json
     data = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))
@@ -312,7 +321,12 @@ def test_the_setting_row():
     row = next(r for r in X.SETTINGS if r["id"] == SETTING)
     assert row["label"] == "Pick an Event" and row["default"] is True and row["category"] == "optional"
     for needle in ("$2,000", "Free and Guaranteed Cheats", "Pick This Event", "Cancel", "Windows dialog", "given back",
-                   "**Needs Patch game executable (always on).**", "On by default", "Family History"):
+                   "**Needs Patch game executable (always on).**", "On by default", "Family History",
+                   # B213 (the reviewer on #680): the override, its marks, the price question and the record
+                   "Override: allow events that are normally not possible", '" - not possible right now"',
+                   '" (only with the override)"', "Cancel is the default", "truly impossible",
+                   '"Do you want to buy Pick an Event (the event) for $2,000?"', "Purchase made record",
+                   "Override: on", "a free pick says nothing was charged"):
         assert needle in row["description"], needle
     assert SETTING in X.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS and SETTING in X.SOURCE_BACKED_OPTIONAL_SETTINGS
     assert X.RUNTIME_FLAG_SECTION_BY_SETTING[SETTING] == ".vf2pkev"
@@ -1033,6 +1047,21 @@ int main() {
                  0x21));
     CHECK(bought(kVF2PurchaseMade, "Pick an Event", "The Kite Contest", 0, 0, 0, ""));
     close_store();
+    // ... a free pick that can't happen when it is kept: nothing was paid, so never "Your $0 was given back" (the
+    // reviewer on #680, as Virtual Families 1)
+    reset(DO_OK, 2);
+    gOnBox = spoil;
+    VF2PurchasePickEvent();
+    CHECK(events[2].fired == 0 && gKept == 0 && Money.total == 0 && gBoxes == 2);
+    CHECK(box_is(1, L"That event can't happen right now, so nothing happened. Nothing was charged.", 0x40));
+    CHECK(bought(kVF2PurchaseRefunded, "Pick an Event", "The Kite Contest", 0, 0, 0, "It could not happen right now."));
+    CHECK(same_list());
+    // ... and a free pick with nothing to list says the same
+    reset(DO_OK, 0);
+    memset(VF2PickEventList, 0, sizeof VF2PickEventList);
+    VF2PurchasePickEvent();
+    CHECK(gDialogs == 0 && Money.total == 0 && gBoxes == 1);
+    CHECK(box_is(0, L"That event can't happen right now, so nothing happened. Nothing was charged.", 0x40));
     gVF2FreeGuaranteedCheats = 0;
     // the store's own refusal of the row: the spec's words in the game's purchase dialog, logged as Purchase refused;
     // every other row keeps the game's words and logs nothing
@@ -1357,7 +1386,11 @@ def test_the_needs_table_is_the_games_own_code():
     choice = {i for i, c in classes.items() if "ChoiceAB" in _table(obj, c)[4]}
     assert choice == set(range(64, 0x61)) and G.pick_force_rows_cpp().count("\n") == 0x60
     forced = {i for i, (_n, _r, flags) in G.PICK_FORCE_ROWS.items() if flags & G.PICK_FORCE_OK}
-    assert forced == {1, 5, 12, 13, 17, 18, 20, 21, 22, 23, 28, 33, 34, 37, 41, 44, 52, 53, 61, 80, 90, 91}
+    # 60 The Photo Contest (the reviewer on #680): its CanFire only counts the family, its own code only the money
+    assert forced == {1, 5, 12, 13, 17, 18, 20, 21, 22, 23, 28, 33, 34, 37, 41, 44, 52, 53, 60, 61, 80, 90, 91}
+    photo = classes[60]
+    assert [n for _va, n in _calls(obj, f"?CanFire@{photo}@@UAE_NXZ")] == [
+        "?VillagerManager@@3VCVillagerManager@@A", "?Population@CVillagerManager@@QAE?BHXZ"]
     for i in sorted(forced):
         cls = classes[i]
         table = _table(obj, cls)

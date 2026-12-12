@@ -784,6 +784,36 @@ int wmain(int argc, wchar_t **argv) {
         MeHappen(Find(L"Pen Pal"), 3);            // not shown: nothing happened, nothing logged
         return 0;
     }
+    if (!wcscmp(what, L"override")) {             // Pick an Event's override: only the time of day and the weather
+        gTv = 0; gNight = 0; gWeather = 3;        // no TV, daytime, a storm
+        int fire = Find(L"Fireflies"), snow = Find(L"Snow Day"), sunny = Find(L"Weather Gadget");
+        printf("night %d %d %d\n", B200CustomEvents_MoreCan(fire), B200CustomEvents_MoreCanOverride(fire),
+               B200CustomEvents_MoreCan(fire));  // the flag is off again after the call
+        printf("weather %d %d %d %d\n", B200CustomEvents_MoreCan(snow), B200CustomEvents_MoreCanOverride(snow),
+               B200CustomEvents_MoreCan(sunny), B200CustomEvents_MoreCanOverride(sunny));
+        int tv = Find(L"Movie Night");
+        printf("tv %d\n", B200CustomEvents_MoreCanOverride(tv));
+        gMoney = 14;
+        printf("money %d\n", B200CustomEvents_MoreCanOverride(Find(L"The Ice Cream Truck")));   // $15 it may take
+        gMoney = 100000;
+        gCount = 1;
+        printf("two %d\n", B200CustomEvents_MoreCanOverride(Find(L"The Board Game Night")));
+        gCount = 3;
+        int girl = gAges[0];
+        gAges[0] = 11 * 20;                       // no one of 5 to 10 at home
+        printf("ages %d\n", B200CustomEvents_MoreCanOverride(Find(L"Lost Tooth")));
+        gAges[0] = girl;
+        gContentFilters = 1u << 7;                // F08: Pollen Day is all sickness
+        printf("filters %d\n", B200CustomEvents_MoreCanOverride(Find(L"Pollen Day")));
+        gContentFilters = 0;
+        gChoice = 0;
+        int done = gDone;
+        int plain = B200CustomEvents_MorePlayIndex(fire);
+        int forced = B200CustomEvents_MorePlayIndexOverride(fire);
+        printf("play %d %d done %d after %d\n", plain, forced, gDone - done, B200CustomEvents_MoreCan(fire));
+        printf("tvplay %d done %d\n", B200CustomEvents_MorePlayIndexOverride(tv), gDone - done);
+        return 0;
+    }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
         char line[256];
         int n = B200CustomEvents_MoreCount();
@@ -1265,6 +1295,18 @@ def test_pick_an_event_lines_filters_and_refunds(harness):
     assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
+
+
+def test_pick_an_events_override_skips_only_the_time_of_day_and_the_weather(harness):
+    """The reviewer on #680 (VV's VvfpMoreIslandEventsPickInfoOverride): B200CustomEvents_MoreCanOverride and
+    MorePlayIndexOverride skip only the night and weather needs; a TV, the money the event may take, two people, the
+    Who: ages and the Content Filters still keep an event out; the flag is off again after every call."""
+    lines = run(harness, "override").splitlines()
+    assert lines[0] == "night 0 1 0"
+    assert lines[1] == "weather 0 1 0 1"
+    assert lines[2:7] == ["tv 0", "money 0", "two 0", "ages 0", "filters 0"], lines
+    assert lines[7] == "play 0 1 done 1 after 0"
+    assert lines[8] == "tvplay 0 done 1"
 
 
 def test_with_the_games_popup_no_event_ever_gets_a_windows_window(harness):

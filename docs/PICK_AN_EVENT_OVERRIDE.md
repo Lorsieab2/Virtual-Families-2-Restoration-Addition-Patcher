@@ -35,21 +35,32 @@ run unchanged; the event's table pointer is put back right after the call. Nothi
 Events that stay closed even with the override:
 
 - an event whose only need is a kind of family member (the override has nobody to give it);
-- an event that needs two different family members (60 CEventThePhotoContest, 75 CEventAdultProof);
+- an event that needs two different children (75 CEventAdultProof: its own code picks one child and counts at least
+  two);
 - an event that writes a record with no room for it (64 and 65 CEventTheLittleVisitor1/2: a new child; 69, 76, 77
   and 78: the tool tray);
 - an event whose own code goes wrong without its condition (39 CEventTheLandscapeAward's award goes below zero with
   many weeds; 57 CEventTVNight sends everyone to a TV that is not there; 58 CEventBBQParty needs the grill it walks to);
 - an event that never happens in the original game and was not traced as safe (29 CEventTheNeighborHammock, 95
   CEventTheRareBird), and two choice events whose own code could not be shown safe (66 CEventEPAVisit, 88
-  CEventTheCollector): they say "it
-  can not be forced safely".
+  CEventTheCollector): they say "it can not be forced safely" (the Virtual Villagers patcher's own words).
 
-52 CEventTheEarthquake also never happens in the original game (its `CanFire` is always false), but its `ImpactGame` does
-nothing, so it may be forced: the player sees its popup and nothing changes.
+52 CEventTheEarthquake also never happens in the original game (its `CanFire` is always false), but its `ImpactGame`
+does nothing, so it may be forced: the player sees its popup and nothing changes.
+
+60 CEventThePhotoContest needs two or more family members only in its `CanFire` (`Population() > 1`); its `CalcAward`
+rolls the prize and its `ImpactGame` only changes the money, and no family member is used, so it may be forced with
+one family member, as the Virtual Families 1 patcher forces it.
 
 The events after the game's own (More Events) answer for themselves: the Custom Events DLL's
 `B200CustomEvents_MoreCanOverride` and `B200CustomEvents_MorePlayIndexOverride` skip only the night and weather tests.
+
+A pick bought with the override is kept in Pending Events.dat with 0x100 added to its source. An executable from
+before B213 does not know that bit: it reads the pick as neither a game event nor an added one, so it does not find
+it among the custom events and gives the money back. Its record is still labeled `Pick an Event` (that executable
+labels everything but a custom event so), with the reason "It could not happen when it was due.", but without the
+event's title. Nothing is played forced and nothing is lost: the price comes back. A pick bought without the
+override is read the same way by both executables.
 
 ## The table
 
@@ -116,7 +127,7 @@ The events after the game's own (More Events) answer for themselves: the Custom 
 | 57 | CEventTVNight | plain | it needs a TV | stays closed: it needs a TV |
 | 58 | CEventBBQParty | plain | it needs a barbecue grill | stays closed: it needs a barbecue grill |
 | 59 | CEventTheBrokenWindow | plain | always possible | - |
-| 60 | CEventThePhotoContest | plain | it needs two or more family members | stays closed: it needs two or more family members |
+| 60 | CEventThePhotoContest | plain | it needs two or more family members | forced |
 | 61 | CEventTheCommunityAssociation | plain | it needs $750 or more | forced |
 | 62 | CEventTheBlowingTrash | plain | always possible | - |
 | 63 | CEventTheLawnService | plain | always possible | - |
