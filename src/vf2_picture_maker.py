@@ -67,8 +67,8 @@ UPSCALED_ART_SIZE = upscaled.SIZE_KEY
 # Neither is offered for now (the owner, 2026-12-09: "hold on the upscale work until I say so").
 OFFER_UPSCALING = False
 PREVIEW = 300                          # the preview area's side, in pixels
-WIDTH, HEIGHT = 1100, 760
-MIN_WIDTH, MIN_HEIGHT = 760, 520
+WIDTH, HEIGHT = 1220, 820             # the Virtual Villagers patcher's Picture Studio (vv_picture_studio.py:222-224)
+MIN_WIDTH, MIN_HEIGHT = 780, 520
 
 HOUSE, DETAILS, EVENT, MAIN, TREE, TREE_CHILD, TRAY = ("house", "details", "event", "main", "tree", "tree_child",
                                                         "tray")
@@ -1001,6 +1001,8 @@ class PictureMaker:
         self.notebook.pack(fill="both", expand=True, pady=(8, 0))
         self._build_save_tab()
         self._build_custom_tab()
+        import vf2_text_tool                       # "Text", between Make your own and Everything (as VV's)
+        vf2_text_tool.add_tab(self, self.notebook)
         self._build_all_tab()
         import vf2_my_pictures_tab
         vf2_my_pictures_tab.add_tab(self)
@@ -1439,6 +1441,7 @@ class PictureMaker:
         return not self.cancel_saving
 
     def close(self) -> None:
+        self.text_tab.close()
         if self.window.winfo_exists():
             self.window.destroy()
 
@@ -1498,6 +1501,7 @@ class PictureMaker:
                 self.copy_failed[str(folder)] = self.source.problem
         self.art = pp.GameArt(self.source.folder, self.look())
         self._refresh_pictures()
+        self.text_tab.load_fonts()
         if hasattr(self, "my_pictures"):
             self.my_pictures.fill()
 
@@ -1513,6 +1517,7 @@ class PictureMaker:
         self.everything_rebuild = True
         self.art = pp.GameArt(self.source.folder, self.look())
         self._refresh_pictures()
+        self.text_tab.load_fonts(again=True)
 
     def look(self) -> str:
         """"game" or "stock": the Pictures choice."""

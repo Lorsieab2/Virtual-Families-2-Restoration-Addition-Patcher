@@ -1,5 +1,9 @@
-"""Game Text (Tools tab -> "Game Text..."; B207 called it Game Font Text): type anything and see it drawn in Virtual Families 2's own
-fonts, exactly as the game draws text, then save it as a PNG with a clear background.
+"""Picture Studio's "Text" tab (vf2_picture_maker adds it between Make your own and Everything; the Tools tab's
+"Game Text..." opens Picture Studio on it, as the Virtual Villagers patcher's does; B207 called it Game Font Text,
+then it was a window of its own, "Game Text"): type anything and see it drawn in Virtual Families 2's own fonts,
+exactly as the game draws text, then save it as a PNG with a clear background. Laid out as the Virtual Villagers
+patcher's Text tab (vv_pictures_text_tab.py): Font, Align, Color with Opacity, "Outline the letters that are not
+the game's own (preview only)" with its legend, a sample with accents and Clear, the Background list.
 
 * The text box takes any character Windows can type or paste: accents, other alphabets, symbols, emoji. A letter
   the game's font has is drawn from the game's own picture of it; one it lacks is a patcher-made letter in the
@@ -7,14 +11,15 @@ fonts, exactly as the game draws text, then save it as a PNG with a clear backgr
   (src/vf2_glyph_render.py), or, failing both, the missing-letter box. The status line counts each kind.
 * The text is turned into the form a save stores it in (vf2_game_text.encode) and drawn from that, with the
   game's own text functions (vf2_game_text.render: DrawString, and GetNextJustifiedLine when a wrap width is
-  given), tinted the game's way (every sheet pixel AND the colour).
+  given), tinted the game's way (every sheet pixel AND the color), then faded by the opacity as the game fades a
+  picture (vf2_picture_image.game_faded).
 * Accents: buttons for the accented letters of the common Latin-script languages. Any character: find one by
   its Unicode name or code (U+2603, 2603, U+12000) and insert it.
-* PNGs: as the Picture Maker saves them (vf2_picture_image.save_png): clear, cut to the drawn pixels with a small
-  margin (or none), at the game's size, 2x or 4x (crisp) or any width and height (smooth).
+* PNGs: at Picture Studio's PNG size and margin (vf2_picture_image.save_png): clear, cut to the drawn pixels with a
+  small margin (or none), at the game's size, 2x or 4x (crisp) or any width and height (smooth).
 
-The letters come from the game folder chosen in the window (its Images: Segoe24.png and the others). Nothing is
-ever written but the PNGs the player saves.
+The letters come from the pictures Picture Studio reads (its copy of the game folder's Images: Segoe24.png and the
+others). Nothing is ever written but the PNGs the player saves.
 """
 from __future__ import annotations
 
@@ -23,30 +28,57 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 import tkinter as tk
-from tkinter import colorchooser, filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, ttk
 
 import vf2_game_text as T
 import vf2_picture_image as pi
-from vf2_scrollbars import window_page
+from vf2_scrollbars import horizontal_bar
 
-TITLE = "Game Text"
-WIDTH, HEIGHT = 1180, 780
-MIN_WIDTH, MIN_HEIGHT = 820, 560
+TAB_TITLE = "Text"
+PREVIEW_W, PREVIEW_H = 560, 300          # the preview, as the Virtual Villagers patcher's
 DEBOUNCE_MS = 250
 SEARCH_LIMIT = 200
 ZOOMS = (1, 2, 4)
 CHECKER = 8                         # the checkerboard's square, in screen pixels
 
-# The colours offered. White draws the font's own sheet; every other colour is ANDed into each pixel as the game
-# tints its text. Brown is the colour the game's own code gives text on one of its canvases
+# The colors offered. White draws the font's own sheet; every other color is ANDed into each pixel as the game
+# tints its text. Brown is the color the game's own code gives text on one of its canvases
 # (theGraphicsManager::GetTextColorForCanvas: 0xFF804C05, alpha FF, red 80h, green 4Ch, blue 05h).
-COLOURS = (
+COLORS = (
     ("White", (255, 255, 255)),
     ("Black", (0, 0, 0)),
     ("Brown", (0x80, 0x4C, 0x05)),
 )
-CUSTOM = "Custom..."
-BACKGROUNDS = (("Clear (checkerboard)", None), ("Dark", "#202020"), ("Light", "#f4f4f4"))
+CUSTOM = "Custom color..."
+# The Virtual Villagers patcher's backgrounds (vv_pictures_text_tab.py BACKGROUNDS), then VF2's checkerboard.
+BACKGROUNDS = (("Dark", "#2d3b4c"), ("Light", "#f4f1e8"), ("Grass green", "#4e7a3a"), ("Black", "#000000"),
+               ("White", "#ffffff"), ("Clear (checkerboard)", None))
+DEFAULT_BACKGROUND = "Dark"
+
+# Align, as the Virtual Villagers patcher's (vv_pictures_text.py ALIGNMENTS and TextRenderer.render): Virtual
+# Families 2 draws centered and right-aligned text too (ldwGameWindow DrawStringCentered and DrawStringRight, the
+# same LDW engine). "Centered (the game's ...)" starts every line where the widest starts, as the game measures a
+# text by its widest line (vf2_game_text.get_width) and DrawString starts each line at the same x.
+ALIGN_LEFT, ALIGN_CENTER, ALIGN_CENTER_LINES, ALIGN_RIGHT = "left", "center", "center-lines", "right"
+ALIGNMENTS = (
+    (ALIGN_LEFT, "Left (the game's text draw)"),
+    (ALIGN_CENTER, "Centered (the game's: every line starts where the widest starts)"),
+    (ALIGN_CENTER_LINES, "Center each line"),
+    (ALIGN_RIGHT, "Right"),
+)
+
+# "Outline the letters that are not the game's own (preview only)": the Virtual Villagers patcher's dotted boxes and
+# legend (vv_pictures_text_tab.py MARK_COLOURS), for VF2's kinds of letter (vf2_game_text.Glyph.kind).
+MARK_COLORS = {"patcher": "#2a6fdb", "made": "#e07800", "emoji": "#a040d0", "missing": "#d02020"}
+MARK_OF = {"patcher": "patcher", "runtime": "made", "windows": "made", "run": "made", "colour": "emoji",
+           "box": "missing"}
+LEGEND = (("patcher", "patcher-made"), ("made", "generated"), ("emoji", "emoji"))
+
+SAMPLE = "Welcome home!\nCafé à la crème, Łódź, Ångström"
+NOTE = ("Letters the game's font has are drawn from the game's own picture, exactly where the game puts them. "
+        "Anything else is made in the font's style: a patcher-made letter, or a letter from a Windows font shaded "
+        "to match, emoji in full color.")
+NO_FONTS = "The game's fonts were not found: click \"Find game...\"."
 
 
 # ====================================================================== accents
@@ -247,191 +279,212 @@ def images_folder(game_folder: str | Path | None) -> Path | None:
 
 
 def export_options(size: str, width: str = "", height: str = "", margin: bool = True) -> dict:
-    """The Picture Maker's own export choices (vf2_picture_maker.export_options), so both tools save alike."""
+    """Picture Studio's own export choices (vf2_picture_maker.export_options): the Text tab saves as it does."""
     import vf2_picture_maker
     return vf2_picture_maker.export_options(size, width, height, margin)
 
 
-def file_name(text: str, font_name: str) -> str:
-    """The suggested PNG name: the first line of the text (40 characters at most) and the font."""
+def file_name(text: str) -> str:
+    """The suggested PNG name, as the Virtual Villagers patcher's Text tab names it: the first line of the text
+    (40 characters at most), or "text"."""
     first = next((line.strip() for line in clean_text(text).splitlines() if line.strip()), "")
     first = "".join(T.clusters(first)[:40]).strip()
-    return pi.safe_file_name(f"{first or 'Game font text'} - {font_name}")
+    return pi.safe_file_name(first or "text")
 
 
-# ====================================================================== the window
+def render_placed(font: T.GameFont, sheet, text: str, rgb=(255, 255, 255), wrap_width: int = 0,
+                  align: str = ALIGN_LEFT, opacity: int = 255) -> tuple[pi.Image, list]:
+    """(picture, boxes): the text as render_text draws it, its lines placed by `align` (left: exactly
+    render_text's picture), faded to `opacity` (1-255) as the game fades a picture; `boxes` is (x, y, width,
+    height, kind) of every letter drawn, for the preview's outlines."""
+    raw = stored(text).split(b"\0", 1)[0]
+    width = max(0, int(wrap_width or 0))
+    lines = T.wrap(font, raw, width) if width else raw.split(b"\n")
+    if not lines:
+        lines = [b""]
+    widths = [T.get_width(font, ln) for ln in lines]
+    widest = max(widths + [1])
+    image = pi.Image(widest, font.line_height * len(lines))
+    boxes = []
+    for k, ln in enumerate(lines):
+        if align == ALIGN_CENTER_LINES:
+            x = widest // 2 - widths[k] // 2
+        elif align == ALIGN_RIGHT:
+            x = widest - widths[k]
+        else:                                      # left, and the game's centered: every line at the same x
+            x = 0
+        for p in T.draw_string(font, ln, x, k * font.line_height):
+            w, h, data = T.glyph_pixels(font, p.glyph, sheet, tuple(rgb))
+            image.draw(pi.Image(w, h, data), p.x, p.y)
+            boxes.append((p.x, p.y, p.glyph.width, font.line_height, p.glyph.kind))
+    if opacity < 255:
+        image = pi.game_faded(image, max(1, int(opacity)) / 255.0)
+    return image, boxes
 
 
-def open_text_tool(app, game_folder: str = "") -> "TextTool":
-    """Open (or raise) the Game Font Text window over the patcher window `app` (a VF2PatcherGUI)."""
-    existing = getattr(app, "_text_tool", None)
-    if existing is not None:
-        with contextlib.suppress(tk.TclError):
-            if existing.window.winfo_exists():
-                existing.window.deiconify()
-                existing.window.lift()
-                return existing
-    tool = TextTool(getattr(app, "root", app), game_folder)
-    hold = getattr(app, "_hold", None)
-    if hold is not None:
-        hold(tool.window, tool.text)
-    app._text_tool = tool
-    return tool
+# ====================================================================== the Text tab
 
 
-class TextTool:
-    def __init__(self, master: tk.Misc, game_folder: str = "") -> None:
-        self.window = tk.Toplevel(master)
-        self.window.title(TITLE)
-        with contextlib.suppress(tk.TclError):
-            self.window.transient(master)
-        screen_w, screen_h = self.window.winfo_screenwidth(), self.window.winfo_screenheight()
-        width, height = min(WIDTH, screen_w - 60), min(HEIGHT, screen_h - 110)
-        self.window.geometry(f"{width}x{height}")
-        self.window.minsize(min(MIN_WIDTH, width), min(MIN_HEIGHT, height))
-        self.window.resizable(True, True)
-        self.window.bind("<Escape>", lambda _e: self.close())
-        v = self.window
-        self.game_var = tk.StringVar(master=v, value=game_folder)
+def add_tab(maker, notebook: ttk.Notebook) -> "TextTab":
+    """Add the Text tab to Picture Studio's notebook (vf2_picture_maker builds it between Make your own and
+    Everything)."""
+    tab = TextTab(maker, notebook)
+    maker.text_tab = tab
+    return tab
+
+
+class TextTab:
+    """Picture Studio's "Text" tab, laid out as the Virtual Villagers patcher's (vv_pictures_text_tab.py), with
+    VF2's own: the wrap width, the Use Unicode Font face box and the always-visible character pane."""
+
+    def __init__(self, maker, notebook: ttk.Notebook) -> None:
+        self.maker = maker
+        self.window = v = maker.window
+        self.frame = ttk.Frame(notebook, padding=6)
+        notebook.add(self.frame, text=TAB_TITLE)
         self.font_var = tk.StringVar(master=v)
-        self.colour_var = tk.StringVar(master=v, value=COLOURS[0][0])
+        self.align_var = tk.StringVar(master=v, value=ALIGNMENTS[0][1])
+        self.color_var = tk.StringVar(master=v, value=COLORS[0][0])
+        self.opacity_var = tk.StringVar(master=v, value="255")
         self.wrap_var = tk.StringVar(master=v, value="0")
         self.zoom_var = tk.IntVar(master=v, value=2)
-        self.background_var = tk.StringVar(master=v, value=BACKGROUNDS[0][0])
-        self.size_var = tk.StringVar(master=v, value="1x")
-        self.width_var = tk.StringVar(master=v)
-        self.height_var = tk.StringVar(master=v)
-        self.margin_var = tk.BooleanVar(master=v, value=True)
+        self.background_var = tk.StringVar(master=v, value=DEFAULT_BACKGROUND)
         self.search_var = tk.StringVar(master=v)
         self.language_var = tk.StringVar(master=v)
         self.status_var = tk.StringVar(master=v)
-        self.folder_status_var = tk.StringVar(master=v)
         self.hover_var = tk.StringVar(master=v)
+        self.mark_var = tk.BooleanVar(master=v, value=True)
         self.unicode_var = tk.BooleanVar(master=v, value=False)
         self.stock_var = tk.BooleanVar(master=v, value=False)        # As the stock game shows it
         self.unicode_face_var = tk.StringVar(master=v, value=T.DEFAULT_UNICODE_FACE)
         self._overrides: dict = {}
         self.custom_rgb = (255, 255, 255)
         self.fonts: dict = {}
+        self.fonts_from: Path | None | bool = False   # the Images folder the fonts were read from (False: not yet)
+        self.problem = ""
         self.image: pi.Image | None = None           # the picture shown, at the game's size, clear
+        self.boxes: list = []                         # (x, y, width, height, kind) of every letter drawn
         self.found: list[int] = []
-        self.quiet = False                            # tests: messages are kept, not shown
-        self.last_message = ""
         self._pending = None
         self._photos: list = []
         self._build()
         self.font_box.current(0)
-        self.game_var.trace_add("write", lambda *_a: self._game_changed())
-        self._game_changed()
+        self.text.insert("1.0", SAMPLE)
+        self.text.edit_modified(False)
+        self.load_fonts()
 
     # ---- layout
     def _build(self) -> None:
-        # A page at least as big as its controls need: a window smaller than that (a small screen, a larger Windows
-        # display scaling) scrolls to the rest instead of cutting a control off.
-        outer = window_page(self.window, padding=12)
+        f = self.frame
+        right = ttk.Frame(f, padding=(10, 0, 0, 0))
+        right.pack(side="right", fill="y")             # first, so the left side gives way when the window is small
+        left = ttk.Frame(f)
+        left.pack(side="left", fill="both", expand=True)
 
-        game = ttk.Frame(outer)
-        game.pack(fill="x")
-        ttk.Label(game, text="Game folder (for the letters):").pack(side="left")
-        ttk.Entry(game, textvariable=self.game_var, width=60).pack(side="left", padx=(4, 6), fill="x", expand=True)
-        ttk.Button(game, text="Choose...", command=self.choose_game).pack(side="left")
-        ttk.Button(game, text="?", width=2, command=self.show_help).pack(side="left", padx=(12, 0))
-        self.folder_status = ttk.Label(outer, textvariable=self.folder_status_var, foreground="#245a9a",
-                                       wraplength=900, justify="left")
-        self.folder_status.pack(anchor="w", pady=(6, 0))
-        outer.bind("<Configure>", lambda e: self.folder_status.configure(wraplength=max(300, e.width - 30)))
-
-        look = ttk.LabelFrame(outer, text="Look", padding=(10, 4))
-        look.pack(fill="x", pady=(6, 0))
-        ttk.Label(look, text="Font:").pack(side="left")
-        self.font_box = ttk.Combobox(look, textvariable=self.font_var, state="readonly", width=34,
+        row = ttk.Frame(left)
+        row.pack(fill="x")
+        ttk.Label(row, text="Font:").pack(side="left")
+        self.font_box = ttk.Combobox(row, textvariable=self.font_var, state="readonly", width=34,
                                      values=[T.FONT_TITLES[n] for n in T.FONT_NAMES])
-        self.font_box.pack(side="left", padx=(4, 14))
+        self.font_box.pack(side="left", padx=(4, 10))
         self.font_box.bind("<<ComboboxSelected>>", lambda _e: self._font_changed())
-        ttk.Label(look, text="Colour:").pack(side="left")
-        self.colour_box = ttk.Combobox(look, textvariable=self.colour_var, state="readonly", width=12,
-                                       values=[name for name, _rgb in COLOURS] + [CUSTOM])
-        self.colour_box.pack(side="left", padx=(4, 4))
-        self.colour_box.bind("<<ComboboxSelected>>", lambda _e: self._colour_picked())
-        self.swatch = tk.Label(look, width=2, relief="solid", borderwidth=1, background="#ffffff")
-        self.swatch.pack(side="left", padx=(0, 14))
-        ttk.Label(look, text="Wrap at:").pack(side="left")
-        wrap = ttk.Spinbox(look, textvariable=self.wrap_var, from_=0, to=4000, increment=10, width=6,
+        ttk.Label(row, text="Wrap at:").pack(side="left")
+        wrap = ttk.Spinbox(row, textvariable=self.wrap_var, from_=0, to=4000, increment=10, width=6,
                            command=self.schedule)
         wrap.pack(side="left", padx=(4, 2))
         wrap.bind("<KeyRelease>", lambda _e: self.schedule())
-        ttk.Label(look, text="pixels (0: no wrap)").pack(side="left")
+        ttk.Label(row, text="pixels (0: no wrap)").pack(side="left")
 
-        bottom = ttk.Frame(outer)
-        bottom.pack(side="bottom", fill="x", pady=(8, 0))
-        save = ttk.LabelFrame(bottom, text="Save PNG", padding=(10, 4))
-        save.pack(side="left", fill="x", expand=True)
-        ttk.Label(save, text="PNG size:").pack(side="left")
-        for label, value in (("Game size", "1x"), ("2x", "2x"), ("4x", "4x"), ("Custom:", "custom")):
-            ttk.Radiobutton(save, text=label, value=value, variable=self.size_var).pack(side="left", padx=(4, 0))
-        ttk.Entry(save, textvariable=self.width_var, width=6).pack(side="left", padx=(2, 0))
-        ttk.Label(save, text="x").pack(side="left", padx=2)
-        ttk.Entry(save, textvariable=self.height_var, width=6).pack(side="left")
-        ttk.Label(save, text="px").pack(side="left", padx=(2, 12))
-        ttk.Checkbutton(save, text="Small margin", variable=self.margin_var).pack(side="left")
-        ttk.Button(save, text="Save PNG...", command=self.save_png).pack(side="left", padx=(14, 0))
-        ttk.Button(bottom, text="Close", command=self.close).pack(side="right", anchor="s")
+        row = ttk.Frame(left)
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Label(row, text="Align:").pack(side="left")
+        self.align_box = ttk.Combobox(row, textvariable=self.align_var, state="readonly",
+                                      values=[label for _k, label in ALIGNMENTS],
+                                      width=max(len(label) for _k, label in ALIGNMENTS) + 2)
+        self.align_box.pack(side="left", padx=(4, 0))
+        self.align_box.bind("<<ComboboxSelected>>", lambda _e: self.schedule())
 
-        body = ttk.Panedwindow(outer, orient="horizontal")
-        body.pack(fill="both", expand=True, pady=(8, 0))
-        left = ttk.Frame(body)
-        right = ttk.Frame(body, padding=(10, 0, 0, 0))
-        body.add(left, weight=3)
-        body.add(right, weight=2)
+        row = ttk.Frame(left)
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Label(row, text="Color:").pack(side="left")
+        self.color_box = ttk.Combobox(row, textvariable=self.color_var, state="readonly", width=16,
+                                      values=[name for name, _rgb in COLORS] + [CUSTOM])
+        self.color_box.pack(side="left", padx=(4, 10))
+        self.color_box.bind("<<ComboboxSelected>>", lambda _e: self._color_picked())
+        self.swatch = tk.Label(row, width=3, relief="solid", borderwidth=1, background="#ffffff")
+        self.swatch.pack(side="left", padx=(0, 10))
+        ttk.Label(row, text="Opacity:").pack(side="left")
+        spin = ttk.Spinbox(row, from_=1, to=255, width=4, textvariable=self.opacity_var, command=self.schedule)
+        spin.pack(side="left", padx=(4, 0))
+        spin.bind("<KeyRelease>", lambda _e: self.schedule())
 
-        ttk.Label(left, text="Your text (type or paste anything; line breaks start new lines):").pack(anchor="w")
+        ttk.Checkbutton(left, text="Outline the letters that are not the game's own (preview only)",
+                        variable=self.mark_var, command=self._show).pack(anchor="w", pady=(6, 0))
+        ttk.Checkbutton(left, text="As the stock game shows it (every stored byte one character; no patcher-made "
+                                   "letters)", variable=self.stock_var,
+                        command=lambda: self._exclusive(self.stock_var, self.unicode_var)).pack(anchor="w")
+        override = ttk.Frame(left)                 # as VF1's Game Text: the Use Unicode Font preview, with its face
+        override.pack(fill="x")
+        ttk.Checkbutton(override, text="As Use Unicode Font draws it, with:", variable=self.unicode_var,
+                        command=lambda: self._exclusive(self.unicode_var, self.stock_var)).pack(side="left")
+        faces = ttk.Combobox(override, textvariable=self.unicode_face_var, width=30, values=self._faces())
+        faces.pack(side="left", padx=4)
+        faces.bind("<<ComboboxSelected>>", lambda _e: self._font_changed())
+        faces.bind("<Return>", lambda _e: self._font_changed())
+
         box = ttk.Frame(left)
-        box.pack(fill="x")
-        self.text = tk.Text(box, height=6, wrap="word", undo=True, font=("Segoe UI", 11))
+        box.pack(fill="x", pady=(8, 0))
+        self.text = tk.Text(box, height=5, width=60, wrap="none", undo=True, font=("Segoe UI", 11))
         bar = ttk.Scrollbar(box, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="x", expand=True)
+        horizontal_bar(self.text)                  # its lines do not wrap
         self.text.bind("<<Modified>>", self._modified)
+        buttons = ttk.Frame(left)
+        buttons.pack(fill="x", pady=(6, 0))
+        ttk.Button(buttons, text="Clear", command=lambda: self.set_text("")).pack(side="left")
+        self.status = ttk.Label(left, textvariable=self.status_var, wraplength=560, justify="left")
+        self.status.pack(anchor="w", pady=(6, 0))
+        ttk.Label(left, text=NOTE, wraplength=560, justify="left", foreground="#555555").pack(anchor="w",
+                                                                                              pady=(4, 0))
+        left.bind("<Configure>", lambda e: self.status.configure(wraplength=max(300, e.width - 10)))
 
-        shown = ttk.Frame(left)
-        shown.pack(fill="x", pady=(8, 2))
-        ttk.Label(shown, text="Preview:").pack(side="left")
-        for z in ZOOMS:
-            ttk.Radiobutton(shown, text=f"{z}x", value=z, variable=self.zoom_var,
-                            command=self._show).pack(side="left", padx=(6, 0))
-        ttk.Label(shown, text="Behind it:").pack(side="left", padx=(16, 0))
-        back = ttk.Combobox(shown, textvariable=self.background_var, state="readonly", width=20,
+        self.picker = ttk.Notebook(left)
+        self.picker.pack(fill="both", expand=True, pady=(8, 0))
+        self._build_accents()
+        self._build_search()
+
+        top = ttk.Frame(right)
+        top.pack(fill="x")
+        ttk.Label(top, text="Background:").pack(side="left")
+        back = ttk.Combobox(top, textvariable=self.background_var, state="readonly",
+                            width=max(len(name) for name, _c in BACKGROUNDS) + 2,
                             values=[name for name, _c in BACKGROUNDS])
-        back.pack(side="left", padx=(4, 0))
+        back.pack(side="left", padx=(4, 12))
         back.bind("<<ComboboxSelected>>", lambda _e: self._show())
-        override = ttk.Frame(left)                 # as VF1's Game Text: the Use Unicode Font preview
-        override.pack(fill="x", pady=(0, 2))
-        ttk.Checkbutton(override, text="As Use Unicode Font draws it, with:", variable=self.unicode_var,
-                        command=self._unicode_changed).pack(side="left")
-        faces = ttk.Combobox(override, textvariable=self.unicode_face_var, width=30, values=self._faces())
-        faces.pack(side="left", padx=4)
-        faces.bind("<<ComboboxSelected>>", lambda _e: self.refresh())
-        faces.bind("<Return>", lambda _e: self.refresh())
-        ttk.Checkbutton(left, text="As the stock game shows it (every stored byte one character; no patcher-made letters)",
-                        variable=self.stock_var, command=self._stock_changed).pack(anchor="w", pady=(0, 2))
-        self.status = ttk.Label(left, textvariable=self.status_var, wraplength=600, justify="left")
-        self.status.pack(side="bottom", anchor="w", pady=(6, 0))     # before the preview: it never gives way
-        holder = ttk.Frame(left)
-        holder.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(holder, highlightthickness=1, highlightbackground="#c0c0c0", background="#808080")
+        ttk.Label(top, text="Preview:").pack(side="left")
+        for z in ZOOMS:
+            ttk.Radiobutton(top, text=f"{z}x", value=z, variable=self.zoom_var,
+                            command=self._show).pack(side="left", padx=(6, 0))
+        holder = ttk.Frame(right)
+        holder.pack(fill="both", expand=True, pady=(6, 0))
+        self.canvas = tk.Canvas(holder, width=PREVIEW_W, height=PREVIEW_H, highlightthickness=1,
+                                highlightbackground="#c0c0c0", background=dict(BACKGROUNDS)[DEFAULT_BACKGROUND])
         ybar = ttk.Scrollbar(holder, orient="vertical", command=self.canvas.yview)
         xbar = ttk.Scrollbar(holder, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
-        ybar.pack(side="right", fill="y")
-        xbar.pack(side="bottom", fill="x")
-        self.canvas.pack(side="left", fill="both", expand=True)
-        left.bind("<Configure>", lambda e: self.status.configure(wraplength=max(300, e.width - 10)))
-
-        self.picker = ttk.Notebook(right)
-        self.picker.pack(fill="both", expand=True)
-        self._build_accents()
-        self._build_search()
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        ybar.grid(row=0, column=1, sticky="ns")
+        xbar.grid(row=1, column=0, sticky="ew")
+        holder.rowconfigure(0, weight=1)
+        holder.columnconfigure(0, weight=1)
+        legend = ttk.Frame(right)
+        legend.pack(anchor="w", pady=(6, 0))
+        for kind, label in LEGEND:
+            tk.Label(legend, text="  ", background=MARK_COLORS[kind]).pack(side="left")
+            ttk.Label(legend, text=label).pack(side="left", padx=(3, 10))
+        ttk.Button(right, text="Save PNG...", command=self.save).pack(anchor="w", pady=(8, 0))
 
     def _build_accents(self) -> None:
         tab = ttk.Frame(self.picker, padding=8)
@@ -440,16 +493,16 @@ class TextTool:
         row.pack(fill="x")
         ttk.Label(row, text="Language:").pack(side="left")
         languages = list(ACCENTS)
-        self.language_box = ttk.Combobox(row, textvariable=self.language_var, state="readonly", width=40,
+        self.language_box = ttk.Combobox(row, textvariable=self.language_var, state="readonly", width=48,
                                          values=languages)
         self.language_box.pack(side="left", padx=(4, 0))
         self.language_box.current(0)
         self.language_box.bind("<<ComboboxSelected>>", lambda _e: self._fill_accents())
-        ttk.Label(tab, textvariable=self.hover_var, wraplength=360, justify="left", foreground="#555555").pack(
+        ttk.Label(tab, textvariable=self.hover_var, wraplength=500, justify="left", foreground="#555555").pack(
             anchor="w", side="bottom", pady=(6, 0))
         holder = ttk.Frame(tab)                          # the letters scroll (Vietnamese has 134)
         holder.pack(fill="both", expand=True, pady=(8, 0))
-        canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0,
+        canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0, height=90,
                            background=ttk.Style(self.window).lookup("TFrame", "background") or "#f0f0f0")
         bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
         canvas.configure(yscrollcommand=bar.set)
@@ -471,7 +524,7 @@ class TextTool:
             child.destroy()
         self.accent_buttons = {}
         letters = ACCENTS.get(self.language_var.get(), "")
-        per_row = 8
+        per_row = 14
         for i, ch in enumerate(letters):
             button = ttk.Button(self.accent_frame, text=ch, width=3, command=lambda c=ch: self.insert(c))
             button.grid(row=i // per_row, column=i % per_row, padx=1, pady=1)
@@ -485,7 +538,7 @@ class TextTool:
     def _build_search(self) -> None:
         tab = ttk.Frame(self.picker, padding=8)
         self.picker.add(tab, text="Any character")
-        ttk.Label(tab, text="A name (snowman, heart, smiling face) or a code (U+2603):", wraplength=360,
+        ttk.Label(tab, text="A name (snowman, heart, smiling face) or a code (U+2603):", wraplength=500,
                   justify="left").pack(anchor="w")
         row = ttk.Frame(tab)
         row.pack(fill="x", pady=(4, 6))
@@ -496,12 +549,12 @@ class TextTool:
         under = ttk.Frame(tab)
         under.pack(side="bottom", fill="x", pady=(4, 0))
         ttk.Button(under, text="Insert", command=self.insert_found).pack(side="left", anchor="n")
-        self.search_note = ttk.Label(under, text="", wraplength=280, justify="left", foreground="#555555")
+        self.search_note = ttk.Label(under, text="", wraplength=420, justify="left", foreground="#555555")
         self.search_note.pack(side="left", padx=(8, 0), fill="x")
         holder = ttk.Frame(tab)
         holder.pack(fill="both", expand=True)
-        self.style_name = "GameFontText.Treeview"
-        self.results = ttk.Treeview(holder, columns=("code", "from", "name"), show="tree headings",
+        self.style_name = "GameText.Treeview"
+        self.results = ttk.Treeview(holder, columns=("code", "from", "name"), show="tree headings", height=4,
                                     selectmode="browse", style=self.style_name)
         self.results.heading("#0", text="Drawn")
         self.results.heading("code", text="Code")
@@ -525,52 +578,25 @@ class TextTool:
             with contextlib.suppress(tk.TclError):
                 self.window.after_cancel(self._pending)
             self._pending = None
-        with contextlib.suppress(tk.TclError):
-            self.window.grab_release()
-        with contextlib.suppress(tk.TclError):
-            if self.window.winfo_exists():
-                self.window.destroy()
 
-    def show_help(self) -> tk.Toplevel:
-        import vf2_how_to_use
-        guide = vf2_how_to_use.guide("game_font_text")
-        window = tk.Toplevel(self.window)
-        window.title(f"How to use: {guide.title}")
-        window.transient(self.window)
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
-        for line in guide.lines:
-            ttk.Label(frame, text=line, wraplength=480, justify="left").pack(anchor="w", pady=(0, 6))
-        ttk.Button(frame, text="Close", command=window.destroy).pack(anchor="e", pady=(8, 0))
-        window.bind("<Escape>", lambda _e: window.destroy())
-        return window
-
-    # ---- the game folder and the fonts
-    def choose_game(self, chosen: str | None = None) -> None:
-        if chosen is None:
-            chosen = filedialog.askdirectory(parent=self.window, title="The game's folder (the one with Images in it)")
-        if chosen:
-            self.game_var.set(chosen)
-
-    def _game_changed(self) -> None:
-        images = images_folder(self.game_var.get())
+    # ---- the fonts: from the pictures Picture Studio reads (its copy of the game's, or the game folder)
+    def load_fonts(self, again: bool = False) -> None:
+        """The game's four fonts, from the folder Picture Studio's pictures come from (its copy in Picture Studio
+        Pictures, which holds the font pictures too); `again` after the copy was made again."""
+        images = images_folder(self.maker.art.folder)
+        if images == self.fonts_from and not again:
+            return
+        self.fonts_from = images
         self.fonts = {}
-        if images is None:
-            text = self.game_var.get().strip()
-            self.folder_status_var.set(
-                "Choose the game folder: the letters are drawn from its Images." if not text else
-                f"{text} is not a Virtual Families 2 game folder the letters can come from (its Images needs "
-                "Segoe24.png, Segoe24Bold.png, Segoe32Bold.png and Segoe36Bold.png).")
-        else:
+        self._overrides = {}
+        self.problem = ""
+        if images is not None:
             try:
                 import vf2_glyph_maker
                 self.fonts = vf2_glyph_maker.load_fonts(images)
             except (OSError, pi.PictureError, KeyError, ValueError, IndexError) as exc:
                 self.fonts = {}
-                self.folder_status_var.set(f"The game's letters could not be read from {images}: {exc}")
-            else:
-                self.folder_status_var.set(f"Drawn from the game's own letters in {images}.")
+                self.problem = f"The fonts could not be read ({exc})."
         self._font_changed()
 
     def font_name(self) -> str:
@@ -578,8 +604,9 @@ class TextTool:
         return T.FONT_NAMES[index] if 0 <= index < len(T.FONT_NAMES) else T.FONT_NAMES[0]
 
     def current_font(self):
-        """(GameFont, sheet) of the chosen font, or (None, None) without a game folder; with "As Use Unicode Font
-        draws it" ticked, that font as Use Unicode Font draws it in the chosen face (vf2_game_text.with_unicode_font)."""
+        """(GameFont, sheet) of the chosen font, or (None, None) without the game's pictures; with "As Use Unicode
+        Font draws it" ticked, that font as Use Unicode Font draws it in the chosen face
+        (vf2_game_text.with_unicode_font)."""
         font, sheet = self.fonts.get(self.font_name(), (None, None))
         if font is not None and self.stock_var.get():
             return T.stock_font(font), sheet
@@ -591,14 +618,10 @@ class TextTool:
             return self._overrides[key], sheet
         return font, sheet
 
-    def _unicode_changed(self) -> None:
-        if self.unicode_var.get():
-            self.stock_var.set(False)               # one preview at a time
-        self._font_changed()
-
-    def _stock_changed(self) -> None:
-        if self.stock_var.get():
-            self.unicode_var.set(False)             # one preview at a time
+    def _exclusive(self, ticked: tk.BooleanVar, other: tk.BooleanVar) -> None:
+        """The two "as the game draws it" views exclude each other (as the Virtual Villagers patcher's)."""
+        if ticked.get():
+            other.set(False)
         self._font_changed()
 
     @staticmethod
@@ -619,25 +642,36 @@ class TextTool:
             self._fill_results()
         self.refresh()
 
-    # ---- colour
-    def colour(self) -> tuple:
-        name = self.colour_var.get()
-        for label, rgb in COLOURS:
+    # ---- color and opacity
+    def color(self) -> tuple:
+        name = self.color_var.get()
+        for label, rgb in COLORS:
             if label == name:
                 return rgb
         return self.custom_rgb
 
-    def _colour_picked(self, chosen=None) -> None:
-        if self.colour_var.get() == CUSTOM:
+    def opacity(self) -> int:
+        """1 (see-through) to 255 (solid), as the Virtual Villagers patcher's Opacity box."""
+        try:
+            return max(1, min(255, int(self.opacity_var.get())))
+        except ValueError:
+            return 255
+
+    def _color_picked(self, chosen=None) -> None:
+        if self.color_var.get() == CUSTOM:
             if chosen is None:
                 with contextlib.suppress(tk.TclError):
                     picked = colorchooser.askcolor(color="#%02x%02x%02x" % self.custom_rgb, parent=self.window,
-                                                   title="Text colour")
+                                                   title="Text color")
                     chosen = picked[0] if picked else None
             if chosen:
                 self.custom_rgb = tuple(int(round(c)) for c in chosen)[:3]
-        self.swatch.configure(background="#%02x%02x%02x" % self.colour())
+        self.swatch.configure(background="#%02x%02x%02x" % self.color())
         self.refresh()
+
+    def align(self) -> str:
+        label = self.align_var.get()
+        return next((key for key, text in ALIGNMENTS if text == label), ALIGN_LEFT)
 
     # ---- the text
     def get_text(self) -> str:
@@ -682,16 +716,21 @@ class TextTool:
         c = counts(font, text)
         said = status_text(c, font is not None, font.override if font is not None else None)
         wrap = self.wrap_width()
-        self.image = None
+        self.image, self.boxes = None, []
         if font is None:
-            said += " Choose the game folder to see the text drawn."
+            said += " " + (self.problem or NO_FONTS)
         elif wrap is None:
             said += " The wrap width is a whole number of pixels (0: no wrap)."
         elif text:
             try:
-                self.image = render_text(font, sheet, text, self.colour(), wrap)
+                self.image, self.boxes = render_placed(font, sheet, text, self.color(), wrap, self.align(),
+                                                       self.opacity())
             except (OSError, pi.PictureError, ValueError) as exc:
                 said += f" This cannot be drawn: {exc}"
+        if self.image is None:
+            self.maker.shown.pop("text", None)
+        else:
+            self.maker.shown["text"] = self.image
         self.status_var.set(said)
         self._show()
 
@@ -716,11 +755,17 @@ class TextTool:
             photo = photo.zoom(zoom)
         canvas.create_image(pad, pad, image=photo, anchor="nw")
         self._photos.append(photo)
+        if self.mark_var.get():
+            for x, y, bw, bh, kind in self.boxes:
+                color = MARK_COLORS.get(MARK_OF.get(kind, ""))
+                if color:
+                    canvas.create_rectangle(pad + x * zoom, pad + y * zoom, pad + (x + bw) * zoom - 1,
+                                            pad + (y + bh) * zoom - 1, outline=color, dash=(2, 2), tags="mark")
         canvas.configure(scrollregion=(0, 0, w + 2 * pad, h + 2 * pad))
 
     def _checker(self, width: int, height: int):
-        """A grey checkerboard (the usual sign of a clear background) of width x height, mid greys so white, black
-        and coloured text all show on it."""
+        """A gray checkerboard (the usual sign of a clear background) of width x height, mid grays so white, black
+        and colored text all show on it."""
         tile = tk.PhotoImage(master=self.window, width=2 * CHECKER, height=2 * CHECKER)
         tile.put("#5c5c5c", to=(0, 0, 2 * CHECKER, 2 * CHECKER))
         tile.put("#7c7c7c", to=(0, 0, CHECKER, CHECKER))
@@ -730,7 +775,7 @@ class TextTool:
         self._photos.append(tile)
         return board
 
-    # ---- the character picker
+    # ---- the character pane
     def describe(self, ch: str) -> str:
         cp = ord(ch[0]) if len(ch) == 1 else None
         name = char_name(cp) if cp is not None else " + ".join(char_name(ord(c)) for c in ch)
@@ -777,39 +822,37 @@ class TextTool:
     def insert_found(self) -> str | None:
         selection = self.results.selection()
         if not selection:
-            self._tell("info", "Find a character and pick it first.")
+            self.maker._tell("info", "Find a character and pick it first.")
             return None
         ch = chr(int(selection[0]))
         self.insert(ch)
         return ch
 
-    # ---- saving
-    def export_choice(self) -> dict:
-        return export_options(self.size_var.get(), self.width_var.get(), self.height_var.get(), self.margin_var.get())
+    # ---- saving: Picture Studio's size and margin
+    def picture_name(self) -> str:
+        return file_name(self.get_text())
 
-    def save_png(self, path: str | None = None) -> Path | None:
+    def save(self, path: str | None = None) -> Path | None:
+        """"Save PNG...": the text shown, at Picture Studio's PNG size with its small clear margin (as the Virtual
+        Villagers patcher's Text tab saves)."""
         self.refresh()                                   # what is saved is always the text and choices shown now
         if self.image is None or not self.get_text().strip():
-            self._tell("info", "Type some text first (and choose the game folder, so it can be drawn).")
+            self.maker._tell("info", "Type some text first (and choose the game folder, so it can be drawn).")
             return None
         try:
-            options = self.export_choice()
+            options = self.maker.export_choice()
         except pi.PictureError as exc:
-            self._tell("warning", str(exc))
+            self.maker._tell("warning", str(exc))
             return None
+        options.pop("upscaled_art", None)                # text is never game art
         if path is None:
             path = filedialog.asksaveasfilename(parent=self.window, title="Save PNG", defaultextension=".png",
-                                                initialfile=file_name(self.get_text(), self.font_name()) + ".png",
+                                                initialfile=self.picture_name() + ".png",
                                                 filetypes=[("PNG picture", "*.png")])
         if not path:
             return None
         try:
             return pi.save_png(self.image, path, **options)
         except (OSError, pi.PictureError) as exc:
-            self._tell("warning", f"The picture could not be saved: {exc}")
+            self.maker._tell("warning", f"The picture could not be saved: {exc}")
             return None
-
-    def _tell(self, kind: str, text: str) -> None:
-        self.last_message = text
-        if not self.quiet:
-            (messagebox.showwarning if kind == "warning" else messagebox.showinfo)(TITLE, text, parent=self.window)

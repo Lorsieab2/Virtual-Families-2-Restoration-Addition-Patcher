@@ -458,11 +458,13 @@ ticked check the families you played each time it closes. Only if Repair Saves
 changes nothing. It needs the Family History log patch, and Python and this
 patcher where they were when you patched. To turn it off, untick it and patch
 the game again.
-Game Text writes anything in the game's own four fonts and saves it as
-a PNG picture: type or paste any text, pick the font and colour, and add
-accents or any character from the picker. Letters the fonts lack are drawn in
-the fonts' own style and marked "(patcher-made)"; the preview is exactly what
-the game draws. Pick the game folder first (the letters come from it).
+Game Text opens Picture Studio on its Text tab: write anything in the game's
+own four fonts and save it as a PNG picture. Type or paste any text (Clear
+empties it), pick the font, Align, the color and Opacity, and add accents or
+any character from the picker. Letters the fonts lack are drawn in the fonts'
+own style and outlined in the preview (patcher-made, generated, emoji); the
+picture is exactly what the game draws. The letters come from the pictures
+Picture Studio reads (Find game...), and Save PNG uses its size and margin.
 Unicode Font chooses the font Use Unicode Font draws the game's text with:
 pick the modded game folder, then a font from the list or a font file. The
 preview shows the game's four text sizes as the game will draw them. Save;

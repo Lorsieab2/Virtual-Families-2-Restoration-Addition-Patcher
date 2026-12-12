@@ -1,6 +1,6 @@
 """The Tools tab: Back Up Saves, Restore Saves, Copy Player Slot, Rename Family, Game Speed, Game Mechanics, the Family Tree Maker
-(vf2_family_tree_window, its family read by vf2_genealogy), the Picture Maker (vf2_picture_maker), Game Text
-(vf2_text_tool), Unicode Font (vf2_unicode_font) and the guide.
+(vf2_family_tree_window, its family read by vf2_genealogy), Picture Studio (vf2_picture_maker), Game Text (Picture
+Studio's Text tab, vf2_text_tool), Unicode Font (vf2_unicode_font) and the guide.
 
 A mixin for VF2PatcherGUI (offline_vf2_patcher_gui.py), kept in its own file so the window's patching code
 stays as it was.  It needs from the window: ``root``, ``status_var``, ``notebook``, ``_run_with_wait`` and the
@@ -202,8 +202,8 @@ class ToolsTabMixin:
         self._help_button(family, "game_mechanics").pack(side="left", padx=(3, 0))
         self._link(family, "Picture Studio...", self.picture_maker).pack(side="left", padx=(18, 0))
         self._help_button(family, "picture_maker").pack(side="left", padx=(3, 0))
-        self._link(family, "Game Text...", self.game_font_text).pack(side="left", padx=(18, 0))
-        self._help_button(family, "game_font_text").pack(side="left", padx=(3, 0))
+        self._link(family, "Game Text...", self.game_text).pack(side="left", padx=(18, 0))
+        self._help_button(family, "game_text").pack(side="left", padx=(3, 0))
         self._link(family, "Unicode Font...", self.unicode_font).pack(side="left", padx=(18, 0))
         self._help_button(family, "unicode_font").pack(side="left", padx=(3, 0))
         language = ttk.Frame(box)
@@ -308,14 +308,16 @@ class ToolsTabMixin:
         folders = vf2_save_backup.find_save_folders(vf2_save_backup.documents_folder())
         return vf2_picture_maker.open_picture_maker(self, folders, tree_window._guess_game_folder(self))
 
-    # -- Game Font Text -----------------------------------------------------
+    # -- Game Text ----------------------------------------------------------
 
-    def game_font_text(self):
-        """Game Font Text (vf2_text_tool): any text drawn in the game's own fonts and saved as a clear PNG. One at a
-        time: a second click brings it to the front."""
-        import vf2_family_tree_window as tree_window
-        import vf2_text_tool
-        return vf2_text_tool.open_text_tool(self, tree_window._guess_game_folder(self))
+    def game_text(self):
+        """"Game Text...": Picture Studio, opened on its Text tab (vf2_text_tool: any text drawn in the game's own
+        fonts and saved as a clear PNG), as the Virtual Villagers patcher's Game Text... (vv_fun_patcher_gui.py
+        _game_text_tool). Returns Picture Studio."""
+        maker = self.picture_maker()
+        with contextlib.suppress(tk.TclError):
+            maker.notebook.select(maker.text_tab.frame)
+        return maker
 
     # -- Unicode Font -------------------------------------------------------
 

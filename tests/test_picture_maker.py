@@ -879,7 +879,7 @@ def test_the_tools_tab_opens_one_picture_maker(tk_root, tmp_path, monkeypatch):
     assert held == [] and tk_root.grab_current() is None    # not held: the patcher stays usable (VV's way)
     assert app.picture_maker() is maker                                     # one at a time
     assert [maker.notebook.tab(t, "text") for t in maker.notebook.tabs()] == ["From my save", "Make your own",
-                                                                             "Everything", "My pictures"]
+                                                                             "Text", "Everything", "My pictures"]
     assert maker.window.resizable() == (True, True)
     maker.close()
 

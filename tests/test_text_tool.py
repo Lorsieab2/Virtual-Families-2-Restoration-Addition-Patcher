@@ -1,9 +1,10 @@
-"""Game Font Text (src/vf2_text_tool.py): any text drawn in the game's own fonts and saved as a PNG.
+"""Picture Studio's Text tab, "Game Text..." on the Tools tab (src/vf2_text_tool.py): any text drawn in the game's
+own fonts and saved as a PNG.
 
 Always run: the accent groups, the character search by name and by code, the status counts, the text encoded
-(vf2_game_text.encode) before it is drawn, the export choices (the Picture Maker's own). With the original game's
-Images (work/vanilla_runtime_payload or VF2_VANILLA_GAME_DIR), else skipped: the letters drawn, the PNG sizes,
-and the window built off-screen (skipped without a display).
+(vf2_game_text.encode) before it is drawn, the export choices (Picture Studio's own). With the original game's
+Images (work/vanilla_runtime_payload or VF2_VANILLA_GAME_DIR), else skipped: the letters drawn, aligned and faded,
+the PNG sizes, and the tab built off-screen (skipped without a display).
 """
 from __future__ import annotations
 
@@ -183,9 +184,10 @@ def test_export_choices_are_the_picture_makers():
 
 
 def test_file_names():
-    assert tt.file_name("Hello: world?\nsecond", "Segoe24") == "Hello- world- - Segoe24"
-    assert tt.file_name("\n\n", "Segoe24Bold") == "Game font text - Segoe24Bold"
-    assert tt.file_name("x" * 100, "Segoe24") == "x" * 40 + " - Segoe24"
+    """As the Virtual Villagers patcher's Text tab names them: the first line, 40 characters at most, or "text"."""
+    assert tt.file_name("Hello: world?\nsecond") == "Hello- world-"
+    assert tt.file_name("\n\n") == "text"
+    assert tt.file_name("x" * 100) == "x" * 40
 
 
 @needs_fonts
@@ -229,39 +231,94 @@ def test_tk_keeps_every_character(tk_root):
     assert tt.clean_text(box.get("1.0", "end-1c")) == text
 
 
-def test_the_tools_tab_opens_one_text_tool(tk_root, tmp_path, monkeypatch):
+def test_game_text_opens_picture_studio_on_its_text_tab(tk_root, tmp_path, monkeypatch):
+    """As the Virtual Villagers patcher's Game Text... (vv_fun_patcher_gui.py _game_text_tool): no window of its own."""
     import offline_vf2_patcher_gui as gui
     import vf2_save_backup as sb
     monkeypatch.setattr(sb, "documents_folder", lambda: tmp_path / "Documents")
     app = gui.VF2PatcherGUI(tk_root)
-    tool = app.game_font_text()
-    assert tool.window.title() == "Game Text" and "game_font_text" in app.help_keys
-    assert app.game_font_text() is tool                                 # one at a time
-    assert [tool.picker.tab(t, "text") for t in tool.picker.tabs()] == ["Accents", "Any character"]
-    assert list(tool.font_box.cget("values")) == [T.FONT_TITLES[n] for n in T.FONT_NAMES]
-    assert tool.window.resizable() == (True, True)
-    tool.show_help().destroy()
-    tool.close()
+    maker = app.game_text()
+    assert maker.window.title() == "Picture Studio" and "game_text" in app.help_keys
+    assert maker.notebook.select() == str(maker.text_tab.frame)
+    assert [maker.notebook.tab(t, "text") for t in maker.notebook.tabs()] == [
+        "From my save", "Make your own", "Text", "Everything", "My pictures"]
+    maker.notebook.select(maker.notebook.tabs()[0])
+    assert app.game_text() is maker and app.picture_maker() is maker               # one Picture Studio
+    assert maker.notebook.select() == str(maker.text_tab.frame)
+    tab = maker.text_tab
+    assert [tab.picker.tab(t, "text") for t in tab.picker.tabs()] == ["Accents", "Any character"]
+    assert list(tab.font_box.cget("values")) == [T.FONT_TITLES[n] for n in T.FONT_NAMES]
+    assert not hasattr(tt, "TextTool") and not hasattr(tt, "open_text_tool")      # the window is gone
+    maker.close()
 
 
-def test_without_a_game_folder_the_window_says_so(tk_root, tmp_path):
-    tool = tt.TextTool(tk_root, str(tmp_path))
-    tool.quiet = True
-    tool.set_text("Hi")
-    assert tool.image is None
-    assert "not a Virtual Families 2 game folder" in tool.folder_status_var.get()
-    assert tool.status_var.get().startswith("2 characters; stored size 2 bytes.")
-    assert tool.save_png(str(tmp_path / "x.png")) is None and "Type some text first" in tool.last_message
-    tool.close()
+def _labels(widget, kind):
+    out = []
+    for child in widget.winfo_children():
+        if child.winfo_class() == kind:
+            out.append(child.cget("text"))
+        out += _labels(child, kind)
+    return out
+
+
+def test_the_tab_as_the_virtual_villagers_patchers(tk_root, tmp_path):
+    """VV's wording (vv_pictures_text_tab.py), with American spelling, and its sample with accents and Clear."""
+    maker = pm.PictureMaker(tk_root, [], str(tmp_path))
+    maker.quiet = True
+    tab = maker.text_tab
+    assert tab.get_text() == "Welcome home!\nCafé à la crème, Łódź, Ångström"
+    labels = _labels(tab.frame, "TLabel")
+    for word in ("Font:", "Align:", "Color:", "Opacity:", "Background:", "patcher-made", "generated", "emoji"):
+        assert word in labels, word
+    checks = _labels(tab.frame, "TCheckbutton")
+    assert "Outline the letters that are not the game's own (preview only)" in checks and tab.mark_var.get()
+    assert {"Clear", "Save PNG..."} <= set(_labels(tab.frame, "TButton"))
+    assert list(tab.align_box.cget("values")) == [
+        "Left (the game's text draw)", "Centered (the game's: every line starts where the widest starts)",
+        "Center each line", "Right"]
+    assert tab.background_var.get() == "Dark" and list(dict(tt.BACKGROUNDS)) == [
+        "Dark", "Light", "Grass green", "Black", "White", "Clear (checkerboard)"]
+    assert tt.CUSTOM == "Custom color..." and tab.opacity_var.get() == "255"
+    assert str(tab.text.cget("wrap")) == "none" and str(tab.text.cget("xscrollcommand"))
+    assert tab.image is None and "The game's fonts were not found: click \"Find game...\"." in tab.status_var.get()
+    assert tab.save(str(tmp_path / "x.png")) is None and "Type some text first" in maker.last_message
+    tab.set_text("Hi")
+    assert tab.status_var.get().startswith("2 characters; stored size 2 bytes.")
+    tab.set_text("")
+    assert tab.get_text() == ""
+    maker.close()
 
 
 @needs_fonts
-def test_the_window_draws_picks_and_saves(tk_root, tmp_path):
-    tool = tt.TextTool(tk_root, str(GAME_DIR))
-    tool.quiet = True
-    assert set(tool.fonts) == set(T.FONT_NAMES)
+def test_aligned_and_faded(fonts):
+    font, sheet = fonts["Segoe24"]
+    text = "a\nwide line"
+    plain, boxes = tt.render_placed(font, sheet, text)
+    assert plain == tt.render_text(font, sheet, text)                  # left: the game's draw, exactly
+    placed = T.draw_string(font, T.encode("a"), 0, 0) + T.draw_string(font, T.encode("wide line"), 0, 0)
+    assert {k for *_xywh, k in boxes} == {"game"} and len(boxes) == len(placed)
+    assert tt.render_placed(font, sheet, text, align=tt.ALIGN_CENTER)[0] == plain
+    short = T.get_width(font, T.encode("a"))
+    wide = T.get_width(font, T.encode("wide line"))
+    _right, rboxes = tt.render_placed(font, sheet, text, align=tt.ALIGN_RIGHT)
+    assert rboxes[0][0] == wide - short
+    _mid, mboxes = tt.render_placed(font, sheet, text, align=tt.ALIGN_CENTER_LINES)
+    assert mboxes[0][0] == wide // 2 - short // 2
+    faded, _b = tt.render_placed(font, sheet, text, opacity=128)
+    assert faded == pi.game_faded(plain, 128 / 255.0) and faded != plain
+    _img, made = tt.render_placed(font, sheet, "a\u2603")
+    assert [k for *_xywh, k in made][0] == "game" and made[1][4] != "game"            # the snowman is not the game's
+
+
+@needs_fonts
+def test_the_tab_draws_picks_and_saves(tk_root, tmp_path):
+    maker = pm.PictureMaker(tk_root, [], str(GAME_DIR))
+    maker.quiet = True
+    tool = maker.text_tab
+    assert set(tool.fonts) == set(T.FONT_NAMES) and tool.fonts_from == pm.people_copy() / "Images"
     tool.set_text("Hello")
     assert tool.image == T.render(*tool.current_font(), T.encode("Hello"), (255, 255, 255))
+    assert maker.shown["text"] is tool.image
     assert tool.status_var.get() == ("5 characters; stored size 5 bytes. From the game font: 5. Patcher-made: 0. "
                                      "Missing (drawn as a box): 0.")
     # accents: a button inserts its letter at the cursor
@@ -279,17 +336,28 @@ def test_the_window_draws_picks_and_saves(tk_root, tmp_path):
     tool.refresh()
     assert tool.get_text() == "Helloş\U00012000"
     assert "Patcher-made: 2." in tool.status_var.get()
-    # font, colour, zoom, background
+    # the letters that are not the game's own are outlined (preview only)
+    tool._show()
+    assert len(tool.canvas.find_withtag("mark")) == 2
+    tool.mark_var.set(False)
+    tool._show()
+    assert not tool.canvas.find_withtag("mark")
+    # font, color, opacity, zoom, background
     tool.font_box.current(3)
     tool._font_changed()
     assert tool.image.height == T.load_font("Segoe36Bold").line_height
-    tool.colour_var.set(tt.CUSTOM)
-    tool._colour_picked(chosen=(255, 0, 0))
+    tool.color_var.set(tt.CUSTOM)
+    tool._color_picked(chosen=(255, 0, 0))
     reds = {bytes(tool.image.data[i:i + 3]) for i in range(0, len(tool.image.data), 4) if tool.image.data[i + 3]}
     assert reds and all(c[1] == 0 and c[2] == 0 for c in reds)
+    solid = tool.image
+    tool.opacity_var.set("100")
+    tool.refresh()
+    assert tool.image == pi.game_faded(solid, 100 / 255.0)
+    tool.opacity_var.set("255")
     for zoom in tt.ZOOMS:
         tool.zoom_var.set(zoom)
-        for name, _colour in tt.BACKGROUNDS:
+        for name, _color in tt.BACKGROUNDS:
             tool.background_var.set(name)
             tool._show()
     assert tool.canvas.bbox("all") is not None
@@ -298,13 +366,16 @@ def test_the_window_draws_picks_and_saves(tk_root, tmp_path):
     tool.refresh()
     assert tool.image is None and "whole number of pixels" in tool.status_var.get()
     tool.wrap_var.set("0")
-    # saving: the Picture Maker's sizes
-    tool.size_var.set("2x")
-    saved = tool.save_png(str(tmp_path / "text.png"))
+    # saving: Picture Studio's own size and margin
+    maker.size_var.set("2x")
+    saved = tool.save(str(tmp_path / "text.png"))
     assert saved is not None
     base = tool.image.cropped(pi.MARGIN)
     assert _png_size(saved) == (2 * base.width, 2 * base.height)
-    tool.size_var.set("custom")
-    tool.width_var.set("x")
-    assert tool.save_png(str(tmp_path / "bad.png")) is None and "whole number" in tool.last_message
-    tool.close()
+    maker.margin_var.set(False)
+    bare = tool.save(str(tmp_path / "bare.png"))
+    assert _png_size(bare) == (2 * (base.width - 2 * pi.MARGIN), 2 * (base.height - 2 * pi.MARGIN))
+    maker.size_var.set("custom")
+    maker.width_var.set("x")
+    assert tool.save(str(tmp_path / "bad.png")) is None and "whole number" in maker.last_message
+    maker.close()

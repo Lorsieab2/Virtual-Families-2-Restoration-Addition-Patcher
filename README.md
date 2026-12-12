@@ -337,11 +337,15 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/family_tree_backgrounds/`; the evidence: `docs/family-tree-maker.md`; tests: `tests/test_family_tree.py`
   and `tests/test_family_tree_memory.py`, `tests/test_relationships.py`, `tests/test_tree_namesakes.py`,
   `tests/test_tree_big_speed.py`.
-- **Game Text...** (called Game Font Text in B207) writes any text in the game's own four fonts and saves it as a PNG (Game size, 2x, 4x,
-  a custom size, the Picture Studio's export): a text box, the font, the game's tint colours, a wrap width, a
-  live preview drawn exactly as the game draws text (`src/vf2_game_text.py`, proved against the game's own code),
-  and a character picker (accents by language, and any Unicode character by name or code). Letters the fonts lack
-  are patcher-made in the fonts' own style and labelled "(patcher-made)". Code: `src/vf2_text_tool.py`,
+- **Game Text...** (called Game Font Text in B207) opens Picture Studio on its **Text** tab (between Make your own
+  and Everything, as the Virtual Villagers patcher's), which writes any text in the game's own four fonts and saves
+  it as a PNG at Picture Studio's size and margin: a text box (a sample with accents, and **Clear**), the font,
+  **Align** (the Virtual Villagers patcher's four: left, the game's centered, each line centered, right), the
+  game's tint colors with **Opacity**, a wrap width, a live preview drawn exactly as the game draws text
+  (`src/vf2_game_text.py`, proved against the game's own code) on VV's backgrounds or a checkerboard, with
+  **Outline the letters that are not the game's own (preview only)** and its legend, and a character picker
+  (accents by language, and any Unicode character by name or code). Letters the fonts lack are patcher-made in
+  the fonts' own style and labeled "(patcher-made)". Code: `src/vf2_text_tool.py`,
   `src/vf2_game_text.py`, `src/vf2_glyph_maker.py`, `src/vf2_glyph_render.py`, `src/vf2_game_fonts.json`.
   "As Use Unicode Font draws it, with:" previews the text in a chosen Windows font as that setting draws it.
 - **Unicode Font...** picks the font **Use Unicode Font (overrides in-game fonts)** draws the game's text with
@@ -471,8 +475,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   of the game's: any picture file of the game folder's Images and its subfolders (Images\DRM excepted; in a modded
   copy the patcher's own too, such as the LDW posters, the new couches and the custom map images), with its size
   and, where the image table cuts it into cells, each cell. Make yours from a PNG or JPEG file, from text in the
-  game's four fonts (drawn by `src/vf2_text_tool.py`'s `render_text`, exactly as Game Text draws it, in any
-  colour) or from the picture shown on another tab; fit it (inside with clear edges, stretched, filled and cut, or
+  game's four fonts (drawn by `src/vf2_text_tool.py`'s `render_text`, exactly as the Text tab draws it, in any
+  color) or from the picture shown on another tab (the Text tab's too); fit it (inside with clear edges, stretched, filled and cut, or
   at its own size) into the whole picture or one cell, on a clear picture or over the game's (a .jpg is always
   over it, and gets a real baseline JPEG from the patcher's own writer). The game's picture and yours are shown
   side by side. **Keep as my picture** saves it at the slot's exact size and format in the patcher's own
