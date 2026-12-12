@@ -738,6 +738,9 @@ def test_a_button_in_custom_events_settings_and_a_tools_link_each_with_its_guide
 # patcher/vf1_custom_event_library.py there are the same file but for the game's number (vf1_/vf2_, "Virtual Families
 # 1"/"2"). Both repositories pin the same hash of the module with the number taken out; a change to the library is
 # made in both and the pin changed in both (tests/test_custom_event_library.py there has this same test).
+# When VF1's patcher windows go through its window-text lookup (its translatable windows), VF1's copy pins its own hash
+# and records this one as VF2_LAST_SYNCED_SHA256. After changing this pin, port the change to VF1 and update
+# VF2_LAST_SYNCED_SHA256 there, until VF2 gets the same lookup and the two are twins again.
 TWIN_SHA256 = "848af1b911ecec0f2c1375d03f9ef2982f504cfc9eb66b6baa2091ff4db25f5e"
 
 
