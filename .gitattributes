@@ -8,3 +8,8 @@ runtime/fonts/** -text
 # its line endings
 src/picture_kit/** -text
 work/picture_kit/** -text
+
+# the VV patcher's HD art pipeline, byte for byte (src/hd_art_pipeline/PIPELINE_SOURCE.json records the commit and
+# blobs; tests/test_hd_art_pipeline_vf.py checks them)
+src/hd_art_pipeline/__init__.py -text
+src/hd_art_pipeline/hd_art_build.py -text

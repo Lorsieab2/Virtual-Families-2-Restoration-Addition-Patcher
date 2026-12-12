@@ -146,3 +146,6 @@ work/Villager_relocations.txt
 # The Picture Maker's My pictures tab: the player's own kept pictures
 src/My Pictures/
 work/My Pictures/
+
+# HD art made by src/hd_art_pipeline (never committed; ships pre-made in the release)
+assets/vf2_upscaled_art/
