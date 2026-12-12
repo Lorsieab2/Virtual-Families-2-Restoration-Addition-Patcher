@@ -11,8 +11,8 @@
    "sheet_size": 1592748,
    "sheet_fnv1a64": "c5eeec8701001679",
    "sheet_sha256": "4f2f5adc7b0455ceeb6169805654193df3b790fd824341ad97dd1751056afaad",
-   "mask_sha256": "1a635ab8987542e8368700d8141d90256073a77c4ca884824f611b73344c68e3",
-   "skin_pixels": 110975
+   "mask_sha256": "570ce4d31d836bce913038fbfb1fb9c72bfab53f160f1452eb9e88392babf16e",
+   "skin_pixels": 110983
   },
   {
    "sheet": "female_heads10.png",
@@ -24,8 +24,8 @@
    "sheet_size": 1507650,
    "sheet_fnv1a64": "ec0d79d89cb5e831",
    "sheet_sha256": "a5b0601320447cf5f7cdc88ffcbddb727664a43c9c62a83979fdf825b867a084",
-   "mask_sha256": "c46f0ffc23df9a7a525b15ff4d8bf0ecca4a14372d2660b7e1b4680b579b3851",
-   "skin_pixels": 101689
+   "mask_sha256": "c127c091840dd8ee9bd94fff7bc3f5466285d65fa939cefe28eeb8116066ab26",
+   "skin_pixels": 101700
   },
   {
    "sheet": "female_bodies00.png",
@@ -76,8 +76,8 @@
    "sheet_size": 1176964,
    "sheet_fnv1a64": "e599cb17016e73a9",
    "sheet_sha256": "79f58f4cada872862c656cebb60395bc3806961de3cb8149242ad7ecde99cb3c",
-   "mask_sha256": "7b820942a051667611ddfce51f46b358c84b188e114c39f79acc1a849432df0f",
-   "skin_pixels": 138468
+   "mask_sha256": "5634d3be17e6d407e45f9b6ee21c1976fcc5cbff8133416e9ef3ec7c59f72cbf",
+   "skin_pixels": 138520
   },
   {
    "sheet": "male_heads10.png",
@@ -89,8 +89,8 @@
    "sheet_size": 1151154,
    "sheet_fnv1a64": "8cd1330ae93e791e",
    "sheet_sha256": "2ffdb9d1e88e0d2694941e7a7ebdf43d992e6dcc7e55a45e039656c090013885",
-   "mask_sha256": "065834337fbdca462e00d698faab084f2751224308628ef25255b2dce858db8e",
-   "skin_pixels": 126139
+   "mask_sha256": "302b3975f2b7146cc9ad1a63f74440396f7f689076f35a457ab7a1c4ab170a08",
+   "skin_pixels": 126181
   },
   {
    "sheet": "male_bodies00.png",
@@ -141,8 +141,8 @@
    "sheet_size": 2677491,
    "sheet_fnv1a64": "7ee4c667705c9c48",
    "sheet_sha256": "5683a24cb17381b2b62370bbe25f021cca7b65a1a56685847c8fb32a85835232",
-   "mask_sha256": "0826d236f3c3133c9611839e752cc75a2880e2bb39275d1171de277821a3c57d",
-   "skin_pixels": 235355
+   "mask_sha256": "eaff850a63bcf494173e4d942f92815d31654b1fc33e056f936b862b8dde3f0f",
+   "skin_pixels": 235358
   },
   {
    "sheet": "bigheads10.png",
@@ -154,8 +154,8 @@
    "sheet_size": 2577818,
    "sheet_fnv1a64": "8f31aa9173da0ffc",
    "sheet_sha256": "e48137b2f3180f9b60dc014ca6faef607da57e9e9c5686e6eb5173e1e7f4be5b",
-   "mask_sha256": "b6ec3f4bfd619eee9aca2174c757fc4d30fb091240b3985a3dc3c3e67bb636d5",
-   "skin_pixels": 220546
+   "mask_sha256": "296b8a9ff5f45ed7dafa22be6bdb63b29f4d0a0cbe51ef2adc80a333877a51ab",
+   "skin_pixels": 220558
   },
   {
    "sheet": "highrez_bodies_final2.png",
