@@ -394,6 +394,24 @@ def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Custom Save Folder (vf2_save_folder): the save roots the player picked for any copy (the Save Folder window), so the
+# save tools find saves kept there too ("save_roots", as the Virtual Villagers patcher's settings).
+SAVE_ROOTS_KEY = "save_roots"
+
+
+def load_save_roots(settings_path: Path | None = None) -> list[str]:
+    """The save roots the player picked for any copy, or []."""
+    roots = _read_settings_file(settings_path or local_settings_path()).get(SAVE_ROOTS_KEY)
+    return [r for r in roots if isinstance(r, str) and r.strip()] if isinstance(roots, list) else []
+
+
+def save_save_roots(roots: list[str], settings_path: Path | None = None) -> None:
+    """Keep the picked save roots in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SAVE_ROOTS_KEY] = list(roots)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
 # Game Mechanics' Browse... (the Virtual Villagers Fun Patcher's): the game's exe for each save folder, kept in the
 # settings file ("game_mechanics_exes": {save folder: exe}), never in a save.
 GAME_MECHANICS_EXES_KEY = "game_mechanics_exes"
@@ -1279,6 +1297,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                     pass
 
     def _load_saved_paths(self) -> None:
+        import vf2_save_folder
+        vf2_save_folder.remember_roots(load_save_roots())   # the save tools look in the picked save roots too
         saved = load_saved_paths()
         if saved.get("vanilla_game_dir"):
             self.game_dir_var.set(saved["vanilla_game_dir"])

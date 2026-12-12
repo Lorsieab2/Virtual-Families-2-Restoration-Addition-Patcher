@@ -723,15 +723,16 @@ GAME_LOG_STARTUP = "B200GameLog_Startup"
 GAME_LOG_WRITER_SYMBOL = "?WriteLine@ldwLog@@QAAXPBDZZ"
 # "Custom Save Folder" (after B212; the owner, 2026-12-11: "Custom Save Folder Location for each of the games or all of
 # them. The default location = Documents\LDW\(Game Name) but I would like players to have the ability to select their
-# own locations."): the companion DLL vf2savefolder_b200.dll (runtime/native/b200savefolder) reads the copy's choice
-# file ("Save Folder.txt" beside it, written by the patcher's Save Folder window) and, when a folder is picked, points
-# the executable's own import of SHGetSpecialFolderPathA (its import table in memory; ldwGameState::MakePath is its
-# only caller) at the picked folder for CSIDL_PERSONAL. No byte: the same theGame::Init wrapper starts it in every
-# executable, FIRST of all the companion DLLs, before anything finds or writes a save path; a missing DLL (an older
-# bundle) loads nothing. The patcher ships the DLL with every patched executable, so a new choice never needs a patch.
-SAVE_FOLDER_DLL_NAME = "vf2savefolder_b200.dll"
-SAVE_FOLDER_STARTUP = "B200SaveFolder_Startup"
-SAVE_FOLDER_CHOICE_NAME = "Save Folder.txt"
+# own locations." And: "all patchers MUST use the SAME APPROACH!"): the Virtual Villagers patcher's companion,
+# runtime/native/vvfp_save_folder byte for byte (data/save_folder_source.json), built as "VF2 Save Folder.dll". With a
+# folder picked for the copy (its choice file "VF2 Save Folder.txt" beside the DLL, written by the patcher's Save
+# Folder window) it makes that folder stand in for Documents in every Documents lookup of the process, so the game
+# keeps making LDW\<exe name> inside it and every companion follows. No byte: the same theGame::Init wrapper starts it
+# in every executable, FIRST of all the companion DLLs, and only when the choice file is there (with none, nothing is
+# loaded: the stock game). The patcher ships the DLL with every patched executable, so a new choice never needs a patch.
+SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"
+SAVE_FOLDER_STARTUP = "VvfpStartup"
+SAVE_FOLDER_CHOICE_NAME = "VF2 Save Folder.txt"
 OUTFIT_PICTURES_FLAG_SECTION = VANILLA_BUGS_FLAG_SECTION
 OUTFIT_PICTURES_DLL_NAME = "vf2outfits_b200.dll"
 OUTFIT_PICTURES_INI_NAME = "vf2outfits.ini"
@@ -16808,11 +16809,15 @@ static void VF2LoadGameLogDll() {
     startup(&gVF2GameLogHost);
 }
 
-// Custom Save Folder loader (see SAVE_FOLDER_* in the generator). No byte: every executable loads the companion DLL,
-// FIRST of all the companion DLLs, once, before anything finds or writes a save path. Without the DLL (an older bundle)
-// nothing loads and the game saves in Documents as it always did. The DLL holds no game address: it finds the
-// executable's own import of SHGetSpecialFolderPathA by name and, only when the player picked a folder, answers
-// CSIDL_PERSONAL with it (in memory; the executable file is never changed).
+// Custom Save Folder loader (see SAVE_FOLDER_* in the generator). No byte: every executable has it, and it runs FIRST,
+// before every other companion DLL and before anything finds or writes a save path. Only when the copy's choice file,
+// "VF2 Save Folder.txt", is in the patcher files folder does it load "VF2 Save Folder.dll" beside it (the Virtual
+// Villagers patcher's companion, runtime/native/vvfp_save_folder byte for byte) and call its VvfpStartup(0, 0), as the
+// Virtual Families 1 patcher's vf1fun.dll does. With no choice file nothing is loaded: the stock game. The companion
+// makes the picked folder stand in for Documents in every Documents lookup of the process (in memory; the executable
+// file is never changed).
+extern "C" __declspec(dllimport) unsigned long __stdcall GetFileAttributesW(const unsigned short *name);
+
 static void VF2LoadSaveFolderDll() {
     unsigned short path[512];
     unsigned long length = GetModuleFileNameW(0, path, 400);
@@ -16820,14 +16825,20 @@ static void VF2LoadSaveFolderDll() {
     unsigned long cut = length;
     while (cut > 0 && path[cut - 1] != 92) --cut;
     if (cut == 0) return;
-    const char *tail = "__VF2_SAVE_FOLDER_RELATIVE_PATH__";
+    const char *choice = "__VF2_SAVE_FOLDER_CHOICE_PATH__";
     unsigned long out = cut;
-    for (const char *c = tail; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    for (const char *c = choice; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    if (GetFileAttributesW(path) == 0xFFFFFFFFu) return;           // no choice: the stock game
+    const char *dll = "__VF2_SAVE_FOLDER_DLL_PATH__";
+    out = cut;
+    for (const char *c = dll; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
     path[out] = 0;
     void *module = LoadLibraryW(path);
     if (!module) return;
-    int (__cdecl *startup)() = (int (__cdecl *)())GetProcAddress(module, "B200SaveFolder_Startup");
-    if (startup) startup();
+    typedef void (__stdcall *VF2SaveFolderStartup)(int game, unsigned int shipped);
+    VF2SaveFolderStartup startup = (VF2SaveFolderStartup)GetProcAddress(module, "VvfpStartup");
+    if (startup) startup(0, 0);   // names no game: every patcher's copy reads only its own files
 }
 
 // Up to 28 Children loader (see UP_TO_28_CHILDREN_* in the generator). Zero =
@@ -23154,7 +23165,11 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + GAME_LOG_DLL_NAME,
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
-        "__VF2_SAVE_FOLDER_RELATIVE_PATH__",
+        "__VF2_SAVE_FOLDER_CHOICE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + SAVE_FOLDER_CHOICE_NAME,
+    )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_SAVE_FOLDER_DLL_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + SAVE_FOLDER_DLL_NAME,
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
@@ -31945,9 +31960,9 @@ def patch_game_log_manifest(manifest):
 
 def patch_save_folder_manifest(manifest):
     """Custom Save Folder: no byte; the Time Controls wrapper on theGame::Init's first call loads
-    vf2savefolder_b200.dll in every executable, first of all the companion DLLs. The patcher ships the DLL with every
-    patched executable (requires core_executable only) and writes the copy's choice file. Requires
-    patch_time_controls_loader."""
+    "VF2 Save Folder.dll" (the Virtual Villagers patcher's companion) in every executable, first of all the companion
+    DLLs, only when the copy's choice file is beside it. The patcher ships the DLL with every patched executable; the
+    choice file is written only by the patcher's Save Folder window. Requires patch_time_controls_loader."""
     if "TimeControls" not in manifest:
         raise RuntimeError("Custom Save Folder rides the Time Controls loader; patch it first")
     manifest["SaveFolder"] = {
@@ -31955,17 +31970,19 @@ def patch_save_folder_manifest(manifest):
         "label": "Custom Save Folder",
         "hook": (
             "theGame::Init's first call (theGameState::Get) -> VF2GameStateGetAfterTimeControlsLoad, which "
-            f"loads {TIME_CONTROLS_PATCHER_FOLDER}\\{SAVE_FOLDER_DLL_NAME} once, first of all the companion DLLs"
+            f"loads {TIME_CONTROLS_PATCHER_FOLDER}\\{SAVE_FOLDER_DLL_NAME} once, first of all the companion DLLs, "
+            f"only when {SAVE_FOLDER_CHOICE_NAME} is beside it, and calls {SAVE_FOLDER_STARTUP}(0, 0) (__stdcall)"
         ),
         "companion_dll": SAVE_FOLDER_DLL_NAME,
         "choice_file": SAVE_FOLDER_CHOICE_NAME,
         "startup_export": SAVE_FOLDER_STARTUP,
         "redirects": (
-            "the executable's own import of SHELL32!SHGetSpecialFolderPathA, in memory (ldwGameState::MakePath, its "
-            "only caller): CSIDL_PERSONAL answers the picked folder, every other question goes to Windows"
+            "every Documents lookup of the process (shell32's SHGetSpecialFolderPathA/W, SHGetFolderPathA/W, "
+            "SHGetKnownFolderPath, SHGetKnownFolderIDList, SHGetSpecialFolderLocation, SHGetFolderLocation), in "
+            "memory: all or none"
         ),
         "save_format": "unchanged: only the folder the saves are kept in",
-        "no_choice": "the DLL installs nothing: the game saves in Documents\\LDW\\<executable name> as it always did",
+        "no_choice": "nothing is loaded: the game saves in Documents\\LDW\\<executable name> as it always did",
     }
 
 

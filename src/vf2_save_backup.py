@@ -137,34 +137,32 @@ def is_patcher_save_folder(name: str) -> bool:
     return name.casefold().startswith(f"{GAME_TITLE} - Modded".casefold())
 
 
-def find_save_folders(documents: Path | None, game_dirs: tuple[Path, ...] | list[Path] = (),
-                      registry: Path | None = None) -> list[Path]:
-    """Every <root>\\LDW\\Virtual Families 2... folder, the patcher's own ("- Modded") first.
+def find_save_folders(documents: Path | None) -> list[Path]:
+    """Every <Documents or a picked save root>\\LDW\\Virtual Families 2... folder, the patcher's own ("- Modded") first.
 
-    The roots are Documents and every patched copy's own picked save folder (Custom Save Folder:
-    vf2_save_folder.save_roots, for ``game_dirs`` and every copy a folder was picked for in this patcher).
     The game names its save folder after its exe, so the stock "Virtual Families 2", every
     "Virtual Families 2 - Modded ..." build and any copy the player made are listed.  "Virtual Families"
-    (the first game) is never listed.
+    (the first game) is never listed.  Documents' LDW is scanned, then the LDW of every save root the player picked
+    for a copy (Custom Save Folder, vf2_save_folder.ldw_folders); LDW\\Save Folder Backups (the older copies a switch
+    of folders kept) is never a save folder.
     """
     title = GAME_TITLE.casefold()
     found: list[Path] = []
-    for root in save_folder_resolver.save_roots(documents, game_dirs, registry):
-        ldw = root / save_folder_resolver.LDW
+    for ldw in save_folder_resolver.ldw_folders(documents):
         try:
             entries = list(ldw.iterdir()) if ldw.is_dir() else []
         except OSError:          # a picked folder on a drive that is not there now
             entries = []
         found.extend(
             entry for entry in entries
-            if entry.is_dir() and (entry.name.casefold() == title or entry.name.casefold().startswith(title + " "))
+            if entry.is_dir() and not save_folder_resolver.is_backup_folder(entry)
+            and (entry.name.casefold() == title or entry.name.casefold().startswith(title + " "))
         )
 
     def order(path: Path) -> tuple[int, str, str]:
         return (0 if is_patcher_save_folder(path.name) else 1, path.name.casefold(), str(path).casefold())
 
     return sorted(found, key=order)
-
 
 def exe_save_folder_name(exe_name: str) -> str:
     """The LDW folder an exe saves into: its name cut at the first dot (vf2_save_folder.exe_stem)."""

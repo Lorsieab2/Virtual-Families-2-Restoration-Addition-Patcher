@@ -4963,36 +4963,43 @@ Custom Save Folder (next release; after B212)
 - Request (the owner, 2026-12-11): "Custom Save Folder Location for each of
   the games or all of them. The default location = Documents\LDW\(Game Name)
   but I would like players to have the ability to select their own
-  locations." A port of the Virtual Families 1 patcher's Custom Save Folder.
-- The player picks a base folder; the game makes LDW\<game name> in it. Each
-  patched copy has its own choice, "<copy>\Virtual Families 2 Patcher
-  Files\Save Folder.txt" (UTF-8; a comment line, version=1, folder=<picked>\
-  LDW\<exe name cut at its first dot>, empty for Documents). Every apply
-  writes it: the copy's choice is kept, a copy with none gets the default.
-- Hook: ldwGameState::MakePath is the only caller of SHGetSpecialFolderPathA
-  (CSIDL_PERSONAL), SHELL32's only import, in the B212 matrix executables
-  and the vanilla executable (checked with pefile: one call each). The
-  companion vf2savefolder_b200.dll (runtime/native/b200savefolder) is loaded
-  with no loader byte by VF2GameStateGetAfterTimeControlsLoad (theGame::Init's
-  first call) in every executable, before every other companion DLL; MakePath
-  only runs when a save or ldwLog.txt is opened, after that. With a picked
-  folder it replaces the executable's import table entry in memory with a
-  function that answers CSIDL_PERSONAL with the picked folder (its short 8.3
-  name when the name is not in the ANSI code page) and passes every other
-  question to Windows. It writes one line to vf2savefolder.log. It is shipped
-  with every patched executable (requires core_executable only), so a new
-  choice never needs a new patch. The executable file is never changed by it.
-- One resolver per side: src/vf2_save_folder.py (documents_folder, exe_stem,
-  save_root, save_folder_for, save_roots, check_folder, write_choice,
-  copy_saves) and runtime/native/common/save_folder.h (vf_save_folder_w; the
-  Game Log and Custom Events DLLs use it). Backups, Restore, Copy/Move/Delete
-  Slot, Rename, Game Speed, the log tools, the close check, the Family Tree
-  Maker and the apply's report find saves through it.
-- Saves are never moved. After Save the patcher asks whether to copy them;
-  each copy is checked (size and SHA-256), a file already in the new folder is
-  skipped and listed, the originals are unchanged, and Save Folder Log.txt in
-  the new folder's Virtual Families 2 Patcher Data folder lists every file.
-- Not live tested. The executables must be rebuilt for the loader.
+  locations." And: "all patchers MUST use the SAME APPROACH!" This is the
+  Virtual Villagers patcher's design, as the Virtual Families 1 patcher's.
+- The player picks a root folder that stands in for Documents; the game makes
+  LDW\<exe name cut at its first dot> in it. Each patched copy has its own
+  choice, "<copy>\Virtual Families 2 Patcher Files\VF2 Save Folder.txt"
+  (UTF-8; ';' comment lines, version=1, folder=<root>; empty means
+  Documents). Only the Save Folder window writes it; an apply keeps it byte
+  for byte and never writes one.
+- The companion, VF2 Save Folder.dll, is the Virtual Villagers patcher's
+  native/vvfp_save_folder copied byte for byte into
+  runtime/native/vvfp_save_folder (source commit and hashes in
+  data/save_folder_source.json; built by runtime/native/build_save_folder.bat
+  under this name). It finds its choice and its log ("VF2 Save Folder
+  Log.txt") beside itself, named after itself. VvfpStartup hot-patches
+  shell32's eight Documents lookups (SHGetSpecialFolderPathA/W,
+  SHGetFolderPathA/W, SHGetKnownFolderPath, SHGetKnownFolderIDList,
+  SHGetSpecialFolderLocation, SHGetFolderLocation), all or none. The ANSI
+  answer is the exact spelling, else the 8.3 short name; a missing root is
+  made again at every lookup; a root that cannot be used means Documents and
+  one notice.
+- Loader: VF2GameStateGetAfterTimeControlsLoad (theGame::Init's first call),
+  in every executable with no loader byte, first of all the companion DLLs:
+  only when VF2 Save Folder.txt is in the patcher files folder does it load
+  VF2 Save Folder.dll and call VvfpStartup(0, 0) (__stdcall). With no choice
+  file nothing is loaded: the stock game.
+- runtime/native/common/save_folder.h (the Game Log and Custom Events DLLs)
+  asks Windows for Documents (which the companion answers) and adds
+  LDW\<exe name cut at its first dot>; it reads no choice.
+- The patcher side (src/vf2_save_folder.py, src/vf2_save_folder_window.py)
+  is the Virtual Villagers patcher's with this game's names. Save roots the
+  player picked are kept in the local settings ("save_roots"), so every tool
+  that finds saves looks in them too; LDW\Save Folder Backups is never a save
+  folder. Switching copies everything in the folder in use and checks every
+  file (size and SHA-256); files already in the new folder get one question,
+  after a backup to LDW\Save Folder Backups. Nothing is moved or deleted.
+- Not built here yet (the DLL and the executables), and not live tested. The
+  executables must be rebuilt for the loader.
 
 Keep the Game's Own Log (ldwLog.txt) (next release; after B210)
 -------------------------------------------------------------------

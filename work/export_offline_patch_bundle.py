@@ -39,7 +39,8 @@ GUI_TOOL_FILES = (
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
-    "vf2_save_folder.py",    # Save Folder: each copy's save folder (the one resolver every tool uses)
+    "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
+    "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
@@ -2890,7 +2891,7 @@ def game_log_asset_patches(
     return records
 
 
-SAVE_FOLDER_DLL_NAME = "vf2savefolder_b200.dll"
+SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"
 
 
 def save_folder_asset_patches(
@@ -2898,28 +2899,28 @@ def save_folder_asset_patches(
     dll_path: Path | None,
     build_manifest_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Custom Save Folder: vf2savefolder_b200.dll (runtime\\native\\build_b200savefolder.bat), which every executable
-    with the loader starts first of all the companion DLLs. Shipped with every patched executable (it needs only
-    core_executable), so a choice made in the patcher's Save Folder window never needs a new patch; the patcher writes
-    the copy's choice file beside it. A build without the loader has no SaveFolder contract and gets no record."""
+    """Custom Save Folder: "VF2 Save Folder.dll", the Virtual Villagers patcher's companion (runtime/native/
+    vvfp_save_folder byte for byte, built by runtime\\native\\build_save_folder.bat). It ships with every patch, as
+    the Virtual Families 1 patcher's (no setting needs it); the executable's loader starts it first, and only when the
+    copy's choice file ("VF2 Save Folder.txt", written by the Save Folder window) is beside it, so a choice never needs
+    a new patch. A build without the loader has no SaveFolder contract and gets no record."""
     contract = build_manifest_data.get("SaveFolder")
     if not isinstance(contract, dict):
         return []
     if dll_path is None:
         raise ValueError(
-            "This build has the Custom Save Folder loader; pass --save-folder-dll with the built "
-            f"{SAVE_FOLDER_DLL_NAME} (runtime\\native\\build_b200savefolder.bat) or a picked save folder would do "
-            "nothing."
+            "This build has the Custom Save Folder loader; pass --save-folder-companion with the built "
+            f"{SAVE_FOLDER_DLL_NAME} (runtime\\native\\build_save_folder.bat) or a picked save folder would do nothing."
         )
     if not dll_path.is_file() or dll_path.name != SAVE_FOLDER_DLL_NAME:
-        raise ValueError(f"--save-folder-dll must be an existing {SAVE_FOLDER_DLL_NAME}: {dll_path}")
+        raise ValueError(f"--save-folder-companion must be an existing {SAVE_FOLDER_DLL_NAME}: {dll_path}")
     if contract.get("companion_dll") != SAVE_FOLDER_DLL_NAME:
         raise ValueError("Build manifest's SaveFolder contract names another companion file.")
-    require_vf2_pe32_x86(dll_path, label="Custom Save Folder DLL")
+    require_vf2_pe32_x86(dll_path, label="Custom Save Folder companion")
     data = dll_path.read_bytes()
-    if b"B200SaveFolder_Startup" not in data or b"B200SaveFolder_SaveRoot" not in data:
-        raise ValueError("The Custom Save Folder DLL must be the shipped build (exports B200SaveFolder_Startup and "
-                         "B200SaveFolder_SaveRoot).")
+    if b"VvfpStartup" not in data:
+        raise ValueError("The Custom Save Folder companion must be the Virtual Villagers patcher's build (it exports "
+                         "VvfpStartup).")
     path = bundle_dir / "payload" / "SaveFolder" / SAVE_FOLDER_DLL_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -2930,11 +2931,9 @@ def save_folder_asset_patches(
         "source_size": path.stat().st_size,
         "overwrite_existing": True,
         "allow_missing_target": True,
-        "remove_when_disabled": True,
-        "requires": ["core_executable"],
-        "note": ("Custom Save Folder companion DLL, started by every patched executable's loader first of all the "
-                 "companion DLLs. It reads the copy's own Save Folder.txt (the patcher's Save Folder window) and "
-                 "changes nothing without a picked folder. Disabling the executable removes only this exact file."),
+        "note": ("Custom Save Folder companion (the Virtual Villagers patcher's, byte for byte), shipped with every "
+                 "patch. The executable starts it only when the copy's VF2 Save Folder.txt is beside it; with none, "
+                 "nothing is loaded."),
     }]
 
 
@@ -7410,7 +7409,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         ))
         asset_patches.extend(save_folder_asset_patches(
             bundle_dir,
-            Path(args.save_folder_dll).resolve() if getattr(args, "save_folder_dll", None) else None,
+            Path(args.save_folder_companion).resolve() if getattr(args, "save_folder_companion", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(title_box_asset_patches(
@@ -8004,7 +8003,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--clip-dll", help="The built vf2clip_b200.dll (runtime\\native\\build_b200unicode.bat clip) to ship behind the copy_paste_text_boxes setting. Required when the build has its loader.")
     parser.add_argument("--translations-dll", help="The built vf2tr_b200.dll (runtime\\native\\build_b200tr.bat) to ship behind the translations setting. Required when the build has its loader.")
     parser.add_argument("--game-log-dll", help="The built vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) to ship behind the keep_game_log setting. Required when the build has its loader.")
-    parser.add_argument("--save-folder-dll", help="The built vf2savefolder_b200.dll (runtime\\native\\build_b200savefolder.bat) to ship with every patched executable (Custom Save Folder). Required when the build has its loader.")
+    parser.add_argument("--save-folder-companion", help="The built 'VF2 Save Folder.dll' (runtime\\native\\build_save_folder.bat; the Virtual Villagers patcher's companion) to ship with every patch (Custom Save Folder). Required when the build has its loader.")
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")

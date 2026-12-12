@@ -905,13 +905,13 @@
       "section": "Tools",
       "title": "Save Folder",
       "guide": [
-        "Chooses where the copy chosen on the Patch tab keeps its saves. Each patched copy keeps its own choice.",
-        "Documents (the default) is where the game always saves. Or choose a folder: the game makes LDW\\<game name> in it, so D:\\My Saves keeps the saves in D:\\My Saves\\LDW\\<game name>.",
-        "Quit that copy's game first. The change applies the next time the game starts: no patching is needed, and patching again keeps your choice.",
-        "A folder that can't be made or written to is refused. Cloud folders such as OneDrive are fine; syncing can briefly lock a save file.",
-        "Your saves are never moved. If the old folder has saves, you are asked whether to copy them: each copy is checked against its original, the originals stay, and a file already there is never replaced.",
-        "If the folder is missing when the game starts, it is made again; if it can't be made, the game saves in Documents.",
-        "Each change and copy is written in Save Folder Log.txt, in the save folder's Virtual Families 2 Patcher Data folder."
+        "Chooses where one patched copy of the game saves. Nothing chosen means Documents, as the unpatched game.",
+        "The folder you pick stands in for Documents: the game makes LDW and its own folder inside it, so the saves are in <your folder>\\LDW\\<game name>.",
+        "Each patched copy has its own choice. Patch the copy with this version first; after that a change needs no new patch.",
+        "Switching copies everything in the folder in use to the new one and checks every file; the originals stay. Files already there: one question, after a backup.",
+        "The patcher refuses a folder the game could not write, or one whose name the game cannot spell (letters outside your Windows language, on a drive with no short names).",
+        "If the folder cannot be used when the game starts (a drive not plugged in), that session saves in Documents and tells you once; this window shows the last problem.",
+        "A OneDrive folder works, but cloud syncing can lock a save file for a moment while it uploads."
       ]
     },
     "copy_player_slot": {

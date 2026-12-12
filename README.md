@@ -171,17 +171,19 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   not match is left as it is. A family with a Family History log gets one `Family Renamed` record in its newest
   file (old name, new name). Evidence with exe addresses: `docs/vf2-save-format.md` section 11. Code:
   `src/vf2_rename_family.py`; tests: `tests/test_rename_family.py`.
-- **Save Folder...** (Tools tab; Custom Save Folder, a port of the Virtual Families 1 patcher's) - where the copy
-  chosen on the Patch tab keeps its saves: Documents (the default) or a folder the player picks, in which the game makes
-  `LDW\<game name>`. The choice is the copy's own `Virtual Families 2 Patcher Files\Save Folder.txt` (every patch
-  writes it and keeps the player's choice); `vf2savefolder_b200.dll` (`runtime/native/b200savefolder`,
-  `build_b200savefolder.bat`), which every executable's theGame::Init wrapper starts first of all the companion DLLs
-  with no loader byte, answers the executable's own `SHGetSpecialFolderPathA(CSIDL_PERSONAL)` import (in memory;
-  `ldwGameState::MakePath` is its only caller) with the picked folder. One resolver per side:
-  `src/vf2_save_folder.py` and `runtime/native/common/save_folder.h`; every tool that finds saves uses them. Save
-  refuses while that copy's game runs and for a folder the game cannot use, then offers to copy the saves (checked,
-  never written over, logged in `Save Folder Log.txt`); nothing is ever moved. **Needs the executables rebuilt.**
-  Tests: `tests/test_vf2_save_folder.py`.
+- **Save Folder...** (Tools tab; Custom Save Folder, the same approach as the Virtual Villagers patcher's and the
+  Virtual Families 1 patcher's; the owner, 2026-12-11: "all patchers MUST use the SAME APPROACH!") - where one patched
+  copy saves: Documents (the default) or a folder the player picks, which stands in for Documents (the game makes
+  `LDW\<game name>` inside it). The choice is the copy's own `Virtual Families 2 Patcher Files\VF2 Save Folder.txt`
+  (`version=1` / `folder=<root>`), written only by the Save Folder window; patching again keeps it byte for byte.
+  `VF2 Save Folder.dll` is the Virtual Villagers patcher's companion copied byte for byte
+  (`runtime/native/vvfp_save_folder`, pinned in `data/save_folder_source.json`; built by
+  `runtime/native/build_save_folder.bat`) and ships with every patch. Every executable's theGame::Init wrapper
+  loads it first of all the companion DLLs, only when the choice file is there, and calls `VvfpStartup(0, 0)`; it
+  makes the folder stand in for Documents in every Documents lookup of the process. Switching copies everything and
+  checks every file; the originals stay. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
+  `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
+  `tests/test_save_folder_companion.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at

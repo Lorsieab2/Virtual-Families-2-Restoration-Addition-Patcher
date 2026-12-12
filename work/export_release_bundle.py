@@ -193,10 +193,10 @@ def main() -> int:
     parser.add_argument("--game-log-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2gamelog_b200.dll"),
                         help="Built vf2gamelog_b200.dll shipped behind keep_game_log")
-    # Custom Save Folder (build_b200savefolder.bat): shipped with every patched executable.
-    parser.add_argument("--save-folder-dll",
-                        default=str(ROOT / "runtime" / "build" / "vf2savefolder_b200.dll"),
-                        help="Built vf2savefolder_b200.dll shipped with every patched executable")
+    # Custom Save Folder (build_save_folder.bat; the Virtual Villagers patcher's companion): shipped with every patch.
+    parser.add_argument("--save-folder-companion",
+                        default=str(ROOT / "runtime" / "build" / "VF2 Save Folder.dll"),
+                        help="Built 'VF2 Save Folder.dll' shipped with every patch")
     # Title Screen Player Name Box (build_b200titlebox.bat).
     parser.add_argument("--title-box-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2titlebox_b200.dll"),
@@ -297,7 +297,7 @@ def main() -> int:
                         ("--clip-dll", args.clip_dll),
                         ("--title-box-dll", args.title_box_dll),
                         ("--game-log-dll", args.game_log_dll),
-                        ("--save-folder-dll", args.save_folder_dll),
+                        ("--save-folder-companion", args.save_folder_companion),
                         ("--translations-dll", args.translations_dll)):
         if flag not in flags:
             print(f"exporter has no {flag}; the companion DLL would be absent", file=sys.stderr)

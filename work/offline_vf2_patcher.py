@@ -1706,41 +1706,42 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
                       output_file_path=check_logs_path(), automatic=choice)
 
 
-# Custom Save Folder (the Tools tab's Save Folder...; the owner, 2026-12-11): each patched copy's own choice of the
-# folder that holds its LDW folder, "Virtual Families 2 Patcher Files\Save Folder.txt" (vf2_save_folder; read by
-# vf2savefolder_b200.dll when the game starts). Every apply writes it: the copy's own choice is kept (read before the
-# output folder is refreshed, which removes it; the game's name in it follows the exe this apply writes), and a copy
-# with none gets the default (Documents). Only the Save Folder window ever changes the choice itself.
+# Custom Save Folder (the Tools tab's Save Folder...; the owner, 2026-12-11; the same approach as every patcher's):
+# each patched copy's own choice of the folder that stands in for Documents, "Virtual Families 2 Patcher Files\VF2 Save
+# Folder.txt" (vf2_save_folder; read by "VF2 Save Folder.dll", the Virtual Villagers patcher's companion, when the game
+# starts). Only the Save Folder window writes it. An apply keeps a copy's existing choice byte for byte (read before
+# the output folder is refreshed, which removes it) and never writes one of its own: no file means Documents.
 def save_folder_choice_path() -> str:
     """The choice file, relative to the game folder (backed up with every apply)."""
-    return f"{save_folder_resolver.PATCHER_FOLDER}/{save_folder_resolver.CHOICE_FILE}"
+    return f"{save_folder_resolver.PATCHER_FILES_FOLDER}/{save_folder_resolver.CHOICE_FILE}"
 
 
-def read_save_folder_choice(output_dir: Path | None) -> tuple[bool, Path | None]:
-    """(whether the copy has a choice file, the folder it picked or None for the default), read before the output
-    folder is refreshed."""
+def read_save_folder_choice(output_dir: Path | None) -> bytes | None:
+    """The copy's choice file's bytes, or None when it has none, read before the output folder is refreshed."""
     if output_dir is None:
-        return False, None
-    exists = resolve_under_game_dir(output_dir, save_folder_choice_path()).is_file()
-    return exists, save_folder_resolver.picked_folder(output_dir) if exists else None
-
-
-def write_save_folder_choice(output_dir: Path, exe_name: str, kept: tuple[bool, Path | None],
-                             process_log: list[dict[str, Any]]) -> None:
-    """The copy's choice file: its kept choice, else the default. Only this one small file is written."""
-    had_choice, picked = kept
+        return None
     target = resolve_under_game_dir(output_dir, save_folder_choice_path())
-    data = save_folder_resolver.choice_text(
-        save_folder_resolver.resolved_folder(picked, exe_name)).replace("\n", "\r\n").encode("utf-8")
     try:
-        if not (target.is_file() and target.read_bytes() == data):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(target, data)
+        return target.read_bytes() if target.is_file() else None
     except OSError as exc:
-        raise PatchError(f"Could not write the save folder choice ({target}): {exc}") from exc
-    log_process_event(process_log, phase="apply", kind="save_folder_choice",
-                      status="kept" if had_choice else "default", output_file_path=save_folder_choice_path(),
-                      picked_folder=None if picked is None else str(picked))
+        raise PatchError(f"Could not read the save folder choice ({target}): {exc}") from exc
+
+
+def keep_save_folder_choice(output_dir: Path, kept: bytes | None, process_log: list[dict[str, Any]]) -> None:
+    """Put the copy's choice file back exactly as it was. A copy with none gets none (Documents)."""
+    if kept is None:
+        log_process_event(process_log, phase="apply", kind="save_folder_choice", status="none",
+                          output_file_path=save_folder_choice_path())
+        return
+    target = resolve_under_game_dir(output_dir, save_folder_choice_path())
+    try:
+        if not (target.is_file() and target.read_bytes() == kept):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(target, kept)
+    except OSError as exc:
+        raise PatchError(f"Could not keep the save folder choice ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="save_folder_choice", status="kept",
+                      output_file_path=save_folder_choice_path())
 
 
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
@@ -5193,12 +5194,14 @@ def apply_manifest(args: argparse.Namespace) -> int:
             enforced_exe_name or DEFAULT_EXE_NAME,
         )
         if not args.dry_run:
-            write_save_folder_choice(output_dir, modded_exe_name, kept_save_folder, process_log)
-        # Where this copy's game saves (vf2_save_folder, the one resolver): its kept Custom Save Folder, else the
-        # Documents folder Windows reports (it may be redirected, to OneDrive say), + LDW + the exe's name cut at its
-        # FIRST dot, as the game's own MakePath builds it.
+            keep_save_folder_choice(output_dir, kept_save_folder, process_log)
+        # Where this copy's game saves (vf2_save_folder): the root its kept choice names, else the Documents folder
+        # Windows reports (it may be redirected, to OneDrive say), + LDW + the exe's name cut at its FIRST dot, as the
+        # game's own MakePath builds it.
         save_folder_name = manifest_output_save_folder_name(manifest, modded_exe_name)
-        save_root = kept_save_folder[1] or save_folder_resolver.documents_folder()
+        kept_root = (save_folder_resolver.parse_choice(kept_save_folder).root
+                     if kept_save_folder is not None else None)
+        save_root = kept_root or save_folder_resolver.documents_folder()
         save_dir = (save_root / save_folder_resolver.LDW / save_folder_resolver.exe_stem(modded_exe_name)
                     if save_root is not None else "")
         # Report what took effect, not what was ticked: a setting whose every

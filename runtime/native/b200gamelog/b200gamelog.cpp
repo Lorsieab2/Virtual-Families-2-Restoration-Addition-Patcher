@@ -19,7 +19,7 @@
 //
 // WHAT THIS DOES.  The executable's Time Controls wrapper on theGame::Init's first call (theGameState::Get, before
 // the string manager, the fonts and the first picture are loaded) loads this DLL first of all companion DLLs (after
-// only the Custom Save Folder DLL, vf2savefolder_b200.dll, which every patched game starts) while the Keep the Game's
+// only the Custom Save Folder companion, "VF2 Save Folder.dll", started when a save folder is picked) while the Keep the Game's
 // Own Log byte (.vf2glog) is 1, and calls B200GameLog_Startup with a host table that holds the
 // address of the game's own ldwLog::WriteLine (the executable takes it from the linker, so this DLL holds no game
 // address). Installing is: vf2gamelog.ini says KeepGameLog=1; the host table is the one this DLL knows; the address

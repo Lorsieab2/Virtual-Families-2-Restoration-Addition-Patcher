@@ -192,9 +192,9 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 # English (as the original writer's); its harness is a test stand-in, never shipped.
 ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "b200gamelog.cpp",
                  "game_log_harness.cpp",
-                 # Custom Save Folder's harness (never shipped): its checks' own lines and choice files; the DLL's
-                 # only words are its own log line (vf2savefolder.log, never shown in the game)
-                 "save_folder_harness.cpp",
+                 # Custom Save Folder: the Virtual Villagers patcher's companion, copied byte for byte (it is never
+                 # edited here); its words are its own log and its one notice, as in that patcher
+                 "vvfp_save_folder.c",
                  "family_stats_harness.cpp",
                  # the Revive harness's stand-in Skin Tones DLL (never shipped): its tone names are the test's own
                  "skin_standin.cpp",
