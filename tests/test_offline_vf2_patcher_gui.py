@@ -1548,16 +1548,49 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
             if has_button:
                 line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
                         f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
-                self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
+                warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+                after = f"{warning} " if warning else ""
+                self.assertTrue(description.startswith(f"{line} {after}{setting_id} - "), description)
                 self.assertEqual(texts[0].tag_names("1.0"), ("important",))
                 self.assertEqual(str(texts[0].tag_cget("important", "foreground")), "#c00000")
-                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1} chars"), ("normal",))
+                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1 + len(after)} chars"), ("normal",))
             else:
                 self.assertFalse(description.startswith("IMPORTANT:"), description)
         # (this table has no slider records, so its slider rows have no Settings... button here)
         self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
                                        gui.SHARP_PICTURE_SETTING_ID, gui.SKIN_TONES_SETTING_ID,
                                        gui.MORE_EVENTS_SETTING_ID})
+
+    def test_picked_and_custom_event_rows_start_with_the_red_warning(self):
+        """The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row
+        (src/vv_fun_patcher_gui.py, the owner's words of 2026-11-15), adapted (the area 1 spec, 2026-12-11): Pick an
+        Event's row says what the override can do, Custom Events' row that player-made events may hold sensitive
+        subjects. Bold and red, before the row's own words; no other row has one."""
+        import tkinter as tk
+
+        self.assertEqual(set(gui.SETTINGS_ROW_WARNINGS), {"pick_an_event", gui.CUSTOM_EVENTS_SETTING_ID})
+        self.assertEqual(gui.setting_warning_line("prices_slider"), "")
+        found = set()
+        for item in self.app.settings_inner.winfo_children():
+            checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
+            texts = [c for c in item.winfo_children() if isinstance(c, tk.Text)]
+            if not checks or not texts:
+                continue
+            setting_id = next(row["id"] for row in self.rows if row["label"] == checks[0])
+            description = texts[0].get("1.0", "end-1c")
+            warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+            if not warning:
+                for other in gui.SETTINGS_ROW_WARNINGS.values():
+                    self.assertNotIn(other, description)
+                continue
+            found.add(setting_id)
+            at = description.index(warning)
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at} chars"), ("important",))
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at + len(warning) - 1} chars"), ("important",))
+            self.assertTrue(description[at + len(warning):].startswith(f" {setting_id} - "), description)
+        self.assertEqual(found, set(gui.SETTINGS_ROW_WARNINGS) & {row["id"] for row in self.rows})
+        self.assertIn("pick_an_event", found)
+        self.assertIn("override", gui.SETTINGS_ROW_WARNINGS["pick_an_event"])
 
     def _show_offscreen(self, size="1000x1400"):
         # Mapped far off every screen and see-through: the test never takes the player's screen.

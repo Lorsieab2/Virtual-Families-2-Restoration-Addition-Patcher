@@ -8680,7 +8680,7 @@
   {
    "id": 4102,
    "key": "eString_PickEventQuestion",
-   "english": "Choose the event to happen next:",
+   "english": "Choose the event that will happen next:",
    "source": "Pick an Event"
   },
   {
@@ -8704,13 +8704,13 @@
   {
    "id": 4106,
    "key": "eString_PickEventNone",
-   "english": "No event was picked. Nothing was charged.",
+   "english": "The list of events could not be shown, so nothing happened. Your {price} was given back.",
    "source": "Pick an Event"
   },
   {
    "id": 4107,
    "key": "eString_PickEventCannot",
-   "english": "That event can't happen right now, so nothing happened. Nothing was charged.",
+   "english": "That event can't happen right now, so nothing happened. Your {price} was given back.",
    "source": "Pick an Event"
   },
   {
@@ -8783,6 +8783,258 @@
    "id": 4119,
    "key": "eString_PickEventRefundNote",
    "english": "If the event can't happen right now, nothing happens and your money is given back. Cancel picks nothing and gives your money back.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4120,
+   "key": "eString_PickEventNotPossibleSuffix",
+   "english": " - not possible right now",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4121,
+   "key": "eString_PickEventOverrideOnlySuffix",
+   "english": " (only with the override)",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4122,
+   "key": "eString_PickEventNotPossibleNow",
+   "english": "Not possible right now: {needs}.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4123,
+   "key": "eString_PickEventNotEvenOverride",
+   "english": "Not possible even with the override: {needs}.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4124,
+   "key": "eString_PickEventOverrideNote",
+   "english": "Normally not possible right now ({needs}). With the override it happens anyway, with the family members the family has: it may not make story sense, and its effects happen.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4125,
+   "key": "eString_PickEventOverrideBox",
+   "english": "Override: allow events that are normally not possible",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4126,
+   "key": "eString_PickEventOverrideWarning1",
+   "english": "With the override ticked you can pick events the game would not run right now. Such an event happens anyway, with the family members your family has: it may not make story sense, and its effects happen as the event says.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4127,
+   "key": "eString_PickEventOverrideWarning2",
+   "english": "Events that are truly impossible (no family member the event's own code needs, or no room left in the game's records) stay closed.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4128,
+   "key": "eString_PickEventOverrideWarning3",
+   "english": "Press OK to turn the override on, or Cancel.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4129,
+   "key": "eString_PickEventConfirm",
+   "english": "Do you want to buy Pick an Event ({event}) for {price}?",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4130,
+   "key": "eString_PickEventConfirmPress",
+   "english": "Press OK to confirm, or Cancel.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4131,
+   "key": "eString_PickEventOnItsWay",
+   "english": "{event} is on its way.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4132,
+   "key": "eString_PickEventNoMoneyTitle",
+   "english": "Not enough money",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4133,
+   "key": "eString_PickEventNoMoney",
+   "english": "This costs {price}, and your family has {money}.",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4134,
+   "key": "eString_PickNeedsWorker",
+   "english": "it needs a family member 14 or older who has a job, lives at home and is not pregnant",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4135,
+   "key": "eString_PickNeedsOnlyMember",
+   "english": "it needs the family to have only one member",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4136,
+   "key": "eString_PickNeedsMoney750",
+   "english": "it needs $750 or more",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4137,
+   "key": "eString_PickNeedsMoney750Half",
+   "english": "it needs $750 or more, and then it happens half the time",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4138,
+   "key": "eString_PickNeedsNoAntiSpam",
+   "english": "it needs a family without the Anti-Spam Software",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4139,
+   "key": "eString_PickNeedsSunnyCloudy",
+   "english": "it needs sunny or cloudy weather",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4140,
+   "key": "eString_PickNeedsFlatTv",
+   "english": "it needs a flat-screen TV in the house",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4141,
+   "key": "eString_PickNeedsChildMoney750",
+   "english": "it needs a child at home and $750 or more",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4142,
+   "key": "eString_PickNeedsWeedsMoney750",
+   "english": "it needs weeds in the yard and $750 or more",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4143,
+   "key": "eString_PickNeedsTwoMembers",
+   "english": "it needs two or more family members",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4144,
+   "key": "eString_PickNeedsFewWeeds",
+   "english": "it needs 5 weeds or fewer in the yard",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4145,
+   "key": "eString_PickNeedsTv",
+   "english": "it needs a TV",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4146,
+   "key": "eString_PickNeedsGrill",
+   "english": "it needs a barbecue grill",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4147,
+   "key": "eString_PickNeedsChildRoom",
+   "english": "it needs room for another child",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4148,
+   "key": "eString_PickNeedsTraySpot",
+   "english": "it needs a free spot in the tool tray",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4149,
+   "key": "eString_PickNeedsAnyone",
+   "english": "it needs a family member at home",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4150,
+   "key": "eString_PickNeedsChild",
+   "english": "it needs a child at home",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4151,
+   "key": "eString_PickNeedsWorkerOrElder",
+   "english": "it needs a working adult or an elder at home",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4152,
+   "key": "eString_PickNeedsWorkerOrElderBaby",
+   "english": "it needs a working adult or an elder at home, and a baby",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4153,
+   "key": "eString_PickNeedsWorkingParent",
+   "english": "it needs a working mom or dad at home",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4154,
+   "key": "eString_PickNeedsTwoChildren",
+   "english": "it needs at least two children at home",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4155,
+   "key": "eString_PickNeedsMoney21",
+   "english": "it needs more than $21",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4156,
+   "key": "eString_PickNeedsParentMoney255",
+   "english": "it needs a mom or dad at home and more than $255",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4157,
+   "key": "eString_PickNeedsParentMoney5",
+   "english": "it needs a mom or dad at home and more than $5",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4158,
+   "key": "eString_PickNeedsNever",
+   "english": "it never happens in the original game",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4159,
+   "key": "eString_PickNeedsUnsafe",
+   "english": "it can not be forced safely",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4160,
+   "key": "eString_PickNeedsOwnCode",
+   "english": "it needs what the event's own code checks for",
+   "source": "Pick an Event"
+  },
+  {
+   "id": 4161,
+   "key": "eString_PickNeedsStory",
+   "english": "it needs the family to be as the event's story describes",
    "source": "Pick an Event"
   }
  ],
@@ -14287,6 +14539,15 @@
    "is_format": null
   },
   {
+   "name": "story.not_enough_money",
+   "english": "Not enough money",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.not_fully_undone_by_turning_it_back",
    "english": "Not fully undone by turning it back:",
    "wide": true,
@@ -14665,6 +14926,15 @@
    "is_format": true
   },
   {
+   "name": "story.this_costs_s_and_your_family_has_s",
+   "english": "This costs %s, and your family has %s.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
+   "max_length": 114,
+   "is_format": true
+  },
+  {
    "name": "story.ticked_means_your_family_owns_it_apply_a",
    "english": "Ticked means your family owns it. Apply asks first, listing every change; turning one on here is free. Not listed: the career upgrades (the game cannot remove one) and the renovation styles.",
    "wide": true,
@@ -14735,15 +15005,6 @@
    "note": "a dialog's text, at most 123 letters",
    "max_length": 123,
    "is_format": null
-  },
-  {
-   "name": "story.your_family_does_not_have_enough_money_f",
-   "english": "Your family does not have enough money for this (%s).",
-   "wide": true,
-   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 159 letters; the %s places are filled with the words shown",
-   "max_length": 159,
-   "is_format": true
   },
   {
    "name": "time.10x",

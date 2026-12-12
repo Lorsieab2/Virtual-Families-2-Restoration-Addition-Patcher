@@ -205,7 +205,7 @@ def test_both_natural_calls_go_through_helpers_that_fall_back_to_the_games_own()
     assert email.index("int waiting = VF2PendingFind(true);") < email.index("VF2MoreEventsNatural(1)")
     assert 'EVENTS_DELIVER_PENDING_HELPER = "@VF2EventsDeliverPending@8"' in gen
     # Pick an Event and Roll the Dice call the game's own FireEvent, never the helpers
-    assert "VF2MoreEventsFireEvent(" not in func(block, "static bool VF2PickEventFire(void *scene, int index) {")
+    assert "VF2MoreEventsFireEvent(" not in func(block, "static bool VF2PickEventFire(void *scene, int index, bool force = false) {")
 
 
 def test_pick_an_event_offers_the_added_events_after_the_games_own():
@@ -216,7 +216,7 @@ def test_pick_an_event_offers_the_added_events_after_the_games_own():
     assert "VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));" in pick
     assert "picked = VF2PickEventDialog(utf8);" in pick
     # the pick is kept and plays once the store is closed (VF2PendingPlay), or the money comes back now
-    assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {" in pick
+    assert "} else if (!VF2PendingAddPick(scene, picked, stockEnd, paid, gVF2PickForced)) {" in pick
     assert "if (paid > 0) Money.Adjust((float)paid, false);" in pick
     play = func(gen_block(), "static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {")
     assert '"B200CustomEvents_MorePlayIndex"' in play and "VF2PickEventLog(event.paid);" in play

@@ -17496,8 +17496,10 @@ extern "C" void __cdecl VF2PurchaseRevive() {
 // CIslandEvents::FireEvent(scene, false) for a Popup Event, FireEmailEvent(scene) for an Email Event, so its dialog,
 // choices, effects, the two event achievements and the Family History record are a natural event's. For that one
 // call every other entry of mEventList is emptied and then put back, so the chooser's own scan still asks the
-// event's own CanFire. No code or vtable is written and nothing is forced: an event that can't happen now does not
-// happen, and the money is given back.
+// event's own CanFire. No code and no table of the game's is written: an event that can't happen now does not happen,
+// and the money is given back, unless the player ticked the Override box and the event's traced row allows it (then,
+// for that one call only, the event object points at a copy of its own table with a stand-in CanFire; see
+// VF2PickForceCanFire).
 #pragma section(".vf2pkev", read, write)
 extern "C" __declspec(allocate(".vf2pkev"))
 volatile unsigned char gVF2PickEvent = 0;
@@ -17705,7 +17707,7 @@ static void VF2PurchaseLog(int what, const char *item, const char *event, int ev
     if (logged) logged(what, item, event, eventKind, detail, price, givenBack, how);
 }
 // Why VF2PendingAddPick or VF2PendingAdd last said no (below with the Custom Events loader), for that record.
-static const char *gVF2PendingWhy = "it could not happen now";
+static const char *gVF2PendingWhy = "It could not happen right now.";
 
 // More Events' added events (vf2customevents_b200.dll, below with the Custom Events loader): how many Pick an Event
 // lists after the game's own and each one's line.
@@ -18424,7 +18426,8 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
         if (gVF2PickHow) {
             // Cancel, Esc, the X or Cancel on the price: no message (the area 1 spec), only the log's record
-            VF2PurchaseLog(kVF2PurchaseCancelled, "Pick an Event", picked ? title : 0, -1, paid, paid, gVF2PickHow);
+            VF2PurchaseLog(kVF2PurchaseCancelled, "Pick an Event", title[0] ? title : 0, title[0] ? kind : -1, paid,
+                           paid, gVF2PickHow);
         } else {
             VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", 0, -1, paid, paid,
                            "The list of events could not be shown.");
@@ -22430,9 +22433,9 @@ static void VF2PendingSync() {
 
 static bool VF2PendingAdd(int source, int index, int check, int paid, bool email) {
     VF2PendingSync();
-    gVF2PendingWhy = "it could not be kept until it can show (32 bought events already wait)";
+    gVF2PendingWhy = "It could not be kept until it can show, because 32 bought events already wait.";
     if (gVF2PendingCount >= kVF2PendingMax) return false;
-    gVF2PendingWhy = "it could not be kept until it can show (Pending Events.dat could not be written)";
+    gVF2PendingWhy = "It could not be kept until it can show, because Pending Events.dat could not be written.";
     VF2PendingEvent &event = gVF2Pending[gVF2PendingCount];
     VF2PendingKey(event.slot, event.family);
     event.source = source;
@@ -22475,7 +22478,7 @@ static bool VF2PendingTake(int i, VF2PendingEvent &event) {
 
 // Pick an Event's pick (VF2PurchasePickEvent): kept when it can happen now; false (the money is given back) otherwise.
 static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid, bool force) {
-    gVF2PendingWhy = "it could not happen now";
+    gVF2PendingWhy = "It could not happen right now.";
     int over = force ? kVF2PendingOverride : 0;
     if (picked < stockEnd) {
         if (!VF2PickEventCall(scene, picked, true, force)) return false;
@@ -22524,7 +22527,7 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
             ? theStringManager::Get()->GetString((StringId)event.check) : 0;
         VF2PurchaseLog(kVF2PurchaseRefunded, source == kVF2PendingCustom ? "Custom Events" : "Pick an Event",
                        title, source == kVF2PendingCustom ? 0 : event.email ? 1 : 0, event.paid, event.paid,
-                       event.email ? "it could not happen when its e-mail was read" : "it could not happen when it was due");
+                       event.email ? "It could not happen when its e-mail was read." : "It could not happen when it was due.");
         if (source == kVF2PendingCustom)
             VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
         else

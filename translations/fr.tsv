@@ -4087,12 +4087,12 @@ strings/4098~c2550bc0	There is no room for another family member. Nothing was ch
 strings/4099~c68903ba	has come back to the family!	est de retour dans la famille !	eString_ReviveDone
 strings/4100~1d1564ca	Pick an Event	Choisir un événement	eString_PickEventTitle
 strings/4101~c588639f	Pick the next Random Event from a list of all of the game's own events. It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money is given back.	Choisissez le prochain événement aléatoire dans la liste de tous les événements du jeu. Il apparaît une fois la boutique fermée (un événement par e-mail arrive sur l'ordinateur). S'il ne peut pas se produire, votre argent vous est rendu.	eString_PickEventDescription
-strings/4102~806ab2ed	Choose the event to happen next:	Choisissez l'événement qui aura lieu ensuite :	eString_PickEventQuestion
+strings/4102~dad044d5	Choose the event that will happen next:	Choisissez l'événement qui aura lieu ensuite :	eString_PickEventQuestion
 strings/4103~9d283c0c	Pick This Event	Choisir cet événement	eString_PickEventButton; at most 62 letters (an accented letter counts 2, a non-Latin one 2 or 3); added by Pick an Event
 strings/4104~6501c52f	Popup Event	Événement en fenêtre	eString_PickEventPopup
 strings/4105~969e8172	Email Event	Événement par e-mail	eString_PickEventEmail
-strings/4106~cf70a02b	No event was picked. Nothing was charged.	Aucun choix. Rien n'a été payé.	eString_PickEventNone; at most 41 letters (an accented letter counts 2, a non-Latin one 2 or 3); added by Pick an Event
-strings/4107~06ab48c9	That event can't happen right now, so nothing happened. Nothing was charged.	Cet événement ne peut pas avoir lieu maintenant. Rien n'a été payé.	eString_PickEventCannot; at most 76 letters (an accented letter counts 2, a non-Latin one 2 or 3); added by Pick an Event
+strings/4106~aa4de0bd	The list of events could not be shown, so nothing happened. Your {price} was given back.	Liste des événements introuvable, rien ne s'est passé. Vos {price} sont rendus.	eString_PickEventNone; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}; at most 88 letters (an accented letter counts 2, a non-Latin one 2 or 3); added by Pick an Event
+strings/4107~26df6e23	That event can't happen right now, so nothing happened. Your {price} was given back.	Cet événement ne peut pas avoir lieu maintenant, il ne s'est donc rien passé. Vos {price} vous ont été rendus.	eString_PickEventCannot; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
 strings/4108~dc46c41d	Custom Events	Événements personnalisés	eString_CustomEventsTitle
 strings/4109~d7f5a805	Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, your money is given back.	Jouez un événement que vous avez écrit vous-même : depuis le dossier Custom Events du patcher, ou écrit dans le jeu dans cette fenêtre (Write a New Event...). Il apparaît dans le jeu une fois la boutique fermée ; si vous n'en jouez aucun, votre argent vous est rendu.	eString_CustomEventsDescription
 strings/4110~750ebd85	No custom event was played. Nothing was charged.	Aucun événement personnalisé n'a été joué. Rien n'a été payé.	eString_CustomEventsNone
@@ -4105,6 +4105,48 @@ strings/4116~19766ed6	Cancel	Annuler	eString_PickEventCancel
 strings/4117~977226bc	A Popup Event shows in the game's own popup as soon as the store is closed.	Un événement en fenêtre s'affiche dans la fenêtre du jeu dès que la boutique est fermée.	eString_PickEventPopupNote
 strings/4118~9a7922a8	An Email Event arrives as an e-mail on the computer: drop a family member on the computer to read it.	Un événement par e-mail arrive comme un e-mail sur l'ordinateur : déposez un membre de la famille sur l'ordinateur pour le lire.	eString_PickEventEmailNote
 strings/4119~c898d9d0	If the event can't happen right now, nothing happens and your money is given back. Cancel picks nothing and gives your money back.	Si l'événement ne peut pas avoir lieu maintenant, rien ne se passe et votre argent vous est rendu. Annuler ne choisit rien et vous rend votre argent.	eString_PickEventRefundNote
+strings/4120~32ff265a	 - not possible right now	 - impossible pour le moment	eString_PickEventNotPossibleSuffix
+strings/4121~cb2cfab1	 (only with the override)	 (seulement avec le forçage)	eString_PickEventOverrideOnlySuffix
+strings/4122~8662c230	Not possible right now: {needs}.	Impossible pour le moment : {needs}.	eString_PickEventNotPossibleNow; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4123~1fb440a3	Not possible even with the override: {needs}.	Impossible même avec le forçage : {needs}.	eString_PickEventNotEvenOverride; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4124~80d6f9d1	Normally not possible right now ({needs}). With the override it happens anyway, with the family members the family has: it may not make story sense, and its effects happen.	Normalement impossible pour le moment ({needs}). Avec le forçage, il a lieu quand même, avec les membres que la famille a : l'histoire peut ne pas avoir de sens, et ses effets ont lieu.	eString_PickEventOverrideNote; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4125~f34b8999	Override: allow events that are normally not possible	Forçage : autoriser les événements normalement impossibles	eString_PickEventOverrideBox
+strings/4126~62c19f64	With the override ticked you can pick events the game would not run right now. Such an event happens anyway, with the family members your family has: it may not make story sense, and its effects happen as the event says.	Avec le forçage coché, vous pouvez choisir des événements que le jeu ne lancerait pas maintenant. Un tel événement a lieu quand même, avec les membres de votre famille : l'histoire peut ne pas avoir de sens, et ses effets ont lieu comme l'événement le dit.	eString_PickEventOverrideWarning1
+strings/4127~240aa004	Events that are truly impossible (no family member the event's own code needs, or no room left in the game's records) stay closed.	Les événements vraiment impossibles (aucun membre de la famille dont le code de l'événement a besoin, ou plus de place dans les registres du jeu) restent fermés.	eString_PickEventOverrideWarning2
+strings/4128~ede05e0b	Press OK to turn the override on, or Cancel.	Appuyez sur OK pour activer le forçage, ou sur Annuler.	eString_PickEventOverrideWarning3
+strings/4129~77c2294b	Do you want to buy Pick an Event ({event}) for {price}?	Voulez-vous acheter Choisir un événement ({event}) pour {price} ?	eString_PickEventConfirm; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4130~6268f993	Press OK to confirm, or Cancel.	Appuyez sur OK pour confirmer, ou sur Annuler.	eString_PickEventConfirmPress
+strings/4131~97670d21	{event} is on its way.	{event} est en route.	eString_PickEventOnItsWay; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4132~eeb69826	Not enough money	Pas assez d'argent	eString_PickEventNoMoneyTitle
+strings/4133~21cc7988	This costs {price}, and your family has {money}.	Cela coûte {price}, et votre famille a {money}.	eString_PickEventNoMoney; the game chooses by the person's sex: keep {he/she}-style words, or write {name: m=.. | f=..}
+strings/4134~6084a90a	it needs a family member 14 or older who has a job, lives at home and is not pregnant	il faut un membre de la famille de 14 ans ou plus qui a un emploi, vit à la maison et n'est pas enceinte	eString_PickNeedsWorker
+strings/4135~51769595	it needs the family to have only one member	il faut que la famille n'ait qu'un seul membre	eString_PickNeedsOnlyMember
+strings/4136~c7b6c963	it needs $750 or more	il faut 750 $ ou plus	eString_PickNeedsMoney750
+strings/4137~72fa920b	it needs $750 or more, and then it happens half the time	il faut 750 $ ou plus, et il a alors lieu une fois sur deux	eString_PickNeedsMoney750Half
+strings/4138~62be668d	it needs a family without the Anti-Spam Software	il faut une famille sans le logiciel anti-spam	eString_PickNeedsNoAntiSpam
+strings/4139~19fd7330	it needs sunny or cloudy weather	il faut un temps ensoleillé ou nuageux	eString_PickNeedsSunnyCloudy
+strings/4140~4d466e54	it needs a flat-screen TV in the house	il faut une télévision à écran plat dans la maison	eString_PickNeedsFlatTv
+strings/4141~41ef7ef3	it needs a child at home and $750 or more	il faut un enfant à la maison et 750 $ ou plus	eString_PickNeedsChildMoney750
+strings/4142~fbb49ac7	it needs weeds in the yard and $750 or more	il faut des mauvaises herbes dans le jardin et 750 $ ou plus	eString_PickNeedsWeedsMoney750
+strings/4143~d2b8c88d	it needs two or more family members	il faut au moins deux membres dans la famille	eString_PickNeedsTwoMembers
+strings/4144~1f41caa3	it needs 5 weeds or fewer in the yard	il faut 5 mauvaises herbes ou moins dans le jardin	eString_PickNeedsFewWeeds
+strings/4145~8d7ad325	it needs a TV	il faut une télévision	eString_PickNeedsTv
+strings/4146~ca8b0a63	it needs a barbecue grill	il faut un barbecue	eString_PickNeedsGrill
+strings/4147~1022a2f3	it needs room for another child	il faut de la place pour un autre enfant	eString_PickNeedsChildRoom
+strings/4148~d6ee2e7f	it needs a free spot in the tool tray	il faut une place libre dans la barre d'outils	eString_PickNeedsTraySpot
+strings/4149~9ef4ce0a	it needs a family member at home	il faut un membre de la famille à la maison	eString_PickNeedsAnyone
+strings/4150~85c656fb	it needs a child at home	il faut un enfant à la maison	eString_PickNeedsChild
+strings/4151~965be14f	it needs a working adult or an elder at home	il faut un adulte qui travaille ou une personne âgée à la maison	eString_PickNeedsWorkerOrElder
+strings/4152~37b28359	it needs a working adult or an elder at home, and a baby	il faut un adulte qui travaille ou une personne âgée à la maison, et un bébé	eString_PickNeedsWorkerOrElderBaby
+strings/4153~64b08d56	it needs a working mom or dad at home	il faut une mère ou un père qui travaille à la maison	eString_PickNeedsWorkingParent
+strings/4154~4cf34a2e	it needs at least two children at home	il faut au moins deux enfants à la maison	eString_PickNeedsTwoChildren
+strings/4155~99408d45	it needs more than $21	il faut plus de 21 $	eString_PickNeedsMoney21
+strings/4156~31c38731	it needs a mom or dad at home and more than $255	il faut une mère ou un père à la maison et plus de 255 $	eString_PickNeedsParentMoney255
+strings/4157~dee86d81	it needs a mom or dad at home and more than $5	il faut une mère ou un père à la maison et plus de 5 $	eString_PickNeedsParentMoney5
+strings/4158~a4fb4e39	it never happens in the original game	il n'a jamais lieu dans le jeu original	eString_PickNeedsNever
+strings/4159~82c2708d	it can not be forced safely	il ne peut pas être forcé sans risque	eString_PickNeedsUnsafe
+strings/4160~8ce378ac	it needs what the event's own code checks for	il faut ce que le code de l'événement vérifie	eString_PickNeedsOwnCode
+strings/4161~c991d946	it needs the family to be as the event's story describes	il faut que la famille soit comme l'histoire de l'événement la décrit	eString_PickNeedsStory
 patch/ball.a_bouncy_red_ball_drag_it_out_of_the_tra~1e9dbd7b	A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again. It never wears out.	Une balle rouge rebondissante. Faites-la glisser hors du plateau et lâchez-la pour la lancer ; cliquez dessus pour la reprendre. Elle ne s'use jamais.	Add the Red Ball: the Ball's text on its Flea Market row and in the store's buy box; drawn by the game, at most 160 letters (a button is only so wide)
 patch/customevents.a_camping_trip~27f6cb03	a camping trip	un séjour en camping	Custom Events: the list of your events and their popups; a dialog's text, at most 80 letters
 patch/customevents.a_castle_tour~54815c5b	a castle tour	une visite de châteaux	Custom Events: the list of your events and their popups; a dialog's text, at most 80 letters
@@ -4584,7 +4626,8 @@ patch/story.turn_on_free~9f5fb9df	Turn on (free):	Activer (gratuit) :	Story / C
 patch/story.west_auxiliary_room~48d9b246	West Auxiliary Room	Pièce auxiliaire ouest	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 80 letters
 patch/story.west_room_renovation~6c9b7422	West Room Renovation	Rénovation de la pièce ouest	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 80 letters
 patch/story.yes_changes_them_now_no_changes_nothing~abb28083	Yes changes them now. No changes nothing.	Oui les change maintenant. Non ne change rien.	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 123 letters
-patch/story.your_family_does_not_have_enough_money_f~6940e644	Your family does not have enough money for this (%s).	Votre famille n'a pas assez d'argent pour cela (%s).	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 159 letters; the %s places are filled with the words shown
+patch/story.not_enough_money~eeb69826	Not enough money	Pas assez d'argent	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 80 letters
+patch/story.this_costs_s_and_your_family_has_s~eefbe4da	This costs %s, and your family has %s.	Cela coûte %s, et votre famille a %s.	Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions; a dialog's text, at most 114 letters; the %s places are filled with the words shown
 patch/time.10x~687f5e47	10x	10x	Time Controls: the Settings menu button and its dialog; a dialog's text, at most 80 letters
 patch/time.1_year_has_passed~af83e646	1 year has passed.	1 an a passé.	Time Controls: the Settings menu button and its dialog; a dialog's text, at most 80 letters
 patch/time.5x~ff6a421c	5x	5x	Time Controls: the Settings menu button and its dialog; a dialog's text, at most 80 letters

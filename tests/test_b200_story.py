@@ -257,9 +257,13 @@ def test_a_story_row_the_family_cannot_pay_for_is_logged_as_refused():
     B200History_Purchase, kind 1), with the row's English name, its price, nothing charged and why."""
     short = DLL.index("if (price > gHost->money()) {")
     branch = DLL[short:DLL.index("return TRUE;", short)]
-    assert "Message(dlg, text);" in branch and 'StoryHistory("B200History_Purchase")' in branch
+    # the area 1 spec (2026-12-11): checked before the row's own window opens, in a box titled "Not enough money"
+    assert 'TRW(L"This costs %s, and your family has %s.")' in branch
+    assert 'MessageBoxW(dlg, text, TRW(L"Not enough money"), MB_OK | MB_ICONINFORMATION);' in branch
+    assert "EndDialog" not in branch                         # the row's own window never opens
+    assert 'StoryHistory("B200History_Purchase")' in branch
     assert 'logged(1, link.item, 0, -1, 0, price, 0, how);' in branch
-    assert 'LOG_TEXT("not enough money ($%d)"), gHost->money()' in branch
+    assert 'LOG_TEXT("The family had $%d, not enough money."),' in branch
     assert '{ ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") }' in DLL
 
 

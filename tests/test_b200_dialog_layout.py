@@ -485,7 +485,7 @@ def dialogs() -> dict:
     gen = gen[gen.index("// Pick an Event") if "// Pick an Event" in gen else 0:]
     pick_start = GENERATOR.read_text(encoding="utf-8")
     pick_src = pick_start[pick_start.index("static const int kVF2PickDialogWidth"):]
-    pick_src = strip_comments(pick_src[:pick_src.index("struct VF2PickWindowed")])
+    pick_src = strip_comments(pick_src[:pick_src.index("// The dialog over the listed events:")])
 
     def build(name, src, head, given=None, runtime=None, exclusive=(), item="Item", begin="Begin", extra=None,
               functions=None):
@@ -544,14 +544,16 @@ def dialogs() -> dict:
     french_pick = {}
     for row in french_rows():
         for note in ("eString_PickEventTitle", "eString_PickEventQuestion", "eString_PickEventButton",
-                     "eString_PickEventCancel"):
+                     "eString_PickEventCancel", "eString_PickEventOverrideBox"):
             if row[3].split(";")[0].strip() == note:
                 french_pick[note] = row[1]
     build("pick-an-event", pick_src, "static bool VF2PickBuildTemplate(", item="VF2PickTemplateItem", begin=None,
           given={"prompt": french_pick.get("eString_PickEventQuestion", ""),
                  "pick": french_pick.get("eString_PickEventButton", ""),
                  "cancel": french_pick.get("eString_PickEventCancel", ""), "none": "",
-                 "kVF2PickIdList": 1001, "kVF2PickIdNote": 1002})
+                 "overrideText": french_pick.get("eString_PickEventOverrideBox", ""),
+                 "kVF2PickIdList": 1001, "kVF2PickIdNote": 1002, "kVF2PickIdOverride": 1003,
+                 "kVF2PickIdPrompt": 1004})
     t, _, items, rt, ex = out["pick-an-event"]
     consts = Constants([pick_src])
     out["pick-an-event"] = (french_pick.get("eString_PickEventTitle"),
@@ -600,7 +602,7 @@ def test_every_dialog_is_found():
     counts = {name: len(DIALOGS[name][2]) for name in NAMES}
     assert counts == {"change-appearance": 26, "custom-event-popup": 6, "custom-events": 8,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
-                      "custom-events-writer": 14, "details-upgrades": 17, "owned-upgrades": 23, "pick-an-event": 5,
+                      "custom-events-writer": 14, "details-upgrades": 17, "owned-upgrades": 23, "pick-an-event": 6,
                       "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 5}, counts
     for name in NAMES:
         _, size, items, runtime, _ = DIALOGS[name]
