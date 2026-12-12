@@ -195,23 +195,7 @@ static bool Confirm(HWND owner, const wchar_t *text) {
 }
 
 enum { ID_ST_REVIVE = 800, ID_ST_PICK, ID_ST_CUSTOM, ID_ST_LIST, ID_ST_AGE, ID_ST_HEALTH, ID_ST_HAPPY, ID_ST_ENERGY,
-       ID_ST_FED, ID_ST_SET, ID_ST_NOTE, ID_ST_ZERO, ID_ST_SKIP };
-
-// Choose Time Skip Amount, the fourth Story button (area 1 spec, 2026-12-11: VV has it in its story grid, next to Pick
-// and Custom). It is Time Controls' purchase (vf2time_b200.dll, when it is loaded): B200Time_TimeSkipPrice for the
-// label (-2 Time Controls not installed, -1 the price cannot be read, 0 free, else the store's Time Warp price) and
-// B200Time_ChooseTimeSkip for the click (its years box, question and refusals; 1 when the skip is on its way, and the
-// page closes so the game runs). Greyed out without Time Controls.
-typedef int (__cdecl *TimeSkipPriceFn)();
-typedef int (__cdecl *ChooseTimeSkipFn)(HWND owner);
-static FARPROC TimeControls(const char *name) {
-    HMODULE time = GetModuleHandleW(L"vf2time_b200.dll");
-    return time ? GetProcAddress(time, name) : 0;
-}
-static int TimeSkipPrice() {
-    TimeSkipPriceFn price = (TimeSkipPriceFn)TimeControls("B200Time_TimeSkipPrice");
-    return price ? price() : -2;
-}
+       ID_ST_FED, ID_ST_SET, ID_ST_NOTE, ID_ST_ZERO };
 
 // The Family History DLL (vf2history_b200.dll), when it is loaded: its "Values changed" record of Set exact values.
 // (Owned Upgrades is logged by the executable's VF2StorySetOwned, one "Cheat" record per upgrade: never here too.)
@@ -513,26 +497,6 @@ static void LabelStoryButton(HWND dlg, int id, int price) {
     SetDlgItemTextW(dlg, id, label);
 }
 
-// The Choose Time Skip Amount button's label, as Time Controls' own ("Choose Time Skip Amount ($N)...", "(free)...",
-// "(unavailable)..." when the price cannot be read); greyed out while Time Controls is not installed.
-static void LabelTimeSkipButton(HWND dlg) {
-    int price = TimeSkipPrice();
-    wchar_t label[200], cost[32];
-    const wchar_t *args[1] = { cost };
-    if (price == 0) {
-        SetDlgItemTextW(dlg, ID_ST_SKIP, TRW(L"Choose Time Skip Amount (free)..."));
-    } else if (price > 0) {
-        PutNumber(cost, price, true);
-        FormatW(label, 200, TRW(L"Choose Time Skip Amount (%s)..."), args, 1);
-        SetDlgItemTextW(dlg, ID_ST_SKIP, label);
-    } else if (price == -1) {
-        wcscpy_s(cost, 32, TRW(L"unavailable"));
-        FormatW(label, 200, TRW(L"Choose Time Skip Amount (%s)..."), args, 1);
-        SetDlgItemTextW(dlg, ID_ST_SKIP, label);
-    }
-    EnableWindow(GetDlgItem(dlg, ID_ST_SKIP), price >= 0);
-}
-
 static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
     switch (msg) {
     case WM_INITDIALOG: {
@@ -541,7 +505,6 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             if (price >= 0) LabelStoryButton(dlg, link.id, price);
             EnableWindow(GetDlgItem(dlg, link.id), price >= 0);   // its row is not listed: greyed out here too
         }
-        LabelTimeSkipButton(dlg);
         int stop = 90;
         SendMessageW(GetDlgItem(dlg, ID_ST_LIST), LB_SETTABSTOPS, 1, (LPARAM)&stop);
         EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());
@@ -574,11 +537,6 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             EndDialog(dlg, 1 + link.row);        // the executable buys the row as the store does
             return TRUE;
         }
-        if (id == ID_ST_SKIP) {
-            ChooseTimeSkipFn choose = (ChooseTimeSkipFn)TimeControls("B200Time_ChooseTimeSkip");
-            if (choose && choose(dlg) == 1) EndDialog(dlg, 0);     // on its way: the page closes, the game runs
-            return TRUE;
-        }
         if (LooksCommand(dlg, id)) return TRUE;
         if (id == ID_ST_SET) SetStoryValues(dlg);
         else if (id == ID_ST_OWNED) ShowOwnedUpgrades(dlg);
@@ -595,36 +553,35 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
 static Template &StoryTemplate() {
     static Template t;
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP, number = ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP;
-    t.Begin(TRW(L"Story / Cheat Upgrades"), 340, 400);
-    t.Item(BUTTON, BS_GROUPBOX, 6, 4, 328, 104, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
+    t.Begin(TRW(L"Story / Cheat Upgrades"), 340, 380);
+    t.Item(BUTTON, BS_GROUPBOX, 6, 4, 328, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
     t.Item(BUTTON, push, 14, 18, 312, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
     t.Item(BUTTON, push, 14, 38, 312, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
     t.Item(BUTTON, push, 14, 58, 312, 16, ID_ST_CUSTOM, TRW(L"Custom Events..."));
-    t.Item(BUTTON, push, 14, 78, 312, 16, ID_ST_SKIP, TRW(L"Choose Time Skip Amount..."));
-    t.Item(BUTTON, BS_GROUPBOX, 6, 112, 328, 190, -1,
+    t.Item(BUTTON, BS_GROUPBOX, 6, 92, 328, 190, -1,
            TRW(L"Set exact values for one family member (a blank box keeps the value)"));
-    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 126, 312, 62, ID_ST_LIST, L"");
-    t.Item(STATIC, SS_LEFT, 14, 196, 72, 12, -1, TRW(L"Age (years):"));
-    t.Item(EDIT, number, 88, 194, 54, 14, ID_ST_AGE, L"");
-    t.Item(STATIC, SS_LEFT, 150, 196, 76, 12, -1, TRW(L"Health (0-100):"));
-    t.Item(EDIT, number, 228, 194, 54, 14, ID_ST_HEALTH, L"");
-    t.Item(STATIC, SS_LEFT, 14, 214, 72, 12, -1, TRW(L"Happiness (0-100):"));
-    t.Item(EDIT, number, 88, 212, 54, 14, ID_ST_HAPPY, L"");
-    t.Item(STATIC, SS_LEFT, 150, 214, 76, 12, -1, TRW(L"Energy (0-100):"));
-    t.Item(EDIT, number, 228, 212, 54, 14, ID_ST_ENERGY, L"");
-    t.Item(STATIC, SS_LEFT, 14, 232, 72, 12, -1, TRW(L"Fed (0-99):"));
-    t.Item(EDIT, number, 88, 230, 54, 14, ID_ST_FED, L"");
-    t.Item(BUTTON, push, 150, 229, 132, 16, ID_ST_SET, TRW(L"Set these values..."));
-    t.Item(STATIC, SS_LEFT, 14, 248, 312, 32, ID_ST_NOTE,
+    t.Item(LISTBOX, LBS_NOTIFY | LBS_USETABSTOPS | WS_VSCROLL | WS_BORDER | WS_TABSTOP, 14, 106, 312, 62, ID_ST_LIST, L"");
+    t.Item(STATIC, SS_LEFT, 14, 176, 72, 12, -1, TRW(L"Age (years):"));
+    t.Item(EDIT, number, 88, 174, 54, 14, ID_ST_AGE, L"");
+    t.Item(STATIC, SS_LEFT, 150, 176, 76, 12, -1, TRW(L"Health (0-100):"));
+    t.Item(EDIT, number, 228, 174, 54, 14, ID_ST_HEALTH, L"");
+    t.Item(STATIC, SS_LEFT, 14, 194, 72, 12, -1, TRW(L"Happiness (0-100):"));
+    t.Item(EDIT, number, 88, 192, 54, 14, ID_ST_HAPPY, L"");
+    t.Item(STATIC, SS_LEFT, 150, 194, 76, 12, -1, TRW(L"Energy (0-100):"));
+    t.Item(EDIT, number, 228, 192, 54, 14, ID_ST_ENERGY, L"");
+    t.Item(STATIC, SS_LEFT, 14, 212, 72, 12, -1, TRW(L"Fed (0-99):"));
+    t.Item(EDIT, number, 88, 210, 54, 14, ID_ST_FED, L"");
+    t.Item(BUTTON, push, 150, 209, 132, 16, ID_ST_SET, TRW(L"Set these values..."));
+    t.Item(STATIC, SS_LEFT, 14, 228, 312, 32, ID_ST_NOTE,
            TRW(L"Age is 0 to 100,000,000 years. A value the game itself never makes (a grown-up made a child, a "
                L"child made older than 18, an age past the game's oldest) asks first: do this at your own risk."));
     // what 0 does (VV's Custom Island Event dialog has its warning line under the Health box)
-    t.Item(STATIC, SS_LEFT, 14, 282, 312, 18, ID_ST_ZERO,
+    t.Item(STATIC, SS_LEFT, 14, 262, 312, 18, ID_ST_ZERO,
            TRW(L"Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 "
                L"asks first; the game raises them again."));
-    LooksTemplate(t, 306);
-    t.Item(BUTTON, push, 6, 378, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 259, 378, 75, 16, IDOK, TRW(L"Close"));
+    LooksTemplate(t, 286);
+    t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 259, 358, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
 

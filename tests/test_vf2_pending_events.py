@@ -128,8 +128,16 @@ static void *gVF2CustomEventsModule = (void *)1;
 static int gChosen, gChooseWhy;
 static int __cdecl TestChoose() { return gChosen; }
 static int __cdecl TestChooseWhy() { return gChooseWhy; }
+// the Custom Event editor's DLL (the area 1 spec): ChooseFor gets the price; Said tells how the purchase ended
+static bool gEditorDll;
+static int gChooseForPaid = -99, gSaidQueued = -1, gSaidPaid = -1, gSaids;
+static int __cdecl TestChooseFor(int paid) { gChooseForPaid = paid; return gChosen; }
+static int __cdecl TestSaid(int queued, int paid) { ++gSaids; gSaidQueued = queued; gSaidPaid = paid; return 1; }
 static void *TestGetProc(const char *name) {
-    return !strcmp(name, "B200CustomEvents_ChooseWhy") ? (void *)&TestChooseWhy : (void *)&TestChoose;
+    if (!strcmp(name, "B200CustomEvents_ChooseWhy")) return (void *)&TestChooseWhy;
+    if (!strcmp(name, "B200CustomEvents_ChooseFor")) return gEditorDll ? (void *)&TestChooseFor : 0;
+    if (!strcmp(name, "B200CustomEvents_Said")) return gEditorDll ? (void *)&TestSaid : 0;
+    return (void *)&TestChoose;
 }
 '''
 
@@ -253,6 +261,33 @@ int main() {
     CHECK(Money.total == 10000);
     gChooseWhy = 0;
 
+    // The Custom Event editor's DLL (the area 1 spec): it gets the price for its own price question; queued, it says
+    // "on its way"; none queued, it says the money was given back (never the game's "Nothing was charged.").
+    Reset();
+    gEditorDll = true;
+    gChosen = 2;
+    VF2PurchaseCustomEvent();
+    CHECK(gChooseForPaid == 2000 && gVF2PendingCount == 1 && Money.total == 0);
+    CHECK(gSaids == 1 && gSaidQueued == 1 && gSaidPaid == 2000 && gMessages == 0 && gBought == 0);
+    gChosen = 0;
+    static const char *const kHow[] = { "No on the price question", "Cancel on the question to go on at your own risk",
+                                        "the Content Filters keep the event's sickness out (F08)" };
+    for (int why = 4; why <= 6; ++why) {
+        gChooseWhy = why;
+        VF2PurchaseCustomEvent();
+        CHECK(gSaidQueued == 0 && gSaidPaid == 2000 && gMessages == 0);      // the DLL's box, not the game's message
+        CHECK(gBoughtWhat == (why == 6 ? kVF2PurchaseRefused : kVF2PurchaseCancelled) && gBoughtBack == 2000);
+        CHECK(!strcmp(gBoughtHow, kHow[why - 4]));
+    }
+    CHECK(gSaids == 4 && Money.total == 6000 && gVF2PendingCount == 1);
+    // the queued one is gone when it is due: the money back, and the DLL says so (not "Nothing was charged.")
+    for (int i = 0; i < 4; ++i) gCustomFp[i] = 0x2F0 + i;
+    gChooseWhy = 0;
+    VF2EventsDeliverPending(0, 0);
+    CHECK(gSaids == 5 && gSaidQueued == 2 && gSaidPaid == 2000 && gMessages == 0 && Money.total == 8000);
+    CHECK(gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtHow, "it could not happen when it was due"));
+    gEditorDll = false; gSaids = 0; gChooseForPaid = -99;
+
     // The pick can't be written to disk: it is not kept (the purchase refunds), nothing is left behind.
     Reset();
     static const unsigned short kTemporary[] = { 'P','e','n','d','i','n','g',' ','E','v','e','n','t','s','.','d','a','t','.','t','m','p',0 };
@@ -356,9 +391,10 @@ def harness(tmp_path_factory):
     choose = 'GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose")'
     assert choose in text
     text = text.replace(choose, 'TestGetProc("B200CustomEvents_Choose")')
-    why = 'GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_ChooseWhy")'
-    assert why in text
-    text = text.replace(why, 'TestGetProc("B200CustomEvents_ChooseWhy")')
+    for export in ("B200CustomEvents_ChooseWhy", "B200CustomEvents_ChooseFor", "B200CustomEvents_Said"):
+        call = f'GetProcAddress(gVF2CustomEventsModule, "{export}")'
+        assert call in text, export
+        text = text.replace(call, f'TestGetProc("{export}")')
     for key, value in (("__VF2_PENDING_EVENTS_RELATIVE_PATH__", "Pending Events.dat"),
                        ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "0x2001"),
                        ("__VF2_PICK_EVENT_CANNOT_STRING_ID__", "0x2002"),

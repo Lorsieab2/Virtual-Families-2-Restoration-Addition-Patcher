@@ -873,18 +873,47 @@ public:
     }
 };
 
+// ---- Choose Time Skip Amount (area 1 spec: the owner, 2026-12-11, put it in Upgrade Me!, priced in money; it stays on
+// Time Controls too). It is Time Controls' purchase (vf2time_b200.dll): B200Time_TimeSkipPrice for the label (-2 Time
+// Controls is not installed, -1 the price cannot be read, 0 free, else the store's Time Warp price) and
+// B200Time_ChooseTimeSkip for the click (its years box, price question, refusals and log records). The row is greyed
+// out without Time Controls. Nothing is bought or logged here.
+typedef int (__cdecl *TimeSkipPriceFn)();
+typedef int (__cdecl *ChooseTimeSkipFn)(HWND owner);
+static int TimeSkipPrice() {
+    TimeSkipPriceFn price = (TimeSkipPriceFn)Export(L"vf2time_b200.dll", "B200Time_TimeSkipPrice");
+    return price ? price() : -2;
+}
+// "Choose Time Skip Amount ($N)...", "(free)...", "(unavailable)..." (the price cannot be read), or
+// "Choose Time Skip Amount..." without Time Controls; the same words as Time Controls' own button.
+static void TimeSkipLabel(wchar_t *out, int cap, int price) {
+    wchar_t cost[32];
+    const wchar_t *arg = cost;
+    if (price == 0) { lstrcpynW(out, TRW(L"Choose Time Skip Amount (free)..."), cap); return; }
+    if (price < -1) { lstrcpynW(out, TRW(L"Choose Time Skip Amount..."), cap); return; }
+    if (price > 0) PutDollars(cost, price);
+    else lstrcpynW(cost, TRW(L"unavailable"), 32);
+    FormatW(out, cap, TRW(L"Choose Time Skip Amount (%s)..."), &arg, 1);
+}
+static int BuyTimeSkip(HWND owner) {
+    ChooseTimeSkipFn choose = (ChooseTimeSkipFn)Export(L"vf2time_b200.dll", "B200Time_ChooseTimeSkip");
+    return choose ? choose(owner) : 0;
+}
+
 // ---- the Upgrades window (VV's dialog 212)
-enum { ID_UP_NAME = 1100 };
+enum { ID_UP_NAME = 1100, ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006 };
 static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE };
 
-static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
+// lp: Time Controls' time skip price (-2: not installed, the row is greyed out).
+static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
+        EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);
         SetForegroundWindow(dlg);
         return TRUE;
     }
     if (msg == WM_COMMAND && HIWORD(wp) == BN_CLICKED) {
         int id = LOWORD(wp);
-        if (id == IDCANCEL || id == ROW_STORE) { EndDialog(dlg, id); return TRUE; }
+        if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }
         for (int row : kRows)
             if (id == row) { EndDialog(dlg, id); return TRUE; }
     }
@@ -898,7 +927,10 @@ static int ShowUpgrades(HWND owner, int slot) {
     NameW(Villager(slot), name, 128);
     const wchar_t *who = name;
     FormatW(caption, 256, TRW(L"Upgrades for %s"), &who, 1);
-    t.Begin(caption, 310, 204);
+    const int skipPrice = TimeSkipPrice();
+    wchar_t skipLabel[160];
+    TimeSkipLabel(skipLabel, 160, skipPrice);
+    t.Begin(caption, 310, 236);
     wchar_t price[4][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
@@ -909,12 +941,17 @@ static int ShowUpgrades(HWND owner, int slot) {
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, price[i]);
         t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L"Buy"));
     }
-    t.Item(STATIC, SS_LEFT, 40, 138, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
-    t.Item(STATIC, SS_LEFT, 40, 150, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 139, 55, 18, ROW_STORE, TRW(L"Open"));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 170, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 190, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
-    return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, 0);
+    // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 138, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 156, 255, 9, ID_UP_SKIP_NOTE,
+           skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
+                          : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
+    t.Item(STATIC, SS_LEFT, 40, 170, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
+    t.Item(STATIC, SS_LEFT, 40, 182, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 171, 55, 18, ROW_STORE, TRW(L"Open"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 202, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 222, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
 // ---- the Change Appearance chooser (VV's dialog 218, without what Virtual Families 2 does not have)
@@ -1265,7 +1302,9 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
     HWND owner = GetActiveWindow();
     const int row = ShowUpgrades(owner, slot);
     if (row == ROW_STORE) return 1;
-    if (row == ROW_APPEARANCE) {
+    if (row == ROW_TIME_SKIP) {
+        BuyTimeSkip(owner);                              // Time Controls asks, refuses, logs and starts it
+    } else if (row == ROW_APPEARANCE) {
         ShowChooser(owner, slot);                        // VV opens the chooser at once: OK is the purchase
     } else if (row == ROW_YOUTH || row == ROW_RUNNING || row == ROW_AGE18) {
         BuyRow(owner, slot, row);
@@ -1369,6 +1408,13 @@ extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *mult
     gFreeCheats = freeCheats != 0;
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestPrice(int row) { return RowPrice(row); }
+// The Choose Time Skip Amount row: its label (from Time Controls' price) and its Buy (Time Controls' purchase).
+extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Upgrades_TestTimeSkipLabel() {
+    static wchar_t label[160];
+    TimeSkipLabel(label, 160, TimeSkipPrice());
+    return label;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestTimeSkip() { return BuyTimeSkip(0); }
 // The chooser, by its buttons: h / H next / previous head, b / B body, s change sex, p gender presentation,
 // a / y / O the head look Auto / Young / Old, u Undo changes, o OK (the chooser stays open unless OK closes it),
 // c Cancel. The result of the last OK, or -1.

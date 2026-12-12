@@ -467,7 +467,7 @@ static void LogAscii(char *out, int cap, const char *words, unsigned v, const ch
 // owner, 2026-10-10: "Choose a number of years to skip from 1-72", costing what the Time Warp costs), asked for in the
 // Virtual Families games on 2026-12-07 ("from vv: pick time warp, time warp etc from tech screen upgrades"), made the
 // same as VV's and Virtual Families 1's on 2026-12-11 (area 1 spec: the years box, the order of the checks, the words
-// of every box, the "Time Skip" records, the button on the Story page, and the skip surviving a quit).
+// of every box, the "Time Skip" records, the row in Upgrade Me!, and the skip surviving a quit).
 //
 // The player types 1 to 72 years. The family lives them as a run of this window's own Time Warp (StartTimeWarp: extra
 // age ticks the game's own IncrementAge adds, so birthdays, leaving home and old age happen as with the Time Warp),
@@ -991,7 +991,7 @@ static int AskSkipYears(HWND owner) {
     return (int)DialogBoxIndirectParamW(ThisModule, t.Get(), owner, SkipYearsProc, 0);
 }
 
-// The Choose Time Skip Amount button (Time Controls, and the Story / Cheat Upgrades page through B200Time_ChooseTimeSkip),
+// The Choose Time Skip Amount button (Time Controls, and Upgrade Me!'s row through B200Time_ChooseTimeSkip),
 // in VV's order (area 1 spec): refused while the game is paused, while a skip or a Time Warp is under way, and when
 // nobody at home can move forward in time; then the years, the price question (OK / Cancel), the money, and the start.
 // Nothing is queued or paid here: TimeSkipStep queues the first step, and pays the price once, when the game has run
@@ -1139,8 +1139,8 @@ static void TimeWarpClicked(HWND dlg) {
     if (!WarpPending) LogPurchase(kPurchaseRefused, item, 0, free ? 0 : price, LOG_TEXT("Nobody at home can move forward in time."));
 }
 
-// The Choose Time Skip Amount button's label (area 1 spec; the same on Time Controls and the Story / Cheat Upgrades
-// page): "Choose Time Skip Amount ($N)...", "Choose Time Skip Amount (free)..." with Free and Guaranteed Cheats.
+// The Choose Time Skip Amount button's label (area 1 spec; the same on Time Controls and in Upgrade Me!):
+// "Choose Time Skip Amount ($N)...", "Choose Time Skip Amount (free)..." with Free and Guaranteed Cheats.
 static void SkipButtonLabel(wchar_t *out, int cap) {
     if (FreeAndGuaranteedCheats()) {
         FormatW(out, cap, TRW(L"Choose Time Skip Amount (free)..."), 0, 0);

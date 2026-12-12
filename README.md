@@ -894,14 +894,25 @@ release bundle, like almost everything else)
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
   cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
-  Lucky Rock's icon) shows the DLL's list; the picked event plays at once in the DLL's popups, whose text scrolls.
-  Playing none gives the money back. As in Virtual Villagers' Custom Island Event window, events can also be written
-  in the game: the list window (a read-only scrolling description of the selected event; Write a New Event...,
-  Edit..., Delete, Play This Event and Cancel) opens a writer (title with a live counter, text, 0-4 answers), an
-  answer window (1-8 weighted outcomes) and an outcome window (result text, 0-16 effects), each with OK and Cancel,
-  checked by exactly `vf2_custom_events.py`'s rules. Written events have one page and are saved in the compiled line
-  format to `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside
-  the folder patching rewrites; a temporary file then a replace). As in Virtual Villagers, a custom event happens
+  Lucky Rock's icon) opens the DLL's **Custom Event** editor first, as Virtual Villagers' Custom Island Event does
+  (`B200CustomEvents_ChooseFor`, handed the price the store took): Event title and Description with live counters, the
+  answers (Answer, Outcome, Effect windows), **Family member in the picture:** (Random or someone at home, kept in
+  memory for that queued event), **Not in this game...** (a scrolling list of what VV's events can do that this game
+  cannot, and why), **From the library...**, a **?** help, **Queue event** (the default) and Cancel. What was typed is
+  kept between openings until it is queued. Queue event and the library's Play This Event check in VV's order: the
+  Content Filters (a refusal), the risk question ("Custom Event: do at your own risk", Cancel the default, on top), then
+  the price question ("Do you want to buy Custom Event for $N?"); any No ends the purchase, gives the money back and
+  is logged with its reason. Queued, "Your custom event is on its way." (`B200CustomEvents_Said`); given back, "Your
+  $N was given back.", also when a queued event cannot happen when due. The picked event plays once the store is
+  closed, in the DLL's popups, whose text scrolls; its Family History record names the choices by their button words
+  ("Choice: Dance, then Sing" on pages). The library window (a read-only "Not offered:" note above the list, a
+  read-only scrolling description of the selected event; Write a New Event..., Edit..., Delete, Play This Event and
+  Cancel) opens a writer (title with a live counter, text, 0-4 answers), an answer window (1-8 weighted outcomes) and
+  an outcome window (result text, 0-16 effects), each with OK and Cancel, checked by exactly `vf2_custom_events.py`'s
+  rules. Written events have one page and are saved in the compiled line format to
+  `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside the folder
+  patching rewrites; a temporary file then a replace). Delete asks first (No the default) and copies the file to
+  `Written Events.dat.before delete.bak` (over any older copy) before deleting. As in Virtual Villagers, a custom event happens
   only when picked, so the game's
   own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
   Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
@@ -1045,7 +1056,9 @@ release bundle, like almost everything else)
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
-  Original Looks), and **Upgrade Me! (the store)**, the game's own page as before. Each row asks first and is paid
+  Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
+  time skip for the whole family, at the Time Warp's price; greyed out without Time Controls), and **Upgrade Me!
+  (the store)**, the game's own page as before. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound
@@ -1054,8 +1067,8 @@ release bundle, like almost everything else)
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
   Time Warp everyone at home by +3 years. **Choose Time Skip Amount (price)...** (ported from Virtual
-  Villagers' Story/Cheat Upgrades, made the same as VV's and Virtual Families 1's on 2026-12-11; also a button
-  on the Story / Cheat Upgrades page) asks "How many years to skip? (1-72)" (VV's box: 1 typed and selected),
+  Villagers' Story/Cheat Upgrades, made the same as VV's and Virtual Families 1's on 2026-12-11; also a row in
+  the Details screen's Upgrade Me! window, with Details Screen Upgrades) asks "How many years to skip? (1-72)" (VV's box: 1 typed and selected),
   then VV's price question (OK / Cancel), and runs the years as the window's own Time Warps of at most 3 years
   each. As in Virtual Villagers it is refused while the game is paused, while a skip or a Time Warp is under
   way ("Not right now") and when nobody at home can move forward, before anything is asked; too little money

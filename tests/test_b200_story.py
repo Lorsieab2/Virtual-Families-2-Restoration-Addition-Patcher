@@ -263,27 +263,6 @@ def test_a_story_row_the_family_cannot_pay_for_is_logged_as_refused():
     assert '{ ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") }' in DLL
 
 
-def test_choose_time_skip_amount_is_a_story_button():
-    """Area 1 spec (2026-12-11): VV has Choose Time Skip Amount in its story grid next to Pick and Custom, so the page
-    has it too: Time Controls' own purchase (vf2time_b200.dll's B200Time_TimeSkipPrice for the label, the same words as
-    Time Controls' button, and B200Time_ChooseTimeSkip for the click); greyed out without Time Controls; the page
-    closes when the skip is on its way. Nothing is bought or logged here (Time Controls does both)."""
-    text = joined(DLL)
-    assert 't.Item(BUTTON, push, 14, 78, 312, 16, ID_ST_SKIP, TRW(L"Choose Time Skip Amount..."));' in text
-    assert 'TRW(L"Choose Time Skip Amount (free)...")' in text and 'TRW(L"Choose Time Skip Amount (%s)...")' in text
-    label = function(DLL, "static void LabelTimeSkipButton(HWND dlg) {")
-    assert "EnableWindow(GetDlgItem(dlg, ID_ST_SKIP), price >= 0);" in label
-    assert 'TimeControls("B200Time_TimeSkipPrice")' in DLL and 'GetModuleHandleW(L"vf2time_b200.dll")' in DLL
-    proc = function(DLL, "static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {")
-    assert "LabelTimeSkipButton(dlg);" in proc
-    assert 'ChooseTimeSkipFn choose = (ChooseTimeSkipFn)TimeControls("B200Time_ChooseTimeSkip");' in proc
-    assert "if (choose && choose(dlg) == 1) EndDialog(dlg, 0);" in proc
-    # the same words as Time Controls' own button
-    time_src = (ROOT / "runtime" / "native" / "b200time" / "b200time_time.inc").read_text(encoding="utf-8")
-    for words in ('TRW(L"Choose Time Skip Amount (free)...")', 'TRW(L"Choose Time Skip Amount (%s)...")'):
-        assert words in time_src, words
-
-
 # ===================================================================== the exporter and the release scripts
 def test_the_exporter_ships_the_dll_behind_cheat_upgrades(tmp_path):
     import export_offline_patch_bundle as exporter

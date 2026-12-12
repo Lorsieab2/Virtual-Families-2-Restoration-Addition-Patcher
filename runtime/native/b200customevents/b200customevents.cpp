@@ -1029,6 +1029,125 @@ static int CePickPerson() {
 
 enum { CE_REFILL = WM_APP + 1 };   // the list again; wp: the event to choose (-1: the first)
 
+// ---- the purchase's questions (the area 1 spec, 2026-12-11: the Virtual Villagers patcher's Custom Island Event)
+// Why the last B200CustomEvents_Choose / _ChooseFor picked none (B200CustomEvents_ChooseWhy), for the purchase's record.
+enum { CE_WHY_CANCEL = 0, CE_WHY_CANCEL_NONE_LISTED, CE_WHY_NO_WINDOW, CE_WHY_NOT_STARTED, CE_WHY_PRICE_NO,
+       CE_WHY_RISK_CANCEL, CE_WHY_FILTERED };
+static int gCeChooseWhy;
+static int gCePaid = -1;        // what the store took for the row (B200CustomEvents_ChooseFor); -1: an older executable
+static bool gCeEditing;         // the library was opened from the Custom Event editor: a pick ends the purchase there
+
+// "$2,000"
+static void CeDollars(int v, wchar_t *out, int cap) {
+    wchar_t digits[16], text[24];
+    int n = 0, k = 0;
+    unsigned u = v < 0 ? 0u : (unsigned)v;
+    do { digits[n++] = (wchar_t)(L'0' + u % 10); u /= 10; } while (u && n < 15);
+    text[k++] = L'$';
+    while (n) {
+        text[k++] = digits[--n];
+        if (n && n % 3 == 0) text[k++] = L',';
+    }
+    text[k] = 0;
+    wcsncpy_s(out, (size_t)cap, text, _TRUNCATE);
+}
+
+// The risk question, before a risky event is queued: VV's own box (its caption, OK/Cancel, Cancel the default, on
+// top). True: go on.
+static bool CeRiskOk(HWND owner) {
+    CeWide text;
+    text.Add(TRW(L"This event can lower health or set the food to 0."));
+    text.Add(L"\n\n");
+    text.Add(TRW(L"Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own "
+                 L"risk!"));
+    return CeMessageTitled(owner, text.p ? text.p : L"", TRW(L"Custom Event: do at your own risk"),
+                           MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONWARNING | MB_TOPMOST) == IDOK;
+}
+
+// The price question, last before the event is queued (the store took the price when the row was bought; Cancel here
+// gives it back). Not asked when nothing was charged (Free and Guaranteed Cheats) or by an older executable.
+static bool CePriceOk(HWND owner) {
+    if (gCePaid <= 0) return true;
+    wchar_t dollars[24], text[400];
+    CeDollars(gCePaid, dollars, 24);
+    _snwprintf_s(text, 400, _TRUNCATE, TRW(L"Do you want to buy Custom Event for %s?\n\nPress OK to confirm, or Cancel."),
+                 dollars);
+    return CeMessageTitled(owner, text, TRW(L"Custom Event"), MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
+}
+
+// The checks in VV's order once an event is picked or queued: the Content Filters (a refusal), the risk, the price.
+// True: it goes ahead; false: the purchase ends (gCeChooseWhy says why; the executable gives the money back and logs
+// it).
+static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
+    if (filters & gContentFilters) {
+        CeRefuse(owner, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
+                            L"illness and medical emergencies). Edit it, or untick that filter in the patcher. Your "
+                            L"money is given back."));
+        gCeChooseWhy = CE_WHY_FILTERED;
+        return false;
+    }
+    if (risky && !CeRiskOk(owner)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
+    if (!CePriceOk(owner)) { gCeChooseWhy = CE_WHY_PRICE_NO; return false; }
+    return true;
+}
+
+// The family member each queued event shows (the editor's "Family member in the picture:"), by the event's
+// fingerprint, kept in memory until it plays: a slot, and the name it had (another member in that slot: Random).
+struct CeWho { int check; int slot; wchar_t name[64]; };
+static CeWho gCeWho[32];
+static int gCeWhoNext;
+static int CeFingerprint(const wchar_t *title, const wchar_t *text);
+
+static void CeKeepWho(int index, int slot) {
+    if (slot < 0 || index < 0 || index >= gCustomEventCount) return;
+    const CeEvent &e = gCustomEvents[index];
+    CeWho &w = gCeWho[gCeWhoNext++ % 32];
+    w.check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    w.slot = slot;
+    PersonName(slot, w.name, 64);
+}
+
+// The member picked for event `index` when still at home under the same name (that pick is used up), else -1.
+static int CeTakeWho(int index) {
+    if (index < 0 || index >= gCustomEventCount) return -1;
+    const CeEvent &e = gCustomEvents[index];
+    int check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    for (int k = 0; k < 32; ++k) {
+        CeWho &w = gCeWho[k];
+        if (!w.check || w.check != check) continue;
+        w.check = 0;
+        int slots[30];
+        int n = gHost ? gHost->people(slots, 30) : 0;
+        wchar_t now[64];
+        for (int i = 0; i < n && i < 30; ++i)
+            if (slots[i] == w.slot && !wcscmp(PersonName(w.slot, now, 64), w.name)) return w.slot;
+        return -1;
+    }
+    return -1;
+}
+
+// The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now.
+static void CeNotOffered(CeWide &w) {
+    w.Add(TRW(L"Not offered:"));
+    int lines = 0;
+    for (int i = 0; i < gCustomEventCount; ++i) {
+        if (!(CeEventFilters(gCustomEvents[i]) & gContentFilters)) continue;
+        w.Add(L"\r\n");
+        w.Add(gCustomEvents[i].title);
+        w.Add(L": ");
+        w.Add(TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies)."));
+        ++lines;
+    }
+    if (gCeWrittenDamaged) {
+        w.Add(L"\r\n");
+        w.Add(L"Written Events.dat: ");
+        w.Add(TRW(L"part of it could not be read; the events after that part are not listed (a copy of the file is "
+                  L"kept beside it before it is next saved)."));
+        ++lines;
+    }
+    if (!lines) { w.Add(L" "); w.Add(TRW(L"none.")); }
+}
+
 static int CeListChosenEvent(HWND dlg) {
     HWND list = GetDlgItem(dlg, ID_CE_LIST);
     int row = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
@@ -1056,7 +1175,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         SetDlgItemTextW(dlg, ID_CE_NOTE,
             TRW(L"Events from the patcher's Custom Events folder, and events written here (kept on this computer; "
                 L"only those can be edited or deleted here). The picked one pops up in the game once the store is "
-                L"closed. Cancel plays none and gives your money back."));
+                L"closed. Cancel plays none."));
         SendMessageW(dlg, CE_REFILL, (WPARAM)-1, 0);
         CeTestStep(dlg, CE_DLG_LIST);
         return TRUE;
@@ -1083,6 +1202,9 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         SendMessageW(list, LB_SETCURSEL, gCustomEventCount ? (WPARAM)select : (WPARAM)-1, 0);
         CeListWidth(dlg, ID_CE_LIST);
         CeListChosen(dlg);
+        CeWide note;
+        CeNotOffered(note);
+        SetDlgItemTextW(dlg, ID_CE_NOT_OFFERED, note.p ? note.p : L"");
         return TRUE;
     }
     case WM_COMMAND: {
@@ -1105,8 +1227,13 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             wchar_t question[CE_LINE_CAP + 1];
             _snwprintf_s(question, CE_LINE_CAP + 1, _TRUNCATE,
                          TRW(L"Delete \"%s\"? It is gone for good: this cannot be undone."), gCustomEvents[index].title);
-            if (CeMessage(dlg, question, MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES) {
-                if (CeCommit(index, 0) == -1)
+            if (CeMessageTitled(dlg, question, TRW(L"Custom Event"), MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES) {
+                // the file as it was, kept beside it first (the area 1 spec): "<file>.before delete.bak", over any
+                // older copy; no copy, no delete
+                if (!CeKeepBeforeDelete())
+                    CeRefuse(dlg, TRW(L"A copy of your written events could not be kept in your Documents folder "
+                                      L"first, so nothing was deleted."));
+                else if (CeCommit(index, 0) == -1)
                     CeRefuse(dlg, TRW(L"The event could not be deleted from your Documents folder, so nothing was "
                                       L"changed."));
                 else
@@ -1115,6 +1242,13 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             CeTestStep(dlg, CE_DLG_LIST_BACK);
         } else if (id == ID_CE_PLAY || id == IDOK || (id == ID_CE_LIST && HIWORD(wp) == LBN_DBLCLK)) {
             if (index < 0) return TRUE;
+            // From the Custom Event editor: the purchase's checks in VV's order (a refusal, the risk, the price); a
+            // No ends the purchase (1), and the executable gives the money back and logs why.
+            if (gCeEditing) {
+                EndDialog(dlg, CeConfirm(dlg, CeEventFilters(gCustomEvents[index]), gCustomEvents[index].risky)
+                                   ? 2 + index : 1);
+                return TRUE;
+            }
             if (CeEventFilters(gCustomEvents[index]) & gContentFilters) {
                 CeRefuse(dlg, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 "
                                   L"Serious illness and medical emergencies). Edit it, or untick that filter in the "
@@ -1122,10 +1256,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
                 return TRUE;
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.
-            if (gCustomEvents[index].risky
-                && CeMessage(dlg, TRW(L"This event can lower health or set the food to 0. Do this at your own risk?"),
-                             MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONWARNING) != IDOK)
-                return TRUE;
+            if (gCustomEvents[index].risky && !CeRiskOk(dlg)) return TRUE;
             EndDialog(dlg, 2 + index);
         } else if (id == IDCANCEL) {
             EndDialog(dlg, 0);                         // nothing played: the money is given back
@@ -1140,8 +1271,11 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
 static Template &CustomEventsTemplate() {
     static Template t;
     t.Begin(TRW(L"Custom Events"), 460, 276);
-    t.Item(LISTBOX, kCeList, 10, 10, 206, 206, ID_CE_LIST, L"");
-    t.Item(EDIT, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER, 224, 10, 226, 206, ID_CE_ABOUT,
+    // "Not offered:" (read-only, scrolling), above the list
+    t.Item(EDIT, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER, 10, 10, 440, 32,
+           ID_CE_NOT_OFFERED, L"");
+    t.Item(LISTBOX, kCeList, 10, 48, 206, 168, ID_CE_LIST, L"");
+    t.Item(EDIT, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER, 224, 48, 226, 168, ID_CE_ABOUT,
            L"");
     t.Item(STATIC, SS_LEFT, 10, 222, 440, 28, ID_CE_NOTE, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 254, 120, 16, ID_CE_WRITE, TRW(L"Write a New Event..."));
@@ -1152,6 +1286,191 @@ static Template &CustomEventsTemplate() {
     return t;
 }
 
+// ---- the Custom Event editor: what the bought row opens first (VV's dialog 302; b200customevents_writer.inc draws it)
+static WEvent gCeDraft;            // what was typed, kept between openings until it is queued (VV's draft)
+static bool gCeDraftKept;
+static int gCeDraftWho = -1;       // its family member (-1 Random)
+static int gCeWhoSlots[30], gCeWhoCount;   // the Who list's members, in its order after Random
+
+// A scrolling text in a window of its own, with Close (the "Not in this game..." list, and the editor's help).
+static INT_PTR CALLBACK CeTextProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_INITDIALOG:
+        SetDlgItemTextW(dlg, ID_CE_ABOUT, (const wchar_t *)lp);
+        CeTestStep(dlg, CE_DLG_TEXT);
+        return TRUE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL) EndDialog(dlg, IDOK);
+        return TRUE;
+    case WM_CLOSE: EndDialog(dlg, IDOK); return TRUE;
+    }
+    return FALSE;
+}
+
+static Template &CeTextTemplate(const wchar_t *caption) {
+    static Template t;
+    t.Begin(caption, 360, 236);
+    t.Item(EDIT, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER, 10, 10, 340, 194, ID_CE_ABOUT,
+           L"");
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 286, 212, 64, 16, IDOK, TRW(L"Close"));
+    return t;
+}
+
+static void CeShowText(HWND owner, const wchar_t *caption, CeWide &text) {
+    DialogBoxIndirectParamW(gModule, CeTextTemplate(caption).Get(), owner, CeTextProc, (LPARAM)(text.p ? text.p : L""));
+}
+
+// What the Virtual Villagers patcher's Custom Island Event can do that a family's game cannot, and why.
+static void CeNotInThisGame(CeWide &w) {
+    w.Line(TRW(L"The Virtual Villagers patcher's Custom Island Event can do some things this game cannot:"));
+    w.Add(L"\r\n");
+    w.Line(TRW(L"- Tech points: this game has none. Prices and gifts are money here (the Money effect)."));
+    w.Line(TRW(L"- New villagers: an event cannot add a family member. Family members come only in the game's own "
+               L"ways."));
+    w.Line(TRW(L"- Deaths and disappearances: an event cannot take a family member away. The game decides that."));
+    w.Line(TRW(L"- Bringing someone back: that is the store's Revive row, not an event."));
+    w.Line(TRW(L"- Puzzles, technologies and food sources: this game has none of them."));
+    w.Line(TRW(L"- Villager skills: this game has none to raise. Promote moves someone up at work."));
+    w.Line(TRW(L"- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's "
+               L"Upgrade Me!, with Time Controls) moves the whole family forward."));
+    w.Line(TRW(L"- More than 4 buttons: the game's popup holds at most 4."));
+    w.Line(TRW(L"- Pages that branch: an event written here has one page. Pages are written in the patcher's Custom "
+               L"Events folder (see the example file there)."));
+}
+
+static void CeEditorHelp(CeWide &w) {
+    w.Line(TRW(L"Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have "
+               L"outcomes (each with its chance) and each outcome its effects."));
+    w.Add(L"\r\n");
+    w.Line(TRW(L"Family member in the picture: Random, or the family member the event is about ({name} in the "
+               L"text). Someone who is not at home when it plays is replaced by a random family member."));
+    w.Line(TRW(L"From the library...: the events from the patcher's Custom Events folder and the ones written here. "
+               L"Play This Event queues that one instead; Edit... and Delete change the written ones."));
+    w.Line(TRW(L"Not in this game...: what the Virtual Villagers patcher's events can do that this game cannot."));
+    w.Add(L"\r\n");
+    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. "
+               L"The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the "
+               L"window's X: nothing is queued, the money is given back, and what you typed waits for the next "
+               L"time."));
+}
+
+// The family member picked in the editor: a slot, or -1 for Random.
+static int CeEditorWho(HWND dlg) {
+    int row = (int)SendDlgItemMessageW(dlg, ID_WR_WHO, CB_GETCURSEL, 0, 0);
+    return row >= 1 && row <= gCeWhoCount ? gCeWhoSlots[row - 1] : -1;
+}
+
+static void CeEditorInit(HWND dlg, CeWriterEdit *s) {
+    HWND who = GetDlgItem(dlg, ID_WR_WHO);
+    SendMessageW(who, CB_ADDSTRING, 0, (LPARAM)TRW(L"Random"));
+    int n = gHost ? gHost->people(gCeWhoSlots, 30) : 0;
+    gCeWhoCount = n < 0 ? 0 : n > 30 ? 30 : n;
+    int select = 0;
+    for (int i = 0; i < gCeWhoCount; ++i) {
+        wchar_t name[64];
+        PersonName(gCeWhoSlots[i], name, 64);
+        SendMessageW(who, CB_ADDSTRING, 0, (LPARAM)(name[0] ? name : TRW(L"someone")));
+        if (gCeWhoSlots[i] == s->who) select = i + 1;   // the draft's member, when still at home
+    }
+    SendMessageW(who, CB_SETCURSEL, (WPARAM)select, 0);
+}
+
+// The words typed and the member picked, kept in the draft (the answers are kept as they are made).
+static void CeEditorKeep(HWND dlg, CeWriterEdit *s) {
+    wchar_t *title = CeControlText(dlg, ID_WR_TITLE), *text = CeControlText(dlg, ID_WR_TEXT);
+    if (title && text) {
+        free(s->e.title); free(s->e.text);
+        s->e.title = title; s->e.text = text;
+    } else {
+        free(title); free(text);
+    }
+    s->who = CeEditorWho(dlg);
+}
+
+static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id) {
+    if (id == ID_WR_OMITTED || id == ID_WR_HELP) {
+        CeWide text;
+        if (id == ID_WR_OMITTED) CeNotInThisGame(text);
+        else CeEditorHelp(text);
+        CeShowText(dlg, id == ID_WR_OMITTED ? TRW(L"Not in This Game") : TRW(L"Custom Event Help"), text);
+        return;
+    }
+    // From the library...: its Play This Event ends the editor with that event (after the purchase's checks)
+    gCeEditing = true;
+    INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), dlg, CustomEventsProc, 0);
+    gCeEditing = false;
+    if (picked >= 2 || picked == 1) {
+        CeEditorKeep(dlg, s);
+        if (picked >= 2) {
+            s->pick = (int)picked - 2;
+            CeKeepWho(s->pick, s->who);
+        }
+        EndDialog(dlg, picked >= 2 ? IDOK : IDABORT);
+    }
+    CeTestStep(dlg, CE_DLG_EDITOR_BACK);
+}
+
+// Queue event, once the event's words and answers passed the writer's checks: the purchase's checks in VV's order (a
+// refusal, the risk, the price), then it is saved with the written events (VF's saving on OK) and queued. True: queued
+// (the editor closes). A No ends the purchase (the editor closes; the draft is kept).
+static bool CeEditorQueue(HWND dlg, CeWriterEdit *s) {
+    if (CeWrittenCount() >= CE_MAX_WRITTEN) {
+        CeRefuse(dlg, TRW(L"At most 200 events can be written here. Delete one first (From the library...)."));
+        return false;
+    }
+    unsigned filters = 0;
+    for (int a = 0; a < s->e.answerCount; ++a)
+        for (int o = 0; o < s->e.answers[a].outcomeCount; ++o)
+            for (int x = 0; x < s->e.answers[a].outcomes[o].effectCount; ++x)
+                filters |= CeEffectFilters(s->e.answers[a].outcomes[o].effects[x]);
+    s->who = CeEditorWho(dlg);
+    if (!CeConfirm(dlg, filters, WRisky(s->e))) {
+        EndDialog(dlg, IDABORT);
+        return false;
+    }
+    int at = CeCommit(-1, &s->e);
+    if (at < 0) {
+        CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so it was not queued. Check that "
+                          L"the folder can be written to, then click Queue event again."));
+        return false;
+    }
+    s->saved = at;
+    CeKeepWho(at, s->who);
+    return true;
+}
+
+// The editor, for a purchase: the event queued or picked (its number + 1), or 0 (gCeChooseWhy says why).
+static int CeRunEditor(HWND owner) {
+    CeWriterEdit s;
+    memset(&s, 0, sizeof(s));
+    s.index = -1;
+    s.saved = -1;
+    s.pick = -1;
+    s.purchase = true;
+    s.who = gCeDraftWho;
+    if (gCeDraftKept) {
+        s.e = gCeDraft;                 // the draft moves into the editor
+        memset(&gCeDraft, 0, sizeof(gCeDraft));
+        gCeDraftKept = false;
+    } else {
+        s.e.title = CeDup(L"");
+        s.e.text = CeDup(L"");
+    }
+    if (!s.e.title || !s.e.text) { WFreeEvent(s.e); gCeChooseWhy = CE_WHY_NO_WINDOW; return 0; }
+    gCeChooseWhy = CE_WHY_CANCEL;
+    INT_PTR shown = DialogBoxIndirectParamW(gModule, CeEditorTemplate().Get(), owner, CeWriterProc, (LPARAM)&s);
+    if (shown == -1) gCeChooseWhy = CE_WHY_NO_WINDOW;
+    if (shown == IDOK && s.saved >= 0) {    // queued: the draft is done
+        WFreeEvent(s.e);
+        gCeDraftWho = -1;
+        return s.saved + 1;
+    }
+    gCeDraft = s.e;                         // anything else: kept for the next time
+    gCeDraftKept = true;
+    gCeDraftWho = s.who;
+    return shown == IDOK && s.pick >= 0 ? s.pick + 1 : 0;
+}
+
 // The picked event, page by page (once the store is closed: the executable delivers it). Each page is one popup: its
 // text and choices, then the chosen one's result in the same popup. Each choice's outcome is drawn before the popup
 // (so its result can follow the click); only the chosen one's effects are made. A page whose one choice has no label
@@ -1159,15 +1478,48 @@ static Template &CustomEventsTemplate() {
 // False when its first page could not be shown (the game's popup refused it): nothing happened then.
 // It is logged once it happened (CeLogEvent: a "Custom Event" record with the person, and on each page its number
 // when the event has more than one, the choice made and every effect made).
+// The choices made, by their button words: "<words>", or on pages "<words>, then <words>" (the area 1 spec). It is the
+// record's first line, before the pages' effects.
+static CeWide *gCeChoices;
+static const wchar_t kCeThen[] = L", then ";   // between two pages' choices (the log is English by design)
+
+static void CeChoiceAdd(const wchar_t *words) {
+    if (!gCeChoices) return;
+    if (gCeChoices->n) gCeChoices->Add(kCeThen);
+    gCeChoices->Add(words);
+}
+
+static void CeLogPrepend(const char *label, const wchar_t *value) {
+    static char rest[sizeof(gCeLog)];
+    int used = gCeLogUsed;
+    memcpy(rest, gCeLog, (size_t)used);
+    gCeLogUsed = 0;
+    gCeLog[0] = 0;
+    bool was = gCeLogging;
+    gCeLogging = true;
+    CeLogAdd(label, value);
+    gCeLogging = was;
+    int room = (int)sizeof(gCeLog) - 1 - gCeLogUsed;
+    if (used > room) used = room;
+    memcpy(gCeLog + gCeLogUsed, rest, (size_t)used);
+    gCeLogUsed += used;
+    gCeLog[gCeLogUsed] = 0;
+}
+
 static bool PlayCustomPages(const CeEvent &ev, int person);
 static bool PlayCustomEvent(int index) {
     if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
-    int person = CePickPerson();
+    int person = CeTakeWho(index);            // the editor's "Family member in the picture:", when still at home
+    if (person < 0) person = CePickPerson();
     CeLogReset();
+    CeWide choices;
+    gCeChoices = &choices;
     gCeLogging = true;
     bool happened = PlayCustomPages(ev, person);
     gCeLogging = false;
+    gCeChoices = 0;
+    if (happened && choices.p && choices.p[0]) CeLogPrepend("Choice", choices.p);
     if (happened) CeLogEvent(2, ev.title, -1, person);
     return happened;
 }
@@ -1219,10 +1571,7 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             _snwprintf_s(number, 12, _TRUNCATE, L"%d", shownPage + 1);
             CeLogAdd("Page", number);
         }
-        if (labelled) {
-            wchar_t letter[2] = { (wchar_t)(L'A' + pick), 0 };
-            CeLogAdd("Choice", letter);
-        }
+        if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
         if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
         free(joined);
@@ -2257,25 +2606,50 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
     return PlayCustomEvent((int)picked - 2) ? 1 : 0;
 }
 
-// Host version 3: the list only (the Special Upgrades row was bought). The picked event's number + 1, or 0 when none
-// was picked (the executable gives the money back). The executable plays it once the store is closed
-// (B200CustomEvents_CustomPlay), so nothing shows while the store is open.
-// Why the last B200CustomEvents_Choose picked none (B200CustomEvents_ChooseWhy), for the purchase's log record.
-enum { CE_WHY_CANCEL = 0, CE_WHY_CANCEL_NONE_LISTED, CE_WHY_NO_WINDOW, CE_WHY_NOT_STARTED };
-static int gCeChooseWhy;
-extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() {
+// Host version 3 (the Special Upgrades row was bought; the store took `paid`): the Custom Event editor (the area 1
+// spec: VV's Custom Island Event), which queues the event written there or one picked From the library..., after the
+// risk and price questions. The event's number + 1, or 0 when none was (the executable gives the money back). The
+// executable plays it once the store is closed (B200CustomEvents_CustomPlay), so nothing shows while the store is open.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseFor(int paid) {
     gCeChooseWhy = CE_WHY_NOT_STARTED;
+    gCePaid = paid;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
-    INT_PTR picked = DialogBoxIndirectParamW(gModule, CustomEventsTemplate().Get(), GetActiveWindow(), CustomEventsProc, 0);
-    gCeChooseWhy = picked < 0 ? CE_WHY_NO_WINDOW : gCustomEventCount ? CE_WHY_CANCEL : CE_WHY_CANCEL_NONE_LISTED;
-    return picked < 2 ? 0 : (int)picked - 1;
+    return CeRunEditor(GetActiveWindow());
 }
 
-// After B200CustomEvents_Choose gave 0: 0 Cancel (Esc, the window's X), 1 the same with no event to pick, 2 the list
-// could not be shown, 3 the DLL was not started (the reviewer on #669: the log says the real reason).
+// An older executable's call: the same editor, with no price question (its price is not known here).
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Choose() { return B200CustomEvents_ChooseFor(-1); }
+
+// After B200CustomEvents_Choose(For) gave 0: 0 Cancel (Esc, the window's X), 1 the same with no event to pick, 2 the
+// window could not be shown, 3 the DLL was not started (the reviewer on #669: the log says the real reason), 4 No on
+// the price question, 5 Cancel on the risk question, 6 the Content Filters keep the event out.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { return gCeChooseWhy; }
+
+// What the purchase came to, in a Windows box (the area 1 spec): `what` 1 queued, "Your custom event is on its way.";
+// 0 none was queued, 2 a queued one could not happen when it was due: the money given back (`paid`), or nothing
+// charged. 1 when it was said.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int paid) {
+    if (!gHost) return 0;
+    wchar_t text[400], dollars[24];
+    CeDollars(paid, dollars, 24);
+    if (what == 1)
+        wcsncpy_s(text, 400, TRW(L"Your custom event is on its way."), _TRUNCATE);
+    else if (what == 2 && paid > 0)
+        _snwprintf_s(text, 400, _TRUNCATE, TRW(L"Your custom event could not happen, so it was not played. Your %s "
+                                               L"was given back."), dollars);
+    else if (what == 2)
+        wcsncpy_s(text, 400, TRW(L"Your custom event could not happen, so it was not played. Nothing was charged."),
+                  _TRUNCATE);
+    else if (paid > 0)
+        _snwprintf_s(text, 400, _TRUNCATE, TRW(L"No custom event was queued. Your %s was given back."), dollars);
+    else
+        wcsncpy_s(text, 400, TRW(L"No custom event was queued. Nothing was charged."), _TRUNCATE);
+    LeaveFullscreen windowed;
+    CeMessageTitled(GetActiveWindow(), text, TRW(L"Custom Event"), MB_OK | MB_ICONINFORMATION);
+    return 1;
+}
 
 // An event's fingerprint: FNV-1a of its title and its first page's text, never 0. The executable keeps it with a
 // waiting pick, so a pick plays only that same event, even when the player's Custom Events folder (or a newer DLL's

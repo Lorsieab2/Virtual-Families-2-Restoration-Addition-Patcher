@@ -1780,6 +1780,7 @@ def scenario_time_skip_survives_a_quit(w: World):
     again = World(w.exe_path, w.dll_path, w.delta, install=True)
     warps, skips, _cheats = _skip_logs(again)
     _skip_file_system(again)
+    _game_screens(again)                                           # the island is played again
     again.e.files = dict(w.e.files)
     _three_at_home(again)
     for k in (0, 1, 2):
@@ -1791,7 +1792,7 @@ def scenario_time_skip_survives_a_quit(w: World):
     assert again.test_time(9) == 3 and again.test_time(10) == 9 and again.test_time(12) == 1
     for _ in range(8):
         _pass(again, 1_000)
-    assert again.test_time(9) == -1 and again.money() == 100.0, "not charged again"
+    assert again.test_time(9) == -1 and again.money() == 100.0, ("not charged again", again.test_time(9), again.money())
     assert [a for (_w, a, c, _f, _b) in warps] == [60, 60] and all(c == 0 for (_w, _a, c, _f, _b) in warps), warps
     assert [b for *_x, b in warps] == ["Choose Time Skip Amount (years 4 to 6 of 9)",
                                        "Choose Time Skip Amount (years 7 to 9 of 9)"], warps

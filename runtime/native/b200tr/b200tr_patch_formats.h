@@ -2,7 +2,7 @@
 #pragma once
 /* The patches' lines a companion DLL hands a printf-style function as its FORMAT, by the hash in their key: a
    plain '%' of their translation is written as "%%" (translation_format.runtime_text). */
-#define B200TR_PATCH_FORMAT_COUNT 107
+#define B200TR_PATCH_FORMAT_COUNT 110
 static const unsigned int B200TR_PATCH_FORMAT[] = {
     0x00fcbbc2u,
     0x09d5c1adu,
@@ -43,11 +43,13 @@ static const unsigned int B200TR_PATCH_FORMAT[] = {
     0x5b4ff116u,
     0x5cf7c58eu,
     0x61eea0afu,
+    0x629587eau,
     0x62ed1347u,
     0x6402ace0u,
     0x64b8d373u,
     0x68247847u,
     0x6940e644u,
+    0x6952cd9fu,
     0x699fefd7u,
     0x6b68b9dau,
     0x6cac557eu,
@@ -82,6 +84,7 @@ static const unsigned int B200TR_PATCH_FORMAT[] = {
     0x9f7953c3u,
     0x9febf175u,
     0xa6acd1f3u,
+    0xaa2eb87bu,
     0xb35331f5u,
     0xb6fdd631u,
     0xb795ff9cu,
