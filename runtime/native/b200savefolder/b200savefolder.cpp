@@ -105,7 +105,7 @@ static bool BesideDll(const wchar_t *name, wchar_t *out) {
 }
 
 // vf2savefolder.log: one line, rewritten at every start (the folder the game was given, or why it is Documents).
-static void Note(const wchar_t *text, const wchar_t *folder) {
+static void Log(const wchar_t *text, const wchar_t *folder) {
     wchar_t path[MAX_PATH], line[MAX_PATH * 2];
     char utf8[MAX_PATH * 6];
     if (!BesideDll(L"vf2savefolder.log", path)) return;
@@ -130,29 +130,29 @@ extern "C" __declspec(dllexport) int __cdecl B200SaveFolder_Startup() {
     gSaveStarted = 1;
     if (!BesideDll(VF_SAVE_CHOICE_FILE, choice) || !vf_save_choice_root(choice, root, MAX_PATH)
         || !vf_save_exe_stem(stem, MAX_PATH)) {
-        Note(L"Save folder: Documents (the default)", 0);
+        Log(L"Save folder: Documents (the default)", 0);
         return 0;
     }
     if (!SaveFolderMake(root)) {
-        Note(L"Save folder: Documents, because the folder picked in the patcher cannot be made now: ", root);
+        Log(L"Save folder: Documents, because the folder picked in the patcher cannot be made now: ", root);
         return 0;
     }
     if (!SaveFolderAnsi(root, ansi, MAX_PATH)) {
         DWORD n = GetShortPathNameW(root, shortName, MAX_PATH);
         if (n == 0 || n >= MAX_PATH || !SaveFolderAnsi(shortName, ansi, MAX_PATH)) {
-            Note(L"Save folder: Documents, because the game cannot be given this folder's name: ", root);
+            Log(L"Save folder: Documents, because the game cannot be given this folder's name: ", root);
             return 0;
         }
     }
     // the game appends "\LDW\<name>\<file>" in a MAX_PATH buffer: room for its longest file name
     if (strlen(ansi) + 5 + wcslen(stem) + 1 + 40 >= MAX_PATH) {
-        Note(L"Save folder: Documents, because this folder's path is too long for the game: ", root);
+        Log(L"Save folder: Documents, because this folder's path is too long for the game: ", root);
         return 0;
     }
     void **slot = SaveFolderImport(GetModuleHandleW(0), "SHELL32.dll", "SHGetSpecialFolderPathA");
     DWORD old;
     if (!slot || !VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) {
-        Note(L"Save folder: Documents, because the game's own Documents lookup was not found: ", root);
+        Log(L"Save folder: Documents, because the game's own Documents lookup was not found: ", root);
         return 0;
     }
     gSaveShGetOriginal = (ShGetFolderPathAFn)*slot;
@@ -160,7 +160,7 @@ extern "C" __declspec(dllexport) int __cdecl B200SaveFolder_Startup() {
     strcpy_s(gSaveRootA, MAX_PATH, ansi);
     *slot = (void *)&SaveFolderShGet;
     VirtualProtect(slot, sizeof *slot, old, &old);
-    Note(L"Save folder (picked in the patcher): ", root);
+    Log(L"Save folder (picked in the patcher): ", root);
     return 1;
 }
 
