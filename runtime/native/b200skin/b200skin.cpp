@@ -1692,12 +1692,22 @@ static unsigned RowClock, RowBytes;
 
 static unsigned RowSize(const SdlSurface *s) { return (unsigned)s->pitch * (unsigned)s->h; }
 
+// HD Upscaled Art (vf2hdart_b200.dll, when it is loaded): a made row is the sheet's art toned from (bx, by) on; a
+// freed row (base 0) is forgotten, as this file frees it past the exe's SDL_FreeSurface.
+typedef void(__cdecl *HdTonedFn)(void *surface, void *base, int tone, int bx, int by);
+static void HdToned(void *surface, const void *base, unsigned tone, int bx, int by) {
+    HMODULE hd = GetModuleHandleW(L"vf2hdart_b200.dll");
+    HdTonedFn toned = hd ? (HdTonedFn)GetProcAddress(hd, "B200HdArt_Toned") : 0;
+    if (toned) toned(surface, (void *)base, (int)tone, bx, by);
+}
+
 static void DropOldest(const Row *keep) {
     Row *oldest = 0;
     for (int i = 0; i < ROW_COUNT; ++i)
         if (Rows[i].surface && &Rows[i] != keep && (!oldest || Rows[i].used < oldest->used)) oldest = &Rows[i];
     if (!oldest) return;
     RowBytes -= RowSize(oldest->surface);
+    HdToned(oldest->surface, 0, 0, 0, 0);
     FreeSurface(oldest->surface);
     oldest->surface = 0;
     --B200Skin_Status.rows;
@@ -2240,6 +2250,7 @@ static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigne
     if (!free_) { DropOldest(0); return 0; }       // full: this draw is the game's own, the next finds room
     SdlSurface *made = MakeRow(Pictures[pic], mx0, my0, from, y0, height, cellWidth, personWidth, tone, lips);
     if (!made) return 0;
+    HdToned(made, from, tone, 0, y0);
     free_->surface = made;
     free_->pic = (unsigned short)pic;
     free_->row = (unsigned short)row;
@@ -2396,6 +2407,16 @@ static __declspec(naked) void BlitHook() {
     go:
         jmp dword ptr [EntryNext + 4 * E_BLIT]
     }
+}
+
+// HD Upscaled Art (vf2hdart_b200.dll, started after this DLL): it goes between BlitHook and the game's own
+// BlitRectWithAlpha, so it sees the arguments after the swap (a toned row is a surface it has no art for: drawn from
+// the screen, never in the wrong colors). `handler` is entered exactly as BlitRectWithAlpha (BlitHook jumps, the
+// game's frame and ecx unchanged); the return is where the blit goes on (the game's own code), which it calls.
+// 0 (nothing changed) while the blit hook is not in.
+extern "C" __declspec(dllexport) void *__cdecl B200Skin_ChainBlit(void *handler) {
+    if (!B200Skin_Status.installed || !handler) return 0;
+    return InterlockedExchangePointer(&EntryNext[E_BLIT], handler);
 }
 
 // Each hook: work out the tone, note it (keeping the one before), run the game's own function with the very same

@@ -76,7 +76,8 @@ PRESET_BUTTONS = (
 # Learning Skills Never Fails stays off there as well, as in the Virtual Villagers patcher (the owner, 2026-12-03).
 # Sharp Full Screen Picture (AI 4K Filter) is ON there (the owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), the AI 4K Filter with
 # black bars; Default Patches leaves it off (2026-12-08: "Turn the 4k filter off in defaults ... But keep the big
-# windows patch").
+# windows patch"). Owner's Defaults also picks Upscaled Art on the Picture tab, lossless (the owner, 2026-12-10:
+# "Owners defaults = 50% 4k filter + lossless art"); Default Patches picks the AI 4K Filter.
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
                                             difficulty_sliders.NEVER_FAILS_SETTING_ID})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
@@ -303,8 +304,11 @@ SHARP_PICTURE_FIT_KEY = "sharp_picture_fit"
 # the graphics replacement"; "how about putting the upscale stuff in a new patcher tab? settings for each game!!"):
 # the picture's style while Sharp Full Screen Picture is ticked. The styles, their words and the ini are the picture
 # kit's (picture_kit/styles.py, the Fish and Plant Tycoon Fix Patcher's, byte for byte); the tab's layout is this
-# patcher's. Upscaled Art is not offered: the owner, 2026-12-09: "hold on the upscale work until I say so".
+# patcher's. Upscaled Art (HD Upscaled Art, the LDW Ultimate HD Remaster; the owner, 2026-12-10) has its own box,
+# "Compressed art (for weak computers)": off (lossless art) by default and in both presets; HDCompressed= in the ini.
 SHARP_PICTURE_STYLE_KEY = "sharp_picture_style"
+SHARP_PICTURE_COMPRESSED_KEY = "sharp_picture_compressed"
+PICTURE_COMPRESSED_LABEL = picture_styles.COMPRESSED_LABEL
 PICTURE_STYLES = tuple(style for style in picture_styles.STYLES if style[0] in patcher.SHARP_PICTURE_STYLES)
 PICTURE_TAB_INTRO = picture_styles.TAB_INTRO
 PICTURE_TAB_NOTE = "Used only while Sharp Full Screen Picture (AI 4K Filter) is ticked on the Patches tab."
@@ -356,6 +360,20 @@ def save_saved_sharp_picture_strength(strength, settings_path: Path | None = Non
     path = settings_path or local_settings_path()
     data = _read_settings_file(path)
     data[SHARP_PICTURE_STRENGTH_KEY] = picture_strength(strength)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def load_saved_sharp_picture_compressed(settings_path: Path | None = None) -> bool:
+    """Upscaled Art's compressed art as the settings file keeps it (off unless it says True)."""
+    data = _read_settings_file(settings_path or local_settings_path())
+    return data.get(SHARP_PICTURE_COMPRESSED_KEY) is True
+
+
+def save_saved_sharp_picture_compressed(compressed: bool, settings_path: Path | None = None) -> None:
+    """Keep Upscaled Art's compressed art choice in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SHARP_PICTURE_COMPRESSED_KEY] = bool(compressed)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -650,6 +668,7 @@ def build_apply_namespace(
     sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
     sharp_picture_strength: int | None = None,
+    sharp_picture_compressed: bool | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -696,6 +715,9 @@ def build_apply_namespace(
         sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
         # and the AI 4K Filter's Strength, 0..100 in steps of 5 (None keeps the folder's own)
         sharp_picture_strength=None if sharp_picture_strength is None else picture_strength(sharp_picture_strength),
+        # and Upscaled Art's "Compressed art (for weak computers)", "on" / "off" (None keeps the folder's own)
+        sharp_picture_compressed=(None if sharp_picture_compressed is None
+                                  else "on" if sharp_picture_compressed else "off"),
         # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
@@ -1245,6 +1267,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.sharp_picture_fit: str = load_saved_sharp_picture_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
         self.sharp_picture_strength: int = load_saved_sharp_picture_strength()
+        self.sharp_picture_compressed: bool = load_saved_sharp_picture_compressed()
         self.sharp_picture_window: tk.Toplevel | None = None
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
@@ -2056,6 +2079,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_sharp_picture_fit("bars")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self.set_sharp_picture_compressed(False)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
@@ -2115,8 +2139,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_slider_values({slider.key: slider.number(slider.owners_default)
                                 for slider in difficulty_sliders.SLIDERS})
         self.set_sharp_picture_fit("bars")
-        self.set_sharp_picture_style(picture_styles.DEFAULT)
+        # Upscaled Art, lossless, with the AI 4K Filter at 50 where it cannot draw (the owner, 2026-12-10: "Owners
+        # defaults = 50% 4k filter + lossless art").
+        self.set_sharp_picture_style(picture_styles.UPSCALED_ART)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self.set_sharp_picture_compressed(False)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
@@ -2620,8 +2647,8 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     # -- the Picture tab --------------------------------------------------------
     def _build_picture_tab(self, tab: ttk.Frame) -> None:
-        """The Picture tab: the picture's style (the AI 4K Filter, with its Strength slider, and Pixel-Sharp; the
-        kit's Upscaled Art is held), each with its one line, black bars or stretch, and a live preview (the picture
+        """The Picture tab: the picture's style (the AI 4K Filter, with its Strength slider, Pixel-Sharp, and Upscaled
+        Art with its "Compressed art (for weak computers)" box), each with its one line, black bars or stretch, and a live preview (the picture
         kit's filter_preview.py) of the game's Details screen with those settings. Sized to its words: each
         explanation wraps to the tab's width."""
         tab.columnconfigure(0, weight=1)
@@ -2671,6 +2698,14 @@ class VF2PatcherGUI(ToolsTabMixin):
                                                          anchor="e")
                 self.picture_strength_number.pack(side="left", padx=(8, 0))
                 row += 2
+            elif value == picture_styles.UPSCALED_ART:
+                # its compressed art, under its line: off (lossless) unless ticked
+                self.picture_compressed_var = tk.BooleanVar(master=self.root, value=self.sharp_picture_compressed)
+                self.picture_compressed_check = ttk.Checkbutton(
+                    box, text=PICTURE_COMPRESSED_LABEL, variable=self.picture_compressed_var,
+                    command=lambda: self.set_sharp_picture_compressed(self.picture_compressed_var.get()))
+                self.picture_compressed_check.grid(row=row, column=0, sticky="w", padx=(22, 0), pady=(4, 0))
+                row += 1
         ttk.Separator(box).grid(row=row, column=0, sticky="ew", pady=8)
         ttk.Label(box, text=PICTURE_FIT_TITLE).grid(row=row + 1, column=0, sticky="w")
         self.picture_fit_var = tk.StringVar(master=self.root, value=self.sharp_picture_fit)
@@ -2731,12 +2766,19 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._picture_preview_changed()
 
     def _picture_strength_state(self) -> None:
-        """The Strength slider is the AI 4K Filter's: greyed out with Pixel-Sharp (as the Fish and Plant Tycoon Fix
-        Patcher's Picture tab)."""
+        """The Strength slider is the AI 4K Filter's (also Upscaled Art's, which falls back to it): greyed out with
+        Pixel-Sharp (as the Fish and Plant Tycoon Fix Patcher's Picture tab). The compressed art box is Upscaled
+        Art's alone."""
         scale = getattr(self, "picture_strength_scale", None)
         if scale is not None:
             with contextlib.suppress(tk.TclError):
-                scale.configure(state="normal" if self.sharp_picture_style == picture_styles.AI_4K else "disabled")
+                scale.configure(state="disabled" if self.sharp_picture_style == picture_styles.PIXEL_SHARP
+                                else "normal")
+        check = getattr(self, "picture_compressed_check", None)
+        if check is not None:
+            with contextlib.suppress(tk.TclError):
+                check.state(["!disabled"] if self.sharp_picture_style == picture_styles.UPSCALED_ART
+                            else ["disabled"])
 
     def set_sharp_picture_style(self, style: str) -> str:
         """Choose the Picture tab's style, save it, and show it on the tab."""
@@ -2771,6 +2813,21 @@ class VF2PatcherGUI(ToolsTabMixin):
             if number is not None:
                 number.configure(text=str(chosen))
         self._picture_preview_changed()
+        return chosen
+
+    def set_sharp_picture_compressed(self, compressed) -> bool:
+        """Choose Upscaled Art's compressed art (on or off), save it, and show it on the tab."""
+        chosen = bool(compressed)
+        if chosen != self.sharp_picture_compressed:
+            self.sharp_picture_compressed = chosen
+            try:
+                save_saved_sharp_picture_compressed(chosen)
+            except OSError as exc:
+                self._append_log(f"Could not save Upscaled Art's compressed art choice: {exc}\n")
+        variable = getattr(self, "picture_compressed_var", None)
+        with contextlib.suppress(tk.TclError):
+            if variable is not None and bool(variable.get()) != chosen:
+                variable.set(chosen)
         return chosen
 
     # -- Sharp Full Screen Picture (AI 4K Filter)'s Settings window -----------------
@@ -3091,6 +3148,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 sharp_picture_fit=self.sharp_picture_fit,
                 sharp_picture_style=self.sharp_picture_style,
                 sharp_picture_strength=self.sharp_picture_strength,
+                sharp_picture_compressed=self.sharp_picture_compressed,
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
             )

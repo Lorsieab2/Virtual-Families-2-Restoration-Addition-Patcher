@@ -111,6 +111,8 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
         w.sharp_picture_style = gui.load_saved_sharp_picture_style()
     if hasattr(gui, "load_saved_sharp_picture_strength"):   # a bundle from before the Strength slider has none
         w.sharp_picture_strength = gui.load_saved_sharp_picture_strength()
+    if hasattr(gui, "load_saved_sharp_picture_compressed"):  # a bundle from before Upscaled Art has none
+        w.sharp_picture_compressed = gui.load_saved_sharp_picture_compressed()
     w.sharp_picture_window = None
     w.check_logs_var = Value(gui.load_saved_check_logs())
     w.more_events_replace_percent = gui.load_saved_more_events_replace_percent()

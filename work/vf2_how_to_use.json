@@ -95,7 +95,7 @@
       "title": "Owner's Defaults",
       "guide": [
         "Get ready to backup saves and double-collect collectibles a lot. I hope you have a good understanding of the game's mechanics. You will need them to survive. -Lorsieab2, the Creator of the Patcher",
-        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters and Learning Skills Never Fails. Sharp Full Screen Picture is on (AI 4K Filter at 50, black bars).",
+        "Ticks the owner's own set: every patch except Up to 28 Children (Experimental), Content Filters and Learning Skills Never Fails. Picture: Upscaled Art (lossless), the AI 4K Filter at 50, black bars.",
         "It also ticks the eleven Difficulty Sliders (Prices, Sickness Speed, Food Eaten 2x; Salary 0.5x; Bank Interest Rate 1%; Event Frequency 4x; the rest 1x).",
         "That includes every cheat and both invisible-furniture patches: the transparent graphics replace the visible ones, so that furniture really is invisible.",
         "Of the two text patches it ticks Render Unicode with In-Game Fonts and leaves Use Unicode Font (overrides in-game fonts) off; only one can be on.",
@@ -290,7 +290,7 @@
         "An AI filter redraws the game's picture sharp at your screen's own size, up to 4K, as you play: smooth, crisp edges and text instead of blocky or blurred.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
         "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
-        "The Picture tab picks how it looks: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp.",
+        "The Picture tab picks how it looks: AI 4K Filter (the default, at Strength 50), Pixel-Sharp or Upscaled Art.",
         "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default; Owner's Defaults and Select All tick it. Not yet seen in a running game."
       ]
     },
@@ -299,11 +299,12 @@
       "title": "The Picture tab",
       "guide": [
         "How the game's picture looks when Sharp Full Screen Picture (AI 4K Filter) is ticked and the window is bigger than the game.",
-        "AI 4K Filter (the default): the picture redrawn sharp and smooth. Pixel-Sharp: each game pixel a crisp square block, only the seams softened.",
-        "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
+        "AI 4K Filter (the default): sharp and smooth. Pixel-Sharp: each game pixel a crisp square. Upscaled Art: the game's own art redrawn 4x; where it cannot be drawn, the AI 4K Filter is used.",
+        "Strength (the AI 4K Filter's, also where Upscaled Art falls back to it): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
+  "Compressed art (for weak computers), under Upscaled Art: uses less video memory at a small cost in detail. Off by default, so the art stays lossless.",
         "Black bars or stretch is here too, the same choice as the row's Settings... window.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
-        "Each choice is saved at once and used the next time you apply the patches. Default Patches and Owner's Defaults put back the AI 4K Filter at Strength 50 and black bars."
+        "Each choice is saved and used when you next apply. Default Patches: the AI 4K Filter at Strength 50, black bars. Owner's Defaults: Upscaled Art (lossless; the filter at 50 as fallback), black bars."
       ]
     },
     "sharp_picture_fit": {

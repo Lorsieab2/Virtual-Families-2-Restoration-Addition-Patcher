@@ -755,7 +755,7 @@ SETTINGS = [
     {
         "id": "sharp_picture",
         "label": "Sharp Full Screen Picture (AI 4K Filter)",
-        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Picture tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+        "description": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Picture tab can pick Pixel-Sharp or Upscaled Art instead (the game's own art redrawn 4x and drawn into a 4x picture, lossless unless Compressed art (for weak computers) is ticked; the AI 4K Filter draws wherever it cannot; Owner's Defaults picks it), and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults). The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself. With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it. Installs a small companion DLL, vf2sharp_b200.dll (and vf2hdart_b200.dll for Upscaled Art), in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them.",
         # Off by default and in Owner's Defaults, on in Select All (the owner, 2026-12-08: "Turn the 4k filter off in
         # defaults and in owners defaults for all games please. But keep the big windows patch").
         "default": False,
@@ -3230,6 +3230,47 @@ def sharp_picture_asset_patches(
         "note": "Sharp Full Screen Picture (AI 4K Filter): the game's picture drawn sharp at the window's own size; "
                 "started by vf2outfits_b200.dll. Disabling Sharp Full Screen Picture or Fix Vanilla Game Bugs "
                 "removes only this exact file.",
+    }]
+
+
+HD_ART_DLL_NAME = "vf2hdart_b200.dll"
+
+
+def hd_art_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """HD Upscaled Art (the Picture tab's Upscaled Art style; the LDW Ultimate HD Remaster): vf2hdart_b200.dll beside
+    vf2sharp_b200.dll, under the same settings. vf2outfits_b200.dll starts it right after Sharp; it installs only when
+    "Sharp Picture.ini" says Style=upscaled-art and its "Upscaled Art" art folder is there, else Sharp's AI 4K Filter
+    draws as before. Optional while the art is being made: without --hd-art-dll there is no record. A build without
+    the Outfit Pictures loader gets none either."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict) or dll_path is None:
+        return []
+    if not dll_path.is_file() or dll_path.name != HD_ART_DLL_NAME:
+        raise ValueError(f"--hd-art-dll must be an existing {HD_ART_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=HD_ART_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200HdArt_Startup" not in data or b"B200HdArt_Test" in data:
+        raise ValueError(f"{HD_ART_DLL_NAME} must be the shipped build (exports B200HdArt_Startup, no test entry "
+                         "points).")
+    payload_dir = bundle_dir / "payload" / "SharpPicture"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / HD_ART_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "sharp_picture"],
+        "note": "HD Upscaled Art (the Picture tab's Upscaled Art): the game's art drawn 4x; started by "
+                "vf2outfits_b200.dll after Sharp Full Screen Picture, which draws whenever it cannot. Disabling Sharp "
+                "Full Screen Picture or Fix Vanilla Game Bugs removes only this exact file.",
     }]
 
 
@@ -7282,6 +7323,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.sharp_picture_dll).resolve() if getattr(args, "sharp_picture_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(hd_art_asset_patches(
+            bundle_dir,
+            Path(args.hd_art_dll).resolve() if getattr(args, "hd_art_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(scrollable_slots_asset_patches(
             bundle_dir,
             Path(args.scrollable_slots_dll).resolve() if getattr(args, "scrollable_slots_dll", None) else None,
@@ -7964,6 +8010,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--details-upgrades-dll", help="The built vf2upgrades_b200.dll (runtime\\native\\build_b200upgrades.bat) to ship behind the details_upgrades setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--red-ball-dll",help="The built vf2ball_b200.dll (runtime\\native\\build_b200ball.bat) to ship behind the red_ball setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--sharp-picture-dll", help="The built vf2sharp_b200.dll (runtime\\native\\build_b200sharp.bat) to ship behind the sharp_picture setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--hd-art-dll", help="The built vf2hdart_b200.dll (runtime\\native\\build_b200hdart.bat): HD Upscaled Art, the Picture tab's Upscaled Art style, shipped beside vf2sharp_b200.dll under the same settings. Optional: without it there is no record (Sharp's AI 4K Filter draws).")
     parser.add_argument("--details-names-dll", help="The built vf2details_b200.dll (runtime\\native\\build_b200details.bat) to ship behind the full_names_on_details_screen setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--mail-hint-dll", help="The built vf2mailhint_b200.dll (runtime\\native\\build_b200mailhint.bat) to ship behind the fix_vanilla_game_bugs setting (vf2outfits_b200.dll starts it). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--furniture-layering-dll", help="The built vf2layers_b200.dll (runtime\\native\\build_b200layers.bat) to ship behind the furniture_layering setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
