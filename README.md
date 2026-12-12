@@ -1053,16 +1053,22 @@ release bundle, like almost everything else)
   **Not live tested yet** (`tests/test_b200_details_upgrades.py` runs the real DLL in a harness).
 - **Time Controls** (`.vf2time`, an Optional patch, **on by default**; since B201) - a Time Controls button
   on the game's Settings screen opens a window to pause and resume, pick Slow, Normal, Fast, 5x or 10x, and
-  Time Warp everyone at home by +3 years. **Choose Time Skip Amount... (price)** (ported from Virtual
-  Villagers' Story/Cheat Upgrades) asks for 1 to 72 years and runs them as the window's own Time Warps of at
-  most 3 years each. As in Virtual Villagers it is refused while the game is paused, and no step (the first
-  included) lands while the game is paused, one of the game's own dialogs is up (an event, an e-mail, a
-  question, a store box, a tutorial tip) or another screen such as the store is shown: each step waits until
-  the game has run, clear of all that, for about a second. It costs the store's Time Warp price once, on the
-  first step (free with Free and Guaranteed Cheats); Cancel or too little money changes nothing, and money
-  spent before the first step stops it with a message and no charge; loading a save, a new family or nobody at home
-  stops the rest without a popup. A closing "Time Skip" notice says how many years have passed, and every
-  step is in the Family History log. **The Time Warp costs the same as the store's own Time Warp**
+  Time Warp everyone at home by +3 years. **Choose Time Skip Amount (price)...** (ported from Virtual
+  Villagers' Story/Cheat Upgrades, made the same as VV's and Virtual Families 1's on 2026-12-11; also a button
+  on the Story / Cheat Upgrades page) asks "How many years to skip? (1-72)" (VV's box: 1 typed and selected),
+  then VV's price question (OK / Cancel), and runs the years as the window's own Time Warps of at most 3 years
+  each. As in Virtual Villagers it is refused while the game is paused, while a skip or a Time Warp is under
+  way ("Not right now") and when nobody at home can move forward, before anything is asked; too little money
+  is said after the question ("Not enough money"). No step (the first included) lands while the game is
+  paused, one of the game's own dialogs is up (an event, an e-mail, a question, a store box, a tutorial tip)
+  or another screen such as the store is shown: each step waits until the game has run, clear of all that,
+  for about a second. It costs the store's Time Warp price once, on the first step (free with Free and
+  Guaranteed Cheats); money spent before the first step stops it with a message and no charge. It survives a
+  quit: every save writes the paid skip under way to `Virtual Families 2 Patcher Data\Time Skip\<save>.dat`,
+  and loading the same family goes on with the rest without paying again (another family drops it). A closing
+  "Time Skip" notice says how many years have passed; the Family History log has a "Time Skip" record when it
+  starts and ends, and every step's "Time Warp" record says "Changed by: Choose Time Skip Amount (years X to Y
+  of N)". **The Time Warp costs the same as the store's own Time Warp**
   (owner decision 2026-11-01; free in releases up to B205): the companion DLL (`vf2time_b200.dll`) reads the
   store's price of its Time Warp item from the game when you click it (`CScrollingStoreScene::CalcPrice`,
   the store's own price code, so the price cheats and 0.1-10x Prices count; $2,000 in the game's table) and

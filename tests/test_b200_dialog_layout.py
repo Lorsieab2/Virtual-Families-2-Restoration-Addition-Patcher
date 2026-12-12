@@ -499,15 +499,23 @@ def dialogs() -> dict:
               for speed in ("normal", "custom", "slow")] + \
              [("%s. Speed: %s. A time warp is under way.", (state, "custom")) for state in ("Running", "Paused")]
     warp = [("Time Warp: +3 years (%s)", (shown,)) for shown in (PRICE, "unavailable", "free")]
-    skip = [("Choose Time Skip Amount... (%s)", (shown,)) for shown in (PRICE, "unavailable", "free")]
+    skip = [("Choose Time Skip Amount (%s)...", (shown,)) for shown in (PRICE, "unavailable")] + \
+           [("Choose Time Skip Amount (free)...", ())]
     build("time-controls", time_src, "static void ShowTimeControls(HWND owner)",
           given={"warpLabel": "", "skipLabel": ""},
           runtime={"ID_TC_STATUS": status, "ID_TC_WARP": warp, "ID_TC_SKIP": skip})
-    build("time-skip-amount", time_src, "static int AskSkipYears(HWND owner)")
+    skip_note = ("The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally "
+                 "after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. %s Keep the "
+                 "game running (not paused) until it is done.")
+    build("time-skip-amount", time_src, "static int AskSkipYears(HWND owner)",
+          runtime={"ID_TS_NOTE": [(skip_note, (f"It costs {PRICE} once, the Time Warp's price.",)),
+                                  (skip_note, ("It is free: Free and Guaranteed Cheats is on.",))]})
     story_rows = {
         "ID_ST_REVIVE": [("Revive a Family Member (%s)...", (PRICE,)), ("Revive a Family Member (free)...", ())],
         "ID_ST_PICK": [("Pick an Event (%s)...", (PRICE,)), ("Pick an Event (free)...", ())],
         "ID_ST_CUSTOM": [("Custom Events (%s)...", (PRICE,)), ("Custom Events (free)...", ())],
+        "ID_ST_SKIP": [("Choose Time Skip Amount (%s)...", (shown,)) for shown in (PRICE, "unavailable")] +
+                      [("Choose Time Skip Amount (free)...", ())],
         "ID_ST_SEXNOW": [("%s %s", ("Sex:", "Female")), ("%s %s", ("Sex:", "Male"))],
     }
     build("story-cheat-upgrades", story_src, "static Template &StoryTemplate()", runtime=story_rows,

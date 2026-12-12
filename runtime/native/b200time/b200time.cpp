@@ -99,6 +99,7 @@ extern "C" __declspec(dllexport) volatile B200TimeStatus B200Time_Status = { 0x4
 
 static HMODULE ThisModule;
 static wchar_t Folder[MAX_PATH];
+static bool SkipReady;     // every write is live (or, in a test build, the plan is built): the Story page's button works
 
 // path = Folder + name (no C runtime: this runs under the emulator in the tests). False if it does not fit.
 static bool InFolder(const wchar_t *name, wchar_t *path) {
@@ -385,8 +386,27 @@ extern "C" __declspec(dllexport) void __cdecl B200Time_Startup() {
     B200Time_Status.resolved = 1;
     if (Apply(plan)) {
         B200Time_Status.installed = 1;
+        SkipReady = true;
         Log("Time Controls installed (%u writes)", plan.count);
     }
+}
+
+// ---------------------------------------------------------------- the Story / Cheat Upgrades page
+// The page (vf2story_b200.dll) has the Choose Time Skip Amount button too (area 1 spec, 2026-12-11: as VV has it in
+// its story grid, next to Pick and Custom), and it is this module's purchase. Its price for the label: -2 while Time
+// Controls is not installed (the button is greyed out), -1 when the price cannot be read, 0 free (Free and Guaranteed
+// Cheats), else the store's Time Warp price.
+extern "C" __declspec(dllexport) int __cdecl B200Time_TimeSkipPrice() {
+    if (!SkipReady) return -2;
+    if (FreeAndGuaranteedCheats()) return 0;
+    return TimeWarpPrice();
+}
+
+// The button on the page: the very purchase Time Controls' button makes, over `owner`. 1 when the skip is on its way
+// (the page then closes, so the game runs), 0 otherwise (refused or called off: nothing was charged).
+extern "C" __declspec(dllexport) int __cdecl B200Time_ChooseTimeSkip(HWND owner) {
+    if (!SkipReady) return 0;
+    return TimeSkipClicked(owner) ? 1 : 0;
 }
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
@@ -409,6 +429,7 @@ extern "C" __declspec(dllexport) unsigned __cdecl B200Time_TestScanAddress() {
 extern "C" __declspec(dllexport) int __cdecl B200Time_TestPlan(int enabled, unsigned *out) {
     static Plan plan;
     int built = BuildPlan(enabled != 0, plan);
+    SkipReady = built > 0;
     out[0] = (unsigned)built;
     out[1] = built > 0 ? plan.count : 0;
     for (unsigned i = 0; built > 0 && i < plan.count; ++i) {

@@ -14008,6 +14008,33 @@
    "is_format": null
   },
   {
+   "name": "story.choose_time_skip_amount",
+   "english": "Choose Time Skip Amount...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.choose_time_skip_amount_free",
+   "english": "Choose Time Skip Amount (free)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "story.choose_time_skip_amount_s",
+   "english": "Choose Time Skip Amount (%s)...",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
+   "max_length": 93,
+   "is_format": true
+  },
+  {
    "name": "story.custom_events",
    "english": "Custom Events...",
    "wide": true,
@@ -14692,6 +14719,15 @@
    "is_format": null
   },
   {
+   "name": "story.unavailable",
+   "english": "unavailable",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.virtual_families_2_fun_patcher",
    "english": "Virtual Families 2 Fun Patcher",
    "wide": true,
@@ -14755,6 +14791,24 @@
    "is_format": null
   },
   {
+   "name": "time.1_more_year",
+   "english": "1 more year",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.1_year",
+   "english": "1 year",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "time.1_year_has_passed",
    "english": "1 year has passed.",
    "wide": true,
@@ -14773,30 +14827,30 @@
    "is_format": null
   },
   {
-   "name": "time.a_time_skip_is_under_way_s_of_s_years_so",
-   "english": "A time skip is under way: %s of %s years so far. Keep the game running until it is done. Nothing was changed.",
+   "name": "time.a_time_skip_is_already_under_way_s_to_go",
+   "english": "A time skip is already under way (%s to go). Keep the game running until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 327 letters; the %s places are filled with the words shown",
-   "max_length": 327,
+   "note": "a dialog's text, at most 252 letters; the %s places are filled with the words shown",
+   "max_length": 252,
    "is_format": true
   },
   {
    "name": "time.a_time_warp_is_already_on_its_way_keep_t",
+   "english": "A Time Warp is already on its way. Keep the game running until it is done, then choose the time skip.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 303 letters",
+   "max_length": 303,
+   "is_format": null
+  },
+  {
+   "name": "time.a_time_warp_is_already_on_its_way_keep_t_2",
    "english": "A time warp is already on its way. Keep the game running until it is done. Nothing was charged.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 285 letters",
    "max_length": 285,
-   "is_format": null
-  },
-  {
-   "name": "time.a_time_warp_is_under_way_close_this_wind",
-   "english": "A time warp is under way. Close this window and let the game run until it is done, then choose the time skip. Nothing was changed.",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 390 letters",
-   "max_length": 390,
    "is_format": null
   },
   {
@@ -14809,15 +14863,6 @@
    "is_format": null
   },
   {
-   "name": "time.choose_time_skip_amount_costs_s_the_same",
-   "english": "Choose Time Skip Amount costs %s, the same as the store's Time Warp. Your family has %s, which is not enough. Nothing was changed.",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 390 letters; the %s places are filled with the words shown",
-   "max_length": 390,
-   "is_format": true
-  },
-  {
    "name": "time.choose_time_skip_amount_is_unavailable_w",
    "english": "Choose Time Skip Amount is unavailable while the game is paused. No money has been deducted.",
    "wide": true,
@@ -14827,21 +14872,30 @@
    "is_format": null
   },
   {
-   "name": "time.choose_time_skip_amount_s",
-   "english": "Choose Time Skip Amount... (%s)",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
-   "max_length": 93,
-   "is_format": true
-  },
-  {
    "name": "time.custom",
    "english": "custom",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.do_you_want_to_buy_choose_time_skip_amou",
+   "english": "Do you want to buy Choose Time Skip Amount (%s) for %s?",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 165 letters; the %s places are filled with the words shown",
+   "max_length": 165,
+   "is_format": true
+  },
+  {
+   "name": "time.enter_a_number_of_years_from_1_to_72",
+   "english": "Enter a number of years from 1 to 72.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
    "is_format": null
   },
   {
@@ -14890,12 +14944,21 @@
    "is_format": null
   },
   {
-   "name": "time.nobody_at_home_can_age_nothing_was_chang",
-   "english": "Nobody at home can age. Nothing was changed.",
+   "name": "time.how_many_years_to_skip_1_72",
+   "english": "How many years to skip? (1-72)",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 132 letters",
-   "max_length": 132,
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "time.nobody_at_home_can_move_forward_in_time",
+   "english": "Nobody at home can move forward in time. No money has been deducted.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 204 letters",
+   "max_length": 204,
    "is_format": null
   },
   {
@@ -14910,6 +14973,24 @@
   {
    "name": "time.normal_2",
    "english": "Normal",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.not_enough_money",
+   "english": "Not enough money",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.not_right_now",
+   "english": "Not right now",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
@@ -14935,6 +15016,15 @@
    "is_format": null
   },
   {
+   "name": "time.press_ok_to_confirm_or_cancel",
+   "english": "Press OK to confirm, or Cancel.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
+   "is_format": null
+  },
+  {
    "name": "time.resume",
    "english": "Resume",
    "wide": true,
@@ -14951,6 +15041,15 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "time.s_more_years",
+   "english": "%s more years",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "time.s_speed_s",
@@ -14977,6 +15076,15 @@
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 120 letters; the %s places are filled with the words shown",
    "max_length": 120,
+   "is_format": true
+  },
+  {
+   "name": "time.s_years",
+   "english": "%s years",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
    "is_format": true
   },
   {
@@ -15007,17 +15115,8 @@
    "is_format": null
   },
   {
-   "name": "time.start",
-   "english": "Start",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
-   "is_format": null
-  },
-  {
-   "name": "time.the_family_lives_s_years_one_time_warp_o",
-   "english": "The family lives %s years, one Time Warp of at most 3 years at a time, with every normal rule: birthdays, leaving home, and old age. Keep the game running until it is done. It is free: Free and Guaranteed Cheats is on. Continue?",
+   "name": "time.the_family_moves_forward_one_time_warp_a",
+   "english": "The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. It costs %s once, the Time Warp's price. Keep the game running (not paused) until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 600 letters; the %s places are filled with the words shown",
@@ -15025,22 +15124,22 @@
    "is_format": true
   },
   {
-   "name": "time.the_family_lives_s_years_one_time_warp_o_2",
-   "english": "The family lives %s years, one Time Warp of at most 3 years at a time, with every normal rule: birthdays, leaving home, and old age. Keep the game running until it is done. It costs %s once, the store's Time Warp price. Continue?",
+   "name": "time.the_family_moves_forward_one_time_warp_a_2",
+   "english": "The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. It is free: Free and Guaranteed Cheats is on. Keep the game running (not paused) until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 600 letters; the %s places are filled with the words shown",
+   "note": "a dialog's text, at most 600 letters",
    "max_length": 600,
-   "is_format": true
+   "is_format": null
   },
   {
-   "name": "time.the_family_lives_the_years_one_time_warp",
-   "english": "The family lives the years one Time Warp (at most 3 years) at a time. Keep the game running until it is done: it waits while the game is paused, and loading a save stops it.",
+   "name": "time.the_family_moves_forward_s_one_time_warp",
+   "english": "The family moves forward %s, one Time Warp at a time.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 519 letters",
-   "max_length": 519,
-   "is_format": null
+   "note": "a dialog's text, at most 159 letters; the %s places are filled with the words shown",
+   "max_length": 159,
+   "is_format": true
   },
   {
    "name": "time.the_game_does_not_know_the_store_s_time",
@@ -15052,12 +15151,21 @@
    "is_format": null
   },
   {
-   "name": "time.the_time_skip_s_price_cannot_be_read_the",
-   "english": "The time skip's price cannot be read: the game does not know the store's Time Warp. Nothing was changed.",
+   "name": "time.the_time_skip_of_s_is_on_its_way_the_fir",
+   "english": "The time skip of %s is on its way: the first Time Warp comes once the game has run for a moment. Keep the game running (not paused): a message will say when it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 312 letters",
-   "max_length": 312,
+   "note": "a dialog's text, at most 504 letters; the %s places are filled with the words shown",
+   "max_length": 504,
+   "is_format": true
+  },
+  {
+   "name": "time.the_time_skip_s_price_cannot_be_read_the",
+   "english": "The time skip's price cannot be read: the game does not know the store's Time Warp. No money has been deducted.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 333 letters",
+   "max_length": 333,
    "is_format": null
   },
   {
@@ -15067,6 +15175,15 @@
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 360 letters; the %s places are filled with the words shown",
    "max_length": 360,
+   "is_format": true
+  },
+  {
+   "name": "time.this_costs_s_and_your_family_has_s",
+   "english": "This costs %s, and your family has %s.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
+   "max_length": 114,
    "is_format": true
   },
   {
@@ -15106,26 +15223,8 @@
    "is_format": true
   },
   {
-   "name": "time.type_a_whole_number_of_years_from_1_to_7",
-   "english": "Type a whole number of years from 1 to 72.",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 126 letters",
-   "max_length": 126,
-   "is_format": null
-  },
-  {
-   "name": "time.unavailable",
-   "english": "unavailable",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
-   "is_format": null
-  },
-  {
-   "name": "time.years_to_skip_1_to_72",
-   "english": "Years to skip (1 to 72):",
+   "name": "time.years",
+   "english": "years",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",

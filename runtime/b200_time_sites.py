@@ -162,6 +162,8 @@ GAME_STATE_SLOT_LOAD = 0x4FC588         # vtable slot 13: Load(int slot)
 GAME_STATE_SLOT_SAVE = 0x4FC58C         # vtable slot 14: Save(int slot)
 GAME_STATE_LOAD = 0x499DC0              # thiscall, ret 4, bool
 GAME_STATE_SAVE = 0x49AA00              # thiscall, ret 4
+LDW_PATH_VSLOT = 0x0C                   # theGameState vtable +0Ch: MakeGameStatePath(slot) (the time skip's file)
+CORE_MAKE_GAME_STATE_PATH = 0x475B40    # what that slot holds in the core variant (core only, proved)
 
 # vtable -> (class name, CompleteObjectLocator, TypeDescriptor) in the CORE variant; the generator
 # proves the RTTI chain of the vtables the replaced slots live in.
@@ -592,7 +594,8 @@ CORE_ONLY_CONSTANTS = ("IMAGE_BASE", "OPTIONS_DIALOG_VTABLE", "GAME_STATE_VTABLE
                        *TEST_ADDRESS_CONSTANTS, "TEST_ADDRESS_CONSTANTS",
                        "MONEY_ADJUST", "ITEM_INFO_TABLE", "STORE_TIME_WARP_PRICE",
                        "HANDLE_UPGRADE_INDEX", "HANDLE_UPGRADE_TABLE", "FIRST_UPGRADE_ITEM", "TIME_WARP_CASE",
-                       "DO_MODAL", "EVENT_MANAGER_GET", "EVENT_MANAGER_SET_MODAL", "TUTORIAL_TIP_SHOWING_GET")
+                       "DO_MODAL", "EVENT_MANAGER_GET", "EVENT_MANAGER_SET_MODAL", "TUTORIAL_TIP_SHOWING_GET",
+                       "CORE_MAKE_GAME_STATE_PATH")
 
 # The Free and Guaranteed Cheats contract (every executable from the build after B205): a writable 1-byte
 # section of this name, 0 as built, set to 1 by the patcher when the setting is ticked. The DLL finds it in

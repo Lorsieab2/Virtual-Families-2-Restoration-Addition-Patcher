@@ -263,6 +263,27 @@ def test_a_story_row_the_family_cannot_pay_for_is_logged_as_refused():
     assert '{ ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") }' in DLL
 
 
+def test_choose_time_skip_amount_is_a_story_button():
+    """Area 1 spec (2026-12-11): VV has Choose Time Skip Amount in its story grid next to Pick and Custom, so the page
+    has it too: Time Controls' own purchase (vf2time_b200.dll's B200Time_TimeSkipPrice for the label, the same words as
+    Time Controls' button, and B200Time_ChooseTimeSkip for the click); greyed out without Time Controls; the page
+    closes when the skip is on its way. Nothing is bought or logged here (Time Controls does both)."""
+    text = joined(DLL)
+    assert 't.Item(BUTTON, push, 14, 78, 312, 16, ID_ST_SKIP, TRW(L"Choose Time Skip Amount..."));' in text
+    assert 'TRW(L"Choose Time Skip Amount (free)...")' in text and 'TRW(L"Choose Time Skip Amount (%s)...")' in text
+    label = function(DLL, "static void LabelTimeSkipButton(HWND dlg) {")
+    assert "EnableWindow(GetDlgItem(dlg, ID_ST_SKIP), price >= 0);" in label
+    assert 'TimeControls("B200Time_TimeSkipPrice")' in DLL and 'GetModuleHandleW(L"vf2time_b200.dll")' in DLL
+    proc = function(DLL, "static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {")
+    assert "LabelTimeSkipButton(dlg);" in proc
+    assert 'ChooseTimeSkipFn choose = (ChooseTimeSkipFn)TimeControls("B200Time_ChooseTimeSkip");' in proc
+    assert "if (choose && choose(dlg) == 1) EndDialog(dlg, 0);" in proc
+    # the same words as Time Controls' own button
+    time_src = (ROOT / "runtime" / "native" / "b200time" / "b200time_time.inc").read_text(encoding="utf-8")
+    for words in ('TRW(L"Choose Time Skip Amount (free)...")', 'TRW(L"Choose Time Skip Amount (%s)...")'):
+        assert words in time_src, words
+
+
 # ===================================================================== the exporter and the release scripts
 def test_the_exporter_ships_the_dll_behind_cheat_upgrades(tmp_path):
     import export_offline_patch_bundle as exporter
@@ -517,11 +538,11 @@ static int Layout(const DLGTEMPLATE *page) {
     while (*q++) {}                           // title
     ++q;                                      // point size
     while (*q++) {}                           // font
-    struct R { int x, y, cx, cy; DWORD style; WORD cls; } r[64];
+    struct R { int x, y, cx, cy; DWORD style; WORD cls; WORD id; } r[64];
     for (int i = 0; i < count && i < 64; ++i) {
         if (((const BYTE *)q - p) % 4) ++q;
         const DLGITEMTEMPLATE *it = (const DLGITEMTEMPLATE *)q;
-        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style;
+        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style; r[i].id = it->id;
         q = (const WORD *)(it + 1);
         r[i].cls = q[1];
         q += 2;
@@ -537,6 +558,9 @@ static int Layout(const DLGTEMPLATE *page) {
             bool apart = r[i].x + r[i].cx <= r[j].x || r[j].x + r[j].cx <= r[i].x
                       || r[i].y + r[i].cy <= r[j].y || r[j].y + r[j].cy <= r[i].y;
             CHECK(group || apart, "controls %d and %d overlap", i, j);
+            // one id, one control (GetDlgItem finds the first: the Owned Upgrades button shared 830 with the Looks
+            // line, so it was never greyed out)
+            CHECK(r[i].id == 0xFFFF || r[i].id != r[j].id, "controls %d and %d share the id %d", i, j, r[i].id);
         }
     printf("layout: %d controls\n", count);
     return gFail ? 1 : 0;

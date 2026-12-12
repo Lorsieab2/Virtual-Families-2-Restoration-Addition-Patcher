@@ -259,7 +259,9 @@ def test_the_dll_builds_clean_with_w4_wx(built):
     import pefile
     pe = pefile.PE(str(built["release"]))
     exports = {e.name.decode() for e in pe.DIRECTORY_ENTRY_EXPORT.symbols}
-    assert exports == {"B200Time_Startup", "B200Time_Status"}, "no test entry point may ship"
+    # the Story / Cheat Upgrades page's Choose Time Skip Amount button (area 1 spec) calls the last two
+    assert exports == {"B200Time_Startup", "B200Time_Status", "B200Time_TimeSkipPrice", "B200Time_ChooseTimeSkip"}, \
+        "no test entry point may ship"
     imports = {d.dll.decode().lower() for d in pe.DIRECTORY_ENTRY_IMPORT}
     assert imports == {"kernel32.dll", "user32.dll"}
     assert pe.OPTIONAL_HEADER.DllCharacteristics & 0x40, "ASLR"
