@@ -886,27 +886,35 @@ release bundle, like almost everything else)
   matrix executables) and the emulated Family History record (`tests/b200_history_scenarios.py`); **not live tested**.
 - **All Children Collect Together** (`.vf2coll`, an Optional patch, **off by default**, on in Owner's Defaults; new
   after B212, **needs the executable rebuilt**; the owner, 2026-12-07, for every Virtual Villagers and Virtual
-  Families game) - dropping a child on a yard collectible (not a mess) gives every other child the player could drag
-  right then one copy of it, at that instant. `CCollectable::ProcessNearbyCollectables` (theMainScene::DropVillager's
-  only collectible call) starts the pickup with `NewBehavior(0x174 PickCollectable, kind)`, reached only for a yard
-  collectible the person may take (a fossil without the Rock Hound Certificate, upgrade 0x10A, gets "Special training
-  is needed" instead, so then nobody gets one); that call (stock exe 0x4138F6) is retargeted to
-  `VF2CollectTogetherNewBehavior`, which makes the game's own call first, so the dropped child's pickup is unchanged.
-  With the byte set and a child (age below 0x118 units, the game's 14 years) dropped, each other child at home, alive,
-  not in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
+  Families game; and 2026-12-11 / 12: "the item itself should visually still be able to be picked up by children as
+  normal (stock game)", "No, never twice") - dropping a child on a yard collectible (not a mess) gives that child and
+  every other child the player could drag right then one copy of it, at that instant.
+  `CCollectable::ProcessNearbyCollectables` (theMainScene::DropVillager's only collectible call) starts the pickup
+  with `NewBehavior(0x174 PickCollectable, kind)`, reached only for a yard collectible the person may take (a fossil
+  without the Rock Hound Certificate, upgrade 0x10A, gets "Special training is needed" instead, so then nobody gets
+  one); that call (stock exe 0x4138F6) is retargeted to `VF2CollectTogetherNewBehavior`, which makes the game's own
+  call first, so the dropped child's pickup is unchanged. With the byte set, a child (age below 0x118 units, the
+  game's 14 years) dropped and another child there, the dropped child first, then each other child at home, alive, not
+  in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
   dragging or picking up) gets one copy through the game's own `CCollectable::Drop`, the call a carried collectible's
   drop makes: for a yard collectible that is the Collection branch of `CCollectableItem::Drop` (count + 1, the first
   copy's collection goals, a duplicate sold online for $5 / $15 / $50 with its selling goals), which reads no person
-  and no position (only a mess's `Drop` puts a thing back on the ground). Each of them is then sent to the item as
-  `CVillagerManager::MakeAllVillagersRunTo` sends people (`ForgetPlans`, `PlanToGo` at its two speeds) and bends down
-  with `PickCollectable`'s own bend and sound and words; no `PlanToCarry`, so nothing is carried or taken from the yard,
-  and an interrupted walk keeps the copy. Each item is handed out once (its yard slot, kind, place and expiry are
-  kept). Because the copies come at once, the dropped child's own pickup, when it ends, finds the item already in the
-  Collection and sells it as a duplicate. The Family History log gets a `Collected Together` record per drop (who got
-  one, which copy was new, what duplicates were sold for, `How: All Children Collect Together`) through the Family
-  History DLL's new `B200History_CollectTogether`. Evidence: `tests/test_collect_together.py` (the hook in the game's
-  own object, the helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets
-  two, a second drop on the same item adds none) and the emulated Family History record; **not live tested**.
+  and no position (only a mess's `Drop` puts a thing back on the ground). Each of the others with empty hands is then
+  sent to the item as `CVillagerManager::MakeAllVillagersRunTo` sends people (`ForgetPlans`, `PlanToGo` at its two
+  speeds) and bends down with `PickCollectable`'s own bend and sound and words; no `PlanToCarry`, so nothing is
+  carried or taken from the yard, and an interrupted walk keeps the copy; a child already carrying something is
+  credited only and keeps its load. Nothing is taken off the ground at the drop: the dropped child's own pickup takes
+  the item, and more children can be dropped on it meanwhile. The item (its yard slot, kind, place and expiry) is kept
+  with the children it credited. `CVillager::SetCarrying`'s `CCollectable::Carry` and `CCollectable::Drop` calls
+  (their only callers) go to `VF2CollectTogetherCarry` / `VF2CollectTogetherPutDown`: a credited child's pickup of
+  that item, or a credited child dropped on it again (claimed), marks its load paid, and a paid load gives nothing
+  when it is put down, so nobody is paid twice for one item. A child the item did not credit gets the game's own
+  pickup. The Family History log gets a `Collected Together` record per drop (who got one, which copy was new, what
+  duplicates were sold for, `How: All Children Collect Together`) through the Family History DLL's new
+  `B200History_CollectTogether`. Evidence: `tests/test_collect_together.py` (the hook in the game's own object, the
+  helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets two, a second drop
+  on the same item adds none, a credited load pays nothing) and the emulated Family History record; the helper's
+  compiled tests for the 2026-12-12 change are not run yet; **not live tested**.
 - **Custom Events**, **Content Filters** and **Content Notes** (`.vf2cuev`, three Optional patches: Custom Events **on
   by default**, Content Filters **off** (also in Owner's Defaults and Select All), Content Notes **on in Owner's
   Defaults only** (off in Select All), as in the Virtual Villagers patcher; new

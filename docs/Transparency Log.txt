@@ -5342,6 +5342,19 @@ After B212: exact pickups (Fix Vanilla Game Bugs) and All Children Collect Toget
   MakeAllVillagersRunTo's speeds (F0h, 8Ch when sick or at health 25 or
   less), PlanToBend(1) and PlanToPlaySound(16h): no PlanToCarry, so nothing
   is carried or removed and an interrupted walk takes nothing back.
+- 2026-12-12 (the owner, 2026-12-11: "the item itself should visually
+  still be able to be picked up by children as normal (stock game)";
+  2026-12-12: "No, never twice"): the dropped child is credited at the
+  drop too (first), only when another child is there; a child carrying
+  something (+1BB9Ch not -1) is credited only, with no run. The item
+  (yard slot, kind, place, expiry) is kept with the household slots it
+  credited; a later drop on it is the game's own, and a credited child
+  dropped on it is claimed. CVillager::SetCarrying's two calls,
+  CCollectable::Carry at +16h and CCollectable::Drop at +28h (their only
+  callers), are retargeted to VF2CollectTogetherCarry and
+  VF2CollectTogetherPutDown: a claimed load, or a pickup that takes a
+  credited item off the ground for a child it credited, is marked paid,
+  and a paid load gives nothing when it is put down.
 - The game has no age test for dragging or picking up (CheckForVillagerClick
   and the pickup path read none), so every child the player could drag gets
   a copy, babies included.

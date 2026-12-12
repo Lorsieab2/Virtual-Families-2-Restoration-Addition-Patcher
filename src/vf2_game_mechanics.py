@@ -1249,13 +1249,16 @@ def facts() -> list[Fact]:
            ".vf2coll = 0: VF2CollectTogetherNewBehavior makes only the game's own NewBehavior(0x174) call "
            "(stock exe 0x4138F6)"))
     add(_f(COLLECTIBLES, f"Patcher option \"{OPTION_COLLECT_TOGETHER}\", on: dropping a child on a collectible in "
-                         "the yard gives every other child you could pick up right then (at home, alive, not in your "
-                         "hand) one copy of it at once, counted as a normal pickup counts it (the first copy is new in "
-                         "the Collection, the others are sold online); each of them then runs over and bends down for "
-                         "it, only for show. One item is handed out once, adults never get a copy, and the fossils "
+                         "the yard gives that child and every other child you could pick up right then (at home, alive, "
+                         "not in your hand) one copy of it at once, counted as a normal pickup counts it (the first copy "
+                         "is new in the Collection, the others are sold online); the others then run over and bend down "
+                         "for it, only for show. The item stays until the dropped child picks it up, as in the game, "
+                         "nobody is paid twice for one item, adults never get a copy, and the fossils "
                          "still need the Rock Hound Certificate.", C,
            "VF2CollectTogetherHandOut: age < 0x118; CCollectable::Drop per child (the Collection branch of "
-           "CCollectableItem::Drop); ForgetPlans, PlanToGo, PlanToBend, PlanToPlaySound(0x16)"))
+           "CCollectableItem::Drop); ForgetPlans, PlanToGo, PlanToBend, PlanToPlaySound(0x16); the item and the "
+           "children it credited are kept, and SetCarrying's Carry / Drop (VF2CollectTogetherCarry / "
+           "VF2CollectTogetherPutDown) pay a credited child's load nothing"))
 
     # ------------------------------------------------------------------ The store (spec 16, 23)
     out.extend(_store_lines())
