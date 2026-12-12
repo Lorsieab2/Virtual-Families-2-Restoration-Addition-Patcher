@@ -175,6 +175,8 @@ class Emu:
             return 0x7FFF0000, 4
         if emu.wstr(name).lower() == "vf2tr_b200.dll":
             return 0, 4                     # the Translations DLL is not loaded here: the English comes back
+        if emu.wstr(name).lower() == "ntdll.dll":
+            return 0, 4                     # no loader notifications here: the Unicode DLL looks for vf2tr at each draw
         if emu.wstr(name).lower() in emu.modules:
             return emu.modules[emu.wstr(name).lower()], 4   # a companion a test stands in for (its exports: dyn_procs)
         if emu.wstr(name).lower() == "vf2skin_b200.dll":
