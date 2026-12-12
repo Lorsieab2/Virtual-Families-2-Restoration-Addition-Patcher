@@ -138,6 +138,7 @@ inline void Install(const wchar_t *folder) {
     while (folder && folder[n] && n + 1 < MAX_PATH) { Folder[n] = folder[n]; ++n; }
     Folder[n] = 0;
     for (unsigned i = 0; i < ut::kWordListCount; ++i) Lists[i].looked = false;
+    ++ut::WordListsGeneration();                      // breaks remembered with the lists before are not used again
     ut::WordLookup() = n ? &Lookup : 0;
     ut::WordListMax() = n ? &Longest : 0;
 }

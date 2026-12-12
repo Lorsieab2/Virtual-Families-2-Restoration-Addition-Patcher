@@ -352,6 +352,53 @@ struct LineState {
     unsigned char bound[kMaxBreakUnits + 1];
 };
 
+// The word lists' generation: the host adds one whenever the lists it gives may read differently (words::Install).
+inline unsigned &WordListsGeneration() { static unsigned generation = 0; return generation; }
+
+// The breaks of texts seen lately (a text drawn again on the next frame, or wrapped again line by line, is looked up,
+// not computed again). An entry holds everything the breaks depend on: the text's bytes (kept in the pool beside its
+// breaks), ICU or not, the word lists and their generation. Its breaks are st.brk[0..BreakUnits(n)]: ComputeBreaksOnce
+// sets nothing past its unit count, which is at most n (a unit has at least one byte) and at most kMaxLineUnits.
+// Fixed size: the oldest entry and the oldest bytes of the pool are given to a new text; a text longer than
+// kBreakCacheBytes is computed each time, as before. Only the game's drawing thread wraps text.
+static const unsigned kBreakCacheEntries = 256;
+static const unsigned kBreakCacheBytes = 8192;
+static const unsigned kBreakPoolBytes = 256u * 1024u;
+struct BreakEntry {
+    bool used;
+    unsigned n, hash, generation, at;                // at: where its bytes, then its breaks, start in the pool
+    const IcuApi *icu;
+    bool (*lookup)(int, const unsigned *, unsigned);
+    unsigned (*listMax)(int);
+};
+struct BreakCache {
+    BreakEntry entries[kBreakCacheEntries];
+    unsigned next;                                   // the entry the next new text takes (oldest first)
+    unsigned top;                                    // where the next new text's bytes go in the pool
+    unsigned char pool[kBreakPoolBytes];
+};
+inline BreakCache &Breaks() { static BreakCache cache; return cache; }
+
+inline unsigned BreakUnits(unsigned n) { return n < kMaxLineUnits ? n : kMaxLineUnits; }
+inline unsigned BreakBytes(unsigned n) { return n + BreakUnits(n) + 1; }
+
+inline unsigned BreakHash(const unsigned char *s, unsigned n) {
+    unsigned h = 2166136261u;
+    for (unsigned i = 0; i < n; ++i) { h ^= s[i]; h *= 16777619u; }
+    return h;
+}
+
+inline bool SameBreakKey(const BreakCache &cache, const BreakEntry &e, const unsigned char *s, unsigned n,
+                         unsigned hash) {
+    if (!e.used || e.hash != hash || e.n != n || e.generation != WordListsGeneration() || e.icu != Icu()
+        || e.lookup != WordLookup() || e.listMax != WordListMax()) return false;
+    const unsigned char *text = cache.pool + e.at;
+    for (unsigned i = 0; i < n; ++i) if (text[i] != s[i]) return false;
+    return true;
+}
+
+inline void ComputeBreaksOnce(const unsigned char *src, unsigned n, LineState &st);
+
 // Where a line may break in the source text: st.brk[k] for 1 <= k < the unit count (the same as
 // src/vf2_line_break.break_flags): never next to a space or a line feed, and only where a letter of a script written
 // without spaces (or a zero width space) is next to the place and the rules (ICU, else the table) allow it.
@@ -361,6 +408,42 @@ inline void ComputeBreaks(const unsigned char *src, unsigned n, LineState &st) {
     for (unsigned i = 0; i < n && ascii; ++i) if (src[i] >= 0x80) ascii = false;
     if (ascii) return;                                         // no such letter: nothing to compute
     if (void (*load)() = IcuLoader()) load();
+    if (n > kBreakCacheBytes) { ComputeBreaksOnce(src, n, st); return; }
+    BreakCache &cache = Breaks();
+    unsigned hash = BreakHash(src, n), units = BreakUnits(n);
+    for (unsigned i = 0; i < kBreakCacheEntries; ++i) {
+        const BreakEntry &e = cache.entries[i];
+        if (!SameBreakKey(cache, e, src, n, hash)) continue;
+        const unsigned char *brk = cache.pool + e.at + n;
+        for (unsigned k = 0; k <= units; ++k) st.brk[k] = brk[k];
+        return;
+    }
+    ComputeBreaksOnce(src, n, st);
+    unsigned need = BreakBytes(n);
+    if (cache.top + need > kBreakPoolBytes) cache.top = 0;
+    unsigned at = cache.top;
+    cache.top += need;
+    for (unsigned i = 0; i < kBreakCacheEntries; ++i) {           // the texts whose bytes are written over now
+        BreakEntry &old = cache.entries[i];
+        if (old.used && old.at < at + need && at < old.at + BreakBytes(old.n)) old.used = false;
+    }
+    BreakEntry &e = cache.entries[cache.next];
+    cache.next = (cache.next + 1) % kBreakCacheEntries;
+    e.used = true;
+    e.n = n;
+    e.hash = hash;
+    e.at = at;
+    e.generation = WordListsGeneration();
+    e.icu = Icu();
+    e.lookup = WordLookup();
+    e.listMax = WordListMax();
+    unsigned char *text = cache.pool + at;
+    for (unsigned i = 0; i < n; ++i) text[i] = src[i];
+    for (unsigned k = 0; k <= units; ++k) text[n + k] = st.brk[k];
+}
+
+// ComputeBreaks' work for a text with a byte beyond ASCII (st.brk already all 0, ICU already looked for).
+inline void ComputeBreaksOnce(const unsigned char *src, unsigned n, LineState &st) {
     Units it;
     it.Init(src, n);
     Unit u;

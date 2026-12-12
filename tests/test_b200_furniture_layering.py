@@ -810,3 +810,50 @@ def test_a_pin_that_is_not_found_installs_nothing(built, damage):
     assert w.protects == []
     assert (w.e.read(w.call_site, 5), w.e.r32(w.vtable + S.GS_LOAD_VSLOT),
             w.e.r32(w.vtable + S.GS_SAVE_VSLOT)) == w.stock
+
+
+def test_the_step_index_gives_the_same_step_as_the_list_it_indexes(built):
+    """FindStep asks an index of the steps by (id, item), made again only after a step changed: thousands of random
+    sets, changes and removals (the list full at 512 too) and every step asked after each, against the list's own
+    rule (the first entry with that id and item; a removed one takes the last one's place)."""
+    import random
+    w = World(built["test"], 0)
+    e = w.e
+    put, ask = e.dll_export("B200Layers_TestSetStep"), e.dll_export("B200Layers_TestStep")
+    model: list[list[int]] = []                                # [id, item, step], as Steps holds them
+
+    def set_step(i, item, step):
+        e.call(put, [i & 0xFFFFFFFF, item & 0xFFFFFFFF, step & 0xFFFFFFFF])
+        for k, (mi, mt, _s) in enumerate(model):
+            if (mi, mt) == (i, item):
+                if step:
+                    model[k][2] = step
+                else:
+                    model[k] = model[-1]
+                    model.pop()
+                return
+        if step and len(model) < S.FM_MAX_RECORDS:
+            model.append([i, item, step])
+
+    def step_of(i, item):
+        got = e.call(ask, [i & 0xFFFFFFFF, item & 0xFFFFFFFF])
+        return struct.unpack("<i", struct.pack("<I", got))[0]
+
+    def want(i, item):
+        return next((s for mi, mt, s in model if (mi, mt) == (i, item)), 0)
+
+    rng = random.Random(1207)
+    keys = [(rng.randrange(-3, 900), rng.choice([0x1B0, 0x1B1, 0x200, 7, -1, 0x7FFFFFFF])) for _ in range(700)]
+    for i, item in keys[:600]:                                 # past the list's 512 places
+        set_step(i, item, rng.randrange(-40, 40) or 1)
+    assert len(model) == S.FM_MAX_RECORDS
+    for i, item in keys:
+        assert step_of(i, item) == want(i, item), (i, item)
+    for round_ in range(1500):
+        i, item = rng.choice(keys)
+        set_step(i, item, rng.choice([0, 0, rng.randrange(-40, 40)]))
+        for qi, qitem in [rng.choice(keys) for _ in range(3)] + [(i, item)]:
+            assert step_of(qi, qitem) == want(qi, qitem), (round_, qi, qitem)
+    for i, item in keys:
+        assert step_of(i, item) == want(i, item), (i, item)
+    assert w.status()["steps"] == len(model)

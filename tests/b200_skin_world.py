@@ -438,6 +438,16 @@ class SkinWorld:
             emu.write(emu.arg(0), struct.pack("<Q", 0x123456789))
             return 1, 4
 
+        # The pre-warm worker (StartWarm): an event and a thread that never runs here, so every row queued after a
+        # load is taken off the queue at its first draw and made on the game's thread, as without the worker.
+        WARM_EVENT, WARM_THREAD = 0xE0E0, 0xE0E4
+        file_close = e.imports["CloseHandle"]
+
+        def close_handle(emu):
+            if emu.arg(0) in (WARM_EVENT, WARM_THREAD):
+                return 1, 4
+            return file_close(emu)
+
         e.imports.update({
             "VirtualProtect": protect, "FlushInstructionCache": lambda emu: (1, 12),
             "GetCurrentProcess": lambda emu: (INVALID, 0), "GetCurrentProcessId": lambda emu: (0x1234, 0),
@@ -446,6 +456,8 @@ class SkinWorld:
             "GetModuleFileNameW": module_file_name, "GetProcAddress": proc_address,
             "GetPrivateProfileIntW": profile, "VirtualAlloc": virtual_alloc, "VirtualFree": lambda emu: (1, 12),
             "lstrcmpiW": lambda emu: (_compare(emu.wstr(emu.arg(0)).casefold(), emu.wstr(emu.arg(1)).casefold()), 8),
+            "CreateEventW": lambda emu: (WARM_EVENT, 16), "CreateThread": lambda emu: (WARM_THREAD, 24),
+            "SetThreadPriority": lambda emu: (1, 8), "SetEvent": lambda emu: (1, 4), "CloseHandle": close_handle,
         })
 
     # SDL (cdecl)
