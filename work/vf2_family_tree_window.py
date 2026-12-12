@@ -552,7 +552,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
             messagebox.showerror(title, "Windows did not report where your Documents folder is, so the "
                                         "save folders cannot be found.", parent=master)
             return None
-        folders = save_backup.find_save_folders(documents)   # the stock game's own folder among them
+        # the stock game's own folder among them, and every patched copy's picked save folder (Custom Save Folder)
+        game_folder = _guess_game_folder(app)
+        folders = save_backup.find_save_folders(documents, [Path(game_folder)] if game_folder else [])
     dialog = tk.Toplevel(master)
     dialog.title(title)
     dialog.transient(master)

@@ -1,7 +1,8 @@
 """Back Up Saves / Restore Saves for Virtual Families 2.
 
 Where the saves are
-    Virtual Families 2 saves into Documents\\LDW\\<its exe's name cut at the FIRST dot>.
+    Virtual Families 2 saves into Documents\\LDW\\<its exe's name cut at the FIRST dot>, or, for a patched
+    copy with its own save folder picked (Custom Save Folder, vf2_save_folder), <that folder>\\LDW\\<the same name>.
     The stock game is "Virtual Families 2"; a patched game is named after the
     modded exe the patcher built ("Virtual Families 2 - Modded B202", ...). An exe
     named "Foo.B202.exe" saves into "Foo", so the exe's name can never be read back
@@ -67,6 +68,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Protocol
 
+import vf2_save_folder as save_folder_resolver
+
 GAME_TITLE = "Virtual Families 2"
 BACKUPS_FOLDER = "Backups"
 BACKUP_PREFIX = "Backup "
@@ -124,42 +127,9 @@ class RestoreRefused(BackupError):
 
 
 def documents_folder() -> Path | None:
-    """The Documents folder as Windows resolves it (follows redirection), or None."""
-    if sys.platform != "win32":
-        return None
-    try:
-        from ctypes import wintypes
-
-        class GUID(ctypes.Structure):
-            _fields_ = [
-                ("Data1", wintypes.DWORD),
-                ("Data2", wintypes.WORD),
-                ("Data3", wintypes.WORD),
-                ("Data4", ctypes.c_ubyte * 8),
-            ]
-
-        folder_id = GUID(
-            0xFDD39AD0, 0x238F, 0x46AF,
-            (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7),
-        )
-        shell32 = ctypes.windll.shell32
-        ole32 = ctypes.windll.ole32
-        shell32.SHGetKnownFolderPath.argtypes = [
-            ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p),
-        ]
-        shell32.SHGetKnownFolderPath.restype = ctypes.c_long
-        ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
-        ole32.CoTaskMemFree.restype = None
-        result = ctypes.c_wchar_p()
-        status = shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(result))
-        try:
-            if status == 0 and result.value:
-                return Path(result.value)
-        finally:
-            ole32.CoTaskMemFree(ctypes.cast(result, ctypes.c_void_p))
-    except (OSError, AttributeError):
-        pass
-    return None
+    """The Documents folder as Windows resolves it (follows redirection), or None: the Custom Save Folder resolver's
+    (vf2_save_folder.documents_folder), the one place every tool asks."""
+    return save_folder_resolver.documents_folder()
 
 
 def is_patcher_save_folder(name: str) -> bool:
@@ -167,33 +137,38 @@ def is_patcher_save_folder(name: str) -> bool:
     return name.casefold().startswith(f"{GAME_TITLE} - Modded".casefold())
 
 
-def find_save_folders(documents: Path | None) -> list[Path]:
-    """Every Documents\\LDW\\Virtual Families 2... folder, the patcher's own ("- Modded") first.
+def find_save_folders(documents: Path | None, game_dirs: tuple[Path, ...] | list[Path] = (),
+                      registry: Path | None = None) -> list[Path]:
+    """Every <root>\\LDW\\Virtual Families 2... folder, the patcher's own ("- Modded") first.
 
+    The roots are Documents and every patched copy's own picked save folder (Custom Save Folder:
+    vf2_save_folder.save_roots, for ``game_dirs`` and every copy a folder was picked for in this patcher).
     The game names its save folder after its exe, so the stock "Virtual Families 2", every
     "Virtual Families 2 - Modded ..." build and any copy the player made are listed.  "Virtual Families"
     (the first game) is never listed.
     """
-    if documents is None:
-        return []
-    ldw = documents / "LDW"
-    if not ldw.is_dir():
-        return []
     title = GAME_TITLE.casefold()
-    found = [
-        entry for entry in ldw.iterdir()
-        if entry.is_dir() and (entry.name.casefold() == title or entry.name.casefold().startswith(title + " "))
-    ]
+    found: list[Path] = []
+    for root in save_folder_resolver.save_roots(documents, game_dirs, registry):
+        ldw = root / save_folder_resolver.LDW
+        try:
+            entries = list(ldw.iterdir()) if ldw.is_dir() else []
+        except OSError:          # a picked folder on a drive that is not there now
+            entries = []
+        found.extend(
+            entry for entry in entries
+            if entry.is_dir() and (entry.name.casefold() == title or entry.name.casefold().startswith(title + " "))
+        )
 
-    def order(path: Path) -> tuple[int, str]:
-        return (0 if is_patcher_save_folder(path.name) else 1, path.name.casefold())
+    def order(path: Path) -> tuple[int, str, str]:
+        return (0 if is_patcher_save_folder(path.name) else 1, path.name.casefold(), str(path).casefold())
 
     return sorted(found, key=order)
 
 
 def exe_save_folder_name(exe_name: str) -> str:
-    """The Documents\\LDW folder an exe saves into: its name cut at the first dot."""
-    return exe_name.split(".", 1)[0]
+    """The LDW folder an exe saves into: its name cut at the first dot (vf2_save_folder.exe_stem)."""
+    return save_folder_resolver.exe_stem(exe_name)
 
 
 def running_games(save_folder: Path, processes: "ProcessController") -> list[tuple[int, str]]:

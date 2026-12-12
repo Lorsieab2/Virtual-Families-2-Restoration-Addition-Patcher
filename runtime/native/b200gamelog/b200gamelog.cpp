@@ -18,8 +18,9 @@
 //   * the file is only created when something is written.
 //
 // WHAT THIS DOES.  The executable's Time Controls wrapper on theGame::Init's first call (theGameState::Get, before
-// the string manager, the fonts and the first picture are loaded) loads this DLL first of all companion DLLs while
-// the Keep the Game's Own Log byte (.vf2glog) is 1, and calls B200GameLog_Startup with a host table that holds the
+// the string manager, the fonts and the first picture are loaded) loads this DLL first of all companion DLLs (after
+// only the Custom Save Folder DLL, vf2savefolder_b200.dll, which every patched game starts) while the Keep the Game's
+// Own Log byte (.vf2glog) is 1, and calls B200GameLog_Startup with a host table that holds the
 // address of the game's own ldwLog::WriteLine (the executable takes it from the linker, so this DLL holds no game
 // address). Installing is: vf2gamelog.ini says KeepGameLog=1; the host table is the one this DLL knows; the address
 // is inside the executable's image, in committed executable memory, and the function's first 37 bytes are
@@ -42,10 +43,11 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include <windows.h>
-#include <shlobj.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "../common/save_folder.h"
 
 #define ROLL_BYTES (4u * 1024u * 1024u)
 #define REPEAT_SECONDS 60
@@ -96,7 +98,7 @@ static const unsigned char WRITER_WILD[STOCK_LENGTH] = {
 static CRITICAL_SECTION lock;
 static int lock_ready;
 static HMODULE this_module;
-static wchar_t folder[MAX_PATH];             // Documents\LDW\<exe name>
+static wchar_t folder[MAX_PATH];             // the save folder: Documents\LDW\<exe name>, or the picked one
 static int folder_state;                     // 0 unknown, 1 known, -1 none
 static HANDLE file = INVALID_HANDLE_VALUE;
 static unsigned int file_size;
@@ -188,46 +190,17 @@ static unsigned int stamp_text(char *out) {
 
 // ---- The file -----------------------------------------------------------------------------------------------------
 
-// Documents\LDW\<exe name, cut at its first dot> -- the game's own folder for ldwLog.txt (ldwGameState::MakePath),
-// created as the game creates it.
+// The game's own folder for ldwLog.txt, the folder its saves are in (ldwGameState::MakePath): Documents\LDW\<exe name
+// cut at its first dot>, or the copy's picked folder's LDW\<name> (Custom Save Folder), as
+// runtime/native/common/save_folder.h gives it to every companion. Created as the game creates it.
 static int resolve_folder(void) {
-    wchar_t docs[MAX_PATH], exe[MAX_PATH];
-    wchar_t *base;
-    DWORD n;
-    int i;
     if (folder_state != 0) {
         return folder_state == 1;
     }
     folder_state = -1;
-    if (!SHGetSpecialFolderPathW(NULL, docs, CSIDL_PERSONAL, TRUE)) {
+    if (!vf_save_folder_w(folder, MAX_PATH - 40, 1)) {
         return 0;
     }
-    n = GetModuleFileNameW(NULL, exe, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) {
-        return 0;
-    }
-    base = exe;
-    for (i = 0; exe[i] != 0; ++i) {
-        if (exe[i] == L'\\') {
-            base = exe + i + 1;
-        }
-    }
-    for (i = 0; base[i] != 0; ++i) {
-        if (base[i] == L'.') {
-            base[i] = 0;
-            break;
-        }
-    }
-    if (base[0] == 0 || wlen(docs) + wlen(base) + 40 >= MAX_PATH) {
-        return 0;
-    }
-    folder[0] = 0;
-    wappend(folder, docs);
-    wappend(folder, L"\\LDW");
-    CreateDirectoryW(folder, NULL);
-    wappend(folder, L"\\");
-    wappend(folder, base);
-    CreateDirectoryW(folder, NULL);
     folder_state = 1;
     return 1;
 }

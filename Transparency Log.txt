@@ -927,6 +927,26 @@ Changelog
   objects, the B210 executables and in a harness; never tested in a running
   game; needs the executables rebuilt.
 
+- After B212 (Custom Save Folder; the Tools tab's Save Folder...): each patched
+  copy may keep its saves in a folder the player picks; the game makes
+  LDW\<game name> inside it, as it does inside Documents. Every patch installs
+  vf2savefolder_b200.dll in the Virtual Families 2 Patcher Files folder and
+  writes Save Folder.txt there (the copy's choice, kept when the copy is
+  patched again; empty means Documents). The executable's theGame::Init
+  wrapper starts the DLL in every build, first of all the companion DLLs. With
+  a picked folder, the DLL points the executable's own import of
+  SHGetSpecialFolderPathA (in memory; ldwGameState::MakePath, which builds
+  every save path, is its only caller) at the picked folder for Documents only;
+  without one it changes nothing. A missing folder is made again; one that
+  cannot be made means Documents. The executable file is never changed by it.
+  The patcher's tools and the other companion DLLs find saves through one
+  resolver per side (src/vf2_save_folder.py, runtime/native/common/
+  save_folder.h). Saves are never moved: after a change the patcher offers to
+  copy them, checks each copy (size and SHA-256), never writes over a file and
+  logs what it copied in Save Folder Log.txt. Tested in a harness and on the
+  B212 executables' import tables; never tested in a running game; needs the
+  executables rebuilt.
+
 - After B210 (Fix Vanilla Game Bugs, the window and the mouse; a port of the
   Virtual Families 1 Fun Patcher's #116): a maximized or full screen game
   window that comes back from the taskbar or an alt-tab no longer shows a

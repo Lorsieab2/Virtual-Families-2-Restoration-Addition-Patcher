@@ -14,11 +14,11 @@
 // A written event has one page (pages that branch stay a Custom Events folder feature). OK in "Write an Event" saves
 // it at once in CeWrittenPath's file, in exactly the compiled file's lines (a new file, then moved over the old one:
 // a save cut short leaves the old file whole), which the same reader then reads back. The file is in the game's own
-// save folder, Documents\LDW\<the game's name>\Virtual Families 2 Patcher Data\Custom Events, which patching never
-// touches (the patcher replaces its "Virtual Families 2 Patcher Files" folder each time).
+// save folder, <Documents, or the copy's picked save folder>\LDW\<the game's name>\Virtual Families 2 Patcher Data\
+// Custom Events, which patching never touches (the patcher replaces its "Virtual Families 2 Patcher Files" folder each
+// time). The save folder is runtime/native/common/save_folder.h's, the one native resolver (Custom Save Folder).
 
-#include <shlobj.h>
-#pragma comment(lib, "shell32.lib")   // SHGetSpecialFolderPathW: the Documents folder
+#include "../common/save_folder.h"
 #pragma comment(lib, "gdi32.lib")     // a list's widest row (its horizontal scroll bar)
 
 static const wchar_t kCeWrittenFile[] = L"Written Events.dat";
@@ -26,35 +26,22 @@ static const wchar_t kCeWrittenFile[] = L"Written Events.dat";
 static const wchar_t *gTestWrittenFolder;   // the harness's folder for the file (none: no written events at all)
 #endif
 
-// The written events' file: Documents\LDW\<the game's file name cut at its first dot, as the game's own
-// ldwGameState::MakePath>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat. `make`: its folders are
-// made (only when an event is saved).
+// The written events' file: <the save folder: Documents, or the copy's picked folder>\LDW\<the game's file name cut
+// at its first dot, as the game's own ldwGameState::MakePath>\Virtual Families 2 Patcher Data\Custom Events\Written
+// Events.dat (the save folder from vf_save_folder_w, the one native resolver). `make`: its folders are made (only when
+// an event is saved).
 static bool CeWrittenPath(wchar_t *out, bool make) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (!gTestWrittenFolder) return false;
     if (make) CreateDirectoryW(gTestWrittenFolder, 0);
     return _snwprintf_s(out, MAX_PATH, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
 #else
-    wchar_t docs[MAX_PATH], exe[MAX_PATH];
-    if (!SHGetSpecialFolderPathW(0, docs, CSIDL_PERSONAL, FALSE)) return false;
-    DWORD n = GetModuleFileNameW(0, exe, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) return false;
-    wchar_t *base = wcsrchr(exe, L'\\');
-    base = base ? base + 1 : exe;
-    wchar_t *dot = wcschr(base, L'.');
-    if (dot) *dot = 0;
-    if (!base[0]) return false;
-    // Documents\LDW\, the game's own folder, then two of ours (written as one path, made one at a time).
-    const wchar_t *parts[3] = { L"LDW\\", base, L"\\Virtual Families 2 Patcher Data\\Custom Events" };
+    // the game's own save folder, then two of ours (written as one path, made one at a time).
     wchar_t path[MAX_PATH];
-    if (wcscpy_s(path, MAX_PATH, docs) != 0) return false;
-    if (wcscat_s(path, MAX_PATH, L"\\") != 0) return false;
-    for (int k = 0; k < 3; ++k) {
+    if (!vf_save_folder_w(path, MAX_PATH, make ? 1 : 0)) return false;
+    const wchar_t *parts[2] = { L"\\Virtual Families 2 Patcher Data", L"\\Custom Events" };
+    for (int k = 0; k < 2; ++k) {
         if (wcscat_s(path, MAX_PATH, parts[k]) != 0) return false;
-        if (make && k == 2) {                       // ...\Patcher Data, then ...\Custom Events
-            wchar_t *cut = wcsrchr(path, L'\\');
-            *cut = 0; CreateDirectoryW(path, 0); *cut = L'\\';
-        }
         if (make) CreateDirectoryW(path, 0);
     }
     if (wcscat_s(path, MAX_PATH, L"\\") != 0 || wcscat_s(path, MAX_PATH, kCeWrittenFile) != 0) return false;

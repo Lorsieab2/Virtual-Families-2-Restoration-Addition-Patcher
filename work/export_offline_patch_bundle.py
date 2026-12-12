@@ -39,6 +39,7 @@ GUI_TOOL_FILES = (
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_save_folder.py",    # Save Folder: each copy's save folder (the one resolver every tool uses)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
@@ -2887,6 +2888,54 @@ def game_log_asset_patches(
             "note": note,
         })
     return records
+
+
+SAVE_FOLDER_DLL_NAME = "vf2savefolder_b200.dll"
+
+
+def save_folder_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Custom Save Folder: vf2savefolder_b200.dll (runtime\\native\\build_b200savefolder.bat), which every executable
+    with the loader starts first of all the companion DLLs. Shipped with every patched executable (it needs only
+    core_executable), so a choice made in the patcher's Save Folder window never needs a new patch; the patcher writes
+    the copy's choice file beside it. A build without the loader has no SaveFolder contract and gets no record."""
+    contract = build_manifest_data.get("SaveFolder")
+    if not isinstance(contract, dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Custom Save Folder loader; pass --save-folder-dll with the built "
+            f"{SAVE_FOLDER_DLL_NAME} (runtime\\native\\build_b200savefolder.bat) or a picked save folder would do "
+            "nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SAVE_FOLDER_DLL_NAME:
+        raise ValueError(f"--save-folder-dll must be an existing {SAVE_FOLDER_DLL_NAME}: {dll_path}")
+    if contract.get("companion_dll") != SAVE_FOLDER_DLL_NAME:
+        raise ValueError("Build manifest's SaveFolder contract names another companion file.")
+    require_vf2_pe32_x86(dll_path, label="Custom Save Folder DLL")
+    data = dll_path.read_bytes()
+    if b"B200SaveFolder_Startup" not in data or b"B200SaveFolder_SaveRoot" not in data:
+        raise ValueError("The Custom Save Folder DLL must be the shipped build (exports B200SaveFolder_Startup and "
+                         "B200SaveFolder_SaveRoot).")
+    path = bundle_dir / "payload" / "SaveFolder" / SAVE_FOLDER_DLL_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{SAVE_FOLDER_DLL_NAME}",
+        "source_path": relative_posix(path.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(path),
+        "source_size": path.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable"],
+        "note": ("Custom Save Folder companion DLL, started by every patched executable's loader first of all the "
+                 "companion DLLs. It reads the copy's own Save Folder.txt (the patcher's Save Folder window) and "
+                 "changes nothing without a picked folder. Disabling the executable removes only this exact file."),
+    }]
 
 
 def title_box_asset_patches(
@@ -5779,7 +5828,8 @@ def modded_output_folder_name(build_label: str) -> str:
 
 
 def modded_save_folder_name(build_label: str) -> str:
-    return Path(modded_exe_output_name(build_label)).stem
+    # the game's own rule (ldwGameState::MakePath): its file name cut at the FIRST dot
+    return Path(modded_exe_output_name(build_label)).name.split(".", 1)[0]
 
 
 def export_exe_replacement_payload(
@@ -7358,6 +7408,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.game_log_dll).resolve() if getattr(args, "game_log_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(save_folder_asset_patches(
+            bundle_dir,
+            Path(args.save_folder_dll).resolve() if getattr(args, "save_folder_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(title_box_asset_patches(
             bundle_dir,
             Path(args.title_box_dll).resolve() if getattr(args, "title_box_dll", None) else None,
@@ -7949,6 +8004,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--clip-dll", help="The built vf2clip_b200.dll (runtime\\native\\build_b200unicode.bat clip) to ship behind the copy_paste_text_boxes setting. Required when the build has its loader.")
     parser.add_argument("--translations-dll", help="The built vf2tr_b200.dll (runtime\\native\\build_b200tr.bat) to ship behind the translations setting. Required when the build has its loader.")
     parser.add_argument("--game-log-dll", help="The built vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) to ship behind the keep_game_log setting. Required when the build has its loader.")
+    parser.add_argument("--save-folder-dll", help="The built vf2savefolder_b200.dll (runtime\\native\\build_b200savefolder.bat) to ship with every patched executable (Custom Save Folder). Required when the build has its loader.")
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")

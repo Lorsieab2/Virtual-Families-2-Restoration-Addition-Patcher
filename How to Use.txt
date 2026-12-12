@@ -458,6 +458,19 @@ ticked check the families you played each time it closes. Only if Repair Saves
 changes nothing. It needs the Family History log patch, and Python and this
 patcher where they were when you patched. To turn it off, untick it and patch
 the game again.
+Save Folder (on the Tools tab) chooses where the copy chosen on the Patch tab
+keeps its saves. Documents (the default) is where the game always saves; or
+choose a folder and the game makes LDW\<game name> inside it, so D:\My Saves
+keeps them in D:\My Saves\LDW\<game name>. Each patched copy has its own
+choice, and patching the copy again keeps it. Quit the game first; the new
+folder is used from the game's next start. If the folder is missing then, the
+game makes it again; if it can't (a drive that is not there), the game saves
+in Documents. After Save you are asked whether to copy your saves to the new
+folder: each copy is checked against the original, a file already there is
+never written over, the originals stay where they are, and what was copied is
+written in Save Folder Log.txt in the new folder's Virtual Families 2 Patcher
+Data folder. Nothing is ever moved or deleted. Cloud folders such as OneDrive
+are fine; syncing can briefly lock a save file.
 Game Text writes anything in the game's own four fonts and saves it as
 a PNG picture: type or paste any text, pick the font and colour, and add
 accents or any character from the picker. Letters the fonts lack are drawn in
