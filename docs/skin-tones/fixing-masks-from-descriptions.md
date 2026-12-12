@@ -451,6 +451,50 @@ them, never hair that greys or turns between the drawings (`hair_pair`).
 pins rows 37, 42, 45 and 47 and the mohawk man: nothing `forehead_gaps` finds is left untoned, and no brow arc (found
 against the workbench's hand-drawn mask) is toned.
 
+FOREHEAD LIGHT (the owner, 2026-12-10: "fix the light pixels on the foreheads. the eye whites are already correct so
+the rest of the light pixels are skin"; the Virtual Villagers patcher's same fix: single cream or white dots at the
+hairline and between the brows of the big heads, very visible on Ebony). `forehead_light`, run in step 3
+(`skin_mask_rules.apply_rules`, after the eye sweep and the forehead between the bangs, until it finds nothing more,
+and before only the reviewed eye list below),
+tones whole the untoned pixels of a head cell that are, from the anatomy:
+* over the eyes' top row by more than LIGHT_EYE_ROWS 2 rows (the forehead, the hairline and its gaps, between the
+  brows), and never within 3 px of an eye's whole area (its white, iris, pupil and lashes: every untoned pixel joined
+  to the eyes in their rows), so the eye-white mark is exactly as it was;
+* light (LIGHT_L 0.6 or more), on the skin's hue (GAP_HUE) and no richer than the face, or cream or white (chroma
+  under EYE_WHITE_MAX_C);
+* not hair: the same colour in the head's other drawing, or light skin or white there too (hair darkens, grays or
+  turns lavender with age; a gray brow is dark in the young drawing), nearer the face's skin than its hair, never hair
+  that grays or turns (`hair_pair`), a brow (`brows`, `brow_arcs`), an eye, lash or lip (`head_features`) or an eye
+  white (`eye_whites`, before and after), and never touching a hueless light mass of more than LIGHT_GRAY_MASS 24
+  pixels (gray or white hair, a silver headband);
+* a spot in the skin: a piece of at most LIGHT_PIECE 12 pixels touching the face's own skin (its biggest toned piece,
+  never a stray toned bit in the hair).
+A piece whose colour is not clearly the skin's (LIGHT_HAIR: 0.6 times nearer the face's middle colour than the hair's)
+is unsure, and so is a piece holding a neutral mid gray (chroma under LIGHT_GRAY_C 0.01 and lightness under
+LIGHT_WHITE 0.8: gray hair, a gray beard or a glasses frame on the small heads; the skin's own white rim is warmer or
+whiter): blond and light hair tips are as light as the forehead, so it stays untoned and is listed for the owner.
+Two cells were looked at by eye and their only light pixel is a glasses frame (LIGHT_NOT_SKIN), so they are skipped.
+The nose bridge at the eyes' own rows is not touched: there the light pixels are the whites' cream inner corners.
+`tests/test_skin_face_features_hairline.py` and `tests/test_skin_forehead_light.py` pin it: no head cell keeps a light
+forehead pixel that the rule finds, no eye white is toned, and seven cells' dots (the white rim along big head row 5's
+purple bangs, the cream tips between row 7's blue bangs, the mohawk man's scalp and single dots at the hairline) are
+toned.
+
+BOTH EYES ALIKE (the owner, 2026-12-10: "fix this guy's eyes. the right one should be like the left. same for all
+heads", then "i mean the right eye is not a neat circle like the left one. and the smeared eye too."; VF too). On a dark
+tone one eye of many heads showed a chipped white (stock eye-white pixels toned into the skin) or a light smear beside
+it that the other eye has as skin. `runtime/tools/skin_eyes_reviewed_2026_12_10.json` is the explicit, reviewed list:
+per head cell, the pixels (row:column in the cell) put back as eye white ("untone": stock gray-white, light and nearly
+hueless, inside the other eye's white mirrored) and the light smear pixels toned as skin ("tone"). `apply_rules` applies
+it after everything else in step 3, so a regeneration keeps it. The proposals came from a mirror rule (frontal faces:
+the two irises paired at one height, each eye's white compared with the other's mirrored; never the iris, pupil, brow,
+lashes or lid line, never above the iris top, never 3/4 views), and every cell was looked at on Ebony before and
+after; the cells rejected by eye (3/4 views, blocky bars, hair, glasses, a white on one side only) are not listed.
+Untoning only ever puts back a stock eye-white pixel, so a real eye-white edge is never taken into the skin.
+The audits record the listed toned pixels apart (`eyes alike (owner)`, `eyes_owner`), never as eye whites or odd hues.
+`tests/test_skin_eyes_alike.py` pins the list's counts, checks the shipped masks follow it, and pins four faces whose
+eyes now match better (male_heads00 r7c5 and r13c5, bigheads00 r13c1, bigheads10 r43c1).
+
 ## Steps and commands, in order
 
 Run from the repository's root. `<WB>` is the workbench's `VF2` folder, `<IMAGES>` the vanilla game's `Images`

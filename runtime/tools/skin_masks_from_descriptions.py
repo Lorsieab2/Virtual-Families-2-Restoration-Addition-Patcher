@@ -245,8 +245,44 @@ LID_C, LID_MOST = 1.65, 80  # ... its mean chroma under this many times the skin
 FH_SPECK_DE = 0.04     # SPECKS: a light speck is the same colour (OKLab) in the young and old drawing within this ...
 FH_SPECK_RING = 0.5     # ... and at least this share of the pixels around it is the face
 SPECK_MAX = 3           # ... a toned speck is a piece of fewer pixels than this
+LIGHT_L = 0.6           # FOREHEAD LIGHT (forehead_light, the owner 2026-12-10): a light pixel is at least this light
+LIGHT_PIECE = 12        # ... in a piece of at most this many pixels touching the face's own skin
+LIGHT_EYE_ROWS = 2      # ... over the eyes' top row by more than this, and never this + 1 px near an eye's whole area
+LIGHT_HAIR = 0.6        # ... its colour this times nearer the face's skin than the head's hair (OKLab), else listed
+LIGHT_GRAY_MASS = 2 * LIGHT_PIECE  # ... never touching a hueless light mass this big (gray or white hair, a brow)
+LIGHT_GRAY_C = 0.01     # ... and a piece holding a neutral gray (chroma under this) darker than LIGHT_WHITE is unsure:
+LIGHT_WHITE = 0.8       # ... gray hair, a gray beard or a glasses frame (the skin's white rim is warmer, or whiter)
+# ... and the cells looked at by eye whose only light pixel is not skin, left untoned: (sheet, row, column): what it is
+LIGHT_NOT_SKIN = {("bigheads00", 9, 3): "the glasses frame's edge by the lens",
+                  ("bigheads10", 46, 3): "the top of the tortoiseshell glasses frame"}
 ISLAND_DE = 0.06        # CLOTH ISLANDS: an enclosed toned piece this close in colour to the cloth around it is cloth
 SWEEP_SIDES = 6         # SWEEP: a pixel whose 8 neighbours are this many the other way follows them (twice, as in VV)
+# BOTH EYES ALIKE (the owner, 2026-12-10): a head cell's (height, width), for the reviewed eye list
+HEAD_CELLS = {**{f"{s}_heads{a}": (56, 56) for s in ("male", "female") for a in ("00", "10")},
+              "bigheads00": (94, 99), "bigheads10": (94, 99)}
+EYES_FILE = Path(__file__).resolve().with_name("skin_eyes_reviewed_2026_12_10.json")
+
+
+def _eyes_reviewed(path=EYES_FILE):
+    """{(sheet, row, column): (tone, untone)}: BOTH EYES ALIKE (the owner, 2026-12-10, quoted in the file), the
+    reviewed pixels of each head cell as boolean pictures of the cell's size (HEAD_CELLS)."""
+    out = {}
+    if not path.is_file():
+        return out
+    for key, v in json.loads(path.read_text(encoding="utf-8"))["cells"].items():
+        sheet, r, c = key.split()
+        planes = []
+        for k in ("tone", "untone"):
+            p = np.zeros(HEAD_CELLS[sheet], bool)
+            for yx in v[k].split():
+                y, x = yx.split(":")
+                p[int(y), int(x)] = True
+            planes.append(p)
+        out[(sheet, int(r), int(c))] = tuple(planes)
+    return out
+
+
+EYES_REVIEWED = _eyes_reviewed()
 
 # sheet: (columns, rows, kind); kind "body" (pose columns), "head", "baby"
 LAYOUT = {
@@ -1522,6 +1558,117 @@ def forehead_gaps(art, pair, skin, ref):
     if out.any():
         out &= ~eye_whites(art, skin | out)
     return out
+
+
+def _eye_area(op, m, eyes, top, bottom, yy):
+    """Each eye's whole area: its marks (eyes, whites) and every untoned opaque pixel joined to them in the eyes'
+    rows (the white's cream corners, the iris, pupil and lashes)."""
+    rows = (yy >= top - 1) & (yy <= bottom + 1)
+    area = eyes & rows
+    while True:
+        more = eight(area) & op & ~m & rows & ~area
+        if not more.any():
+            return area
+        area |= more
+
+
+def forehead_light_zone(art, skin):
+    """Where forehead_light looks, on a head cell's mask: over the eyes' top row by more than LIGHT_EYE_ROWS and
+    never within LIGHT_EYE_ROWS + 1 px of an eye's whole area.  The audits (skin_marks_audit, skin_gate_audit) record
+    a light toned pixel here as the owner's (2026-12-10: "the rest of the light pixels are skin"), never as an eye
+    white or an odd hue."""
+    f = _face_frame(art, skin)
+    if f is None:
+        return np.zeros(skin.shape, bool)
+    eyes, _L, _C, _H, _mid, top, bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    op = art[..., 3] >= 128
+    whites = eye_whites(art, m | (dilate(m, 3) & op))
+    return (yy < top - LIGHT_EYE_ROWS) & ~dilate(_eye_area(op, m, eyes | whites, top, bottom, yy), LIGHT_EYE_ROWS + 1)
+
+
+def forehead_light(art, pair, skin, man, young):
+    """FOREHEAD LIGHT (the owner, 2026-12-10: "fix the light pixels on the foreheads. the eye whites are already correct
+    so the rest of the light pixels are skin"; the Virtual Villagers patcher's rule: single cream or white dots at the
+    hairline and between the brows of the big heads, very visible on Ebony).  Of one head cell (`art`, the head's other
+    drawing `pair`, its final `skin`; `man`: a man's head; `young`: art is the young drawing), the untoned light pixels
+    on the forehead that are skin: (sure, unsure).
+
+    From the anatomy, never colour alone:
+    * WHERE: over the eyes' top row by more than LIGHT_EYE_ROWS (the forehead, the hairline and its gaps, between the
+      brows), and never within LIGHT_EYE_ROWS + 1 px of an eye's whole area (its white, iris, pupil and lashes: every
+      untoned pixel joined to the eyes in their rows), so the eye-white mark stays exactly as it is;
+    * WHAT: an opaque untoned pixel at least LIGHT_L light, on the skin's hue (GAP_HUE) and no richer than the face
+      (GAP_RICH times its 98th percentile chroma), or hueless (cream or white, chroma under EYE_WHITE_MAX_C);
+    * NOT HAIR: the same colour in the other drawing (FH_SPECK_DE) or light skin or white there too (hair darkens,
+      grays or turns lavender with age, a gray brow is dark in the young drawing); never hair that grays or turns
+      (hair_pair), a brow (brows, brow_arcs), an eye, lash or lip (head_features) or an eye white (eye_whites, before
+      and after); never touching a hueless light mass of more than LIGHT_GRAY_MASS pixels (gray or white hair);
+    * A SPOT IN THE SKIN: a piece of them of at most LIGHT_PIECE pixels touching the face's own skin (its biggest toned
+      piece, never a stray toned bit in the hair).
+    A piece whose colour is not clearly the skin's (LIGHT_HAIR times nearer the face's middle colour than the hair's,
+    OKLab), or holding a neutral mid gray (chroma under LIGHT_GRAY_C, lightness under LIGHT_WHITE: gray hair, a gray
+    beard, a glasses frame), is unsure: blond and light hair tips are as light as the forehead.  Unsure pixels stay untoned and are listed.
+    """
+    none = np.zeros(skin.shape, bool)
+    f = _face_frame(art, skin)
+    if f is None:
+        return none, none
+    eyes, L, C, H, _mid, top, bottom, yy = f
+    m = skin & (art[..., 3] > 0)
+    face = m & (yy >= top) & (yy < bottom + 8) & ~eyes
+    if face.sum() < 10:
+        return none, none
+    op = art[..., 3] >= 128
+    whites = eye_whites(art, m | (dilate(m, 3) & op))
+    eye_area = _eye_area(op, m, eyes | whites, top, bottom, yy)
+    hue0 = _skin_hue(art, face)
+    off = np.abs((H - hue0 + 180) % 360 - 180)
+    lab, lp = oklab(art[..., :3]), oklab(pair[..., :3])
+    cp = np.hypot(lp[..., 1], lp[..., 2])
+    offp = np.abs((np.degrees(np.arctan2(lp[..., 2], lp[..., 1])) % 360 - hue0 + 180) % 360 - 180)
+    same = np.linalg.norm(lab - lp, axis=-1) <= FH_SPECK_DE
+    pair_light = (lp[..., 0] >= LIGHT_L) & ((cp < EYE_WHITE_MAX_C) | (offp <= GAP_HUE))
+    young_a, old_a = (art, pair) if young else (pair, art)
+    cand = (op & ~m & (yy < top - LIGHT_EYE_ROWS) & ~dilate(eye_area, LIGHT_EYE_ROWS + 1) & (L >= LIGHT_L)
+            & (C <= np.percentile(C[face], 98) * GAP_RICH) & ((off <= GAP_HUE) | (C < EYE_WHITE_MAX_C))
+            & (pair[..., 3] >= 128) & (same | pair_light) & nearer_skin(art, m))
+    if not cand.any():
+        return none, none
+    cand &= ~hair_pair(young_a, old_a, man) & ~brows(art, pair, m) & ~brow_arcs(art, eyes, m) & ~whites \
+        & ~np.logical_or.reduce(head_features(art, art[..., 3] > 0, m))
+    if not cand.any():
+        return none, none
+    sl, sn = components(m)
+    sizes = np.bincount(sl.ravel(), minlength=sn + 1)
+    sizes[0] = 0
+    touch = dilate(sl == int(sizes.argmax()))
+    hueless = op & ~m & (C < EYE_WHITE_MAX_C) & (L >= 0.5)
+    gl, gn = components(hueless)
+    gs = np.bincount(gl.ravel(), minlength=gn + 1)
+    gs[0] = 0
+    gray = hueless & (gs[gl] > LIGHT_GRAY_MASS)
+    # clearly the skin's colour: nearer the face's middle colour than LIGHT_HAIR times the hair's
+    hair_px = op & ~m & (yy < top) & ~cand
+    clear = np.ones(skin.shape, bool)
+    if hair_px.any():
+        d_skin = np.linalg.norm(lab - np.median(lab[face], axis=0), axis=-1)
+        d_hair = np.linalg.norm(lab - np.median(lab[hair_px], axis=0), axis=-1)
+        clear = d_skin < LIGHT_HAIR * d_hair
+    clear &= ~((C < LIGHT_GRAY_C) & (L < LIGHT_WHITE))  # a neutral mid gray: gray hair, a gray beard or a frame
+    sure, unsure = none.copy(), none.copy()
+    lbl, n = components(cand)
+    for k in range(1, n + 1):
+        piece = lbl == k
+        if piece.sum() > LIGHT_PIECE or not (piece & touch).any() or (eight(piece) & gray).any():
+            continue
+        if (piece & ~clear).any():
+            unsure |= piece
+        else:
+            sure |= piece
+    if sure.any():
+        sure &= ~eye_whites(art, m | sure)
+    return sure, unsure
 
 
 def _face_frame(art, skin):

@@ -466,8 +466,8 @@ MUTATIONS = [
      "case ID_TC_FAST: ChooseSpeed(B200TC_SPEED_SLOW);"),
     ("speed: 10x is 5x", "b200time_time.inc", "case ID_TC_X10: ChooseSpeed(B200TC_SPEED_10X);",
      "case ID_TC_X10: ChooseSpeed(B200TC_SPEED_5X);"),
-    ("dialog: warp without asking", "b200time_time.inc", "MB_YESNO | MB_ICONQUESTION) != IDYES) return;",
-     "MB_YESNO | MB_ICONQUESTION) != IDYES && false) return;"),
+    ("dialog: warp without asking", "b200time_time.inc", "MB_YESNO | MB_ICONQUESTION) != IDYES) {",
+     "MB_YESNO | MB_ICONQUESTION) != IDYES && false) {"),
     # the price is the store's CalcPrice since #554 (GetPrice alone missed the cheats and the sliders)
     ("price: built in", "b200time_time.inc", "    return CalcPrice(NoStoreScene, B200TC_TIME_WARP_ITEM, 0);",
      "    return 2 * 1000;"),
@@ -480,16 +480,16 @@ MUTATIONS = [
     ("price: paid with nobody queued", "b200time_time.inc", "if (WarpPending && !free) MoneySpend",
      "if (!free) MoneySpend"),
     ("price: paid before asking", "b200time_time.inc",
-     "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;\n",
+     "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {\n",
      "    MoneySpend(Money, -(float)price, false);\n"
-     "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) return;\n"),
+     "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {\n"),
     ("short: not refused", "b200time_time.inc", "if (!free && *Money < (double)price) {", "if (false) {"),
     ("short: exactly enough refused", "b200time_time.inc", "*Money < (double)price", "*Money <= (double)price"),
     ("short: refused but still warps", "b200time_time.inc",
      "is not enough. Nothing was changed.\"), cost, have);\n        MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);"
-     "\n        return;",
+     "\n        char how[80];",
      "is not enough. Nothing was changed.\"), cost, have);\n        MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);"
-     "\n        StartTimeWarp(kWarpTicks);\n        return;"),
+     "\n        StartTimeWarp(kWarpTicks);\n        char how[80];"),
     ("short: wrong balance shown", "b200time_time.inc",
      "*PutMoney(cost, (unsigned)price) = 0;\n        *PutMoney(have, Dollars()) = 0;",
      "*PutMoney(cost, (unsigned)price) = 0;\n        *PutMoney(have, Dollars() + 1) = 0;"),
@@ -573,7 +573,9 @@ MUTATIONS = [
      "    MessageBoxW(GetActiveWindow(), text, title, MB_OK | MB_ICONINFORMATION);", ""),
     ("skip: 73 years accepted", "b200time_time.inc", "years > (UINT)kSkipMaxYears", "years > (UINT)kSkipMaxYears + 1"),
     ("skip: Time Warp not refused while it runs", "b200time_time.inc",
-     "    if (TimeSkipBusy(dlg, title)) return;\n    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already",
+     "    if (TimeSkipBusy(dlg, title)) {\n"
+     "        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), \"a time skip is under way\");\n"
+     "        return;\n    }\n    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already",
      "    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already"),
     ("skip: steps not logged", "b200time_time.inc",
      "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free);\n", ""),
