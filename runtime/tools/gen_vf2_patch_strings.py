@@ -159,7 +159,7 @@ SOURCES = (
     (r"OutfitBody", "Outfits"), (r"Hairstyle", "Hairstyles"), (r"CheatUpgrade", "Cheat Upgrades"),
     (r"CustomAchievement", "Patcher Achievements"), (r"MobileRenovation", "Mobile Renovations"),
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
-    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
+    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent|^eString_PickNeeds", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"^eString_Story", "Story / Cheat Upgrades"),
     (r"^eString_SetAge18", "Cheat Upgrades"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",

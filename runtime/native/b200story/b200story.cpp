@@ -522,14 +522,18 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             int price = gHost->rowPrice(link.row);
             if (price < 0) return TRUE;
             if (price > gHost->money()) {
-                wchar_t cost[32], text[400];
+                // the area 1 spec (2026-12-11), VV's "Not enough tech points" box with money: checked before the row's
+                // own window opens, in a box of its own title, and logged as Purchase refused
+                wchar_t cost[32], has[32], text[400];
                 PutNumber(cost, price, true);
-                const wchar_t *args[1] = { cost };
-                FormatW(text, 400, TRW(L"Your family does not have enough money for this (%s)."), args, 1);
-                Message(dlg, text);
+                PutNumber(has, gHost->money(), true);
+                const wchar_t *args[2] = { cost, has };
+                FormatW(text, 400, TRW(L"This costs %s, and your family has %s."), args, 2);
+                MessageBoxW(dlg, text, TRW(L"Not enough money"), MB_OK | MB_ICONINFORMATION);
                 if (HistoryPurchaseFn logged = (HistoryPurchaseFn)StoryHistory("B200History_Purchase")) {
-                    char how[80];
-                    _snprintf_s(how, sizeof(how), _TRUNCATE, LOG_TEXT("not enough money ($%d)"), gHost->money());
+                    char how[120];
+                    _snprintf_s(how, sizeof(how), _TRUNCATE, LOG_TEXT("The family had $%d, not enough money."),
+                                gHost->money());
                     logged(1, link.item, 0, -1, 0, price, 0, how);
                 }
                 return TRUE;

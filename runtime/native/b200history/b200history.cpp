@@ -2352,11 +2352,28 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PickedEvent(int cost) 
 // "Label: value" line in English (or 0); `price` the row's price; `givenBack` the money the store had taken and gave
 // back (0: nothing was charged); `how` what happened, in English. New kinds, so the family statistics' Pick an Event
 // count does not change.
+//   what 3 "Purchase made"       (the area 1 spec, 2026-12-11) a pick was accepted and paid for: `givenBack` is then
+//                                what was charged, `detail` "Override: on" when the override was used, `how` unused;
+//                                the record ends "Changed by: <item>".
+// The reason is written as "Reason: <plain sentence>" (VV's pl_reason_line, 069aea73f): a capital first letter and a
+// full stop at the end, whatever the caller gave ("it could not happen now" becomes "It could not happen now.").
+static void ReasonLine(Text &t, const char *how) {
+    char line[240];
+    int n = 0;
+    for (const char *s = how && how[0] ? how : "unknown"; *s && n < (int)sizeof(line) - 2; ++s) line[n++] = *s;
+    while (n > 0 && line[n - 1] == ' ') --n;
+    if (n > 0 && line[0] >= 'a' && line[0] <= 'z') line[0] = (char)(line[0] - 'a' + 'A');
+    if (n > 0 && line[n - 1] != '.' && line[n - 1] != '!' && line[n - 1] != '?') line[n++] = '.';
+    line[n] = '\0';
+    t.S("  Reason: ").Name(line, 200).NL();
+}
+
 extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, const char *item, const char *event,
                                                                    int eventKind, const char *detail, int price,
                                                                    int givenBack, const char *how) {
-    static const char *const kKinds[3] = { "Purchase cancelled", "Purchase refused", "Purchase refunded" };
-    if (what < 0 || what > 2 || !item || !item[0] || gInLoad) return;
+    static const char *const kKinds[4] = { "Purchase cancelled", "Purchase refused", "Purchase refunded",
+                                           "Purchase made" };
+    if (what < 0 || what > 3 || !item || !item[0] || gInLoad) return;
     int slot = CurrentSlot();
     if (!slot) return;
     Text t;
@@ -2367,11 +2384,17 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Purchase(int what, con
         if (eventKind == 0 || eventKind == 1) t.S(" (").S(eventKind ? "Email Event" : "Popup Event").S(")");
         t.NL();
     }
-    if (detail && detail[0]) t.S("  ").Name(detail, 200).NL();
+    if (what != 3 && detail && detail[0]) t.S("  ").Name(detail, 200).NL();
     t.S("  Price: $").I(price < 0 ? 0 : price).NL();
-    if (givenBack > 0) t.S("  Charged: $").I(givenBack).S(", given back").NL();
-    else t.S("  Charged: nothing").NL();
-    t.S("  How: ").Name(how && how[0] ? how : "(unknown)", 200).NL();
+    if (what == 3) {
+        t.S("  Charged: $").I(givenBack < 0 ? 0 : givenBack).NL();
+        if (detail && detail[0]) t.S("  ").Name(detail, 200).NL();
+        t.S("  Changed by: ").Name(item, 120).NL();
+    } else {
+        if (givenBack > 0) t.S("  Charged: $").I(givenBack).S(", given back").NL();
+        else t.S("  Charged: nothing").NL();
+        ReasonLine(t, how);
+    }
     Generation(t, Generations());
     Write(slot, kKinds[what], Body);
 }

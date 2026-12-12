@@ -1616,6 +1616,11 @@ static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, in
 // The person an added event picks now (-1: it can't happen now): the Content Filters leave it, its Needs: are met,
 // the family can pay what it may take, and a family member at home is of its Who: ages and has what its words take
 // for granted (drawn among them).
+// Pick an Event's override (the area 1 spec, 2026-12-11, VV's VvfpMoreIslandEventsPickInfoOverride): while it is set,
+// only the time of day and the weather are skipped. Everything the event's code needs stays: the Content Filters, a TV,
+// the money it may take, a free tray spot, two people when it needs two, and a family member of its Who: ages.
+static bool gMeOverride;
+
 static int MeCanHappen(const MeInfo &m) {
     if (!gHost || gHost->version < 2 || MeKeptOut(m)) return -1;
     int people[30];
@@ -1628,11 +1633,13 @@ static int MeCanHappen(const MeInfo &m) {
     if (cost > 0 && cost > gHost->query(ME_Q_MONEY, -1)) return -1;
     if (!every) {
         int weather = gHost->query(ME_Q_WEATHER, -1);     // 0 Normal, 1 Sunny, 2 Raining, 3 Stormy, 4 Foggy, 5 Snowing
-        if (MeNeeds(m, ME_NEED_NIGHT) && !gHost->query(ME_Q_NIGHT, -1)) return -1;
         if (MeNeeds(m, ME_NEED_TWO_PEOPLE) && n < 2) return -1;
-        if (MeNeeds(m, ME_NEED_RAIN_OR_STORM) && weather != 2 && weather != 3) return -1;
-        if (MeNeeds(m, ME_NEED_SNOW) && weather != 5) return -1;
-        if (MeNeeds(m, ME_NEED_NORMAL_OR_SUNNY) && weather != 0 && weather != 1) return -1;
+        if (!gMeOverride) {
+            if (MeNeeds(m, ME_NEED_NIGHT) && !gHost->query(ME_Q_NIGHT, -1)) return -1;
+            if (MeNeeds(m, ME_NEED_RAIN_OR_STORM) && weather != 2 && weather != 3) return -1;
+            if (MeNeeds(m, ME_NEED_SNOW) && weather != 5) return -1;
+            if (MeNeeds(m, ME_NEED_NORMAL_OR_SUNNY) && weather != 0 && weather != 1) return -1;
+        }
     }
     // A tray item needs a free tray slot, as the game's own A Small Package (its AddItem gives nothing without one).
     if (MeHasEffect(m, ME_TRAY_ITEM) && !gHost->query(ME_Q_TRAY_FREE, -1)) return -1;
@@ -2228,6 +2235,22 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCan(int index)
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlayIndex(int index) {
     if (!B200CustomEvents_MoreCan(index)) return 0;
     return MeHappen(index, MeCanHappenAt(index));
+}
+
+// The same two with Pick an Event's override on (gMeOverride: the time of day and the weather are not asked). A mixer
+// is asked as always.
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MoreCanOverride(int index) {
+    gMeOverride = true;
+    int can = B200CustomEvents_MoreCan(index);
+    gMeOverride = false;
+    return can;
+}
+
+extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_MorePlayIndexOverride(int index) {
+    gMeOverride = true;
+    int person = B200CustomEvents_MoreCan(index) ? MeCanHappenAt(index) : -1;
+    gMeOverride = false;
+    return person >= 0 ? MeHappen(index, person) : 0;
 }
 
 // ---------------------------------------------------------------- the executable's calls
