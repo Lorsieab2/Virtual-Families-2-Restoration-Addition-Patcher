@@ -163,7 +163,8 @@ static int (*gTestMessage)(HWND owner, const wchar_t *text, UINT flags);
 // The harness drives the dialogs: called when one opens (`which` CE_DLG_*) and when the list is back from another.
 static void (*gTestDialog)(HWND dlg, int which);
 #endif
-enum { CE_DLG_LIST = 0, CE_DLG_WRITER, CE_DLG_ANSWER, CE_DLG_OUTCOME, CE_DLG_EFFECT, CE_DLG_LIST_BACK };
+enum { CE_DLG_LIST = 0, CE_DLG_WRITER, CE_DLG_ANSWER, CE_DLG_OUTCOME, CE_DLG_EFFECT, CE_DLG_LIST_BACK, CE_DLG_EDITOR,
+       CE_DLG_EDITOR_BACK, CE_DLG_TEXT };
 
 static void CeTestStep(HWND dlg, int which) {
 #ifdef B200CUSTOMEVENTS_TEST
@@ -173,12 +174,14 @@ static void CeTestStep(HWND dlg, int which) {
 #endif
 }
 
-static int CeMessage(HWND owner, const wchar_t *text, UINT flags) {
+// A Windows message box over `owner` with `title` (Custom Events' own title when 0).
+static int CeMessageTitled(HWND owner, const wchar_t *text, const wchar_t *title, UINT flags) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestMessage) return gTestMessage(owner, text, flags);
 #endif
-    return MessageBoxW(owner, text, TRW(L"Custom Events"), flags);
+    return MessageBoxW(owner, text, title ? title : TRW(L"Custom Events"), flags);
 }
+static int CeMessage(HWND owner, const wchar_t *text, UINT flags) { return CeMessageTitled(owner, text, 0, flags); }
 
 // A value refused: the reason (it names the valid range); the dialog stays open with everything as it was.
 static void CeRefuse(HWND owner, const wchar_t *text) { CeMessage(owner, text, MB_OK | MB_ICONWARNING); }
@@ -458,6 +461,17 @@ static int CeCommit(int index, const WEvent *changed) {
     return -1;
 }
 
+// Before a written event is deleted: the file as it is, copied beside it as "Written Events.dat.before delete.bak"
+// (over any older copy), so a delete can be undone by hand (the area 1 spec). False when there was a file and it could
+// not be copied: then nothing is deleted.
+static bool CeKeepBeforeDelete() {
+    wchar_t path[MAX_PATH], kept[MAX_PATH];
+    if (!CeWrittenPath(path, false)) return false;
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return true;   // nothing written yet: nothing to keep
+    if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, L"%s.before delete.bak", path) <= 0) return false;
+    return CopyFileW(path, kept, FALSE) != 0;
+}
+
 static int CeWrittenCount() {
     int n = 0;
     for (int i = 0; i < gCustomEventCount; ++i) n += gCustomEvents[i].written ? 1 : 0;
@@ -558,7 +572,7 @@ static void CeDescribe(int i, CeWide &w) {
     w.Line(e.written ? TRW(L"Written in the game: Edit... and Delete change it.")
                      : TRW(L"From the patcher's Custom Events folder: change it there, then click Enable/Disable "
                            L"Patches."));
-    if (e.risky) w.Line(TRW(L"Risky: it asks \"Do this at your own risk?\" before it plays (it can lower health or "
+    if (e.risky) w.Line(TRW(L"Risky: it asks you to go on at your own risk before it is queued (it can lower health or "
                             L"set the food to 0)."));
     if (CeEventFilters(e) & gContentFilters)
         w.Line(TRW(L"Kept out by your Content Filters (F08 Serious illness and medical emergencies): it cannot be "
@@ -606,9 +620,9 @@ static void CeDescribe(int i, CeWide &w) {
 
 // ---------------------------------------------------------------- the dialogs' controls
 enum {
-    ID_CE_ABOUT = 880, ID_CE_WRITE, ID_CE_EDIT, ID_CE_DELETE,
+    ID_CE_ABOUT = 880, ID_CE_WRITE, ID_CE_EDIT, ID_CE_DELETE, ID_CE_NOT_OFFERED,
     ID_WR_TITLE = 900, ID_WR_TITLE_COUNT, ID_WR_TEXT, ID_WR_TEXT_COUNT, ID_WR_ANSWERS, ID_WR_ADD, ID_WR_CHANGE,
-    ID_WR_REMOVE, ID_WR_NOTE,
+    ID_WR_REMOVE, ID_WR_NOTE, ID_WR_WHO, ID_WR_OMITTED, ID_WR_LIBRARY, ID_WR_HELP,
     ID_AN_LABEL = 930, ID_AN_LABEL_COUNT, ID_AN_OUTCOMES, ID_AN_ADD, ID_AN_CHANGE, ID_AN_REMOVE, ID_AN_NOTE,
     ID_OC_CHANCE = 950, ID_OC_RESULT, ID_OC_RESULT_COUNT, ID_OC_EFFECTS, ID_OC_ADD, ID_OC_CHANGE, ID_OC_REMOVE,
     ID_EF_KIND = 970, ID_EF_FROM, ID_EF_TO, ID_EF_SYMPTOM, ID_EF_WHO, ID_EF_HINT, ID_EF_FROM_LABEL, ID_EF_TO_LABEL,
@@ -693,9 +707,9 @@ static void CeEffectFields(HWND dlg) {
     case CE_FOOD: hint = TRW(L"From -100,000 to 100,000 (not 0). Fill in To for a random amount from Amount to To; "
                              L"leave To empty for that exact amount. The food never goes below 0."); break;
     case CE_FOOD_SET: hint = TRW(L"The family's food becomes this number, from 0 to 100,000. Setting it to 0 is "
-                                 L"risky: the event then asks \"Do this at your own risk?\" first."); break;
-    case CE_HEALTH: hint = TRW(L"From -100 to +100 (not 0). Lowering health is risky: the event then asks \"Do this "
-                               L"at your own risk?\" first. Health never goes below 1."); break;
+                                 L"risky: the event then asks you to go on at your own risk first."); break;
+    case CE_HEALTH: hint = TRW(L"From -100 to +100 (not 0). Lowering health is risky: the event then asks you to go "
+                               L"on at your own risk first. Health never goes below 1."); break;
     case CE_HAPPINESS: case CE_ENERGY: case CE_FED:
         hint = TRW(L"From -100 to +100 (not 0), for the event's person or everyone at home."); break;
     case CE_SICK: hint = TRW(L"Sickness is content filter F08 (Serious illness and medical emergencies): it cannot be "
@@ -1075,7 +1089,16 @@ static bool CeEditAnswer(HWND owner, WAnswer &a, int others, bool otherIsOk) {
 }
 
 // ---------------------------------------------------------------- Write an Event
-struct CeWriterEdit { WEvent e; int index; int saved; };   // index: the event edited (-1 a new one); saved: its place
+// index: the event edited (-1 a new one); saved: its place. `purchase`: the Custom Event editor the bought row opens
+// (VV's dialog 302: the draft, Who, "Not in this game...", "From the library...", Queue event); `who` its family member
+// in the picture (-1 Random); `pick` an event chosen in the library (-1 none).
+struct CeWriterEdit { WEvent e; int index; int saved; bool purchase; int who; int pick; };
+
+// The Custom Event editor's own parts (b200customevents.cpp, after the library window it opens).
+static void CeEditorInit(HWND dlg, CeWriterEdit *s);
+static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id);
+static bool CeEditorQueue(HWND dlg, CeWriterEdit *s);       // true: queued (the editor closes)
+static void CeEditorKeep(HWND dlg, CeWriterEdit *s);        // the words typed kept as the draft
 
 static bool CeOtherIsOk(const WEvent &e, int except) {
     for (int k = 0; k < e.answerCount; ++k) if (k != except && !e.answers[k].label[0]) return true;
@@ -1108,10 +1131,15 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE);
         CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT);
         CeWriterRows(dlg, s, 0);
-        CeTestStep(dlg, CE_DLG_WRITER);
+        if (s->purchase) CeEditorInit(dlg, s);
+        CeTestStep(dlg, s->purchase ? CE_DLG_EDITOR : CE_DLG_WRITER);
         return TRUE;
     case WM_COMMAND: {
         int id = LOWORD(wp);
+        if (s->purchase && (id == ID_WR_OMITTED || id == ID_WR_LIBRARY || id == ID_WR_HELP)) {
+            CeEditorCommand(dlg, s, id);
+            return TRUE;
+        }
         if (id == ID_WR_TITLE && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE); return TRUE; }
         if (id == ID_WR_TEXT && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT); return TRUE; }
         if (id == ID_WR_ANSWERS && HIWORD(wp) == LBN_SELCHANGE) { CeListRows(dlg, ID_WR_ANSWERS, CeListPick(dlg, ID_WR_ANSWERS), ID_WR_CHANGE, ID_WR_REMOVE); return TRUE; }
@@ -1162,13 +1190,18 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                     for (int o = 0; o < s->e.answers[a].outcomeCount; ++o)
                         for (int x = 0; x < s->e.answers[a].outcomes[o].effectCount; ++x)
                             blocked |= CeEffectFilters(s->e.answers[a].outcomes[o].effects[x]) & gContentFilters;
-                if (blocked)
+                // the Custom Event editor refuses it among the purchase's checks (CeEditorQueue: it is logged)
+                if (blocked && !s->purchase)
                     refused = TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical "
                                   L"emergencies): remove the Sick effect, or untick that filter in the patcher.");
             }
             if (refused) { free(title); free(text); CeRefuse(dlg, refused); return TRUE; }
             free(s->e.title); free(s->e.text);
             s->e.title = title; s->e.text = text;
+            if (s->purchase) {                      // the risk, the price, the save: the editor closes when queued
+                if (CeEditorQueue(dlg, s)) EndDialog(dlg, IDOK);
+                return TRUE;
+            }
             int at = CeCommit(s->index, &s->e);
             if (at < 0) {
                 CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so nothing was changed. "
@@ -1179,10 +1212,17 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             EndDialog(dlg, IDOK);
             return TRUE;
         }
-        if (id == IDCANCEL) { EndDialog(dlg, IDCANCEL); return TRUE; }
+        if (id == IDCANCEL) {
+            if (s->purchase) CeEditorKeep(dlg, s);  // the words typed wait for the next time (VV's draft)
+            EndDialog(dlg, IDCANCEL);
+            return TRUE;
+        }
         break;
     }
-    case WM_CLOSE: EndDialog(dlg, IDCANCEL); return TRUE;
+    case WM_CLOSE:
+        if (s && s->purchase) CeEditorKeep(dlg, s);
+        EndDialog(dlg, IDCANCEL);
+        return TRUE;
     }
     return FALSE;
 }
@@ -1208,6 +1248,39 @@ static Template &CeWriterTemplate() {
                L"folder. OK saves the event on this computer; Cancel keeps nothing of what you changed here."));
     t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 276, 306, 64, 16, IDOK, TRW(L"OK"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 306, 64, 16, IDCANCEL, TRW(L"Cancel"));
+    return t;
+}
+
+// The Custom Event editor the bought row opens first (area 1 spec: VV's dialog 302, "Custom Island Event", for a
+// family): the title and the description with their counters, the answers (Answer, Outcome, Effect), the family member
+// in the picture, "Not in this game...", "From the library...", Queue event (the default) and Cancel.
+static Template &CeEditorTemplate() {
+    static Template t;
+    t.Begin(TRW(L"Custom Event"), 420, 350);
+    t.Item(STATIC, SS_LEFT, 10, 12, 86, 10, -1, TRW(L"Event title:"));
+    t.Item(EDIT, kCeLine, 98, 10, 198, 13, ID_WR_TITLE, L"");
+    t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 28, 400, 10, -1, TRW(L"Description:"));
+    t.Item(STATIC, SS_LEFT, 10, 39, 400, 10, -1, TRW(L"(what the popup says; {name} is the first name of the family "
+                                                     L"member in the picture)"));
+    t.Item(EDIT, kCeMultiline, 10, 51, 400, 101, ID_WR_TEXT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 154, 400, 10, ID_WR_TEXT_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 170, 400, 10, -1,
+           TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
+    t.Item(LISTBOX, kCeList, 10, 182, 316, 80, ID_WR_ANSWERS, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 182, 76, 16, ID_WR_ADD, TRW(L"Add..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 202, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 222, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
+    t.Item(STATIC, SS_LEFT, 10, 270, 120, 10, -1, TRW(L"Family member in the picture:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 132, 268, 194, 120, ID_WR_WHO, L"");
+    t.Item(STATIC, SS_LEFT, 10, 288, 400, 30, ID_WR_NOTE,
+           TRW(L"It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on "
+               L"this computer (From the library... lists it); Cancel keeps what you typed for the next time."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 324, 84, 16, ID_WR_OMITTED, TRW(L"Not in this game..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 100, 324, 100, 16, ID_WR_LIBRARY, TRW(L"From the library..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 206, 324, 16, 16, ID_WR_HELP, L"?");
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 266, 324, 74, 16, IDOK, TRW(L"Queue event"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 324, 64, 16, IDCANCEL, TRW(L"Cancel"));
     return t;
 }
 

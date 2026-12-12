@@ -398,6 +398,7 @@ def validate(exe_bytes: bytes) -> Model:
          S.GAME_STATE_SLOT_LOAD == S.GAME_STATE_VTABLE + 13 * 4
          and S.GAME_STATE_SLOT_SAVE == S.GAME_STATE_VTABLE + 14 * 4),
         ("the dialog slot is 3 of its vtable", S.OPTIONS_SLOT_HANDLE_MESSAGE == S.OPTIONS_DIALOG_VTABLE + 12),
+        ("the save path is slot 3 of the GameState vtable", S.LDW_PATH_VSLOT == 3 * 4),
         ("the dialog's Draw is slot 13 and its mouse handler slot 1",
          S.OPTIONS_SLOT_DRAW == S.OPTIONS_DIALOG_VTABLE + 13 * 4 and S.OPTIONS_SLOT_MOUSE == S.OPTIONS_DIALOG_VTABLE + 4),
     )
@@ -469,6 +470,10 @@ def validate(exe_bytes: bytes) -> Model:
             raise SiteError(f"{cls}: RTTI chain differs")
         if core.read(td + 8, 64).split(b"\0")[0] != b".?AV" + cls.encode() + b"@@":
             raise SiteError(f"{cls}: the type descriptor names another class")
+    # The time skip's file: theGameState's vtable +0Ch is the game's MakeGameStatePath (the save file of a slot).
+    if core.u32(S.GAME_STATE_VTABLE + S.LDW_PATH_VSLOT) != S.CORE_MAKE_GAME_STATE_PATH \
+            or S.GAME_STATE_VTABLE + S.LDW_PATH_VSLOT not in core.relocs:
+        raise SiteError("theGameState vtable +0Ch is not MakeGameStatePath")
     # theMainScene's vtable: its RTTI names the class.
     col, td = S.MAIN_SCENE_RTTI
     if core.u32(S.MAIN_SCENE_VTABLE - 4) != col or core.u32(col + 12) != td \

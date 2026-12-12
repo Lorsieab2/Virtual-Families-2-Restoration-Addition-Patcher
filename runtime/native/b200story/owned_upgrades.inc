@@ -23,7 +23,7 @@
 #define TRN(text) text   // a text kept in a table: the translations template reads TRN as it reads TRW
 #endif
 
-enum { ID_ST_OWNED = 830 };   // the Story / Cheat Upgrades page's button that opens this window
+enum { ID_ST_OWNED = 835 };   // the Story / Cheat Upgrades page's button that opens this window (830-833: the Looks area)
 enum { ID_OU_FIRST = 840, ID_OU_APPLY = 870, ID_OU_NOTE };
 
 struct OwnedRow {

@@ -95,7 +95,7 @@ def test_the_patch_data_is_well_formed():
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
     story = {r["name"]: r for r in data["literals"] if r["name"].startswith("story.")}
-    assert {"story.set_these_values_for_s", "story.recommended_to_make_a_backup_of_the_save",
+    assert {"story.set_these_values_for_s",
             "story.story_cheat_upgrades_do_at_your_own_risk", "story.pick_an_event_free"} <= set(story)
     assert all(r["wide"] for r in story.values())
     assert story["story.set_these_values_for_s"]["is_format"] is True
@@ -171,12 +171,14 @@ ALLOWED_FILE_TEXT = (
     r"^\{(DESTINATION|SOUVENIR)\}$", r"^ \{name\}$",            # More Events 2's mixers: the places filled in
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^Sharp Picture$",                                          # "Sharp Picture.ini"'s section (the picture kit's)
+    r"^Virtual Families 2 Patcher Data$",                        # the patcher's data folder (the time skip's file)
+    r"^, then $",                          # a Custom Event record's "Choice:" between two pages (the log is English)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 # (CeLogAdd, HistoryLogValues, SkipHistory...: lines for the Family History log, which stays English: never shown in
 # the game)
 # (LogPurchase / LogAscii / LOG_TEXT: the Family History log's purchase records, English by design)
-LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues|SkipHistory\w*|"
+LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|CeLogPrepend|CeChoiceAdd|HistoryLogValues|SkipHistory\w*|"
                       r"LogPurchase|LogAscii|LOG_TEXT)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"

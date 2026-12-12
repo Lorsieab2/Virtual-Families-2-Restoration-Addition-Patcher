@@ -8728,7 +8728,7 @@
   {
    "id": 4110,
    "key": "eString_CustomEventsNone",
-   "english": "No custom event was played. Nothing was charged.",
+   "english": "No custom event was played, so it cost you nothing. Any money paid for it was given back.",
    "source": "Custom Events"
   },
   {
@@ -8824,6 +8824,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.32_bought_events_are_already_waiting_to",
+   "english": "32 bought events are already waiting to happen, so no more can be queued now. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 303 letters; the %s places are filled with the words shown",
+   "max_length": 303,
+   "is_format": true
+  },
+  {
+   "name": "customevents.32_bought_events_are_already_waiting_to_2",
+   "english": "32 bought events are already waiting to happen, so no more can be queued now. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 294 letters",
+   "max_length": 294,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_camping_trip",
    "english": "a camping trip",
    "wide": true,
@@ -8848,6 +8866,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 102 letters",
    "max_length": 102,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_copy_of_your_written_events_could_not",
+   "english": "A copy of your written events could not be kept in your Documents folder first, so nothing was deleted.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 309 letters",
+   "max_length": 309,
    "is_format": null
   },
   {
@@ -9184,6 +9211,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.at_most_200_events_can_be_written_here_d_2",
+   "english": "At most 200 events can be written here. Delete one first (From the library...).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 237 letters",
+   "max_length": 237,
+   "is_format": null
+  },
+  {
    "name": "customevents.at_your_own_risk",
    "english": "(at your own risk)",
    "wide": true,
@@ -9208,6 +9244,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 93 letters",
    "max_length": 93,
+   "is_format": null
+  },
+  {
+   "name": "customevents.bringing_someone_back_that_is_the_store",
+   "english": "- Bringing someone back: that is the store's Revive row, not an event.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
    "is_format": null
   },
   {
@@ -9382,6 +9427,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.custom_event_do_at_your_own_risk",
+   "english": "Custom Event: do at your own risk",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "customevents.custom_event_help",
+   "english": "Custom Event Help",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.custom_events",
    "english": "Custom Events",
    "wide": true,
@@ -9481,6 +9544,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.deaths_and_disappearances_an_event_canno",
+   "english": "- Deaths and disappearances: an event cannot take a family member away. The game decides that.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 282 letters",
+   "max_length": 282,
+   "is_format": null
+  },
+  {
    "name": "customevents.decline_politely",
    "english": "Decline Politely",
    "wide": true,
@@ -9505,6 +9577,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 168 letters; the %s places are filled with the words shown",
    "max_length": 168,
+   "is_format": true
+  },
+  {
+   "name": "customevents.description",
+   "english": "Description:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.do_you_want_to_buy_custom_event_for_s_pr",
+   "english": "Do you want to buy Custom Event for %s?\n\nPress OK to confirm, or Cancel.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 216 letters; the %s places are filled with the words shown",
+   "max_length": 216,
    "is_format": true
   },
   {
@@ -9589,8 +9679,17 @@
    "is_format": null
   },
   {
+   "name": "customevents.event_title",
+   "english": "Event title:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.events_from_the_patcher_s_custom_events",
-   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). The picked one pops up in the game once the store is closed. Cancel plays none and gives your money back.",
+   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). The picked one pops up in the game once the store is closed. Cancel plays none.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -9868,6 +9967,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.family_member_in_the_picture",
+   "english": "Family member in the picture:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 87 letters",
+   "max_length": 87,
+   "is_format": null
+  },
+  {
+   "name": "customevents.family_member_in_the_picture_random_or_t",
+   "english": "Family member in the picture: Random, or the family member the event is about ({name} in the text). Someone who is not at home when it plays is replaced by a random family member.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 537 letters",
+   "max_length": 537,
+   "is_format": null
+  },
+  {
    "name": "customevents.fed",
    "english": "Fed",
    "wide": true,
@@ -10031,11 +10148,11 @@
   },
   {
    "name": "customevents.from_100_to_100_not_0_lowering_health_is",
-   "english": "From -100 to +100 (not 0). Lowering health is risky: the event then asks \"Do this at your own risk?\" first. Health never goes below 1.",
+   "english": "From -100 to +100 (not 0). Lowering health is risky: the event then asks you to go on at your own risk first. Health never goes below 1.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 402 letters",
-   "max_length": 402,
+   "note": "a dialog's text, at most 408 letters",
+   "max_length": 408,
    "is_format": null
   },
   {
@@ -10045,6 +10162,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 375 letters",
    "max_length": 375,
+   "is_format": null
+  },
+  {
+   "name": "customevents.from_the_library",
+   "english": "From the library...",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.from_the_library_the_events_from_the_pat",
+   "english": "From the library...: the events from the patcher's Custom Events folder and the ones written here. Play This Event queues that one instead; Edit... and Delete change the written ones.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 549 letters",
+   "max_length": 549,
    "is_format": null
   },
   {
@@ -10417,6 +10552,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.it_happens_shortly_once_the_store_is_clo",
+   "english": "It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on this computer (From the library... lists it); Cancel keeps what you typed for the next time.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 573 letters",
+   "max_length": 573,
+   "is_format": null
+  },
+  {
    "name": "customevents.it_rained_all_morning_name_has_found_the",
    "english": "It rained all morning. {name} has found the biggest puddle in the yard and is testing, very scientifically, how high a splash can go.",
    "wide": true,
@@ -10651,6 +10795,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.making_someone_older_an_event_cannot_add",
+   "english": "- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's Upgrade Me!, with Time Controls) moves the whole family forward.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 483 letters",
+   "max_length": 483,
+   "is_format": null
+  },
+  {
    "name": "customevents.maybe_another_day",
    "english": "Maybe Another Day",
    "wide": true,
@@ -10703,6 +10856,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.more_than_4_buttons_the_game_s_popup_hol",
+   "english": "- More than 4 buttons: the game's popup holds at most 4.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 168 letters",
+   "max_length": 168,
+   "is_format": null
   },
   {
    "name": "customevents.movie_night",
@@ -11128,6 +11290,33 @@
    "is_format": null
   },
   {
+   "name": "customevents.new_villagers_an_event_cannot_add_a_fami",
+   "english": "- New villagers: an event cannot add a family member. Family members come only in the game's own ways.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 306 letters",
+   "max_length": 306,
+   "is_format": null
+  },
+  {
+   "name": "customevents.no_custom_event_was_queued_nothing_was_c",
+   "english": "No custom event was queued. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 144 letters",
+   "max_length": 144,
+   "is_format": null
+  },
+  {
+   "name": "customevents.no_custom_event_was_queued_your_s_was_gi",
+   "english": "No custom event was queued. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 153 letters; the %s places are filled with the words shown",
+   "max_length": 153,
+   "is_format": true
+  },
+  {
    "name": "customevents.no_effect",
    "english": "(no effect)",
    "wide": true,
@@ -11148,6 +11337,51 @@
   {
    "name": "customevents.no_result_text",
    "english": "(no result text)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.none",
+   "english": "none.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_in_this_game",
+   "english": "Not in This Game",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_in_this_game_2",
+   "english": "Not in this game...",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_in_this_game_what_the_virtual_villag",
+   "english": "Not in this game...: what the Virtual Villagers patcher's events can do that this game cannot.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 282 letters",
+   "max_length": 282,
+   "is_format": null
+  },
+  {
+   "name": "customevents.not_offered",
+   "english": "Not offered:",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -11317,12 +11551,30 @@
    "is_format": true
   },
   {
+   "name": "customevents.pages_that_branch_an_event_written_here",
+   "english": "- Pages that branch: an event written here has one page. Pages are written in the patcher's Custom Events folder (see the example file there).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 426 letters",
+   "max_length": 426,
+   "is_format": null
+  },
+  {
    "name": "customevents.pancake_sunday",
    "english": "Pancake Sunday",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.part_of_it_could_not_be_read_the_events",
+   "english": "part of it could not be read; the events after that part are not listed (a copy of the file is kept beside it before it is next saved).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 405 letters",
+   "max_length": 405,
    "is_format": null
   },
   {
@@ -11488,8 +11740,44 @@
    "is_format": null
   },
   {
+   "name": "customevents.puzzles_technologies_and_food_sources_th",
+   "english": "- Puzzles, technologies and food sources: this game has none of them.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 207 letters",
+   "max_length": 207,
+   "is_format": null
+  },
+  {
+   "name": "customevents.queue_event",
+   "english": "Queue event",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.queue_event_risky_events_lowering_health",
+   "english": "Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
    "name": "customevents.rainy_day_puddles",
    "english": "Rainy Day Puddles",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.random",
+   "english": "Random",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -11521,6 +11809,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.recommended_to_make_a_backup_of_the_save",
+   "english": "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 300 letters",
+   "max_length": 300,
    "is_format": null
   },
   {
@@ -11560,12 +11857,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.risky_it_asks_do_this_at_your_own_risk_b",
-   "english": "Risky: it asks \"Do this at your own risk?\" before it plays (it can lower health or set the food to 0).",
+   "name": "customevents.risky_it_asks_you_to_go_on_at_your_own_r",
+   "english": "Risky: it asks you to go on at your own risk before it is queued (it can lower health or set the food to 0).",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 306 letters",
-   "max_length": 306,
+   "note": "a dialog's text, at most 324 letters",
+   "max_length": 324,
    "is_format": null
   },
   {
@@ -12136,6 +12433,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.tech_points_this_game_has_none_prices_an",
+   "english": "- Tech points: this game has none. Prices and gifts are money here (the Money effect).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 258 letters",
+   "max_length": 258,
+   "is_format": null
+  },
+  {
    "name": "customevents.text_what_the_popup_says_name_is_the_eve",
    "english": "Text (what the popup says; {name} is the event's person's first name):",
    "wide": true,
@@ -12317,6 +12623,15 @@
   },
   {
    "name": "customevents.the_event_could_not_be_saved_in_your_doc",
+   "english": "The event could not be saved in your Documents folder, so it was not queued. Check that the folder can be written to, then click Queue event again.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 441 letters",
+   "max_length": 441,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_could_not_be_saved_in_your_doc_2",
    "english": "The event could not be saved in your Documents folder, so nothing was changed. Check that the folder can be written to, then click OK again.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
@@ -12407,11 +12722,11 @@
   },
   {
    "name": "customevents.the_family_s_food_becomes_this_number_fr",
-   "english": "The family's food becomes this number, from 0 to 100,000. Setting it to 0 is risky: the event then asks \"Do this at your own risk?\" first.",
+   "english": "The family's food becomes this number, from 0 to 100,000. Setting it to 0 is risky: the event then asks you to go on at your own risk first.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 414 letters",
-   "max_length": 414,
+   "note": "a dialog's text, at most 420 letters",
+   "max_length": 420,
    "is_format": null
   },
   {
@@ -12754,6 +13069,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 318 letters",
    "max_length": 318,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_virtual_villagers_patcher_s_custom_i",
+   "english": "The Virtual Villagers patcher's Custom Island Event can do some things this game cannot:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 264 letters",
+   "max_length": 264,
    "is_format": null
   },
   {
@@ -13289,15 +13613,24 @@
   },
   {
    "name": "customevents.this_event_can_lower_health_or_set_the_f",
-   "english": "This event can lower health or set the food to 0. Do this at your own risk?",
+   "english": "This event can lower health or set the food to 0.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 225 letters",
-   "max_length": 225,
+   "note": "a dialog's text, at most 147 letters",
+   "max_length": 147,
    "is_format": null
   },
   {
    "name": "customevents.this_event_has_a_sick_effect_and_your_co",
+   "english": "This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 576 letters",
+   "max_length": 576,
+   "is_format": null
+  },
+  {
+   "name": "customevents.this_event_has_a_sick_effect_and_your_co_2",
    "english": "This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and medical emergencies). Edit it, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
@@ -13414,6 +13747,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.villager_skills_this_game_has_none_to_ra",
+   "english": "- Villager skills: this game has none to raise. Promote moves someone up at work.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 243 letters",
+   "max_length": 243,
+   "is_format": null
+  },
+  {
    "name": "customevents.volunteer",
    "english": "Volunteer",
    "wide": true,
@@ -13495,6 +13837,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.what_the_popup_says_name_is_the_first_na",
+   "english": "(what the popup says; {name} is the first name of the family member in the picture)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 249 letters",
+   "max_length": 249,
+   "is_format": null
+  },
+  {
    "name": "customevents.while_cleaning_a_drawer_name_found_grand",
    "english": "While cleaning a drawer, {name} found Grandma's old recipe card for apple pie, in her curly handwriting, with a note in the corner: \"more cinnamon than you think.\" {name} baked it that night. It wasn't quite the same. It was close enough to make everyone quiet for a minute, and then ask for seconds.",
    "wide": true,
@@ -13540,6 +13891,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.write_your_own_event_here_its_title_what",
+   "english": "Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 486 letters",
+   "max_length": 486,
+   "is_format": null
+  },
+  {
    "name": "customevents.written_in_the_game_edit_and_delete_chan",
    "english": "Written in the game: Edit... and Delete change it.",
    "wide": true,
@@ -13568,6 +13928,15 @@
   },
   {
    "name": "customevents.your_content_filters_keep_sickness_out_f",
+   "english": "your Content Filters keep sickness out (F08 Serious illness and medical emergencies).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 255 letters",
+   "max_length": 255,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_sickness_out_f_2",
    "english": "Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so this effect cannot be used. To use it, untick that filter in the patcher's Content Filters settings and patch again.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
@@ -13576,12 +13945,39 @@
    "is_format": null
   },
   {
-   "name": "customevents.your_content_filters_keep_sickness_out_f_2",
+   "name": "customevents.your_content_filters_keep_sickness_out_f_2_2",
    "english": "Your Content Filters keep sickness out (F08 Serious illness and medical emergencies): remove the Sick effect, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 441 letters",
    "max_length": 441,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_custom_event_could_not_happen_so_it",
+   "english": "Your custom event could not happen, so it was not played. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 243 letters; the %s places are filled with the words shown",
+   "max_length": 243,
+   "is_format": true
+  },
+  {
+   "name": "customevents.your_custom_event_could_not_happen_so_it_2",
+   "english": "Your custom event could not happen, so it was not played. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 234 letters",
+   "max_length": 234,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_custom_event_is_on_its_way",
+   "english": "Your custom event is on its way.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
    "is_format": null
   },
   {
@@ -14422,15 +14818,6 @@
    "is_format": null
   },
   {
-   "name": "story.recommended_to_make_a_backup_of_the_save",
-   "english": "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!",
-   "wide": true,
-   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 300 letters",
-   "max_length": 300,
-   "is_format": null
-  },
-  {
    "name": "story.reset_s_to_their_original_look",
    "english": "Reset %s to their original look?",
    "wide": true,
@@ -14755,6 +15142,24 @@
    "is_format": null
   },
   {
+   "name": "time.1_more_year",
+   "english": "1 more year",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.1_year",
+   "english": "1 year",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "time.1_year_has_passed",
    "english": "1 year has passed.",
    "wide": true,
@@ -14773,30 +15178,30 @@
    "is_format": null
   },
   {
-   "name": "time.a_time_skip_is_under_way_s_of_s_years_so",
-   "english": "A time skip is under way: %s of %s years so far. Keep the game running until it is done. Nothing was changed.",
+   "name": "time.a_time_skip_is_already_under_way_s_to_go",
+   "english": "A time skip is already under way (%s to go). Keep the game running until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 327 letters; the %s places are filled with the words shown",
-   "max_length": 327,
+   "note": "a dialog's text, at most 252 letters; the %s places are filled with the words shown",
+   "max_length": 252,
    "is_format": true
   },
   {
    "name": "time.a_time_warp_is_already_on_its_way_keep_t",
+   "english": "A Time Warp is already on its way. Keep the game running until it is done, then choose the time skip.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 303 letters",
+   "max_length": 303,
+   "is_format": null
+  },
+  {
+   "name": "time.a_time_warp_is_already_on_its_way_keep_t_2",
    "english": "A time warp is already on its way. Keep the game running until it is done. Nothing was charged.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 285 letters",
    "max_length": 285,
-   "is_format": null
-  },
-  {
-   "name": "time.a_time_warp_is_under_way_close_this_wind",
-   "english": "A time warp is under way. Close this window and let the game run until it is done, then choose the time skip. Nothing was changed.",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 390 letters",
-   "max_length": 390,
    "is_format": null
   },
   {
@@ -14809,13 +15214,13 @@
    "is_format": null
   },
   {
-   "name": "time.choose_time_skip_amount_costs_s_the_same",
-   "english": "Choose Time Skip Amount costs %s, the same as the store's Time Warp. Your family has %s, which is not enough. Nothing was changed.",
+   "name": "time.choose_time_skip_amount_free",
+   "english": "Choose Time Skip Amount (free)...",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 390 letters; the %s places are filled with the words shown",
-   "max_length": 390,
-   "is_format": true
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
   },
   {
    "name": "time.choose_time_skip_amount_is_unavailable_w",
@@ -14828,7 +15233,7 @@
   },
   {
    "name": "time.choose_time_skip_amount_s",
-   "english": "Choose Time Skip Amount... (%s)",
+   "english": "Choose Time Skip Amount (%s)...",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
@@ -14842,6 +15247,24 @@
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.do_you_want_to_buy_choose_time_skip_amou",
+   "english": "Do you want to buy Choose Time Skip Amount (%s) for %s?",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 165 letters; the %s places are filled with the words shown",
+   "max_length": 165,
+   "is_format": true
+  },
+  {
+   "name": "time.enter_a_number_of_years_from_1_to_72",
+   "english": "Enter a number of years from 1 to 72.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
    "is_format": null
   },
   {
@@ -14890,12 +15313,21 @@
    "is_format": null
   },
   {
-   "name": "time.nobody_at_home_can_age_nothing_was_chang",
-   "english": "Nobody at home can age. Nothing was changed.",
+   "name": "time.how_many_years_to_skip_1_72",
+   "english": "How many years to skip? (1-72)",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 132 letters",
-   "max_length": 132,
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "time.nobody_at_home_can_move_forward_in_time",
+   "english": "Nobody at home can move forward in time. No money has been deducted.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 204 letters",
+   "max_length": 204,
    "is_format": null
   },
   {
@@ -14910,6 +15342,24 @@
   {
    "name": "time.normal_2",
    "english": "Normal",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.not_enough_money",
+   "english": "Not enough money",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "time.not_right_now",
+   "english": "Not right now",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
@@ -14935,6 +15385,15 @@
    "is_format": null
   },
   {
+   "name": "time.press_ok_to_confirm_or_cancel",
+   "english": "Press OK to confirm, or Cancel.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
+   "is_format": null
+  },
+  {
    "name": "time.resume",
    "english": "Resume",
    "wide": true,
@@ -14951,6 +15410,15 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "time.s_more_years",
+   "english": "%s more years",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "time.s_speed_s",
@@ -14977,6 +15445,15 @@
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 120 letters; the %s places are filled with the words shown",
    "max_length": 120,
+   "is_format": true
+  },
+  {
+   "name": "time.s_years",
+   "english": "%s years",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
    "is_format": true
   },
   {
@@ -15007,17 +15484,8 @@
    "is_format": null
   },
   {
-   "name": "time.start",
-   "english": "Start",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
-   "is_format": null
-  },
-  {
-   "name": "time.the_family_lives_s_years_one_time_warp_o",
-   "english": "The family lives %s years, one Time Warp of at most 3 years at a time, with every normal rule: birthdays, leaving home, and old age. Keep the game running until it is done. It is free: Free and Guaranteed Cheats is on. Continue?",
+   "name": "time.the_family_moves_forward_one_time_warp_a",
+   "english": "The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. It costs %s once, the Time Warp's price. Keep the game running (not paused) until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 600 letters; the %s places are filled with the words shown",
@@ -15025,22 +15493,22 @@
    "is_format": true
   },
   {
-   "name": "time.the_family_lives_s_years_one_time_warp_o_2",
-   "english": "The family lives %s years, one Time Warp of at most 3 years at a time, with every normal rule: birthdays, leaving home, and old age. Keep the game running until it is done. It costs %s once, the store's Time Warp price. Continue?",
+   "name": "time.the_family_moves_forward_one_time_warp_a_2",
+   "english": "The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. It is free: Free and Guaranteed Cheats is on. Keep the game running (not paused) until it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 600 letters; the %s places are filled with the words shown",
+   "note": "a dialog's text, at most 600 letters",
    "max_length": 600,
-   "is_format": true
+   "is_format": null
   },
   {
-   "name": "time.the_family_lives_the_years_one_time_warp",
-   "english": "The family lives the years one Time Warp (at most 3 years) at a time. Keep the game running until it is done: it waits while the game is paused, and loading a save stops it.",
+   "name": "time.the_family_moves_forward_s_one_time_warp",
+   "english": "The family moves forward %s, one Time Warp at a time.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 519 letters",
-   "max_length": 519,
-   "is_format": null
+   "note": "a dialog's text, at most 159 letters; the %s places are filled with the words shown",
+   "max_length": 159,
+   "is_format": true
   },
   {
    "name": "time.the_game_does_not_know_the_store_s_time",
@@ -15052,12 +15520,21 @@
    "is_format": null
   },
   {
-   "name": "time.the_time_skip_s_price_cannot_be_read_the",
-   "english": "The time skip's price cannot be read: the game does not know the store's Time Warp. Nothing was changed.",
+   "name": "time.the_time_skip_of_s_is_on_its_way_the_fir",
+   "english": "The time skip of %s is on its way: the first Time Warp comes once the game has run for a moment. Keep the game running (not paused): a message will say when it is done.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 312 letters",
-   "max_length": 312,
+   "note": "a dialog's text, at most 504 letters; the %s places are filled with the words shown",
+   "max_length": 504,
+   "is_format": true
+  },
+  {
+   "name": "time.the_time_skip_s_price_cannot_be_read_the",
+   "english": "The time skip's price cannot be read: the game does not know the store's Time Warp. No money has been deducted.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 333 letters",
+   "max_length": 333,
    "is_format": null
   },
   {
@@ -15067,6 +15544,15 @@
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 360 letters; the %s places are filled with the words shown",
    "max_length": 360,
+   "is_format": true
+  },
+  {
+   "name": "time.this_costs_s_and_your_family_has_s",
+   "english": "This costs %s, and your family has %s.",
+   "wide": true,
+   "where": "Time Controls: the Settings menu button and its dialog",
+   "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
+   "max_length": 114,
    "is_format": true
   },
   {
@@ -15106,15 +15592,6 @@
    "is_format": true
   },
   {
-   "name": "time.type_a_whole_number_of_years_from_1_to_7",
-   "english": "Type a whole number of years from 1 to 72.",
-   "wide": true,
-   "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 126 letters",
-   "max_length": 126,
-   "is_format": null
-  },
-  {
    "name": "time.unavailable",
    "english": "unavailable",
    "wide": true,
@@ -15124,8 +15601,8 @@
    "is_format": null
   },
   {
-   "name": "time.years_to_skip_1_to_72",
-   "english": "Years to skip (1 to 72):",
+   "name": "time.years",
+   "english": "years",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
    "note": "a dialog's text, at most 80 letters",
@@ -15196,6 +15673,15 @@
    "is_format": true
   },
   {
+   "name": "upgrades.choose_time_skip_amount",
+   "english": "Choose Time Skip Amount...",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.do_you_want_to_buy_s_for_s_press_ok_to_c",
    "english": "Do you want to buy %s for %s?\nPress OK to confirm, or Cancel.",
    "wide": true,
@@ -15257,6 +15743,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "upgrades.needs_the_time_controls_patch",
+   "english": "Needs the Time Controls patch.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
   },
   {
    "name": "upgrades.no_changes_were_needed_no_money_has_been",
@@ -15328,15 +15823,6 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 84 letters",
    "max_length": 84,
-   "is_format": null
-  },
-  {
-   "name": "upgrades.random",
-   "english": "Random",
-   "wide": true,
-   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
    "is_format": null
   },
   {
@@ -15418,6 +15904,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 138 letters",
    "max_length": 138,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.the_whole_family_moves_forward_1_to_72_y",
+   "english": "The whole family moves forward 1 to 72 years, one Time Warp at a time.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
    "is_format": null
   },
   {
