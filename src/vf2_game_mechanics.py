@@ -1116,7 +1116,8 @@ def facts() -> list[Fact]:
     me_emails = sum(ev.more.kind == "email" for ev in me_events) + sum(m.kind == "email" for m in me_mixers)
     add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds "
                    f"{me_total} Random Events, {me_emails} Email Events and {me_total - me_emails} Popup Events "
-                   f"({len(me_mixers)} of them put together from the owner's lines each time). Each time a natural Random Event is due the "
+                   f"({len(me_mixers)} of them put together from the owner's lines each time, only from lines that "
+                   "fit one another). Each time a natural Random Event is due the "
                    "replacement chance (the slider in More Events' Settings... window, 0 to 100%: "
                    f"{more_events.REPLACE_PERCENT_DEFAULT}% by default, "
                    f"{more_events.REPLACE_PERCENT_OWNERS_DEFAULT}% in Owner's Defaults) is "
