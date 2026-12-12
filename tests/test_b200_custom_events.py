@@ -959,7 +959,10 @@ def test_the_writer_checks_exactly_the_compilers_rules():
         assert words in WRITER_SOURCE, words
     # the file is written whole and moved over the old one; it lives in the game's save folder, never the patcher's
     assert "MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)" in WRITER_SOURCE
-    assert r'L"\\Virtual Families 2 Patcher Data\\Custom Events"' in WRITER_SOURCE and "CSIDL_PERSONAL" in WRITER_SOURCE
+    # (the save folder from the one native resolver, Custom Save Folder: never Documents looked up here)
+    assert r'L"\\Virtual Families 2 Patcher Data", L"\\Custom Events"' in WRITER_SOURCE
+    assert "vf_save_folder_w(path, MAX_PATH, make ? 1 : 0)" in WRITER_SOURCE
+    assert '#include "../common/save_folder.h"' in WRITER_SOURCE and "CSIDL_PERSONAL" not in WRITER_SOURCE
     assert "FolderFile(" not in WRITER_SOURCE
     # every message box goes through one place (the harness answers it), and the dialogs never draw an event
     assert WRITER_SOURCE.count("MessageBoxW(") == 1 and "MessageBoxW(" not in DLL

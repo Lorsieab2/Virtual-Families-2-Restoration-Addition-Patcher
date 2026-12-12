@@ -458,6 +458,19 @@ ticked check the families you played each time it closes. Only if Repair Saves
 changes nothing. It needs the Family History log patch, and Python and this
 patcher where they were when you patched. To turn it off, untick it and patch
 the game again.
+Save Folder (on the Tools tab) chooses where one patched copy of the game
+saves. Nothing chosen means Documents, as the unpatched game. The folder you
+pick stands in for Documents: the game makes LDW and its own folder inside it,
+so the saves are in <your folder>\LDW\<game name>. Each patched copy has its
+own choice; patch the copy with this version first, and after that a change
+needs no new patch. Switching copies everything in the folder in use to the
+new one and checks every file; the originals stay. If files are already
+there, you are asked once, after a backup of them. The patcher refuses a
+folder the game could not write, or one whose name the game cannot spell. If
+the folder cannot be used when the game starts (a drive not plugged in), that
+session saves in Documents and tells you once; the Save Folder window shows
+the last problem. A OneDrive folder works, but cloud syncing can lock a save
+file for a moment while it uploads.
 Game Text writes anything in the game's own four fonts and saves it as
 a PNG picture: type or paste any text, pick the font and colour, and add
 accents or any character from the picker. Letters the fonts lack are drawn in

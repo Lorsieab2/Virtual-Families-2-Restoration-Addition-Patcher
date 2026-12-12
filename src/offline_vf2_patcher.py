@@ -67,6 +67,7 @@ try:
 except ImportError:  # pragma: no cover - the module ships beside this one
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import vf2_difficulty_sliders as difficulty_sliders
+import vf2_save_folder as save_folder_resolver  # noqa: E402 -- Custom Save Folder: the one Python resolver
 
 
 class PatchError(RuntimeError):
@@ -1705,6 +1706,44 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
                       output_file_path=check_logs_path(), automatic=choice)
 
 
+# Custom Save Folder (the Tools tab's Save Folder...; the owner, 2026-12-11; the same approach as every patcher's):
+# each patched copy's own choice of the folder that stands in for Documents, "Virtual Families 2 Patcher Files\VF2 Save
+# Folder.txt" (vf2_save_folder; read by "VF2 Save Folder.dll", the Virtual Villagers patcher's companion, when the game
+# starts). Only the Save Folder window writes it. An apply keeps a copy's existing choice byte for byte (read before
+# the output folder is refreshed, which removes it) and never writes one of its own: no file means Documents.
+def save_folder_choice_path() -> str:
+    """The choice file, relative to the game folder (backed up with every apply)."""
+    return f"{save_folder_resolver.PATCHER_FILES_FOLDER}/{save_folder_resolver.CHOICE_FILE}"
+
+
+def read_save_folder_choice(output_dir: Path | None) -> bytes | None:
+    """The copy's choice file's bytes, or None when it has none, read before the output folder is refreshed."""
+    if output_dir is None:
+        return None
+    target = resolve_under_game_dir(output_dir, save_folder_choice_path())
+    try:
+        return target.read_bytes() if target.is_file() else None
+    except OSError as exc:
+        raise PatchError(f"Could not read the save folder choice ({target}): {exc}") from exc
+
+
+def keep_save_folder_choice(output_dir: Path, kept: bytes | None, process_log: list[dict[str, Any]]) -> None:
+    """Put the copy's choice file back exactly as it was. A copy with none gets none (Documents)."""
+    if kept is None:
+        log_process_event(process_log, phase="apply", kind="save_folder_choice", status="none",
+                          output_file_path=save_folder_choice_path())
+        return
+    target = resolve_under_game_dir(output_dir, save_folder_choice_path())
+    try:
+        if not (target.is_file() and target.read_bytes() == kept):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(target, kept)
+    except OSError as exc:
+        raise PatchError(f"Could not keep the save folder choice ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="save_folder_choice", status="kept",
+                      output_file_path=save_folder_choice_path())
+
+
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
 # installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
 # DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
@@ -2410,7 +2449,7 @@ def manifest_output_save_folder_name(manifest: dict[str, Any], exe_name: str) ->
             if len(Path(rel).parts) != 1:
                 raise PatchError("Manifest output save folder name must be a single folder name.")
             return rel
-    return Path(exe_name).stem
+    return save_folder_resolver.exe_stem(exe_name)     # the game's MakePath: cut at the FIRST dot
 
 
 def resolve_apply_output_dir(
@@ -4963,6 +5002,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         kept_replace_percent = read_more_events_replace_percent(output_dir)
         more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
+        kept_save_folder = read_save_folder_choice(output_dir)
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -5013,7 +5053,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
                                     *_skin_tone_preference_backup_paths(output_dir, enabled_settings),
                                     *_sharp_picture_backup_paths(output_dir, enabled_settings),
                                     *_check_logs_backup_paths(output_dir, enabled_settings),
-                                    *_custom_events_backup_paths(output_dir, enabled_settings)),
+                                    *_custom_events_backup_paths(output_dir, enabled_settings),
+                                    save_folder_choice_path()),
             )
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
@@ -5152,8 +5193,17 @@ def apply_manifest(args: argparse.Namespace) -> int:
             ),
             enforced_exe_name or DEFAULT_EXE_NAME,
         )
+        if not args.dry_run:
+            keep_save_folder_choice(output_dir, kept_save_folder, process_log)
+        # Where this copy's game saves (vf2_save_folder): the root its kept choice names, else the Documents folder
+        # Windows reports (it may be redirected, to OneDrive say), + LDW + the exe's name cut at its FIRST dot, as the
+        # game's own MakePath builds it.
         save_folder_name = manifest_output_save_folder_name(manifest, modded_exe_name)
-        save_dir = Path.home() / "Documents" / "LDW" / save_folder_name
+        kept_root = (save_folder_resolver.parse_choice(kept_save_folder).root
+                     if kept_save_folder is not None else None)
+        save_root = kept_root or save_folder_resolver.documents_folder()
+        save_dir = (save_root / save_folder_resolver.LDW / save_folder_resolver.exe_stem(modded_exe_name)
+                    if save_root is not None else "")
         # Report what took effect, not what was ticked: a setting whose every
         # record needs an unticked prerequisite changed nothing.
         settings_report = effective_settings_report(manifest, settings, enabled_settings)

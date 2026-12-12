@@ -96,6 +96,24 @@ def save_tree_settings(style: dict | None, window: dict | None, path: Path | Non
         json.dumps({"style": style or {}, "window": window or {}}, indent=2) + "\n", encoding="utf-8")
 
 
+def modded_copy_exe(folder: Path | str | None) -> Path | None:
+    """The patched game in ``folder`` (the Patch tab's Modded output folder), or None when the folder holds no
+    patched copy (no patcher files folder, or no game). A "- Modded" exe comes first."""
+    import vf2_save_folder
+    if not folder:
+        return None
+    folder = Path(folder)
+    try:
+        if not (folder / vf2_save_folder.PATCHER_FILES_FOLDER).is_dir():
+            return None
+        exes = sorted((p for p in folder.glob("*.exe") if p.is_file() and p.name.casefold() != "uninst.exe"),
+                      key=lambda p: p.name.casefold())
+    except OSError:
+        return None
+    modded = [p for p in exes if vf2_save_backup.is_patcher_save_folder(vf2_save_folder.exe_stem(p.name))]
+    return (modded or exes or [None])[0]
+
+
 def _who(info) -> str:
     """A family's name for Check Saves & Logs / Repair Saves & Logs (a save the game cannot load has none)."""
     return vf2_rename_family.shown(info.name) if info.name is not None else f"Save {info.slot}"
@@ -225,8 +243,14 @@ class ToolsTabMixin:
         self._help_button(checks, "check_logs").pack(side="left", padx=(3, 0))
         self._link(checks, "Repair Saves & Logs...", self.repair_saves_and_logs).pack(side="left", padx=(18, 0))
         self._help_button(checks, "repair_logs").pack(side="left", padx=(3, 0))
+        # The Virtual Villagers patcher's Save Folder... (Custom Save Folder, the owner 2026-12-11), on a row of its own
+        # (as the Virtual Families 1 patcher's).
+        save_folder_row = ttk.Frame(box)
+        save_folder_row.grid(row=5, column=0, sticky="w", pady=(6, 0))
+        self._link(save_folder_row, "Save Folder...", self.save_folder).pack(side="left")
+        self._help_button(save_folder_row, "save_folder").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
-        check_logs_row.grid(row=5, column=0, sticky="w", pady=(4, 0))
+        check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
                         command=self._check_logs_changed).pack(side="left")
         self._help_button(check_logs_row, "check_logs_automatically").pack(side="left", padx=(3, 0))
@@ -251,8 +275,33 @@ class ToolsTabMixin:
             text = (f"No {TOOLS_GAME_TITLE} save folders were found in {documents / 'LDW'}. The game makes its save "
                     "folder the first time it is played.")
         else:
-            text = "Save folders found: " + ", ".join(folder.name for folder in folders)
+            import vf2_save_folder
+            text = "Save folders found: " + ", ".join(vf2_save_folder.folder_label(f, folders) for f in folders)
         self.saves_found_var.set(text)
+
+    # -- Save Folder ---------------------------------------------------------
+
+    def save_folder(self) -> tk.Toplevel:
+        """The Save Folder window (vf2_save_folder_window): where a patched copy saves. It opens on the modded copy
+        in the Modded output folder, when there is one."""
+        import vf2_save_folder_window
+        return vf2_save_folder_window.open_save_folder(self.root, modded_copy_exe(self._modded_output_text()),
+                                                       remember=self._remember_save_root)
+
+    def _modded_output_text(self) -> str:
+        var = getattr(self, "output_dir_var", None)
+        with contextlib.suppress(Exception):
+            return var.get().strip().strip('"') if var is not None else ""
+        return ""
+
+    def _remember_save_root(self, root: Path) -> None:
+        """A save root the player picked, kept in the local settings so the save tools look there too."""
+        import offline_vf2_patcher_gui
+        import vf2_save_folder
+        roots = vf2_save_folder.remember_roots([*vf2_save_folder.remembered_roots(), root])
+        with contextlib.suppress(OSError, TypeError, ValueError):
+            offline_vf2_patcher_gui.save_save_roots([str(r) for r in roots])
+        self._refresh_saves_found()
 
     # -- Family Tree Maker ---------------------------------------------------
 

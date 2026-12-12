@@ -927,6 +927,22 @@ Changelog
   objects, the B210 executables and in a harness; never tested in a running
   game; needs the executables rebuilt.
 
+- After B212 (Custom Save Folder; the Tools tab's Save Folder...; the same
+  approach as the Virtual Villagers and Virtual Families 1 patchers): each
+  patched copy may keep its saves in a folder the player picks, which stands
+  in for Documents; the game makes LDW\<game name> inside it. Every patch
+  installs VF2 Save Folder.dll (the Virtual Villagers patcher's companion,
+  copied byte for byte) in the Virtual Families 2 Patcher Files folder. Only
+  the Save Folder window writes the copy's choice, VF2 Save Folder.txt, there;
+  patching again keeps it unchanged, and no file means Documents. The
+  executable's theGame::Init wrapper loads the DLL first of all the companion
+  DLLs, only when the choice file is there. The DLL makes the folder stand in
+  for Documents in every Documents lookup of the game (in memory); a folder
+  that cannot be used means Documents for that session, said once. The
+  executable file is never changed by it. Switching copies every file and
+  checks it (size and SHA-256); the originals stay. Not built here yet and
+  never tested in a running game; needs the executables rebuilt.
+
 - After B210 (Fix Vanilla Game Bugs, the window and the mouse; a port of the
   Virtual Families 1 Fun Patcher's #116): a maximized or full screen game
   window that comes back from the taskbar or an alt-tab no longer shows a
