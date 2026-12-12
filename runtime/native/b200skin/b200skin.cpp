@@ -2972,10 +2972,39 @@ static void NewPerson(int slot) {
     Spawned[slot] = true;
     ++B200Skin_Status.randomPeople;
 }
+// Row `row` of sheet `i` in tone `tone` as SwapBlit draws it, made now and kept in Rows (RowFor), so the first draw of
+// it only copies. Nothing when the game has not loaded the sheet's picture yet (the first draw then makes it).
+static void RowNow(int i, int row, unsigned tone) {
+    const SkinSheetInfo &info = SkinSheetInfos[i];
+    const unsigned char *grid = 0;
+    SdlSurface *live = LiveSurface(info.image, info.part, &grid);
+    if (!live || live->w != info.width || live->h != info.height || live->format->bytes != 4) return;
+    const int cellHeight = *(const int *)(grid + SKIN_GRID_CELL_HEIGHT);
+    if (cellHeight <= 0 || row < 0 || (row + 1) * cellHeight > live->h || !PictureReady(i)) return;
+    RowFor(i, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight, CellWidth(i, live->w),
+           PersonWidth(i, live->w), SkinColumns[i].lips);
+}
+
+// A random new person's portrait (DrawDetailVillager: the Adoption Certificate's and the proposal's big head and big
+// body, rows head and body of bigheads00/10.png and highrez_bodies_final2.png) made the moment they are rolled, before
+// the scene can draw them: their very first frame is drawn in their tone and only copies kept rows. (A Holiday outfit's
+// own Details picture is made at its first draw, as before: Init never gives a new person one.)
+static void PortraitRowsNow(int slot) {
+    enum { BIG_HEADS = 10, BIG_BODIES = 12 };
+    const unsigned char *v = Villager(slot);
+    const unsigned tone = slot >= 0 && slot < (int)SKIN_HOUSEHOLD_SLOTS && v ? ToneForSlot(slot) & 0xFF : 0;
+    if (!tone) return;
+    const int body = I32(v, SKIN_VILLAGER_BODY);
+    RowNow(BIG_HEADS + (I32(v, SKIN_VILLAGER_AGE) >= 900 ? 1 : 0), I32(v, SKIN_VILLAGER_HEAD), tone);
+    if (body < (int)SKIN_HOLIDAY_FIRST_BODY || body >= (int)(SKIN_HOLIDAY_FIRST_BODY + SKIN_HOLIDAY_BODIES))
+        RowNow(BIG_BODIES, body, tone);
+}
+
 static int __fastcall SpawnHook(void *manager, void *, int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8,
                                 int a9, int a10, int a11, int a12) {
     const int slot = ((SpawnFn)SpawnNext)(manager, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
     NewPerson(slot);
+    PortraitRowsNow(slot);
     return slot;
 }
 
