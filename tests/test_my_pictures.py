@@ -343,8 +343,10 @@ def test_the_tab(tk_root, modded, tmp_path):
         assert tab.made.pixel(3, 3) == (0, 255, 0, 255) and tab.made.pixel(15, 3) == (1, 2, 3, 255)
         kept = tab.keep()
         assert pi.decode_png(kept.read_bytes()) == tab.made
-        assert tab.install().done == ["Images/Furniture/Poster1Std.png"]
-        assert tab.put_back().done == ["Images/Furniture/Poster1Std.png"]
+        copied = []
+        maker.copy_again = lambda: copied.append(True)     # Picture Studio's copy of the pictures is made again
+        assert tab.install().done == ["Images/Furniture/Poster1Std.png"] and copied == [True]
+        assert tab.put_back().done == ["Images/Furniture/Poster1Std.png"] and copied == [True, True]
         assert pi.decode_png((modded / "Images" / "Furniture" / "Poster1Std.png").read_bytes()) == \
             solid(20, 8, (1, 2, 3, 255))
         # A picture made on another tab since is the one shown when My pictures is shown again.

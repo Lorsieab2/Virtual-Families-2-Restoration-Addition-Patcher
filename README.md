@@ -391,8 +391,13 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   choices, as the Virtual Villagers patcher's three: the group's pictures go into a new folder "<family> -
   <group>", each "<name>.png" ("(2)" when taken); the whole family goes into a new folder "<family> - Virtual
   Families 2", a folder for each group (a group folder that cannot be made is named under "Not saved" and the
-  rest are saved). The pictures come from the game folder; no game art ships. Saves and game folders are only
-  read.
+  rest are saved). The pictures come from your own game folder; no game art ships. **Find game...** checks the
+  folder picked (refused, with the reason, when its Images does not have every picture the game draws family
+  members with) and copies the pictures once into **Picture Studio Pictures** beside the patcher, with a
+  manifest of each file's size and SHA-256 that is checked before the copy is used; Picture Studio and its
+  Everything tab read the copy from then on (as the Virtual Villagers patcher does), and the game folder itself
+  only if the copy cannot be made. Saves and game folders are only read (My pictures' "Put my pictures in this
+  game folder" is the one thing that writes, and the copy is made again after it).
   How it is checked (`tests/test_picture_maker.py`, with the B200 desktop objects and the original game): the game's
   own `CAnimManager::LoadAssets` builds the link points (`src/vf2_people_links.json`, made by
   `scripts/build_vf2_people_links.py`), and `DrawDetailVillager`, `DrawEventVillager`, `DrawVillager` with
@@ -443,8 +448,9 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   from `WinMain` and the C runtime's start-up tables, every computed image id resolved) into
   `src/vf2_game_pictures.json`. JPEGs are decoded by `src/vf2_jpeg.py`, byte for byte as the game's own
   libjpeg-9.dll decodes them for SDL2_image (41 of 41 JPEGs checked; Pillow differs by up to 67 levels on the 4:2:0
-  map tiles); `src/vf2_small_formats.py` reads icon.bmp and the GIF. The pictures are read from the game folder at
-  run time; no game art is in the repository. Code: `src/vf2_game_pictures.py` (catalogue, drawing),
+  map tiles); `src/vf2_small_formats.py` reads icon.bmp and the GIF. The pictures are copied from the game folder
+  into Picture Studio Pictures (`Everything\Virtual Families 2`) the first time the tab is shown, and read from
+  there; no game art is in the repository. Code: `src/vf2_game_pictures.py` (catalogue, drawing),
   `src/vf2_art_sheets.py` (files and cells), `src/vf2_art_meters.py`, `vf2_art_ui.py`, `vf2_art_house.py`,
   `vf2_art_misc.py`, `vf2_art_screens.py`, `vf2_art_fonts.py`. Checked: `tests/test_game_pictures.py` (the data
   file is the objects'; `GetImage` and `GetCellRect` run in Unicorn for all 628 entries the game has and cut every

@@ -1190,6 +1190,107 @@ def test_a_group_folder_that_cannot_be_made_is_not_saved_and_the_rest_carry_on(t
     maker.close()
 
 
+# ---------------------------------------------------------------------- "Picture Studio Pictures"
+# The Virtual Villagers patcher's copy of the game's pictures (vv_picture_image.py picture_source, build_cache;
+# vv_picture_studio.py find_game): copied once from the game folder, checked against its manifest, read from there.
+def _tree(folder: Path) -> dict:
+    return {p.relative_to(folder).as_posix(): (p.stat().st_size, p.stat().st_mtime_ns)
+            for p in folder.rglob("*") if p.is_file()}
+
+
+@needs_game
+def test_the_pictures_are_copied_once_and_read_from_the_copy(tmp_path):
+    before = _tree(GAME_DIR / "Images")
+    source = pm.picture_source(GAME_DIR)
+    copy = pm.people_copy()
+    assert source == pm.Source(copy, str(GAME_DIR)) and copy.parent == pi.cache_root()
+    assert pi.cache_root().name == "Picture Studio Pictures"
+    manifest = (copy / pi.MANIFEST).read_text(encoding="utf-8")
+    assert pi.CACHE_FORMAT in manifest and str(GAME_DIR).replace("\\", "\\\\") in manifest
+    for name in pm.people_required() + [f"Images/{n}.png" for n in ("Segoe24", "Segoe36Bold")]:
+        assert (copy / name).read_bytes() == (GAME_DIR / name).read_bytes(), name
+    assert _tree(GAME_DIR / "Images") == before                                 # the game folder is only read
+    stamp = (copy / pi.MANIFEST).stat().st_mtime_ns
+    assert pm.picture_source(GAME_DIR) == source and (copy / pi.MANIFEST).stat().st_mtime_ns == stamp  # once
+    assert pm.picture_source(None) == source                                   # no game folder: the copy
+    assert pm.picture_source(tmp_path) == source                               # not a game folder: the copy
+    art = pp.GameArt(source.folder)
+    person = pp.Person(pp.FEMALE, 3, 12, 25 * pp.YEAR)
+    assert pp.render(art, pm.plan_for(person, pm.HOUSE)) == pp.render(pp.GameArt(GAME_DIR), pm.plan_for(person,
+                                                                                                         pm.HOUSE))
+    data = bytearray((copy / pm.people_required()[0]).read_bytes())          # a changed file: not used, copied again
+    data[-20] ^= 0xFF
+    (copy / pm.people_required()[0]).write_bytes(bytes(data))
+    assert "does not match its manifest" in pi.PictureCopy(copy, pm.people_required()).problem
+    assert pm.picture_source(GAME_DIR) == source
+    assert (copy / pm.people_required()[0]).read_bytes() == (GAME_DIR / pm.people_required()[0]).read_bytes()
+
+
+def test_no_game_folder_and_no_copy(tk_root, tmp_path):
+    assert pm.picture_source(None) == pm.Source(None) and pm.picture_source(tmp_path) == pm.Source(tmp_path)
+    maker = pm.PictureMaker(tk_root, [], "")
+    assert maker.art.folder is None
+    assert ("The pictures come from your own copy of Virtual Families 2, and none was found yet: click \"Find "
+            "game...\" and pick its game folder (the one with the Images folder).") in maker.status_var.get()
+    assert maker.find_button.cget("text") == "Find game..."
+    maker.close()
+
+
+def test_find_game_refuses_a_folder_that_is_not_the_games(tk_root, tmp_path, monkeypatch):
+    maker, said, _asked = _family_window(tk_root, monkeypatch, [])
+    asked = []
+    monkeypatch.setattr(pm.filedialog, "askdirectory", lambda **k: asked.append(k.get("title")) or "")
+    assert maker.find_game() == "" and said == [] and asked == ["Choose your Virtual Families 2 game folder"]
+    (tmp_path / "Images").mkdir()
+    result = maker.find_game(str(tmp_path))
+    want = (f"{tmp_path} is not a Virtual Families 2 game folder: its Images folder does not have every picture "
+            "the game draws family members with.")
+    assert result == want and said == [("warning", "Picture Studio", want)]
+    assert maker.game_var.get() == "" and not pm.people_copy().exists()
+    maker.close()
+
+
+@needs_game
+def test_find_game_copies_the_pictures(tk_root, monkeypatch):
+    maker, said, _asked = _family_window(tk_root, monkeypatch, [])
+    assert maker.find_game(str(GAME_DIR / "Images")) == "" and said == []
+    assert maker.game_var.get() == str(GAME_DIR) and maker.game_folder == GAME_DIR
+    assert maker.art.folder == pm.people_copy() and maker.art.present()
+    assert f"Drawn from {GAME_DIR} (copied into Picture Studio Pictures)" in maker.status_var.get()
+    assert maker.my_pictures.game_folder() == GAME_DIR                        # My pictures: the game folder itself
+    stamp = (pm.people_copy() / pi.MANIFEST).stat().st_mtime_ns
+    maker.find_game(str(GAME_DIR))                                             # Find game... copies again
+    assert (pm.people_copy() / pi.MANIFEST).stat().st_mtime_ns != stamp
+    stamp = (pm.people_copy() / pi.MANIFEST).stat().st_mtime_ns
+    maker.copy_again()                                                         # after My pictures wrote in it
+    assert (pm.people_copy() / pi.MANIFEST).stat().st_mtime_ns != stamp and maker.everything_rebuild
+    maker.close()
+
+
+@needs_game
+def test_a_copy_that_cannot_be_made_is_said_and_the_game_folder_is_read(tk_root, monkeypatch):
+    monkeypatch.setattr(pi, "build_copy", lambda *a, **k: (False, "The disk is full."))
+    maker, said, _asked = _family_window(tk_root, monkeypatch, [])
+    assert maker.find_game(str(GAME_DIR)).startswith("The pictures could not be copied")
+    want = ("The pictures could not be copied: The disk is full. They are read from the game folder while this "
+            "window is open.")
+    assert said == [("warning", "Picture Studio", want)]
+    assert maker.art.folder == GAME_DIR and maker.art.present() and want in maker.status_var.get()
+    maker.close()
+
+
+@needs_game
+def test_the_everything_tab_reads_its_own_copy(tk_root):
+    maker = pm.PictureMaker(tk_root, [], str(GAME_DIR))
+    maker.quiet = True
+    maker.ensure_catalogue()
+    assert maker.everything == pm.Source(pm.everything_copy(), str(GAME_DIR))
+    assert maker.catalogue_files.folder == pm.everything_copy()
+    assert pm.everything_copy().parent.parent == pi.cache_root() and pm.everything_copy().parent.name == "Everything"
+    assert _tree(pm.everything_copy() / "Images").keys() == _tree(GAME_DIR / "Images").keys()
+    maker.close()
+
+
 def test_what_is_not_checked_is_said():
     holiday = pp.Person(pp.FEMALE, 3, 51, 400)
     assert any(pm.NOT_CHECKED in n for n in pm.notes(pm.HOUSE, holiday, patched=True))

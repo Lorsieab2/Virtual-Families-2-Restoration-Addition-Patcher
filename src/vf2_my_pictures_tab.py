@@ -159,7 +159,8 @@ class MyPicturesTab:
 
     # ---------------------------------------------------------------- the slots
     def game_folder(self) -> Path | None:
-        return self.maker.art.folder
+        """The game folder chosen at the top (never Picture Studio's own copy of its pictures)."""
+        return self.maker.game_folder
 
     def fill(self) -> None:
         """List the game folder's pictures (called when the game folder changes)."""
@@ -406,6 +407,7 @@ class MyPicturesTab:
             self.maker._tell("warning", str(exc))
             return None
         self.fill()
+        self.maker.copy_again()
         self.maker._tell("info", result.text("put in " + str(folder)) + "\nThe game shows them from its next start.")
         return result
 
@@ -420,6 +422,7 @@ class MyPicturesTab:
             self.maker._tell("warning", str(exc))
             return None
         self.fill()
+        self.maker.copy_again()
         self.maker._tell("info", result.text("of the game's own put back") + "\nYour kept pictures stay in "
                          f"{self.library}.")
         return result
