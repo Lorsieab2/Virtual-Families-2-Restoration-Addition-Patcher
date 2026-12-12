@@ -7252,6 +7252,119 @@ def head_string_ids_for_entry(entry_index):
     return base, base + 1
 
 
+# B213: Pick an Event's "needs" sentences and per-event override table (the area 1 spec, 2026-12-11: VV's Pick Island
+# Event override, "a per-event needs table, traced for each game"). Each of the game's own events 1..0x60 was traced
+# in its own CanFire, CalcAward, GetResultDescription and ImpactGame (B200 desktop objects; the evidence per event is
+# in docs/PICK_AN_EVENT_OVERRIDE.md). A sentence is a clause: "Not possible right now: <sentence>.",
+# "Not possible even with the override: <reason>." and "Normally not possible right now (<sentence>). ...".
+PICK_NEEDS_SENTENCES = (
+    ("eString_PickNeedsWorker", "it needs a family member 14 or older who has a job, lives at home and is not pregnant"),
+    ("eString_PickNeedsOnlyMember", "it needs the family to have only one member"),
+    ("eString_PickNeedsMoney750", "it needs $750 or more"),
+    ("eString_PickNeedsMoney750Half", "it needs $750 or more, and then it happens half the time"),
+    ("eString_PickNeedsNoAntiSpam", "it needs a family without the Anti-Spam Software"),
+    ("eString_PickNeedsSunnyCloudy", "it needs sunny or cloudy weather"),
+    ("eString_PickNeedsFlatTv", "it needs a flat-screen TV in the house"),
+    ("eString_PickNeedsChildMoney750", "it needs a child at home and $750 or more"),
+    ("eString_PickNeedsWeedsMoney750", "it needs weeds in the yard and $750 or more"),
+    ("eString_PickNeedsTwoMembers", "it needs two or more family members"),
+    ("eString_PickNeedsFewWeeds", "it needs 5 weeds or fewer in the yard"),
+    ("eString_PickNeedsTv", "it needs a TV"),
+    ("eString_PickNeedsGrill", "it needs a barbecue grill"),
+    ("eString_PickNeedsChildRoom", "it needs room for another child"),
+    ("eString_PickNeedsTraySpot", "it needs a free spot in the tool tray"),
+    ("eString_PickNeedsAnyone", "it needs a family member at home"),
+    ("eString_PickNeedsChild", "it needs a child at home"),
+    ("eString_PickNeedsWorkerOrElder", "it needs a working adult or an elder at home"),
+    ("eString_PickNeedsWorkerOrElderBaby", "it needs a working adult or an elder at home, and a baby"),
+    ("eString_PickNeedsWorkingParent", "it needs a working mom or dad at home"),
+    ("eString_PickNeedsTwoChildren", "it needs at least two children at home"),
+    ("eString_PickNeedsMoney21", "it needs more than $21"),
+    ("eString_PickNeedsParentMoney255", "it needs a mom or dad at home and more than $255"),
+    ("eString_PickNeedsParentMoney5", "it needs a mom or dad at home and more than $5"),
+    ("eString_PickNeedsNever", "it never happens in the original game"),
+    ("eString_PickNeedsUnsafe", "it can not be forced safely"),
+    ("eString_PickNeedsOwnCode", "it needs what the event's own code checks for"),
+    ("eString_PickNeedsStory", "it needs the family to be as the event's story describes"),
+)
+PICK_NEEDS_KEYS = [key for key, _text in PICK_NEEDS_SENTENCES]
+PICK_FORCE_OK, PICK_FORCE_NEEDS_TARGET = 1, 2
+PICK_FORCE_SELECTOR_WORKER = 2           # CVillagerManager::GetRandomVillager's EAgeSelecter 2: 14+, a job, not pregnant
+
+
+def _pick_rows():
+    """{event index: (needs key or None, reason key, flags)} for the game's own events 1..0x60. An event left out is
+    always possible (its CanFire always says yes)."""
+    rows = {}
+    worker = "eString_PickNeedsWorker"
+    fill = PICK_FORCE_OK | PICK_FORCE_NEEDS_TARGET | (PICK_FORCE_SELECTOR_WORKER << 4)
+
+    def person(indexes, key):            # only a kind of family member: the override changes nothing
+        for i in indexes:
+            rows[i] = (key, key, 0)
+
+    def blocked(indexes, key, reason=None):
+        for i in indexes:
+            rows[i] = (key, reason or key, 0)
+
+    # 1..32: every one a CIslandEvent (t1 +04h) with one family member 14+ with a job (GetRandomVillager 2)
+    person((2, 3, 4, 6, 7, 8, 9, 14, 15, 16, 19, 24, 25, 26), worker)
+    rows[1] = ("eString_PickNeedsOnlyMember", worker, fill)
+    for i in (5, 13):
+        rows[i] = ("eString_PickNeedsMoney750", worker, fill)
+    for i in (17, 18):
+        rows[i] = ("eString_PickNeedsMoney750Half", worker, fill)
+    rows[12] = ("eString_PickNeedsNoAntiSpam", worker, fill)       # it picks its reader only without the software
+    for i in (20, 21, 22, 23):
+        rows[i] = ("eString_PickNeedsNoAntiSpam", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    rows[28] = ("eString_PickNeedsSunnyCloudy", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    blocked((29,), "eString_PickNeedsNever", "eString_PickNeedsUnsafe")         # The Hammock: CanFire is always false
+    # 33..63: CIslandEvent; 64 the first CIslandEventChoiceAB
+    for i in (33, 34):
+        rows[i] = ("eString_PickNeedsFlatTv", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    for i in (37, 41):                                                # its reader is picked only after the money test
+        rows[i] = ("eString_PickNeedsMoney750", worker, fill)
+    rows[44] = ("eString_PickNeedsChildMoney750", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    rows[52] = ("eString_PickNeedsNever", "eString_PickNeedsUnsafe", PICK_FORCE_OK)   # The Earthquake, traced safe
+    rows[53] = ("eString_PickNeedsWeedsMoney750", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    rows[61] = ("eString_PickNeedsMoney750", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    # The Photo Contest: its CanFire is only Population() > 1, and its CalcAward and ImpactGame only roll and change the
+    # money (no family member is used), so it may be forced, as Virtual Families 1 forces it (the reviewer on #680)
+    rows[60] = ("eString_PickNeedsTwoMembers", "eString_PickNeedsUnsafe", PICK_FORCE_OK)
+    blocked((39,), "eString_PickNeedsFewWeeds")                       # its award goes below zero with more weeds
+    blocked((57,), "eString_PickNeedsTv")                             # everyone goes to a TV that is not there
+    blocked((58,), "eString_PickNeedsGrill")
+    blocked((64, 65), "eString_PickNeedsChildRoom")                   # no room in the game's records
+    # 65..96: CIslandEventChoiceAB (t1 +04h, t2 +10h); the popup shows nothing without t1
+    blocked((66, 88), "eString_PickNeedsOwnCode", "eString_PickNeedsUnsafe")
+    blocked((69, 76, 77, 78), "eString_PickNeedsTraySpot")
+    blocked((95,), "eString_PickNeedsNever", "eString_PickNeedsUnsafe")         # The Rare Bird: always false
+    person((67, 68, 71, 79, 81, 82, 85, 86, 87, 89, 92, 93), "eString_PickNeedsAnyone")
+    person((83, 84), "eString_PickNeedsChild")
+    person((74,), "eString_PickNeedsWorkerOrElder")
+    person((70, 72, 73), "eString_PickNeedsWorkerOrElderBaby")
+    person((94, 96), "eString_PickNeedsWorkingParent")
+    blocked((75,), "eString_PickNeedsTwoChildren")                    # two different children: never with one
+    # forced only when the event's own CanFire picked its family member before the money test said no
+    for i, key in ((80, "eString_PickNeedsMoney21"), (90, "eString_PickNeedsParentMoney255"),
+                   (91, "eString_PickNeedsParentMoney5")):
+        rows[i] = (key, key, PICK_FORCE_OK | PICK_FORCE_NEEDS_TARGET)
+    return rows
+
+
+PICK_FORCE_ROWS = _pick_rows()
+
+
+def pick_force_rows_cpp():
+    """kVF2PickForceRows' initializer: { needs, reason, flags, 0 } for 0..0x60 (0xFF: no sentence)."""
+    lines = []
+    for i in range(0x61):
+        needs, reason, flags = PICK_FORCE_ROWS.get(i, (None, "eString_PickNeedsOwnCode", 0))
+        n = PICK_NEEDS_KEYS.index(needs) if needs else 0xFF
+        lines.append(f"    {{ {n}, {PICK_NEEDS_KEYS.index(reason)}, 0x{flags:02X}, 0 }},   // {i}")
+    return "\n".join(lines)
+
+
 # B209: every text the generated code used to copy or draw itself is a string-table record of its own, read through
 # theStringManager::GetString like every other line, so a translation (vf2tr_b200.dll's override) reaches it. The
 # records are chained one past the hairstyle rows, the highest block, in this order, so no established id moves; they
@@ -7289,12 +7402,14 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventDescription", "Pick the next Random Event from a list of all of the game's own events. "
      "It pops up once the store is closed (an email event arrives on the computer). If it can't happen, your money "
      "is given back."),
-    ("eString_PickEventQuestion", "Choose the event to happen next:"),
+    ("eString_PickEventQuestion", "Choose the event that will happen next:"),
     ("eString_PickEventButton", "Pick This Event"),
     ("eString_PickEventPopup", "Popup Event"),
     ("eString_PickEventEmail", "Email Event"),
-    ("eString_PickEventNone", "No event was picked. Nothing was charged."),
-    ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Nothing was charged."),
+    # B213 (the area 1 spec, 2026-12-11): Cancel shows no message any more; this row is the list that could not be
+    # shown. Both refunds say what was given back ("Nothing was charged." was untrue after a refund).
+    ("eString_PickEventNone", "The list of events could not be shown, so nothing happened. Your {price} was given back."),
+    ("eString_PickEventCannot", "That event can't happen right now, so nothing happened. Your {price} was given back."),
     # Custom Events (VF2PurchaseCustomEvent): the Special Upgrades row and its message (the list is the DLL's window)
     ("eString_CustomEventsTitle", "Custom Events"),
     ("eString_CustomEventsDescription", "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in "
@@ -7317,7 +7432,32 @@ PATCH_TEXT_ROWS = (
      "computer to read it."),
     ("eString_PickEventRefundNote", "If the event can't happen right now, nothing happens and your money is given "
      "back. Cancel picks nothing and gives your money back."),
-)
+    # B213: Pick an Event as the Virtual Villagers patcher's Pick Island Event (the area 1 spec, 2026-12-11: VV's words
+    # with "event" for "island event", "family member" for "villager", "family" for "village", "$N" for tech points).
+    # The rows marked, the right pane's reasons, the override and its warning, the price question, "on its way" and
+    # the not-enough-money box. {needs} is a PICK_NEEDS_SENTENCES row, {event} the event's title, {price} / {money}
+    # an amount as "$2,000".
+    ("eString_PickEventNotPossibleSuffix", " - not possible right now"),
+    ("eString_PickEventOverrideOnlySuffix", " (only with the override)"),
+    ("eString_PickEventNotPossibleNow", "Not possible right now: {needs}."),
+    ("eString_PickEventNotEvenOverride", "Not possible even with the override: {needs}."),
+    ("eString_PickEventOverrideNote", "Normally not possible right now ({needs}). With the override it happens anyway, "
+     "with the family members the family has: it may not make story sense, and its effects happen."),
+    ("eString_PickEventOverrideBox", "Override: allow events that are normally not possible"),
+    ("eString_PickEventOverrideWarning1", "With the override ticked you can pick events the game would not run right "
+     "now. Such an event happens anyway, with the family members your family has: it may not make story sense, and "
+     "its effects happen as the event says."),
+    ("eString_PickEventOverrideWarning2", "Events that are truly impossible (no family member the event's own code "
+     "needs, or no room left in the game's records) stay closed."),
+    ("eString_PickEventOverrideWarning3", "Press OK to turn the override on, or Cancel."),
+    ("eString_PickEventConfirm", "Do you want to buy Pick an Event ({event}) for {price}?"),
+    ("eString_PickEventConfirmPress", "Press OK to confirm, or Cancel."),
+    ("eString_PickEventOnItsWay", "{event} is on its way."),
+    # A free pick (Free and Guaranteed Cheats) took nothing, so its refund never says "Your $0 was given back"
+    # (Virtual Families 1's words; this place held an unused "Not enough money" title, so no other row's id moves)
+    ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. Nothing was charged."),
+    ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
+) + PICK_NEEDS_SENTENCES
 
 
 def patch_text_string_id(key):
@@ -15855,6 +15995,24 @@ def patch_scrolling_store_scene(manifest):
     obj.append_relocation(scene_draw_sym.section, draw_insert + 2, scrollbar_draw_helper, IMAGE_REL_I386_REL32)
 
     mouse_sym = obj.symbol("?HandleMouse@CScrollingStoreScene@@UAE_NHUldwPoint@@@Z")
+    # B213 (the area 1 spec, 2026-12-11: Pick an Event's "Not enough money" is logged as Purchase refused): the one
+    # GetString(0x6C2) call HandleMouse makes when the row's price is more than the family has goes to
+    # VF2StoreNoMoneyThunk, which gives Pick an Event's row the spec's words and logs the refusal (every other row keeps
+    # the game's words). The thunk reads the store (edi, `this` since +2Eh) and the price ([ebp-14Ch], CalcPrice's,
+    # compared with the money at +311h); all three are checked here before the call is moved, so a drifted anchor fails
+    # the build instead of retargeting some other call. Done on the stock bytes, before the scroll bar's insert below
+    # (18 bytes at +30h) moves the offsets after it.
+    mouse_section = obj.section(mouse_sym.section)
+    mouse_raw = mouse_section.raw_ptr + mouse_sym.value
+    for at, expected, what in (
+        (0x2E, "8BF9", "mov edi, ecx (the store)"),
+        (0x311, "660F6E85B4FEFFFF", "movd xmm0, [ebp-14Ch] (the price)"),
+        (0x327, "68C20600008BCBE8", "push 6C2h; mov ecx, ebx; call GetString"),
+    ):
+        if bytes(obj.buf[mouse_raw + at:mouse_raw + at + len(expected) // 2]) != bytes.fromhex(expected):
+            raise RuntimeError(f"HandleMouse drifted at +{at:#x}: expected {what}")
+    no_money_helper = obj.append_undefined_symbol("_VF2StoreNoMoneyThunk")
+    obj.retarget_relocation(mouse_sym.section, mouse_sym.value + 0x32F, no_money_helper, IMAGE_REL_I386_REL32)
     scrollbar_mouse_helper = obj.append_undefined_symbol("_VF2HandleStoreScrollbarMouse")
     mouse_insert = mouse_sym.value + 0x30
     mouse_payload = bytearray([
@@ -17271,9 +17429,9 @@ static bool VF2ReviveBringBack(const VF2ReviveCandidate &c) {
 
 // A store purchase that did not happen, in the Family History log (VF2PurchaseLog, with Pick an Event below): the
 // record's kind.
-enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2 };
+enum { kVF2PurchaseCancelled = 0, kVF2PurchaseRefused = 1, kVF2PurchaseRefunded = 2, kVF2PurchaseMade = 3 };
 static void VF2PurchaseLog(int what, const char *item, const char *event, int eventKind, int price, int givenBack,
-                           const char *how);
+                           const char *how, const char *detail = 0);
 
 // The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
 // price CalcPrice gave: the row's price, or 0 with Free and Guaranteed Cheats, times any price cheat). Offer each
@@ -17342,8 +17500,10 @@ extern "C" void __cdecl VF2PurchaseRevive() {
 // CIslandEvents::FireEvent(scene, false) for a Popup Event, FireEmailEvent(scene) for an Email Event, so its dialog,
 // choices, effects, the two event achievements and the Family History record are a natural event's. For that one
 // call every other entry of mEventList is emptied and then put back, so the chooser's own scan still asks the
-// event's own CanFire. No code or vtable is written and nothing is forced: an event that can't happen now does not
-// happen, and the money is given back.
+// event's own CanFire. No code and no table of the game's is written: an event that can't happen now does not happen,
+// and the money is given back, unless the player ticked the Override box and the event's traced row allows it (then,
+// for that one call only, the event object points at a copy of its own table with a stand-in CanFire; see
+// VF2PickForceCanFire).
 #pragma section(".vf2pkev", read, write)
 extern "C" __declspec(allocate(".vf2pkev"))
 volatile unsigned char gVF2PickEvent = 0;
@@ -17420,32 +17580,105 @@ static void VF2PickEventLabel(int index, char *out, int cap) {
 extern "C" void __cdecl VF2PickEventFireAnySymbol();
 typedef bool (__fastcall *VF2PickEventFireAnyFn)(void *events, void *unused, void *scene, bool email, bool test);
 
+// ---- The override (VV's Pick Island Event "Override: allow events that are normally not possible", the owner's
+// decision of 2026-12-11 for both Virtual Families games). Each of the game's own events 1..0x60 has a row, traced in
+// its own CanFire, CalcAward, GetResultDescription and ImpactGame (docs/PICK_AN_EVENT_OVERRIDE.md):
+//   needs   what CanFire asks for, in words (a PICK_NEEDS_SENTENCES row; kVF2PickNoNeeds when it is always true);
+//   reason  why it stays closed even with the override (a sentence row);
+//   flags   1 it may be forced, 2 it needs its target (t1, +04h) to show, bits 4..7 the GetRandomVillager selector the
+//           override fills an empty t1 with (an event whose CanFire gives up before it picks anyone).
+// An event that can be forced runs with its own CanFire standing in front of a stand-in (VF2PickForceCanFire): the
+// targets are emptied, the event's own CanFire picks them as always (CVillagerManager::GetRandomVillager: never a dead
+// family member, one who left home or an empty slot), and when only a story condition said no (money, weather, an
+// upgrade owned, weeds, ...) the stand-in says yes, provided the family member the event's own code needs is there.
+// A missing kind of family member, a missing room (a free tray spot, a free child slot), a TV or grill the event sends
+// everyone to, and every event that could not be proven safe stay closed. Nothing of the game's is written: for the
+// one call the picked event object points at a copy of its own table (kVF2PickForceSlots entries and the word before
+// them) whose CanFire entry is the stand-in, and the object's own table pointer is put back right after.
+struct VF2PickForceRow { unsigned char needs, reason, flags, unused; };
+static const int kVF2PickNoNeeds = 0xFF;
+static const VF2PickForceRow kVF2PickForceRows[0x61] = {
+__VF2_PICK_FORCE_ROWS__
+};
+static const int kVF2PickForceSlots = 17;                // CIslandEvent's table: +00h ... +40h GetAwardAmount
+static const int kVF2PickChoiceABFirst = 64;             // events 64.. are CIslandEventChoiceAB: t2 at +10h, not +08h
+// CanFire with a random chance (Infringement Complaint, Tax Audit, 50%) is asked again, as VV asks a few times.
+static const int kVF2PickEventTries = 8;
+
+#pragma comment(linker, "/alternatename:_VF2PickVillagerManager=?VillagerManager@@3VCVillagerManager@@A")
+#pragma comment(linker, "/alternatename:_VF2PickRandomVillagerSymbol=?GetRandomVillager@CVillagerManager@@QAEPAVCVillager@@W4EAgeSelecter@@W4EGender@@PAH@Z")
+extern "C" char VF2PickVillagerManager[];
+extern "C" void __cdecl VF2PickRandomVillagerSymbol();
+typedef void *(__fastcall *VF2PickRandomVillagerFn)(void *manager, void *unused, int selector, int gender, int *count);
+
+static void **gVF2PickForceOwn;                          // the forced event's own table, while the copy stands in
+static int gVF2PickForceIndex;
+static void *gVF2PickForceTable[1 + kVF2PickForceSlots];
+
+// Whether the event `index` may be forced (its row's flag 1).
+static bool VF2PickForceAllowed(int index) {
+    return index >= 1 && index < 0x61 && (kVF2PickForceRows[index].flags & 1) != 0;
+}
+
+// The stand-in CanFire: the event's own first (with its targets emptied, so it never keeps an earlier pick's), then,
+// when it said no, yes when the family member its code needs is there (an empty t1 is filled the event's own way).
+static bool __fastcall VF2PickForceCanFire(void *event, void *) {
+    const VF2PickForceRow &row = kVF2PickForceRows[gVF2PickForceIndex];
+    void **target = reinterpret_cast<void **>(event);
+    target[1] = 0;                                                    // t1, +04h
+    target[gVF2PickForceIndex >= kVF2PickChoiceABFirst ? 4 : 2] = 0;  // t2, +10h or +08h
+    if (((VF2PickEventBoolFn)gVF2PickForceOwn[1])(event, 0)) return true;
+    int selector = (row.flags >> 4) & 0xF;
+    if (!target[1] && selector)
+        target[1] = ((VF2PickRandomVillagerFn)(void *)&VF2PickRandomVillagerSymbol)(
+            VF2PickVillagerManager, 0, selector, -1, 0);
+    return (row.flags & 2) == 0 || target[1] != 0;
+}
+
 // The picked event, through the game's own FireEvent / FireEmailEvent (or, with test, only whether it can happen now),
 // with every other entry of the list emptied for the one call and put back right after (whatever the call returns).
-// True when it happened (or can happen).
-static bool VF2PickEventCall(void *scene, int index, bool test) {
+// With `force` (the override, only for an event its row allows) the event's CanFire is the stand-in for that call.
+// An event whose own CanFire draws a chance is asked again, up to kVF2PickEventTries times: a refused try shows nothing
+// (the game's FireEvent shows a dialog only for an event that can fire). True when it happened (or can happen).
+// The test asks only the event's own CanFire and e-mail flag (the private FireEvent with test: no dialog, no random
+// pick among events). Every CanFire of 1..0x60 only reads the family and the house, writes its own event object's
+// fields (its targets, an offer), draws random numbers and, for a money check, runs CMoney::UpdateInterest, which pays
+// only interest already due (it does nothing twice on one game day): no other change (docs/PICK_AN_EVENT_OVERRIDE.md).
+static bool VF2PickEventCall(void *scene, int index, bool test, bool force = false) {
     void *kept[0x100];
     VF2PickEventIslandEvents();                                      // the list exists (see VF2PurchasePickEvent)
     if (index < 1 || index >= kVF2PickEventListEnd || kVF2PickEventListEnd > 0x100 || !VF2PickEventList[index])
         return false;
+    force = force && VF2PickForceAllowed(index);
     for (int i = 1; i < kVF2PickEventListEnd; ++i) {
         kept[i] = VF2PickEventList[i];
         if (i != index) VF2PickEventList[i] = 0;
     }
-    bool email = VF2PickEventIsEmail(kept[index]);
+    void *event = kept[index];
+    if (force) {
+        gVF2PickForceOwn = *(void ***)event;
+        for (int k = 0; k <= kVF2PickForceSlots; ++k) gVF2PickForceTable[k] = gVF2PickForceOwn[k - 1];
+        gVF2PickForceTable[1 + 1] = (void *)&VF2PickForceCanFire;     // the copy's CanFire (+04h)
+        gVF2PickForceIndex = index;
+        *(void ***)event = gVF2PickForceTable + 1;
+    }
+    bool email = VF2PickEventIsEmail(event);
     void *events = VF2PickEventIslandEvents();
-    bool fired = test
-        ? ((VF2PickEventFireAnyFn)(void *)&VF2PickEventFireAnySymbol)(events, 0, scene, email, true)
-        : email
-        ? ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene)
-        : ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, false);
+    bool fired = false;
+    for (int tries = 0; !fired && tries < kVF2PickEventTries; ++tries)
+        fired = test
+            ? ((VF2PickEventFireAnyFn)(void *)&VF2PickEventFireAnySymbol)(events, 0, scene, email, true)
+            : email
+            ? ((VF2PickEventFireEmailFn)(void *)&VF2PickEventFireEmailEventSymbol)(events, 0, scene)
+            : ((VF2PickEventFireFn)(void *)&VF2PickEventFireEventSymbol)(events, 0, scene, false);
+    if (force) *(void ***)event = gVF2PickForceOwn;
     for (int i = 1; i < kVF2PickEventListEnd; ++i)
         VF2PickEventList[i] = kept[i];
     return fired;
 }
 
-static bool VF2PickEventFire(void *scene, int index) {
-    return VF2PickEventCall(scene, index, false);
+static bool VF2PickEventFire(void *scene, int index, bool force = false) {
+    return VF2PickEventCall(scene, index, false, force);
 }
 
 // The "Pick an Event" record in the slot's Family History log, after the event's own record, when the Family History
@@ -17467,36 +17700,42 @@ static void VF2PickEventLog(int paid) {
 // purchase (kVF2Purchase*).
 typedef void (__cdecl *VF2PurchaseLogFn)(int what, const char *item, const char *event, int eventKind,
                                          const char *detail, int price, int givenBack, const char *how);
+// kVF2PurchaseMade (the area 1 spec, 2026-12-11): a pick was accepted and paid for; `givenBack` is then what was
+// charged and `detail` "Override: on" when the override was used.
 static void VF2PurchaseLog(int what, const char *item, const char *event, int eventKind, int price, int givenBack,
-                           const char *how) {
+                           const char *how, const char *detail) {
     static const unsigned short name[] = {'v','f','2','h','i','s','t','o','r','y','_','b','2','0','0','.','d','l','l',0};
     void *history = GetModuleHandleW(name);
     if (!history) return;
     VF2PurchaseLogFn logged = (VF2PurchaseLogFn)GetProcAddress(history, "B200History_Purchase");
-    if (logged) logged(what, item, event, eventKind, 0, price, givenBack, how);
+    if (logged) logged(what, item, event, eventKind, detail, price, givenBack, how);
 }
 // Why VF2PendingAddPick or VF2PendingAdd last said no (below with the Custom Events loader), for that record.
-static const char *gVF2PendingWhy = "it could not happen now";
+static const char *gVF2PendingWhy = "It could not happen right now.";
 
 // More Events' added events (vf2customevents_b200.dll, below with the Custom Events loader): how many Pick an Event
 // lists after the game's own and each one's line.
 static int VF2MoreEventsCount();
 static int VF2MoreEventsLabel(int n, char *out, int cap);
+static int VF2MoreEventsCall(const char *name, int value, int missing);
 // The pick is kept until it can show (VF2PendingAddPick, below with the Custom Events loader): false when it can't
-// happen now.
-static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid);
+// happen now. With `force` (the override) an event its row allows is kept forced and played forced.
+static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid, bool force);
 
 // ---- Pick an Event's Windows dialog. The owner (2026-12-07), of the in-game Special Upgrades windows: "use vv's
 // approach with the windows dialog!!! for both games!!!" and "put a cancel button for those too!!!!". A port of the
-// Virtual Villagers patcher's Pick Island Event (dialog 301: the list left, the description right, OK and Cancel) and
-// the Virtual Families 1 Fun Patcher's PickEventProc: every event in one Windows list box (scrolled; a letter typed
-// jumps to the next event whose title starts with it), the selected event's whole line and notes beside it, Pick This
-// Event (OK) and Cancel. Cancel, Esc and the window's X pick nothing. The template is built in memory, the dialog is
-// modal over the game's window (its owner is the game's active window; the game leaves fullscreen while it is open, as
-// the Story / Cheat Upgrades page does). Every Windows call is looked up by name in user32.dll, gdi32.dll and
-// kernel32.dll (the game has them loaded), so the executable imports nothing new. Its words are string table records
-// (translated with the rest of the game's text), read in the game's encoding: UTF-8 while the Unicode text DLL says so
-// (Custom Events' MeUnicodeText), else Windows-1252.
+// Virtual Villagers patcher's Pick Island Event (dialog 301: the heading, the list left, the description right, the
+// Override box, OK and Cancel; resizable, never smaller than it opens) and the Virtual Families 1 Fun Patcher's
+// PickEventProc: every event in one Windows list box (scrolled; a letter typed jumps to the next event whose title
+// starts with it), the selected event's whole line, why it can't happen now and the notes beside it, Pick This Event
+// (OK) and Cancel. An event that can't happen now is marked " - not possible right now" and OK is off for it, unless
+// the override is on and the event is allowed with it (" (only with the override)"). Cancel, Esc and the window's X pick
+// nothing. The template is built in memory, the dialog is modal over the game's window (its owner is the game's active
+// window; the game leaves fullscreen while it and the boxes after it are open, as the Story / Cheat Upgrades page
+// does). Every Windows call is looked up by name in user32.dll, gdi32.dll and kernel32.dll (the game has them loaded),
+// so the executable imports nothing new. Its words are string table records (translated with the rest of the game's
+// text), read in the game's encoding: UTF-8 while the Unicode text DLL says so (Custom Events' MeUnicodeText), else
+// Windows-1252.
 typedef int (__stdcall *VF2PickDlgProc)(void *dlg, unsigned msg, unsigned wp, long lp);
 typedef long (__stdcall *VF2PickWndProc)(void *window, unsigned msg, unsigned wp, long lp);
 struct VF2PickWin {
@@ -17513,6 +17752,12 @@ struct VF2PickWin {
     void *(__stdcall *CharUpperW)(void *character);
     void *(__stdcall *GetDC)(void *window);
     int (__stdcall *ReleaseDC)(void *window, void *dc);
+    int (__stdcall *MessageBoxW)(void *owner, const unsigned short *text, const unsigned short *caption, unsigned type);
+    int (__stdcall *EnableWindow)(void *window, int enable);
+    int (__stdcall *GetWindowRect)(void *window, long *rect);
+    int (__stdcall *GetClientRect)(void *window, long *rect);
+    int (__stdcall *MoveWindow)(void *window, int x, int y, int width, int height, int repaint);
+    int (__stdcall *MapWindowPoints)(void *from, void *to, long *points, unsigned count);
     // gdi32.dll
     void *(__stdcall *SelectObject)(void *dc, void *object);
     int (__stdcall *GetTextExtentPoint32W)(void *dc, const unsigned short *text, int length, int *size);
@@ -17520,13 +17765,15 @@ struct VF2PickWin {
     int (__stdcall *MultiByteToWideChar)(unsigned codePage, unsigned long flags, const char *text, int length,
                                          unsigned short *out, int cap);
 };
-static const int kVF2PickWinUser32 = 11, kVF2PickWinGdi32 = 2, kVF2PickWinCalls = 14;
+static const int kVF2PickWinUser32 = 17, kVF2PickWinGdi32 = 2, kVF2PickWinCalls = 20;
 static VF2PickWin gVF2PickWin;
+static bool gVF2PickWinReady;
 
 static bool VF2PickWinLoad(VF2PickWin &win) {
     static const char *const names[kVF2PickWinCalls] = {
         "DialogBoxIndirectParamW", "EndDialog", "GetDlgItem", "SendMessageW", "SetWindowTextW", "GetActiveWindow",
         "SetWindowLongW", "CallWindowProcW", "CharUpperW", "GetDC", "ReleaseDC",
+        "MessageBoxW", "EnableWindow", "GetWindowRect", "GetClientRect", "MoveWindow", "MapWindowPoints",
         "SelectObject", "GetTextExtentPoint32W",
         "MultiByteToWideChar",
     };
@@ -17541,6 +17788,12 @@ static bool VF2PickWinLoad(VF2PickWin &win) {
         if (!slot[k]) return false;
     }
     return true;
+}
+
+// Loaded once (a delivery after a restart may need a box before any dialog was opened).
+static bool VF2PickWinReady() {
+    if (!gVF2PickWinReady) gVF2PickWinReady = VF2PickWinLoad(gVF2PickWin);
+    return gVF2PickWinReady;
 }
 
 // Whether the game draws UTF-8 now: the Unicode text DLL's own answer (Custom Events' MeUnicodeText), else
@@ -17581,22 +17834,122 @@ static void VF2PickAppendWide(unsigned short *out, int cap, const unsigned short
     out[n] = 0;
 }
 
+// An amount as the store shows it: "$2,000" ("$0" for nothing).
+static void VF2PickDollars(char *out, int cap, int amount) {
+    char digits[16];
+    int n = 0, at = 0;
+    unsigned u = amount < 0 ? 0u : (unsigned)amount;
+    do { digits[n++] = (char)('0' + u % 10); u /= 10; } while (u);
+    if (at < cap - 1) out[at++] = '$';
+    while (n && at < cap - 1) {
+        out[at++] = digits[--n];
+        if (n && n % 3 == 0 && at < cap - 1) out[at++] = ',';
+    }
+    out[at] = '\0';
+}
+
+// `text` with every `key` ("{price}") replaced by `value`, cut to cap - 1 bytes.
+static void VF2PickFill(char *out, int cap, const char *text, const char *key, const char *value) {
+    int n = 0, k = 0;
+    while (key[k]) ++k;
+    for (const char *s = text ? text : ""; *s && n < cap - 1;) {
+        int m = 0;
+        while (m < k && s[m] == key[m]) ++m;
+        if (m == k) {
+            for (const char *v = value ? value : ""; *v && n < cap - 1; ++v) out[n++] = *v;
+            s += k;
+        } else {
+            out[n++] = *s++;
+        }
+    }
+    out[n] = '\0';
+}
+
+// While a dialog or box is open the game leaves fullscreen, so it cannot be hidden behind it; the exact fullscreen
+// mode comes back afterwards (the Story / Cheat Upgrades page's LeaveFullscreen, through the game's own SDL2.dll).
+struct VF2PickWindowed {
+    void *window;
+    unsigned mode;
+    int (__cdecl *setFullscreen)(void *, unsigned);
+    VF2PickWindowed() : window(0), mode(0), setFullscreen(0) {
+        static const unsigned short sdl[] = {'S','D','L','2','.','d','l','l',0};
+        void *module = GetModuleHandleW(sdl);
+        if (!module) return;
+        void *(__cdecl *focus)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GetKeyboardFocus");
+        void *(__cdecl *current)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GL_GetCurrentWindow");
+        unsigned (__cdecl *flags)(void *) = (unsigned (__cdecl *)(void *))GetProcAddress(module, "SDL_GetWindowFlags");
+        setFullscreen = (int (__cdecl *)(void *, unsigned))GetProcAddress(module, "SDL_SetWindowFullscreen");
+        if (!flags || !setFullscreen) return;
+        void *w = focus ? focus() : 0;
+        if (!w && current) w = current();
+        if (!w) return;
+        unsigned f = flags(w);
+        if (f & 0x1) {                                                          // SDL_WINDOW_FULLSCREEN
+            mode = f & 0x1001;                                                  // ... or _DESKTOP
+            if (setFullscreen(w, 0) == 0) window = w;
+        }
+    }
+    ~VF2PickWindowed() {
+        if (window) setFullscreen(window, mode);
+    }
+};
+
+// A Windows message box over the game (the area 1 spec: every message box is a Windows dialog, the same words in
+// Virtual Families 1 and 2), its words a game text, its title a string table record. `type` the MB_* flags. The
+// button pressed (IDOK 1, IDCANCEL 2), 0 when no box could be shown.
+static int VF2PickBox(void *owner, const char *text, int captionId, unsigned type) {
+    if (!VF2PickWinReady()) return 0;
+    const VF2PickWin &w = gVF2PickWin;
+    bool utf8 = VF2PickUtf8Text();
+    static unsigned short wide[2048];
+    unsigned short caption[200];
+    VF2PickWide(w, utf8, text, wide, 2048);
+    VF2PickWide(w, utf8, theStringManager::Get()->GetString((StringId)captionId), caption, 200);
+    VF2PickWindowed windowed;
+    return w.MessageBoxW(owner ? owner : w.GetActiveWindow(), wide, caption, type);
+}
+
+// "That event can't happen right now, so nothing happened. Your $N was given back." (the area 1 spec), titled
+// "Pick an Event"; a free pick (nothing paid) says "Nothing was charged." instead, as Virtual Families 1 does.
+// False when no box could be shown.
+static bool VF2PickRefundMessage(int paid) {
+    char price[32], text[600];
+    if (paid <= 0) {
+        VF2PickFill(text, sizeof(text),
+                    theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__), "{price}", "");
+    } else {
+        VF2PickDollars(price, sizeof(price), paid);
+        VF2PickFill(text, sizeof(text),
+                    theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__), "{price}", price);
+    }
+    return VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x40) != 0;   // MB_ICONINFORMATION
+}
+
 // The listed events: the purchase's own loop fills it (the loop's index i: the game's own events 1..stockEnd - 1,
-// More Events' from stockEnd), the dialog shows it.
+// More Events' from stockEnd), the dialog shows it. `state` 0 it can happen now, 1 only with the override, 2 not even
+// with it; `needs` and `reason` its sentences (PICK_NEEDS_SENTENCES rows).
 static const int kVF2PickDialogMax = 1024;
 static const int kVF2PickLabelChars = 260;
+static const int kVF2PickNeedsOwnCode = __VF2_PICK_NEEDS_OWN_CODE__, kVF2PickNeedsStory = __VF2_PICK_NEEDS_STORY__;
 struct VF2PickDialogList {
     int count;
     int index[kVF2PickDialogMax];
     signed char kind[kVF2PickDialogMax];                  // 0 a Popup Event, 1 an Email Event, -1 not known
+    unsigned char state[kVF2PickDialogMax];
+    unsigned char needs[kVF2PickDialogMax];
+    unsigned char reason[kVF2PickDialogMax];
     unsigned short label[kVF2PickDialogMax][kVF2PickLabelChars];
 };
 static VF2PickDialogList gVF2PickDialogList;
 static unsigned short gVF2PickNotes[3][1024];            // the Popup Event's note, the Email Event's, the money's
+static unsigned short gVF2PickSuffix[2][80];             // " - not possible right now", " (only with the override)"
+static bool gVF2PickUtf8;
 static void *gVF2PickDialogWindow;
 static void *gVF2PickListProc;                           // the list box's own window procedure
 static const char *gVF2PickHow;                          // how the dialog was left without a pick (the log's words)
-enum { kVF2PickIdList = 3001, kVF2PickIdNote = 3002 };
+static bool gVF2PickOverride;                            // the Override box is ticked
+static bool gVF2PickForced;                              // the picked event needs the override
+enum { kVF2PickIdList = 3001, kVF2PickIdNote = 3002, kVF2PickIdOverride = 3003, kVF2PickIdPrompt = 3004 };
 
 // The list's selected entry (its place in gVF2PickDialogList), -1 for none.
 static int VF2PickSelected(void *dlg) {
@@ -17607,24 +17960,94 @@ static int VF2PickSelected(void *dlg) {
     return k >= 0 && k < gVF2PickDialogList.count ? k : -1;
 }
 
-// Beside the list: the selected event's whole line, what happens when it is picked, and the money's note.
+// Whether entry k may be picked now: it can happen, or the override is on and it is allowed with it.
+static bool VF2PickTakeable(int k) {
+    const VF2PickDialogList &list = gVF2PickDialogList;
+    return k >= 0 && k < list.count && (list.state[k] == 0 || (list.state[k] == 1 && gVF2PickOverride));
+}
+
+// Sentence row n (kVF2PickNoNeeds: what the event's own code checks for), in the game's encoding.
+static const char *VF2PickSentence(int n) {
+    if (n == kVF2PickNoNeeds) n = kVF2PickNeedsOwnCode;
+    return theStringManager::Get()->GetString((StringId)(__VF2_PICK_NEEDS_FIRST_STRING_ID__ + n));
+}
+
+// An entry's line in the list: its kind and title, and the mark when it can't happen now.
+static void VF2PickRowText(int k, unsigned short *out, int cap) {
+    const VF2PickDialogList &list = gVF2PickDialogList;
+    out[0] = 0;
+    VF2PickAppendWide(out, cap, list.label[k]);
+    if (list.state[k] != 0)
+        VF2PickAppendWide(out, cap, gVF2PickSuffix[gVF2PickOverride && list.state[k] == 1 ? 1 : 0]);
+}
+
+// Beside the list: the selected event's whole line, why it can't happen now (if so), what happens when it is picked
+// and the money's note. OK is on only for an entry that may be picked now.
 static void VF2PickShowSelected(void *dlg) {
     static const unsigned short gap[] = {13, 10, 13, 10, 0};
-    static unsigned short text[kVF2PickLabelChars + 3 * 1024 + 16];
+    static unsigned short text[kVF2PickLabelChars + 5 * 1024 + 16];
+    const VF2PickWin &w = gVF2PickWin;
+    const VF2PickDialogList &list = gVF2PickDialogList;
     const int cap = (int)(sizeof(text) / sizeof(text[0]));
     text[0] = 0;
     int k = VF2PickSelected(dlg);
     if (k >= 0) {
-        int kind = gVF2PickDialogList.kind[k];
-        VF2PickAppendWide(text, cap, gVF2PickDialogList.label[k]);
+        int kind = list.kind[k];
+        VF2PickAppendWide(text, cap, list.label[k]);
         VF2PickAppendWide(text, cap, gap);
+        if (list.state[k] != 0) {
+            // VV's "Not possible right now: %s" / "Normally not possible right now (it needs %s). With the override
+            // ..." / "Not possible even with the override: %s"
+            bool forced = gVF2PickOverride && list.state[k] == 1;
+            int id = forced ? __VF2_PICK_OVERRIDE_NOTE_STRING_ID__
+                   : gVF2PickOverride ? __VF2_PICK_NOT_EVEN_OVERRIDE_STRING_ID__ : __VF2_PICK_NOT_POSSIBLE_NOW_STRING_ID__;
+            char why[1024];
+            unsigned short wide[1024];
+            VF2PickFill(why, sizeof(why), theStringManager::Get()->GetString((StringId)id), "{needs}",
+                        VF2PickSentence(gVF2PickOverride && !forced ? list.reason[k] : list.needs[k]));
+            VF2PickWide(w, gVF2PickUtf8, why, wide, 1024);
+            VF2PickAppendWide(text, cap, wide);
+            VF2PickAppendWide(text, cap, gap);
+        }
         if (kind != 1) VF2PickAppendWide(text, cap, gVF2PickNotes[0]);
         if (kind < 0) VF2PickAppendWide(text, cap, gap);
         if (kind != 0) VF2PickAppendWide(text, cap, gVF2PickNotes[1]);
         VF2PickAppendWide(text, cap, gap);
         VF2PickAppendWide(text, cap, gVF2PickNotes[2]);
     }
-    gVF2PickWin.SetWindowTextW(gVF2PickWin.GetDlgItem(dlg, kVF2PickIdNote), text);
+    w.SetWindowTextW(w.GetDlgItem(dlg, kVF2PickIdNote), text);
+    w.EnableWindow(w.GetDlgItem(dlg, 1), VF2PickTakeable(k) ? 1 : 0);
+}
+
+// The list's lines (again when the override is ticked or unticked: the marks change), the selection kept.
+static void VF2PickFillList(void *dlg) {
+    const VF2PickWin &w = gVF2PickWin;
+    const VF2PickDialogList &list = gVF2PickDialogList;
+    void *box = w.GetDlgItem(dlg, kVF2PickIdList);
+    if (!box) return;
+    int keep = VF2PickSelected(dlg);
+    w.SendMessageW(box, 0x0184, 0, 0);                                          // LB_RESETCONTENT
+    // the list's widest line sets its horizontal scroll bar (a line wider than the list scrolls, never cut)
+    void *dc = w.GetDC(box);
+    void *font = (void *)w.SendMessageW(box, 0x0031, 0, 0);                     // WM_GETFONT
+    void *was = dc && font ? w.SelectObject(dc, font) : 0;
+    int widest = 0, select = 0;
+    static unsigned short line[kVF2PickLabelChars + 80];
+    for (int k = 0; k < list.count; ++k) {
+        VF2PickRowText(k, line, (int)(sizeof(line) / sizeof(line[0])));
+        int row = (int)w.SendMessageW(box, 0x0180, 0, (long)line);              // LB_ADDSTRING
+        if (row < 0) continue;
+        w.SendMessageW(box, 0x019A, (unsigned)row, k);                          // LB_SETITEMDATA
+        if (k == keep) select = row;
+        int size[2] = { 0, 0 };
+        int n = 0;
+        while (line[n]) ++n;
+        if (dc && w.GetTextExtentPoint32W(dc, line, n, size) && size[0] > widest) widest = size[0];
+    }
+    if (was) w.SelectObject(dc, was);
+    if (dc) w.ReleaseDC(box, dc);
+    w.SendMessageW(box, 0x0194, (unsigned)(widest + 8), 0);                     // LB_SETHORIZONTALEXTENT
+    w.SendMessageW(box, 0x0186, (unsigned)select, 0);                           // LB_SETCURSEL
 }
 
 // The title in an entry's line: after "Popup Event: " / "Email Event: ", else the whole line.
@@ -17662,45 +18085,125 @@ static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long
     return w.CallWindowProcW(gVF2PickListProc, box, msg, wp, lp);
 }
 
-static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, long) {
+// Resizing (VV's dialog kit, vk_dialog_hook: resizable, never smaller than it opens, the controls anchored): the
+// heading and the list grow with the window's width (the list and the notes share it as they share it at the start)
+// and the list and the notes with its height; the Override box stays under them, OK and Cancel in the corner.
+struct VF2PickPlace { int id; long r[4]; };              // left, top, right, bottom in the dialog's client area
+static VF2PickPlace gVF2PickPlaces[6] = {
+    { kVF2PickIdPrompt, {0} }, { kVF2PickIdList, {0} }, { kVF2PickIdNote, {0} }, { kVF2PickIdOverride, {0} },
+    { 1, {0} }, { 2, {0} },
+};
+static long gVF2PickMinSize[2];                          // the window's size as it opened
+static long gVF2PickClient[2];                           // its client area's size as it opened
+static bool gVF2PickPlaced;
+
+static void VF2PickRememberPlaces(void *dlg) {
+    const VF2PickWin &w = gVF2PickWin;
+    long r[4];
+    if (!w.GetWindowRect(dlg, r)) return;
+    gVF2PickMinSize[0] = r[2] - r[0];
+    gVF2PickMinSize[1] = r[3] - r[1];
+    if (!w.GetClientRect(dlg, r)) return;
+    gVF2PickClient[0] = r[2];
+    gVF2PickClient[1] = r[3];
+    for (int i = 0; i < 6; ++i) {
+        VF2PickPlace &p = gVF2PickPlaces[i];
+        void *control = w.GetDlgItem(dlg, p.id);
+        if (!control || !w.GetWindowRect(control, p.r)) return;
+        w.MapWindowPoints(0, dlg, p.r, 2);
+    }
+    gVF2PickPlaced = true;
+}
+
+static void VF2PickLayOut(void *dlg, long width, long height) {
+    if (!gVF2PickPlaced) return;
+    const VF2PickWin &w = gVF2PickWin;
+    long dx = width - gVF2PickClient[0], dy = height - gVF2PickClient[1];
+    if (dx < 0) dx = 0;
+    if (dy < 0) dy = 0;
+    const long *list = gVF2PickPlaces[1].r, *note = gVF2PickPlaces[2].r;
+    long listWidth = list[2] - list[0], noteWidth = note[2] - note[0];
+    long left = listWidth + noteWidth > 0 ? dx * listWidth / (listWidth + noteWidth) : dx / 2;
+    for (int i = 0; i < 6; ++i) {
+        const VF2PickPlace &p = gVF2PickPlaces[i];
+        long r[4] = { p.r[0], p.r[1], p.r[2], p.r[3] };
+        if (p.id == kVF2PickIdPrompt) { r[2] += left; }
+        else if (p.id == kVF2PickIdList) { r[2] += left; r[3] += dy; }
+        else if (p.id == kVF2PickIdNote) { r[0] += left; r[2] += dx; r[3] += dy; }
+        else if (p.id == kVF2PickIdOverride) { r[1] += dy; r[3] += dy; r[2] += dx; }
+        else { r[0] += dx; r[2] += dx; r[1] += dy; r[3] += dy; }
+        void *control = w.GetDlgItem(dlg, p.id);
+        if (control) w.MoveWindow(control, (int)r[0], (int)r[1], (int)(r[2] - r[0]), (int)(r[3] - r[1]), 1);
+    }
+}
+
+// The Override box was clicked: ticking it shows VV's warning first (OK / Cancel, Cancel the default); Cancel unticks
+// it. The list's marks, the notes and OK follow.
+static void VF2PickOverrideClicked(void *dlg) {
+    const VF2PickWin &w = gVF2PickWin;
+    void *box = w.GetDlgItem(dlg, kVF2PickIdOverride);
+    bool ticked = box && w.SendMessageW(box, 0x00F0, 0, 0) == 1;                // BM_GETCHECK
+    if (ticked) {
+        theStringManager *strings = theStringManager::Get();
+        static char warning[3072];
+        warning[0] = '\0';
+        VF2ReviveAppend(warning, sizeof(warning), strings->GetString((StringId)__VF2_PICK_OVERRIDE_WARNING1_STRING_ID__));
+        VF2ReviveAppend(warning, sizeof(warning), "\r\n\r\n");
+        VF2ReviveAppend(warning, sizeof(warning), strings->GetString((StringId)__VF2_PICK_OVERRIDE_WARNING2_STRING_ID__));
+        VF2ReviveAppend(warning, sizeof(warning), "\r\n\r\n");
+        VF2ReviveAppend(warning, sizeof(warning), strings->GetString((StringId)__VF2_PICK_OVERRIDE_WARNING3_STRING_ID__));
+        // MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2
+        if (VF2PickBox(dlg, warning, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x1 | 0x30 | 0x100) != 1) {
+            ticked = false;
+            w.SendMessageW(box, 0x00F1, 0, 0);                                  // BM_SETCHECK: unticked
+        }
+    }
+    gVF2PickOverride = ticked;
+    VF2PickFillList(dlg);
+    VF2PickShowSelected(dlg);
+}
+
+static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, long lp) {
     const VF2PickWin &w = gVF2PickWin;
     VF2PickDialogList &list = gVF2PickDialogList;
     if (msg == 0x0110) {                                                        // WM_INITDIALOG
         gVF2PickDialogWindow = dlg;
+        gVF2PickOverride = false;                                               // unticked every time it opens
         void *box = w.GetDlgItem(dlg, kVF2PickIdList);
         if (!box) return 1;
-        // the list's widest line sets its horizontal scroll bar (a line wider than the list scrolls, never cut)
-        void *dc = w.GetDC(box);
-        void *font = (void *)w.SendMessageW(box, 0x0031, 0, 0);                 // WM_GETFONT
-        void *was = dc && font ? w.SelectObject(dc, font) : 0;
-        int widest = 0;
-        for (int k = 0; k < list.count; ++k) {
-            int row = (int)w.SendMessageW(box, 0x0180, 0, (long)list.label[k]);   // LB_ADDSTRING
-            if (row < 0) continue;
-            w.SendMessageW(box, 0x019A, (unsigned)row, k);                      // LB_SETITEMDATA
-            int size[2] = { 0, 0 };
-            int n = 0;
-            while (list.label[k][n]) ++n;
-            if (dc && w.GetTextExtentPoint32W(dc, list.label[k], n, size) && size[0] > widest) widest = size[0];
-        }
-        if (was) w.SelectObject(dc, was);
-        if (dc) w.ReleaseDC(box, dc);
-        w.SendMessageW(box, 0x0194, (unsigned)(widest + 8), 0);                 // LB_SETHORIZONTALEXTENT
+        VF2PickFillList(dlg);
         w.SendMessageW(box, 0x0186, 0, 0);                                      // LB_SETCURSEL: the first
         gVF2PickListProc = (void *)w.SetWindowLongW(box, -4, (long)(void *)&VF2PickListKeys);   // GWL_WNDPROC
         VF2PickShowSelected(dlg);
+        VF2PickRememberPlaces(dlg);
         return 1;                                                               // the list has the focus
+    }
+    if (msg == 0x0024) {                                                        // WM_GETMINMAXINFO
+        long *info = (long *)lp;                                                // MINMAXINFO.ptMinTrackSize
+        if (info && gVF2PickPlaced) { info[6] = gVF2PickMinSize[0]; info[7] = gVF2PickMinSize[1]; }
+        return 0;
+    }
+    if (msg == 0x0005) {                                                        // WM_SIZE
+        if (wp != 1) VF2PickLayOut(dlg, (long)(lp & 0xFFFF), (long)((lp >> 16) & 0xFFFF));   // not SIZE_MINIMIZED
+        return 0;
     }
     if (msg == 0x0111) {                                                        // WM_COMMAND
         int id = (int)(wp & 0xFFFF), code = (int)(wp >> 16);
         if (id == 1 || (id == kVF2PickIdList && code == 2)) {                   // IDOK, or a double click (LBN_DBLCLK)
             int k = VF2PickSelected(dlg);
-            if (k >= 0) w.EndDialog(dlg, list.index[k]);
+            if (VF2PickTakeable(k)) {
+                gVF2PickForced = list.state[k] != 0;
+                w.EndDialog(dlg, list.index[k]);
+            }
             return 1;
         }
         if (id == 2) {                                                          // IDCANCEL: Cancel, Esc
-            gVF2PickHow = "Cancel (or Esc)";
+            gVF2PickHow = "The player pressed Cancel (or Esc) in the list of events.";
             w.EndDialog(dlg, 0);
+            return 1;
+        }
+        if (id == kVF2PickIdOverride && code == 0) {                            // BN_CLICKED
+            VF2PickOverrideClicked(dlg);
             return 1;
         }
         if (id == kVF2PickIdList && code == 1) {                                // LBN_SELCHANGE
@@ -17710,7 +18213,7 @@ static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, lon
         return 0;
     }
     if (msg == 0x0010) {                                                        // WM_CLOSE: the window's X
-        gVF2PickHow = "the window's X";
+        gVF2PickHow = "The player closed the list of events with the window's X.";
         w.EndDialog(dlg, 0);
         return 1;
     }
@@ -17718,8 +18221,9 @@ static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, lon
 }
 
 // The dialog's template, in memory (DLGTEMPLATE, then each DLGITEMTEMPLATE on a 4-byte boundary), in dialog units:
-// 400 x 236 at Segoe UI 9, so it grows with the font at every display scale. The list on the left with both scroll
-// bars, the notes on the right (a read-only box that scrolls when a translation is long), the buttons under them.
+// 400 x 236 at Segoe UI 9 (its smallest size), so it grows with the font at every display scale. The heading, the list
+// on the left with both scroll bars, the notes on the right (a read-only box that scrolls when a translation is long),
+// the Override box under them, the buttons under it.
 static __declspec(align(4)) unsigned short gVF2PickTemplate[2048];
 static int gVF2PickTemplateWords;
 static const int kVF2PickDialogWidth = 400, kVF2PickDialogHeight = 236;
@@ -17756,12 +18260,13 @@ static void VF2PickTemplateItem(unsigned atom, unsigned long style, int x, int y
 
 // False when the words do not fit the buffer (the purchase then picks nothing and gives the money back).
 static bool VF2PickBuildTemplate(const unsigned short *title, const unsigned short *prompt,
-                                 const unsigned short *pick, const unsigned short *cancel) {
+                                 const unsigned short *pick, const unsigned short *cancel,
+                                 const unsigned short *overrideText) {
     static const unsigned short face[] = {'S','e','g','o','e',' ','U','I',0};
     static const unsigned short none[] = {0};
     gVF2PickTemplateWords = 0;
-    // DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-    VF2PickTemplateLong(0x80 | 0x40 | 0x800 | 0x80000000UL | 0x00C00000UL | 0x00080000UL);
+    // DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX: resizable
+    VF2PickTemplateLong(0x40 | 0x800 | 0x80000000UL | 0x00C00000UL | 0x00080000UL | 0x00040000UL | 0x00010000UL);
     VF2PickTemplateLong(0);
     VF2PickTemplateWord(0);                                                     // cdit, counted by each item
     VF2PickTemplateWord(0); VF2PickTemplateWord(0);
@@ -17771,63 +18276,41 @@ static bool VF2PickBuildTemplate(const unsigned short *title, const unsigned sho
     VF2PickTemplateWord(9);                                                     // 9 points
     VF2PickTemplateText(face);
     const unsigned long tab = 0x00010000UL, vscroll = 0x00200000UL, hscroll = 0x00100000UL, border = 0x00800000UL;
-    VF2PickTemplateItem(0x82, 0, 8, 6, 232, 10, -1, prompt);                    // STATIC, SS_LEFT
+    VF2PickTemplateItem(0x82, 0, 8, 6, 232, 10, kVF2PickIdPrompt, prompt);      // STATIC, SS_LEFT
     // LISTBOX: LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, both scroll bars
-    VF2PickTemplateItem(0x83, 0x0001 | 0x0100 | vscroll | hscroll | border | tab, 8, 18, 232, 190, kVF2PickIdList, none);
+    VF2PickTemplateItem(0x83, 0x0001 | 0x0100 | vscroll | hscroll | border | tab, 8, 18, 232, 176, kVF2PickIdList, none);
     // EDIT: ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY, a scroll bar
-    VF2PickTemplateItem(0x81, 0x0004 | 0x0040 | 0x0800 | vscroll, 248, 18, 144, 190, kVF2PickIdNote, none);
+    VF2PickTemplateItem(0x81, 0x0004 | 0x0040 | 0x0800 | vscroll, 248, 18, 144, 176, kVF2PickIdNote, none);
+    // BUTTON, BS_AUTOCHECKBOX: the Override box, unticked
+    VF2PickTemplateItem(0x80, 0x0003 | tab, 8, 198, 384, 12, kVF2PickIdOverride, overrideText);
     // the buttons wide enough for a longer translation (the French Pick This Event) at every display scale
     VF2PickTemplateItem(0x80, 0x0001 | tab, 212, 214, 96, 16, 1, pick);         // BUTTON, BS_DEFPUSHBUTTON: IDOK
     VF2PickTemplateItem(0x80, 0x0000 | tab, 312, 214, 80, 16, 2, cancel);       // BUTTON, BS_PUSHBUTTON: IDCANCEL
     return gVF2PickTemplateWords <= (int)(sizeof(gVF2PickTemplate) / sizeof(gVF2PickTemplate[0]));
 }
 
-// While the dialog is open the game leaves fullscreen, so it cannot be hidden behind it; the exact fullscreen mode
-// comes back afterwards (the Story / Cheat Upgrades page's LeaveFullscreen, through the game's own SDL2.dll).
-struct VF2PickWindowed {
-    void *window;
-    unsigned mode;
-    int (__cdecl *setFullscreen)(void *, unsigned);
-    VF2PickWindowed() : window(0), mode(0), setFullscreen(0) {
-        static const unsigned short sdl[] = {'S','D','L','2','.','d','l','l',0};
-        void *module = GetModuleHandleW(sdl);
-        if (!module) return;
-        void *(__cdecl *focus)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GetKeyboardFocus");
-        void *(__cdecl *current)() = (void *(__cdecl *)())GetProcAddress(module, "SDL_GL_GetCurrentWindow");
-        unsigned (__cdecl *flags)(void *) = (unsigned (__cdecl *)(void *))GetProcAddress(module, "SDL_GetWindowFlags");
-        setFullscreen = (int (__cdecl *)(void *, unsigned))GetProcAddress(module, "SDL_SetWindowFullscreen");
-        if (!flags || !setFullscreen) return;
-        void *w = focus ? focus() : 0;
-        if (!w && current) w = current();
-        if (!w) return;
-        unsigned f = flags(w);
-        if (f & 0x1) {                                                          // SDL_WINDOW_FULLSCREEN
-            mode = f & 0x1001;                                                  // ... or _DESKTOP
-            if (setFullscreen(w, 0) == 0) window = w;
-        }
-    }
-    ~VF2PickWindowed() {
-        if (window) setFullscreen(window, mode);
-    }
-};
-
 // The dialog over the listed events: the picked entry's index (the loop's i), or 0 (Cancel, Esc, the X, nothing
-// listed, or a dialog Windows could not show).
+// listed, or a dialog Windows could not show). The caller keeps the game out of fullscreen (VF2PickWindowed).
 static int VF2PickEventDialog(bool utf8) {
     VF2PickDialogList &list = gVF2PickDialogList;
     if (list.count <= 0) return 0;
     const VF2PickWin &w = gVF2PickWin;
     theStringManager *strings = theStringManager::Get();
-    unsigned short title[200], prompt[400], pick[200], cancel[200];
+    unsigned short title[200], prompt[400], pick[200], cancel[200], overrideText[400];
+    gVF2PickUtf8 = utf8;
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_TITLE_STRING_ID__), title, 200);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_QUESTION_STRING_ID__), prompt, 400);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_BUTTON_STRING_ID__), pick, 200);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_CANCEL_STRING_ID__), cancel, 200);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_OVERRIDE_BOX_STRING_ID__), overrideText, 400);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__), gVF2PickNotes[0], 1024);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__), gVF2PickNotes[1], 1024);
     VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__), gVF2PickNotes[2], 1024);
-    if (!VF2PickBuildTemplate(title, prompt, pick, cancel)) return 0;
-    VF2PickWindowed windowed;
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_NOT_POSSIBLE_SUFFIX_STRING_ID__), gVF2PickSuffix[0], 80);
+    VF2PickWide(w, utf8, strings->GetString((StringId)__VF2_PICK_OVERRIDE_ONLY_SUFFIX_STRING_ID__), gVF2PickSuffix[1], 80);
+    if (!VF2PickBuildTemplate(title, prompt, pick, cancel, overrideText)) return 0;
+    gVF2PickPlaced = false;
+    gVF2PickOverride = false;
     int answer = w.DialogBoxIndirectParamW(GetModuleHandleW(0), gVF2PickTemplate, w.GetActiveWindow(),
                                            VF2PickDialogProc, 0);
     for (int k = 0; k < list.count; ++k)
@@ -17842,15 +18325,8 @@ static bool VF2PickStartsWithKind(const char *label, const char *kind) {
     return !*kind && label[0] == ':' && label[1] == ' ';
 }
 
-// The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
-// price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider).
-// List every event in the dialog, the game's own and then More Events' (with More Events on); nothing picked
-// (Cancel), or an event that can't happen now, gives the money back. Nothing shows while the store is open (the
-// owner: "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the game's own popup
-// as soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read when a family member
-// is dropped on the computer (VF2Pending* below).
-// The picked entry's title as the game shows it (no kind, no " (2)"), for the Family History log, and its kind (0 a
-// Popup Event, 1 an Email Event, -1 not known).
+// The picked entry's title as the game shows it (no kind, no " (2)"), for the Family History log and the boxes, and
+// its kind (0 a Popup Event, 1 an Email Event, -1 not known).
 static void VF2PickEventShownTitle(int picked, int stockEnd, char *out, int cap, int *kind) {
     out[0] = '\0';
     *kind = -1;
@@ -17872,10 +18348,34 @@ static void VF2PickEventShownTitle(int picked, int stockEnd, char *out, int cap,
     VF2ReviveAppend(out, cap, title);
 }
 
+// VV's price question: "Do you want to buy Pick an Event (<title>) for $N?" and "Press OK to confirm, or Cancel.",
+// OK / Cancel, titled "Pick an Event". True for OK.
+static bool VF2PickConfirm(const char *title, int paid) {
+    theStringManager *strings = theStringManager::Get();
+    char price[32], step[600];
+    static char text[1400];
+    VF2PickDollars(price, sizeof(price), paid);
+    VF2PickFill(step, sizeof(step), strings->GetString((StringId)__VF2_PICK_CONFIRM_STRING_ID__), "{event}", title);
+    VF2PickFill(text, sizeof(text), step, "{price}", price);
+    VF2ReviveAppend(text, sizeof(text), "\r\n\r\n");
+    VF2ReviveAppend(text, sizeof(text), strings->GetString((StringId)__VF2_PICK_CONFIRM_PRESS_STRING_ID__));
+    return VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x1 | 0x20) == 1;   // MB_OKCANCEL | MB_ICONQUESTION
+}
+
+// The row was bought (VF2RemoveOwnedUpgrade, the first helper HandlePurchaseItem calls, after the store took the
+// price CalcPrice gave: $2,000, or 0 with Free and Guaranteed Cheats, times any price cheat and the Prices slider;
+// the store itself refuses the row when the family has less, VF2StoreNoMoneyText). List every event in the dialog,
+// the game's own and then More Events' (with More Events on), each one asked whether it can happen now (and, when
+// not, whether it could with the override); then VV's price question. Nothing picked (Cancel), No on the price, or
+// an event that can't happen now gives the money back. Nothing shows in the game while the store is open (the owner:
+// "Popup events just appear once the cheat menu is closed"): a picked Popup Event shows in the game's own popup as
+// soon as the store is closed, and a picked Email Event arrives as the game's own e-mail, read when a family member
+// is dropped on the computer (VF2Pending* below).
 extern "C" void __cdecl VF2PurchasePickEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_PICK_EVENT_PRICE__);
     gVF2PickHow = 0;
+    gVF2PickForced = false;
     // The game builds mEventList only on the first CIslandEvents::Get (it runs the constructor then), which nothing
     // calls before the first Random Event is drawn: until then every entry is empty and only More Events' were
     // offered. Get builds it now if it is not built yet (the game's own path, once).
@@ -17885,42 +18385,126 @@ extern "C" void __cdecl VF2PurchasePickEvent() {
     int picked = 0;
     VF2PickDialogList &list = gVF2PickDialogList;
     list.count = 0;
-    if (VF2PickWinLoad(gVF2PickWin)) {
+    VF2PickWindowed windowed;                    // out of fullscreen for the dialog and every box after it
+    bool windows = VF2PickWinReady();
+    if (windows) {
         bool utf8 = VF2PickUtf8Text();
         const char *email = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_EMAIL_STRING_ID__);
         const char *popup = theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_POPUP_STRING_ID__);
         for (int i = 1; i < stockEnd + added && list.count < kVF2PickDialogMax; ++i) {
             if (i < stockEnd && !VF2PickEventList[i]) continue;
             char label[256];
-            int kind = -1;
+            int kind = -1, state = 0, needs = kVF2PickNoNeeds, reason = kVF2PickNeedsOwnCode;
             if (i < stockEnd) {
                 VF2PickEventLabel(i, label, sizeof(label));
                 kind = VF2PickEventIsEmail(VF2PickEventList[i]) ? 1 : 0;
+                if (!VF2PickEventCall(scene, i, true)) {            // the game's own test (VF2PickEventCall)
+                    if (i < 0x61) {
+                        needs = kVF2PickForceRows[i].needs;
+                        reason = kVF2PickForceRows[i].reason;
+                    }
+                    state = VF2PickForceAllowed(i) && VF2PickEventCall(scene, i, true, true) ? 1 : 2;
+                }
             } else {
                 VF2MoreEventsLabel(i - stockEnd, label, sizeof(label));   // an added event (More Events)
                 kind = VF2PickStartsWithKind(label, email) ? 1 : VF2PickStartsWithKind(label, popup) ? 0 : -1;
+                int index = VF2MoreEventsCall("B200CustomEvents_MoreIndex", i - stockEnd, -1);
+                if (!VF2MoreEventsCall("B200CustomEvents_MoreCan", index, 0)) {
+                    needs = reason = kVF2PickNeedsStory;
+                    state = VF2MoreEventsCall("B200CustomEvents_MoreCanOverride", index, 0) ? 1 : 2;
+                }
             }
             list.index[list.count] = i;
             list.kind[list.count] = (signed char)kind;
+            list.state[list.count] = (unsigned char)state;
+            list.needs[list.count] = (unsigned char)needs;
+            list.reason[list.count] = (unsigned char)reason;
             VF2PickWide(gVF2PickWin, utf8, label, list.label[list.count], kVF2PickLabelChars);
             ++list.count;
         }
         picked = VF2PickEventDialog(utf8);
     }
+    char title[200];
+    int kind = -1;
+    title[0] = '\0';
+    if (picked) VF2PickEventShownTitle(picked, stockEnd, title, sizeof(title), &kind);
+    if (picked && !VF2PickConfirm(title, paid)) {
+        gVF2PickHow = "The player pressed Cancel on the price question.";
+        picked = 0;
+    }
     if (!picked) {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
-        if (gVF2PickHow) VF2PurchaseLog(kVF2PurchaseCancelled, "Pick an Event", 0, -1, paid, paid, gVF2PickHow);
-        else VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", 0, -1, paid, paid, "the list could not be shown");
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_NONE_STRING_ID__));
-    } else if (!VF2PendingAddPick(scene, picked, stockEnd, paid)) {
+        if (gVF2PickHow) {
+            // Cancel, Esc, the X or Cancel on the price: no message (the area 1 spec), only the log's record
+            VF2PurchaseLog(kVF2PurchaseCancelled, "Pick an Event", title[0] ? title : 0, title[0] ? kind : -1, paid,
+                           paid, gVF2PickHow);
+        } else {
+            VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", 0, -1, paid, paid,
+                           "The list of events could not be shown.");
+            char price[32], text[600];
+            VF2PickDollars(price, sizeof(price), paid);
+            // a free pick took nothing: never "Your $0 was given back" (the reviewer on #680, as Virtual Families 1)
+            VF2PickFill(text, sizeof(text),
+                        theStringManager::Get()->GetString((StringId)(paid > 0 ? __VF2_PICK_EVENT_NONE_STRING_ID__
+                                                                                : __VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__)),
+                        "{price}", price);
+            if (!VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x40)) VF2ReviveMessage(scene, text);
+        }
+    } else if (!VF2PendingAddPick(scene, picked, stockEnd, paid, gVF2PickForced)) {
         if (paid > 0) Money.Adjust((float)paid, false);              // the event can't happen now: nothing happened
-        char title[200];
-        int kind;
-        VF2PickEventShownTitle(picked, stockEnd, title, sizeof(title), &kind);
         VF2PurchaseLog(kVF2PurchaseRefunded, "Pick an Event", title, kind, paid, paid, gVF2PendingWhy);
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_PICK_EVENT_CANNOT_STRING_ID__));
+        VF2PickRefundMessage(paid);
+    } else {
+        VF2PurchaseLog(kVF2PurchaseMade, "Pick an Event", title, kind, paid, paid, 0,
+                       gVF2PickForced ? "Override: on" : 0);
+        char text[400];
+        VF2PickFill(text, sizeof(text),
+                    theStringManager::Get()->GetString((StringId)__VF2_PICK_ON_ITS_WAY_STRING_ID__), "{event}", title);
+        VF2PickBox(0, text, __VF2_PICK_EVENT_TITLE_STRING_ID__, 0x40);   // MB_ICONINFORMATION
     }
     theGameState::Get()->SaveCurrentGame();
+}
+
+// The store's own refusal of a row the family can't pay for: CScrollingStoreScene::HandleMouse asks
+// GetString(0x6C2) for the purchase dialog's note when the price is more than the family has, and shows the game's own
+// purchase dialog without a Buy button (patch_scrolling_store_scene retargets that one call here). For Pick an Event's
+// row the note is the area 1 spec's "This costs $N, and your family has $M." and the refusal is logged as Purchase
+// refused; every other row keeps the game's own words. The dialog is the game's own (in-game) one: its title is the
+// row's name, not "Not enough money" (the store draws it; the Story page's button shows the Windows box).
+extern "C" const char *__cdecl VF2StoreNoMoneyText(void *strings, int id, void *store, int price) {
+    (void)strings;
+    const char *stock = theStringManager::Get()->GetString((StringId)id);
+    int item = store ? *(int *)((char *)store + 0x160) : 0;
+    if (item != __VF2_PICK_EVENT_ITEM_ID__ || !VF2PickEventRowAvailable()) return stock;
+    static char text[600];
+    char cost[32], has[32], step[600], how[160];
+    double balance = Money.balance;
+    int money = balance <= 0.0 ? 0 : balance >= 2147483647.0 ? 2147483647 : (int)balance;
+    VF2PickDollars(cost, sizeof(cost), price);
+    VF2PickDollars(has, sizeof(has), money);
+    VF2PickFill(step, sizeof(step), theStringManager::Get()->GetString((StringId)__VF2_PICK_NO_MONEY_STRING_ID__),
+                "{price}", cost);
+    VF2PickFill(text, sizeof(text), step, "{money}", has);
+    how[0] = '\0';
+    VF2ReviveAppend(how, sizeof(how), "The family had ");
+    VF2ReviveAppend(how, sizeof(how), has);
+    VF2ReviveAppend(how, sizeof(how), ", not enough money.");
+    VF2PurchaseLog(kVF2PurchaseRefused, "Pick an Event", 0, -1, price, 0, how);
+    return text;
+}
+
+// HandleMouse's `push 6C2h; mov ecx, ebx; call GetString` (thiscall, one argument, the callee pops it): edi is the
+// store scene and [ebp-14Ch] the price CalcPrice gave (both checked by patch_scrolling_store_scene).
+extern "C" __declspec(naked) void __cdecl VF2StoreNoMoneyThunk() {
+    __asm {
+        push dword ptr [ebp - 14Ch]
+        push edi
+        push dword ptr [esp + 0Ch]
+        push ecx
+        call VF2StoreNoMoneyText
+        add esp, 10h
+        ret 4
+    }
 }
 
 // R Refreshes the Store loader (see STORE_REFRESH_* in the generator). Zero = never loads the companion
@@ -21741,6 +22325,9 @@ extern "C" __declspec(dllimport) int __stdcall DeleteFileW(const unsigned short 
 extern "C" __declspec(dllimport) unsigned long __stdcall GetFileAttributesW(const unsigned short *name);
 
 enum { kVF2PendingStock = 0, kVF2PendingMore = 1, kVF2PendingCustom = 2 };
+// Added to `source` for a pick bought with Pick an Event's override (it is played forced, as it was tested); a file an
+// older executable wrote never has it. The source itself is `source & kVF2PendingSourceMask`.
+static const int kVF2PendingOverride = 0x100, kVF2PendingSourceMask = 0xFF;
 static const int kVF2PendingMax = 32;
 static const unsigned char kVF2PendingMagic[8] = { 'V', 'F', '2', 'P', 'E', 1, 0, 0 };
 
@@ -21859,9 +22446,9 @@ static void VF2PendingSync() {
 
 static bool VF2PendingAdd(int source, int index, int check, int paid, bool email) {
     VF2PendingSync();
-    gVF2PendingWhy = "it could not be kept until it can show (32 bought events already wait)";
+    gVF2PendingWhy = "It could not be kept until it can show, because 32 bought events already wait.";
     if (gVF2PendingCount >= kVF2PendingMax) return false;
-    gVF2PendingWhy = "it could not be kept until it can show (Pending Events.dat could not be written)";
+    gVF2PendingWhy = "It could not be kept until it can show, because Pending Events.dat could not be written.";
     VF2PendingEvent &event = gVF2Pending[gVF2PendingCount];
     VF2PendingKey(event.slot, event.family);
     event.source = source;
@@ -21903,19 +22490,22 @@ static bool VF2PendingTake(int i, VF2PendingEvent &event) {
 }
 
 // Pick an Event's pick (VF2PurchasePickEvent): kept when it can happen now; false (the money is given back) otherwise.
-static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {
-    gVF2PendingWhy = "it could not happen now";
+static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid, bool force) {
+    gVF2PendingWhy = "It could not happen right now.";
+    int over = force ? kVF2PendingOverride : 0;
     if (picked < stockEnd) {
-        if (!VF2PickEventCall(scene, picked, true)) return false;
+        if (!VF2PickEventCall(scene, picked, true, force)) return false;
         void *event = VF2PickEventList[picked];
-        return VF2PendingAdd(kVF2PendingStock, picked, VF2PickEventTitleId(event), paid, VF2PickEventIsEmail(event));
+        return VF2PendingAdd(kVF2PendingStock | over, picked, VF2PickEventTitleId(event), paid,
+                             VF2PickEventIsEmail(event));
     }
     int index = VF2MoreEventsCall("B200CustomEvents_MoreIndex", picked - stockEnd, -1);
     int kind = index >= 0 ? VF2MoreEventsCall("B200CustomEvents_MoreKind", index, 0) : 0;
     if (kind != 1 && kind != 2) return false;
-    if (!VF2MoreEventsCall("B200CustomEvents_MoreCan", index, 0)) return false;
+    if (!VF2MoreEventsCall(force ? "B200CustomEvents_MoreCanOverride" : "B200CustomEvents_MoreCan", index, 0))
+        return false;
     int check = VF2MoreEventsCall("B200CustomEvents_MoreCheck", index, 0);     // the event's own fingerprint
-    return check != 0 && VF2PendingAdd(kVF2PendingMore, index, check, paid, kind == 1);
+    return check != 0 && VF2PendingAdd(kVF2PendingMore | over, index, check, paid, kind == 1);
 }
 
 // A kept pick, now (its popup over `scene`). The money back and the game's "can't happen" message when it can't.
@@ -21923,17 +22513,20 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
     void *outer = gVF2EventScene;
     gVF2EventScene = scene;
     bool played = false;
-    if (event.source == kVF2PendingStock) {
+    int source = event.source & kVF2PendingSourceMask;
+    bool force = (event.source & kVF2PendingOverride) != 0;
+    if (source == kVF2PendingStock) {
         // the game builds its list only on the first CIslandEvents::Get: after a restart this delivery can come before
         // anything else asked for it (Pick an Event on, Custom Events off: no loader asked; Codex on #611)
         VF2PickEventIslandEvents();
         void *picked = event.index >= 1 && event.index < kVF2PickEventListEnd ? VF2PickEventList[event.index] : 0;
         played = picked && VF2PickEventTitleId(picked) == event.check && (VF2PickEventIsEmail(picked) ? 1 : 0) ==
-                 event.email && VF2PickEventFire(scene, event.index);
-    } else if (event.source == kVF2PendingMore) {
+                 event.email && VF2PickEventFire(scene, event.index, force);
+    } else if (source == kVF2PendingMore) {
         // the same event (a newer DLL may list them otherwise), or none: then the money comes back
         played = event.check != 0 && VF2MoreEventsCall("B200CustomEvents_MoreCheck", event.index, 0) == event.check &&
-                 VF2MoreEventsCall("B200CustomEvents_MorePlayIndex", event.index, 0) != 0;
+                 VF2MoreEventsCall(force ? "B200CustomEvents_MorePlayIndexOverride"
+                                         : "B200CustomEvents_MorePlayIndex", event.index, 0) != 0;
     } else {
         // found again by its fingerprint: the player's Custom Events folder may have changed since the purchase
         int index = event.check != 0 ? VF2MoreEventsCall("B200CustomEvents_CustomFind", event.check, -1) : -1;
@@ -21943,14 +22536,16 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
     if (!played) {
         if (event.paid > 0) Money.Adjust((float)event.paid, false);      // it couldn't happen: nothing was bought
         // the game's own event by the title it was bought with (its check); an added or custom one is not named
-        const char *title = event.source == kVF2PendingStock && event.check
+        const char *title = source == kVF2PendingStock && event.check
             ? theStringManager::Get()->GetString((StringId)event.check) : 0;
-        VF2PurchaseLog(kVF2PurchaseRefunded, event.source == kVF2PendingCustom ? "Custom Events" : "Pick an Event",
-                       title, event.source == kVF2PendingCustom ? 0 : event.email ? 1 : 0, event.paid, event.paid,
-                       event.email ? "it could not happen when its e-mail was read" : "it could not happen when it was due");
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)(event.source == kVF2PendingCustom
-            ? __VF2_CUSTOM_EVENTS_NONE_STRING_ID__ : __VF2_PICK_EVENT_CANNOT_STRING_ID__)));
-    } else if (event.source != kVF2PendingCustom) {
+        VF2PurchaseLog(kVF2PurchaseRefunded, source == kVF2PendingCustom ? "Custom Events" : "Pick an Event",
+                       title, source == kVF2PendingCustom ? 0 : event.email ? 1 : 0, event.paid, event.paid,
+                       event.email ? "It could not happen when its e-mail was read." : "It could not happen when it was due.");
+        if (source == kVF2PendingCustom)
+            VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+        else
+            VF2PickRefundMessage(event.paid);        // a Windows box, as at the purchase (the area 1 spec)
+    } else if (source != kVF2PendingCustom) {
         VF2PickEventLog(event.paid);
     }
     theGameState::Get()->SaveCurrentGame();
@@ -23114,6 +23709,14 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, value)
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_PICK_EVENT_LIST_END__", hex(pick_event_list_end()))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_FORCE_ROWS__", pick_force_rows_cpp())
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_PICK_NEEDS_OWN_CODE__", str(PICK_NEEDS_KEYS.index("eString_PickNeedsOwnCode")))
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_PICK_NEEDS_STORY__", str(PICK_NEEDS_KEYS.index("eString_PickNeedsStory")))
+    needs_ids = [patch_text_string_id(key) for key in PICK_NEEDS_KEYS]
+    if needs_ids != list(range(needs_ids[0], needs_ids[0] + len(needs_ids))):
+        raise RuntimeError("Pick an Event's needs sentences must be consecutive string-table records")
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_CHEAT_LOG_NAMES__", cheat_log_names_cpp())
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_GAME_LOG_RELATIVE_PATH__",
@@ -23386,6 +23989,21 @@ static int VF2GetAIBathroom2Price(int itemId) {{
         ("__VF2_PICK_EVENT_POPUP_NOTE_STRING_ID__", "eString_PickEventPopupNote"),
         ("__VF2_PICK_EVENT_EMAIL_NOTE_STRING_ID__", "eString_PickEventEmailNote"),
         ("__VF2_PICK_EVENT_REFUND_NOTE_STRING_ID__", "eString_PickEventRefundNote"),
+        ("__VF2_PICK_NOT_POSSIBLE_SUFFIX_STRING_ID__", "eString_PickEventNotPossibleSuffix"),
+        ("__VF2_PICK_OVERRIDE_ONLY_SUFFIX_STRING_ID__", "eString_PickEventOverrideOnlySuffix"),
+        ("__VF2_PICK_NOT_POSSIBLE_NOW_STRING_ID__", "eString_PickEventNotPossibleNow"),
+        ("__VF2_PICK_NOT_EVEN_OVERRIDE_STRING_ID__", "eString_PickEventNotEvenOverride"),
+        ("__VF2_PICK_OVERRIDE_NOTE_STRING_ID__", "eString_PickEventOverrideNote"),
+        ("__VF2_PICK_OVERRIDE_BOX_STRING_ID__", "eString_PickEventOverrideBox"),
+        ("__VF2_PICK_OVERRIDE_WARNING1_STRING_ID__", "eString_PickEventOverrideWarning1"),
+        ("__VF2_PICK_OVERRIDE_WARNING2_STRING_ID__", "eString_PickEventOverrideWarning2"),
+        ("__VF2_PICK_OVERRIDE_WARNING3_STRING_ID__", "eString_PickEventOverrideWarning3"),
+        ("__VF2_PICK_CONFIRM_STRING_ID__", "eString_PickEventConfirm"),
+        ("__VF2_PICK_CONFIRM_PRESS_STRING_ID__", "eString_PickEventConfirmPress"),
+        ("__VF2_PICK_ON_ITS_WAY_STRING_ID__", "eString_PickEventOnItsWay"),
+        ("__VF2_PICK_EVENT_CANNOT_FREE_STRING_ID__", "eString_PickEventCannotFree"),
+        ("__VF2_PICK_NO_MONEY_STRING_ID__", "eString_PickEventNoMoney"),
+        ("__VF2_PICK_NEEDS_FIRST_STRING_ID__", PICK_NEEDS_KEYS[0]),
         ("__VF2_CUSTOM_EVENTS_NONE_STRING_ID__", "eString_CustomEventsNone"),
         ("__VF2_SET_AGE_18_QUESTION_STRING_ID__", "eString_SetAge18Question"),
         ("__VF2_SET_AGE_18_YES_STRING_ID__", "eString_SetAge18Yes"),
@@ -27790,7 +28408,8 @@ def patch_more_events_callsites(manifest):
         "natural_export": MORE_EVENTS_NATURAL_EXPORT,
         "pick_an_event_exports": ["B200CustomEvents_MoreCount", "B200CustomEvents_MoreLabel",
                                   "B200CustomEvents_MoreIndex", "B200CustomEvents_MoreKind",
-                                  "B200CustomEvents_MoreCan", "B200CustomEvents_MorePlayIndex"],
+                                  "B200CustomEvents_MoreCan", "B200CustomEvents_MorePlayIndex",
+                                  "B200CustomEvents_MoreCanOverride", "B200CustomEvents_MorePlayIndexOverride"],
         "in_game_popup": {
             "host_version": CUSTOM_EVENTS_HOST_VERSION,
             "dialog": "CIslandEventDialog (the game's own island-event popup; the e-mail canvas for an Email Event) "

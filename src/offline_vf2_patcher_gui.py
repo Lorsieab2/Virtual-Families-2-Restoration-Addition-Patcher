@@ -499,6 +499,30 @@ def setting_important_line(setting_id: str) -> str:
     return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
 
 
+# The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row (src/
+# vv_fun_patcher_gui.py, ISLAND_EVENT_ADVISORY_PICK and _CUSTOM, the owner's words of 2026-11-15), adapted to Virtual
+# Families 2 (the area 1 spec, 2026-12-11: "event" for "island event", "family member" for "villager"). Virtual
+# Families has no event safeguards to ignore; what Pick an Event's override can do instead is said. Drawn bold and red
+# (SETTINGS_IMPORTANT_COLOR) at the start of the row's description, as the IMPORTANT line is.
+SETTINGS_WARNING_PREFIX = "Warning:"
+PICK_EVENT_SETTING_ID = "pick_an_event"
+SETTINGS_ROW_WARNINGS = {
+    PICK_EVENT_SETTING_ID: (
+        "Warning: with Pick an Event's override, a picked event happens even when the game would not run it right "
+        "now. It happens with the family members your family has: it may not make story sense, and its effects "
+        "happen as the event says."),
+    CUSTOM_EVENTS_SETTING_ID: (
+        "Warning: player-created events may contain sensitive subjects. Their content and outcomes depend on the "
+        "creator; review custom events before enabling them."),
+}
+
+
+def setting_warning_line(setting_id: str) -> str:
+    """The bold red warning at the start of a picked or custom events row's description ("" for any other row)."""
+    warning = SETTINGS_ROW_WARNINGS.get(setting_id)
+    return f"**{warning}** " if warning else ""
+
+
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
     """The Content Filters the settings file keeps (["F03", ...]); unknown ids are dropped."""
     data = _read_settings_file(settings_path or local_settings_path())
@@ -1828,6 +1852,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                     buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
                     for button in buttons:
                         button.configure(style=PATCH_ROW_BUTTON_STYLE)
+                    details = setting_warning_line(setting.id) + details
                     if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
                         details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
@@ -1896,7 +1921,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         widget.tag_configure("bold", font=bold_font, foreground="#555555")
         widget.tag_configure("important", font=bold_font, foreground=SETTINGS_IMPORTANT_COLOR)
         for segment, bold in markup_segments(text):
-            tag = ("important" if segment.startswith(SETTINGS_IMPORTANT_PREFIX) else "bold") if bold else "normal"
+            red = segment.startswith((SETTINGS_IMPORTANT_PREFIX, SETTINGS_WARNING_PREFIX))
+            tag = ("important" if red else "bold") if bold else "normal"
             widget.insert("end", segment, tag)
         widget._vf2_description_text = text  # type: ignore[attr-defined]
         widget._vf2_normal_font = normal_font  # type: ignore[attr-defined]
