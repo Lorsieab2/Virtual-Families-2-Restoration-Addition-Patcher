@@ -52,6 +52,7 @@ GUI_TOOL_FILES = (
     "vf2_skin_masks.json",   # Skin Tones: what each shipped mask was made from (the preview's check; numbers only)
     "vf2_custom_events.py",  # Custom Events: the format, its checks, the Content Filters and the compiler
     "vf2_more_events.py",    # More Events: its forty events (built into the Custom Events DLL) and Game Mechanics
+    "vf2_custom_event_library.py",   # Custom Event Library: the window that writes the Custom Events folder's events
     "Custom Events/Example Custom Event (example, off).txt",   # Custom Events: the players' folder, its one example (off)
     "vf2_game_mechanics.py",
     "vf2_game_mechanics_window.py",
