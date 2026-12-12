@@ -597,9 +597,9 @@ int wmain(int argc, wchar_t **argv) {
         for (int s = 0; s < 3; ++s)
             for (int r = 0; r < 500; ++r) {
                 int age = gAges[s];
-                const MxLine &ms = gMxMsLines[MxPick(gMxMsLines, MX_LEN(gMxMsLines), gSlots[s])];
+                const MxLine &ms = gMxMsLines[MxPick(gMxMsLines, MX_LEN(gMxMsLines), gSlots[s], MX_ANY)];
                 if ((ms.ageLow >= 0 && age < ms.ageLow) || (ms.ageHigh >= 0 && age >= ms.ageHigh)) ++bad;
-                const MxLine &nw = gMxNewsLines[MxPick(gMxNewsLines, MX_LEN(gMxNewsLines), gSlots[s])];
+                const MxLine &nw = gMxNewsLines[MxPick(gMxNewsLines, MX_LEN(gMxNewsLines), gSlots[s], MX_ANY)];
                 if ((nw.ageLow >= 0 && age < nw.ageLow) || (nw.ageHigh >= 0 && age >= nw.ageHigh)) ++bad;
                 ++((nw.flags & MX_FLAG_WORK) ? work : school)[s];
             }
@@ -611,7 +611,7 @@ int wmain(int argc, wchar_t **argv) {
         int sizes[3] = { MX_LEN(gMxMsLines), MX_LEN(gMxNewsLines), MX_LEN(gMxTripNice) };
         for (int k = 0; k < 3; ++k)
             for (int r = 0; r < 300; ++r) {
-                int i = MxPick(pools[k], sizes[k], -1);
+                int i = MxPick(pools[k], sizes[k], -1, MX_ANY);
                 if (i < 0) continue;
                 ++drawn;
                 if (pools[k][i].filters) ++filtered;
@@ -629,7 +629,7 @@ int wmain(int argc, wchar_t **argv) {
         // the closings: bittersweet about 1 time in 4
         int sad = 0;
         for (int r = 0; r < 8000; ++r) {
-            const MxLine &c = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), 5);
+            const MxLine &c = MxClosing(gMxMsNice, MX_LEN(gMxMsNice), gMxMsBitter, MX_LEN(gMxMsBitter), 5, MX_ANY);
             for (int i = 0; i < MX_LEN(gMxMsBitter); ++i) if (&c == &gMxMsBitter[i]) ++sad;
         }
         printf("bittersweet %d of 8000\n", sad);
@@ -650,8 +650,9 @@ int wmain(int argc, wchar_t **argv) {
         for (int r = 0; r < 2000; ++r) { int p = MxPickPlace(3); if (p >= 0) places |= 1u << p; }
         int named = 0;                            // an opening or closing that names the baby
         for (int r = 0; r < 2000; ++r) {
-            int o = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), 3);
-            const MxLine &c = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), 3);
+            int o = MxPick(gMxTripOpenings, MX_LEN(gMxTripOpenings), 3, MX_ANY);
+            const MxLine &c = MxClosing(gMxTripNice, MX_LEN(gMxTripNice), gMxTripBitter, MX_LEN(gMxTripBitter), 3,
+                                            MX_ANY);
             named += (o >= 0 && wcsstr(gMxTripOpenings[o].text, L"{name}") != 0) + (wcsstr(c.text, L"{name} said") != 0);
         }
         printf("trip baby %d places", tripBaby);
@@ -678,7 +679,7 @@ int wmain(int argc, wchar_t **argv) {
         int open = 0, swim = 0;
         for (int p = 0; p < MX_TRIP_PLACES; ++p) open += MxPlaceOpen(p) ? 1 : 0;
         for (int r = 0; r < 500; ++r) {
-            int i = MxPick(gMxMsLines, MX_LEN(gMxMsLines), 3);
+            int i = MxPick(gMxMsLines, MX_LEN(gMxMsLines), 3, MX_ANY);
             swim += i >= 0 && wcsstr(gMxMsLines[i].text, L"swim") != 0;
         }
         printf("water %d open %d swim %d\n", MeCanHappen(gMoreEvents[Find(L"Old Photo Found")]), open, swim);

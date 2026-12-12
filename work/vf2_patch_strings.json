@@ -12406,6 +12406,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_family_s_are_home_from_destination_a",
+   "english": "The {family}s are home from {DESTINATION}, and everyone has a story to tell.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 228 letters",
+   "max_length": 228,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_family_s_food_becomes_this_number_fr",
    "english": "The family's food becomes this number, from 0 to 100,000. Setting it to 0 is risky: the event then asks \"Do this at your own risk?\" first.",
    "wide": true,
