@@ -16,6 +16,9 @@ bodies for the release", every game, numeric and by eye; VF1 and VF2, the same f
    fh_light b_eye or c_odd pixels that are light toned forehead (L 0.6 or more, over the eyes and away from them:
             skin_masks_from_descriptions.forehead_light_zone): the owner, 2026-12-10, "the eye whites are already
             correct so the rest of the light pixels are skin".  An approved exception: recorded here, never flagged
+   eyes_owner b_eye or c_odd pixels of the reviewed eye list toned beside an eye (skin_eyes_reviewed_2026_12_10.json;
+            the owner, 2026-12-10: "fix this guy's eyes. the right one should be like the left. same for all heads").
+            An approved exception: recorded here, never flagged
    d_part   marked pixels that are only part skin (skin_vf_marks.part_shares: the game's light color shows through)
    VV's d_diff (a tone layer differing from mask.png) has no VF counterpart: a VF sheet has one mask, no layers.
    Writes <out>/cells.csv (one line per cell with any count) and <out>/sheets.csv (one line per sheet).
@@ -52,7 +55,7 @@ import skin_vf_marks as M  # noqa: E402
 
 N8 = np.ones((3, 3), bool)
 K = np.ones((3, 3), int)
-COUNTS = ("a_in", "a_edge", "b_eye", "b_brow", "b_lip", "c_bleed", "c_odd", "fh_light")
+COUNTS = ("a_in", "a_edge", "b_eye", "b_brow", "b_lip", "c_bleed", "c_odd", "fh_light", "eyes_owner")
 Z = 2                    # contact sheets: 2x (3x for the 56 x 56 heads)
 BG = (104, 142, 78)      # the game's green behind the art
 WRAP = 16                # a row of more frames than this wraps
@@ -158,10 +161,17 @@ def audit_sheet(spec, a, values):
                 fh = m & (lum >= D.LIGHT_L) & D.forehead_light_zone(a[ys][:, xs], m)
                 fh_light = fh & (b_eye | c_odd)
                 b_eye, c_odd = b_eye & ~fh, c_odd & ~fh
+            eyes_owner = np.zeros_like(m)
+            reviewed = D.EYES_REVIEWED.get((spec["stem"], r, c)) if heads else None
+            if reviewed is not None and reviewed[0].shape == m.shape:
+                # the owner, 2026-12-10, both eyes alike: the reviewed smear pixels toned beside an eye
+                eyes_owner = m & reviewed[0] & (b_eye | c_odd)
+                b_eye, c_odd = b_eye & ~eyes_owner, c_odd & ~eyes_owner
             cells.append(dict(game=M.GAME, sheet=spec["stem"], row=r, col=c, mask_px=int(m.sum()),
                               a_in=int(a_in.sum()), a_edge=int(a_edge.sum()), b_eye=int(b_eye.sum()),
                               b_brow=int(b_brow.sum()), b_lip=int(b_lip.sum()), c_bleed=int(c_bleed.sum()),
-                              c_odd=int(c_odd.sum()), fh_light=int(fh_light.sum())))
+                              c_odd=int(c_odd.sum()), fh_light=int(fh_light.sum()),
+                              eyes_owner=int(eyes_owner.sum())))
             f = flag[ys][:, xs]
             f[a_edge] = 2
             f[a_in] = 1
