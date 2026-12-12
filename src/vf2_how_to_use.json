@@ -289,32 +289,33 @@
       "guide": [
         "An AI filter redraws the game's picture sharp at your screen's own size, up to 4K, as you play: smooth, crisp edges and text instead of blocky or blurred.",
         "The window keeps the game's own 1024x768; full screen uses the whole screen. Sharpest with Windows scaling at 100%.",
-        "Black bars keep the picture's shape; clicking a bar does nothing. Its Settings... button can stretch it instead. If the graphics card is too slow, a lighter version is used by itself.",
-        "The Picture tab picks how it looks: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp.",
+        "Its switch is on the Upscaling tab, with its style: AI 4K Filter (the default, at Strength 50) or Pixel-Sharp. If the graphics card is too slow, a lighter version is used by itself.",
+        "Picture size there: Off keeps the picture's shape, with black bars at the sides (clicking a bar does nothing); Stretch to Screen fills the whole screen.",
         "Needs Fix Vanilla Game Bugs, which also puts the mouse in the right spot. Off by default; Owner's Defaults and Select All tick it. Not yet seen in a running game."
       ]
     },
     "picture_tab": {
       "section": "Patching",
-      "title": "The Picture tab",
+      "title": "The Upscaling tab",
       "guide": [
-        "How the game's picture looks when Sharp Full Screen Picture (AI 4K Filter) is ticked and the window is bigger than the game.",
-        "AI 4K Filter (the default): the picture redrawn sharp and smooth. Pixel-Sharp: each game pixel a crisp square block, only the seams softened.",
+        "Every picture setting, in one place: how the game's picture fills your window or screen, and how it is drawn.",
+        "Picture size: Off (the game keeps its own shape) or Stretch to Screen (the whole screen; everything looks a little wider). Turning the filter on or off never changes it.",
+        "AI 4K Filter (Sharp Full Screen Picture): its switch. With it on, the picture is redrawn sharp at your screen's size, and Off keeps black bars at the sides.",
+        "Its styles: AI 4K Filter (the default), the picture redrawn sharp and smooth; Pixel-Sharp, each game pixel a crisp square block, only the seams softened. Grayed out while the filter is off.",
         "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
-        "Black bars or stretch is here too, the same choice as the row's Settings... window.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
-        "Each choice is saved at once and used the next time you apply the patches. Default Patches and Owner's Defaults put back the AI 4K Filter at Strength 50 and black bars."
+        "Each choice is saved at once and used the next time you apply the patches. Default Patches, Select All and Owner's Defaults put back Picture size Off, the AI 4K Filter style and Strength 50."
       ]
     },
     "sharp_picture_fit": {
       "section": "Patching",
-      "title": "Black bars or stretch",
+      "title": "Picture size",
       "setting": true,
       "guide": [
-        "In Sharp Full Screen Picture (AI 4K Filter)'s Settings... window: how the picture fills a screen wider than the game.",
-        "Black bars (the default) keep the picture's shape, with bars at the sides; a click on a bar does nothing.",
-        "Stretch fills the whole screen; everything looks a little wider.",
-        "It is saved at once and used the next time you apply the patches; Default Patches and Owner's Defaults put it back to black bars."
+        "On the Upscaling tab: how the game's picture fills a screen wider than the game.",
+        "Off (the default) keeps the game's own shape: as it is with the filter off; black bars at the sides with the AI 4K Filter on (a click on a bar does nothing).",
+        "Stretch to Screen fills the whole screen, with the filter on or off; everything looks a little wider. Without the filter it needs Fix Vanilla Game Bugs.",
+        "It is saved at once and used the next time you apply the patches; Default Patches, Select All and Owner's Defaults put it back to Off."
       ]
     },
     "scrollable_item_slots": {
@@ -409,7 +410,7 @@
       "setting": true,
       "guide": [
         "Adds 70 new Random Events (29 Email Events and 41 Popup Events), such as a garden club newsletter, movie night and a snow day.",
-        "The Family Trip, Milestone and Good News From School / Work are put together from the owner's lines each time; a trip costs $100 to $500 and is offered only when the family can pay.",
+        "The Family Trip, Milestone and Good News From School / Work are put together each time from lines that fit one another; a trip costs $100 to $500 and is offered only when the family can pay.",
         "They come only as natural Random Events and from Pick an Event.",
         "Each time a natural event is due, a 30% chance (50% in Owner's Defaults; set it in Settings...) brings one of these, of the same kind, instead.",
         "It is picked evenly among those that can happen now; when none can, the game's own event comes as always.",
@@ -1049,23 +1050,23 @@
         "From my save: pick the save and family. Everyone, every way: house, Details, event, main screen, Family Tree (parent or child), outfit. Not drawn so in the save: marked.",
         "Make your own: pick the sex, age, head, outfit and how it is drawn. Children are smaller and heads turn old at 45, as in the game.",
         "House: carry any item (unused marked), direction, body position, ghost. Any skin tone. Grayed-out choices say why.",
-        "Every picture: every sprite, frame, button state, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's; (unused) says why. Save all: a folder per category.",
-        "Pick the game folder: the pictures come from it. Patched look off, or Stock game: as the original.",
-        "Save PNG: game size, 2x, 4x or your own size. Saves are read only.",
+        "Everything: every sprite, frame, button, meter, dialog, font, room and screen. Show: used, unused, not checked or the patcher's. Save all of this, Save all (a category), a group or all shown.",
+        "Find game...: pick the game folder; its pictures are copied once into Picture Studio Pictures and read from there. Patched look off, or Stock game: as the original.",
+        "Save PNG: game size, 2x, 4x or your own size. Save all in this group, or Save the whole family: a folder for each group. Saves are read only.",
         "My pictures: yours for any game picture, from a file, game-font text or another tab. Keep it, then put it in a modded copy; the game's can go back."
       ]
     },
-    "game_font_text": {
+    "game_text": {
       "section": "Tools",
       "title": "Game Text",
       "guide": [
-        "Type anything and see it drawn in the game's own fonts, exactly as the game draws text, then save it as a PNG picture with a clear background.",
-        "Pick one of the game's four fonts, a colour (white, black, brown or your own) and, if you like, a wrap width in pixels (0: each line break starts a new line).",
-        "Accents: choose a language, then click a letter to add it. Any character: type a name (snowman, heart) or a code (U+2603), click Find, then Insert.",
-        "Letters the game's fonts do not have are made by the patcher in the font's style and marked (patcher-made). The line under the preview counts each kind.",
-        "Tick \"As the stock game shows it\" to see the text as the original game shows it.",
-        "Pick the game folder: the letters come from it, and it is only read. Save PNG: at the game's size, 2x or 4x (crisp), or your own size (smooth).",
-        "Tick \"As Use Unicode Font draws it, with:\" and pick a font to see the text as that setting draws it."
+        "Opens Picture Studio on its Text tab: type anything and see it drawn in the game's own fonts, exactly as the game draws text, then save it as a PNG with a clear background.",
+        "Pick one of the game's four fonts, Align, a color (white, black, brown or your own), Opacity and, if you like, a wrap width in pixels (0: each line break starts a new line).",
+        "Accents: choose a language, then click a letter to add it. Any character: type a name (snowman, heart) or a code (U+2603), click Find, then Insert. Clear empties the text.",
+        "Letters the game's fonts do not have are made by the patcher in the font's style; the preview outlines them (patcher-made, generated, emoji). The line under the text counts each kind.",
+        "\"As a family member's name\" says whether the text fits as a family member's name: with Render Unicode with In-Game Fonts or Use Unicode Font if one is ticked, else in the stock game.",
+        "Tick \"As the stock game shows it\" to see the text as the original game shows it, or \"As Use Unicode Font draws it, with:\" and pick a font to see it as that setting draws it.",
+        "The letters come from the pictures Picture Studio reads (Find game...). Save PNG uses Picture Studio's PNG size and margin."
       ]
     },
     "translations_tool": {
@@ -1088,6 +1089,20 @@
         "The game uses it from its next start. Use Unicode Font must be ticked and patched too.",
         "A font file is copied into the patcher's files in that folder and used by the game only, never installed in Windows. Patching the same folder again keeps the choice.",
         "Letters the font lacks come from Segoe UI and the other Windows fonts. Saves and game files are not changed."
+      ]
+    },
+    "custom_event_library": {
+      "section": "Tools",
+      "title": "Custom Event Library",
+      "guide": [
+        "Write your own events with buttons, random outcomes and pages that branch, then pick one to happen from Custom Events in the game.",
+        "Each event is kept in the patcher's Custom Events folder, in the same text files you can write by hand. Save changes only that event in its file.",
+        "The tree on the left shows every page, its buttons and each button's outcomes with their chances; the tabs on the right edit the chosen part: its text, its buttons and weights, its changes.",
+        "The Check tab lists every problem (click one to go to it) and the chances of every outcome. Popups scroll in this game, so the fit meter shows only the text limits.",
+        "When you patch, the patcher puts in the game the events that are on and pass every check. {name} is the first name of the event's family member.",
+        "Delete moves an event's file to the Recycle Bin (its other events are written back without it). Export and Import share an event as a file. New from the Example Event starts from the example.",
+        "Nothing is written until Save, which first keeps a copy in Library Backups and logs every change. Closing unsaved asks Yes, No or Cancel.",
+        "Left out, as this game cannot do them: changes that kill, bring new people, start a puzzle, or change skills, titles or faith; Roles; Lists."
       ]
     },
     "how_to_use": {

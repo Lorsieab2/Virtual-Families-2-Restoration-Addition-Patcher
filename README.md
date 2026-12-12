@@ -337,13 +337,21 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/family_tree_backgrounds/`; the evidence: `docs/family-tree-maker.md`; tests: `tests/test_family_tree.py`
   and `tests/test_family_tree_memory.py`, `tests/test_relationships.py`, `tests/test_tree_namesakes.py`,
   `tests/test_tree_big_speed.py`.
-- **Game Text...** (called Game Font Text in B207) writes any text in the game's own four fonts and saves it as a PNG (Game size, 2x, 4x,
-  a custom size, the Picture Studio's export): a text box, the font, the game's tint colours, a wrap width, a
-  live preview drawn exactly as the game draws text (`src/vf2_game_text.py`, proved against the game's own code),
-  and a character picker (accents by language, and any Unicode character by name or code). Letters the fonts lack
-  are patcher-made in the fonts' own style and labelled "(patcher-made)". Code: `src/vf2_text_tool.py`,
+- **Game Text...** (called Game Font Text in B207) opens Picture Studio on its **Text** tab (between Make your own
+  and Everything, as the Virtual Villagers patcher's), which writes any text in the game's own four fonts and saves
+  it as a PNG at Picture Studio's size and margin: a text box (a sample with accents, and **Clear**), the font,
+  **Align** (the Virtual Villagers patcher's four: left, the game's centered, each line centered, right), the
+  game's tint colors with **Opacity**, a wrap width, a live preview drawn exactly as the game draws text
+  (`src/vf2_game_text.py`, proved against the game's own code) on VV's backgrounds or a checkerboard, with
+  **Outline the letters that are not the game's own (preview only)** and its legend, and a character picker
+  (accents by language, and any Unicode character by name or code). Letters the fonts lack are patcher-made in
+  the fonts' own style and labeled "(patcher-made)". Code: `src/vf2_text_tool.py`,
   `src/vf2_game_text.py`, `src/vf2_glyph_maker.py`, `src/vf2_glyph_render.py`, `src/vf2_game_fonts.json`.
   "As Use Unicode Font draws it, with:" previews the text in a chosen Windows font as that setting draws it.
+  Under the text box, VV's name-fit line: "As a family member's name: N bytes as the game stores it", and
+  whether that fits the limit the ticked rows give: Render Unicode with In-Game Fonts or Use Unicode Font
+  (`vf2_game_text.NAME_BOX_BYTES`, 1,200), else the stock game's box (`vf2_names.MEMBER_ROOM`, 18). It follows the
+  rows while Picture Studio is open; opened without the patcher window it gives both, red past 18.
 - **Unicode Font...** picks the font **Use Unicode Font (overrides in-game fonts)** draws the game's text with
   (as VF1 v1.7's): the modded game folder, any installed font (with a search) or a .ttf/.otf/.ttc file, a
   preview of the game's four fonts drawn as the game will draw them, and Save. Code: `src/vf2_unicode_font.py`;
@@ -385,9 +393,22 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   game. A save does not keep what anyone carries; the game draws carried items only in the house. Which values the
   game carries is read from every `PlanToCarry` call in the objects (`src/vf2_carried_items.json`, made by
   `scripts/build_vf2_carried_items.py` with `tests/vf2_carry_scan.py`). **Patched look** follows the game folder
-  chosen (on when it has the patcher's frames). PNGs
+  chosen (on when it has the patcher's frames). The window is shaped as the Virtual Villagers patcher's Picture
+  Studio: 1220 x 820 (at least 780 x 520), one top row with the save folder, the family, then **Game folder:** with
+  **Find game...**, a **PNG pictures** box (**Size:**, **Small clear margin**), a help window with a scroll bar
+  (Esc closes it), and it does not hold the patcher while open. PNGs
   are cut to the drawn pixels (with a small margin, or none) at the game's size, 2x or 4x (crisp) or a custom size
-  (smooth). The pictures come from the game folder; no game art ships. Saves and game folders are only read.
+  (smooth). **Save PNG...**, **Save all in this group...** and **Save the whole family...** sit in one row under the
+  choices, as the Virtual Villagers patcher's three: the group's pictures go into a new folder "<family> -
+  <group>", each "<name>.png" ("(2)" when taken); the whole family goes into a new folder "<family> - Virtual
+  Families 2", a folder for each group (a group folder that cannot be made is named under "Not saved" and the
+  rest are saved). The pictures come from your own game folder; no game art ships. **Find game...** checks the
+  folder picked (refused, with the reason, when its Images does not have every picture the game draws family
+  members with) and copies the pictures once into **Picture Studio Pictures** beside the patcher, with a
+  manifest of each file's size and SHA-256 that is checked before the copy is used; Picture Studio and its
+  Everything tab read the copy from then on (as the Virtual Villagers patcher does), and the game folder itself
+  only if the copy cannot be made. Saves and game folders are only read (My pictures' "Put my pictures in this
+  game folder" is the one thing that writes, and the copy is made again after it).
   How it is checked (`tests/test_picture_maker.py`, with the B200 desktop objects and the original game): the game's
   own `CAnimManager::LoadAssets` builds the link points (`src/vf2_people_links.json`, made by
   `scripts/build_vf2_people_links.py`), and `DrawDetailVillager`, `DrawEventVillager`, `DrawVillager` with
@@ -395,7 +416,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   (`tests/vf2_people_emu.py`): every draw planned is the game's (image, cell, place, size); the game's blitter
   `BlitRectWithAlpha` runs on real cells and every scaled pixel matches; whole pictures match a Pillow composite of
   the game's sheets pixel for pixel. Every carried value (0-174) is drawn by `DrawVillager` with `DrawCarriedItems`
-  in 10 frames, body positions, ages and sexes and must be the Picture Maker's draw, and whole pictures with carried
+  in 10 frames, body positions, ages and sexes and must be Picture Studio's draw, and whole pictures with carried
   items match a Pillow composite pixel for pixel. Not checked against the game: the expansion outfits' placement (taken from the
   patcher's own generated drawing code, not run), an expansion outfit's tray picture, the patcher's ornament spawning
   (the ornaments' carried draw is the game's own), and anything in a running
@@ -404,14 +425,19 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `src/vf2_people_pictures.py` (the people as the game draws them), `src/vf2_picture_image.py` (the pictures, the
   PNG reader and writer, the game's scaled draw).
 
-  **Every picture** (the third tab; the same tab as the Virtual Families 1 patcher's) lists every picture the game
+  **Everything** (the fourth tab, after Text; named as the Virtual Villagers patcher's; the same pictures as the Virtual Families 1
+  patcher's Every picture tab) lists every picture the game
   has (about 16,700 with the original game), in VF1's 16 categories (meters and bars, buttons and controls, dialogs
   and panels, icons and cursors, fonts, house and yard, furniture and objects, food and cooking, weather, day and
   night, effects and animations, animals and insects, people, store, collectibles and collections, screens and
   backgrounds, the patcher's own pictures). **Find** searches; **Show** narrows the list to the pictures the game
-  shows, the unused ones, the ones not checked against the game, or the patcher's own. **Save PNG** saves one;
-  **Save all in this group** / **Save all shown** save into a folder per category (game size, 2x, 4x or custom; cut
-  to the drawn pixels, or kept at the picture's whole size), and saving can be stopped.
+  shows, the unused ones, the ones not checked against the game, or the patcher's own; the **Pictures** column counts
+  them, and a horizontal scroll bar shows the long names. **Save PNG** saves one; as in the Virtual Villagers
+  patcher, **Save all of this** saves every picture of the picked one's own group (a button's states, a bar's
+  levels; VF2 has one picture a line where VV has one thing a line) and **Save all** the category chosen beside it
+  ("Every category": all) into a new folder "Virtual Families 2 - <category>"; **Save all in this group** / **Save
+  all shown** save the picked group or what is shown. Each goes into a folder per category (game size, 2x, 4x or
+  custom; cut to the drawn pixels, or kept at the picture's whole size), and saving can be stopped.
   - **Every picture file**, whole, and every cell the game cuts from it: all 632 entries of `theGraphicsManager`'s
     image table, cut as `ldwImageGrid` and `GetCellRect` cut them (11,922 cells), every other Images file (the map
     tiles, fonts and splash screen the code loads by name), icon.bmp; the four table files the game lacks are
@@ -421,7 +447,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
     progress bar; every button strip in its three states, check boxes, choices, the volume slider; 13 dialog
     backdrops tiled at the sizes the game opens them, message boxes with the life-event pictures, tips and their
     arrows, the play screen's tool tray, the family tree's frames; mouse pointers and the selected-villager ring;
-    the four fonts with every glyph and sample text in each colour the game uses; the yard and house from the 16
+    the four fonts with every glyph and sample text in each color the game uses; the yard and house from the 16
     map tiles, every renovation, yard hole, leak, door, curtain and home improvement; weather (haze, lightning, a
     sunbeam, fog) and night at each darkness level with the lamps of `lsmap.dat`; every pet in every animation
     frame and direction, birds, insects, butterflies, bubbles and every effect frame; every furniture item in every
@@ -438,8 +464,9 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   from `WinMain` and the C runtime's start-up tables, every computed image id resolved) into
   `src/vf2_game_pictures.json`. JPEGs are decoded by `src/vf2_jpeg.py`, byte for byte as the game's own
   libjpeg-9.dll decodes them for SDL2_image (41 of 41 JPEGs checked; Pillow differs by up to 67 levels on the 4:2:0
-  map tiles); `src/vf2_small_formats.py` reads icon.bmp and the GIF. The pictures are read from the game folder at
-  run time; no game art is in the repository. Code: `src/vf2_game_pictures.py` (catalogue, drawing),
+  map tiles); `src/vf2_small_formats.py` reads icon.bmp and the GIF. The pictures are copied from the game folder
+  into Picture Studio Pictures (`Everything\Virtual Families 2`) the first time the tab is shown, and read from
+  there; no game art is in the repository. Code: `src/vf2_game_pictures.py` (catalogue, drawing),
   `src/vf2_art_sheets.py` (files and cells), `src/vf2_art_meters.py`, `vf2_art_ui.py`, `vf2_art_house.py`,
   `vf2_art_misc.py`, `vf2_art_screens.py`, `vf2_art_fonts.py`. Checked: `tests/test_game_pictures.py` (the data
   file is the objects'; `GetImage` and `GetCellRect` run in Unicorn for all 628 entries the game has and cut every
@@ -450,18 +477,19 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   pictures the game draws faded or scaled are placed exactly, but a fade can differ by 1-2 levels from the game's
   blend and a picture drawn above its own size (birds, bubbles) is shown at 100%; interface text is not drawn.
 
-  **My pictures** (the fourth tab; the Virtual Villagers patcher's Picture Studio way of making a picture, for this
+  **My pictures** (the fifth tab; the Virtual Villagers patcher's Picture Studio way of making a picture, for this
   game's own picture slots, the same tab as the Virtual Families 1 patcher's) puts your own picture in place of one
   of the game's: any picture file of the game folder's Images and its subfolders (Images\DRM excepted; in a modded
   copy the patcher's own too, such as the LDW posters, the new couches and the custom map images), with its size
   and, where the image table cuts it into cells, each cell. Make yours from a PNG or JPEG file, from text in the
-  game's four fonts (drawn by `src/vf2_text_tool.py`'s `render_text`, exactly as Game Text draws it, in any
-  colour) or from the picture shown on another tab; fit it (inside with clear edges, stretched, filled and cut, or
+  game's four fonts (drawn by `src/vf2_text_tool.py`'s `render_text`, exactly as the Text tab draws it, in any
+  color) or from the picture shown on another tab (the Text tab's too); fit it (inside with clear edges, stretched, filled and cut, or
   at its own size) into the whole picture or one cell, on a clear picture or over the game's (a .jpg is always
   over it, and gets a real baseline JPEG from the patcher's own writer). The game's picture and yours are shown
   side by side. **Keep as my picture** saves it at the slot's exact size and format in the patcher's own
   `My Pictures` folder (one kept before goes into `Earlier`, a removed one into `Removed`: nothing is deleted).
-  **Put my pictures in this game folder** writes them into a modded copy only, keeping each replaced file in
+  **Put my pictures in this game folder** asks first (Yes/No; No does nothing), then writes them into a modded
+  copy only, keeping each replaced file in
   `Virtual Families 2 Patcher Files\My Pictures\Originals` with a record of both SHA-256s; **Put the game's
   pictures back** moves each original back where the slot still holds your picture. Patching keeps them: before
   the offline patcher checks the folder it puts the originals back (so every SHA-256 it checks is its own file),
@@ -858,27 +886,35 @@ release bundle, like almost everything else)
   matrix executables) and the emulated Family History record (`tests/b200_history_scenarios.py`); **not live tested**.
 - **All Children Collect Together** (`.vf2coll`, an Optional patch, **off by default**, on in Owner's Defaults; new
   after B212, **needs the executable rebuilt**; the owner, 2026-12-07, for every Virtual Villagers and Virtual
-  Families game) - dropping a child on a yard collectible (not a mess) gives every other child the player could drag
-  right then one copy of it, at that instant. `CCollectable::ProcessNearbyCollectables` (theMainScene::DropVillager's
-  only collectible call) starts the pickup with `NewBehavior(0x174 PickCollectable, kind)`, reached only for a yard
-  collectible the person may take (a fossil without the Rock Hound Certificate, upgrade 0x10A, gets "Special training
-  is needed" instead, so then nobody gets one); that call (stock exe 0x4138F6) is retargeted to
-  `VF2CollectTogetherNewBehavior`, which makes the game's own call first, so the dropped child's pickup is unchanged.
-  With the byte set and a child (age below 0x118 units, the game's 14 years) dropped, each other child at home, alive,
-  not in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
+  Families game; and 2026-12-11 / 12: "the item itself should visually still be able to be picked up by children as
+  normal (stock game)", "No, never twice") - dropping a child on a yard collectible (not a mess) gives that child and
+  every other child the player could drag right then one copy of it, at that instant.
+  `CCollectable::ProcessNearbyCollectables` (theMainScene::DropVillager's only collectible call) starts the pickup
+  with `NewBehavior(0x174 PickCollectable, kind)`, reached only for a yard collectible the person may take (a fossil
+  without the Rock Hound Certificate, upgrade 0x10A, gets "Special training is needed" instead, so then nobody gets
+  one); that call (stock exe 0x4138F6) is retargeted to `VF2CollectTogetherNewBehavior`, which makes the game's own
+  call first, so the dropped child's pickup is unchanged. With the byte set, a child (age below 0x118 units, the
+  game's 14 years) dropped and another child there, the dropped child first, then each other child at home, alive, not
+  in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
   dragging or picking up) gets one copy through the game's own `CCollectable::Drop`, the call a carried collectible's
   drop makes: for a yard collectible that is the Collection branch of `CCollectableItem::Drop` (count + 1, the first
   copy's collection goals, a duplicate sold online for $5 / $15 / $50 with its selling goals), which reads no person
-  and no position (only a mess's `Drop` puts a thing back on the ground). Each of them is then sent to the item as
-  `CVillagerManager::MakeAllVillagersRunTo` sends people (`ForgetPlans`, `PlanToGo` at its two speeds) and bends down
-  with `PickCollectable`'s own bend and sound and words; no `PlanToCarry`, so nothing is carried or taken from the yard,
-  and an interrupted walk keeps the copy. Each item is handed out once (its yard slot, kind, place and expiry are
-  kept). Because the copies come at once, the dropped child's own pickup, when it ends, finds the item already in the
-  Collection and sells it as a duplicate. The Family History log gets a `Collected Together` record per drop (who got
-  one, which copy was new, what duplicates were sold for, `How: All Children Collect Together`) through the Family
-  History DLL's new `B200History_CollectTogether`. Evidence: `tests/test_collect_together.py` (the hook in the game's
-  own object, the helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets
-  two, a second drop on the same item adds none) and the emulated Family History record; **not live tested**.
+  and no position (only a mess's `Drop` puts a thing back on the ground). Each of the others with empty hands is then
+  sent to the item as `CVillagerManager::MakeAllVillagersRunTo` sends people (`ForgetPlans`, `PlanToGo` at its two
+  speeds) and bends down with `PickCollectable`'s own bend and sound and words; no `PlanToCarry`, so nothing is
+  carried or taken from the yard, and an interrupted walk keeps the copy; a child already carrying something is
+  credited only and keeps its load. Nothing is taken off the ground at the drop: the dropped child's own pickup takes
+  the item, and more children can be dropped on it meanwhile. The item (its yard slot, kind, place and expiry) is kept
+  with the children it credited. `CVillager::SetCarrying`'s `CCollectable::Carry` and `CCollectable::Drop` calls
+  (their only callers) go to `VF2CollectTogetherCarry` / `VF2CollectTogetherPutDown`: a credited child's pickup of
+  that item, or a credited child dropped on it again (claimed), marks its load paid, and a paid load gives nothing
+  when it is put down, so nobody is paid twice for one item. A child the item did not credit gets the game's own
+  pickup. The Family History log gets a `Collected Together` record per drop (who got one, which copy was new, what
+  duplicates were sold for, `How: All Children Collect Together`) through the Family History DLL's new
+  `B200History_CollectTogether`. Evidence: `tests/test_collect_together.py` (the hook in the game's own object, the
+  helper compiled against stand-ins and run: each eligible child gets exactly one copy, nobody gets two, a second drop
+  on the same item adds none, a credited load pays nothing) and the emulated Family History record; the helper's
+  compiled tests for the 2026-12-12 change are not run yet; **not live tested**.
 - **Custom Events**, **Content Filters** and **Content Notes** (`.vf2cuev`, three Optional patches: Custom Events **on
   by default**, Content Filters **off** (also in Owner's Defaults and Select All), Content Notes **on in Owner's
   Defaults only** (off in Select All), as in the Virtual Villagers patcher; new
@@ -1130,9 +1166,16 @@ release bundle, like almost everything else)
   the AI 4K Filter at Strength 50 and black bars (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), ticked by Select All; needs Fix Vanilla Game Bugs, whose vf2outfits_b200.dll
   starts it): the Virtual Villagers Fun Patcher's own AI filter (an edge-directed 2x step, run twice for 4x when the
   picture is shown at more than twice its size, then a Catmull-Rom fit, redrawing every frame as the game plays) draws the game's 1024x768
-  picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Black bars (the default) or
-  stretch, chosen in the row's **Settings...** window or the **Picture** tab (`Sharp Picture.ini`, the Fish and Plant
-  Tycoon Fix Patcher's picture kit's format). The Picture tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  picture at the window's own size, up to 3840x2160, on its own Direct3D 9Ex device. Every picture setting lives on the
+  **Upscaling** tab and only there, as on the Virtual Villagers Fun Patcher's (the owner, 2026-12-11): the row is not
+  on the Patches tab; its tick is the tab's **AI 4K Filter** switch. **Picture size** is Off or Stretch to Screen (the
+  owner, 2026-12-12: "i want two settings mutually exclusive: Stretch to Screen, and off"), kept as `upscaling_fits`
+  (`{"vf2": "off" | "stretch"}`) in the local settings file (an older `sharp_picture_fit` is read: `stretch` is Stretch
+  to Screen, `bars` is Off), and Off in Default Patches, Select All, Owner's Defaults and Deselect All. The four builds:
+  filter off + Off installs nothing; filter off + Stretch to Screen installs the DLL with `Style=pixel-sharp`,
+  `Stretch=1` (it needs Fix Vanilla Game Bugs; a patch without it says so and writes nothing); filter on + Off writes
+  `Stretch=0` (black bars); filter on + Stretch to Screen writes `Stretch=1` (`Sharp Picture.ini`, the Fish and Plant
+  Tycoon Fix Patcher's picture kit's format). The tab keeps an empty place for HD art. The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
   the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in

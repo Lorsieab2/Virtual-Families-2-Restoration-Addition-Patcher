@@ -7,7 +7,7 @@ Layers (nothing here starts the game; there is no live test):
 
 * always: the row (off by default and in Owner's Defaults; Select All ticks it), the exporter's record (it needs Fix
   Vanilla Game Bugs too) and release scripts, the file the patcher writes beside the DLL ("Sharp Picture.ini", the
-  picture kit's styles.ini_text: Style and Stretch), the command line, the GUI's Settings... window, Picture tab and
+  picture kit's styles.ini_text: Style and Stretch), the command line, the GUI's Settings... window, Upscaling tab and
   presets, the guides, vf2outfits_b200.dll starting it before the
   SDL fixes, vf2fsmouse_b200.dll asking it for the picture's rectangle; the DLL's source holds no game address and
   writes only four import table entries; the filter files are the Virtual Villagers patcher's, byte for byte, and
@@ -145,37 +145,37 @@ def test_the_patcher_writes_the_fit_beside_the_dll(tmp_path):
     log: list = []
     assert patcher.SHARP_PICTURE_INI == "Sharp Picture.ini"
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_fit="stretch"), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
     assert log[-1]["kind"] == "sharp_picture_fit" and log[-1]["fit"] == "stretch" and log[-1]["style"] == "ai-4k"
     assert patcher.read_sharp_picture_fit(out) == "stretch" and patcher.read_sharp_picture_style(out) == "ai-4k"
     # not given: the folder's own choices are kept; none at all: the AI 4K Filter with black bars
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_style="pixel-sharp"), out, {ROW_ID}, log, kept="stretch")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept="stretch", kept_style="pixel-sharp")
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=50\r\n"
     target.unlink()
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log)
-    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\n"
+    assert target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=0\r\nStrength=50\r\n"
     assert patcher.read_sharp_picture_fit(out) == "bars"
-    # the bytes are the picture kit's, for every style
+    # the bytes are the picture kit's, for every style, with the comment naming the Upscaling tab
     from picture_kit import styles
     assert patcher.SHARP_PICTURE_STYLES == ("ai-4k", "pixel-sharp")
     for style in patcher.SHARP_PICTURE_STYLES:
         patcher.write_sharp_picture_fit(Namespace(sharp_picture_style=style), out, {ROW_ID}, log)
-        assert target.read_bytes() == styles.ini_text(style, False)
+        assert target.read_bytes() == styles.ini_text(style, False).replace(b"(the Picture tab)", b"(the Upscaling tab)")
         assert patcher.read_sharp_picture_style(out) == style
     # Upscaled Art is held (the owner, 2026-12-09: "hold on the upscale work until I say so"): a folder that has it gets the AI 4K Filter
     target.write_bytes(styles.ini_text("upscaled-art", True))
     assert patcher.read_sharp_picture_style(out) == "ai-4k"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept=patcher.read_sharp_picture_fit(out),
                                     kept_style=patcher.read_sharp_picture_style(out))
-    assert target.read_bytes() == styles.ini_text("ai-4k", True)
+    assert target.read_bytes() == patcher.sharp_picture_ini_text("stretch", "ai-4k")
     with pytest.raises(patcher.PatchError):
         patcher.sharp_picture_style_for(Namespace(sharp_picture_style="upscaled-art"))
     # the AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "50% strength 4k filter"): given, kept, 50
     assert patcher.read_sharp_picture_strength(out) == 50
     patcher.write_sharp_picture_fit(Namespace(sharp_picture_strength=75), out, {ROW_ID}, log)
-    assert target.read_bytes() == styles.ini_text("ai-4k", False, 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
+    assert target.read_bytes() == patcher.sharp_picture_ini_text("bars", "ai-4k", 75) and b"\r\nStrength=75\r\n" in target.read_bytes()
     assert log[-1]["strength"] == 75 and patcher.read_sharp_picture_strength(out) == 75
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, log, kept_strength=patcher.read_sharp_picture_strength(out))
     assert b"\r\nStrength=75\r\n" in target.read_bytes()                              # kept
@@ -200,7 +200,7 @@ def test_an_older_fit_file_is_read_once_and_replaced(tmp_path):
     old.write_bytes(b"[SharpPicture]\r\nFit=stretch\r\n")
     assert patcher.read_sharp_picture_fit(out) == "stretch"
     patcher.write_sharp_picture_fit(Namespace(), out, {ROW_ID}, [], kept=patcher.read_sharp_picture_fit(out))
-    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
+    assert not old.exists() and target.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=ai-4k\r\nStretch=1\r\nStrength=50\r\n"
 
 
 def test_without_the_dll_nothing_is_written_and_a_bad_fit_is_refused(tmp_path):
@@ -272,10 +272,10 @@ def test_an_apply_writes_keeps_and_removes_the_fit(tmp_path):
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch",
            "--sharp-picture-style", "pixel-sharp", "--sharp-picture-strength", "80")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"
     _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
            "--enable", f"{ROW_ID},fix_vanilla_game_bugs")
-    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Picture tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"          # kept
+    assert ini.read_bytes() == b"; Written by the patcher for Sharp Full Screen Picture (the Upscaling tab).\r\n[Sharp Picture]\r\nStyle=pixel-sharp\r\nStretch=1\r\nStrength=80\r\n"          # kept
     with pytest.raises(patcher.PatchError):                       # off the steps: refused before anything is written
         _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
                "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-strength", "33")
@@ -290,19 +290,19 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     import offline_vf2_patcher_gui as gui
     path = tmp_path / "patcher_local_settings.json"
     path.write_text(json.dumps({"vanilla_game_dir": "C:/Game"}), encoding="utf-8")
-    assert gui.load_saved_sharp_picture_fit(path) == "bars"
-    gui.save_saved_sharp_picture_fit("stretch", path)
+    assert gui.load_saved_upscaling_fit(path) == "off"
+    gui.save_saved_upscaling_fit("stretch", path)
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["sharp_picture_fit"] == "stretch" and saved["vanilla_game_dir"] == "C:/Game"
-    assert gui.load_saved_sharp_picture_fit(path) == "stretch"
+    assert saved["upscaling_fits"] == {"vf2": "stretch"} and saved["vanilla_game_dir"] == "C:/Game"
+    assert gui.load_saved_upscaling_fit(path) == "stretch"
     args = gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json", sharp_picture_fit="stretch")
     assert args.sharp_picture_fit == "stretch"
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_fit is None
-    # the Picture tab's style, the same way
+    # the Upscaling tab's style, the same way
     assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
     gui.save_saved_sharp_picture_style("pixel-sharp", path)
     assert gui.load_saved_sharp_picture_style(path) == "pixel-sharp"
-    assert json.loads(path.read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
+    assert json.loads(path.read_text(encoding="utf-8"))["upscaling_fits"] == {"vf2": "stretch"}
     path.write_text(json.dumps({"sharp_picture_style": "blurry"}), encoding="utf-8")
     assert gui.load_saved_sharp_picture_style(path) == "ai-4k"
     path.write_text(json.dumps({"sharp_picture_style": "upscaled-art"}), encoding="utf-8")   # held: not offered
@@ -326,7 +326,47 @@ def test_the_gui_keeps_the_fit_and_passes_it(tmp_path):
     assert gui.build_apply_namespace(game_dir="C:/Game", manifest="m.json").sharp_picture_strength is None
 
 
-def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
+def test_the_picture_size_setting_and_the_old_keys(tmp_path):
+    """Picture size is kept as "upscaling_fits" {"vf2": "off" | "stretch"} (the key every patcher shares); an older
+    file's "sharp_picture_fit" is read: "stretch" is Stretch to Screen, "bars" (black bars) is Off."""
+    import offline_vf2_patcher_gui as gui
+    path = tmp_path / "s.json"
+    assert gui.load_saved_upscaling_fit(path) == "off"                        # no file: Off
+    for old, fit in (("stretch", "stretch"), ("bars", "off"), ("wide", "off"), (None, "off")):
+        path.write_text(json.dumps({"sharp_picture_fit": old, "sharp_picture_style": "pixel-sharp"}), encoding="utf-8")
+        assert gui.load_saved_upscaling_fit(path) == fit, old
+    gui.save_saved_upscaling_fit("stretch", path)                             # the old key goes, the others stay
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "sharp_picture_fit" not in data and data["sharp_picture_style"] == "pixel-sharp"
+    assert data["upscaling_fits"] == {"vf2": "stretch"}
+    gui.save_saved_upscaling_fit("bars", path)
+    assert json.loads(path.read_text(encoding="utf-8"))["upscaling_fits"] == {"vf2": "off"}
+    for saved, fit in (({"vf2": "bars"}, "off"), ({"vf2": "nope"}, "off"), ({}, "off"), ("stretch", "stretch"),
+                       ({"vf2": "stretch"}, "stretch"), ({"vf1": "stretch"}, "off")):
+        path.write_text(json.dumps({"upscaling_fits": saved, "sharp_picture_fit": "stretch"}), encoding="utf-8")
+        assert gui.load_saved_upscaling_fit(path) == fit, saved                # the new key wins over the old one
+
+
+@pytest.mark.parametrize("filter_on, fit, ships, style, patcher_fit", [
+    (False, "off", False, None, "bars"),                  # nothing installed
+    (False, "stretch", True, "pixel-sharp", "stretch"),   # the plain game picture stretched (Style=pixel-sharp)
+    (True, "off", True, "chosen", "bars"),                # the filter keeping the picture's shape (Stretch=0)
+    (True, "stretch", True, "chosen", "stretch"),         # the filter, stretched (Stretch=1)
+])
+def test_the_four_builds(filter_on, fit, ships, style, patcher_fit):
+    import offline_vf2_patcher_gui as gui
+    assert gui.upscaling_companion_needed(filter_on, fit) is ships
+    for chosen in ("ai-4k", "pixel-sharp"):
+        assert gui.upscaling_style(filter_on, chosen) == (chosen if style == "chosen" else "pixel-sharp")
+    assert gui.upscaling_patcher_fit(fit) == patcher_fit
+    if ships:
+        text = patcher.sharp_picture_ini_text(gui.upscaling_patcher_fit(fit), gui.upscaling_style(filter_on, "ai-4k"))
+        stretch = b"1" if fit == "stretch" else b"0"
+        style_bytes = b"ai-4k" if filter_on else b"pixel-sharp"
+        assert b"\r\nStyle=" + style_bytes + b"\r\nStretch=" + stretch + b"\r\nStrength=50\r\n" in text
+
+
+def _gui_app(tmp_path, monkeypatch):
     tk = pytest.importorskip("tkinter")
     import offline_vf2_patcher_gui as gui
     monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
@@ -335,89 +375,180 @@ def test_the_settings_window_and_the_presets(tmp_path, monkeypatch):
     except Exception:
         pytest.skip("no display available for Tk")
     root.withdraw()
-    try:
-        app = gui.VF2PatcherGUI(root)
-        rows = [{"id": ROW_ID, "label": "Sharp Full Screen Picture (AI 4K Filter)", "description": "d",
-                 "default": False, "category": "optional"},
-                {"id": "fix_vanilla_game_bugs", "label": "Fix", "description": "d", "default": True,
-                 "category": "optional"}]
-        manifest = tmp_path / "manifest.json"
-        manifest.write_text(json.dumps({"manifest_version": 1, "settings": rows}), encoding="utf-8")
-        app.manifest_var.set(str(manifest))
-        app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
-        assert app.load_manifest_settings()
-        app.select_default_settings()
-        assert not app.setting_vars[ROW_ID].get()
-        app.select_all_settings()
-        assert app.setting_vars[ROW_ID].get()
-        assert ROW_ID in app.help_keys                                     # the row's "?"
-        window = app.open_sharp_picture_settings()
-        assert "Sharp Full Screen Picture (AI 4K Filter)" in window.title() and window._vf2_choice.get() == "bars"
-        assert "sharp_picture_fit" in app.help_keys
-        radios = []
+    app = gui.VF2PatcherGUI(root)
+    rows = [{"id": ROW_ID, "label": "Sharp Full Screen Picture (AI 4K Filter)", "description": "d",
+             "default": False, "category": "optional"},
+            {"id": "fix_vanilla_game_bugs", "label": "Fix Vanilla Game Bugs", "description": "d", "default": True,
+             "category": "optional"}]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "manifest_version": 1, "settings": rows,
+        # its DLL needs both; Fix Vanilla Game Bugs has records of its own (as in the real manifest)
+        "asset_patches": [{"file_path": "x.dll", "source_path": "x.dll", "requires": ["fix_vanilla_game_bugs", ROW_ID]},
+                          {"file_path": "y.dll", "source_path": "y.dll", "requires": ["fix_vanilla_game_bugs"]}],
+    }), encoding="utf-8")
+    app.manifest_var.set(str(manifest))
+    app._run_with_wait = lambda message, work, keep_open=False: (work(), None) if keep_open else work()
+    assert app.load_manifest_settings()
+    return gui, root, app
 
-        def walk(widget):
-            for child in widget.winfo_children():
-                if child.winfo_class() == "TRadiobutton":
-                    radios.append(child)
-                walk(child)
-        walk(window)
-        assert [r.cget("text") for r in radios] == [gui.SHARP_PICTURE_BARS_LABEL, gui.SHARP_PICTURE_STRETCH_LABEL]
-        radios[1].invoke()
-        assert app.sharp_picture_fit == "stretch"
-        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_fit"] == "stretch"
-        assert app.open_sharp_picture_settings() is window                 # a second click brings it forward
-        app.clear_all_settings()
+
+def _walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
+def test_the_upscaling_tab_and_the_presets(tmp_path, monkeypatch):
+    """The Upscaling tab, as the Virtual Villagers Fun Patcher's: its intro, Picture size (Off or Stretch to Screen,
+    with its "?"), the AI 4K Filter's switch (the row's tick, with its "?") and note, the two styles and the Strength,
+    an empty place for HD art, and the preview. The row is not on the Patches tab and has no Settings window. Default
+    Patches: the filter off, Picture size Off; Owner's Defaults: the filter on at Strength 50, Picture size Off (the
+    owner, 2026-12-12: "i want stretch to screen off in owners defaults"); Select All: the filter on, Picture size Off;
+    Deselect All: both off."""
+    gui, root, app = _gui_app(tmp_path, monkeypatch)
+    try:
+        saved = lambda: json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))  # noqa: E731
+        tab = app.picture_holder
+        assert app.notebook.tab(tab, "text") == "Upscaling"
+        preview = set(_walk(app.picture_preview.frame))
+        radios = [w for w in _walk(tab) if w.winfo_class() == "TRadiobutton" and w not in preview]
+        assert [r.cget("text") for r in radios] == [gui.UPSCALING_FIT_OFF, gui.UPSCALING_FIT_STRETCH] + \
+            [label for _value, label, _about in gui.PICTURE_STYLES]
+        assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp"]          # Upscaled Art is held
+        texts = [w.cget("text") for w in _walk(tab) if w.winfo_class() == "TLabel"]
+        for words in (gui.UPSCALING_TAB_INTRO, gui.UPSCALING_FIT_LABEL, gui.UPSCALING_FILTER_NOTE):
+            assert words in texts, words
+        checks = [w for w in _walk(tab) if w.winfo_class() == "TCheckbutton"]
+        assert [c.cget("text") for c in checks] == [gui.UPSCALING_FILTER_LABEL]
+        assert str(checks[0].cget("variable")) == str(app.setting_vars[ROW_ID])
+        assert {"sharp_picture_fit", ROW_ID, "picture_tab"} <= app.help_keys
+        assert app.upscaling_hd_frame.winfo_children() == []                     # HD art's place, empty for now
+        # not on the Patches tab, no Settings window
+        assert not hasattr(app, "open_sharp_picture_settings")
+        assert [row.setting_id for row in app.settings_rows.rows if row.kind == "setting"] == ["fix_vanilla_game_bugs"]
+        assert ROW_ID not in gui.SETTINGS_IMPORTANT_ENDINGS
+        # the switch: style and Strength grayed out while it is off; Picture size never
+        app.select_default_settings()
+        assert not app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
+        assert all(r.instate(["disabled"]) for r in radios[2:]) and str(app.picture_strength_scale.cget("state")) == "disabled"
+        assert not any(r.instate(["disabled"]) for r in radios[:2])
+        checks[0].invoke()
+        assert app.setting_vars[ROW_ID].get() and app.setting_vars["fix_vanilla_game_bugs"].get()
+        assert not any(r.instate(["disabled"]) for r in radios) and str(app.picture_strength_scale.cget("state")) == "normal"
+        radios[1].invoke()                                                       # Stretch to Screen, saved at once
+        assert app.upscaling_fit == "stretch" and saved()["upscaling_fits"] == {"vf2": "stretch"}
+        checks[0].invoke()                                                       # the filter off: the fit stays
+        assert not app.setting_vars[ROW_ID].get() and app.upscaling_fit == "stretch"
+        radios[0].invoke()
+        assert app.upscaling_fit == "off" and saved()["upscaling_fits"] == {"vf2": "off"}
+        checks[0].invoke()
+        # the Upscaling tab's Strength slider (the AI 4K Filter's), 0 to 100 in steps of 5, its number beside it
         app.set_sharp_picture_style("pixel-sharp")
-        # the Picture tab's Strength slider (the AI 4K Filter's), 0 to 100 in steps of 5, its number beside it
         scale = app.picture_strength_scale
         assert (float(scale.cget("from")), float(scale.cget("to")), float(scale.cget("resolution"))) == (0, 100, 5)
         assert gui.PICTURE_STRENGTH_LABEL == "Strength: lower keeps the original pixel art; higher is smoother (more AI look)"
         assert app.picture_strength_var.get() == 50 and app.picture_strength_number.cget("text") == "50"
-        assert str(scale.cget("state")) == "disabled"                  # the AI 4K Filter's: greyed with Pixel-Sharp
+        assert str(scale.cget("state")) == "disabled"                  # the AI 4K Filter's: grayed with Pixel-Sharp
         app.set_sharp_picture_style("ai-4k")
         assert str(scale.cget("state")) == "normal"
         scale.set(85)
         root.update()
         assert app.sharp_picture_strength == 85 and app.picture_strength_number.cget("text") == "85"
-        assert json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["sharp_picture_strength"] == 85
+        assert saved()["sharp_picture_strength"] == 85
+        app.set_sharp_picture_style("upscaled-art")
+        assert app.sharp_picture_style == "ai-4k"
+        # the presets
         app.set_sharp_picture_style("pixel-sharp")
-        app.select_owners_default_settings()                # ticks it: the AI 4K Filter at 50 with black bars
-        assert app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        app.set_upscaling_fit("stretch")
+        app.select_owners_default_settings()                # ticks it: the AI 4K Filter at 50, Picture size Off
+        assert app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
         assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
         assert app.picture_strength_var.get() == 50
         assert app.setting_vars["fix_vanilla_game_bugs"].get()                 # Big Game Window stays on
-        assert window._vf2_choice.get() == "bars"
-        # the Picture tab offers the AI 4K Filter and Pixel-Sharp only (Upscaled Art is held)
-        assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp"]
-        app.set_sharp_picture_style("upscaled-art")
-        assert app.sharp_picture_style == "ai-4k"
-        app.set_sharp_picture_fit("stretch")
+        assert app.upscaling_build({ROW_ID, "fix_vanilla_game_bugs"})[1:] == ("ai-4k", "bars")
+        app.set_upscaling_fit("stretch")
         app.set_sharp_picture_style("pixel-sharp")
         app.set_sharp_picture_strength(10)
-        app.setting_vars[ROW_ID].set(True)
         app.select_default_settings()
-        assert not app.setting_vars[ROW_ID].get() and app.sharp_picture_fit == "bars"
+        assert not app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
         assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
-        window._vf2_close()
+        app.set_upscaling_fit("stretch")
+        app.select_all_settings()
+        assert app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
+        app.set_upscaling_fit("stretch")
+        app.clear_all_settings()
+        assert not app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
+        assert app.upscaling_fit_var.get() == "off"
+    finally:
+        root.destroy()
+
+
+@pytest.mark.parametrize("filter_on, fit, installed, style, patcher_fit", [
+    (False, "off", False, "pixel-sharp", "bars"),
+    (False, "stretch", True, "pixel-sharp", "stretch"),
+    (True, "off", True, "ai-4k", "bars"),
+    (True, "stretch", True, "ai-4k", "stretch"),
+])
+def test_the_window_hands_the_four_builds_to_the_patcher(tmp_path, monkeypatch, filter_on, fit, installed, style,
+                                                         patcher_fit):
+    """What Enable/Disable Patches applies for each combination: Stretch to Screen without the filter adds Sharp Full
+    Screen Picture to the patch only (its tick stays off) with Style=pixel-sharp."""
+    gui, root, app = _gui_app(tmp_path, monkeypatch)
+    try:
+        app.select_default_settings()
+        app.setting_vars[ROW_ID].set(filter_on)
+        app.set_upscaling_fit(fit)
+        ticked = {s for s, v in app.setting_vars.items() if v.get()}
+        selected, got_style, got_fit = app.upscaling_build(ticked)
+        assert (ROW_ID in selected, got_style, got_fit) == (installed, style, patcher_fit)
+        assert app.setting_vars[ROW_ID].get() is filter_on                      # the saved tick is untouched
+        monkeypatch.setattr(app, "_ensure_manifest_settings_loaded", lambda: True)
+        captured = {}
+
+        def capture(**kwargs):                     # what start_apply hands the patcher; nothing runs
+            captured.update(kwargs)
+            raise gui.patcher.PatchError("stop here")
+        monkeypatch.setattr(gui, "build_apply_namespace", capture)
+        app.start_apply(dry_run=True)
+        assert (ROW_ID in captured["selected_settings"], captured["sharp_picture_style"],
+                captured["sharp_picture_fit"]) == (installed, style, patcher_fit)
+    finally:
+        root.destroy()
+
+
+def test_stretch_without_the_filter_needs_fix_vanilla_game_bugs(tmp_path, monkeypatch):
+    """Stretch to Screen without the filter installs vf2sharp_b200.dll, which needs Fix Vanilla Game Bugs: without it
+    a patch says so and writes nothing."""
+    gui, root, app = _gui_app(tmp_path, monkeypatch)
+    try:
+        app.clear_all_settings()
+        app.set_upscaling_fit("stretch")
+        with pytest.raises(patcher.PatchError, match="Stretch to Screen"):
+            app.upscaling_build(set())
+        app.set_upscaling_fit("off")
+        assert ROW_ID not in app.upscaling_build(set())[0]
     finally:
         root.destroy()
 
 
 def test_the_guides():
     data = json.loads((ROOT / "src" / "vf2_how_to_use.json").read_text(encoding="utf-8"))["controls"]
-    assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Black bars or stretch"
+    assert data[ROW_ID]["setting"] is True and data["sharp_picture_fit"]["title"] == "Picture size"
     assert any("Fix Vanilla Game Bugs" in line for line in data[ROW_ID]["guide"])
     assert any("Off by default; Owner's Defaults and Select All tick it." in line for line in data[ROW_ID]["guide"])
     assert any("Sharp Full Screen Picture is on (AI 4K Filter at 50, black bars)." in line
                for line in data["owners_defaults"]["guide"])
     text = json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + json.dumps(data["picture_maker"])
     assert "Upscaled Art" not in text and "waifu2x" not in text                 # held: not offered
+    assert "Settings..." not in json.dumps(data[ROW_ID]) + json.dumps(data["picture_tab"]) + \
+        json.dumps(data["sharp_picture_fit"])                                    # no Settings window any more
     assert any("Pixel-Sharp" in line for line in data["picture_tab"]["guide"])
     assert any("lower keeps the original pixel art; higher is smoother (more AI look)" in line
                for line in data["picture_tab"]["guide"])
-    assert any("AI 4K Filter at Strength 50" in line for line in data["picture_tab"]["guide"])
-    assert any("Picture tab" in line for line in data[ROW_ID]["guide"])
+    assert any("Picture size: Off (the game keeps its own shape) or Stretch to Screen" in line
+               for line in data["picture_tab"]["guide"])
+    assert any(line.startswith("Its switch is on the Upscaling tab") for line in data[ROW_ID]["guide"])
     assert (ROOT / "work" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n") == \
         (ROOT / "src" / "vf2_how_to_use.json").read_bytes().replace(b"\r\n", b"\n")
 

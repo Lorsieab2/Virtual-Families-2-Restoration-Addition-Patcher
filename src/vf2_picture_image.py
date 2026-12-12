@@ -1,4 +1,4 @@
-"""The Picture Maker's pictures: an RGBA image, a PNG reader and writer, the game's own scaled blit, and the
+"""Picture Studio's pictures: an RGBA image, a PNG reader and writer, the game's own scaled blit, and the
 export sizes. Standard library only (the patcher ships no Pillow); on Windows the game's big sprite sheets are
 read through GDI+ (vf2_gdiplus), which gives the same bytes as the pure reader here, only faster.
 
@@ -11,18 +11,21 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import json
 import os
 import re
+import shutil
 import struct
 import sys
 import uuid
 import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 MARGIN = 4
 SIZES = (("1x", 1), ("2x", 2), ("4x", 4))
-MAX_SIDE = 8192                 # the largest picture the Picture Maker writes (a custom size is capped)
+MAX_SIDE = 8192                 # the largest picture Picture Studio writes (a custom size is capped)
 
 
 from picture_kit import PictureError  # noqa: E402  (the picture kit's: a picture that cannot be drawn or read)
@@ -157,7 +160,7 @@ class Image:
 
     def resized(self, width: int, height: int) -> "Image":
         """Smooth scaling to width x height: a linear (triangle) filter, widened when shrinking so every source
-        pixel counts, on premultiplied colour so clear edges stay clean."""
+        pixel counts, on premultiplied color so clear edges stay clean."""
         width, height = int(width), int(height)
         if width < 1 or height < 1:
             raise ValueError("a picture must be at least 1 x 1")
@@ -267,8 +270,8 @@ def game_scaled_cell(sheet: Image, rect: tuple, percent: int) -> Image:
     average (every channel, alpha too, each sum divided with C's truncation) of the source block under it.
     The block edges come from a double that starts half a step before the cell and grows by w / width
     (h / height) one pixel at a time; a block ends at trunc(edge) + 1 (never past the cell) and the next
-    starts after it. The game blends a pixel onto the screen as (colour * a + 127 + under * (255 - a)) >> 8;
-    on a clear picture the pixel is kept as (colour, a)."""
+    starts after it. The game blends a pixel onto the screen as (color * a + 127 + under * (255 - a)) >> 8;
+    on a clear picture the pixel is kept as (color, a)."""
     left, top, right, bottom = rect
     w, h = right - left, bottom - top
     if percent == 100:
@@ -349,9 +352,9 @@ def surface_alpha_weight(alpha: float) -> int:
 
 def game_faded(piece: Image, alpha: float) -> Image:
     """A drawn cell with the surface alpha `alpha` (below 1: a ghost) as BlitRectWithAlpha applies it: each pixel's
-    alpha a becomes (a * A + 127) >> 8 with A = surface_alpha_weight(alpha), its colour kept; the game then blends
+    alpha a becomes (a * A + 127) >> 8 with A = surface_alpha_weight(alpha), its color kept; the game then blends
     it like any other pixel (game_blend). A pixel whose alpha comes out 0 is left clear (on the game's screen it
-    still rounds the colour behind it by at most one step; a clear picture has nothing behind it)."""
+    still rounds the color behind it by at most one step; a clear picture has nothing behind it)."""
     if alpha >= 1.0:
         return piece
     weight = surface_alpha_weight(alpha)
@@ -369,7 +372,7 @@ def game_faded(piece: Image, alpha: float) -> Image:
 
 
 def game_blend(under: tuple, pixel: tuple) -> tuple:
-    """One scaled pixel (colour, a) blended onto an opaque screen pixel as the game's blitter does."""
+    """One scaled pixel (color, a) blended onto an opaque screen pixel as the game's blitter does."""
     r, g, b, a = pixel
     if a == 0:
         return tuple(under)
@@ -432,8 +435,8 @@ def _unfilter(raw: bytes, height: int, bpp: int, row_bytes: int) -> bytearray:
 
 
 def decode_png(data: bytes) -> Image:
-    """A non-interlaced 8-bit RGBA, RGB, grey or grey+alpha PNG, or a palette PNG, as straight RGBA. The
-    colour profile and gamma chunks are ignored, as the game's loader ignores them: the bytes are the
+    """A non-interlaced 8-bit RGBA, RGB, gray or gray+alpha PNG, or a palette PNG, as straight RGBA. The
+    color profile and gamma chunks are ignored, as the game's loader ignores them: the bytes are the
     picture."""
     header, palette, trns, idat = None, b"", None, []
     for kind, body in _chunks(bytes(data)):
@@ -452,7 +455,7 @@ def decode_png(data: bytes) -> Image:
         raise PictureError("interlaced PNGs are not read")
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(colour)
     if channels is None or depth != 8:
-        raise PictureError("the PNG's colour format is not one the game uses")
+        raise PictureError("the PNG's color format is not one the game uses")
     try:
         raw = zlib.decompress(b"".join(idat))
     except zlib.error as exc:
@@ -484,7 +487,7 @@ def _chunk(kind: bytes, body: bytes) -> bytes:
 
 
 def encode_png(image: Image) -> bytes:
-    """An 8-bit RGBA PNG (colour type 6), every row unfiltered (Up for a row that repeats)."""
+    """An 8-bit RGBA PNG (color type 6), every row unfiltered (Up for a row that repeats)."""
     stride = image.width * 4
     raw = bytearray()
     prev = bytes(stride)
@@ -626,3 +629,161 @@ def unique_path(folder: Path, stem: str, suffix: str = ".png") -> Path:
         path = Path(folder) / f"{stem} ({n}){suffix}"
         n += 1
     return path
+
+
+# ------------------------------------------------------------------ Picture Studio's own copy of the game's pictures
+# The Virtual Villagers patcher's "Picture Studio Pictures" (its vv_picture_image.py:903-1142 for the people, and
+# vv_pictures_assets.py:509-660 for its Everything tab): the game's pictures copied once from the player's own game
+# folder (only read) into a folder beside the patcher, checked against a manifest of sizes and SHA-256s before use,
+# and read from there. No game art ships with the patcher.
+
+CACHE_FOLDER = "Picture Studio Pictures"
+CACHE_FORMAT = "Virtual Families 2 Patcher: Picture Studio Pictures"
+CACHE_VERSION = 1
+MANIFEST = "manifest.json"
+GAME_TITLE = "Virtual Families 2"               # the copy's own folder (VV: one for each of its five games)
+EVERYTHING = "Everything"                       # the Everything tab's copy: <root>\Everything\Virtual Families 2
+CACHE_ROOT_VARIABLE = "VF2_PICTURE_STUDIO_PICTURES"     # the tests point the copies elsewhere
+
+
+def cache_root() -> Path:
+    """"Picture Studio Pictures" beside the patcher (as its "My Pictures" folder is)."""
+    return Path(os.environ.get(CACHE_ROOT_VARIABLE) or Path(__file__).resolve().parent / CACHE_FOLDER)
+
+
+def _sha256(data: bytes) -> str:
+    import hashlib
+    return hashlib.sha256(data).hexdigest().upper()
+
+
+def _relative_ok(name: str) -> bool:
+    """A path inside the copy ("Images/female_heads00.png"): relative, no way out of it."""
+    parts = str(name).split("/")
+    return bool(name) and not str(name).startswith("/") and all(p not in ("", ".", "..") and ":" not in p
+                                                                 and "\\" not in p for p in parts)
+
+
+_CHECKED: dict[tuple, tuple] = {}   # (folder, format, manifest's size and time) -> (problem, built from, files' stats)
+
+
+def _stats(folder: Path, names) -> tuple:
+    out = []
+    for name in names:
+        try:
+            st = folder.joinpath(*name.split("/")).stat()
+            out.append((st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append(None)
+    return tuple(out)
+
+
+class PictureCopy:
+    """A copy of a game folder's pictures, checked against its manifest (VV's CacheSource): a missing, changed or
+    unlisted file, a file of `required` not in it, or an unreadable manifest, and it is not used (`problem` says
+    why). The SHA-256s are checked again whenever the manifest or a file's size or time changes."""
+
+    def __init__(self, folder: Path, required=(), kind: str = "") -> None:
+        self.folder = Path(folder)
+        self.format = CACHE_FORMAT + kind
+        self.problem = ""
+        self.built_from: str | None = None
+        manifest_path = self.folder / MANIFEST
+        try:
+            stat = manifest_path.stat()
+        except OSError:
+            self.problem = "no copy"
+            return
+        key = (str(self.folder).casefold(), self.format, tuple(sorted(required)), stat.st_size, stat.st_mtime_ns)
+        known = _CHECKED.get(key)
+        if known is None or _stats(self.folder, known[2]) != known[3]:
+            known = _CHECKED[key] = self._check(manifest_path, required)
+        self.problem, self.built_from = known[0], known[1]
+
+    def _check(self, manifest_path: Path, required) -> tuple:
+        """(problem, built from, the files listed, their sizes and times when checked)."""
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            return f"its manifest could not be read ({exc})", None, (), ()
+        if not isinstance(manifest, dict) or manifest.get("format") != self.format \
+                or manifest.get("version") != CACHE_VERSION or not isinstance(manifest.get("files"), dict) \
+                or not manifest["files"]:
+            return "its manifest is not this version's", None, (), ()
+        files = manifest["files"]
+        names = tuple(files)
+        stats = _stats(self.folder, names)
+        listed = {n.casefold() for n in files}
+        if any(n.casefold() not in listed for n in required):
+            return "it is partial", None, names, stats
+        for name, entry in files.items():
+            if not isinstance(entry, dict) or not _relative_ok(name):
+                return f"its manifest entry for {name!r} is not valid", None, names, stats
+            try:
+                data = self.folder.joinpath(*name.split("/")).read_bytes()
+            except OSError:
+                return f"{name} is missing from it", None, names, stats
+            if len(data) != entry.get("size") or _sha256(data) != str(entry.get("sha256", "")).upper():
+                return f"{name} does not match its manifest", None, names, stats
+        return "", str(manifest.get("built_from") or ""), names, stats
+
+    @property
+    def ok(self) -> bool:
+        return not self.problem
+
+
+def same_folder(a, b) -> bool:
+    if not a or not b:
+        return False
+    return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
+def build_copy(game_folder: Path, names, target: Path, required=(), kind: str = "") -> tuple[bool, str]:
+    """(copied, why not): every file of `names` ("Images/<...>" and the like, under the game folder, only read)
+    copied into `target`, all or nothing: written in a temporary folder beside it, checked, then swapped in (VV's
+    build_cache). A file of `required` that is not there: nothing is copied; any other one is left out."""
+    game_folder, target = Path(game_folder), Path(target)
+    files: dict[str, bytes] = {}
+    for name in dict.fromkeys(list(required) + list(names)):
+        try:
+            files[name] = game_folder.joinpath(*name.split("/")).read_bytes()
+        except OSError:
+            pass
+    missing = [n.split("/")[-1] for n in required if n not in files]
+    if missing:
+        shown = ", ".join(missing[:4]) + (" ..." if len(missing) > 4 else "")
+        return False, f"{len(missing)} file(s) are not in {game_folder} ({shown})."
+    root = target.parent
+    temp = root / f".{target.name}.building-{uuid.uuid4().hex[:12]}"
+    old = root / f".{target.name}.old-{uuid.uuid4().hex[:12]}"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        for leftover in root.glob(f".{target.name}.*"):
+            if leftover.is_dir():
+                shutil.rmtree(leftover, ignore_errors=True)
+        temp.mkdir()
+        entries = {}
+        for name, data in files.items():
+            path = temp.joinpath(*name.split("/"))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            entries[name] = {"size": len(data), "sha256": _sha256(data)}
+        manifest = {"format": CACHE_FORMAT + kind, "version": CACHE_VERSION,
+                    "built": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "built_from": str(game_folder), "files": entries}
+        (temp / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        check = PictureCopy(temp, required, kind)
+        if not check.ok:
+            raise OSError(f"the new copy did not read back: {check.problem}")
+        if target.exists():
+            os.replace(target, old)
+        os.replace(temp, target)
+    except OSError as exc:
+        shutil.rmtree(temp, ignore_errors=True)
+        if old.exists() and not target.exists():
+            try:
+                os.replace(old, target)
+            except OSError:
+                pass
+        return False, f"The picture cache could not be written in {root} ({exc})."
+    shutil.rmtree(old, ignore_errors=True)
+    return True, ""
