@@ -1280,7 +1280,7 @@ release bundle, like almost everything else)
   rolling to the next numbered file after 2000 records. Each record is the Virtual Villagers patcher's
   layout: a heading `[YYYY-MM-DD HH:MM:SS] <Kind> <n>` (Conception, Birth, Death, Marriage, Divorce,
   Arrived, Left Home, Generation, New Generation, Renamed, Random Event, Evict Family, Start Over, Family
-  Renamed, Family Tree), then `  Label: value` lines and a blank line; each family member is written as
+  Renamed, Family Tree, Daily changes), then `  Label: value` lines and a blank line; each family member is written as
   that patcher writes a villager: the name, then the age, sex, head and body. It records
   marriages and remarriages, same-sex ones included (naming the current spouse and the earlier one, and
   whether that one died or was divorced), spouses lost to divorce (the patcher's Divorce Spouse) or death,
@@ -1288,7 +1288,9 @@ release bundle, like almost everything else)
   cause and the person's age, children who join (Adoption Services, The Little Visitor) or leave home
   (college, Boarding School, The Talent Scout), each new generation and its heir, a rename in the Details
   box, a new family, Start Over and Evict Family, and every Random Event as `Email Event: <subject>` or
-  `Popup Event: <title>`, the text its dialog shows, with the choice made. Rename Family (Tools tab) adds a
+  `Popup Event: <title>`, the text its dialog shows, with the choice made; and once a game day a `Daily changes`
+  record for each family member whose health or sickness changed on its own (the Virtual Villagers Fun
+  Patcher's; a time skip is one record). Rename Family (Tools tab) adds a
   `Family Renamed` record to a slot
   that has a log. Virtual Families 2 has no family surname, so each file is headed with the player name the save holds. An
   existing family's past is filled in once from its Family Tree, marked "backfilled, no date". No other

@@ -107,6 +107,22 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Moved to: Save 4
   Family: Smith
 
+[2026-10-24 15:00:00] Daily changes 1    (once a game day: a family member whose health or sickness changed on its own)
+  Name: Ben
+  From: 2026-10-24 12:00:00      (" (arrived)" when the day began when they came)
+  To: 2026-10-24 15:00:00        (" (last seen)" for someone gone: died and taken away, left home)
+  Game days: 3                   (only when the save ended more than one game day: time away, a Time Warp, a time skip)
+  Age: 26
+  Sex: Male
+  Head: 3
+  Body: 4
+  Health: 90 -> 80               (two lines when a feature's own record changed it that day: before it, and after)
+  Became sick: 2026-10-24 12:30:00        (or "between <time> and <time>": found after a load, in the time away)
+  Recovered: 2026-10-24 14:00:00
+  More sickness changes that day: 2       (beyond the first eight)
+  Changed by: Everyday life
+  Generation: 1
+
 [backfilled, no date] Family Tree 1      (an existing family's first load, once: what the save's tree holds)
   Parent: Ann                    (Sex, Head, Body one step in; "    Died: yes" for a slot of -1)
   Parent (married in): Bob
@@ -234,6 +250,40 @@ Upgrades row Enable Same-Sex Marriage) marries a same-sex couple through the sam
 included). Every record names each person with their own sex; there is no husband or wife word. Emulated:
 two women marry, divorce and one remarries.
 
+- **Daily changes** (the Virtual Villagers patcher's record, its `native/vvfp_cause_of_death/cod_daily.inc`; the
+  owner, 2026-12-06: "everything is important and must be logged for everything in all vv and vf games"; Virtual
+  Families 1's vf1logs.dll writes the same record): the slow everyday changes nothing else logs, one record per
+  family member per game day, only for one whose health or sickness changed that day. The game day is the game's own
+  clock, `CGameTime::Seconds` 0x468B00 on theGameTime 0x683038 (the clock the bank's daily interest and the store's
+  sales count days by; the save keeps it, a Time Warp moves it), over 86,400; the DLL reads both from
+  `CVillager::SetLeftHome`'s own `mov ecx` / `call` (the `v_set_left_home` pin), so no address is added. A day ends at
+  a save of the family's slot (theGameState's Save, slots 1..5: the autosave, the quit, a Start Over's): the first
+  save of a new game day ends the day before, each family member's health at the start of their day against now; a
+  save several game days later ends one day, with `Game days: <n>`; a save while a Random Event's dialog is open ends
+  none (the next save does). While Time Controls' Choose Time Skip Amount is under way (its `Time Skip` record began
+  it, or a step's `Time Warp` record says `Changed by: Choose Time Skip Amount`, as after a load resumed it, and no
+  `Time Skip` record with `Ended:` has ended it) no day ends, so a whole time skip is one record. Sickness is any of
+  the seven symptoms or two infections (CVillagerState +0x5C..+0x62, +0x80, +0x81, the state at the villager's
+  +0x6AF4: what the game's cures clear), looked at after each physiology pass, with the time each change was seen; a
+  change the first pass after a load finds is `between` the last save's time and then. Someone gone (died and taken
+  away, left home, or someone else in their place) gets their record at the next save, as last seen; someone who
+  came starts their day then, `(arrived)`. Never twice: a change a feature made and wrote in its own record is not
+  the day's: a `Values changed` record's health, a `Cheat` record's (its details: the bars, the cures), a More
+  Events or Custom Events record's (its `Effect` lines: health and sickness). The day ends where the feature found
+  them and goes on from where it left them (`Health: 90 -> 85` then `Health: 50 -> 48`); a sickness a feature
+  started or ended is never written as `Became sick` or `Recovered`. A game Random Event's record has no effect
+  lines, so what it did to health and sickness is the day's. Kept between sessions in
+  `Virtual Families 2 Patcher\Save <N>\Daily Changes\Daily Changes.dat` (vf2history_b200.dll's own file), written at
+  each save before any record of it (a temporary file moved over the last, no write-through), so a quit and a load
+  neither lose a day nor write one twice; a load starts again from it (an unsaved session's changes are not
+  counted); Start Over and a new family delete it with the slot's folder, and Copy Player Slot copies it with the
+  rest of that folder. Differences from VV: Virtual Families has no skills, so only health and sickness; the record
+  is numbered per kind (`Daily changes 1`) in the one Family History log, where VV writes it unnumbered in its Births
+  and Conceptions log; the family member's age and sex follow the name, and the generation closes it, as every VF
+  record; a time skip is one record (VV has no time skip of its own); Repair Saves & Logs adds no Daily changes
+  record afterwards (VV's backfill, "Changes between saves", is of skills only: health is not in an older save's
+  copy to compare). The readers keep it as it is: it changes nobody's place in the tree.
+
 ## Hooks (each proved by runtime/tools/gen_b200_history_sites.py on all 128 B200-B203 matrix executables; each emulated from its live caller in tests/b200_history_scenarios.py)
 
 | Event | Where (B200 core) | Kind | Evidence |
@@ -251,6 +301,7 @@ two women marry, divorce and one remarries.
 | Evict Family | 0x4A68E8, theOptionsDialog::EvictFamily's call of CFamilyTree::EvictFamily | call | logged before the household is removed. Emulated |
 | Start Over | 0x4A42DF, the confirmed Start Over's call of theGameState::Init (Fix Vanilla Game Bugs; with it off, Start Over continues the game) | call | Emulated: the slot folder emptied, Backups kept, the next family's log opening with `Start Over 1` |
 | After a load | theGameState vtable slot 13 | vtable (chains Time Controls) | an existing family's past, once |
+| Daily changes | theGameState vtable slot 14 (+38h, Save: the day's end, slots 1..5), 0x4A7D05 (the physiology pass: sickness), CGameTime::Seconds 0x468B00 on theGameTime 0x683038 (the game day: SetLeftHome 0x4C2460's own call at +0Fh) | vtable (chains Time Controls; other code of the executable's there: no Daily changes record, the log installs without it, and Family Statistics is not planned) | emulated: one record a game day, several days at once, a time skip, the sickness times, a load, someone gone or arrived, a feature's own record left out, Start Over |
 
 Not logged: the Community Event dialog (`CCommunityEvent::Show`, 0x4A2AD9) shows only after an online poll
 answers (PollCallback); the poll's server is gone, so it is treated as not reachable (UNCONFIRMED).

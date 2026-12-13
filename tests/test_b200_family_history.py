@@ -518,12 +518,14 @@ def test_every_mutation_is_caught(built, tmp_path, label, old, new, scenario):
 
 
 # ---- Family Statistics (tests/test_b200_family_statistics.py has the rest): the bridge in this DLL
-def test_the_save_slot_is_planned_only_with_family_statistics(built):
+def test_the_save_slot_is_planned_with_or_without_family_statistics(built):
+    """The Daily changes record (area 7) chains theGameState's Save slot as Family Statistics does: planned either
+    way, the stock Save what it chains."""
     scen = _scen()
     w = scen.HistoryWorld(CORE_EXE, built["test"], 0, install=False)
     status, writes = w.test_plan(True)
     data = [(va, len(raw)) for va, raw, d in writes if d]
-    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
+    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4), (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
     w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
     status, writes = w.test_plan(True)
     data = [(va, len(raw)) for va, raw, d in writes if d]
