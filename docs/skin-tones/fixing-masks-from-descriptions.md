@@ -13,7 +13,7 @@ scripts are in the VF1 patcher (`tools/`), with the same document for VF1.
 | the workbench's `VF2` folder | `layers\<sheet>\Skin mask.png` for each sheet: white, the skin is its ALPHA (the masks the patcher shipped before this fix) | no (the owner's workbench) |
 | the vanilla game's `Images` folder (the runtime payload) | the game's own sheets (`male_bodies00.png`, ...), read only | no (game art is never committed) |
 | `runtime/tools/skin_masks_from_descriptions.py` | turns the descriptions into fixed masks | yes |
-| `runtime/tools/vf2_skin_masks_from_workbench.py`, `runtime/tools/skin_mask_rules.py` | the patcher's own tool that builds the shipped masks from a workbench (soft 8-bit; eye whites and old heads) | yes (unchanged) |
+| `runtime/tools/vf2_skin_masks_from_workbench.py`, `runtime/tools/skin_mask_rules.py` | the patcher's own tool that builds the shipped masks from a workbench (soft 8-bit; eye whites and old heads; the skin's see-through outline, 2026-12-13) | yes |
 | `runtime/tools/skin_mask_previews.py` | before/after pictures, difference maps and the containment check | yes |
 | `src/vf2_skin_art.py` | the patcher's recolour, used by the previews | yes |
 
@@ -511,6 +511,38 @@ the marks; a cell with any doubtful pixel was rejected whole: 633 cells (1,281 p
 hair edges). The list `FACE_SPOTS` (`runtime/tools/skin_face_spots_list.py`) keeps 122 cells, 128 pixels (male heads
 52 young and 42 old, female heads 8 and 11, big heads 3 and 12), and `apply_rules` tones them after the forehead light
 pass, before BOTH EYES ALIKE. Tests: `tests/test_skin_face_spots.py`.
+
+## The skin's see-through outline (2026-12-13)
+
+The owner's rule: every light skin pixel gets toned, except eyes, brows, lips and hair. On Virtual Families 1 the main
+PC found the faint outline pixels of an arm left untoned (light dots round the arm on a dark tone); VF2's masks had the
+same gap: the owner's paint stops short of many faint skin-coloured edge pixels.
+
+`outline_skin`, last of all in `runtime/tools/vf2_skin_masks_from_workbench.py` (after `apply_rules`), on every mask,
+the Holiday outfits' too (Virtual Families 1's rule, number for number): a pixel the art draws part see-through
+(alpha 1 to 254) that touches the skin in its cell is skin when its colour is the skin's: on the hue of the cell's
+opaque skin (within 40 degrees, chroma 0.02 or more), no darker than that skin's 2nd percentile less 0.05 (the
+recolour's reach: the dark drawn outline stays as it is), and nearer (OKLab) to an opaque skin pixel within 3 pixels
+than to any other opaque pixel there (cloth, hair, an eye, the lips). On a head sheet an eye's near-white (L 0.80 or
+more, chroma under 0.05), the lips' red to pink (hue 330 to 49 degrees, chroma 0.06 or more), a brow's dark (0.25
+under the cell's skin middle) and a stock eye-white pixel BOTH EYES ALIKE put back never are. It runs again until no
+such pixel is left, and it only adds pixels. Tests: `tests/test_skin_mask_outline.py`.
+
+The outline must not change the colour of the rest of the skin (the VF main PC, 2026-12-13). VF2's masks already
+held many faint painted pixels, so leaving out every pixel under alpha 128 (Virtual Families 1's rule) would have
+moved the bodies too. So every mask is now an 8-bit grey picture, and an outline pixel is 254 (`MASK_OUTLINE`): toned
+wholly (its share is 255, as the art draws it part see-through), but never counted in its person's percentiles, middle
+or frame sizes (`src/vf2_skin_art.py` `Band.counted`, `runtime/native/b200skin/b200skin.cpp` `Counted`, `SkinOutline`
+in `skin_tables.h`). Every other skin pixel is 255 (the paint was the art's own alpha, so its share was 255 already;
+the 235 painted pixels of alpha 254 would otherwise read as the outline). The DLL and `vf2_skin_art` still read a
+1-bit mask by its PNG bit depth, and it holds no outline.
+
+On the workbench of 2026-12-13 it adds 84,308 outline pixels to the 2,111,038 skin pixels of the 30 masks (none
+removed): female bodies 23,872, female actions 15,520, male bodies 11,326, female sitting 7,410, male actions 6,583,
+male heads 3,807 and 2,090, male sitting 3,629, female heads 2,540 and 1,338, the portrait bodies
+(highrez_bodies_final2) 2,641, big heads 320 and 70, the Holiday outfits 3,162 (3 to 869 a mask), carrying.png none.
+The 30 masks went from 1,113,386 to 738,962 bytes (female_bodies00.png, the largest, 328,822 to 172,018): every
+painted pixel is 255 now, which packs better than the alpha it held.
 
 ## Steps and commands, in order
 

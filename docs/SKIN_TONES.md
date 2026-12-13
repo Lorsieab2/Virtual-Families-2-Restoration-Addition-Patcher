@@ -43,8 +43,13 @@ What changed with it (the owner's 2026-11-28/29/30 decisions, the same as the Vi
 - **Soft masks** (the Virtual Villagers patcher's soft cuts, 2026-11-30): a mask may be an 8-bit grey picture; a pixel's
   share of the tone is min(255, ceil(mask x 255 / sprite alpha)); a share under 255 blends the toned colour over the
   game's own (round((toned x share + own x (255 - share)) / 255)); only shares of 128 or more count in the person's
-  percentiles (all of them when none does). The shipped masks are still black and white (1-bit), which behave exactly
-  as before; a 1-bit mask stays 1 bit a pixel in memory.
+  percentiles (all of them when none does). A 1-bit mask (0 or 255) still reads and tones exactly as before, and stays
+  1 bit a pixel in memory; the format is the PNG's bit depth.
+- **The skin's see-through outline** (2026-12-13): every shipped mask is now 8-bit grey: 0 not skin, 255 skin, and 254
+  (`MASK_OUTLINE`, `SkinOutline`) the faint skin-coloured edge pixels round the arms, legs, hands and faces that the
+  owner's paint stopped short of. Such a pixel is toned wholly but never counted in its person's percentiles, middle
+  or frame sizes (`vf2_skin_art.Band.counted`, b200skin.cpp `Counted`), so the rest of the skin keeps its colour
+  exactly (the VF main PC: adding the outline must not change it).
 - **Preferred skin tone**: the `skin_tones` row's Settings... window (No preference, S1..S10; saved in the patcher's
   settings file; the preset buttons leave it alone; `--skin-tone-preference 0-10` on the command line, kept as it is
   when omitted). The patcher writes `vf2skin_preferred.txt` ("0".."10") beside the DLL while Skin Tones is on and
@@ -56,8 +61,9 @@ What changed with it (the owner's 2026-11-28/29/30 decisions, the same as the Vi
   chosen in the window and the shipped masks (`vf2_skin_art.preview`); nothing of the game's art ships.
 - **Masks from the workbench**: `runtime/tools/vf2_skin_masks_from_workbench.py --workbench "<workbench>\VF2"
   [--write]` rebuilds the 14 stock masks and the 16 Holiday masks (and masks.json, and its GUI copies) from the
-  workbench's `layers\<sheet>\Skin mask.png` alpha: 1-bit when the alpha is only 0 and 255, 8-bit grey when it is
-  soft; a wrong size is refused. On the workbench as of 2026-11-30 every mask comes out byte for byte the shipped one.
+  workbench's `layers\<sheet>\Skin mask.png` alpha (8-bit grey since 2026-12-13: 255 where the paint is at least the
+  art's alpha, the same share as before); a wrong size is refused. Last of all it adds the skin's see-through outline
+  as 254 (docs/skin-tones/fixing-masks-from-descriptions.md).
 - No executable change: the 32 matrix executables already carry the `.vf2skin` byte and loader.
 
 *Superseded:* **Held for the next release (owner, 2026-11-28): B210 does not offer Skin Tones.** The owner first hand-edits the
@@ -289,7 +295,7 @@ only means that one draw is the game's own.
 
 ## The masks
 
-`patcher_assets/skin_masks`: 1-bit pictures (white = skin), no game pixel. The 14 sheets are the workbench's finished
+`patcher_assets/skin_masks`: 8-bit grey pictures (255 = skin, 254 = the skin's see-through outline), no game pixel. The 14 sheets are the workbench's finished
 `layers\<sheet>\Skin mask.png`. The Holiday outfits (bodies 50 to 53: 448 frames and 8 portrait bodies, the patcher's
 own art as the B209 build installs it, the same in all 32 variants) were made with the workbench's own method
 (`vfskin.skin_mask`) run on each stock sheet with the four outfits added as rows 50 to 53; the same run reproduces the
