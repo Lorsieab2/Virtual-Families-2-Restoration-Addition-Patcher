@@ -2004,7 +2004,7 @@ def scenario_time_skip_money_spent_before_the_first_step(w: World):
     assert w.test_time(9) == -1 and w.money() == 1_000.0 and warps == [] and skips == [] and not w.e.timers
     assert w.messages()[shown:] == [("MessageBoxW", "Your family no longer has $2,000, the price of Choose Time Skip "
                                      "Amount (the same as the store's Time Warp), so the time skip did not start. "
-                                     "Nothing was charged.", "Choose Time Skip Amount")], w.messages()[shown:]
+                                     "No money has been deducted.", "Choose Time Skip Amount")], w.messages()[shown:]
     assert [w.age(k) for k in (0, 1, 2)] == [102, 102, 102]
 
 
