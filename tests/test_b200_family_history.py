@@ -504,6 +504,10 @@ def test_exporter_records_drive_the_real_loader(built, tmp_path):
 
 # Each mutation of the DLL source must make the named scenario fail (the scenarios are not vacuous).
 MUTATIONS = [
+    ("no lost babies line", "    if (lost)\n", "    if (lost && !slot)\n",
+     "scenario_a_mother_who_dies_expecting_loses_the_babies"),
+    ("no lost before birth record", '    Write(slot, "Lost before birth", Body);', "    (void)Body;",
+     "scenario_a_mother_who_dies_expecting_loses_the_babies"),
     ("no birth record", '        Write(slot, "Birth", Body);', "        (void)Body;", "scenario_twins"),
     ("multiples not marked", 'n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet"', '"Single birth"',
      "scenario_triplets"),

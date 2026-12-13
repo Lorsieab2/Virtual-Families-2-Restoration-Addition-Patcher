@@ -1515,12 +1515,23 @@ static void OnBirths(int mother) {
 }
 
 // ---- deaths (both callers deactivate the villager right after reporting it, so each death is reported once)
+// Babies lost with their mother (the Virtual Villagers patcher's cod_lost.inc lost_line): a mother who dies while
+// expecting keeps her pregnancy field (+6B18h) set, since its only write of 0 is the delivery inside the physiology
+// pass, which runs for the living only; so her babies are never born, and her Death record says so. How many she
+// carried (+6B1Ch: 1, 2 or 3; any other value is one baby), or 0 when she was not expecting.
+static int LostBabies(const unsigned char *v) {
+    if (!v || !I32(v, HIST_VILLAGER_PREGNANT)) return 0;
+    const int carried = I32(v, HIST_VILLAGER_CARRIED);
+    return carried == 2 || carried == 3 ? carried : 1;
+}
+
 static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
     const unsigned char *v = (const unsigned char *)villager;
     Person p;
     Capture(v, p);
     bool dead = v && I32(v, HIST_VILLAGER_HEALTH) <= 0;
     int cause = v ? I32(v, HIST_VILLAGER_CAUSE) : -1;
+    const int lost = LostBabies(v);                    // read before the game's own ReportDeath runs
     int role = TreeRole(p);
     int gen = Generations();
     char widowed[28];
@@ -1533,6 +1544,11 @@ static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
             widowed[25] = 0;
         }
     }
+    // The babies' father, as their Birth record would name him, while the tree still holds him (the game's own
+    // ReportDeath may take the dead parent's place).
+    Person father;
+    Zero(&father, sizeof(father));
+    const int fatherKnown = dead && lost && !gInLoad ? Father(p, father) : FATHER_NONE;
     next(tree, villager);
     int slot = CurrentSlot();
     if (!dead || p.slot < 0 || !slot || gInLoad || WasLogged(p)) return;
@@ -1543,11 +1559,28 @@ static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
     t.S("  Age at death: ").U(Years(p.age)).NL();
     t.S("  Sex: ").S(SexWord(p.sex)).NL();
     Field(t, "  ", "Cause of death", CauseWord(cause));
+    if (lost)
+        t.S("  ").S(Word(HIST_STR_NURSING)).S(": yes, ").I(lost).S(lost == 1 ? " baby" : " babies")
+            .S(" (never born: lost with their mother)").NL();
     t.S("  Head: ").I(p.head).NL().S("  Body: ").I(p.body).NL();
     Field(t, "  ", "Family role", RoleText(role));
     Generation(t, gen);
     if (widowed[0]) t.S("  Current spouse of ").Whole(widowed, 25).S(": (none)").NL();
     Write(slot, "Death", Body);
+    if (!lost) return;
+    // ... and a "Lost before birth" record after it (the Virtual Villagers patcher's cod_lost.inc lost_record): the
+    // mother, the father, the babies and what happened. The babies get no record of their own.
+    Fathers[p.slot].valid = 0;
+    if (!Begin(t)) return;
+    t.S("  Mother: ").Whole(p.name, 25).NL().S("    Head: ").I(p.head).NL().S("    Body: ").I(p.body).NL();
+    if (fatherKnown == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();
+    else if (fatherKnown) t.S("  Father: ").Whole(father.name, 25).NL();
+    if (fatherKnown) t.S("    Head: ").I(father.head).NL().S("    Body: ").I(father.body).NL();
+    else Field(t, "  ", "Father", "(unknown)");
+    t.S("  Babies ").S(Word(HIST_STR_NURSING)).S(": ").I(lost).NL();
+    Field(t, "  ", "What happened", "the mother died while nursing; never born");
+    Generation(t, gen);
+    Write(slot, "Lost before birth", Body);
 }
 
 // ---- marriage and remarriage (UpdateParents: the one it writes into the record's second parent married in;
