@@ -499,11 +499,17 @@ def dialogs() -> dict:
               for speed in ("normal", "custom", "slow")] + \
              [("%s. Speed: %s. A time warp is under way.", (state, "custom")) for state in ("Running", "Paused")]
     warp = [("Time Warp: +3 years (%s)", (shown,)) for shown in (PRICE, "unavailable", "free")]
-    skip = [("Choose Time Skip Amount... (%s)", (shown,)) for shown in (PRICE, "unavailable", "free")]
+    skip = [("Choose Time Skip Amount (%s)...", (shown,)) for shown in (PRICE, "unavailable")] + \
+           [("Choose Time Skip Amount (free)...", ())]
     build("time-controls", time_src, "static void ShowTimeControls(HWND owner)",
           given={"warpLabel": "", "skipLabel": ""},
           runtime={"ID_TC_STATUS": status, "ID_TC_WARP": warp, "ID_TC_SKIP": skip})
-    build("time-skip-amount", time_src, "static int AskSkipYears(HWND owner)")
+    skip_note = ("The family moves forward one Time Warp at a time (up to 3 years each), and the game runs normally "
+                 "after each: birthdays, babies, leaving home and old age all happen as after a Time Warp. %s Keep the "
+                 "game running (not paused) until it is done.")
+    build("time-skip-amount", time_src, "static int AskSkipYears(HWND owner)",
+          runtime={"ID_TS_NOTE": [(skip_note, (f"It costs {PRICE} once, the Time Warp's price.",)),
+                                  (skip_note, ("It is free: Free and Guaranteed Cheats is on.",))]})
     story_rows = {
         "ID_ST_REVIVE": [("Revive a Family Member (%s)...", (PRICE,)), ("Revive a Family Member (free)...", ())],
         "ID_ST_PICK": [("Pick an Event (%s)...", (PRICE,)), ("Pick an Event (free)...", ())],
@@ -517,7 +523,11 @@ def dialogs() -> dict:
           given={"kOwnedCount": len(names)},
           runtime={f"ID_OU_FIRST + {i}": [(n, ())] for i, n in enumerate(names)})
     build("details-upgrades", up_src, "static int ShowUpgrades(HWND owner, int slot)",
-          given={"price": [PRICE] * 4, "caption": "Upgrades for Bartholomew Fitzgerald-Montgomery"})
+          given={"price": [PRICE] * 4, "caption": "Upgrades for Bartholomew Fitzgerald-Montgomery", "skipLabel": "",
+                 "skipPrice": 0},
+          runtime={"ROW_TIME_SKIP": skip + [("Choose Time Skip Amount...", ())],
+                   "ID_UP_SKIP_NOTE": [("Needs the Time Controls patch.", ()),
+                                       ("The whole family moves forward 1 to 72 years, one Time Warp at a time.", ())]})
     build("change-appearance", up_src, "static void ShowChooser(HWND owner, int slot)",
           given={"caption": "Change Appearance: Bartholomew Fitzgerald-Montgomery"},
           runtime={"ID_CA_BODY_TEXT": [("Body %s (Holiday)", ("999",))],
@@ -532,8 +542,11 @@ def dialogs() -> dict:
     build("custom-events", ce_src, "static Template &CustomEventsTemplate()",
           runtime={"ID_CE_NOTE": [("Events from the patcher's Custom Events folder, and events written here (kept "
                                    "on this computer; only those can be edited or deleted here). The picked one pops "
-                                   "up in the game once the store is closed. Cancel plays none and gives your money "
-                                   "back.", ())]})
+                                   "up in the game once the store is closed. Cancel plays none.", ())]})
+    build("custom-event-editor", ce_src, "static Template &CeEditorTemplate()",
+          runtime={"ID_WR_TITLE_COUNT": counter(60), "ID_WR_TEXT_COUNT": counter(20000)})
+    build("custom-event-text", ce_src, "static Template &CeTextTemplate(const wchar_t *caption)",
+          given={"caption": "Not in This Game"})
     build("custom-events-effect", ce_src, "static Template &CeEffectTemplate()")
     build("custom-events-outcome", ce_src, "static Template &CeOutcomeTemplate()",
           runtime={"ID_OC_RESULT_COUNT": counter(20000)})
@@ -598,10 +611,11 @@ NAMES = sorted(DIALOGS)
 def test_every_dialog_is_found():
     """Each Win32 dialog the DLLs and Pick an Event build is read, with all its controls."""
     counts = {name: len(DIALOGS[name][2]) for name in NAMES}
-    assert counts == {"change-appearance": 26, "custom-event-popup": 6, "custom-events": 8,
+    assert counts == {"change-appearance": 26, "custom-event-editor": 20, "custom-event-popup": 6,
+                      "custom-event-text": 2, "custom-events": 9,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
-                      "custom-events-writer": 14, "details-upgrades": 17, "owned-upgrades": 23, "pick-an-event": 5,
-                      "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 5}, counts
+                      "custom-events-writer": 14, "details-upgrades": 19, "owned-upgrades": 23, "pick-an-event": 5,
+                      "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 6}, counts
     for name in NAMES:
         _, size, items, runtime, _ = DIALOGS[name]
         assert all(isinstance(v, int) for v in size), name

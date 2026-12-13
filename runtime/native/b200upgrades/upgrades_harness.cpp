@@ -11,6 +11,8 @@
 //     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
 //     noprices <free>           no generated price code (no multiplier: the base prices)
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
+//     appearance <slot>         Change Appearance's Buy: the price question (RESULT 1: the chooser opens)
+//     gender fail               Change Sex's file cannot be written   orig <sex> <head> <body>   Original Looks knows it
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -51,8 +53,9 @@ static int __cdecl TestBox(const wchar_t *title, const wchar_t *text, unsigned f
     Utf8(title);
     printf("] ");
     Utf8(text);
-    bool question = (flags & 0xF) == MB_OKCANCEL || (flags & 0xF) == MB_YESNO;
-    printf(question ? " -> %s\n" : "\n", a == 'y' ? "OK" : "Cancel");
+    bool yesNo = (flags & 0xF) == MB_YESNO, question = (flags & 0xF) == MB_OKCANCEL || yesNo;
+    printf(question ? " -> %s\n" : "\n", a == 'y' ? (yesNo ? "Yes" : "OK") : yesNo ? "No" : "Cancel");
+    if (yesNo) return a == 'y' ? IDYES : IDNO;
     return question ? (a == 'y' ? IDOK : IDCANCEL) : IDOK;
 }
 
@@ -105,6 +108,34 @@ extern "C" __declspec(dllexport) int __cdecl B200HeadLook_Set(int slot, int look
     return 1;
 }
 
+// ---- Time Controls' stand-in (vf2time_b200.dll): "timeskip <price> <result>"
+static int SkipPrice = -2, SkipResult = 0;
+extern "C" __declspec(dllexport) int __cdecl B200Time_TimeSkipPrice() { return SkipPrice; }
+extern "C" __declspec(dllexport) int __cdecl B200Time_ChooseTimeSkip(HWND owner) {
+    printf("TIMESKIP owner %d result %d\n", owner ? 1 : 0, SkipResult);
+    return SkipResult;
+}
+
+// ---- Change Sex's stand-in (Change sex... makes the change at once): the other sex; "gender fail" its file cannot be
+// written (nothing changed)
+static bool GenderFails = false;
+extern "C" __declspec(dllexport) int __cdecl B200Gender_ChangeSex(int slot) {
+    printf("GENDER change slot %d%s\n", slot, GenderFails ? " refused" : "");
+    if (GenderFails) return 0;
+    *F(slot, LOOKS_VILLAGER_GENDER) = 1 - *F(slot, LOOKS_VILLAGER_GENDER);
+    return 1;
+}
+
+// ---- Original Looks' stand-in: "orig <sex> <head> <body>" the original kept for slot 0; none by default
+static int OrigSex = -1, OrigHead = -1, OrigBody = -1;
+extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Get(int slot, int *sex, int *head, int *body) {
+    if (slot != 0 || OrigSex < 0) return 0;
+    *sex = OrigSex;
+    *head = OrigHead;
+    *body = OrigBody;
+    return 1;
+}
+
 // ---- the store's price multiplier stand-in: "prices <percent> <free>"
 static int PricePercent = 100;
 static int __cdecl Multiplier(int price) { return (int)(((long long)price * PricePercent + 50) / 100); }
@@ -115,6 +146,9 @@ typedef int (__cdecl *PriceFn)(int);
 typedef int (__cdecl *BuyFn)(int, int);
 typedef int (__cdecl *ChooserFn)(int, const char *);
 typedef int (__cdecl *NewAgeFn)(int, int);
+typedef const wchar_t *(__cdecl *SkipLabelFn)();
+typedef int (__cdecl *SkipFn)();
+typedef int (__cdecl *AppearanceFn)(int);
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
@@ -170,7 +204,13 @@ int main(int argc, char **argv) {
     NewAgeFn newAge = (NewAgeFn)GetProcAddress(dll, "B200Upgrades_TestNewAge");
     PricesFn prices = (PricesFn)GetProcAddress(dll, "B200Upgrades_TestPrices");
     PriceFn price = (PriceFn)GetProcAddress(dll, "B200Upgrades_TestPrice");
-    if (!setup || !buy || !chooser || !newAge || !prices || !price) { printf("NO EXPORTS\n"); return 5; }
+    SkipLabelFn skipLabel = (SkipLabelFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkipLabel");
+    SkipFn skip = (SkipFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkip");
+    AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance) {
+        printf("NO EXPORTS\n");
+        return 5;
+    }
     setup(Villagers, (unsigned char *)Money, (void *)&Spend, (void *)&TestBox);
 
     for (int i = 2; i < argc; ++i) {
@@ -206,6 +246,25 @@ int main(int argc, char **argv) {
             if (!strcmp(a, "none")) HeadLookHere = false;
             else if (!strcmp(a, "fail")) HeadLookFails = true;
             else HeadLookNow = atoi(a);
+        } else if (!strcmp(c, "timeskip") && i + 2 < argc) {
+            SkipPrice = atoi(argv[i + 1]);
+            SkipResult = atoi(argv[i + 2]);
+            i += 2;
+        } else if (!strcmp(c, "skiplabel")) {
+            printf("LABEL ");
+            Utf8(skipLabel());
+            printf("\n");
+        } else if (!strcmp(c, "skip")) {
+            printf("RESULT %d\n", skip());
+        } else if (!strcmp(c, "appearance") && i + 1 < argc) {
+            printf("RESULT %d\n", appearance(atoi(argv[++i])));
+        } else if (!strcmp(c, "gender") && i + 1 < argc) {
+            GenderFails = !strcmp(argv[++i], "fail");
+        } else if (!strcmp(c, "orig") && i + 3 < argc) {
+            OrigSex = atoi(argv[i + 1]);
+            OrigHead = atoi(argv[i + 2]);
+            OrigBody = atoi(argv[i + 3]);
+            i += 3;
         } else if (!strcmp(c, "dump") && i + 1 < argc) {
             Dump(atoi(argv[++i]));
         } else {

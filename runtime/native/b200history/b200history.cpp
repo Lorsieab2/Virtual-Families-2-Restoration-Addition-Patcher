@@ -2255,12 +2255,15 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Revived(int slot) {
     if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;
 }
 
-// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll): a
-// family member's look or sex was changed by Change sex or Reset to original ("Appearance changed", the Virtual
-// Villagers patcher's record: the old and new head, body and sex, and how). Called after the change.
-extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int slot, int oldHead, int oldBody,
-                                                                           int newHead, int newBody, int oldSex,
-                                                                           int newSex, const char *how) {
+// A gender presentation in the log, in the Virtual Villagers patcher's words (native/shared/look_change_log.h): 1 the
+// other sex's look, 0 the family member's own.
+static const char *PresentationWord(int on) { return on ? "Other sex's look" : "Own look"; }
+
+// One "Appearance changed" record (the Virtual Villagers patcher's: the old and new head, body and sex; then, when the
+// gender presentation changed (each 0 or 1, and different), VV's "Old gender presentation" / "New gender
+// presentation" lines; then how).
+static void AppearanceRecord(int slot, int oldHead, int oldBody, int newHead, int newBody, int oldSex, int newSex,
+                             int oldPresentation, int newPresentation, const char *how) {
     int save = CurrentSlot();
     const unsigned char *v = Villager(slot);
     if (!save || !v || gInLoad || !how) return;
@@ -2275,9 +2278,44 @@ extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int 
     t.S("  New body: ").I(newBody).NL();
     t.S("  Old sex: ").S(SexWord(oldSex)).NL();
     t.S("  New sex: ").S(SexWord(newSex)).NL();
+    if ((oldPresentation == 0 || oldPresentation == 1) && (newPresentation == 0 || newPresentation == 1)
+        && oldPresentation != newPresentation) {
+        t.S("  Old gender presentation: ").S(PresentationWord(oldPresentation)).NL();
+        t.S("  New gender presentation: ").S(PresentationWord(newPresentation)).NL();
+    }
     Field(t, "  ", "How", how);
     Generation(t, Generations());
     Write(save, "Appearance changed", Body);
+}
+
+// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll): a
+// family member's look or sex was changed by Change sex or Reset to original ("Appearance changed", the Virtual
+// Villagers patcher's record: the old and new head, body and sex, and how). Called after the change.
+extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int slot, int oldHead, int oldBody,
+                                                                           int newHead, int newBody, int oldSex,
+                                                                           int newSex, const char *how) {
+    AppearanceRecord(slot, oldHead, oldBody, newHead, newBody, oldSex, newSex, -1, -1, how);
+}
+
+// ---- the same, with the gender presentation before and after (1 the other sex's look, 0 their own, -1 not known):
+// for Original Looks' Reset to original, which turns it off (VV's two lines when it changed).
+extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChangedEx(int slot, int oldHead, int oldBody,
+                                                                             int newHead, int newBody, int oldSex,
+                                                                             int newSex, int oldPresentation,
+                                                                             int newPresentation, const char *how) {
+    AppearanceRecord(slot, oldHead, oldBody, newHead, newBody, oldSex, newSex, oldPresentation, newPresentation, how);
+}
+
+// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll): a family member's gender presentation was turned
+// on or off (1 the other sex's look, 0 their own). The "Appearance changed" record with the head, body and sex as they
+// are (unchanged) and VV's two lines: "Old gender presentation: Own look" / "New gender presentation: Other sex's look"
+// (native/shared/look_change_log.h). Called after the change.
+extern "C" __declspec(dllexport) void __cdecl B200History_PresentationChanged(int slot, int oldPresentation,
+                                                                             int newPresentation, const char *how) {
+    const unsigned char *v = Villager(slot);
+    if (!v) return;
+    const int head = I32(v, HIST_VILLAGER_HEAD), body = I32(v, HIST_VILLAGER_BODY), sex = I32(v, HIST_VILLAGER_GENDER);
+    AppearanceRecord(slot, head, body, head, body, sex, sex, oldPresentation, newPresentation, how);
 }
 
 // The name the log writes for a stored name (at most 25 bytes, a save's name field): the whole name the slot's Names
@@ -2522,7 +2560,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Values(int slot, const
 // ---- for Time Controls (vf2time_b200.dll): its Time Warp, right after the player said yes and it was paid. `who`:
 // bit i, household slot i was queued; `ticks` the age units each gets; `cost` the dollars paid; `isFree` 1 with Free
 // and Guaranteed Cheats. A "Time Warp" record; nothing when nobody was queued.
-extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who, int ticks, int cost, int isFree) {
+static void TimeWarpRecord(unsigned who, int ticks, int cost, int isFree, const char *changedBy) {
     int save = CurrentSlot();
     if (!save || gInLoad || !who || ticks <= 0) return;
     Text t;
@@ -2541,8 +2579,41 @@ extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who,
     }
     if (!any) t.S(" (none)");
     t.NL();
+    if (changedBy && changedBy[0]) t.S("  Changed by: ").Name(changedBy, 120).NL();
     Generation(t, Generations());
     Write(save, "Time Warp", Body);
+}
+
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who, int ticks, int cost, int isFree) {
+    TimeWarpRecord(who, ticks, cost, isFree, 0);
+}
+
+// The same record with what made it (area 1 spec, 2026-12-11): "Changed by: Time Warp", or "Changed by: Choose Time
+// Skip Amount (years X to Y of N)" for a step of a time skip. Time Controls calls this one when it is there, else
+// B200History_TimeWarp (an older Family History DLL), so both DLLs of any two releases work together.
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarpBy(unsigned who, int ticks, int cost, int isFree,
+                                                                     const char *changedBy) {
+    TimeWarpRecord(who, ticks, cost, isFree, changedBy);
+}
+
+// ---- for Time Controls' Choose Time Skip Amount (vf2time_b200.dll): a "Time Skip" record when it starts (its first
+// step is given and paid: `ended` 0, "Years asked for" and "Cost") and when it ends (`ended` the plain sentence after
+// "Ended: ", "finished." or "stopped early. <why>.": "Years asked for", "Years lived" and "Ended"). Area 1 spec,
+// 2026-12-11: these replace the "Cheat" records the time skip wrote before.
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeSkip(int years, int cost, int lived, const char *ended) {
+    int save = CurrentSlot();
+    if (!save || gInLoad || years <= 0) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Years asked for: ").I(years).NL();
+    if (!ended) {
+        t.S("  Cost: $").I(cost < 0 ? 0 : cost).NL();
+    } else {
+        t.S("  Years lived: ").I(lived < 0 ? 0 : lived).NL();
+        t.S("  Ended: ").Name(ended[0] ? ended : "finished.", 200).NL();
+    }
+    Generation(t, Generations());
+    Write(save, "Time Skip", Body);
 }
 
 // ---- for the executable's All Children Collect Together, right after a child was dropped on a yard collectible and

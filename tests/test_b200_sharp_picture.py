@@ -517,19 +517,95 @@ def test_the_window_hands_the_four_builds_to_the_patcher(tmp_path, monkeypatch, 
         root.destroy()
 
 
-def test_stretch_without_the_filter_needs_fix_vanilla_game_bugs(tmp_path, monkeypatch):
-    """Stretch to Screen without the filter installs vf2sharp_b200.dll, which needs Fix Vanilla Game Bugs: without it
-    a patch says so and writes nothing."""
+NOTE = "Stretch to Screen needs Fix Vanilla Game Bugs (Patches tab)."
+FALLBACK = ("Picture size: Off for this patch. Stretch to Screen needs Fix Vanilla Game Bugs, which is not ticked "
+            "(the Patches tab).")
+
+
+def test_stretch_is_grayed_out_while_fix_vanilla_game_bugs_is_off(tmp_path, monkeypatch):
+    """Stretch to Screen without the filter installs vf2sharp_b200.dll, which needs Fix Vanilla Game Bugs (the owner,
+    2026-12-12: an option that needs a patch that is off is grayed out with a short note, and the build treats Picture
+    size as Off). The buttons show Off, the saved choice stays Stretch to Screen, and ticking the patch brings it back;
+    it follows the Patches tab and the filter's switch live."""
+    gui, root, app = _gui_app(tmp_path, monkeypatch)
+    try:
+        saved = lambda: json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))  # noqa: E731
+        off, stretch = app.upscaling_fit_buttons
+        note = app.upscaling_stretch_note
+        app.select_default_settings()
+        app.upscaling_fit_var.set("stretch")
+        stretch.invoke()                                                         # Stretch to Screen chosen and saved
+        assert app.upscaling_fit == "stretch" and saved()["upscaling_fits"] == {"vf2": "stretch"}
+        assert not stretch.instate(["disabled"]) and note.winfo_manager() == ""
+        assert app.upscaling_fallback_message() is None
+        app.setting_vars["fix_vanilla_game_bugs"].set(False)                     # unticked on the Patches tab
+        assert stretch.instate(["disabled"]) and not off.instate(["disabled"])
+        assert note.cget("text") == NOTE and note.winfo_manager() == "pack"
+        assert app.upscaling_fit_var.get() == "off"                              # Off is shown ...
+        assert app.upscaling_fit == "stretch" and saved()["upscaling_fits"] == {"vf2": "stretch"}  # ... choice kept
+        assert app.upscaling_effective_fit() == "off" and app.upscaling_preview_settings()[2] is False
+        assert app.upscaling_fallback_message() == FALLBACK
+        assert not app.setting_vars["fix_vanilla_game_bugs"].get()               # never ticked by itself
+        app.setting_vars["fix_vanilla_game_bugs"].set(True)                      # ticked again: Stretch to Screen back
+        assert not stretch.instate(["disabled"]) and note.winfo_manager() == ""
+        assert app.upscaling_fit_var.get() == "stretch" and app.upscaling_effective_fit() == "stretch"
+        # the filter's switch ticks what it needs, so Stretch to Screen is never grayed out with the filter on
+        app.setting_vars["fix_vanilla_game_bugs"].set(False)
+        assert stretch.instate(["disabled"])
+        app.setting_vars[ROW_ID].set(True)
+        assert app.setting_vars["fix_vanilla_game_bugs"].get() and not stretch.instate(["disabled"])
+        # Off chosen: Stretch to Screen is still grayed out (with its note) while the patch is off
+        app.setting_vars[ROW_ID].set(False)
+        off.invoke()
+        app.setting_vars["fix_vanilla_game_bugs"].set(False)
+        assert stretch.instate(["disabled"]) and note.cget("text") == NOTE
+        assert app.upscaling_fit == "off" and app.upscaling_fallback_message() is None
+        assert gui.UPSCALING_STRETCH_NEEDS_NOTE in gui.UPSCALING_TEXTS           # with the tab's other window text
+    finally:
+        root.destroy()
+
+
+def test_stretch_without_fix_vanilla_game_bugs_builds_with_off(tmp_path, monkeypatch):
+    """The build never fails over it: with Fix Vanilla Game Bugs off it uses Picture size Off (nothing installed),
+    says so in the log, and never ticks the other patch."""
     gui, root, app = _gui_app(tmp_path, monkeypatch)
     try:
         app.clear_all_settings()
         app.set_upscaling_fit("stretch")
-        with pytest.raises(patcher.PatchError, match="Stretch to Screen"):
-            app.upscaling_build(set())
+        selected, _style, fit = app.upscaling_build(set())
+        assert ROW_ID not in selected and "fix_vanilla_game_bugs" not in selected and fit == "bars"
+        assert not hasattr(gui, "UPSCALING_STRETCH_NEEDS")                       # the old refusal is gone
+        monkeypatch.setattr(app, "_ensure_manifest_settings_loaded", lambda: True)
+        captured = {}
+        monkeypatch.setattr(gui, "build_apply_namespace", lambda **kwargs: captured.update(kwargs) or
+                            Namespace(**kwargs))
+        monkeypatch.setattr(app, "_run_worker", lambda *a, **k: None)
+        logged = []
+        monkeypatch.setattr(app, "_append_log", logged.append)
+        app.start_apply(dry_run=True)
+        assert ROW_ID not in captured["selected_settings"] and captured["sharp_picture_fit"] == "bars"
+        assert FALLBACK + "\n" in logged
+        assert not app.setting_vars["fix_vanilla_game_bugs"].get() and app.upscaling_fit == "stretch"
         app.set_upscaling_fit("off")
-        assert ROW_ID not in app.upscaling_build(set())[0]
+        assert ROW_ID not in app.upscaling_build(set())[0] and app.upscaling_fallback_message() is None
     finally:
         root.destroy()
+
+
+def test_the_command_line_says_off_when_the_filter_is_inactive(tmp_path, capsys):
+    """The command line: --sharp-picture-fit stretch with Sharp Full Screen Picture enabled but Fix Vanilla Game Bugs
+    off builds (the filter selected but inactive: nothing of it installed, so the picture keeps its shape), and the
+    log says so in plain words."""
+    game, manifest = _bundle(tmp_path)
+    ini = game / patcher.SKIN_TONES_FOLDER / patcher.SHARP_PICTURE_INI
+    _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+           "--enable", ROW_ID, "--sharp-picture-fit", "stretch")
+    line = patcher.PICTURE_SIZE_OFF_NOTE.format(needs="Fix")             # the bundle's short label
+    assert line in capsys.readouterr().out
+    assert not ini.exists() and not (ini.parent / patcher.SHARP_PICTURE_DLL).exists()
+    _apply("--game-dir", str(game), "--output-dir", str(game), "--manifest", str(manifest), "--disable-all",
+           "--enable", f"{ROW_ID},fix_vanilla_game_bugs", "--sharp-picture-fit", "stretch")
+    assert line not in capsys.readouterr().out and b"\r\nStretch=1\r\n" in ini.read_bytes()
 
 
 def test_the_guides():

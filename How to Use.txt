@@ -313,15 +313,21 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    member shown, as in the Virtual Villagers patcher: Grant Youth (35 years
    younger, never under 5), Grant Running, Set Age to 18 and Change
    Appearance. Each asks first and is paid only when OK changes something;
-   the last row opens the game's own Upgrade Me! page. Change Appearance
-   shows the head and body in the person's skin tone (with Skin Tones on),
-   and its head look can be Auto (old from 45), Young or Old for each person:
-   only the pictures change, never the age. The prices start at Virtual
-   Villagers' ($50,000, $40,000, $50,000 and $5,000), follow the Prices
-   slider and the price cheats as the store does, and are free with Free and
-   Guaranteed Cheats. Every change goes to the Family History log. It uses
-   two small DLLs in the same folder (vf2upgrades_b200.dll,
-   vf2headlook_b200.dll) and is not yet tested in a running game.
+   after each row the window opens again, and the last row opens the game's
+   own Upgrade Me! page. Change Appearance shows the head and body in the
+   person's skin tone (with Skin Tones on), and its head look can be Auto
+   (old from 45), Young, Old or Random for each person: only the pictures
+   change, never the age. It also has Random head, Random body, Undo
+   changes, Reset to original, the skin tone and, with Change Sex and Gender
+   Presentation, Gender presentation and Change sex... (all free). Change
+   sex asks Yes / No first and is done at once, not by OK or Cancel; Reset
+   to original asks the same before it changes the sex back. The prices
+   start at Virtual Villagers' ($50,000, $40,000, $50,000 and $5,000),
+   follow the Prices slider and the price cheats as the store does, and are
+   free with Free and Guaranteed Cheats. Every change goes to the Family
+   History log. It uses two small DLLs in the same folder
+   (vf2upgrades_b200.dll, vf2headlook_b200.dll) and is not yet tested in a
+   running game.
 
    Sharp Full Screen Picture (AI 4K Filter) (off by default; Owner's Defaults
    and Select All tick it) draws the game's picture sharp at your screen's
@@ -333,7 +339,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    keeps the picture's shape, with black bars at the sides while the filter is
    on (a click on a bar does nothing); Stretch to Screen fills the whole
    screen, with the filter on or off (without the filter it needs Fix Vanilla
-   Game Bugs). Default Patches, Select All and Owner's Defaults set Picture
+   Game Bugs: while that is off, Stretch to Screen is grayed out with a short
+   note and the patch uses Off; your choice is kept for when you tick it
+   again). Default Patches, Select All and Owner's Defaults set Picture
    size to Off. The Upscaling tab also picks the look: AI 4K Filter (the
    default) or Pixel-Sharp (each game pixel a crisp square block), grayed out
    while the filter is off, and the AI 4K Filter's
