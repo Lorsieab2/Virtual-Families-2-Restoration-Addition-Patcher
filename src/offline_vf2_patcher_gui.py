@@ -444,6 +444,24 @@ def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# Custom Save Folder (vf2_save_folder): the save roots the player picked for any copy (the Save Folder window), so the
+# save tools find saves kept there too ("save_roots", as the Virtual Villagers patcher's settings).
+SAVE_ROOTS_KEY = "save_roots"
+
+
+def load_save_roots(settings_path: Path | None = None) -> list[str]:
+    """The save roots the player picked for any copy, or []."""
+    roots = _read_settings_file(settings_path or local_settings_path()).get(SAVE_ROOTS_KEY)
+    return [r for r in roots if isinstance(r, str) and r.strip()] if isinstance(roots, list) else []
+
+
+def save_save_roots(roots: list[str], settings_path: Path | None = None) -> None:
+    """Keep the picked save roots in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SAVE_ROOTS_KEY] = list(roots)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
 # Game Mechanics' Browse... (the Virtual Villagers Fun Patcher's): the game's exe for each save folder, kept in the
 # settings file ("game_mechanics_exes": {save folder: exe}), never in a save.
 GAME_MECHANICS_EXES_KEY = "game_mechanics_exes"
@@ -546,6 +564,30 @@ def setting_important_line(setting_id: str) -> str:
     """The bold IMPORTANT line at the start of a Settings... row's description ("" for any other row)."""
     ending = SETTINGS_IMPORTANT_ENDINGS.get(setting_id)
     return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
+
+
+# The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row (src/
+# vv_fun_patcher_gui.py, ISLAND_EVENT_ADVISORY_PICK and _CUSTOM, the owner's words of 2026-11-15), adapted to Virtual
+# Families 2 (the area 1 spec, 2026-12-11: "event" for "island event", "family member" for "villager"). Virtual
+# Families has no event safeguards to ignore; what Pick an Event's override can do instead is said. Drawn bold and red
+# (SETTINGS_IMPORTANT_COLOR) at the start of the row's description, as the IMPORTANT line is.
+SETTINGS_WARNING_PREFIX = "Warning:"
+PICK_EVENT_SETTING_ID = "pick_an_event"
+SETTINGS_ROW_WARNINGS = {
+    PICK_EVENT_SETTING_ID: (
+        "Warning: with Pick an Event's override, a picked event happens even when the game would not run it right "
+        "now. It happens with the family members your family has: it may not make story sense, and its effects "
+        "happen as the event says."),
+    CUSTOM_EVENTS_SETTING_ID: (
+        "Warning: player-created events may contain sensitive subjects. Their content and outcomes depend on the "
+        "creator; review custom events before enabling them."),
+}
+
+
+def setting_warning_line(setting_id: str) -> str:
+    """The bold red warning at the start of a picked or custom events row's description ("" for any other row)."""
+    warning = SETTINGS_ROW_WARNINGS.get(setting_id)
+    return f"**{warning}** " if warning else ""
 
 
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
@@ -1330,6 +1372,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                     pass
 
     def _load_saved_paths(self) -> None:
+        import vf2_save_folder
+        vf2_save_folder.remember_roots(load_save_roots())   # the save tools look in the picked save roots too
         saved = load_saved_paths()
         if saved.get("vanilla_game_dir"):
             self.game_dir_var.set(saved["vanilla_game_dir"])
@@ -1876,6 +1920,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                     buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
                     for button in buttons:
                         button.configure(style=PATCH_ROW_BUTTON_STYLE)
+                    details = setting_warning_line(setting.id) + details
                     if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
                         details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
@@ -1947,7 +1992,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         widget.tag_configure("bold", font=bold_font, foreground="#555555")
         widget.tag_configure("important", font=bold_font, foreground=SETTINGS_IMPORTANT_COLOR)
         for segment, bold in markup_segments(text):
-            tag = ("important" if segment.startswith(SETTINGS_IMPORTANT_PREFIX) else "bold") if bold else "normal"
+            red = segment.startswith((SETTINGS_IMPORTANT_PREFIX, SETTINGS_WARNING_PREFIX))
+            tag = ("important" if red else "bold") if bold else "normal"
             widget.insert("end", segment, tag)
         widget._vf2_description_text = text  # type: ignore[attr-defined]
         widget._vf2_normal_font = normal_font  # type: ignore[attr-defined]

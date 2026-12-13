@@ -39,6 +39,8 @@ GUI_TOOL_FILES = (
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
+    "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
@@ -905,7 +907,7 @@ SETTINGS = [
     {
         "id": "pick_an_event",
         "label": "Pick an Event",
-        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it opens a Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). The game's own rules still decide whether it can happen (an event that needs a child needs a child): when an event can't happen when it is due, or no event is picked (Cancel), the money is given back. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply). Buying it opens a resizable Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing. An event the game would not run right now is marked \" - not possible right now\" and the right side says what it needs; Pick This Event stays off for it. The Override box (Override: allow events that are normally not possible) lets you pick most of those anyway: ticking it first shows a warning with OK and Cancel (Cancel is the default and leaves it off), it is off each time the dialog opens, and such a row is then marked \" (only with the override)\". The event happens with the family members your family has, so it may not make story sense, and its effects happen; events that are truly impossible (no family member the event's own code needs, or no room left in the game's records) stay closed. Before anything is charged it asks \"Do you want to buy Pick an Event (the event) for $2,000?\" (OK or Cancel), then says the event is on its way. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). When an event can't happen when it is due, or no event is picked (Cancel, Esc, the X, or Cancel on the price question), nothing happens and the money is given back (a free pick says nothing was charged). **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Purchase made record (the event, the price, and Override: on when it was used), then the event's own record; a pick that was given back or canceled gets its own record saying why. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
         "default": True,
         "category": "optional",
     },
@@ -2889,6 +2891,52 @@ def game_log_asset_patches(
             "note": note,
         })
     return records
+
+
+SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"
+
+
+def save_folder_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Custom Save Folder: "VF2 Save Folder.dll", the Virtual Villagers patcher's companion (runtime/native/
+    vvfp_save_folder byte for byte, built by runtime\\native\\build_save_folder.bat). It ships with every patch, as
+    the Virtual Families 1 patcher's (no setting needs it); the executable's loader starts it first, and only when the
+    copy's choice file ("VF2 Save Folder.txt", written by the Save Folder window) is beside it, so a choice never needs
+    a new patch. A build without the loader has no SaveFolder contract and gets no record."""
+    contract = build_manifest_data.get("SaveFolder")
+    if not isinstance(contract, dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Custom Save Folder loader; pass --save-folder-companion with the built "
+            f"{SAVE_FOLDER_DLL_NAME} (runtime\\native\\build_save_folder.bat) or a picked save folder would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SAVE_FOLDER_DLL_NAME:
+        raise ValueError(f"--save-folder-companion must be an existing {SAVE_FOLDER_DLL_NAME}: {dll_path}")
+    if contract.get("companion_dll") != SAVE_FOLDER_DLL_NAME:
+        raise ValueError("Build manifest's SaveFolder contract names another companion file.")
+    require_vf2_pe32_x86(dll_path, label="Custom Save Folder companion")
+    data = dll_path.read_bytes()
+    if b"VvfpStartup" not in data:
+        raise ValueError("The Custom Save Folder companion must be the Virtual Villagers patcher's build (it exports "
+                         "VvfpStartup).")
+    path = bundle_dir / "payload" / "SaveFolder" / SAVE_FOLDER_DLL_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{SAVE_FOLDER_DLL_NAME}",
+        "source_path": relative_posix(path.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(path),
+        "source_size": path.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "note": ("Custom Save Folder companion (the Virtual Villagers patcher's, byte for byte), shipped with every "
+                 "patch. The executable starts it only when the copy's VF2 Save Folder.txt is beside it; with none, "
+                 "nothing is loaded."),
+    }]
 
 
 def title_box_asset_patches(
@@ -5781,7 +5829,8 @@ def modded_output_folder_name(build_label: str) -> str:
 
 
 def modded_save_folder_name(build_label: str) -> str:
-    return Path(modded_exe_output_name(build_label)).stem
+    # the game's own rule (ldwGameState::MakePath): its file name cut at the FIRST dot
+    return Path(modded_exe_output_name(build_label)).name.split(".", 1)[0]
 
 
 def export_exe_replacement_payload(
@@ -7360,6 +7409,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.game_log_dll).resolve() if getattr(args, "game_log_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(save_folder_asset_patches(
+            bundle_dir,
+            Path(args.save_folder_companion).resolve() if getattr(args, "save_folder_companion", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(title_box_asset_patches(
             bundle_dir,
             Path(args.title_box_dll).resolve() if getattr(args, "title_box_dll", None) else None,
@@ -7951,6 +8005,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--clip-dll", help="The built vf2clip_b200.dll (runtime\\native\\build_b200unicode.bat clip) to ship behind the copy_paste_text_boxes setting. Required when the build has its loader.")
     parser.add_argument("--translations-dll", help="The built vf2tr_b200.dll (runtime\\native\\build_b200tr.bat) to ship behind the translations setting. Required when the build has its loader.")
     parser.add_argument("--game-log-dll", help="The built vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) to ship behind the keep_game_log setting. Required when the build has its loader.")
+    parser.add_argument("--save-folder-companion", help="The built 'VF2 Save Folder.dll' (runtime\\native\\build_save_folder.bat; the Virtual Villagers patcher's companion) to ship with every patch (Custom Save Folder). Required when the build has its loader.")
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
