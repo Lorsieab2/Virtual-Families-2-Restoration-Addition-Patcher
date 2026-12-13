@@ -181,6 +181,7 @@
         "Change sex asks Yes / No first, then changes the sex the game keeps at once (not by OK or Cancel); press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
         "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
         "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
+        "Each change, and gender presentation on or off, is written to the Family History log; the Family Tree keeps them one person.",
         "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first."
       ]
     },
@@ -1042,6 +1043,7 @@
         "Click a portrait to edit its words, shape, colour and marks. Save keeps your tree for next time; Export as Picture saves a PNG or JPG.",
         "The game forgets a spouse who died with no children once a new spouse marries in, and a divorced spouse. The tree remembers them, if it was opened while they were still in the save.",
         "With the Family History log, twins and triplets, causes of death and earlier marriages show too. Without it the tree says what is not known.",
+        "Someone whose sex was changed (Change sex) stays one person on the tree.",
         "Your saves are only read, never changed."
       ]
     },

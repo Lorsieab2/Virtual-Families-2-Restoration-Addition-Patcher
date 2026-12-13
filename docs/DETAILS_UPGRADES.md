@@ -90,7 +90,7 @@ VV's dialog 218, without what Virtual Families 2 does not have (masks, hair-colo
   body together; VV's 3505 is the head look's Random, and no help text promised the other, so it was replaced.)
 - **Gender presentation** and **Change sex...** through Change Sex and Gender Presentation
   (`vf2gender_b200.dll`: `B200Gender_SetPresentation`, `B200Gender_ChangeSex`, each writing its own record);
-  greyed out without it. Change sex... asks VV's Yes / No question (No the default; the Story / Cheat Upgrades
+  not shown at all without it (as VV's `sex_change_ui.h`), never greyed out. Change sex... asks VV's Yes / No question (No the default; the Story / Cheat Upgrades
   page's words with VV's "not by OK or Cancel, and Undo changes does not undo it") and is made at once.
 - **Skin tone** and **Reset to birth tone** through Skin Tones (`vf2skin_b200.dll`: `B200Skin_ToneOf`,
   `B200Skin_ToneGive`, `B200Skin_ToneReset`; the masks are never changed); greyed out without it.

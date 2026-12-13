@@ -59,6 +59,15 @@ order of a head's marriages (Marriage records, "Remarried", "Earlier spouse"), d
 Little Visitor)", "Left home with The Talent Scout (Popup Event)"). A name the log gives that matches nobody, or
 more than one member, is left alone. Records before the last Evict Family belong to the earlier family.
 
+A family member whose sex changed (Change sex, Reset to original) is one person whichever sex a record shows, as
+in Virtual Villagers (`src/vf2_sex_changes.py`, its `vv_sex_changes.py` ported): Change sex writes the villager
+record and the current generation's entries, while earlier generations' entries (an heir's place among the
+children) keep the sex they had then. A name in the slot's Sex Changes file (`...\Save <N>\Data\Sex Changes\Sex
+Changes - Save <N>.txt`) or in an `Appearance changed` record whose `Old sex` and `New sex` differ is matched
+whichever sex: an heir stays one person and shows the sex they have now, the tree file never sets a spouse aside
+nor starts a new family for a founder whose sex changed, and the log's earlier records still find them. It only
+lets a match through; two candidates stay a question.
+
 The format is the Virtual Families 1 Family History log's, the Virtual Villagers record layout (VF1
 `origin/feat/family-history` a5f7ed9, `docs/FAMILY_HISTORY.md`): a `[YYYY-MM-DD HH:MM:SS] <Kind> <n>` heading,
 `  Label: value` lines with each family member's own lines (age, sex, head, body) one step in, then a blank line.
