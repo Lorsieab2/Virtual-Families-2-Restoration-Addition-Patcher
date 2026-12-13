@@ -17675,6 +17675,361 @@ static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long
     return w.CallWindowProcW(gVF2PickListProc, box, msg, wp, lp);
 }
 
+// ---- Both scroll bars on Pick an Event's dialog (the owner, 2026-12-12: "I hope all windows that use the windows
+// dialogs have scroll bars, horizontal and vertical too. regardless if they need it"). A line-for-line port of the
+// Virtual Villagers patcher's native/shared/scroll_both.h (the header the companion DLLs include byte for byte,
+// runtime/native/shared/scroll_both.h, data/scroll_both_source.json) for code without <windows.h>: every user32 call
+// is looked up by name, as VF2PickWin's are, so the executable imports nothing new. Its behavior is the header's
+// (tests/test_b200_pick_event_scroll_bars.py drives a real dialog with each, message by message, and compares): both
+// bars always shown (SIF_DISABLENOSCROLL: grayed while everything fits), a sizing border and a smallest size of a third
+// of the opening size (never under 240 x 160), the child controls scrolled, the wheel, Shift + the wheel (down goes
+// right) and the tilt wheel, a control taking the focus scrolled into view. If a call can't be found the dialog opens
+// as before, without the bars.
+struct VF2SbRect { long left, top, right, bottom; };
+struct VF2SbPoint { long x, y; };
+struct VF2SbScrollInfo { unsigned cbSize, fMask; int nMin, nMax; unsigned nPage; int nPos, nTrackPos; };
+struct VF2SbMinMax { VF2SbPoint reserved, maxSize, maxPosition, minTrackSize, maxTrackSize; };
+struct VF2SbMonitorInfo { unsigned long cbSize; VF2SbRect monitor, work; unsigned long flags; };
+typedef long (__stdcall *VF2SbProc)(void *window, unsigned msg, unsigned wp, long lp);
+struct VF2SbWin {
+    void *(__stdcall *GetPropW)(void *window, const unsigned short *name);
+    int (__stdcall *SetPropW)(void *window, const unsigned short *name, void *data);
+    void *(__stdcall *RemovePropW)(void *window, const unsigned short *name);
+    int (__stdcall *GetScrollInfo)(void *window, int bar, VF2SbScrollInfo *info);
+    int (__stdcall *SetScrollInfo)(void *window, int bar, const VF2SbScrollInfo *info, int redraw);
+    int (__stdcall *ScrollWindowEx)(void *window, int dx, int dy, const VF2SbRect *scroll, const VF2SbRect *clip,
+                                    void *update, VF2SbRect *updated, unsigned flags);
+    int (__stdcall *UpdateWindow)(void *window);
+    void *(__stdcall *GetWindow)(void *window, unsigned command);
+    long (__stdcall *GetWindowLongW)(void *window, int index);
+    long (__stdcall *SetWindowLongW)(void *window, int index, long value);
+    int (__stdcall *GetWindowRect)(void *window, VF2SbRect *rect);
+    int (__stdcall *MapWindowPoints)(void *from, void *to, VF2SbPoint *points, unsigned count);
+    int (__stdcall *GetClientRect)(void *window, VF2SbRect *rect);
+    void *(__stdcall *GetParent)(void *window);
+    int (__stdcall *GetSystemMetrics)(int index);
+    long (__stdcall *CallWindowProcW)(void *proc, void *window, unsigned msg, unsigned wp, long lp);
+    long (__stdcall *DefWindowProcW)(void *window, unsigned msg, unsigned wp, long lp);
+    unsigned (__stdcall *RegisterWindowMessageW)(const unsigned short *name);
+    int (__stdcall *PostMessageW)(void *window, unsigned msg, unsigned wp, long lp);
+    int (__stdcall *AdjustWindowRectEx)(VF2SbRect *rect, unsigned long style, int menu, unsigned long exstyle);
+    void *(__stdcall *MonitorFromWindow)(void *window, unsigned long flags);
+    int (__stdcall *GetMonitorInfoW)(void *monitor, VF2SbMonitorInfo *info);
+    int (__stdcall *SetWindowPos)(void *window, void *after, int x, int y, int cx, int cy, unsigned flags);
+    int (__stdcall *ShowScrollBar)(void *window, int bar, int show);
+    int (__stdcall *IsWindow)(void *window);
+};
+static const int kVF2SbCalls = 25;
+static VF2SbWin gVF2Sb;
+static bool gVF2SbReady;
+
+static bool VF2SbLoad() {
+    static const char *const names[kVF2SbCalls] = {
+        "GetPropW", "SetPropW", "RemovePropW", "GetScrollInfo", "SetScrollInfo", "ScrollWindowEx", "UpdateWindow",
+        "GetWindow", "GetWindowLongW", "SetWindowLongW", "GetWindowRect", "MapWindowPoints", "GetClientRect",
+        "GetParent", "GetSystemMetrics", "CallWindowProcW", "DefWindowProcW", "RegisterWindowMessageW", "PostMessageW",
+        "AdjustWindowRectEx", "MonitorFromWindow", "GetMonitorInfoW", "SetWindowPos", "ShowScrollBar", "IsWindow",
+    };
+    static const unsigned short user32[] = {'u','s','e','r','3','2','.','d','l','l',0};
+    void *module = LoadLibraryW(user32);
+    if (!module) return false;
+    void **slot = reinterpret_cast<void **>(&gVF2Sb);
+    for (int k = 0; k < kVF2SbCalls; ++k) {
+        slot[k] = GetProcAddress(module, names[k]);
+        if (!slot[k]) return false;
+    }
+    return true;
+}
+
+// the header's property names, so a window is never attached twice by either
+static const unsigned short kVF2SbOldProc[] = {'S','c','r','o','l','l','B','o','t','h','O','l','d','P','r','o','c',0};
+static const unsigned short kVF2SbBusy[] = {'S','c','r','o','l','l','B','o','t','h','B','u','s','y',0};
+static const unsigned short kVF2SbChildProc[] = {'S','c','r','o','l','l','B','o','t','h','C','h','i','l','d',
+                                                 'P','r','o','c',0};
+static const unsigned short kVF2SbMin[] = {'S','c','r','o','l','l','B','o','t','h','M','i','n','S','i','z','e',0};
+enum {
+    kVF2SbHorz = 0, kVF2SbVert = 1, kVF2SbBoth = 3,                                // SB_HORZ, SB_VERT, SB_BOTH
+    kVF2SbRange = 0x1, kVF2SbPage = 0x2, kVF2SbPos = 0x4, kVF2SbDisableNoScroll = 0x8, kVF2SbTrackPos = 0x10,
+    kVF2SbAll = 0x17,                                                              // SIF_*
+    kVF2SbScrollChildren = 0x1, kVF2SbInvalidate = 0x2, kVF2SbErase = 0x4,        // SW_*
+    kVF2SbChild = 5, kVF2SbNext = 2,                                               // GW_CHILD, GW_HWNDNEXT
+    kVF2SbStyle = -16, kVF2SbExStyle = -20, kVF2SbWndProc = -4,                    // GWL_*
+    kVF2SbCxVScroll = 2, kVF2SbCyHScroll = 3,                                      // SM_CXVSCROLL, SM_CYHSCROLL
+    kVF2SbCyVArrow = 20, kVF2SbCxHArrow = 21,                                      // SM_CYVSCROLL, SM_CXHSCROLL
+    kVF2SbWheelDelta = 120, kVF2SbShiftKey = 0x0004                                // WHEEL_DELTA, MK_SHIFT
+};
+static const unsigned long kVF2SbVisible = 0x10000000UL, kVF2SbChildStyle = 0x40000000UL;
+static const unsigned long kVF2SbHScroll = 0x00100000UL, kVF2SbVScroll = 0x00200000UL;
+static const unsigned long kVF2SbThickFrame = 0x00040000UL, kVF2SbMaximizeBox = 0x00010000UL;
+
+// (the header picks the W or A call by IsWindowUnicode; this dialog and its controls are always Unicode:
+// DialogBoxIndirectParamW)
+static long VF2SbCall(void *old, void *window, unsigned msg, unsigned wp, long lp) {
+    if (!old) return gVF2Sb.DefWindowProcW(window, msg, wp, lp);
+    return gVF2Sb.CallWindowProcW(old, window, msg, wp, lp);
+}
+
+static int VF2SbPosOf(void *window, int bar) {
+    VF2SbScrollInfo info;
+    info.cbSize = sizeof info;
+    info.fMask = kVF2SbPos;
+    if (!gVF2Sb.GetScrollInfo(window, bar, &info)) return 0;
+    return info.nPos;
+}
+
+static VF2SbPoint VF2SbOffset(void *window) {
+    VF2SbPoint p;
+    p.x = VF2SbPosOf(window, kVF2SbHorz);
+    p.y = VF2SbPosOf(window, kVF2SbVert);
+    return p;
+}
+
+static void VF2SbTo(void *window, int bar, int pos) {
+    VF2SbScrollInfo info;
+    info.cbSize = sizeof info;
+    info.fMask = kVF2SbAll;
+    if (!gVF2Sb.GetScrollInfo(window, bar, &info)) return;
+    int last = info.nMax - (int)info.nPage + 1;
+    if (pos > last) pos = last;
+    if (pos < 0) pos = 0;
+    int delta = info.nPos - pos;
+    if (delta == 0) return;
+    info.fMask = kVF2SbPos | kVF2SbDisableNoScroll;
+    info.nPos = pos;
+    gVF2Sb.SetScrollInfo(window, bar, &info, 1);
+    gVF2Sb.ScrollWindowEx(window, bar == kVF2SbHorz ? delta : 0, bar == kVF2SbVert ? delta : 0, 0, 0, 0, 0,
+                          kVF2SbScrollChildren | kVF2SbInvalidate | kVF2SbErase);
+    gVF2Sb.UpdateWindow(window);
+}
+
+static void VF2SbExtent(void *window, int *width, int *height) {
+    VF2SbPoint at = VF2SbOffset(window);
+    int right = 0, bottom = 0, left = -1, top = -1;
+    for (void *child = gVF2Sb.GetWindow(window, kVF2SbChild); child; child = gVF2Sb.GetWindow(child, kVF2SbNext)) {
+        if (!((unsigned long)gVF2Sb.GetWindowLongW(child, kVF2SbStyle) & kVF2SbVisible)) continue;
+        VF2SbRect rc;
+        gVF2Sb.GetWindowRect(child, &rc);
+        gVF2Sb.MapWindowPoints(0, window, (VF2SbPoint *)&rc, 2);
+        rc.left += at.x; rc.right += at.x; rc.top += at.y; rc.bottom += at.y;     // OffsetRect
+        if (rc.right > right) right = rc.right;
+        if (rc.bottom > bottom) bottom = rc.bottom;
+        if (left < 0 || rc.left < left) left = rc.left;
+        if (top < 0 || rc.top < top) top = rc.top;
+    }
+    *width = right + (left > 0 ? left : 0);
+    *height = bottom + (top > 0 ? top : 0);
+    VF2SbRect client;
+    gVF2Sb.GetClientRect(window, &client);
+    if (right - at.x <= client.right && *width - at.x > client.right) *width = client.right + at.x;
+    if (bottom - at.y <= client.bottom && *height - at.y > client.bottom) *height = client.bottom + at.y;
+}
+
+static void VF2SbSetRange(void *window, int bar, int content, int page) {
+    VF2SbScrollInfo info;
+    info.cbSize = sizeof info;
+    info.fMask = kVF2SbRange | kVF2SbPage | kVF2SbDisableNoScroll;
+    info.nMin = 0;
+    info.nMax = content > 0 ? content - 1 : 0;
+    info.nPage = (unsigned)(page > 0 ? page : 1);
+    gVF2Sb.SetScrollInfo(window, bar, &info, 1);
+}
+
+static void VF2SbRefresh(void *window) {
+    if (!window || !gVF2Sb.GetPropW(window, kVF2SbOldProc) || gVF2Sb.GetPropW(window, kVF2SbBusy)) return;
+    gVF2Sb.SetPropW(window, kVF2SbBusy, (void *)1);
+    int x0 = VF2SbPosOf(window, kVF2SbHorz), y0 = VF2SbPosOf(window, kVF2SbVert);
+    int width, height;
+    VF2SbExtent(window, &width, &height);
+    VF2SbRect client;
+    gVF2Sb.GetClientRect(window, &client);
+    VF2SbSetRange(window, kVF2SbHorz, width, client.right);
+    VF2SbSetRange(window, kVF2SbVert, height, client.bottom);
+    int x1 = VF2SbPosOf(window, kVF2SbHorz), y1 = VF2SbPosOf(window, kVF2SbVert);
+    if (x1 != x0 || y1 != y0)
+        gVF2Sb.ScrollWindowEx(window, x0 - x1, y0 - y1, 0, 0, 0, 0, kVF2SbScrollChildren | kVF2SbInvalidate | kVF2SbErase);
+    gVF2Sb.RemovePropW(window, kVF2SbBusy);
+}
+
+static void VF2SbShow(void *window, void *child) {
+    if (!child || !window) return;
+    while (gVF2Sb.GetParent(child) && gVF2Sb.GetParent(child) != window) child = gVF2Sb.GetParent(child);
+    if (gVF2Sb.GetParent(child) != window) return;
+    VF2SbRect rc, client;
+    gVF2Sb.GetWindowRect(child, &rc);
+    gVF2Sb.MapWindowPoints(0, window, (VF2SbPoint *)&rc, 2);
+    gVF2Sb.GetClientRect(window, &client);
+    VF2SbPoint at = VF2SbOffset(window);
+    if (rc.right > client.right) { at.x += rc.right - client.right; rc.left -= rc.right - client.right; }
+    if (rc.left < 0) at.x += rc.left;
+    if (rc.bottom > client.bottom) { at.y += rc.bottom - client.bottom; rc.top -= rc.bottom - client.bottom; }
+    if (rc.top < 0) at.y += rc.top;
+    VF2SbTo(window, kVF2SbHorz, at.x);
+    VF2SbTo(window, kVF2SbVert, at.y);
+}
+
+static void VF2SbBar(void *window, int bar, int code) {
+    int line = gVF2Sb.GetSystemMetrics(bar == kVF2SbHorz ? kVF2SbCxHArrow : kVF2SbCyVArrow);
+    VF2SbScrollInfo info;
+    info.cbSize = sizeof info;
+    info.fMask = kVF2SbAll;
+    if (!gVF2Sb.GetScrollInfo(window, bar, &info)) return;
+    switch (code) {
+    case 0: VF2SbTo(window, bar, info.nPos - line); break;                        // SB_LINEUP
+    case 1: VF2SbTo(window, bar, info.nPos + line); break;                        // SB_LINEDOWN
+    case 2: VF2SbTo(window, bar, info.nPos - (int)info.nPage); break;             // SB_PAGEUP
+    case 3: VF2SbTo(window, bar, info.nPos + (int)info.nPage); break;             // SB_PAGEDOWN
+    case 4: case 5: VF2SbTo(window, bar, info.nTrackPos); break;                  // SB_THUMBPOSITION, SB_THUMBTRACK
+    case 6: VF2SbTo(window, bar, 0); break;                                       // SB_TOP
+    case 7: VF2SbTo(window, bar, info.nMax); break;                               // SB_BOTTOM
+    default: break;
+    }
+}
+
+static void VF2SbWheel(void *window, int bar, int delta) {
+    int line = gVF2Sb.GetSystemMetrics(bar == kVF2SbHorz ? kVF2SbCxHArrow : kVF2SbCyVArrow);
+    int step = delta * 3 * line / kVF2SbWheelDelta;
+    if (step == 0) step = delta > 0 ? 1 : -1;
+    VF2SbTo(window, bar, VF2SbPosOf(window, bar) + (bar == kVF2SbHorz ? step : -step));
+}
+
+static long __stdcall VF2SbChildProc(void *child, unsigned msg, unsigned wp, long lp) {
+    void *old = gVF2Sb.GetPropW(child, kVF2SbChildProc);
+    if (msg == 0x0082) {                                                          // WM_NCDESTROY
+        gVF2Sb.RemovePropW(child, kVF2SbChildProc);
+        if (old && gVF2Sb.GetWindowLongW(child, kVF2SbWndProc) == (long)(void *)&VF2SbChildProc)
+            gVF2Sb.SetWindowLongW(child, kVF2SbWndProc, (long)old);
+        return VF2SbCall(old, child, msg, wp, lp);
+    }
+    long answer = VF2SbCall(old, child, msg, wp, lp);
+    if (msg == 0x0007) VF2SbShow(gVF2Sb.GetParent(child), child);                 // WM_SETFOCUS
+    return answer;
+}
+
+static void VF2SbWatchChildren(void *window) {
+    for (void *child = gVF2Sb.GetWindow(window, kVF2SbChild); child; child = gVF2Sb.GetWindow(child, kVF2SbNext)) {
+        if (!gVF2Sb.GetPropW(child, kVF2SbChildProc)) {
+            long old = gVF2Sb.SetWindowLongW(child, kVF2SbWndProc, (long)(void *)&VF2SbChildProc);
+            if (old) gVF2Sb.SetPropW(child, kVF2SbChildProc, (void *)old);
+        }
+    }
+}
+
+static unsigned VF2SbRefreshMessage() {
+    static unsigned message;
+    static const unsigned short name[] = {'S','c','r','o','l','l','B','o','t','h','R','e','f','r','e','s','h',0};
+    if (!message) message = gVF2Sb.RegisterWindowMessageW(name);
+    return message;
+}
+
+static long __stdcall VF2SbProcOf(void *window, unsigned msg, unsigned wp, long lp) {
+    void *old = gVF2Sb.GetPropW(window, kVF2SbOldProc);
+    long answer;
+    switch (msg) {
+    case 0x0115:                                                                  // WM_VSCROLL
+    case 0x0114:                                                                  // WM_HSCROLL
+        if (lp == 0) {
+            VF2SbBar(window, msg == 0x0114 ? kVF2SbHorz : kVF2SbVert, (int)(wp & 0xFFFF));
+            return 0;
+        }
+        break;
+    case 0x020A: {                                                                // WM_MOUSEWHEEL
+        int delta = (short)(wp >> 16);
+        if ((wp & 0xFFFF) & kVF2SbShiftKey) VF2SbWheel(window, kVF2SbHorz, -delta);
+        else VF2SbWheel(window, kVF2SbVert, delta);
+        return 0;
+    }
+    case 0x020E:                                                                  // WM_MOUSEHWHEEL
+        VF2SbWheel(window, kVF2SbHorz, (short)(wp >> 16));
+        return 1;
+    case 0x0005:                                                                  // WM_SIZE
+        if (wp != 1 && !gVF2Sb.GetPropW(window, kVF2SbBusy)) {                    // not SIZE_MINIMIZED
+            VF2SbPoint at = VF2SbOffset(window);
+            gVF2Sb.SetPropW(window, kVF2SbBusy, (void *)1);
+            VF2SbTo(window, kVF2SbHorz, 0);
+            VF2SbTo(window, kVF2SbVert, 0);
+            answer = VF2SbCall(old, window, msg, wp, lp);
+            gVF2Sb.RemovePropW(window, kVF2SbBusy);
+            VF2SbRefresh(window);
+            VF2SbTo(window, kVF2SbHorz, at.x);
+            VF2SbTo(window, kVF2SbVert, at.y);
+            return answer;
+        }
+        break;
+    case 0x0024: {                                                                // WM_GETMINMAXINFO
+        unsigned long size = (unsigned long)gVF2Sb.GetPropW(window, kVF2SbMin);
+        answer = VF2SbCall(old, window, msg, wp, lp);
+        if (size) {
+            VF2SbMinMax *m = (VF2SbMinMax *)lp;
+            m->minTrackSize.x = (long)(size & 0xFFFF);
+            m->minTrackSize.y = (long)(size >> 16);
+        }
+        return 0;
+    }
+    case 0x0018:                                                                  // WM_SHOWWINDOW
+    case 0x0111:                                                                  // WM_COMMAND
+        answer = VF2SbCall(old, window, msg, wp, lp);
+        if (gVF2Sb.IsWindow(window)) {
+            VF2SbWatchChildren(window);
+            VF2SbRefresh(window);
+        }
+        return answer;
+    case 0x0082:                                                                  // WM_NCDESTROY
+        gVF2Sb.RemovePropW(window, kVF2SbOldProc);
+        gVF2Sb.RemovePropW(window, kVF2SbBusy);
+        gVF2Sb.RemovePropW(window, kVF2SbMin);
+        if (old && gVF2Sb.GetWindowLongW(window, kVF2SbWndProc) == (long)(void *)&VF2SbProcOf)
+            gVF2Sb.SetWindowLongW(window, kVF2SbWndProc, (long)old);
+        return VF2SbCall(old, window, msg, wp, lp);
+    default:
+        if (msg != 0 && msg == VF2SbRefreshMessage()) {
+            VF2SbWatchChildren(window);
+            VF2SbRefresh(window);
+            return 0;
+        }
+        break;
+    }
+    return VF2SbCall(old, window, msg, wp, lp);
+}
+
+// scroll_both_attach: both bars on `window`, always shown, and a sizing border (see the header).
+static void VF2SbAttach(void *window) {
+    if (!gVF2SbReady) gVF2SbReady = VF2SbLoad();
+    if (!gVF2SbReady || !window || gVF2Sb.GetPropW(window, kVF2SbOldProc)) return;
+    gVF2Sb.SetPropW(window, kVF2SbOldProc,
+                    (void *)gVF2Sb.SetWindowLongW(window, kVF2SbWndProc, (long)(void *)&VF2SbProcOf));
+    unsigned long style = (unsigned long)gVF2Sb.GetWindowLongW(window, kVF2SbStyle);
+    unsigned long exstyle = (unsigned long)gVF2Sb.GetWindowLongW(window, kVF2SbExStyle);
+    const unsigned long bars = kVF2SbHScroll | kVF2SbVScroll;
+    unsigned long added = bars | ((style & kVF2SbChildStyle) ? 0 : (kVF2SbThickFrame | kVF2SbMaximizeBox));
+    VF2SbRect client;
+    gVF2Sb.GetClientRect(window, &client);
+    if (style & kVF2SbVScroll) client.right += gVF2Sb.GetSystemMetrics(kVF2SbCxVScroll);
+    if (style & kVF2SbHScroll) client.bottom += gVF2Sb.GetSystemMetrics(kVF2SbCyHScroll);
+    VF2SbRect outer = client;
+    gVF2Sb.AdjustWindowRectEx(&outer, (style | added) & ~bars, 0, exstyle);
+    int w = outer.right - outer.left + gVF2Sb.GetSystemMetrics(kVF2SbCxVScroll);
+    int h = outer.bottom - outer.top + gVF2Sb.GetSystemMetrics(kVF2SbCyHScroll);
+    VF2SbMonitorInfo monitor;
+    monitor.cbSize = sizeof monitor;
+    if (gVF2Sb.GetMonitorInfoW(gVF2Sb.MonitorFromWindow(window, 2), &monitor)) {    // MONITOR_DEFAULTTONEAREST
+        if (w > monitor.work.right - monitor.work.left) w = monitor.work.right - monitor.work.left;
+        if (h > monitor.work.bottom - monitor.work.top) h = monitor.work.bottom - monitor.work.top;
+    }
+    int minW = w / 3 > 240 ? w / 3 : (w < 240 ? w : 240);
+    int minH = h / 3 > 160 ? h / 3 : (h < 160 ? h : 160);
+    gVF2Sb.SetPropW(window, kVF2SbMin, (void *)(unsigned long)(((unsigned long)minH << 16) | ((unsigned long)minW & 0xFFFF)));
+    gVF2Sb.SetPropW(window, kVF2SbBusy, (void *)1);
+    gVF2Sb.SetWindowLongW(window, kVF2SbStyle, (long)(style | added));
+    // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    gVF2Sb.SetWindowPos(window, 0, 0, 0, w, h, 0x0002 | 0x0004 | 0x0010 | 0x0020);
+    gVF2Sb.ShowScrollBar(window, kVF2SbBoth, 1);
+    gVF2Sb.RemovePropW(window, kVF2SbBusy);
+    VF2SbWatchChildren(window);
+    VF2SbRefresh(window);
+    gVF2Sb.PostMessageW(window, VF2SbRefreshMessage(), 0, 0);
+}
+// ---- the end of both scroll bars
+
 static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, long) {
     const VF2PickWin &w = gVF2PickWin;
     VF2PickDialogList &list = gVF2PickDialogList;
@@ -17702,6 +18057,7 @@ static int __stdcall VF2PickDialogProc(void *dlg, unsigned msg, unsigned wp, lon
         w.SendMessageW(box, 0x0186, 0, 0);                                      // LB_SETCURSEL: the first
         gVF2PickListProc = (void *)w.SetWindowLongW(box, -4, (long)(void *)&VF2PickListKeys);   // GWL_WNDPROC
         VF2PickShowSelected(dlg);
+        VF2SbAttach(dlg);                                                       // both scroll bars, always
         return 1;                                                               // the list has the focus
     }
     if (msg == 0x0111) {                                                        // WM_COMMAND

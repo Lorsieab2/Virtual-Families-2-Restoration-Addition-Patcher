@@ -7,8 +7,8 @@ it").
 * every dialog procedure a DLL under runtime/native hands DialogBoxIndirectParamW calls scroll_both_attach at
   WM_INITDIALOG, and every DLL that makes a dialog includes the header;
 * the one dialog made outside the DLLs, Pick an Event's, is compiled into the executable itself (work/
-  patch_mobile_furniture_pack.py, VF2PickWin: no <windows.h>, every user32 call looked up by name), so the header
-  cannot be included there; it is listed here so that a new one is noticed.
+  patch_mobile_furniture_pack.py: no <windows.h>, every user32 call looked up by name), so it attaches the
+  generator's port of the header (VF2SbAttach; tests/test_b200_pick_event_scroll_bars.py pins it to the header).
 
 Plain MessageBoxes and the game's own popups are not dialogs of ours. With Visual Studio the DLLs are built by
 their own build scripts (tests/test_b200_*.py), so a header that no longer compiles fails there."""
@@ -126,9 +126,15 @@ def test_no_dialog_is_made_another_way_in_the_dlls():
         assert not re.search(r"\bDialogBox(?:Param)?[AW]?\s*\(", text), path.name
 
 
-def test_the_executables_own_dialog_is_the_one_known_exception():
+def test_the_executables_own_dialog_attaches_the_port():
+    # Pick an Event's dialog is the executable's own (no <windows.h>): it attaches the generator's port of the header
+    # (tests/test_b200_pick_event_scroll_bars.py compares the two message by message)
     found = []
     for path in sorted((ROOT / "work").glob("*.py")):
         text = path.read_text(encoding="utf-8", errors="replace")
         found += [path.name for _ in re.finditer(r"\.DialogBoxIndirectParamW\s*\(", text)]
     assert found == ["patch_mobile_furniture_pack.py"], found
+    gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    proc = gen[gen.index("static int __stdcall VF2PickDialogProc("):]
+    init = proc[proc.index("if (msg == 0x0110) {"):proc.index("if (msg == 0x0111) {")]
+    assert "VF2SbAttach(dlg);" in init
