@@ -129,7 +129,7 @@ def show_backup_details(parent, folders: list[Path], save_folder: Path | None = 
         state["backups"] = []
         index = folder_box.current()
         if index < 0 or not state["folders"]:
-            show(["No save folder of this game was found in Documents\\LDW."])
+            show(["No save folder of this game was found in Documents\\LDW or the folder picked with Save Folder."])
             return
         try:
             found = vf2_save_backup.list_backups(state["folders"][index])

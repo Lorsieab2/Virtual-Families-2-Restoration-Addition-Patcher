@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import vf2_log_tools as log_tools  # noqa: E402
 import vf2_save_backup as save_backup  # noqa: E402
+import vf2_save_folder as save_folder_resolver  # noqa: E402
 
 TITLE = "Virtual Families 2 Restoration/Addition Patcher"
 SETTING = "Check logs automatically"
@@ -50,12 +51,12 @@ SLACK_SECONDS = 5.0
 
 
 def save_folder_for(exe: Path, documents: Path | None = None) -> Path | None:
-    """Where the game at ``exe`` saves: Documents\\LDW\\<its file name cut at the first dot> (the game's MakePath)."""
-    documents = documents if documents is not None else save_backup.documents_folder()
-    if documents is None:
+    """Where the game at ``exe`` saves: <Documents, or the save root picked for this copy>\\LDW\\<its file name cut at
+    the first dot> (the game's MakePath; vf2_save_folder)."""
+    if not save_folder_resolver.exe_stem(exe):
         return None
-    name = save_backup.exe_save_folder_name(Path(exe).name)
-    return documents / "LDW" / name if name else None
+    documents = documents if documents is not None else save_backup.documents_folder()
+    return save_folder_resolver.save_folder_for(exe, documents)
 
 
 def wait_for_exit(pid: int) -> None:
