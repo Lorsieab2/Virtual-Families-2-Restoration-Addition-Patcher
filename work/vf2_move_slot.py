@@ -12,7 +12,12 @@ What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_sl
     * "Virtual Families 2 Patcher Data\\Children\\..." and "...\\Outfits\\..." sidecars of N and N+20 (and the
       ".unreadable-K.dat" ones a DLL set aside), and the Names file "...\\Names\\Virtual Families 2<N>.ldw.txt".
     * Everything in "Virtual Families 2 Patcher\\Save <N>\\": the Family History log, the Family Tree Maker's tree
-      file and edits, and its Family Tree folder (the page, report and pictures).
+      file and edits, and its Family Tree folder (the page, report and pictures). Not its "Logs\\Reconciliation"
+      (the read-only reconciliation's report, vf2_copy_slot.REGENERATED): once the move is done and verified,
+      the source's old report is sent to the Recycle Bin (vf2_translations.recycle; never deleted for good: a
+      path of 260 characters or more, which the Recycle Bin cannot take, stays where it is and is listed), and
+      its folder too when that leaves it empty. The target's is written again the next time a family window
+      shows it.
     * In the shared settings file "Virtual Families 20.ldw": the target's slot-menu entry gets the family's name
       and its in-use flag, and the source's gets "NEW PLAYER" and a clear flag, as the game itself writes them.
     The whole-folder backups in "Backups" are snapshots of every slot at once and stay as they are.
@@ -155,6 +160,8 @@ class Plan:
     overwritten: str | None = None                              # the family replaced ("(no name)" unreadable)
     fingerprints: tuple = ()                                    # what each file was when planned
     moved_record: Path | None = None                            # the log file given the Family Moved record
+    left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
+                                                                # sent to the Recycle Bin after the move
 
     @property
     def shown_name(self) -> str:
@@ -325,7 +332,11 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
         plan.removals = slot_files(folder, target)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
+    root_s = cs.slot_root(folder, source)
     for path in everything:
+        if path.is_relative_to(root_s) and cs.regenerated(path.relative_to(root_s)):
+            plan.left_out.append(path)                      # the reconciliation report: never moved, recycled
+            continue
         relative = path.relative_to(folder)
         try:
             raw = lp.long_path(path).read_bytes()
@@ -392,6 +403,9 @@ def preview_lines(plan: Plan, when: datetime) -> list[str]:
     lines = plan.preview()
     for path in plan.removals:
         lines.append(f"Kept in {aside_label(plan, when)}:  {path.relative_to(plan.folder)}")
+    for path in plan.left_out:
+        lines.append(f"{path.relative_to(plan.folder)}  ->  the Recycle Bin (the old reconciliation report; Save "
+                     f"{plan.target}'s is written again)")
     return lines
 
 
@@ -405,6 +419,7 @@ def confirm_and_move(
     parent=None,
     processes=None,
     now: datetime | None = None,
+    recycle=None,
 ) -> "MoveResult | None":
     """Refused at once while the game runs. A target that holds a family gets the replace question first; then the
     move's question over the list of every file. Only Yes to both backs up and moves exactly what was listed. None
@@ -418,7 +433,8 @@ def confirm_and_move(
     if not preview(parent, TITLE, move_text(plan, when), preview_lines(plan, when), "Move it?"):
         return None
     shown = plan.signature()
-    return run(lambda: move_slot(folder, source, target, processes=controller, now=when, expected=shown))
+    return run(lambda: move_slot(folder, source, target, processes=controller, now=when, expected=shown,
+                                 recycle=recycle))
 
 
 # ---------------------------------------------------------------------------
@@ -438,6 +454,10 @@ class MoveResult:
     removed: list[Path] = field(default_factory=list)            # the target's files, set aside
     set_aside: Path | None = None
     overwritten: str | None = None
+    left_out: list[Path] = field(default_factory=list)           # not moved: the reconciliation report
+    recycled: list[Path] = field(default_factory=list)           # of left_out: sent to the Recycle Bin
+    not_recycled: list[Path] = field(default_factory=list)       # of left_out: still in Save <S>
+    recycle_problem: str | None = None                           # why not_recycled are still there
 
 
 @dataclass
@@ -583,6 +603,7 @@ def move_slot(
     now: datetime | None = None,
     expected: tuple | None = None,
     _fail_after: int | None = None,
+    recycle=None,
 ) -> MoveResult:
     """Move the family in ``source`` and everything tied to that slot into ``target``.
 
@@ -590,7 +611,8 @@ def move_slot(
     would go is taken by something that is not the target's. Otherwise the folder is backed up first, the
     target's files are set aside, and every file is moved; on any failure everything is put back. ``expected`` is
     the plan the player was shown (Plan.signature): a different plan now refuses the move. ``_fail_after`` (tests
-    only) makes the move fail after that many files."""
+    only) makes the move fail after that many files. ``recycle`` replaces the Recycle Bin call in tests (a list of
+    paths; raises OSError when they cannot all go)."""
     folder = Path(folder)
     controller = processes if processes is not None else save_backup.WindowsProcesses()
     when = now or datetime.now()
@@ -632,6 +654,41 @@ def move_slot(
         raise MoveError(
             f"The move failed ({exc}); every file was put back and Save {source} and Save {target} are as they "
             f"were. A backup is in {backup.backup_folder}.") from exc
+    recycled, not_recycled, problem = _recycle_old_report(plan, recycle or _shell)
     return MoveResult(folder, source, target, plan.shown_name, backup,
                       [(m.source, m.target) for m in plan.moves], [m.target for m in plan.moves if m.data is not None],
-                      list(plan.removals), aside, plan.overwritten)
+                      list(plan.removals), aside, plan.overwritten, list(plan.left_out), recycled, not_recycled,
+                      problem)
+
+
+def _shell(paths: list[Path]) -> None:
+    import vf2_translations
+    vf2_translations.recycle(paths)
+
+
+def too_long_for_the_recycle_bin(path: Path) -> bool:
+    """Windows' shell takes no path of 260 characters or more (vf2_delete_slot's own rule): such a file stays."""
+    return lp.too_long(path)
+
+
+def _recycle_old_report(plan: Plan, send) -> tuple[list[Path], list[Path], str | None]:
+    """The source's old reconciliation report (plan.left_out), sent to the Recycle Bin once the move is done: never
+    deleted for good. A path the Recycle Bin cannot take (260 characters or more) stays, as Delete Player Slot
+    leaves one; so does everything when Windows refuses. Then the folders it leaves empty go. (recycled, still
+    there, why)."""
+    files = [p for p in plan.left_out if os.path.lexists(lp.long_path(p))]
+    sendable = [p for p in files if not too_long_for_the_recycle_bin(p)]
+    problem = None
+    if len(sendable) < len(files):
+        problem = "a path of 260 characters or more, which the Recycle Bin cannot take"
+    if sendable:
+        try:
+            send(sendable)
+        except OSError as exc:
+            problem = lp.shown_path(exc)
+    recycled = [p for p in files if not os.path.lexists(lp.long_path(p))]
+    left = [p for p in files if os.path.lexists(lp.long_path(p))]
+    if left and problem is None:
+        problem = "still there afterwards"
+    _remove_empty(cs.slot_root(plan.folder, plan.source), [])
+    return recycled, left, problem

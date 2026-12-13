@@ -31,6 +31,7 @@ import vf2_log_tools as lt  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
 import vf2_tree_last_names as T  # noqa: E402
+from save_snapshots import without_reconciliation_reports  # noqa: E402
 from test_log_tools import Processes  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
@@ -56,7 +57,8 @@ def keep_rule(folder, rule):
 
 
 def snapshot(folder):
-    return {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    """Every file but the read-only reconciliation's reports (save_snapshots)."""
+    return without_reconciliation_reports({p: p.read_bytes() for p in folder.rglob("*") if p.is_file()})
 
 
 def named(tree, name):

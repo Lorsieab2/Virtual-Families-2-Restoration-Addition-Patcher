@@ -519,7 +519,7 @@ def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None
     return log, (repair if repair.changes else None)
 
 
-def _family_part(entries: list) -> list:
+def family_part(entries: list) -> list:
     """The records of the family in the save: those after the last Evict Family or Start Over."""
     start = 0
     for i, e in enumerate(entries):
@@ -539,7 +539,7 @@ def _revived(e) -> bool:
 
 def _check_history_against_save(report: Report, folder: Path, slot: int, log: _Log, save) -> None:
     label = f"{LOGS}\\Save {slot}\\Logs\\Family History (against the save)"
-    part = _family_part(log.entries)
+    part = family_part(log.entries)
     numbers: dict[tuple[str, int], int] = {}
     for e in log.entries:
         numbers[(e.kind, e.number)] = numbers.get((e.kind, e.number), 0) + 1
@@ -1059,7 +1059,7 @@ def plan_missing_deaths(save, entries: list, whole_of) -> tuple[list[MissingDeat
     Death record by their name and sex (a record's head and body may differ from the tree's, which keeps the look
     they had when entered); two of one name and sex with fewer records are told apart by their head, or are left as
     they are and listed."""
-    part = _family_part(entries)
+    part = family_part(entries)
     recorded: dict[tuple[str, str], list[str]] = {}
     for e in part:
         if e.kind == "Death":

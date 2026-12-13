@@ -47,6 +47,7 @@ import vf2_genealogy as gen
 import vf2_line_colours
 import vf2_long_paths as lp
 import vf2_member_info
+import vf2_reconcile_view as reconcile_view
 import vf2_save_reader
 import vf2_save_backup as save_backup
 import vf2_tree_memory
@@ -612,6 +613,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
     go_button = ttk.Button(buttons, text=go_text)
     go_button.pack(side="left")
     ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+    reconcile_var = tk.StringVar()          # the read-only reconciliation's one line (vf2_reconcile_view)
+    ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+        row=row + 2, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
     def chosen():
         picked = slot_list.curselection()
@@ -624,6 +628,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
         return images_folder(images_var.get())
 
     def refresh(*_args) -> None:
+        index = folder_box.current()
+        where = state["folders"][index] if 0 <= index < len(state["folders"]) else None
+        reconcile_view.show(dialog, reconcile_var, where, reconcile_view.slot_of(where, chosen()))
         problem = None
         if not state["folders"]:
             problem = "No save folder was found. Choose one with Other... (Documents\\LDW\\<the game's name>)."

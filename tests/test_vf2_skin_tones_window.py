@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 import offline_vf2_patcher_gui as gui  # noqa: E402
+from save_snapshots import without_reconciliation_reports  # noqa: E402
 import test_vf2_skin_tones as tst  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_skin_tones as sk  # noqa: E402
@@ -86,7 +87,9 @@ class SkinTonesWindowTests(unittest.TestCase):
             pass
 
     def snapshot(self):
-        return {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}
+        """Every file but the read-only reconciliation's reports (save_snapshots)."""
+        return without_reconciliation_reports(
+            {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()})
 
     def rows(self, dialog):
         return {member.name: box for member, box in dialog._vf2_state["rows"]}

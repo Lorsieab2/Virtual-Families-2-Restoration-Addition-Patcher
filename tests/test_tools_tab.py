@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import offline_vf2_patcher_gui as gui
 import vf2_how_to_use as guides
 import vf2_save_backup as sb
+from save_snapshots import without_reconciliation_reports
 
 FOLDER = "Virtual Families 2 - Modded B202"
 
@@ -344,7 +345,9 @@ class ToolsTabTests(unittest.TestCase):
             gzip.decompress((fixtures / "one_generation_slot3.ldw.gz").read_bytes()))
 
     def _snapshot(self):
-        return {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}
+        """Every file but the read-only reconciliation's reports (save_snapshots)."""
+        return without_reconciliation_reports(
+            {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()})
 
     def test_rename_family_is_on_the_tools_tab_with_a_guide(self):
         labels = []
@@ -694,6 +697,50 @@ class ToolsTabTests(unittest.TestCase):
         self.assertIn("moved from Save 1 to Save 4", self.app.status_var.get())
         dialog.destroy()
 
+    def _report(self, slot: int = 1) -> Path:
+        report = (self.folder / "Virtual Families 2 Patcher" / f"Save {slot}" / "Logs" / "Reconciliation"
+                  / f"Virtual Families 2 Reconciliation - Save {slot}.txt")
+        report.parent.mkdir(parents=True)
+        report.write_bytes(b"Save 1: Testfamily\r\n")
+        return report
+
+    def test_a_copy_leaves_the_report_out_and_says_so_only_in_the_run_log(self):
+        self._real_saves()
+        self._report()
+        dialog = self.app.copy_player_slot()
+        self._pick_target(dialog, "Save 4 (empty)")
+        dialog._vf2_name_var.set("The Copies")
+        with mock.patch.object(self.app, "_confirm_copy", return_value=True):
+            dialog._vf2_start()
+        self.assertFalse((self.folder / "Virtual Families 2 Patcher" / "Save 4" / "Logs" / "Reconciliation").exists())
+        shown = self.info.call_args[0][1]
+        self.assertIn("copied to Save 4", shown)
+        self.assertNotIn("Reconciliation", shown)                   # Run Log only, as the Virtual Families 1 patcher
+        self.assertIn("Copy Player Slot: Save 1's Logs\\Reconciliation (1 file(s)) was left out of the copy; Save 4's is "
+                      "written again the next time a family window shows it.", self.app.log_text.get("1.0", "end"))
+        dialog.destroy()
+
+    def test_a_move_recycles_the_old_reconciliation_report_and_says_so_in_the_run_log(self):
+        import vf2_move_slot as ms
+        from test_delete_slot import FakeBin
+        self._real_saves()
+        report = self._report()
+        bin_ = FakeBin(self.folder)
+        dialog = self.app.copy_player_slot()
+        dialog._vf2_mode_var.set("move")
+        dialog.update()
+        self._pick_target(dialog, "Save 4 (empty)")
+        with mock.patch.object(ms, "_shell", bin_), \
+                mock.patch.object(ms, "too_long_for_the_recycle_bin", lambda path: False), \
+                mock.patch.object(self.app, "_confirm_preview", return_value=True):
+            dialog._vf2_start()
+        self.assertEqual(bin_.files, [report])
+        self.assertFalse(report.exists())
+        self.assertIn("Move Player Slot: Save 1's old reconciliation report (1 file(s) in Logs\\Reconciliation) was "
+                      "sent to the Recycle Bin, not moved; Save 4's is written again the next time a family window "
+                      "shows it.", self.app.log_text.get("1.0", "end"))
+        dialog.destroy()
+
     def test_delete_lists_every_slot_with_files_and_asks_twice(self):
         import vf2_delete_slot as ds
         self._real_saves()
@@ -872,7 +919,7 @@ class ToolsTabTests(unittest.TestCase):
             text = self.info.call_args[0][1]
             self.assertTrue(text.startswith("Game speed set to Paused in 2 save(s)"))
             self.assertIn("Virtual Families 22.ldw (not a family's save", text)
-            self.assertEqual(live(self.folder), live_before)
+            self.assertEqual(without_reconciliation_reports(live(self.folder)), live_before)
             self.assertEqual(gsp.unpaused_backup_saves(self.folder), [])
             self.assertFalse(dialog._vf2_pause_backups_var.get())
             self.assertEqual(dialog._vf2_pick_label.cget("text"), "Set other saves to Paused: none chosen")

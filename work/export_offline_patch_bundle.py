@@ -38,6 +38,8 @@ GUI_TOOL_FILES = (
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
+    "vf2_reconcile.py",      # the read-only reconciliation of a family's records, logs and files (its report)
+    "vf2_reconcile_view.py",  # its one line in every family window (worker thread), and the report written
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)

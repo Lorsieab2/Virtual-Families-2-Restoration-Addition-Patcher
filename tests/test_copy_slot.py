@@ -589,6 +589,22 @@ class BackupLabelTests(unittest.TestCase):
             self.assertEqual(info.label, "2026-10-31 12:00:00 (before copy)")
 
 
+
+class ReconciliationReportTests(Base):
+    """Save <N>\\Logs\\Reconciliation (vf2_reconcile's report) is written again when a family window shows a slot; a
+    copy would name the source's slot, so it is left out and listed."""
+
+    def test_the_report_is_left_out_of_a_copy_and_listed(self):
+        import vf2_reconcile
+        self.assertEqual(cs.REGENERATED, ("Logs", vf2_reconcile.REPORT_FOLDER))
+        report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt", b"Save 1: Testfamily\r\n")
+        result = self.copy()
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
+        self.assertIn((report, cs.REGENERATED_WHY), result.skipped)
+        self.assertEqual(report.read_bytes(), b"Save 1: Testfamily\r\n")        # the source's is only read
+        self.assertTrue((self.folder / PATCHER / "Save 4" / "Logs" / "Family History" / "Family History 1.txt").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
 
