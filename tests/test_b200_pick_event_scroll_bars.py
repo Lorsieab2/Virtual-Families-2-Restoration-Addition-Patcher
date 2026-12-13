@@ -213,9 +213,13 @@ int main() {
     Both("tilt left", a, b, WM_MOUSEHWHEEL, MAKEWPARAM(0, (WORD)(short)-WHEEL_DELTA), 0);
     Both("v top again", a, b, WM_VSCROLL, SB_TOP, 0);
     Both("h start again", a, b, WM_HSCROLL, SB_TOP, 0);
-    SetFocus(GetDlgItem(a, IDCANCEL)); Pump(); SetFocus(GetDlgItem(b, IDCANCEL)); Pump();
+    // each dialog's control takes the focus and then loses it (SetFocus(0)), so both get the same messages (the
+    // list's LBN_SETFOCUS and LBN_KILLFOCUS reach its window as WM_COMMAND, which refreshes the bars)
+    SetFocus(GetDlgItem(a, IDCANCEL)); Pump(); SetFocus(0); Pump();
+    SetFocus(GetDlgItem(b, IDCANCEL)); Pump(); SetFocus(0); Pump();
     Same("Cancel takes the focus", a, b);
-    SetFocus(GetDlgItem(a, 3001)); Pump(); SetFocus(GetDlgItem(b, 3001)); Pump();
+    SetFocus(GetDlgItem(a, 3001)); Pump(); SetFocus(0); Pump();
+    SetFocus(GetDlgItem(b, 3001)); Pump(); SetFocus(0); Pump();
     Same("the list takes the focus", a, b);
     ShowWindow(GetDlgItem(a, IDCANCEL), SW_HIDE); ShowWindow(GetDlgItem(b, IDCANCEL), SW_HIDE);
     Both("a control hidden, WM_COMMAND", a, b, WM_COMMAND, MAKEWPARAM(0, 0), 0);
