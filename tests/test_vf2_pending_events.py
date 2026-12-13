@@ -309,7 +309,7 @@ int main() {
     gChooseWhy = 0;
     VF2EventsDeliverPending(0, 0);
     CHECK(gSaids == 5 && gSaidQueued == 2 && gSaidPaid == 2000 && gMessages == 0 && Money.total == 8000);
-    CHECK(gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtHow, "it could not happen when it was due"));
+    CHECK(gBoughtWhat == kVF2PurchaseRefunded && !strcmp(gBoughtHow, "It could not happen when it was due."));
     gEditorDll = false; gSaids = 0; gChooseForPaid = -99;
 
     // The reviewer on #679: with 32 bought events waiting, the editor never opens (nothing written for nothing).
