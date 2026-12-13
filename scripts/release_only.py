@@ -47,6 +47,9 @@ RELEASE_ONLY = (
     "work/test_transparent_furniture_drop.py::TheCompiledObject::"
     "test_every_undefined_external_is_one_the_stock_objects_export",
     "work/test_generated_cpp_compiles.py::TestEveryGeneratedUnitCompiles::test_each_file_compiles",
+    # the popup lag benchmark (2026-12-11): four native builds and timed runs, several minutes
+    "tests/test_b200_popup_lag_bench.py::test_the_text_code_gives_the_same_results_before_and_now",
+    "tests/test_b200_popup_lag_bench.py::test_the_layering_code_gives_the_same_steps_before_and_now",
 )
 RELEASE_SKIP_REASON = "release-only (slow): run with --release or VF2_RELEASE=1"
 

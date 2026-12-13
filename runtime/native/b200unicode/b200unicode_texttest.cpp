@@ -100,6 +100,42 @@ EXPORT unsigned UtBreaks(const unsigned char *s, unsigned n, unsigned char *flag
     return k;
 }
 
+// ut::ComputeBreaks without the remembered breaks (the work it did for every call before): st.brk[0..cap) after it.
+EXPORT void UtBreaksFresh(const unsigned char *s, unsigned n, unsigned char *flags, unsigned cap) {
+    static ut::LineState fresh;
+    for (unsigned k = 0; k <= ut::kMaxLineUnits; ++k) fresh.brk[k] = 0;
+    bool ascii = true;
+    for (unsigned i = 0; i < n && ascii; ++i) if (s[i] >= 0x80) ascii = false;
+    if (!ascii) {
+        if (void (*load)() = ut::IcuLoader()) load();
+        ut::ComputeBreaksOnce(s, n, fresh);
+    }
+    for (unsigned i = 0; i < cap && i <= ut::kMaxLineUnits; ++i) flags[i] = fresh.brk[i];
+}
+
+// ut::ComputeBreaks as the game calls it (remembered breaks): st.brk[0..cap) after it.
+EXPORT void UtBreaksAll(const unsigned char *s, unsigned n, unsigned char *flags, unsigned cap) {
+    ut::ComputeBreaks(s, n, State);
+    for (unsigned i = 0; i < cap && i <= ut::kMaxLineUnits; ++i) flags[i] = State.brk[i];
+}
+
+// ICU's breaks of a UTF-16 text with a new iterator each time (as icu::Boundaries did before it kept one), and with
+// icu::Boundaries itself. Returns 1 or 2 when both agree on whether ICU could be used, -1 when not, 0 without icu.dll.
+EXPORT int UtIcuBoundaries(const wchar_t *text, int length, unsigned char *fresh, unsigned char *kept) {
+    icu::Install();
+    if (!(icu::Open && icu::First && icu::Next && icu::Close && icu::Property)) return 0;
+    int status = 0;
+    void *it = icu::Open(2, "", text, length, &status);
+    bool ok = it != 0 && status <= 0;
+    if (ok) for (int b = icu::First(it); b >= 0 && b <= length; b = icu::Next(it)) fresh[b] = 1;
+    if (it) icu::Close(it);
+    bool ok2 = icu::Boundaries(text, length, kept);
+    return ok == ok2 ? (ok ? 1 : 2) : -1;
+}
+
+// whether icu.dll gave ubrk_setText (one iterator is kept and given each text)
+EXPORT int UtIcuKeeps() { icu::Install(); return icu::SetText != 0 ? 1 : 0; }
+
 EXPORT unsigned UtFit(const unsigned char *s, unsigned n, unsigned maxBytes, unsigned char *out) {
     static unsigned cps[4096];
     return ut::Fit(s, n, maxBytes, out, cps, 4096);

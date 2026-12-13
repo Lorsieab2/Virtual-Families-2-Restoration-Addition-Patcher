@@ -79,6 +79,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <intrin.h>
 #include <math.h>
 
 #include "b200skin_sites.h"
@@ -1009,7 +1010,7 @@ static bool Codes(Bits &b, unsigned char *out, unsigned cap, unsigned &at, const
 static bool Inflate(const unsigned char *in, unsigned n, unsigned char *out, unsigned cap, unsigned *made) {
     Bits b = { in, in + n, 0, 0, false };
     unsigned at = 0;
-    static Huffman lit, dist;
+    Huffman lit = {}, dist = {};             // the calling thread's own (the pre-warm worker reads masks too)
     for (;;) {
         unsigned last = Take(b, 1), type = Take(b, 2);
         if (b.bad) return false;
@@ -1073,11 +1074,16 @@ static bool Inflate(const unsigned char *in, unsigned n, unsigned char *out, uns
     return true;
 }
 
+// CRC-32 a byte at a time from a table (the same number as eight shifts a byte; the table is the caller's own, so any
+// thread may check a mask).
 static unsigned Crc32(const unsigned char *p, unsigned n, unsigned crc = 0xFFFFFFFFu) {
-    for (unsigned i = 0; i < n; ++i) {
-        crc ^= p[i];
-        for (int k = 0; k < 8; ++k) crc = crc & 1 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+    unsigned table[256];
+    for (unsigned b = 0; b < 256; ++b) {
+        unsigned c = b;
+        for (int k = 0; k < 8; ++k) c = c & 1 ? (c >> 1) ^ 0xEDB88320u : c >> 1;
+        table[b] = c;
     }
+    for (unsigned i = 0; i < n; ++i) crc = table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
     return crc;
 }
 static unsigned Big32(const unsigned char *p) { return (unsigned)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -1101,9 +1107,17 @@ static unsigned char *ReadWhole(const wchar_t *path, unsigned *size, unsigned mo
 
 static const unsigned long long kFnvBasis = 0xCBF29CE484222325ull;
 static const unsigned long long kFnvPrime = 0x100000001B3ull;
+// FNV-1a 64: h ^= byte, h *= kFnvPrime (2^40 + 0x1B3), the multiply done in 32-bit halves -- the same number, without
+// a 64-bit multiply call for every byte of a sheet of several megabytes.
 static unsigned long long Fnv(unsigned long long h, const unsigned char *p, unsigned n) {
-    for (unsigned i = 0; i < n; ++i) { h ^= p[i]; h *= kFnvPrime; }
-    return h;
+    unsigned lo = (unsigned)h, hi = (unsigned)(h >> 32);
+    for (unsigned i = 0; i < n; ++i) {
+        lo ^= p[i];
+        const unsigned long long m = __emulu(lo, 0x1B3u);         // kFnvPrime's low half; its high half is 1 << 8
+        hi = hi * 0x1B3u + (unsigned)(m >> 32) + (lo << 8);
+        lo = (unsigned)m;
+    }
+    return (unsigned long long)hi << 32 | lo;
 }
 
 // The game's file `file` (under Images\) is the very file a mask was made from.
@@ -1164,8 +1178,13 @@ static unsigned char *LoadMaskPicture(const wchar_t *name, int width, int height
     if (ok) raw = (unsigned char *)VirtualAlloc(0, line * h, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (ok && raw) ok = Inflate(idat + 2, idatSize - 6, raw, line * h, &made) && made == line * h;
     if (ok && raw) {
-        unsigned a = 1, b = 0;
-        for (unsigned i = 0; i < made; ++i) { a = (a + raw[i]) % 65521; b = (b + a) % 65521; }
+        unsigned a = 1, b = 0;            // Adler-32, reduced every 5552 bytes (zlib's NMAX: b cannot overflow)
+        for (unsigned i = 0; i < made;) {
+            const unsigned stop = made - i > 5552 ? i + 5552 : made;
+            for (; i < stop; ++i) { a += raw[i]; b += a; }
+            a %= 65521;
+            b %= 65521;
+        }
         ok = (b << 16 | a) == Big32(idat + idatSize - 4);
     }
     if (ok && raw) {
@@ -1221,8 +1240,19 @@ enum { PIC_HOLIDAY = SKIN_SHEET_COUNT, PIC_PORTRAIT = SKIN_SHEET_COUNT + 2 * SKI
        PIC_COUNT = SKIN_SHEET_COUNT + 4 * SKIN_HOLIDAY_BODIES };
 enum { PIC_UNREAD = 0, PIC_READY = 1, PIC_REFUSED = 2 };
 struct Picture { int state; unsigned char *skin; unsigned stride; bool soft; };
-static Picture Pictures[PIC_COUNT];
-static unsigned char FrameState[SKIN_HOLIDAY_FRAME_COUNT + SKIN_HOLIDAY_PORTRAIT_COUNT];   // the file: PIC_*
+// Each picture's mask is read once a session, by whichever thread wants it first: the game's (PictureCopies[0]) or the
+// pre-warm worker's ([1], ahead of the first draw). Each thread reads into its own copy, then the first to finish
+// publishes it (PictureFrom: 0 none yet, else 1 + whose) in one step; a later one throws its own away. A published
+// picture never changes.
+static Picture PictureCopies[2][PIC_COUNT];
+static volatile LONG PictureFrom[PIC_COUNT];
+static bool OnWorker();
+
+static const Picture *Published(int pic) {
+    const LONG from = PictureFrom[pic];
+    return from ? &PictureCopies[from - 1][pic] : 0;
+}
+static volatile LONG FrameState[SKIN_HOLIDAY_FRAME_COUNT + SKIN_HOLIDAY_PORTRAIT_COUNT];   // the file: PIC_*
 
 static unsigned EntryCache[0x800];        // image id -> its table entry (0 unread, 1 none)
 
@@ -1340,17 +1370,59 @@ static unsigned ToRgb(double L, double c, const SkinTone &t, double floor, doubl
 // middle count pixels: the solid ones, or every one when the part has none).
 struct Colour { unsigned key; unsigned count, all; double light; unsigned value; double weight; };
 enum { COLOUR_BITS = 17, COLOUR_SLOTS = 1 << COLOUR_BITS, COLOUR_MOST = COLOUR_SLOTS / 4 * 3 };
-static Colour Colours[COLOUR_SLOTS];
-static unsigned ColourOrder[COLOUR_SLOTS];
-static unsigned ColourCount;
-static bool CountAll;              // the person has no solid skin pixel: every skin pixel counts
+enum { LIP_ROW_MOST = 1 << 17, LIP_PIECE_MOST = 1 << 14, LIP_STEP_MOST = 64, LIP_TALL_MOST = 64 };
 
-static void ClearColours() {
+// ---- the recolour's working tables: one set for each thread that recolours, the game's own (GameWork) and the
+// pre-warm worker's (WarmWork: "the pre-warm" below), so the two never share a byte. Each function that uses them takes
+// its thread's set once (`SkinWork &W = Work();`) or is handed it; each name below is a macro for that set's table.
+struct SkinWork {
+    Colour colours[COLOUR_SLOTS];
+    unsigned colourOrder[COLOUR_SLOTS], colourCount;
+    bool countAll;                 // the person has no solid skin pixel: every skin pixel counts
+    unsigned char lipFlag[LIP_ROW_MOST], lipRedAt[LIP_ROW_MOST];   // lipRedAt: 0 not yet known, 1 red, 2 not
+    unsigned lipList[LIP_ROW_MOST], lipStart[LIP_ROW_MOST + 1], lipTodo[LIP_ROW_MOST], lipVisit[LIP_ROW_MOST];
+    unsigned lipStamp;
+    int lipRowMin[256], lipRowMax[256], lipLowest[256];
+    double ringValues[3][LIP_PIECE_MOST];
+    double pieceLab[3][LIP_PIECE_MOST], pieceC[LIP_PIECE_MOST], pieceHue[LIP_PIECE_MOST], pieceSorted[LIP_PIECE_MOST];
+    unsigned pieceRgb[LIP_PIECE_MOST], pieceMade[LIP_PIECE_MOST], pieceBest[LIP_PIECE_MOST];
+    unsigned pieceAt[LIP_PIECE_MOST];
+};
+static SkinWork GameWork;
+static SkinWork *WarmWork;                 // made once when the worker is first started; never freed
+static volatile DWORD WarmThread;          // the worker's thread id, 0 before it runs
+static bool OnWorker() { return WarmThread && GetCurrentThreadId() == WarmThread; }
+static SkinWork &Work() { return OnWorker() ? *WarmWork : GameWork; }
+#define Colours (W.colours)
+#define ColourOrder (W.colourOrder)
+#define ColourCount (W.colourCount)
+#define CountAll (W.countAll)
+#define LipFlag (W.lipFlag)
+#define LipRedAt (W.lipRedAt)
+#define LipList (W.lipList)
+#define LipStart (W.lipStart)
+#define LipTodo (W.lipTodo)
+#define LipVisit (W.lipVisit)
+#define LipStamp (W.lipStamp)
+#define LipRowMin (W.lipRowMin)
+#define LipRowMax (W.lipRowMax)
+#define LipLowest (W.lipLowest)
+#define RingValues (W.ringValues)
+#define PieceLab (W.pieceLab)
+#define PieceC (W.pieceC)
+#define PieceHue (W.pieceHue)
+#define PieceSorted (W.pieceSorted)
+#define PieceRgb (W.pieceRgb)
+#define PieceMade (W.pieceMade)
+#define PieceBest (W.pieceBest)
+#define PieceAt (W.pieceAt)
+
+static void ClearColours(SkinWork &W) {
     for (unsigned k = 0; k < ColourCount; ++k) Colours[ColourOrder[k]].key = 0;
     ColourCount = 0;
 }
 
-static Colour *FindColour(unsigned rgb, bool add) {
+static Colour *FindColour(SkinWork &W, unsigned rgb, bool add) {
     const unsigned key = rgb + 1;
     unsigned at = (key * 2654435761u) >> (32 - COLOUR_BITS);
     for (;;) {
@@ -1370,31 +1442,31 @@ static Colour *FindColour(unsigned rgb, bool add) {
 }
 
 // lighter, or as light and of a greater r + 256 g + 65536 b: one order, so Middle adds the colours up as Python does
-static bool Lighter(unsigned a, unsigned b) {
+static bool Lighter(SkinWork &W, unsigned a, unsigned b) {
     return Colours[a].light > Colours[b].light || (Colours[a].light == Colours[b].light && Colours[a].key > Colours[b].key);
 }
 
-static void SiftDown(unsigned *o, unsigned root, unsigned end) {
+static void SiftDown(SkinWork &W, unsigned *o, unsigned root, unsigned end) {
     while (2 * root + 1 < end) {
         unsigned child = 2 * root + 1;
-        if (child + 1 < end && Lighter(o[child + 1], o[child])) ++child;
-        if (!Lighter(o[child], o[root])) return;
+        if (child + 1 < end && Lighter(W, o[child + 1], o[child])) ++child;
+        if (!Lighter(W, o[child], o[root])) return;
         unsigned t = o[root]; o[root] = o[child]; o[child] = t;
         root = child;
     }
 }
 
-static void SortColours() {        // ColourOrder by lightness, darkest first (a heap sort: no library)
+static void SortColours(SkinWork &W) {        // ColourOrder by lightness, darkest first (a heap sort: no library)
     unsigned *o = ColourOrder;
     const unsigned n = ColourCount;
-    for (unsigned start = n / 2; start-- > 0;) SiftDown(o, start, n);
+    for (unsigned start = n / 2; start-- > 0;) SiftDown(W, o, start, n);
     for (unsigned end = n; end-- > 1;) {
         unsigned t = o[0]; o[0] = o[end]; o[end] = t;
-        SiftDown(o, 0, end);
+        SiftDown(W, o, 0, end);
     }
 }
 
-static double LightAt(unsigned index) {       // the index-th of the counted skin lightnesses, darkest first
+static double LightAt(SkinWork &W, unsigned index) {       // the index-th of the counted skin lightnesses, darkest first
     unsigned seen = 0, last = 0;
     for (unsigned k = 0; k < ColourCount; ++k) {
         const Colour &c = Colours[ColourOrder[k]];
@@ -1407,10 +1479,10 @@ static double LightAt(unsigned index) {       // the index-th of the counted ski
     return Colours[last].light;
 }
 
-static double Percentile(unsigned pixels, unsigned q) {         // _percentile: between neighbours in a straight line
+static double Percentile(SkinWork &W, unsigned pixels, unsigned q) {         // _percentile: between neighbours in a straight line
     const double at = (double)((pixels - 1) * q) / 100;
     const unsigned lo = (unsigned)at, hi = lo + 1 < pixels ? lo + 1 : pixels - 1;
-    const double a = LightAt(lo), b = LightAt(hi);
+    const double a = LightAt(W, lo), b = LightAt(W, hi);
     return a + (b - a) * (at - lo);
 }
 
@@ -1457,7 +1529,7 @@ static double ToneLight(const SkinTone &t, double raw, double rawUp, double sDow
 // it, every frame counting alike (a colour's `weight`: 1 / its frame's counted pixels, at least SkinFrameFull, for
 // each of its counted pixels: a frame with fewer counts in proportion); the reach halved SkinAnchorSteps times (the
 // toned skin is darker the higher the middle). `frames`: the frames' counted pixels, each at most SkinFrameFull.
-static double Middle(const SkinTone &t, double lo, double hi, unsigned frames) {
+static double Middle(SkinWork &W, const SkinTone &t, double lo, double hi, unsigned frames) {
     const double target = t.L + t.meanAbove;
     double a = lo, b = hi;
     for (unsigned step = 0; step < SkinAnchorSteps; ++step) {
@@ -1490,7 +1562,7 @@ static unsigned ShadeOne(const SkinTone &t, double raw, double down, double up, 
 }
 
 // shade: every colour of the person in tone t, their middle skin `mid`, its reach `down` and `up`.
-static void ShadeColours(const SkinTone &t, double mid, double down, double up) {
+static void ShadeColours(SkinWork &W, const SkinTone &t, double mid, double down, double up) {
     double sDown, sUp;
     Scales(t, down, up, &sDown, &sUp);
     for (unsigned k = 0; k < ColourCount; ++k) {
@@ -1530,16 +1602,7 @@ static double Distance(const double a[3], const double b[3]) {
     return sqrt(d0 * d0 + d1 * d1 + d2 * d2);
 }
 
-enum { LIP_ROW_MOST = 1 << 17, LIP_PIECE_MOST = 1 << 14, LIP_STEP_MOST = 64, LIP_TALL_MOST = 64 };
 enum { LF_OWN = 1, LF_INSIDE = 2, LF_EDGE = 4, LF_EYE = 8, LF_FOUND = 16, LF_PULL = 32, LF_TALL = 64, LF_SEEN = 128 };
-static unsigned char LipFlag[LIP_ROW_MOST], LipRedAt[LIP_ROW_MOST];   // LipRedAt: 0 not yet known, 1 red, 2 not
-static unsigned LipList[LIP_ROW_MOST], LipStart[LIP_ROW_MOST + 1], LipTodo[LIP_ROW_MOST], LipVisit[LIP_ROW_MOST];
-static unsigned LipStamp;
-static int LipRowMin[256], LipRowMax[256], LipLowest[256];
-static double RingValues[3][LIP_PIECE_MOST];
-static double PieceLab[3][LIP_PIECE_MOST], PieceC[LIP_PIECE_MOST], PieceHue[LIP_PIECE_MOST], PieceSorted[LIP_PIECE_MOST];
-static unsigned PieceRgb[LIP_PIECE_MOST], PieceMade[LIP_PIECE_MOST], PieceBest[LIP_PIECE_MOST];
-static unsigned PieceAt[LIP_PIECE_MOST];
 
 static double MedianOf(double *v, unsigned n) {         // _median (v is reordered)
     for (unsigned i = 1; i < n; ++i) {                  // insertion sort: a cheek ring is small
@@ -1578,7 +1641,7 @@ template <typename T> static void HeapSort(T *v, unsigned n) {     // ascending
 // _pieces: the row's pixels with any of flag bits `bits` split into 8-connected pieces (neighbours by pixel number,
 // as vf2_skin_art's), each found from its smallest pixel number, in that order. Returns the count; piece k is
 // LipList[LipStart[k] .. LipStart[k + 1]), in sheet order.
-static unsigned Pieces(unsigned char bits, unsigned n, int w) {
+static unsigned Pieces(SkinWork &W, unsigned char bits, unsigned n, int w) {
     const int d8[8] = { -w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1 };
     unsigned count = 0, used = 0;
     for (unsigned i = 0; i < n; ++i) LipFlag[i] &= (unsigned char)~LF_SEEN;
@@ -1626,8 +1689,9 @@ static unsigned LipSteps(double shaded, double top, double cheekL, double gap, d
 // median lightness) walks the steps, every pixel keeping its own hue, chroma and lightness offset from it, to the
 // first step at which the piece's mean OKLab distance from the toned cheek reaches the art's (and LIP_MARGIN more), or
 // the farthest. `centre` the person's middle, `cheek` / `toned` the cheek round the piece on the art and on the tone.
-static void LipPiece(const unsigned *rgb, unsigned count, double centre, const double cheek[3], const double toned[3],
-                     const SkinTone &t, double down, double up, double sDown, double sUp, unsigned *made) {
+static void LipPiece(SkinWork &W, const unsigned *rgb, unsigned count, double centre, const double cheek[3],
+                     const double toned[3], const SkinTone &t, double down, double up, double sDown, double sUp,
+                     unsigned *made) {
     double target = 0, darkest = 0;
     for (unsigned n = 0; n < count; ++n) {
         double lab[3];
@@ -1741,8 +1805,9 @@ static int PersonWidth(int i, int width) {
 // One head's lips (lip_pixels; the head: the mask in the cell from column cx0 to cx1 of the row): found on `from`,
 // written to `made`, the cheek round each piece of them (the mask within 2 px, in the cell, the lips not counted) read
 // from both. t, centre, down, up: the person's tone, middle and reach.
-static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0, int height,
-                     int cx0, int cx1, SdlSurface *made, const SkinTone &t, double centre, double down, double up) {
+static void ToneLips(SkinWork &W, const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0,
+                     int height, int cx0, int cx1, unsigned char *out, int outPitch, const SkinTone &t, double centre,
+                     double down, double up) {
     const SdlFormat *f = from->format;
     const unsigned rs = Shift(f->r), gs = Shift(f->g), bs = Shift(f->b), as = Shift(f->a);
     const int w = from->w, cw = cx1 - cx0;
@@ -1750,7 +1815,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
     const unsigned n = (unsigned)(w * height);
     const int d8[8] = { -w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1 };
 #define SKIN_IN(x, y) (((const unsigned *)((const unsigned char *)from->pixels + (y0 + (y)) * from->pitch))[x])
-#define SKIN_OUT(x, y) (((unsigned *)((unsigned char *)made->pixels + (y) * made->pitch))[x])
+#define SKIN_OUT(x, y) (((unsigned *)(out + (y) * outPitch))[x])
 #define SKIN_ALPHA(p) (f->a ? ((p) >> as) & 0xFF : 255u)
 #define SKIN_RGB(p) ((((p) >> rs) & 0xFF) | (((p) >> gs) & 0xFF) << 8 | (((p) >> bs) & 0xFF) << 16)
     auto pixel = [&](int i) -> unsigned { return SKIN_IN(i % w, i / w); };
@@ -1841,7 +1906,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
     }
     // an eye's white LIP_EYE_TALL rows tall or more (teeth are not)
     int tall[LIP_TALL_MOST][4], tallCount = 0;
-    const unsigned eyePieces = Pieces(LF_EYE, n, w);
+    const unsigned eyePieces = Pieces(W, LF_EYE, n, w);
     for (unsigned k = 0; k < eyePieces && tallCount < LIP_TALL_MOST; ++k) {
         int t0 = height, t1 = -1, x0 = w, x1 = -1;
         for (unsigned m = LipStart[k]; m < LipStart[k + 1]; ++m) {
@@ -1927,7 +1992,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
     bool found = false;
     for (int pool = 0; pool < 2 && !found; ++pool) {
         const unsigned char bit = (unsigned char)(pool ? LF_EDGE : LF_INSIDE);
-        const unsigned count = Pieces(bit, n, w);
+        const unsigned count = Pieces(W, bit, n, w);
         int lowestPiece = -1;
         for (unsigned k = 0; k < count; ++k) {
             const int low = lowOf(LipStart[k], LipStart[k + 1]);
@@ -1945,7 +2010,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
             }
         }
         if (found) {                                   // and the mouth's corner where it runs on past the face's edge
-            const unsigned all = Pieces(LF_INSIDE | LF_EDGE, n, w);
+            const unsigned all = Pieces(W, LF_INSIDE | LF_EDGE, n, w);
             for (unsigned k = 0; k < all; ++k) {
                 bool touches = false;
                 for (unsigned m = LipStart[k]; m < LipStart[k + 1] && !touches; ++m)
@@ -1960,7 +2025,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
     if (found) {
         const double crown = top + SkinLipCrown * (bottom - top);
         const int gx0 = hx0 - SkinLipEdge, gx1 = hx1 + SkinLipEdge;
-        const unsigned count = Pieces(LF_FOUND, n, w);
+        const unsigned count = Pieces(W, LF_FOUND, n, w);
         for (unsigned k = 0; k < count; ++k) {
             ++LipStamp;
             unsigned used = 0;
@@ -2028,7 +2093,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
                 && y >= top + SkinLipLow * (bottom - top) && red((int)i) && !warm((int)i) && standsOff((int)i, true))
                 LipFlag[i] |= LF_PULL;
         }
-        const unsigned count = Pieces(LF_PULL, n, w);
+        const unsigned count = Pieces(W, LF_PULL, n, w);
         if (found) {
             unsigned add = 0;
             for (unsigned k = 0; k < count; ++k) {
@@ -2072,7 +2137,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
     double sDown, sUp;
     Scales(t, down, up, &sDown, &sUp);
     const unsigned keep = ~(f->r | f->g | f->b);
-    const unsigned pieces = Pieces(LF_FOUND, n, w);
+    const unsigned pieces = Pieces(W, LF_FOUND, n, w);
     for (unsigned k = 0; k < pieces; ++k) {
         const unsigned from_ = LipStart[k], count = LipStart[k + 1] - from_;
         if (count > LIP_PIECE_MOST) continue;
@@ -2101,7 +2166,7 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
             for (int j = 0; j < 3; ++j) (pass ? toned : cheek)[j] = MedianOf(RingValues[j], ringCount);
         }
         for (unsigned m = 0; m < count; ++m) PieceRgb[m] = SKIN_RGB(pixel((int)LipList[from_ + m]));
-        LipPiece(PieceRgb, count, centre, cheek, toned, t, down, up, sDown, sUp, PieceMade + 0);
+        LipPiece(W, PieceRgb, count, centre, cheek, toned, t, down, up, sDown, sUp, PieceMade + 0);
         for (unsigned m = 0; m < count; ++m) {
             const int y = (int)LipList[from_ + m] / w, x = (int)LipList[from_ + m] % w;
             const unsigned p = SKIN_IN(x, y), c = PieceMade[m];
@@ -2119,17 +2184,12 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
 // frame's skin pixels counted (0), the person's skin colours counted (1), their reach, middle and each colour in the
 // tone (2), then the copy of the person (3). More colours than the table holds: 0, and the row is
 // drawn as the game draws it.
-static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0, int height,
-                           int cellWidth, int personWidth, unsigned tone, bool lips) {
-    if (cellWidth <= 0 || personWidth <= 0 || (personWidth + cellWidth - 1) / cellWidth > SKIN_MOST_FRAMES)
-        return 0;
+// ToneCells: the recolour itself, into `outRow` (`outPitch` bytes a line), on the calling thread's own tables; false
+// when the person has more colours than the table holds. MakeRow: the same into a new surface.
+static bool ToneCells(const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0, int height,
+                      int cellWidth, int personWidth, unsigned tone, bool lips, unsigned char *outRow, int outPitch) {
+    SkinWork &W = Work();
     const SdlFormat *f = from->format;
-    SdlSurface *made = CreateSurface(0, from->w, height, 32, f->r, f->g, f->b, f->a);
-    if (!made) return 0;
-    if (made->w != from->w || made->h != height || made->pitch < from->w * 4 || made->format->bytes != 4) {
-        FreeSurface(made);
-        return 0;
-    }
     unsigned short control = 0, precise = 0x27F;        // the recolour at double precision, whatever the game set
     __asm { fnstcw control }
     __asm { fldcw precise }
@@ -2162,7 +2222,7 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
                 const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
                                              f->a ? (p >> as) & 0xFF : 255);
                 if (!share) continue;
-                Colour *c = FindColour(((p >> rs) & 0xFF) | ((p >> gs) & 0xFF) << 8 | ((p >> bs) & 0xFF) << 16, true);
+                Colour *c = FindColour(W, ((p >> rs) & 0xFF) | ((p >> gs) & 0xFF) << 8 | ((p >> bs) & 0xFF) << 16, true);
                 if (!c) { ok = false; break; }
                 ++c->all;
                 ++every;
@@ -2178,24 +2238,24 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
         if (ok && every) {
             CountAll = solid == 0;
             const unsigned pixels = CountAll ? every : solid;
-            SortColours();
-            lo = Percentile(pixels, SkinPercentiles[0]);
-            hi = Percentile(pixels, SkinPercentiles[2]);
-            mid = Middle(SkinTones[tone], lo, hi, frames);
-            ShadeColours(SkinTones[tone], mid, mid - lo, hi - mid);
+            SortColours(W);
+            lo = Percentile(W, pixels, SkinPercentiles[0]);
+            hi = Percentile(W, pixels, SkinPercentiles[2]);
+            mid = Middle(W, SkinTones[tone], lo, hi, frames);
+            ShadeColours(W, SkinTones[tone], mid, mid - lo, hi - mid);
         }
         // 3. the copy: the skin in the tone (a part share blended over the game's own colour), everything else and
         // all alpha as it is
         for (int y = 0; y < height && ok; ++y) {
             const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
-            unsigned *out = (unsigned *)((unsigned char *)made->pixels + y * made->pitch);
+            unsigned *out = (unsigned *)(outRow + y * outPitch);
             for (int x = x0; x < x1; ++x) {
                 unsigned p = in[x];
                 const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
                                              f->a ? (p >> as) & 0xFF : 255);
                 if (share) {
                     const unsigned r = (p >> rs) & 0xFF, g = (p >> gs) & 0xFF, b = (p >> bs) & 0xFF;
-                    unsigned c = FindColour(r | g << 8 | b << 16, false)->value;
+                    unsigned c = FindColour(W, r | g << 8 | b << 16, false)->value;
                     if (share < 255) {     // round((toned * share + own * (255 - share)) / 255): never a half
                         const unsigned own[3] = { r, g, b };
                         unsigned v[3];
@@ -2214,18 +2274,326 @@ static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, cons
         if (ok && every && lips)
             for (int k = 0; x0 + k * cellWidth < x1; ++k)
                 if (frameCounted[k] >= SkinHeadMin)
-                    ToneLips(mask, mx0, my0, from, y0, height, x0 + k * cellWidth,
-                             x0 + (k + 1) * cellWidth < x1 ? x0 + (k + 1) * cellWidth : x1, made, SkinTones[tone],
-                             mid, mid - lo, hi - mid);
-        ClearColours();
+                    ToneLips(W, mask, mx0, my0, from, y0, height, x0 + k * cellWidth,
+                             x0 + (k + 1) * cellWidth < x1 ? x0 + (k + 1) * cellWidth : x1, outRow, outPitch,
+                             SkinTones[tone], mid, mid - lo, hi - mid);
+        ClearColours(W);
     }
     __asm { fldcw control }
-    if (!ok) {
+    return ok;
+}
+
+static SdlSurface *MakeRow(const Picture &mask, unsigned mx0, unsigned my0, const SdlSurface *from, int y0, int height,
+                           int cellWidth, int personWidth, unsigned tone, bool lips) {
+    if (cellWidth <= 0 || personWidth <= 0 || (personWidth + cellWidth - 1) / cellWidth > SKIN_MOST_FRAMES)
+        return 0;
+    const SdlFormat *f = from->format;
+    SdlSurface *made = CreateSurface(0, from->w, height, 32, f->r, f->g, f->b, f->a);
+    if (!made) return 0;
+    if (made->w != from->w || made->h != height || made->pitch < from->w * 4 || made->format->bytes != 4 ||
+        !ToneCells(mask, mx0, my0, from, y0, height, cellWidth, personWidth, tone, lips,
+                   (unsigned char *)made->pixels, made->pitch)) {        // this row is drawn as the game draws it
         FreeSurface(made);
         return 0;
     }
     ++B200Skin_Status.made;
     return made;
+}
+
+// ---------------------------------------------------------------- the pre-warm
+// One worker thread (StartWarm, at start-up) reads every sheet's mask ahead of the first draw, and after each load
+// (Prewarm) checks the Holiday outfits the family wears (their files and masks) and makes the rows the family's toned
+// people will be drawn from -- the house, the Details screen and the Family Tree -- with the very same ToneCells on its
+// own tables (SkinWork), from a copy of the game's pixels the game's thread made when it queued the row: it never
+// touches the game's memory, Rows, SDL or a file other than the pictures and masks it checks. The game's thread takes
+// a finished one when it first draws that row (TakeWarm: a copy into a surface of its own, then into Rows as if it had
+// made it); one not finished yet it makes itself, as without the worker, and never waits.
+// A row's state: who may touch it. FREE, WAITING and READY rows are the game thread's to change; MAKING ones the
+// worker's (the game may only mark one DROPPED: the worker then throws it away). Whoever lets a row go frees its `in`
+// and `pixels` (each 0 or a VirtualAlloc).
+enum { WARM_FREE = 0, WARM_WAITING = 1, WARM_MAKING = 2, WARM_READY = 3, WARM_DROPPED = 4, WARM_TAKEN = 5 };
+enum { WARM_MOST = 512 };
+static const unsigned WARM_BYTES_MOST = 48u << 20;     // a load's queued rows (each counted twice: copy and made row)
+struct WarmRow {
+    volatile LONG state;
+    int pic, row, height, frame;  // frame: the Holiday file the row is drawn from (FrameFileReady), -1 for a sheet
+    unsigned tone, mx0, my0;      // as RowFor's
+    int cellWidth, personWidth;
+    bool lips;
+    SdlFormat format;
+    const unsigned char *source;  // the game's picture the row was copied from (its first line): only compared
+    int width, sourcePitch;
+    unsigned char *in;            // the copy of the game's pixels, width * 4 bytes a line (freed once the row is made)
+    unsigned char *pixels;        // the made row, the same size
+};
+static WarmRow WarmRows[WARM_MOST];
+static HANDLE WarmWake;                    // set: the worker has something to do (0: there is no worker)
+static volatile LONG WarmSheets;           // bit i: the worker reads sheet i
+static volatile LONG WarmOutfits;          // bit k: the worker checks Holiday outfit k (sex * BODIES + body - 50)
+static volatile unsigned WarmCsr;          // the game thread's SSE control word, the worker's too
+static bool PictureReady(int pic);
+static bool FrameFileReady(unsigned k);
+
+static void WarmFree(WarmRow &r) {
+    if (r.in) VirtualFree(r.in, 0, MEM_RELEASE);
+    if (r.pixels) VirtualFree(r.pixels, 0, MEM_RELEASE);
+    r.in = r.pixels = 0;
+}
+
+static bool WarmTone(WarmRow &r) {
+    if ((r.frame >= 0 && !FrameFileReady((unsigned)r.frame)) || !PictureReady(r.pic) || r.cellWidth <= 0
+        || r.personWidth <= 0 || (r.personWidth + r.cellWidth - 1) / r.cellWidth > SKIN_MOST_FRAMES)
+        return false;
+    r.pixels = (unsigned char *)VirtualAlloc(0, (unsigned)r.width * 4u * (unsigned)r.height, MEM_COMMIT | MEM_RESERVE,
+                                             PAGE_READWRITE);
+    const SdlSurface from = { 0, &r.format, r.width, r.height, r.width * 4, r.in };
+    return r.pixels && ToneCells(*Published(r.pic), r.mx0, r.my0, &from, 0, r.height, r.cellWidth, r.personWidth, r.tone,
+                                 r.lips, r.pixels, r.width * 4);
+}
+
+static DWORD WINAPI WarmMain(void *) {
+    WarmWork = (SkinWork *)VirtualAlloc(0, sizeof(SkinWork), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!WarmWork) return 0;                // the game's thread makes every row itself
+    WarmThread = GetCurrentThreadId();
+    for (;;) {
+        _mm_setcsr(WarmCsr);                // the same arithmetic as the game thread's, bit for bit
+        for (int i = 0; i < SKIN_SHEET_COUNT; ++i)
+            if (WarmSheets & (1L << i)) {
+                PictureReady(i);
+                _InterlockedAnd(&WarmSheets, ~(1L << i));
+            }
+        for (int k = 0; k < 2 * (int)SKIN_HOLIDAY_BODIES; ++k)
+            if (WarmOutfits & (1L << k)) {
+                for (unsigned f = 0; f < SKIN_HOLIDAY_FRAMES_PER_BODY; ++f)
+                    FrameFileReady((unsigned)k * SKIN_HOLIDAY_FRAMES_PER_BODY + f);
+                FrameFileReady(SKIN_HOLIDAY_FRAME_COUNT + (unsigned)k);
+                PictureReady(PIC_HOLIDAY + k);
+                PictureReady(PIC_PORTRAIT + k);
+                _InterlockedAnd(&WarmOutfits, ~(1L << k));
+            }
+        for (int k = 0; k < WARM_MOST; ++k) {
+            WarmRow &r = WarmRows[k];
+            if (_InterlockedCompareExchange(&r.state, WARM_MAKING, WARM_WAITING) != WARM_WAITING) continue;
+            const bool made = WarmTone(r);
+            VirtualFree(r.in, 0, MEM_RELEASE);                  // the copy: done with
+            r.in = 0;
+            if (made && _InterlockedCompareExchange(&r.state, WARM_READY, WARM_MAKING) == WARM_MAKING) continue;
+            WarmFree(r);                                        // not made, or no longer wanted (DROPPED)
+            _InterlockedExchange(&r.state, WARM_FREE);
+        }
+        WaitForSingleObject(WarmWake, INFINITE);
+    }
+}
+
+// The worker, once (from B200Skin_Startup): it reads every sheet now. Nothing when a thread cannot be made.
+static void StartWarm() {
+    WarmWake = CreateEventW(0, FALSE, FALSE, 0);
+    if (!WarmWake) return;
+    WarmCsr = _mm_getcsr();
+    WarmSheets = (1L << SKIN_SHEET_COUNT) - 1;
+    HANDLE thread = CreateThread(0, 0, WarmMain, 0, 0, 0);
+    if (!thread) {
+        CloseHandle(WarmWake);
+        WarmWake = 0;
+        return;
+    }
+    HMODULE pinned = 0;                    // the worker's code stays loaded for as long as the process lives
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&WarmMain,
+                       &pinned);
+    SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
+    CloseHandle(thread);
+}
+
+// Every row queued and not drawn yet is let go (a new load: another family).
+static void DropWarm() {
+    for (int k = 0; k < WARM_MOST; ++k) {
+        WarmRow &r = WarmRows[k];
+        if (_InterlockedCompareExchange(&r.state, WARM_DROPPED, WARM_MAKING) == WARM_MAKING) continue;
+        if (_InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_WAITING) == WARM_WAITING
+            || _InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_READY) == WARM_READY) {
+            WarmFree(r);
+            _InterlockedExchange(&r.state, WARM_FREE);
+        }
+    }
+}
+
+static bool Cached(int pic, int row, unsigned tone) {
+    const unsigned at = ((unsigned)pic * 131u + (unsigned)row * 11u + tone) % ROW_COUNT;
+    for (int probe = 0; probe < ROW_COUNT; ++probe) {
+        const Row &r = Rows[(at + probe) % ROW_COUNT];
+        if (r.surface && r.pic == pic && r.row == row && r.tone == tone) return true;
+    }
+    return false;
+}
+
+// RowFor(pic, row, tone, mx0, my0, live, y0, height, cellWidth, personWidth, lips)'s row, the Holiday file `frame`'s
+// (-1: a sheet), for the worker to make, unless it is made or queued already or the queue is full. `bytes`: what is
+// queued so far.
+static void WarmAdd(int pic, int row, unsigned tone, unsigned mx0, unsigned my0, const SdlSurface *live, int y0,
+                    int height, int cellWidth, int personWidth, bool lips, int frame, unsigned *bytes) {
+    if (row < 0 || tone < 1 || tone > SKIN_TONE_COUNT || !live || !live->pixels || live->format->bytes != 4
+        || y0 < 0 || height <= 0 || y0 + height > live->h || Cached(pic, row, tone))
+        return;
+    const unsigned size = (unsigned)live->w * 4u * (unsigned)height;
+    if (*bytes + 2 * size > WARM_BYTES_MOST) return;
+    WarmRow *free_ = 0;
+    for (int k = 0; k < WARM_MOST; ++k) {
+        WarmRow &r = WarmRows[k];
+        const LONG state = r.state;
+        if (state == WARM_FREE) { if (!free_) free_ = &r; continue; }
+        if (state != WARM_DROPPED && r.pic == pic && r.row == row && r.tone == tone) return;
+    }
+    if (!free_) return;
+    unsigned char *own = (unsigned char *)VirtualAlloc(0, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!own) return;
+    const unsigned char *source = (const unsigned char *)live->pixels + y0 * live->pitch;
+    for (int y = 0; y < height; ++y)
+        Copy(own + (unsigned)y * (unsigned)live->w * 4u, source + y * live->pitch, (unsigned)live->w * 4u);
+    free_->pic = pic;
+    free_->row = row;
+    free_->tone = tone;
+    free_->mx0 = mx0;
+    free_->my0 = my0;
+    free_->height = height;
+    free_->cellWidth = cellWidth;
+    free_->personWidth = personWidth;
+    free_->lips = lips;
+    free_->frame = frame;
+    free_->format = *live->format;
+    free_->source = source;
+    free_->width = live->w;
+    free_->sourcePitch = live->pitch;
+    free_->in = own;
+    free_->pixels = 0;
+    *bytes += 2 * size;
+    _InterlockedExchange(&free_->state, WARM_WAITING);
+}
+
+static SdlSurface *LiveSurface(unsigned image, unsigned part, const unsigned char **gridOut);
+
+// Row `row` of sheet `pic` as SwapBlit draws it.
+static void WarmQueue(int pic, int row, unsigned tone, unsigned *bytes) {
+    const SkinSheetInfo &info = SkinSheetInfos[pic];
+    const unsigned char *grid = 0;
+    const SdlSurface *live = LiveSurface(info.image, info.part, &grid);
+    if (!live || live->w != info.width || live->h != info.height) return;
+    const int cellHeight = *(const int *)(grid + SKIN_GRID_CELL_HEIGHT);
+    if (cellHeight <= 0) return;
+    WarmAdd(pic, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight,
+            CellWidth(pic, live->w), PersonWidth(pic, live->w), SkinColumns[pic].lips, -1, bytes);
+}
+
+// Holiday outfit `k` (sex * BODIES + body - 50) as SwapHoliday draws it: its Details picture, or its frames (those the
+// game has loaded).
+static void WarmOutfit(int k, unsigned tone, bool portrait, unsigned *bytes) {
+    const unsigned char *grid = 0;
+    if (portrait) {
+        const SdlSurface *live = LiveSurface(((const unsigned *)SITE(HOL_DETAIL_IDS))[k], 0, &grid);
+        if (live && live->w == SKIN_PORTRAIT && live->h == SKIN_PORTRAIT)
+            WarmAdd(PIC_PORTRAIT + k, 0, tone, 0, 0, live, 0, live->h, live->w, live->w, false,
+                    (int)SKIN_HOLIDAY_FRAME_COUNT + k, bytes);
+        return;
+    }
+    for (int f = 0; f < (int)SKIN_HOLIDAY_FRAMES_PER_BODY; ++f) {
+        const unsigned at = (unsigned)k * SKIN_HOLIDAY_FRAMES_PER_BODY + (unsigned)f;
+        const SdlSurface *live = LiveSurface(((const unsigned *)SITE(HOL_FRAME_IDS))[at], 0, &grid);
+        if (live && live->w == SKIN_FRAME && live->h == SKIN_FRAME)
+            WarmAdd(PIC_HOLIDAY + k, f, tone, (unsigned)f * SKIN_FRAME, 0, live, 0, live->h, live->w, live->w, false,
+                    (int)at, bytes);
+    }
+}
+
+// After a load: the rows of everybody in the house who is drawn in a tone -- the Details screen's first, then the
+// heads, the actions and sitting, and the bodies (a Holiday outfit's own pictures for bodies 50 to 53) -- then the
+// Family Tree's people. The sheets, rows and columns are vf2_people_pictures.py's: one row per head or body value; the
+// ..10 head sheets from age 900; the Family Tree draws the young big head and the big body, row 49 for an outfit past
+// it. Nothing else: a row nobody in this family is drawn with is never made ahead.
+static void Prewarm() {
+    if (!WarmWake || Suspended) return;
+    DropWarm();
+    enum { F_HEADS = 0, F_BODIES = 2, F_ACTIONS = 3, F_SIT = 4, M_HEADS = 5, M_BODIES = 7, M_ACTIONS = 8, M_SIT = 9,
+           BIG_HEADS = 10, BIG_BODIES = 12, LAST_ROW = 49 };
+    unsigned bytes = 0;
+    LONG outfits = 0;
+    for (int pass = 0; pass < 4; ++pass)
+        for (int slot = 0; slot < (int)SKIN_HOUSEHOLD_SLOTS; ++slot) {
+            const unsigned packed = Exists(slot) ? ToneForSlot(slot) : 0;
+            const unsigned tone = packed & 0xFF;
+            if (!tone) continue;
+            const unsigned char *v = Villager(slot);
+            const bool female = (packed & 0x100u) != 0, old = I32(v, SKIN_VILLAGER_AGE) >= 900;
+            const int head = I32(v, SKIN_VILLAGER_HEAD), body = (int)((packed >> 16) & 0xFF);
+            const int outfit = body >= (int)SKIN_HOLIDAY_FIRST_BODY
+                && body < (int)(SKIN_HOLIDAY_FIRST_BODY + SKIN_HOLIDAY_BODIES)
+                ? (female ? 0 : 1) * (int)SKIN_HOLIDAY_BODIES + body - (int)SKIN_HOLIDAY_FIRST_BODY : -1;
+            if (outfit >= 0) outfits |= 1L << outfit;
+            if (pass == 0) {
+                WarmQueue(BIG_HEADS + (old ? 1 : 0), head, tone, &bytes);
+                if (outfit >= 0) WarmOutfit(outfit, tone, true, &bytes);
+                else WarmQueue(BIG_BODIES, body, tone, &bytes);
+            } else if (pass == 1) {
+                WarmQueue((female ? F_HEADS : M_HEADS) + (old ? 1 : 0), head, tone, &bytes);
+            } else if (outfit >= 0) {
+                if (pass == 2) WarmOutfit(outfit, tone, false, &bytes);
+            } else if (pass == 2) {
+                WarmQueue(female ? F_ACTIONS : M_ACTIONS, body, tone, &bytes);
+                WarmQueue(female ? F_SIT : M_SIT, body, tone, &bytes);
+            } else {
+                WarmQueue(female ? F_BODIES : M_BODIES, body, tone, &bytes);
+            }
+        }
+    for (unsigned k = 0; k < EntryCount; ++k) {
+        const Entry &e = Entries[k];
+        const unsigned tone = Drawn(&e);
+        if (!tone || !e.gen[0]) continue;
+        WarmQueue(BIG_HEADS, e.head, tone, &bytes);
+        WarmQueue(BIG_BODIES, e.body < LAST_ROW ? e.body : LAST_ROW, tone, &bytes);
+    }
+    _InterlockedOr(&WarmOutfits, outfits);
+    WarmCsr = _mm_getcsr();
+    SetEvent(WarmWake);
+}
+
+// A row the worker made for this draw (0: none; the game's thread then makes it itself). Never waits: one still
+// queued is taken off the queue, one being made is let go.
+static SdlSurface *TakeWarm(int pic, int row, unsigned tone, const SdlSurface *from, int y0, int height) {
+    for (int k = 0; k < WARM_MOST; ++k) {
+        WarmRow &r = WarmRows[k];
+        for (;;) {
+            const LONG state = r.state;
+            if (state == WARM_FREE || state == WARM_DROPPED || r.pic != pic || r.row != row || r.tone != tone)
+                break;
+            if (state == WARM_WAITING) {
+                if (_InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_WAITING) != WARM_WAITING) continue;
+                WarmFree(r);
+                _InterlockedExchange(&r.state, WARM_FREE);
+                return 0;
+            }
+            if (state == WARM_MAKING) {
+                if (_InterlockedCompareExchange(&r.state, WARM_DROPPED, WARM_MAKING) == WARM_MAKING) return 0;
+                continue;
+            }
+            if (_InterlockedCompareExchange(&r.state, WARM_TAKEN, WARM_READY) != WARM_READY) continue;
+            const SdlFormat *f = from->format;
+            SdlSurface *made = 0;
+            if (r.source == (const unsigned char *)from->pixels + y0 * from->pitch && r.width == from->w
+                && r.sourcePitch == from->pitch && r.height == height && r.format.r == f->r && r.format.g == f->g
+                && r.format.b == f->b && r.format.a == f->a)
+                made = CreateSurface(0, from->w, height, 32, f->r, f->g, f->b, f->a);
+            if (made && (made->w != from->w || made->h != height || made->pitch < from->w * 4
+                         || made->format->bytes != 4)) {
+                FreeSurface(made);
+                made = 0;
+            }
+            for (int y = 0; made && y < height; ++y)
+                Copy((unsigned char *)made->pixels + y * made->pitch, r.pixels + y * from->w * 4, (unsigned)from->w * 4u);
+            WarmFree(r);
+            _InterlockedExchange(&r.state, WARM_FREE);
+            if (made) ++B200Skin_Status.made;
+            return made;
+        }
+    }
+    return 0;
 }
 
 static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigned my0, const SdlSurface *from, int y0,
@@ -2238,7 +2606,8 @@ static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigne
         if (!r.surface && !free_) free_ = &r;
     }
     if (!free_) { DropOldest(0); return 0; }       // full: this draw is the game's own, the next finds room
-    SdlSurface *made = MakeRow(Pictures[pic], mx0, my0, from, y0, height, cellWidth, personWidth, tone, lips);
+    SdlSurface *made = TakeWarm(pic, row, tone, from, y0, height);
+    if (!made) made = MakeRow(*Published(pic), mx0, my0, from, y0, height, cellWidth, personWidth, tone, lips);
     if (!made) return 0;
     free_->surface = made;
     free_->pic = (unsigned short)pic;
@@ -2253,8 +2622,11 @@ static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigne
 }
 
 static bool PictureReady(int pic) {
-    Picture &p = Pictures[pic];
-    if (p.state == PIC_UNREAD) {
+    const Picture *done = Published(pic);
+    if (done) return done->state == PIC_READY;
+    const int mine = OnWorker() ? 1 : 0;
+    Picture &p = PictureCopies[mine][pic];
+    {
         if (pic < SKIN_SHEET_COUNT) {
             const SkinSheetInfo &info = SkinSheetInfos[pic];
             if (SameFile(info.file, info.fileSize, info.fileHash))
@@ -2267,22 +2639,28 @@ static bool PictureReady(int pic) {
                                                 &p.soft);
         }
         p.state = p.skin ? PIC_READY : PIC_REFUSED;
-        if (p.skin) ++B200Skin_Status.sheets; else ++B200Skin_Status.refused;
     }
-    return p.state == PIC_READY;
+    if (_InterlockedCompareExchange(&PictureFrom[pic], mine + 1, 0) == 0) {
+        _InterlockedIncrement((volatile LONG *)(p.skin ? &B200Skin_Status.sheets : &B200Skin_Status.refused));
+    } else if (p.skin) {
+        VirtualFree(p.skin, 0, MEM_RELEASE);
+        p.skin = 0;
+    }
+    return Published(pic)->state == PIC_READY;
 }
 
 // A Holiday picture's own file (frame k of the helpers' table, or portrait k after them) is the one its mask was
-// made from.
+// made from. Checked once a session, by whichever thread wants it first (the pre-warm worker, ahead of the first draw
+// of an outfit the family wears); the first answer is the one kept.
 static bool FrameFileReady(unsigned k) {
-    unsigned char &s = FrameState[k];
-    if (s == PIC_UNREAD) {
+    if (FrameState[k] == PIC_UNREAD) {
         const SkinFrameInfo &info = k < SKIN_HOLIDAY_FRAME_COUNT ? SkinHolidayFrames[k]
                                                                 : SkinHolidayPortraits[k - SKIN_HOLIDAY_FRAME_COUNT];
-        s = (unsigned char)(SameFile(info.file, info.fileSize, info.fileHash) ? PIC_READY : PIC_REFUSED);
-        if (s == PIC_REFUSED) ++B200Skin_Status.refused;
+        const LONG s = SameFile(info.file, info.fileSize, info.fileHash) ? PIC_READY : PIC_REFUSED;
+        if (_InterlockedCompareExchange(&FrameState[k], s, PIC_UNREAD) == PIC_UNREAD && s == PIC_REFUSED)
+            _InterlockedIncrement((volatile LONG *)&B200Skin_Status.refused);
     }
-    return s == PIC_READY;
+    return FrameState[k] == PIC_READY;
 }
 
 // ================================================================ the hooks
@@ -2594,10 +2972,39 @@ static void NewPerson(int slot) {
     Spawned[slot] = true;
     ++B200Skin_Status.randomPeople;
 }
+// Row `row` of sheet `i` in tone `tone` as SwapBlit draws it, made now and kept in Rows (RowFor), so the first draw of
+// it only copies. Nothing when the game has not loaded the sheet's picture yet (the first draw then makes it).
+static void RowNow(int i, int row, unsigned tone) {
+    const SkinSheetInfo &info = SkinSheetInfos[i];
+    const unsigned char *grid = 0;
+    SdlSurface *live = LiveSurface(info.image, info.part, &grid);
+    if (!live || live->w != info.width || live->h != info.height || live->format->bytes != 4) return;
+    const int cellHeight = *(const int *)(grid + SKIN_GRID_CELL_HEIGHT);
+    if (cellHeight <= 0 || row < 0 || (row + 1) * cellHeight > live->h || !PictureReady(i)) return;
+    RowFor(i, row, tone, 0, (unsigned)(row * cellHeight), live, row * cellHeight, cellHeight, CellWidth(i, live->w),
+           PersonWidth(i, live->w), SkinColumns[i].lips);
+}
+
+// A random new person's portrait (DrawDetailVillager: the Adoption Certificate's and the proposal's big head and big
+// body, rows head and body of bigheads00/10.png and highrez_bodies_final2.png) made the moment they are rolled, before
+// the scene can draw them: their very first frame is drawn in their tone and only copies kept rows. (A Holiday outfit's
+// own Details picture is made at its first draw, as before: Init never gives a new person one.)
+static void PortraitRowsNow(int slot) {
+    enum { BIG_HEADS = 10, BIG_BODIES = 12 };
+    const unsigned char *v = Villager(slot);
+    const unsigned tone = slot >= 0 && slot < (int)SKIN_HOUSEHOLD_SLOTS && v ? ToneForSlot(slot) & 0xFF : 0;
+    if (!tone) return;
+    const int body = I32(v, SKIN_VILLAGER_BODY);
+    RowNow(BIG_HEADS + (I32(v, SKIN_VILLAGER_AGE) >= 900 ? 1 : 0), I32(v, SKIN_VILLAGER_HEAD), tone);
+    if (body < (int)SKIN_HOLIDAY_FIRST_BODY || body >= (int)(SKIN_HOLIDAY_FIRST_BODY + SKIN_HOLIDAY_BODIES))
+        RowNow(BIG_BODIES, body, tone);
+}
+
 static int __fastcall SpawnHook(void *manager, void *, int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8,
                                 int a9, int a10, int a11, int a12) {
     const int slot = ((SpawnFn)SpawnNext)(manager, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
     NewPerson(slot);
+    PortraitRowsNow(slot);
     return slot;
 }
 
@@ -2650,7 +3057,7 @@ static unsigned Get32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2
 
 enum { FILE_MISSING = 0, FILE_OK = 1, FILE_DAMAGED = -1, FILE_SHUT = -2, FILE_FOREIGN = -3 };
 static const unsigned kOpenTries = 5;
-static const DWORD kOpenWaitMs = 250;
+static const DWORD kOpenWaitMs[4] = { 10, 40, 200, 750 };   // about a second in all, as before; a short hold waits 10 ms, not 250
 
 static bool Transient(DWORD e) { return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED; }
 
@@ -2660,7 +3067,7 @@ static HANDLE OpenForRead(const char *path, DWORD *error) {
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
-        Sleep(kOpenWaitMs);
+        Sleep(kOpenWaitMs[k]);
     }
 }
 
@@ -2805,7 +3212,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     if (ok) ok = FlushFileBuffers(h);
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(temp); return false; }
     return true;
 }
 
@@ -2909,7 +3316,7 @@ static void AfterLoad(void *state, int slot) {
 
 static bool __fastcall GameStateLoad(void *state, void *, int slot) {
     bool loaded = NextLoad(state, slot);
-    if (loaded && slot >= 1 && slot <= 5) AfterLoad(state, slot);
+    if (loaded && slot >= 1 && slot <= 5) { AfterLoad(state, slot); Prewarm(); }
     return loaded;
 }
 
@@ -3067,7 +3474,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TonePicture(const wchar_t 
         format.bytes = 4;
         format.r = rMask; format.g = gMask; format.b = bMask; format.a = aMask;
         SdlSurface from = { 0, &format, width, height, pitch, pixels };
-        SdlSurface *made = MakeRow(Pictures[i], (unsigned)left, (unsigned)top, &from, 0, height, cellWidth,
+        SdlSurface *made = MakeRow(*Published(i), (unsigned)left, (unsigned)top, &from, 0, height, cellWidth,
                                    personWidth, (unsigned)tone, SkinColumns[i].lips);
         if (!made) return 0;
         for (int y = 0; y < height; ++y)
@@ -3089,7 +3496,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TonePicture(const wchar_t 
         format.bytes = 4;
         format.r = rMask; format.g = gMask; format.b = bMask; format.a = aMask;
         SdlSurface from = { 0, &format, width, height, pitch, pixels };
-        SdlSurface *made = MakeRow(Pictures[pic], 0, 0, &from, 0, height, width, width, (unsigned)tone, false);
+        SdlSurface *made = MakeRow(*Published(pic), 0, 0, &from, 0, height, width, width, (unsigned)tone, false);
         if (!made) return 0;
         for (int y = 0; y < height; ++y)
             CopyMemory((unsigned char *)pixels + y * pitch, (const unsigned char *)made->pixels + y * made->pitch,
@@ -3407,6 +3814,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_Startup() {
         B200Skin_Status.installed = 1;
         B200Skin_Status.spawnHooked = SpawnSite ? 1u : 0u;
         B200Skin_Status.staffHooked = StaffSite ? 1u : 0u;
+        StartWarm();
         Log("Skin Tones installed");
     }
     return (int)B200Skin_Status.installed;

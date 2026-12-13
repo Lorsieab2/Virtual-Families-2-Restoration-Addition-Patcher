@@ -68,6 +68,7 @@ WHOLE = (
     "tests/test_b200_skin_tones.py",
     "tests/test_b200_looks.py",               # builds vf2gender_b200.dll, vf2origlook_b200.dll and their harnesses
     "tests/test_b200_family_statistics.py",   # builds vf2stats_b200.dll and its harness (into a temporary folder)
+    "tests/test_b200_popup_lag_bench.py",     # its two tests share one module fixture: four native builds, once
     # build the SDL fixes' DLLs and harnesses (and, for the bridge, vf2outfits_b200.dll) into temporary folders
     "tests/test_b200_window_restore.py",
     "tests/test_b200_fullscreen_mouse.py",

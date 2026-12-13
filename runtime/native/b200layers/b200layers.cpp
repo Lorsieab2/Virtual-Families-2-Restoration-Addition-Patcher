@@ -222,16 +222,42 @@ struct Step { int id; int item; int step; };
 static Step Steps[LY_FM_MAX_RECORDS];
 static unsigned StepCount;
 
+// Every frame asks each piece's step: an index of Steps by (id, item), open addressing (twice as many slots as there
+// can be steps), made again only after Steps changed. A slot holds a place in Steps + 1, 0 = empty.
+static const unsigned kStepSlots = 2 * LY_FM_MAX_RECORDS;
+static unsigned short StepSlots[kStepSlots];
+static bool StepIndexStale = true;
+
+static unsigned StepSlot(int id, int item) {
+    return (((unsigned)id * 0x9E3779B1u) ^ ((unsigned)item * 0x85EBCA77u)) % kStepSlots;
+}
+
+static void IndexSteps() {
+    for (unsigned s = 0; s < kStepSlots; ++s) StepSlots[s] = 0;
+    for (unsigned i = 0; i < StepCount; ++i) {
+        unsigned s = StepSlot(Steps[i].id, Steps[i].item);
+        while (StepSlots[s]) s = (s + 1) % kStepSlots;
+        StepSlots[s] = (unsigned short)(i + 1);
+    }
+    StepIndexStale = false;
+}
+
 static int FindStep(int id, int item) {
-    for (unsigned i = 0; i < StepCount; ++i) if (Steps[i].id == id && Steps[i].item == item) return Steps[i].step;
+    if (!StepCount) return 0;
+    if (StepIndexStale) IndexSteps();
+    for (unsigned s = StepSlot(id, item); StepSlots[s]; s = (s + 1) % kStepSlots) {
+        const Step &st = Steps[StepSlots[s] - 1];
+        if (st.id == id && st.item == item) return st.step;
+    }
     return 0;
 }
 
+// The index is made again only when a step is added or removed (a new step for one already listed keeps its place).
 static void SetStep(int id, int item, int step) {
     for (unsigned i = 0; i < StepCount; ++i) {
         if (Steps[i].id != id || Steps[i].item != item) continue;
         if (step) Steps[i].step = step;
-        else Steps[i] = Steps[--StepCount];
+        else { Steps[i] = Steps[--StepCount]; StepIndexStale = true; }
         B200Layers_Status.steps = StepCount;
         return;
     }
@@ -240,11 +266,12 @@ static void SetStep(int id, int item, int step) {
         Steps[StepCount].item = item;
         Steps[StepCount].step = step;
         ++StepCount;
+        StepIndexStale = true;
     }
     B200Layers_Status.steps = StepCount;
 }
 
-static void ClearSteps() { StepCount = 0; B200Layers_Status.steps = 0; }
+static void ClearSteps() { StepCount = 0; StepIndexStale = true; B200Layers_Status.steps = 0; }
 
 // A load's records, given to the pieces at the next frame (the furniture is loaded by then).
 struct LayerRecord { int place, item, x, y, orientation, step; };
@@ -546,7 +573,7 @@ static unsigned Get32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2
 enum { FILE_MISSING = 0, FILE_OK = 1, FILE_DAMAGED = -1, FILE_SHUT = -2, FILE_FOREIGN = -3 };
 
 static const unsigned kOpenTries = 5;          // about a second in all
-static const DWORD kOpenWaitMs = 250;
+static const DWORD kOpenWaitMs[4] = { 10, 40, 200, 750 };   // about a second in all, as before; a short hold waits 10 ms, not 250
 
 static bool Transient(DWORD e) {
     return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED;
@@ -558,7 +585,7 @@ static HANDLE OpenForRead(const char *path, DWORD *error) {
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
-        Sleep(kOpenWaitMs);
+        Sleep(kOpenWaitMs[k]);
     }
 }
 
@@ -740,7 +767,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     if (ok) ok = FlushFileBuffers(h);
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(temp); return false; }
     return true;
 }
 
