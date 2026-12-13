@@ -35,7 +35,8 @@ import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
 import vf2_skin_tones
-from vf2_scrollbars import scrolled_listbox
+import scroll_both
+from vf2_scrollbars import open_page_window, scrolled_listbox, window_page
 from vf2_tree_editor_tools import scrollable_frame
 
 TOOLS_TITLE = "Virtual Families 2 Restoration/Addition Patcher"
@@ -155,7 +156,8 @@ class ToolsTabMixin:
         return ttk.Button(parent, text="?", width=2, command=lambda: self._show_how_to_use(key))
 
     def _scrolling_dialog(self, title: str) -> tuple[tk.Toplevel, ttk.Frame]:
-        """A dialog whose content scrolls once it is taller than the screen."""
+        """A dialog whose content scrolls both ways once it is larger than the window, both bars always shown
+        (scrollable_frame: resizable, its smallest size a third of the opening size)."""
         dialog = tk.Toplevel(self.root)
         dialog.title(title)
         dialog.transient(self.root)
@@ -431,8 +433,7 @@ class ToolsTabMixin:
         window = tk.Toplevel(self.root)
         window.title(f"How to use: {guide.title}")
         window.transient(self.root)
-        window.resizable(False, False)
-        frame = scrollable_frame(window, padding=16)
+        frame = scrollable_frame(window, padding=16)          # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold"), wraplength=480, justify="left").pack(
             anchor="w", pady=(0, 8))
         for line in guide.warning:      # red and bold (the owner's warning on Owner's Defaults)
@@ -508,11 +509,14 @@ class ToolsTabMixin:
         window.title("How to Use")
         window.transient(self.root)
         window.geometry("820x520")
-        window.columnconfigure(1, weight=1)
-        window.rowconfigure(0, weight=1)
+        # The window's page, both bars always shown (the owner, 2026-12-12); the list and the page in it have theirs.
+        body = window_page(window)
+        scroll_both.always_resizable(window)
+        body.columnconfigure(1, weight=1)
+        body.rowconfigure(0, weight=1)
         keys = [key for key in vf2_how_to_use.keys()
                 if not (key in SKIN_TONE_GUIDES and vf2_skin_tones.HELD_FOR_NEXT_RELEASE)]
-        topics_box, topics = scrolled_listbox(window, width=30, exportselection=False)
+        topics_box, topics = scrolled_listbox(body, width=30, exportselection=False)
         topics_box.grid(row=0, column=0, sticky="ns", padx=(12, 6), pady=12)
         last_section = None
         index_of: dict[int, str] = {}
@@ -524,8 +528,9 @@ class ToolsTabMixin:
                 topics.itemconfigure("end", foreground="#555555")
             topics.insert("end", "  " + vf2_how_to_use.control_title(key))
             index_of[topics.size() - 1] = key
-        page = tk.Text(window, wrap="word", state="disabled", padx=10, pady=8, font=("Segoe UI", 10))   # as VF1
-        page.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
+        page_box, page = scroll_both.scrolled(body, tk.Text, wrap="word", state="disabled", padx=10, pady=8,
+                                              font=("Segoe UI", 10), width=60, height=20)   # as VF1
+        page_box.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
         page.tag_configure("title", font=("Segoe UI", 12, "bold"), spacing3=8)
         page.tag_configure("line", spacing3=8)
         page.tag_configure("warning", spacing3=8, foreground=GUIDE_WARNING_COLOUR, font=("Segoe UI", 10, "bold"))
@@ -550,7 +555,7 @@ class ToolsTabMixin:
         first = min(index_of)
         topics.selection_set(first)
         show(index_of[first])
-        ttk.Button(window, text="Close", command=window.destroy).grid(row=1, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
+        ttk.Button(body, text="Close", command=window.destroy).grid(row=1, column=0, columnspan=2, sticky="e", padx=12, pady=(0, 12))
         window.bind("<Escape>", lambda _event: window.destroy())
         self._help_windows["*guide"] = window
         window._vf2_topics = topics
@@ -967,8 +972,7 @@ class ToolsTabMixin:
         window = tk.Toplevel(parent)
         window.title(title)
         window.transient(parent)
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
+        frame = scrollable_frame(window, padding=16)          # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text=text, wraplength=560, justify="left").pack(anchor="w")
         outcome = {"yes": False}
 
@@ -999,20 +1003,11 @@ class ToolsTabMixin:
         window = tk.Toplevel(parent)
         window.title(title)
         window.transient(parent)
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both bars always shown (the owner, 2026-12-12); the list in it has its own.
+        frame = window_page(window, padding=16)
         ttk.Label(frame, text=message, wraplength=640, justify="left").pack(anchor="w")
-        box = ttk.Frame(frame)
+        box, listing = scroll_both.scrolled(frame, tk.Text, width=96, height=16, wrap="none", font="TkDefaultFont")
         box.pack(fill="both", expand=True, pady=(8, 0))
-        listing = tk.Text(box, width=96, height=16, wrap="none", font="TkDefaultFont")
-        down = ttk.Scrollbar(box, orient="vertical", command=listing.yview)
-        across = ttk.Scrollbar(box, orient="horizontal", command=listing.xview)
-        listing.configure(yscrollcommand=down.set, xscrollcommand=across.set)
-        listing.grid(row=0, column=0, sticky="nsew")
-        down.grid(row=0, column=1, sticky="ns")
-        across.grid(row=1, column=0, sticky="we")
-        box.rowconfigure(0, weight=1)
-        box.columnconfigure(0, weight=1)
         listing.insert("1.0", "\n".join(lines))
         listing.configure(state="disabled")
         ttk.Label(frame, text=question).pack(anchor="w", pady=(8, 0))
@@ -1032,6 +1027,7 @@ class ToolsTabMixin:
         window.protocol("WM_DELETE_WINDOW", window.destroy)
         window._vf2_listing = listing
         parent._vf2_confirm = window                 # the tests answer it
+        open_page_window(window, frame)
         self._hold(window, focus=no)
         parent.wait_window(window)
         if parent.winfo_exists():
@@ -1652,8 +1648,8 @@ class ToolsTabMixin:
         window = tk.Toplevel(parent)
         window.title(f"Check Saves & Logs - {_who(info)} (Save {info.slot})")
         window.transient(parent)
-        frame = ttk.Frame(window, padding=12)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both bars always shown (the owner, 2026-12-12); the report in it has its own.
+        frame = window_page(window, padding=12)
         ttk.Label(frame, text=f"{folder.name}\n{_who(info)}: {result.summary}", font=("Segoe UI", 10, "bold"),
                   wraplength=760, justify="left").pack(anchor="w")
         ttk.Label(
@@ -1663,13 +1659,8 @@ class ToolsTabMixin:
                   "purpose.  UNCHECKED: nothing to check it against, or it could not be read."),
             wraplength=760, justify="left",
         ).pack(anchor="w", pady=(4, 8))
-        body = ttk.Frame(frame)
+        body, text = scroll_both.scrolled(frame, tk.Text, wrap="word", width=110, height=30)
         body.pack(fill="both", expand=True)
-        text = tk.Text(body, wrap="word", width=110, height=30)
-        scrollbar = ttk.Scrollbar(body, orient="vertical", command=text.yview)
-        text.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        text.pack(side="left", fill="both", expand=True)
         text.tag_configure("WRONG", foreground="#a01010")
         text.tag_configure("file", font=("Segoe UI", 9, "bold"))
         for line in result.text.splitlines():
@@ -1687,6 +1678,7 @@ class ToolsTabMixin:
         window._vf2_text = text  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)
+        open_page_window(window, frame)
         self._hold(window)
         return window
 
@@ -1719,16 +1711,11 @@ class ToolsTabMixin:
         window = tk.Toplevel(parent)
         window.title(f"Repair Saves & Logs: {title}")
         window.transient(parent)
-        frame = ttk.Frame(window, padding=12)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both bars always shown (the owner, 2026-12-12); the list in it has its own.
+        frame = window_page(window, padding=12)
         ttk.Label(frame, text=f"{title} ({len(lines)}):", wraplength=760, justify="left").pack(anchor="w", pady=(0, 8))
-        body = ttk.Frame(frame)
+        body, text = scroll_both.scrolled(frame, tk.Text, wrap="word", width=110, height=30)
         body.pack(fill="both", expand=True)
-        text = tk.Text(body, wrap="word", width=110, height=30)
-        scrollbar = ttk.Scrollbar(body, orient="vertical", command=text.yview)
-        text.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        text.pack(side="left", fill="both", expand=True)
         text.insert("1.0", "\n".join(lines))
         text.configure(state="disabled")
 
@@ -1740,6 +1727,7 @@ class ToolsTabMixin:
         window._vf2_text = text  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)
+        open_page_window(window, frame)
         self._hold(window)
         return window
 
@@ -1935,8 +1923,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         rules = ttk.LabelFrame(frame, text="The family's last name: babies get it", padding=6)
         rules.grid(row=3, column=0, columnspan=3, sticky="we", pady=(8, 0))
         for n, (key, label) in enumerate(L.RULES.items()):
@@ -2530,8 +2518,8 @@ class ToolsTabMixin:
                                   state="readonly", width=48)
         folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
-        slot_list = tk.Listbox(frame, height=5, width=60, exportselection=False)
-        slot_list.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
         ttk.Label(frame, text="Skin tones:").grid(row=3, column=0, sticky="nw", pady=(8, 0))
         people = ttk.Frame(frame)
         people.grid(row=3, column=1, columnspan=2, sticky="we", pady=(8, 0))

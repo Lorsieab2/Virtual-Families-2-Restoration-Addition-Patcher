@@ -47,8 +47,10 @@ def test_the_lines_are_records_after_the_newest_ones():
     at = keys.index("eString_StoryDescription")
     assert keys[at:at + 4] == ["eString_StoryDescription", "eString_SetAge18Question", "eString_SetAge18Yes",
                                "eString_SetAge18No"]
-    assert keys[at + 4:] == ["eString_PickEventCancel", "eString_PickEventPopupNote", "eString_PickEventEmailNote",
-                             "eString_PickEventRefundNote"]
+    # (then Pick an Event's override, questions and needs sentences, area 1 2026-12-11: all after these)
+    assert keys[at + 4:at + 8] == ["eString_PickEventCancel", "eString_PickEventPopupNote",
+                                   "eString_PickEventEmailNote", "eString_PickEventRefundNote"]
+    assert all(k.startswith(("eString_PickEvent", "eString_PickNeeds")) for k in keys[at + 8:])
     assert dict(G.PATCH_TEXT_ROWS)["eString_SetAge18Question"] == (
         "Set {name}'s age to 18? This changes their age from {age} to 18.")
     ids = [G.patch_text_string_id(k) for k in keys[at:at + 4]]
