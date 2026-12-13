@@ -4,9 +4,9 @@ kept as the Virtual Families 1 patcher's tests/test_repair_backfills.py):
 
 * Missing Death records: a family member the save's Family Tree shows dead with no Death record in the Family History
   log gets one, marked as recorded afterwards (docs/FAMILY_HISTORY.md); never guessed.
-* Babies lost with their mother: a mother who died expecting (the save's dead record keeps its pregnancy field, or
-  the log has her Conception with no Birth and then her Death) gets "Nursing: yes, N babies (never born: lost with
-  their mother)" on her Death record, as b200history.cpp writes it today; never guessed, never twice.
+* Babies lost with their mother: a mother the save proves died expecting (her dead record keeps its pregnancy field)
+  gets "Nursing: yes, N babies (never born: lost with their mother)" on her Death record and a "Lost before birth"
+  record after it, as b200history.cpp writes them today; the log alone is only a note; never guessed, never twice.
 * Revive records: Check says "N who died have no Revive record"; Repair runs Add Earlier Deaths to Revive's backfill
   (vf2_revive) for this family's saves only.
 * The checklist always opens; every kind is a row (disabled, with a gray note, when it has nothing to do); a long
@@ -217,6 +217,12 @@ def mother_death(n, name, age, head=6, body=6, extra=""):
             f"  Generation: 1\r\n\r\n")
 
 
+def lost_record(n, name, babies=2, head=6, body=6, when="2026-11-01 10:00:00"):
+    return (f"[{when}] Lost before birth {n}\r\n  Mother: {name}\r\n    Head: {head}\r\n    Body: {body}\r\n"
+            f"  Father: (unknown)\r\n  Babies Nursing: {babies}\r\n"
+            "  What happened: the mother died while nursing; never born\r\n  Generation: 1\r\n\r\n")
+
+
 def dead(name, expecting=0, babies=0, head=6, body=6):
     return type("V", (), dict(name=name, health=0, pregnancy_mark=expecting, babies_expected=babies, head=head,
                               body=body))()
@@ -226,54 +232,82 @@ def plan(text, villagers=()):
     return lt.plan_lost_babies([text], list(villagers), lambda s: s)
 
 
-def test_a_mother_who_died_expecting_gets_the_line_before_her_head(tmp_path):
-    text = "Family: T (Save 1)\r\n\r\n" + conception(1, ZOE, 25) + mother_death(1, ZOE, 26)
-    found, notes = plan(text)
-    assert notes == [] and [(p.name, p.babies, p.record.entry.number) for p in found] == [(ZOE, 2, 1)]
-    assert found[0].describe() == f"{ZOE} (head 6, body 6): died expecting 2 babies; Death 1 gets its Nursing line"
+BACKFILLED_LOST = ("[backfilled, no date] Lost before birth 1\r\n  Mother: Zo\u00eb\r\n    Head: 6\r\n    Body: 6\r\n"
+                   "  Father: Bob\r\n    Head: 2\r\n    Body: 2\r\n  Babies Nursing: 2\r\n"
+                   "  What happened: the mother died while nursing; never born\r\n  Generation: 1\r\n"
+                   "  Note: Recorded afterwards (from the save: her record still holds the pregnancy)\r\n\r\n")
+
+
+def test_the_save_proves_it_the_line_goes_before_her_head_and_the_record_after_her_death():
+    text = "Family: T (Save 1)\r\n" + conception(1, ZOE, 25) + mother_death(1, ZOE, 26)
+    found, notes = plan(text, [dead(ZOE, 500, 2)])
+    assert notes == [] and [(p.name, p.babies, p.line, p.lost, p.father) for p in found] == [
+        (ZOE, 2, True, True, ("Bob", "2", "2"))]
+    assert found[0].describe() == (f"{ZOE} (head 6, body 6): died expecting 2 babies; Death 1 gets its Nursing line "
+                                   "and a Lost before birth record after it")
     raw = text.encode("utf-8")
-    new = lt.lost_babies_files([raw], found)[0]
-    assert new == raw.replace(b"  Cause of death: Disease\r\n",
-                              b"  Cause of death: Disease\r\n" + ZOE_LINE.encode("utf-8") + b"\r\n")
-    assert plan(new.decode("utf-8")) == ([], []), "never twice"
+    new = lt.lost_babies_files([raw], found, 1)[0]
+    assert new == raw.replace(b"  Cause of death: Disease\r\n", b"  Cause of death: Disease\r\n"
+                              + ZOE_LINE.encode("utf-8") + b"\r\n") + BACKFILLED_LOST.encode("utf-8")
+    assert plan(new.decode("utf-8"), [dead(ZOE, 500, 2)]) == ([], []), "never twice"
+
+
+def test_the_record_goes_between_her_death_and_the_next_record():
+    text = mother_death(1, ZOE, 26) + death(2, "Bob", "Male", 2, 2)
+    found, _ = plan(text, [dead(ZOE, 500, 2)])
+    assert found[0].father is None, "no Conception in the log: the father is unknown"
+    new = lt.lost_babies_files([text.encode("utf-8")], found, 4)[0].decode("utf-8")
+    assert "\r\n\r\n[backfilled, no date] Lost before birth 4\r\n  Mother: Zo\u00eb\r\n" in new
+    assert "  Father: (unknown)\r\n  Babies Nursing: 2\r\n" in new
+    assert new.index("Lost before birth 4") < new.index("Death 2") and "\r\n\r\n[2026-11-01 10:00:00] Death 2" in new
 
 
 def test_one_baby_and_any_other_count_is_one_baby():
-    found, _ = plan(conception(1, "Ann", 25, babies=1) + mother_death(1, "Ann", 25))
+    found, _ = plan(mother_death(1, "Ann", 25), [dead("Ann", 500, 1)])
     assert lt.lost_line(found[0].babies) == "  Nursing: yes, 1 baby (never born: lost with their mother)"
-    found, _ = plan(conception(1, "Ann", 25, babies=0) + mother_death(1, "Ann", 25))
+    assert found[0].describe().startswith("Ann (head 6, body 6): died expecting 1 baby; ")
+    found, _ = plan(mother_death(1, "Ann", 25), [dead("Ann", 500, 0)])
     assert found[0].babies == 1
 
 
-def test_a_birth_divorce_or_leaving_closes_the_pregnancy():
+def test_a_mother_not_expecting_gets_nothing():
+    assert plan(mother_death(1, ZOE, 26)) == ([], []), "no conception, nothing in the save: not expecting"
+    assert plan(mother_death(1, ZOE, 40), [dead(ZOE, 0, 0)]) == ([], []), "a dead record not expecting: nothing"
     born = BIRTH.replace("Ann", ZOE).replace("    Head: 1\r\n    Body: 1", "    Head: 6\r\n    Body: 6")
     assert plan(conception(1, ZOE, 25) + born + mother_death(1, ZOE, 26)) == ([], [])
-    divorce = ("[2026-10-02 10:00:00] Divorce 1\r\n  Family member: Bob\r\n    Head: 2\r\n    Body: 2\r\n"
-               f"  Divorced: {ZOE}\r\n    Age: 25\r\n    Head: 6\r\n    Body: 6\r\n\r\n")
-    assert plan(conception(1, ZOE, 25) + divorce + mother_death(1, ZOE, 26)) == ([], [])
-    assert plan(mother_death(1, ZOE, 26)) == ([], []), "no conception, nothing in the save: not expecting"
 
 
-def test_a_record_that_already_has_the_line_is_left_as_it_is():
-    text = conception(1, ZOE, 25) + mother_death(1, ZOE, 26, extra=ZOE_LINE + "\r\n")
-    assert plan(text) == ([], [])
-    assert plan(text, [dead(ZOE, 500, 2)]) == ([], [])
+def test_only_what_is_missing_is_added_never_twice():
+    with_line = mother_death(1, ZOE, 26, extra=ZOE_LINE + "\r\n")
+    assert plan(with_line + lost_record(1, ZOE), [dead(ZOE, 500, 2)]) == ([], [])
+    found, _ = plan(with_line, [dead(ZOE, 500, 2)])
+    assert [(p.line, p.lost) for p in found] == [(False, True)]
+    assert found[0].describe().endswith("; a Lost before birth record goes after Death 1")
+    found, _ = plan(mother_death(1, ZOE, 26) + lost_record(1, ZOE), [dead(ZOE, 500, 2)])
+    assert [(p.line, p.lost) for p in found] == [(True, False)]
+    assert found[0].describe().endswith("; Death 1 gets its Nursing line")
 
 
-def test_a_death_too_long_after_the_conception_is_never_guessed():
+def test_the_log_alone_proves_nothing():
+    """The owner (2026-12-13): only the save proves it; a Conception with no Birth and then her Death is a note."""
+    found, notes = plan(conception(1, ZOE, 25) + mother_death(1, ZOE, 26))
+    assert found == [] and len(notes) == 1 and "may have been expecting" in notes[0] \
+        and "can't be proved from the logs" in notes[0]
     found, notes = plan(conception(1, ZOE, 25) + mother_death(1, ZOE, 28))
-    assert found == [] and len(notes) == 1 and "may have been born with no Birth record" in notes[0]
-
-
-def test_the_save_proves_it_with_no_conception_in_the_log():
-    found, notes = plan(mother_death(1, ZOE, 40), [dead(ZOE, 500, 3)])
-    assert notes == [] and [(p.name, p.babies) for p in found] == [(ZOE, 3)]
-    assert plan(mother_death(1, ZOE, 40), [dead(ZOE, 0, 0)]) == ([], []), "a dead record not expecting: no line"
-
-
-def test_the_save_saying_she_was_not_expecting_wins_over_the_log():
+    assert found == [] and "may have been born with no Birth record" in notes[0]
     found, notes = plan(conception(1, ZOE, 25) + mother_death(1, ZOE, 26), [dead(ZOE)])
     assert found == [] and "the save says she was not expecting" in notes[0]
+    divorce = ("[2026-10-02 10:00:00] Divorce 1\r\n  Family member: Bob\r\n    Head: 12\r\n    Body: 19\r\n"
+               f"  Divorced: {ZOE}\r\n    Age: 25\r\n    Head: 6\r\n    Body: 6\r\n\r\n")
+    assert plan(conception(1, ZOE, 25) + divorce + mother_death(1, ZOE, 26)) == ([], [])
+
+
+def test_a_new_look_carries_the_conceptions_father_over():
+    looks = (f"[2026-10-02 10:00:00] Appearance changed 1\r\n  Name: {ZOE}\r\n  Old head: 6\r\n  Old body: 6\r\n"
+             "  New head: 9\r\n  New body: 8\r\n  How: Change Appearance\r\n\r\n")
+    found, _ = plan(conception(1, ZOE, 25) + looks + mother_death(1, ZOE, 25, head=9, body=8),
+                    [dead(ZOE, 500, 2, head=9, body=8)])
+    assert [(p.head, p.body, p.father) for p in found] == [("9", "8", ("Bob", "2", "2"))]
 
 
 def test_namesakes_with_her_looks_are_never_guessed():
@@ -283,33 +317,40 @@ def test_namesakes_with_her_looks_are_never_guessed():
 
 def test_only_the_family_in_the_save_counts():
     evict = "[2026-10-15 10:00:00] Evict Family 1\r\n  Family members: Zo\u00eb\r\n  Generation: 1\r\n\r\n"
-    assert plan(conception(1, ZOE, 25) + evict + mother_death(1, ZOE, 26)) == ([], [])
+    assert plan(mother_death(1, ZOE, 26) + evict, [dead(ZOE, 500, 2)]) == ([], [])
 
 
-def test_check_and_repair_add_the_line_to_an_older_death_record(tmp_path):
+def test_check_and_repair_add_the_line_and_the_record_to_an_older_death(tmp_path):
     b = bytearray(family())
     villager(b, 5, ZOE, sex=1, head=6, body=6, age=520, active=0, health=0, cause=0)
     v = r.gs_to_file(r.GS_VILLAGERS) + 5 * r.VILLAGER_RECORD_SIZE
     struct.pack_into("<ii", b, v + 0xA8 + 0x24, 500, 2)            # the pregnancy field and the babies expected
     folder = make_folder(tmp_path, bytes(b))
-    log = write_log(folder, BIRTH + mother_death(1, ZOE, 26) + death(2, "Bob", "Male", 2, 2, "Parent (married in)"))
+    log = write_log(folder, BIRTH + conception(1, ZOE, 25) + mother_death(1, ZOE, 26))
     before = log.read_bytes()
     result = lt.check(folder, 1)
     fix = next(f for f in result.repairs if f.id == lt.LOST_ID)
     assert fix.addition and fix.default and fix.found == 1
     assert row(result, lt.LOST_ID).text == "Add babies lost with their mother (never born): 1 decided"
-    assert f"1 mother(s) died expecting with no line for the babies lost with them on their Death record: {ZOE}" \
-        in result.text
+    assert "1 mother(s) the save shows died expecting lack the babies lost with them in the log" in result.text
     lt.repair(folder, 1, {lt.LOST_ID}, processes=Processes(), now=NOW)
     after = log.read_bytes()
     line = ZOE_LINE.encode("utf-8") + b"\r\n"
     assert after.startswith(before.replace(b"  Cause of death: Disease\r\n  Head: 6", b"  Cause of death: Disease\r\n"
-                                           + line + b"  Head: 6"))
-    assert after.count(b"Nursing: yes") == 1
+                                           + line + b"  Head: 6") + BACKFILLED_LOST.encode("utf-8"))
+    assert after.count(b"Nursing: yes") == 1 and after.count(b"] Lost before birth ") == 1
     assert "  Done: " + fix.lines[0] in after.decode("utf-8"), "the Repaired record says what was added"
     again = lt.check(folder, 1)
     assert lt.LOST_ID not in [f.id for f in again.repairs]
     assert row(again, lt.LOST_ID).note == "no mother who died expecting is missing the babies lost with her."
+
+
+def test_check_only_notes_a_mother_the_log_alone_shows(tmp_path):
+    folder = make_folder(tmp_path, family())
+    write_log(folder, BIRTH + conception(1, ZOE, 25) + mother_death(1, ZOE, 26))
+    result = lt.check(folder, 1)
+    assert lt.LOST_ID not in [f.id for f in result.repairs]
+    assert f"{ZOE} (head 6, body 6) may have been expecting when she died" in result.text
 
 
 # ------------------------------------------------------------------ every kind is a row

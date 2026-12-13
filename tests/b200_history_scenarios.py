@@ -1100,12 +1100,18 @@ def scenario_a_mother_who_dies_expecting_loses_the_babies(w: HistoryWorld):
     assert w.active(0) == 0, "the upkeep deactivated the dead mother"
     lines = death_lines("Ana", 25, FEMALE, "Old age", "Parent", widowed="Ben")
     lines.insert(4, "  Nursing: yes, 2 babies (never born: lost with their mother)")
-    assert w.last() == ("Death 1", lines)
+    rec = w.records()
+    assert rec[-2] == ("Death 1", lines)
+    # ... and a "Lost before birth" record right after it (cod_lost.inc lost_record), the father the Birth would name
+    assert rec[-1] == ("Lost before birth 1", [
+        "  Mother: Ana", "    Head: 3", "    Body: 4", "  Father: Ben", "    Head: 3", "    Body: 4",
+        "  Babies Nursing: 2", "  What happened: the mother died while nursing; never born", "  Generation: 1"])
     assert w.e.r32(w.villager(0) + S.VILLAGER_PREGNANT) != 0, "the game's own ReportDeath left the pregnancy as it was"
     w.kill(1, 2)
     w.report_death_timeflow()
     assert [h for h in w.headings() if h.startswith("Death")] == ["Death 1", "Death 2"]
     assert not any(line.startswith("  Nursing:") for line in w.last()[1]), "a death with no pregnancy has no line"
+    assert [h for h in w.headings() if h.startswith("Lost")] == ["Lost before birth 1"], "nor a Lost before birth"
 
 
 def scenario_a_revived_person_who_dies_again_is_logged_again(w: HistoryWorld):

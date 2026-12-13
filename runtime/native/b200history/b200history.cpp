@@ -1488,6 +1488,11 @@ static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
             widowed[25] = 0;
         }
     }
+    // The babies' father, as their Birth record would name him, while the tree still holds him (the game's own
+    // ReportDeath may take the dead parent's place).
+    Person father;
+    Zero(&father, sizeof(father));
+    const int fatherKnown = dead && lost && !gInLoad ? Father(p, father) : FATHER_NONE;
     next(tree, villager);
     int slot = CurrentSlot();
     if (!dead || p.slot < 0 || !slot || gInLoad || WasLogged(p)) return;
@@ -1506,6 +1511,20 @@ static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
     Generation(t, gen);
     if (widowed[0]) t.S("  Current spouse of ").Whole(widowed, 25).S(": (none)").NL();
     Write(slot, "Death", Body);
+    if (!lost) return;
+    // ... and a "Lost before birth" record after it (the Virtual Villagers patcher's cod_lost.inc lost_record): the
+    // mother, the father, the babies and what happened. The babies get no record of their own.
+    Fathers[p.slot].valid = 0;
+    if (!Begin(t)) return;
+    t.S("  Mother: ").Whole(p.name, 25).NL().S("    Head: ").I(p.head).NL().S("    Body: ").I(p.body).NL();
+    if (fatherKnown == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();
+    else if (fatherKnown) t.S("  Father: ").Whole(father.name, 25).NL();
+    if (fatherKnown) t.S("    Head: ").I(father.head).NL().S("    Body: ").I(father.body).NL();
+    else Field(t, "  ", "Father", "(unknown)");
+    t.S("  Babies ").S(Word(HIST_STR_NURSING)).S(": ").I(lost).NL();
+    Field(t, "  ", "What happened", "the mother died while nursing; never born");
+    Generation(t, gen);
+    Write(slot, "Lost before birth", Body);
 }
 
 // ---- marriage and remarriage (UpdateParents: the one it writes into the record's second parent married in;
