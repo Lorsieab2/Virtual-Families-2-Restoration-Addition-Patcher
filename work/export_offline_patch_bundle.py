@@ -41,6 +41,7 @@ GUI_TOOL_FILES = (
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
+    "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
@@ -6733,6 +6734,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         f"- Launch_GUI.bat starts the GUI with the manifest.json in the \"{PATCHER_FILES_FOLDER}\" folder beside it, found relative to the .bat file's own folder. Prebuilt .lnk shortcuts are not shipped because they are path-specific and can break after ZIP extraction.",
         f"- The unzipped folder's top level holds only what the player opens or reads: the .bat launchers, the README, How to Use and this Transparency Log. The patcher's scripts, manifest.json, payload/, icons and pictures are in \"{PATCHER_FILES_FOLDER}\".",
         "- The patcher refuses, before writing anything, a modded output folder in which any game file's full path would exceed 259 characters, because the game cannot open such a file; its own reads and writes use Windows extended-length paths when a path is long.",
+        "- The Tools tab's save tools (Back Up Saves, Restore Saves, Copy, Move and Delete Player Slot, Rename Family, Check and Repair Saves & Logs, Save Folder and the others) read, write, list, copy, move and delete every file in Windows' extended-length form once its path is long, so a save folder or backup deeper than 260 characters still works without turning on long paths in Windows. The paths shown and logged stay the ordinary ones, and Delete Player Slot hands its files to the Windows Recycle Bin by their ordinary paths.",
         "- Payload files are read-only/copy-only during apply. The patcher reads payload sources and copies selected files into the separate modded output folder; it never writes back into payload/ during patching.",
         "- Provides a restore command for backups created by this patcher.",
         "",

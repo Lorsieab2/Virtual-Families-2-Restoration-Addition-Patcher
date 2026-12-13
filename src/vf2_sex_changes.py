@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 
 KIND = "Sex Changes"
 PATCHER_FOLDER = "Virtual Families 2 Patcher"
@@ -67,7 +68,7 @@ def parse(raw: bytes) -> list[SexChange]:
 def read(folder: Path, slot: int) -> list[SexChange]:
     """Every change the slot's file holds, in order; an unreadable or missing file is no changes."""
     try:
-        return parse(path(folder, slot).read_bytes())
+        return parse(lp.long_path(path(folder, slot)).read_bytes())
     except OSError:
         return []
 

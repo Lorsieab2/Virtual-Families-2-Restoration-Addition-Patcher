@@ -31,6 +31,7 @@ import vf2_game_speed
 import vf2_how_to_use
 import vf2_last_names
 import vf2_log_tools
+import vf2_long_paths as lp
 import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
@@ -122,7 +123,7 @@ def _who(info) -> str:
 
 def _has_save(folder: Path, info) -> bool:
     """Check Saves & Logs / Repair Saves & Logs: the slot has a save file (whatever is wrong with it)."""
-    return vf2_rename_family.save_path(folder, info.slot).is_file()
+    return lp.long_path(vf2_rename_family.save_path(folder, info.slot)).is_file()
 
 
 ALL_GENERATIONS = "All generations"      # the Last Names window's By generation box: everyone
@@ -476,7 +477,7 @@ class ToolsTabMixin:
                 import vf2_skin_art
                 outcome["image"] = vf2_skin_art.preview(folder)
             except Exception as exc:          # shown to the player in words; the guide itself still opens
-                outcome["error"] = str(exc) or exc.__class__.__name__
+                outcome["error"] = lp.shown_path(exc) or exc.__class__.__name__
 
         jobs: list[str] = []                # the pending look, cancelled if the guide closes first
 
@@ -650,7 +651,7 @@ class ToolsTabMixin:
                 try:
                     outcomes.append((folder, vf2_save_backup.back_up_save_folder(folder), None))
                 except (vf2_save_backup.BackupError, OSError) as exc:
-                    outcomes.append((folder, None, str(exc)))
+                    outcomes.append((folder, None, lp.shown_path(exc)))
             return outcomes
 
         outcomes = self._run_with_wait("Backing up saves…\n\nA running game is paused for the copy.", work)
@@ -730,9 +731,9 @@ class ToolsTabMixin:
     def _open_folder(self, path: Path) -> None:
         """Open a folder (a file's own folder) in Explorer, or say it is not there."""
         target = Path(path).expanduser()
-        if target.is_file():
+        if lp.long_path(target).is_file():
             target = target.parent
-        if not target.is_dir():
+        if not lp.long_path(target).is_dir():
             self.status_var.set(f"Folder not found: {target}")
             messagebox.showerror("Cannot open folder", self.status_var.get())
             return
@@ -864,7 +865,7 @@ class ToolsTabMixin:
             try:
                 vf2_save_backup.delete_backup(folder, info.path)
             except (vf2_save_backup.BackupError, OSError) as exc:
-                messagebox.showerror("Delete Backup", str(exc), parent=dialog)
+                messagebox.showerror("Delete Backup", lp.shown_path(exc), parent=dialog)
             refresh()
 
         listbox.bind("<<ListboxSelect>>", selected)
@@ -909,7 +910,7 @@ class ToolsTabMixin:
                 "Checking the backup…", lambda: vf2_save_backup.plan_restore(folder, info.path, slot)
             )
         except (vf2_save_backup.BackupError, OSError) as exc:
-            messagebox.showerror("Restore Saves", str(exc), parent=parent)
+            messagebox.showerror("Restore Saves", lp.shown_path(exc), parent=parent)
             return False
         if plan.changes == 0:
             messagebox.showinfo(
@@ -939,7 +940,7 @@ class ToolsTabMixin:
             )
         except (vf2_save_backup.BackupError, OSError) as exc:
             self.status_var.set("Restore Saves: the restore did not complete.")
-            messagebox.showerror("Restore Saves", str(exc), parent=parent)
+            messagebox.showerror("Restore Saves", lp.shown_path(exc), parent=parent)
             return False
         undo = (
             f"\n\nYour saves from before the restore are in:\n{result.before_restore.backup_folder}"
@@ -1206,7 +1207,7 @@ class ToolsTabMixin:
                     where, info.slot, target, parent=dialog)
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Move Player Slot: nothing was moved.")
-                messagebox.showerror(title, str(exc), parent=dialog)
+                messagebox.showerror(title, lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             if result is None:
@@ -1233,7 +1234,7 @@ class ToolsTabMixin:
                     where, slot, parent=dialog)
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Delete Player Slot: nothing was deleted.")
-                messagebox.showerror(title, str(exc), parent=dialog)
+                messagebox.showerror(title, lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             if result is None:
@@ -1286,7 +1287,7 @@ class ToolsTabMixin:
                 )
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Copy Player Slot: nothing was copied.")
-                messagebox.showerror("Copy Player Slot", str(exc), parent=dialog)
+                messagebox.showerror("Copy Player Slot", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Copy Player Slot: {result.old_name} (Save {result.source}) copied to Save "
@@ -1460,7 +1461,7 @@ class ToolsTabMixin:
                 )
             except (vf2_rename_family.RenameError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Rename Family: nothing was renamed.")
-                messagebox.showerror("Rename Family", str(exc), parent=dialog)
+                messagebox.showerror("Rename Family", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Rename Family: {result.old_name} is now {result.new_name}.")
@@ -1647,7 +1648,7 @@ class ToolsTabMixin:
         except (vf2_log_tools.LogToolError, OSError) as exc:
             self._regrab(parent)
             self.status_var.set("Check Saves & Logs: the logs could not be checked.")
-            messagebox.showerror("Check Saves & Logs", str(exc), parent=parent)
+            messagebox.showerror("Check Saves & Logs", lp.shown_path(exc), parent=parent)
             return None
         self._regrab(parent)
         self.status_var.set(f"Check Saves & Logs: {_who(info)}: {result.summary}")
@@ -1706,7 +1707,7 @@ class ToolsTabMixin:
         except (vf2_log_tools.LogToolError, OSError) as exc:
             self._regrab(parent)
             self.status_var.set("Repair Saves & Logs: the logs could not be checked; nothing was changed.")
-            messagebox.showerror("Repair Saves & Logs", str(exc), parent=parent)
+            messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=parent)
             return None
         self._regrab(parent)
         if not result.repairs:
@@ -1852,7 +1853,7 @@ class ToolsTabMixin:
             except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
                 self._regrab(window)
                 self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                messagebox.showerror("Repair Saves & Logs", str(exc), parent=window)
+                messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
                 return
             self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
             # Every change in the Run Log too (the Family History log has its records): each repair and what it
@@ -2166,7 +2167,7 @@ class ToolsTabMixin:
                     if state["family"] is None:
                         L.read_family(where, info.slot)          # the reason it cannot be read
                 except (L.LastNamesError, vf2_genealogy.GenealogyError, OSError, ValueError) as exc:
-                    state["tree"], state["error"] = None, str(exc)
+                    state["tree"], state["error"] = None, lp.shown_path(exc)
             tree = state["tree"]
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
@@ -2417,11 +2418,11 @@ class ToolsTabMixin:
                     lambda: T.give_everyone(where, info.slot, picks, rules_now, how),
                 )
             except L.NothingToDo as exc:
-                messagebox.showinfo("Last Names", str(exc), parent=dialog)
+                messagebox.showinfo("Last Names", lp.shown_path(exc), parent=dialog)
                 return
             except (L.LastNamesError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Last Names: nothing was changed.")
-                messagebox.showerror("Last Names", str(exc), parent=dialog)
+                messagebox.showerror("Last Names", lp.shown_path(exc), parent=dialog)
                 load_family()
                 return
             self.status_var.set(f"Last Names: {len(result.renames)} family member(s) renamed.")
@@ -2852,7 +2853,7 @@ class ToolsTabMixin:
                 )
             except (vf2_skin_tones.SkinToneError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Skin Tones: nothing was changed.")
-                messagebox.showerror("Skin Tones", str(exc), parent=dialog)
+                messagebox.showerror("Skin Tones", lp.shown_path(exc), parent=dialog)
                 load_family()
                 return
             self.status_var.set(f"Skin Tones: {len(result.changes)} skin tone(s) changed in Save {result.slot}.")
@@ -2970,7 +2971,7 @@ class ToolsTabMixin:
                 try:
                     outcomes.append((folder, vf2_revive.backfill(folder), None))
                 except (OSError, ValueError) as exc:
-                    outcomes.append((folder, None, str(exc)))
+                    outcomes.append((folder, None, lp.shown_path(exc)))
             return outcomes
 
         outcomes = self._run_with_wait("Recording the family members who died…", work)
@@ -3205,7 +3206,7 @@ class ToolsTabMixin:
                 )
             except (vf2_game_speed.SpeedError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Game Speed: nothing was changed.")
-                messagebox.showerror("Game Speed", str(exc), parent=dialog)
+                messagebox.showerror("Game Speed", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Game Speed: Save {info.slot} is now {result.after}.")
@@ -3305,7 +3306,7 @@ class ToolsTabMixin:
                     "Setting the game speed in the backup…",
                     lambda: vf2_game_speed.set_backup_speed(folder, info.path, target, number))
             except (vf2_game_speed.SpeedError, vf2_save_backup.BackupError, OSError) as exc:
-                messagebox.showerror("Game Speed", f"The game speed was not changed. {exc}", parent=window)
+                messagebox.showerror("Game Speed", f"The game speed was not changed. {lp.shown_path(exc)}", parent=window)
                 return
             lines = [f"Backup {info.label}:"]
             lines += [f"{name}: {new} (was {old})" for name, old, new in done.changed]

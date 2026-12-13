@@ -43,6 +43,7 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_genealogy as gen
+import vf2_long_paths as lp
 import vf2_sex_changes
 
 _HEADING = re.compile(r"^\[(?P<when>[^\]]*)\] (?P<kind>.+) (?P<n>\d+)$")
@@ -134,7 +135,7 @@ class History:
 def files(folder: Path, slot: int) -> list[Path]:
     base = gen.slot_root(folder, slot) / "Logs" / "Family History"
     out, k = [], 1
-    while (base / f"Family History {k}.txt").is_file():
+    while lp.long_path(base / f"Family History {k}.txt").is_file():
         out.append(base / f"Family History {k}.txt")
         k += 1
     return out
@@ -309,7 +310,7 @@ def appended_records(folder: Path, slot: int, records: list[tuple[str, list[tupl
     if not logs:
         return None
     planned = planned or {}
-    texts = [log_text(planned[p] if p in planned else p.read_bytes()) for p in logs]
+    texts = [log_text(planned[p] if p in planned else lp.long_path(p).read_bytes()) for p in logs]
     numbers: dict[str, int] = {}
     out = []
     for kind, fields in records:
@@ -319,7 +320,7 @@ def appended_records(folder: Path, slot: int, records: list[tuple[str, list[tupl
         numbers[kind] += 1
         out.append(record_text(kind, numbers[kind], when, fields))
     newest = logs[-1]
-    before = newest.read_bytes()
+    before = lp.long_path(newest).read_bytes()
     current = planned.get(newest, before)
     prefix = b"" if not current or current.endswith(b"\n") else b"\r\n"
     return newest, before, current + prefix + log_bytes("".join(out))
@@ -329,7 +330,7 @@ def save_generation(folder: Path, slot: int) -> int | None:
     """The generation the slot's save is at (its Family Tree's), or None when the save cannot be read."""
     import struct
     try:
-        save = gen.reader.parse_family_save((folder / gen.reader.save_file_name(slot)).read_bytes())
+        save = gen.reader.parse_family_save(lp.long_path(folder / gen.reader.save_file_name(slot)).read_bytes())
         return save.family_tree.num_generations
     except (OSError, gen.reader.SaveFormatError, ValueError, struct.error, AttributeError):
         return None
@@ -348,14 +349,14 @@ def append_record(folder: Path, slot: int, kind: str, fields: list[tuple[str, ob
     path, before, after = change
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(after)
-        if path.read_bytes() != before:
+        if lp.long_path(path).read_bytes() != before:
             raise OSError(f"{path.name} changed while a record was added to it.")
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
     return path
 
 
@@ -391,7 +392,7 @@ def read(folder: Path, slot: int) -> History | None:
     h = History()
     for path in paths:
         try:
-            parse(log_text(path.read_bytes()), h)
+            parse(log_text(lp.long_path(path).read_bytes()), h)
         except OSError:
             continue
         h.files.append(path)

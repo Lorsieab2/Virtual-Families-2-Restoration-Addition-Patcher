@@ -179,48 +179,10 @@ ProgressCallback = Callable[[str], None]
 # The longest path, in characters, the game can open: Windows' MAX_PATH is 260 including the closing NUL,
 # and Virtual Families 2 is not long-path aware, so a game file past this is a file the game cannot load.
 GAME_MAX_PATH_CHARS = 259
-# The patcher's own reads and writes switch to the extended-length (\\?\) form from this length on, well
-# below MAX_PATH, so the names it derives from a path (".vf2patch.tmp" beside a target, a backup's
-# "files\..." copy, a parent folder for mkdir, whose own limit is 248) never reach the limit either.
-LONG_PATH_THRESHOLD = 200
-_EXTENDED_PREFIX = "\\\\?\\"
-
-
-def long_path(path: Path | str, *, force: bool = False) -> Path:
-    """PATH in Windows' extended-length form when it is long enough to need it (or always, with FORCE).
-
-    The unzipped patcher can sit deep (OneDrive, Desktop, long folder names, then the Virtual Families 2 Fun
-    Patcher Files folder), and Windows refuses an ordinary path past 260 characters unless long paths are
-    switched on for the whole machine. The extended-length form has no such limit. Short paths come back unchanged, so a
-    normal install behaves exactly as before; FORCE is for the root of a tree walk or delete, whose
-    descendants can be long even when the root is not. Off Windows the path is returned as it is.
-    """
-    if os.name != "nt":
-        return Path(path)
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text)
-    absolute = os.path.abspath(text)
-    if not force and len(absolute) < LONG_PATH_THRESHOLD:
-        return Path(path)
-    if absolute.startswith("\\\\"):
-        return Path(_EXTENDED_PREFIX + "UNC\\" + absolute[2:])
-    return Path(_EXTENDED_PREFIX + absolute)
-
-
-def plain_path(path: Path | str) -> Path:
-    """PATH without the extended-length prefix long_path() adds, for messages and comparisons."""
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX + "UNC\\"):
-        return Path("\\\\" + text[len(_EXTENDED_PREFIX) + 4:])
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text[len(_EXTENDED_PREFIX):])
-    return Path(text)
-
-
-def resolve_path(path: Path | str) -> Path:
-    """Path(PATH).resolve() that also works past MAX_PATH, returned in the ordinary form."""
-    return plain_path(long_path(Path(path)).resolve())
+# The patcher's own reads and writes switch to the extended-length (\\?\) form from LONG_PATH_THRESHOLD on
+# (long_path; plain_path and resolve_path give the ordinary form back). The save tools use the same helper: one
+# module for the patcher and every tool (vf2_long_paths).
+from vf2_long_paths import LONG_PATH_THRESHOLD, long_path, plain_path, resolve_path  # noqa: E402,F401
 
 
 def check_game_path_lengths(output_dir: Path, rel_paths: list[str] | set[str]) -> None:

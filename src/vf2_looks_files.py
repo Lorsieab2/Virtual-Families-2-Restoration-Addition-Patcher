@@ -23,6 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 import vf2_save_reader as reader
 
 KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"))
@@ -147,7 +148,7 @@ def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | 
     for kind, magic in KINDS:
         p = path(folder, slot, kind)
         try:
-            data = p.read_bytes()
+            data = lp.long_path(p).read_bytes()
         except OSError:
             continue
         updated = rename_file(data, magic, people, founder, departed, whole)

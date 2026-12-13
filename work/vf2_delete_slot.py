@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Callable
 
 import vf2_copy_slot as cs
+import vf2_long_paths as lp
 import vf2_move_slot as ms
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
@@ -124,10 +125,10 @@ def _discover(root: Path, slot: int, where: str) -> Group:
 
 def _backups(folder: Path) -> list[Path]:
     backups = folder / save_backup.BACKUPS_FOLDER
-    if not backups.is_dir():
+    if not lp.long_path(backups).is_dir():
         return []
-    return [entry for entry in sorted(backups.iterdir(), key=lambda p: p.name.casefold())
-            if entry.is_dir() and not save_backup._is_link(entry)]
+    return [entry for entry in sorted(lp.iterdir(backups), key=lambda p: p.name.casefold())
+            if lp.long_path(entry).is_dir() and not save_backup._is_link(entry)]
 
 
 def _snapshots(folder: Path) -> list[Path]:
@@ -154,16 +155,16 @@ def plan_delete(folder: Path, slot: int) -> Plan:
         raise DeleteError("A save slot is 1 to 5.")
     save = cs.save_path(folder, slot)
     name = None
-    if save.is_file():
+    if lp.long_path(save).is_file():
         try:
-            raw = rename.save_name(save.read_bytes())
+            raw = rename.save_name(lp.long_path(save).read_bytes())
         except OSError as exc:
             raise DeleteError(f"Could not read {save.name}: {exc}") from exc
         name = rename.shown(raw) if raw is not None else None
     settings_file = rename.settings_path(folder)
     before = after = None
-    if settings_file.is_file():
-        before = settings_file.read_bytes()
+    if lp.long_path(settings_file).is_file():
+        before = lp.long_path(settings_file).read_bytes()
         if rename._menu_offset(before, slot) is None:
             raise DeleteError(f"The settings file {settings_file.name} is not one the game can load.")
         after = ms._with_menu(before, slot, ms.EMPTY_SLOT, False)
@@ -182,7 +183,7 @@ def plan_delete(folder: Path, slot: int) -> Plan:
     prints = []
     for path in plan.files + plan.pictures:
         try:
-            info = path.stat()
+            info = lp.long_path(path).stat()
             prints.append((str(path).casefold(), info.st_size, info.st_mtime_ns))
         except OSError:
             prints.append((str(path).casefold(), None))
@@ -203,7 +204,7 @@ def deletable_slots(folder: Path) -> list[tuple[int, str]]:
             continue
         if plan.name is not None:
             what = plan.name
-        elif cs.save_path(Path(folder), slot).is_file():
+        elif lp.long_path(cs.save_path(Path(folder), slot)).is_file():
             what = UNREADABLE
         else:
             what = NO_SAVE
@@ -236,7 +237,7 @@ def delete_text(plan: Plan) -> str:
     """The delete's question above the list of every file."""
     if plan.name is not None:
         family = plan.name or "(no name)"
-    elif cs.save_path(Path(plan.folder), plan.slot).is_file():
+    elif lp.long_path(cs.save_path(Path(plan.folder), plan.slot)).is_file():
         family = "an unreadable save"                    # the Virtual Families 1 patcher's words
     else:
         family = "no family, leftover files"
@@ -328,7 +329,7 @@ def _linked(entry: os.DirEntry) -> bool:
 
 def _holds_no_file(folder: Path) -> bool:
     """An empty folder (or only empty folders in it), no link anywhere."""
-    with os.scandir(folder) as scan:
+    with os.scandir(lp.long_path(folder, force=True)) as scan:
         for entry in scan:
             if _linked(entry) or not entry.is_dir(follow_symlinks=False) or not _holds_no_file(folder / entry.name):
                 return False
@@ -366,7 +367,7 @@ def _recycle_items(root: Path | None, files: list[Path]) -> list[tuple[Path, lis
             return whole[key]
         ok = True
         try:
-            with os.scandir(folder) as scan:
+            with os.scandir(lp.long_path(folder, force=True)) as scan:
                 entries = list(scan)
         except OSError:
             entries, ok = [], False
@@ -419,7 +420,7 @@ def delete_slot(folder: Path, slot: int, processes=None, now: datetime | None = 
                 batch = items[start:start + BATCH]
                 send([place for place, _held in batch])
                 held = [p for _place, files in batch for p in files]
-                left = [p for p in held if os.path.lexists(p)]
+                left = [p for p in held if os.path.lexists(lp.long_path(p))]
                 if left:
                     raise OSError(f"{len(left)} file(s) were still there afterwards")
                 result.recycled += held
@@ -431,16 +432,16 @@ def delete_slot(folder: Path, slot: int, processes=None, now: datetime | None = 
             if group.aside is not None:
                 result.asides.append(group.aside)
         except (OSError, cs.CopyError) as exc:
-            result.recycled = [p for p in plan.files if not os.path.lexists(p)]
-            result.not_recycled = [p for p in plan.files if os.path.lexists(p)]
+            result.recycled = [p for p in plan.files if not os.path.lexists(lp.long_path(p))]
+            result.not_recycled = [p for p in plan.files if os.path.lexists(lp.long_path(p))]
             result.problem = (f"Windows could not send every file to the Recycle Bin ({exc}), so the delete stopped "
                               f"in {group.where or 'the save folder'}.")
             break
     # The settings file last -- and whenever the slot's save is gone, so the slot is never listed with no save.
-    if plan.settings_after is not None and not os.path.lexists(cs.save_path(folder, slot)):
+    if plan.settings_after is not None and not os.path.lexists(lp.long_path(cs.save_path(folder, slot))):
         path = rename.settings_path(folder)
         try:
-            if path.read_bytes() == plan.settings_before:
+            if lp.long_path(path).read_bytes() == plan.settings_before:
                 rename._write_atomically(path, plan.settings_after)
         except (OSError, rename.RenameError) as exc:
             result.notes.append(f"The settings file could not be updated ({exc}); the game rebuilds it when it "
