@@ -887,7 +887,7 @@ static void TimeSkipNoMoney() {
     TimeSkipStop(LOG_TEXT("stopped early. The family no longer had the money."),
                  LOG_TEXT("The family no longer had the money when the first Time Warp was due."));
     FormatW(text, 400, TRW(L"Your family no longer has %s, the price of Choose Time Skip Amount (the same as the store's "
-                           L"Time Warp), so the time skip did not start. Nothing was charged."), money, 0);
+                           L"Time Warp), so the time skip did not start. No money has been deducted."), money, 0);
     LeaveFullscreen windowed;
     MessageBoxW(GetActiveWindow(), text, TRW(L"Choose Time Skip Amount"), MB_OK | MB_ICONINFORMATION);
 }
