@@ -112,6 +112,30 @@ def test_the_generator_wires_the_row_the_byte_the_loader_and_the_death_capture()
     assert norm(host) == norm(dll)
 
 
+def revival_code() -> tuple[str, str]:
+    text = GEN.read_text(encoding="utf-8")
+    apply = re.search(r"static void VF2ReviveApplySnapshot\(.*?\n\}\n", text, re.S).group(0)
+    bring = re.search(r"static bool VF2ReviveBringBack\(.*?\n\}\n", text, re.S).group(0)
+    return apply, bring
+
+
+def test_a_revived_mother_comes_back_not_expecting_as_in_virtual_villagers():
+    """The Virtual Villagers patcher never brings a pregnancy back (native/shared/revive_snapshot.h: "a pregnancy and
+    everything it copies onto the mother" is state, never restored; story_revive.inc). Here the same: a revival is
+    the game's own creator (SpawnSpecificPeep -> CVillager::Init -> CVillagerState::Reset(age), which clears the
+    pregnancy +24h and the babies expected +28h, villager +6B18h / +6B1Ch), and then only the person is copied: of
+    the state, fertility +4Ch and "Wants kids?" +50h, never the pregnancy. The DLL writes nothing into a villager."""
+    apply, bring = revival_code()
+    assert re.findall(r"\*\(int \*\)\(state \+ (0x[0-9A-Fa-f]+)\)", apply) == ["0x4C", "0x50"]
+    assert not re.search(r"0x6B18|0x6B1C|state \+ 0x2[48]\b", apply, re.I)
+    # every copy from the record kept at the death comes from past its state (record +A8h .. +140h)
+    starts = re.findall(r"memcpy\([^,]+, r \+ (0x[0-9A-Fa-f]+), ", apply)
+    assert starts and all(int(s, 16) >= 0x140 for s in starts), starts
+    assert "memcpy(v + 0x6AF4" not in apply and "memcpy(state" not in apply
+    assert bring.index("VillagerManager.SpawnSpecificPeep(") < bring.index("VF2ReviveApplySnapshot(v, c);")
+    assert not re.search(r"0x6B18|0x6B1C|0xCC\b|0xD0\b|PREGNAN", code_only(source()), re.I)
+
+
 def test_the_price_the_patcher_and_the_executable_agree():
     text = GEN.read_text(encoding="utf-8")
     price = int(re.search(r"^REVIVE_PRICE = (\d+)", text, re.M).group(1))
@@ -409,6 +433,38 @@ def test_the_capture_helper_does_nothing_while_the_byte_is_0(built):
     helper = (cave + 5 + 5 + e.r32(cave + 6)) & 0xFFFFFFFF
     state = e.alloc(0x100)
     e.call(helper, (state,), limit=200)          # returns at once: no DLL, nothing read or written outside
+
+
+# CVillagerState::Reset(int age)'s last stores: health 90 (+0Ch), no cause of death (+10h = -1), then +30h = 30.
+STATE_RESET_TAIL = re.compile(rb"\xC7([\x40-\x47])\x0C\x5A\x00\x00\x00\xC7\1\x10\xFF\xFF\xFF\xFF\xC7\1\x30\x1E\x00\x00\x00")
+
+
+def test_the_games_own_reset_a_revival_runs_clears_the_pregnancy(built):
+    """The executable's own CVillagerState::Reset, which SpawnSpecificPeep runs for the revived villager before
+    VF2ReviveApplySnapshot, clears the pregnancy (+24h) and the babies expected (+28h) that a household slot's
+    earlier villager left: a mother revived comes back not expecting, as in the Virtual Villagers patcher."""
+    import pefile
+    from b200_time_emu import Emu
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_32
+    exe = revive_exe()
+    data = exe.read_bytes()
+    pe = pefile.PE(data=data, fast_load=True)
+    hits = [m.start() for m in STATE_RESET_TAIL.finditer(data)]
+    assert len(hits) == 1, [hex(h) for h in hits]
+    start = data.rindex(b"\xCC", hits[0] - 0x200, hits[0]) + 1      # the function after the int3 padding
+    e = Emu(exe, built / "vf2revive_b200.dll")
+    reset = file_to_va(pe, start)
+    for ins in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0] + 0x40], reset):
+        if ins.mnemonic == "call":                                   # theGameState::Get, GetSecondsFromGameStart
+            e.seam_live(int(ins.op_str, 16), lambda emu: (e.alloc(0x40000), 0))
+        if ins.mnemonic == "ret":
+            break
+    state = e.alloc(0x100, fill=0x77)
+    e.w32(state + 0x24, 500)                                         # the earlier villager's pregnancy
+    e.w32(state + 0x28, 2)                                           # and her babies expected
+    e.call(reset, (100,), ecx=state)
+    assert (e.rs32(state + 0x24), e.rs32(state + 0x28)) == (0, 0)
+    assert (e.rs32(state + 0x08), e.rs32(state + 0x0C), e.rs32(state + 0x10)) == (100, 90, -1)
 
 
 def test_the_rows_record_holds_its_price_and_the_other_dlls_still_resolve():
