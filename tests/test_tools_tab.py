@@ -614,9 +614,14 @@ class ToolsTabTests(unittest.TestCase):
         holder = tk.Toplevel(parent)
 
         def press_yes():
-            window = holder._vf2_confirm
-            [button.invoke() for frame in window.winfo_children() for row in frame.winfo_children()
-             for button in row.winfo_children() if str(button.cget("text")) == "Yes"]
+            # Anywhere in the prompt: its controls are on a page that scrolls both ways (the owner, 2026-12-12).
+            found, todo = [], list(holder._vf2_confirm.winfo_children())
+            while todo:
+                widget = todo.pop()
+                todo.extend(widget.winfo_children())
+                if widget.winfo_class() == "TButton" and str(widget.cget("text")) == "Yes":
+                    found.append(widget)
+            [button.invoke() for button in found]
 
         holder.after(50, press_yes)
         holder.after(3000, lambda: holder._vf2_confirm.winfo_exists() and holder._vf2_confirm.destroy())

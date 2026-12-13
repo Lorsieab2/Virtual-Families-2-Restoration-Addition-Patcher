@@ -31,7 +31,8 @@ import vf2_skin_tones
 import vf2_picture_preview
 import vf2_custom_events
 import vf2_more_events
-from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page
+import scroll_both
+from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page, window_page
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
@@ -941,12 +942,11 @@ class WaitWindow(tk.Toplevel):
         super().__init__(parent)
         self._modal = modal
         self.title(title)
-        self.resizable(False, False)
         # The X does nothing on purpose: the work cannot be cancelled part way
         # without leaving a half-copied game folder behind.
         self.protocol("WM_DELETE_WINDOW", lambda: None)
-        frame = ttk.Frame(self, padding=28)
-        frame.pack(fill="both", expand=True)
+        # Both scroll bars, always shown, and resizable (the owner, 2026-12-12: every window).
+        frame = scroll_both.scroll_window(self, padding=28)
         ttk.Label(frame, text=message, justify="center").pack()
         self._bar = ttk.Progressbar(frame, mode="indeterminate", length=300)
         self._bar.pack(pady=(18, 0))
@@ -1548,10 +1548,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         outer.rowconfigure(0, weight=1)
 
         self.settings_canvas = tk.Canvas(outer, height=170, borderwidth=0, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(outer, orient="vertical", command=self.settings_canvas.yview)
-        self.settings_canvas.configure(yscrollcommand=scrollbar.set)
-        self.settings_canvas.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
+        # Both bars always shown, grayed while the rows fit (the owner, 2026-12-12); the rows fill the list's width.
+        scroll_both.bars(self.settings_canvas, outer)
 
         # No single frame holds the rows (a frame taller than 32,767 px paints blank): each row is its own small
         # window on the canvas, so the page holds any number of patches. The rows are the canvas's own children.
@@ -1612,10 +1610,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
         self.log_text = tk.Text(frame, height=11, wrap="word", state="disabled")
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.log_text.yview)
-        self.log_text.configure(yscrollcommand=scroll.set)
-        self.log_text.grid(row=0, column=0, sticky="nsew")
-        scroll.grid(row=0, column=1, sticky="ns")
+        scroll_both.bars(self.log_text, frame)          # both bars, always shown
         return frame
 
     def _build_action_section(self, parent: tk.Widget) -> ttk.Frame:
@@ -2217,8 +2212,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.transient(self.root)
         dialog.geometry("620x560")
         self._patch_selection_dialog = dialog
-        frame = ttk.Frame(dialog, padding=12)
-        frame.pack(fill="both", expand=True)
+        # Both scroll bars, always shown, on the window's page (the owner, 2026-12-12).
+        frame = window_page(dialog, padding=12)
+        scroll_both.always_resizable(dialog)
         ttk.Label(frame, text="Tick or untick several patches at once", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(
             frame,
@@ -2238,11 +2234,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         search_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
         list_box = ttk.Frame(frame)
         list_box.pack(fill="both", expand=True)
-        canvas = tk.Canvas(list_box, borderwidth=0, highlightthickness=0)
-        scroll = ttk.Scrollbar(list_box, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
+        # Asks for little room: the list fills what the window has left, so the buttons under it stay in view.
+        canvas = tk.Canvas(list_box, borderwidth=0, highlightthickness=0, height=160)
+        scroll_both.bars(canvas, list_box)
         inner = ttk.Frame(canvas)
         canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda _event: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -3056,8 +3050,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         ttk.Label(frame, text="Custom Events", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(frame, text=CUSTOM_EVENTS_INTRO.format(folder=folder), wraplength=520, justify="left").pack(
             anchor="w", pady=(4, 8))
-        box = tk.Text(frame, width=80, height=14, wrap="word")
-        box.pack(fill="both", expand=True)
+        holder, box = scroll_both.scrolled(frame, tk.Text, width=80, height=14, wrap="word")
+        holder.pack(fill="both", expand=True)
 
         def check() -> None:
             report = self.custom_events_report()
@@ -3613,12 +3607,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
         file_text = tk.Text(log_frame, height=14, wrap="none")
-        file_scroll_y = ttk.Scrollbar(log_frame, orient="vertical", command=file_text.yview)
-        file_scroll_x = ttk.Scrollbar(log_frame, orient="horizontal", command=file_text.xview)
-        file_text.configure(yscrollcommand=file_scroll_y.set, xscrollcommand=file_scroll_x.set)
-        file_text.grid(row=0, column=0, sticky="nsew")
-        file_scroll_y.grid(row=0, column=1, sticky="ns")
-        file_scroll_x.grid(row=1, column=0, sticky="ew")
+        scroll_both.bars(file_text, log_frame)          # both bars, always shown
         file_lines = [f"- {value}" for value in sorted(set(altered_files))] or ["(none)"]
         if log_path:
             file_lines.insert(0, f"Patch log: {log_path}")
