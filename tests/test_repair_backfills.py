@@ -258,8 +258,7 @@ def test_the_checklist_always_opens_and_shows_every_kind(app, folder):
     (folder / "Virtual Families 21.ldw").write_bytes(lone_family())
     checklist = open_checklist(app, folder)
     assert checklist is not None and not app.shown, "no \"nothing to repair\" box"
-    assert [kind_id for kind_id, _t in checklist._vf2_rows] == [k.id for k in lt.KINDS if not k.addition] + [
-        k.id for k in lt.KINDS if k.addition]
+    assert [kind_id for kind_id, _t in checklist._vf2_rows] == [k.id for k in lt.KINDS]
     assert [kind_id for kind_id, tick in checklist._vf2_rows if not tick.instate(["disabled"])] == []
     assert checklist._vf2_ticks == []
     shown = texts(checklist)
