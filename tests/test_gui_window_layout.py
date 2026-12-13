@@ -311,6 +311,7 @@ WINDOWS = {
     "patch-selection-settings": lambda p: p.app.open_patch_selection_settings(),
     **{f"settings-{setting_id}": (lambda p, setting_id=setting_id: p.app.open_slider_settings(setting_id))
        for setting_id in _sliders.SETTING_IDS},
+    "difficulty-sliders": lambda p: p.app.open_difficulty_sliders(),
     "skin-tone-settings": lambda p: p.app.open_skin_tone_settings(),
     "more-events-settings": lambda p: p.app.open_more_events_settings(),
     "content-filter-settings": lambda p: p.app.open_content_filter_settings(),

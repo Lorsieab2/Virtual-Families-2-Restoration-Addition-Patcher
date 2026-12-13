@@ -71,6 +71,13 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    after the game's own items and cheats; the Brokerage Account still adds
    2% a purchase up to 11% from the rate. Apply the patches again after
    changing a number. Default Patches puts every number back (1x, 10%).
+   Difficulty Sliders... opens one page with every Difficulty Slider, each
+   beside its patch's name, and the Easy, Normal and Hard buttons above
+   them. A slider whose patch is not ticked is grayed out, with the note
+   "(its patch is not ticked)", there and in the row's Settings... window.
+   It is the same number as in the row's Settings... window, saved at once.
+   Every change of a slider (the page, a row's window, Easy / Normal / Hard,
+   Owner's Defaults, Default Patches) is written to the Run Log.
    Patch Selection Settings... opens a window with a search box and every
    patch: tick the ones you want there, then press Tick These or Untick
    These. A patch that needs another one ticks it too.
@@ -419,9 +426,14 @@ Back Up Saves copies the save folder, including the patcher's own files in
 "Virtual Families 2 Patcher Data", into its Backups folder (the game is paused
 for the copy if it is running). Game speed is set to Paused in the backup's
 family saves (your own saves are unchanged), so a restored backup opens paused
-and never catches up on the time since it was made. Restore Saves shows
-exactly what will change, asks first, and backs up your current saves before
-it restores anything.
+and never catches up on the time since it was made. Back up before Start Over:
+with the Family History log on, Start Over wipes everything the patcher kept
+for that save slot: its logs, statistics, data (the Last Names rules and the
+looks too) and its Family Tree files (the tree file, page and report). It keeps
+the slot's Backups folder, the before-repair backups (in the save folder's
+Backups) and every picture: the tree pictures, exported and pasted ones too.
+Restore Saves shows exactly what will change, asks first, and backs up your
+current saves before it restores anything.
 Backups... (on the Tools tab, beside Check Saves & Logs) and Details... (in
 Restore Saves, and under each backup Back Up Saves makes) open the Backups
 window: every backup of a save folder, newest first, and for the one you
@@ -466,6 +478,11 @@ from the list, a child a parent's by the family's rule, an adopted child the
 family's. It goes into the save, the Names and Last Names files, the Family
 History log, the Family Tree and every data file. A name that already has a
 last name stays as it is.
+Add babies lost with their mother (ticked when found): a mother who died
+expecting never gives birth, so her Death record gets the line "Nursing: yes,
+2 babies (never born: lost with their mother)" and a "Lost before birth" record
+after it, when the save proves it (the log alone is only a note). The Family
+History log patch writes both itself when it happens.
 Two more rows, ticked when they find something, rename family members the
 same way: Restore names the Details screen cut short (the original game's
 Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole

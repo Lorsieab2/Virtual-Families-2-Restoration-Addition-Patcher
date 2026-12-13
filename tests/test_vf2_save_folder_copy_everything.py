@@ -516,7 +516,7 @@ def test_the_button_is_in_the_window_its_words_fit_and_it_copies(copy, monkeypat
 
 
 def test_the_window_and_the_module_are_the_same_in_work():
-    for name in ("vf2_save_folder.py", "vf2_save_folder_window.py", "vf2_patch_strings.json"):
+    for name in ("vf2_save_folder.py", "vf2_save_folder_window.py", "vf2_long_paths.py", "vf2_patch_strings.json"):
         assert (ROOT / "work" / name).read_text(encoding="utf-8") == (ROOT / "src" / name).read_text(encoding="utf-8")
 
 

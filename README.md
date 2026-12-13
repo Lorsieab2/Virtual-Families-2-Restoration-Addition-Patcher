@@ -112,7 +112,11 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   another speed, one that cannot be read, and the previous saves `<N+20>` are copied exactly as they are. A
   backup's Children and Outfits files that matched a family save are re-keyed to its paused copy (as Copy Player
   Slot re-keys a copy's), so a restored backup keeps every extra child, those who left home or died included,
-  and its outfit pictures; one that did not match is copied exactly as it is.
+  and its outfit pictures; one that did not match is copied exactly as it is. Back up before Start Over: with the
+  Family History log on, Start Over wipes everything the patcher kept for that save slot, in
+  `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
+  Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
+  (in the save folder's Backups) and every picture: the tree pictures, exported and pasted ones too.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
@@ -867,8 +871,9 @@ release bundle, like almost everything else)
   template, `src/vf2_translation_strings.py`, and a two-column editor with the game's own font as a preview, protected
   placeholders and gender / plural selects), **Add translation file...** (button or drag and drop), **Export...**,
   **Delete...** (to the Windows Recycle Bin after one Yes/No; English is never deleted), a multi-select list,
-  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login, validated as
-  data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
+  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
+  `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
+  recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";

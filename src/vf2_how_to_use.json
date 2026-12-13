@@ -123,6 +123,17 @@
         "Nothing is built until you click Enable/Disable Patches."
       ]
     },
+    "difficulty_sliders": {
+      "section": "Patching",
+      "title": "Difficulty Sliders",
+      "guide": [
+        "Opens the page with every slider: the eleven Difficulty Sliders, 0.1-10x Prices to 0.1-10x Collectible Frequency, with the Easy, Normal and Hard buttons above them.",
+        "Each patch's name is beside its slider. A slider is used only while its patch is ticked on the Patches tab; an unticked one is grayed out with a note, here and in the row's Settings... window.",
+        "Each reads -10 to 10: 10 is 10 times, -10 a tenth, -2 half, and 1, the middle, the normal game. The bank's rate is 1% to 11%; 10% is the normal game.",
+        "It is the same number as in the row's Settings... window, saved at once. Every slider change, from here, a row's window or Easy, Normal and Hard, is written to the Run Log.",
+        "Apply the patches again after changing a slider."
+      ]
+    },
     "patch_search": {
       "section": "Patching",
       "title": "Search patch names",
@@ -883,7 +894,8 @@
         "The game saves by itself every 2 minutes while it runs, and when you quit normally, so a backup of a running game holds your families as of the last save.",
         "Game speed is set to Paused in the backup's family saves (your own saves are unchanged), so a restored backup opens paused and never catches up on the time since it was made.",
         "Only a family at Normal is paused. A save at another speed, or one that cannot be read, is copied exactly as it is.",
-        "Every copied file is checked against the original. An older backup is never written over."
+        "Every copied file is checked against the original. An older backup is never written over.",
+        "Back up before Start Over: with the Family History log on, it wipes the slot's logs, statistics, data and Family Tree files. It keeps Backups (before-repair ones too) and tree pictures."
       ]
     },
     "restore_saves": {
@@ -1098,6 +1110,7 @@
         "Choose the language the game shows (each language is listed by its own name). It applies from the next game start; there is no need to patch again. English (original) changes nothing.",
         "Make a translation writes a file with every English line of the game and the patches, and opens an editor: English on the left, your translation on the right, and a preview in the game's font.",
         "The list takes several translations at once. Add a file or drag one in, Export, Delete (to the Recycle Bin), or Download from GitHub the ones other players shared.",
+        "Download from GitHub lists only files recorded as scanned clean (VirusTotal) and refuses any other file; the Run Log says why.",
         "Share on GitHub asks first, then for the name you want in the credits, which you type yourself. Email addresses are never saved and are rejected from translation files."
       ]
     },

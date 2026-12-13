@@ -215,7 +215,7 @@ class LongPathTests(unittest.TestCase):
         exe = game / "Virtual Families 2.exe"
         exe.write_bytes(b"vanilla exe")
         (game / "Images" / "a.png").write_bytes(b"vanilla a")
-        payload = patcher.long_path(bundle / "payload", force=True)
+        payload = patcher.long_path(bundle / "payload")
         payload.mkdir(parents=True)
         (payload / "mod.exe").write_bytes(b"modded exe")
         (payload / "a.png").write_bytes(b"modded a")
@@ -234,7 +234,7 @@ class LongPathTests(unittest.TestCase):
             ],
         }
         manifest_path = bundle / "manifest.json"
-        patcher.long_path(manifest_path, force=True).write_text(json.dumps(manifest), encoding="utf-8")
+        patcher.long_path(manifest_path).write_text(json.dumps(manifest), encoding="utf-8")
         return exe, manifest_path
 
     def run_patcher(self, *args):
@@ -248,10 +248,11 @@ class LongPathTests(unittest.TestCase):
         self.assertIn("Nothing was changed", str(caught.exception))
 
     @unittest.skipUnless(os.name == "nt", "Windows MAX_PATH behaviour")
-    def test_long_path_adds_the_prefix_only_when_needed(self):
+    def test_long_path_adds_the_prefix_to_every_path(self):
+        # The Virtual Villagers patcher's rule (its src/patcher_files.py long_path): short paths get it too.
         short = Path("C:/Games/VF2")
-        self.assertEqual(patcher.long_path(short), short)
-        self.assertTrue(str(patcher.long_path(short, force=True)).startswith("\\\\?\\C:\\"))
+        self.assertEqual(str(patcher.long_path(short)), "\\\\?\\C:\\Games\\VF2")
+        self.assertEqual(patcher.plain_path(patcher.long_path(short)), short)
         long = Path("C:/" + "d" * 250)
         self.assertTrue(str(patcher.long_path(long)).startswith("\\\\?\\C:\\"))
         self.assertEqual(patcher.plain_path(patcher.long_path(long)), long)
@@ -274,7 +275,7 @@ class LongPathTests(unittest.TestCase):
             result = self.run_patcher("apply", "--exe", str(exe), "--manifest", str(manifest),
                                       "--output-dir", str(output))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            out = patcher.long_path(output, force=True)
+            out = patcher.long_path(output)
             self.assertEqual((out / self.EXE_NAME).read_bytes(), b"modded exe")
             self.assertEqual((out / "Images" / "a.png").read_bytes(), b"modded a")
             backups = [p for p in (out / ".vf2_patch_backups").rglob("*") if p.is_file()]
@@ -298,7 +299,7 @@ class LongPathTests(unittest.TestCase):
                                               "--output-dir", str(output), *dry)
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                     self.assertIn("too deep for Windows", result.stderr)
-                    self.assertFalse(patcher.long_path(output, force=True).exists())
+                    self.assertFalse(patcher.long_path(output).exists())
 
 
 if __name__ == "__main__":

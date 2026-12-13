@@ -173,3 +173,6 @@ jobs:
 
       - name: Scan main again (a merge by this workflow does not start a push run)
         run: gh workflow run translations.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+      - name: Record the scanned files on main (translation-record.yml, for the same reason)
+        run: gh workflow run translation-record.yml --repo "$GITHUB_REPOSITORY" --ref main

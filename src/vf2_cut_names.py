@@ -41,6 +41,7 @@ from pathlib import Path
 import vf2_family_history as history
 import vf2_game_text as game_text
 import vf2_last_names as ln
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_sex_changes
 
@@ -132,7 +133,7 @@ def family_part(entries: list) -> list:
 def log_entries(folder: Path, slot: int) -> list:
     out = []
     for path in history.files(Path(folder), slot):
-        out += history.entries(history.log_text(path.read_bytes().rstrip(b"\0")))
+        out += history.entries(history.log_text(lp.long_path(path).read_bytes().rstrip(b"\0")))
     return out
 
 

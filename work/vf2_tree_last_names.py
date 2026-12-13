@@ -54,6 +54,7 @@ import vf2_family_history as family_history
 import vf2_game_text as game_text
 import vf2_genealogy as gen
 import vf2_last_names as ln
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_revive as revive
@@ -395,7 +396,7 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
         return out
     book = names.Book(folder)
     save_file = rename.save_path(folder, slot)
-    data = save_file.read_bytes()
+    data = lp.long_path(save_file).read_bytes()
     # an heir's two Family Tree records are one person: renamed together, whichever look the key names
     groups = heir_records(data, lambda text: book.full(slot, text))
     canon: dict[tuple, tuple] = {}
@@ -441,7 +442,7 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
                 continue
             else:
                 try:
-                    before = after = path.read_bytes()
+                    before = after = lp.long_path(path).read_bytes()
                 except OSError:
                     continue
             if kind == "Children":
@@ -464,7 +465,7 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
         pass
     plain = {key[0]: new for key, new in renamed.items() if len(known.get(key[0], set())) == 1}
     for path in family_history.files(folder, slot):
-        raw = path.read_bytes()
+        raw = lp.long_path(path).read_bytes()
         text = family_history.log_text(raw)
         new_text = ln.renamed_log(text, renamed, plain)
         if new_text != text:
@@ -481,7 +482,7 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
         except (reader.SaveFormatError, ValueError, IndexError, struct.error):
             family = None
     for path in ln._tree_files(folder, slot):
-        raw = path.read_bytes()
+        raw = lp.long_path(path).read_bytes()
         try:
             text = raw.decode("utf-8")
         except UnicodeError:
@@ -911,7 +912,7 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
     if work.entries:
         path = names.names_path(folder, slot)
         try:
-            before = path.read_bytes()
+            before = lp.long_path(path).read_bytes()
         except FileNotFoundError:
             before = None
         old = names.parse(before) if before is not None else []
@@ -958,17 +959,17 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
     done: list[rename.FileChange] = []
     try:
         for change in changes:
-            now_there = change.path.read_bytes() if change.path.exists() else None
+            now_there = lp.long_path(change.path).read_bytes() if lp.long_path(change.path).exists() else None
             if (now_there is None) != change.created or (now_there is not None and now_there != change.original):
                 raise ln.LastNamesError(f"{change.path.name} changed while the last names were being given.")
             done.append(change)
-            change.path.parent.mkdir(parents=True, exist_ok=True)
+            lp.long_path(change.path.parent).mkdir(parents=True, exist_ok=True)
             rename._write_atomically(change.path, change.updated)
         for change in changes:
-            if change.path.read_bytes() != change.updated:
+            if lp.long_path(change.path).read_bytes() != change.updated:
                 raise ln.LastNamesError(f"{change.path.name} did not read back as written.")
         if renamed and members:
-            check = reader.parse_family_save(rename.save_path(folder, slot).read_bytes())
+            check = reader.parse_family_save(lp.long_path(rename.save_path(folder, slot)).read_bytes())
             for m in members:
                 new = renamed.get(m.key)
                 if new is not None and ln.size(new) <= ln.ROOM and check.villager(m.slot).name != new:
