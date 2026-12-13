@@ -315,6 +315,7 @@
         "On the Upscaling tab: how the game's picture fills a screen wider than the game.",
         "Off (the default) keeps the game's own shape: as it is with the filter off; black bars at the sides with the AI 4K Filter on (a click on a bar does nothing).",
         "Stretch to Screen fills the whole screen, with the filter on or off; everything looks a little wider. Without the filter it needs Fix Vanilla Game Bugs.",
+        "While Fix Vanilla Game Bugs is off, Stretch to Screen is grayed out with a short note and the patch uses Off; your choice is kept for when you tick it again.",
         "It is saved at once and used the next time you apply the patches; Default Patches, Select All and Owner's Defaults put it back to Off."
       ]
     },
