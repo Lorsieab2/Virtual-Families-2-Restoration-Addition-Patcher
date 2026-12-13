@@ -1,10 +1,11 @@
 """Both scroll bars, always shown, on every Tk window and scrolling area.
 
-The rule (2026-12-12): every window, dialog and popup shows a horizontal and a vertical scroll bar,
+The rule (2026-12-12): every window and dialog shows a horizontal and a vertical scroll bar,
 whether or not it needs them, and its content scrolls both ways when it does not fit. A bar is
 grayed (disabled) while there is nothing to scroll its way, never hidden. Windows are resizable,
 with a smallest size of a third of their opening size (never under 240 x 160 pixels), so the bars
-matter when a window is shrunk. The plain Windows MessageBox (Yes / No / OK) is left as it is.
+matter when a window is shrunk. The plain Windows MessageBox (Yes / No / OK) and tooltips are left
+as they are.
 
 This module has no names from any one game: the LDW patchers (Virtual Villagers, Virtual
 Families, Fish and Plant Tycoon) copy it byte for byte. Only tkinter.
@@ -19,9 +20,12 @@ HOW TO USE
 
   The window opens at its content's size (capped at the screen), is resizable, and scrolls both
   ways when it is smaller than its content. The mouse wheel scrolls up and down while the pointer
-  is over the window, Shift + wheel sideways. Buttons that must stay in view (OK / Cancel) can
-  be packed in the window itself, below the ScrollFrame, before calling scroll_window, or
-  use ScrollFrame directly.
+  is over the window, Shift + wheel sideways. Buttons that must stay in view (OK / Cancel): pack
+  their row in the window with side="bottom" first, then scroll_window(window, before=row); the
+  row keeps its room when the window is shrunk and comes last in the Tab order.
+
+  A big window given its own size whose lists and pictures grow with it: scroll_window(window,
+  fill=True) -- the content fills the window both ways until the window is smaller than it.
 
 * Part of a window (a notebook page, a panel):
 
@@ -41,6 +45,9 @@ HOW TO USE
 
 * A window built without scroll_window: always_resizable(window) gives it the sizing rule.
 
+* Translation: the module's own words are TEXTS (English). set_text(lookup) installs a
+  lookup(key, default) -> str for all of them; ask_string / ask_integer also take text=lookup.
+
 Pages taller or wider than 32,767 pixels cannot be drawn by Windows: a page that long must be
 split (tabs, a virtual list) rather than put in one ScrollFrame.
 """
@@ -55,6 +62,41 @@ SCREEN_MARGIN_X, SCREEN_MARGIN_Y = 80, 160   # what a window opening at its cont
 # Widgets that scroll themselves with the wheel (their class binding has run before the window's).
 SELF_SCROLLING = (tk.Text, tk.Listbox, tk.Canvas, ttk.Treeview)
 
+# ---- words shown (translatable) --------------------------------------------------------------------------
+
+# Every string this module shows, in English. A translated patcher installs its lookup with set_text.
+TEXTS = {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "whole_number": "Please type a whole number.",
+    "smallest": "The smallest allowed is {minvalue}.",
+    "largest": "The largest allowed is {maxvalue}.",
+}
+_lookup = None
+
+
+def set_text(lookup) -> None:
+    """Installs `lookup(key, default) -> str`, the patcher's translation of TEXTS[key] (`default`:
+    its English). None goes back to English. The same shape as the picture kit's preview pane
+    `text` hook."""
+    global _lookup
+    _lookup = lookup
+
+
+def text(key: str, lookup=None) -> str:
+    """TEXTS[key] translated by `lookup` (else by the one set_text installed), or the English."""
+    default = TEXTS[key]
+    chosen = lookup if lookup is not None else _lookup
+    if chosen is None:
+        return default
+    try:
+        found = chosen(key, default)
+    except Exception:
+        return default
+    return found if isinstance(found, str) and found else default
+
+
+# ---- bars ------------------------------------------------------------------------------------------------
 
 def shifted(event) -> bool:
     """True when Shift is held: the wheel then scrolls sideways."""
@@ -128,10 +170,16 @@ class ScrollFrame(ttk.Frame):
 
     The inner frame fills the visible area's width when it is narrower (labels that wrap to their
     box behave as in a plain frame) and keeps its own requested width when it is wider; its height
-    is its content's. Wider or taller than the visible area, the bars reach the rest."""
+    is its content's. Wider or taller than the visible area, the bars reach the rest.
 
-    def __init__(self, master, padding=0, **options) -> None:
+    fill=True (a big window whose lists and pictures grow with it): the inner frame fills the
+    visible area both ways, exactly as a plain frame packed to fill and expand would, while the
+    area is at least the content's size; smaller, the content keeps its size and scrolls."""
+
+    def __init__(self, master, padding=0, fill: bool = False, **options) -> None:
         super().__init__(master, **options)
+        self.fill = fill
+        self._pending = None
         background = ttk.Style(self).lookup("TFrame", "background") or None
         self.canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0, background=background)
         self.vbar = AlwaysScrollbar(self, orient="vertical", command=self.canvas.yview)
@@ -149,15 +197,31 @@ class ScrollFrame(ttk.Frame):
         self.inner.scroll_both = self
         self.inner.bind("<Configure>", self._fit, add="+")
         self.canvas.bind("<Configure>", self._fit, add="+")
+        if fill:
+            # The inner frame's size is set both ways, so a change of what its content asks for is
+            # seen through the window: any widget laid out anew measures again, once, when idle.
+            self.winfo_toplevel().bind("<Configure>", self._later, add="+")
         route_wheel(self.winfo_toplevel())
 
+    def _later(self, _event=None) -> None:
+        if self._pending is None:
+            try:
+                self._pending = self.after_idle(self._fit)
+            except tk.TclError:
+                pass                                            # the window is closing
+
     def _fit(self, _event=None) -> None:
-        # The width is set (fill, or keep the content's own); the height is left to follow the
-        # content, so content that grows taller is told about (a <Configure> of the inner frame).
+        # The width is set (fill, or keep the content's own). Without fill the height is left to
+        # follow the content, so content that grows taller is told about (a <Configure> of the
+        # inner frame); with fill it is set too.
+        self._pending = None
         try:
             width = max(self.canvas.winfo_width(), self.inner.winfo_reqwidth())
             height = max(self.canvas.winfo_height(), self.inner.winfo_reqheight())
-            if width != self._size[0]:
+            if self.fill:
+                if (width, height) != self._size:
+                    self.canvas.itemconfigure(self._item, width=width, height=height)
+            elif width != self._size[0]:
                 self.canvas.itemconfigure(self._item, width=width)
             self._size = (width, height)
             self.canvas.configure(scrollregion=(0, 0, width, height))
@@ -185,12 +249,19 @@ class ScrollFrame(ttk.Frame):
             view_left, view_top = self.canvas.canvasx(0), self.canvas.canvasy(0)
             view_right = view_left + self.canvas.winfo_width()
             view_bottom = view_top + self.canvas.winfo_height()
-            if width > 0 and (left < view_left or right > view_right):
-                x = left if left < view_left else right - self.canvas.winfo_width()
-                self.canvas.xview_moveto(max(0.0, x / width))
-            if height > 0 and (top < view_top or bottom > view_bottom):
-                y = top if top < view_top else bottom - self.canvas.winfo_height()
-                self.canvas.yview_moveto(max(0.0, y / height))
+            # Its far edge is brought in only when the whole control fits the view; a larger one already
+            # showing its left / top edge stays where it is.
+            view_width, view_height = self.canvas.winfo_width(), self.canvas.winfo_height()
+            if width > 0:
+                if left < view_left:
+                    self.canvas.xview_moveto(max(0.0, left / width))
+                elif right > view_right and right - left <= view_width:
+                    self.canvas.xview_moveto(max(0.0, (right - view_width) / width))
+            if height > 0:
+                if top < view_top:
+                    self.canvas.yview_moveto(max(0.0, top / height))
+                elif bottom > view_bottom and bottom - top <= view_height:
+                    self.canvas.yview_moveto(max(0.0, (bottom - view_height) / height))
         except tk.TclError:
             pass
 
@@ -206,10 +277,21 @@ def _area_under(widget):
     return None
 
 
+def _scrolls_itself(widget) -> bool:
+    """A Canvas scrolls with the wheel only when something set it up to (a scroll command); a plain
+    picture canvas leaves the wheel to the area around it."""
+    if isinstance(widget, tk.Canvas):
+        try:
+            return bool(str(widget.cget("yscrollcommand")) or str(widget.cget("xscrollcommand")))
+        except tk.TclError:
+            return False
+    return True
+
+
 def route_wheel(window: tk.Misc) -> None:
-    """The wheel over `window` scrolls the innermost ScrollFrame under the pointer (Shift: sideways),
-    unless the pointer is over a Text, Listbox, Canvas or Treeview, which scroll themselves. Bound
-    once per window."""
+    """The wheel over `window` scrolls the innermost scrolling area under the pointer (Shift:
+    sideways), unless the pointer is over a Text, Listbox, Treeview or scrolling Canvas, which
+    scroll themselves. Bound once per window."""
     if getattr(window, "_scroll_both_wheel", False):
         return
     window._scroll_both_wheel = True
@@ -219,8 +301,15 @@ def route_wheel(window: tk.Misc) -> None:
             under = event.widget.winfo_containing(event.x_root, event.y_root)
         except (AttributeError, KeyError, tk.TclError):
             under = None
+        mine = event.widget if isinstance(event.widget, tk.Misc) else None
+        try:
+            # another window stacked over this one at that point: the wheel came to this one, so it scrolls here
+            if under is not None and under.winfo_toplevel() is not window.winfo_toplevel():
+                under = mine
+        except (KeyError, tk.TclError):
+            under = mine
         if under is None:
-            under = event.widget if isinstance(event.widget, tk.Misc) else None
+            under = mine
         # Nothing to scroll here: the wheel stops at this window (a window behind it never scrolls),
         # except in the application's main window, whose own bindings may still want it.
         stop = None if isinstance(window, tk.Tk) else "break"
@@ -229,7 +318,7 @@ def route_wheel(window: tk.Misc) -> None:
         area = _area_under(under)
         if area is None:
             return stop
-        if isinstance(under, SELF_SCROLLING) and under is not area.canvas:
+        if isinstance(under, SELF_SCROLLING) and under is not area.canvas and _scrolls_itself(under):
             return "break"                                      # it scrolled itself
         area.scroll(event)
         return "break"
@@ -237,8 +326,8 @@ def route_wheel(window: tk.Misc) -> None:
     window.bind("<MouseWheel>", wheel, add="+")
     if window.winfo_toplevel() is not window:
         return
-    # Keyboard focus moving to a control out of view (Tab, Shift+Tab) brings it into view.
 
+    # Keyboard focus moving to a control out of view (Tab, Shift+Tab) brings it into view.
     def focused(event) -> None:
         widget = event.widget if isinstance(event.widget, tk.Misc) else None
         area = _area_under(getattr(widget, "master", None)) if widget is not None else None
@@ -247,6 +336,8 @@ def route_wheel(window: tk.Misc) -> None:
 
     window.bind("<FocusIn>", focused, add="+")
 
+
+# ---- windows ---------------------------------------------------------------------------------------------
 
 def always_resizable(window: tk.Toplevel) -> None:
     """The window can be resized; once it has opened, its smallest size is a third of its opening
@@ -266,16 +357,29 @@ def always_resizable(window: tk.Toplevel) -> None:
     window.after_idle(settle)
 
 
-def scroll_window(window: tk.Toplevel, padding=0, *, before=None) -> ttk.Frame:
+def scroll_window(window: tk.Toplevel, padding=0, *, before=None, fill: bool = False) -> ttk.Frame:
     """The frame a window's controls go in: it scrolls both ways, with both bars always shown. The
-    window opens at its content's size (capped at the screen), is resizable (always_resizable), and
-    the wheel scrolls it while the pointer is over it, Shift + wheel sideways. `before`: a widget
-    already packed in the window (a row of buttons at the bottom) that the scrolling area goes above."""
-    area = ScrollFrame(window, padding=padding)
+    window is resizable (always_resizable), and the wheel scrolls it while the pointer is over it,
+    Shift + wheel sideways.
+
+    `before`: a row already packed in the window with side="bottom" (its buttons). It keeps its room
+    when the window is shrunk (the scrolling area gives way, not the row) and comes after the
+    scrolling area in the Tab order.
+
+    The window opens at its content's size, capped at the screen. fill=True (a big window that is
+    given its own size, whose lists and pictures grow with it): ScrollFrame(fill=True), and the
+    window's size is left to the caller."""
+    area = ScrollFrame(window, padding=padding, fill=fill)
+    # Packed after the row: pack gives the row its room first, so shrinking squeezes the area.
+    area.pack(fill="both", expand=True)
     if before is not None:
-        area.pack(fill="both", expand=True, before=before)
-    else:
-        area.pack(fill="both", expand=True)
+        try:
+            before.lift(area)                                   # Tab reaches the row after the area
+        except tk.TclError:
+            pass
+    if fill:
+        always_resizable(window)
+        return area.inner
 
     def fit(_event=None) -> None:
         try:
@@ -292,7 +396,7 @@ def scroll_window(window: tk.Toplevel, padding=0, *, before=None) -> ttk.Frame:
 
 # ---- small question boxes (instead of tkinter.simpledialog) ---------------------------------------------
 
-def _ask(parent, title: str, prompt: str, initial: str, check) -> object:
+def _ask(parent, title: str, prompt: str, initial: str, check, lookup=None) -> object:
     window = tk.Toplevel(parent)
     window.title(title)
     if parent is not None:
@@ -317,8 +421,8 @@ def _ask(parent, title: str, prompt: str, initial: str, check) -> object:
         answer["value"] = result
         window.destroy()
 
-    ttk.Button(buttons, text="Cancel", command=window.destroy).pack(side="right")
-    ttk.Button(buttons, text="OK", command=ok).pack(side="right", padx=(0, 8))
+    ttk.Button(buttons, text=text("cancel", lookup), command=window.destroy).pack(side="right")
+    ttk.Button(buttons, text=text("ok", lookup), command=ok).pack(side="right", padx=(0, 8))
     window.bind("<Return>", ok)
     window.bind("<Escape>", lambda _event: window.destroy())
     entry.focus_set()
@@ -331,25 +435,30 @@ def _ask(parent, title: str, prompt: str, initial: str, check) -> object:
     return answer.get("value")
 
 
-def ask_string(title: str, prompt: str, *, initialvalue: str = "", parent=None) -> str | None:
-    """What tkinter.simpledialog.askstring gives, in a window with both bars: the text, or None."""
-    return _ask(parent, title, prompt, initialvalue or "", lambda text: (text, ""))  # type: ignore[return-value]
+def ask_string(title: str, prompt: str, *, initialvalue: str = "", parent=None, text=None) -> str | None:
+    """What tkinter.simpledialog.askstring gives, in a window with both bars: the text, or None.
+    `text`: a lookup(key, default) for this box's own words (else the one set_text installed)."""
+    return _ask(parent, title, prompt, initialvalue or "", lambda typed: (typed, ""),  # type: ignore[return-value]
+                lookup=text)
 
 
 def ask_integer(title: str, prompt: str, *, initialvalue: int | None = None, minvalue: int | None = None,
-                maxvalue: int | None = None, parent=None) -> int | None:
-    """What tkinter.simpledialog.askinteger gives, in a window with both bars: the number, or None."""
+                maxvalue: int | None = None, parent=None, text=None) -> int | None:
+    """What tkinter.simpledialog.askinteger gives, in a window with both bars: the number, or None.
+    `text`: a lookup(key, default) for this box's own words (else the one set_text installed)."""
+    lookup = text
+    word = globals()["text"]
 
-    def check(text: str):
+    def check(typed: str):
         try:
-            number = int(text.strip())
+            number = int(typed.strip())
         except ValueError:
-            return None, "Please type a whole number."
+            return None, word("whole_number", lookup)
         if minvalue is not None and number < minvalue:
-            return None, f"The smallest allowed is {minvalue}."
+            return None, word("smallest", lookup).format(minvalue=minvalue)
         if maxvalue is not None and number > maxvalue:
-            return None, f"The largest allowed is {maxvalue}."
+            return None, word("largest", lookup).format(maxvalue=maxvalue)
         return number, ""
 
     initial = "" if initialvalue is None else str(initialvalue)
-    return _ask(parent, title, prompt, initial, check)  # type: ignore[return-value]
+    return _ask(parent, title, prompt, initial, check, lookup=lookup)  # type: ignore[return-value]
