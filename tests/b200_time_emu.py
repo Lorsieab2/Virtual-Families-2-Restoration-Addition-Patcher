@@ -101,6 +101,10 @@ class Emu:
             "SetDlgItemInt": self._imp_set_dlg_item_int,
             "GetDlgItem": lambda emu: (0x9000 + (emu.arg(1) & 0xFFFF), 8),
             "SetFocus": self._imp_set_focus,
+            # both scroll bars (runtime/native/shared/scroll_both.h): the emulated dialog is no real window, so its
+            # GetPropW says the bars are already attached and scroll_both_attach returns at once (the bars on real
+            # windows are the header's own tests and the live check)
+            "GetPropW": lambda emu: (1, 8),
             # the time skip's file: an in-memory file system (self.files), never the disk
             "CreateFileA": self._imp_create_file,
             "ReadFile": self._imp_read_file,

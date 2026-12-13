@@ -8,6 +8,9 @@ runtime/fonts/** -text
 # its line endings
 src/picture_kit/** -text
 work/picture_kit/** -text
+# the Virtual Villagers patcher's two-way scroll bars for Win32 dialogs, byte for byte: its SHA-256 is checked against
+# data/scroll_both_native_source.json (tests/test_dialog_scroll_bars.py)
+runtime/native/shared/scroll_both.h -text
 # The shared both-scroll-bars helper (src/scroll_both.py, work/scroll_both.py), copied byte for byte from the Virtual
 # Villagers patcher: its SHA-256s are checked against data/scroll_both_source.json (tests/test_scroll_both_source.py)
 src/scroll_both.py -text

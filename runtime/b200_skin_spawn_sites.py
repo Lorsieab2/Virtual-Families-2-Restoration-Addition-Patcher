@@ -72,6 +72,11 @@ B212_UPDATE_CALLERS = {**{va: what for va, what in B212_CALLERS.items() if va !=
 B212_UPDATE2_VA = 0x4D14C0
 B212_UPDATE2_CALLERS = {**{va: what for va, what in B212_CALLERS.items() if va != 0x4BCD8B},
                         0x4BE78A: "Revive (VF2ReviveBringBack)"}
+# The B212 matrix built from main d7c1002a with Pick an Event's scroll bars (#680's Pick and the scroll bar port grow the
+# generated code, so the wrapper and Revive's caller move again; the game's own five callers stay). Reference only.
+B212_UPDATE3_VA = 0x4D4130
+B212_UPDATE3_CALLERS = {**{va: what for va, what in B212_CALLERS.items() if va != 0x4BCD8B},
+                        0x4BFA9A: "Revive (VF2ReviveBringBack)"}
 HEADER = "b200skin_spawn.h"
 
 
