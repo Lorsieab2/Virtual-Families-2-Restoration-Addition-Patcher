@@ -1965,6 +1965,37 @@ def scenario_a_time_warp_is_logged(w: HistoryWorld):
     ]
 
 
+def scenario_time_warp_and_time_skip_say_what_changed_them(w: HistoryWorld):
+    """Area 1 spec (2026-12-11): every Time Warp record says what made it ("Changed by: Time Warp", or "Changed by:
+    Choose Time Skip Amount (years X to Y of N)"), and a time skip writes a "Time Skip" record when it starts and when it
+    ends, in place of the "Cheat" records it wrote before."""
+    founded(w)
+    by = w.e.dll_export("B200History_TimeWarpBy")
+    skip = w.e.dll_export("B200History_TimeSkip")
+    w.e.call(by, (0b11, 60, 2000, 0, _c(w, "Time Warp")))
+    w.e.call(skip, (5, 2000, 0, 0))
+    w.e.call(by, (0b01, 60, 2000, 0, _c(w, "Choose Time Skip Amount (years 1 to 3 of 5)")))
+    w.e.call(by, (0b01, 40, 0, 0, _c(w, "Choose Time Skip Amount (years 4 to 5 of 5)")))
+    w.e.call(skip, (5, 0, 5, _c(w, "finished.")))
+    w.e.call(skip, (9, 0, 3, _c(w, "stopped early. Another family was loaded.")))
+    w.e.call(skip, (0, 0, 0, 0))                                      # no years: no record
+    w.e.call(by, (0, 60, 2000, 0, _c(w, "Time Warp")))               # nobody queued: no record
+    rec = w.records()
+    assert rec[-6:] == [
+        ("Time Warp 1", ["  Age added: 3 years (60 age units)", "  Cost: $2000", "  Family members: Ana, Ben",
+                         "  Changed by: Time Warp", "  Generation: 1"]),
+        ("Time Skip 1", ["  Years asked for: 5", "  Cost: $2000", "  Generation: 1"]),
+        ("Time Warp 2", ["  Age added: 3 years (60 age units)", "  Cost: $2000", "  Family members: Ana",
+                         "  Changed by: Choose Time Skip Amount (years 1 to 3 of 5)", "  Generation: 1"]),
+        ("Time Warp 3", ["  Age added: 2 years (40 age units)", "  Cost: $0", "  Family members: Ana",
+                         "  Changed by: Choose Time Skip Amount (years 4 to 5 of 5)", "  Generation: 1"]),
+        ("Time Skip 2", ["  Years asked for: 5", "  Years lived: 5", "  Ended: finished.", "  Generation: 1"]),
+        ("Time Skip 3", ["  Years asked for: 9", "  Years lived: 3", "  Ended: stopped early. Another family was loaded.",
+                         "  Generation: 1"]),
+    ], rec[-6:]
+    assert [h for h in w.headings() if h.startswith("Time Skip")] == ["Time Skip 1", "Time Skip 2", "Time Skip 3"]
+
+
 def scenario_all_children_collect_together_is_logged(w: HistoryWorld):
     """All Children Collect Together (the executable's VF2CollectTogetherHandOut): one "Collected Together" record per
     drop that handed out copies, with How: All Children Collect Together; nothing when nobody got one."""
@@ -2117,6 +2148,7 @@ def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
 
 
 ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+       scenario_time_warp_and_time_skip_say_what_changed_them,
        scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,

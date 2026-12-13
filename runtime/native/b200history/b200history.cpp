@@ -2522,7 +2522,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Values(int slot, const
 // ---- for Time Controls (vf2time_b200.dll): its Time Warp, right after the player said yes and it was paid. `who`:
 // bit i, household slot i was queued; `ticks` the age units each gets; `cost` the dollars paid; `isFree` 1 with Free
 // and Guaranteed Cheats. A "Time Warp" record; nothing when nobody was queued.
-extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who, int ticks, int cost, int isFree) {
+static void TimeWarpRecord(unsigned who, int ticks, int cost, int isFree, const char *changedBy) {
     int save = CurrentSlot();
     if (!save || gInLoad || !who || ticks <= 0) return;
     Text t;
@@ -2541,8 +2541,41 @@ extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who,
     }
     if (!any) t.S(" (none)");
     t.NL();
+    if (changedBy && changedBy[0]) t.S("  Changed by: ").Name(changedBy, 120).NL();
     Generation(t, Generations());
     Write(save, "Time Warp", Body);
+}
+
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarp(unsigned who, int ticks, int cost, int isFree) {
+    TimeWarpRecord(who, ticks, cost, isFree, 0);
+}
+
+// The same record with what made it (area 1 spec, 2026-12-11): "Changed by: Time Warp", or "Changed by: Choose Time
+// Skip Amount (years X to Y of N)" for a step of a time skip. Time Controls calls this one when it is there, else
+// B200History_TimeWarp (an older Family History DLL), so both DLLs of any two releases work together.
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeWarpBy(unsigned who, int ticks, int cost, int isFree,
+                                                                     const char *changedBy) {
+    TimeWarpRecord(who, ticks, cost, isFree, changedBy);
+}
+
+// ---- for Time Controls' Choose Time Skip Amount (vf2time_b200.dll): a "Time Skip" record when it starts (its first
+// step is given and paid: `ended` 0, "Years asked for" and "Cost") and when it ends (`ended` the plain sentence after
+// "Ended: ", "finished." or "stopped early. <why>.": "Years asked for", "Years lived" and "Ended"). Area 1 spec,
+// 2026-12-11: these replace the "Cheat" records the time skip wrote before.
+extern "C" __declspec(dllexport) void __cdecl B200History_TimeSkip(int years, int cost, int lived, const char *ended) {
+    int save = CurrentSlot();
+    if (!save || gInLoad || years <= 0) return;
+    Text t;
+    if (!Begin(t)) return;
+    t.S("  Years asked for: ").I(years).NL();
+    if (!ended) {
+        t.S("  Cost: $").I(cost < 0 ? 0 : cost).NL();
+    } else {
+        t.S("  Years lived: ").I(lived < 0 ? 0 : lived).NL();
+        t.S("  Ended: ").Name(ended[0] ? ended : "finished.", 200).NL();
+    }
+    Generation(t, Generations());
+    Write(save, "Time Skip", Body);
 }
 
 // ---- for the executable's All Children Collect Together, right after a child was dropped on a yard collectible and
