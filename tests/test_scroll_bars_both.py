@@ -198,6 +198,11 @@ def _tree_editor(p):
                         village, tree_tests.ft.Edits())
 
 
+def _save_folder(p):
+    import vf2_save_folder_window
+    return vf2_save_folder_window.open_save_folder(p.root)
+
+
 def _tree_controls(p):
     editor = _tree_editor(p)
     before = set(map(str, p.toplevels()))
@@ -220,6 +225,7 @@ EXTRA = {
     "ask-string": _ask_string,
     "family-tree-editor": _tree_editor,
     "family-tree-controls": _tree_controls,
+    "save-folder": _save_folder,
 }
 WINDOWS = {**layout.WINDOWS, **EXTRA}
 
