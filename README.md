@@ -171,6 +171,19 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   not match is left as it is. A family with a Family History log gets one `Family Renamed` record in its newest
   file (old name, new name). Evidence with exe addresses: `docs/vf2-save-format.md` section 11. Code:
   `src/vf2_rename_family.py`; tests: `tests/test_rename_family.py`.
+- **Save Folder...** (Tools tab; Custom Save Folder, the same approach as the Virtual Villagers patcher's and the
+  Virtual Families 1 patcher's; the owner, 2026-12-11: "all patchers MUST use the SAME APPROACH!") - where one patched
+  copy saves: Documents (the default) or a folder the player picks, which stands in for Documents (the game makes
+  `LDW\<game name>` inside it). The choice is the copy's own `Virtual Families 2 Patcher Files\VF2 Save Folder.txt`
+  (`version=1` / `folder=<root>`), written only by the Save Folder window; patching again keeps it byte for byte.
+  `VF2 Save Folder.dll` is the Virtual Villagers patcher's companion copied byte for byte
+  (`runtime/native/vvfp_save_folder`, pinned in `data/save_folder_source.json`; built by
+  `runtime/native/build_save_folder.bat`) and ships with every patch. Every executable's theGame::Init wrapper
+  loads it first of all the companion DLLs, only when the choice file is there, and calls `VvfpStartup(0, 0)`; it
+  makes the folder stand in for Documents in every Documents lookup of the process. Switching copies everything and
+  checks every file; the originals stay. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
+  `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
+  `tests/test_save_folder_companion.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
@@ -359,7 +372,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
 - **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
-  in the Family Tree) and the Male and Female Outfits in the tool tray. Every family member, at home or not, can be
+  in the Family Tree) and the Male and Female Outfits in the tool tray; someone whose sex was changed (Change sex) is
+  one person there, as on the Family Tree (`src/vf2_sex_changes.py`). Every family member, at home or not, can be
   drawn every way the game draws people (the owner, 2026-12-07: "we should always be able to choose all the
   posings"): in the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any
   of the 12 head turns; the shadow; an expecting mother's 1-3 babies in her arms; the main menu's family too), on
@@ -1820,7 +1834,7 @@ These three do more than change eligibility or wording:
 - `src/offline_vf2_patcher.py` - command-line patcher and validation/apply/restore engine.
 - `src/offline_vf2_patcher_gui.py` - Tkinter GUI, plus its icon assets under `src/assets/`.
 - `src/vf2_tools_gui.py`, `src/vf2_save_backup.py`, `src/vf2_rename_family.py`, `src/vf2_save_reader.py`, `src/vf2_how_to_use.py` and `src/vf2_how_to_use.json` - the GUI's Tools tab, Back Up / Restore Saves, Rename Family and the How to Use guides.
-- `src/vf2_genealogy.py`, `src/vf2_family_history.py`, `src/vf2_tree_memory.py`, `src/vf2_family_tree.py`, `src/vf2_family_tree_window.py`, `src/vf2_member_info.py`, `src/vf2_relationships.py`, `src/vf2_tree_editor_tools.py`, `src/vf2_line_colours.py`, `src/vf2_gdiplus.py` and `src/family_tree_backgrounds/` - the Family Tree Maker.
+- `src/vf2_genealogy.py`, `src/vf2_family_history.py`, `src/vf2_tree_memory.py`, `src/vf2_sex_changes.py`, `src/vf2_family_tree.py`, `src/vf2_family_tree_window.py`, `src/vf2_member_info.py`, `src/vf2_relationships.py`, `src/vf2_tree_editor_tools.py`, `src/vf2_line_colours.py`, `src/vf2_gdiplus.py` and `src/family_tree_backgrounds/` - the Family Tree Maker.
 - `tests/` - the patcher, exporter, and GUI test modules that run against `src/`.
 - `work/` - the reverse-engineering and build tree: disassembly dumps, analysis and
   export scripts, and the full test suite the shipped tools are synced from.

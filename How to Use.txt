@@ -313,15 +313,21 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    member shown, as in the Virtual Villagers patcher: Grant Youth (35 years
    younger, never under 5), Grant Running, Set Age to 18 and Change
    Appearance. Each asks first and is paid only when OK changes something;
-   the last row opens the game's own Upgrade Me! page. Change Appearance
-   shows the head and body in the person's skin tone (with Skin Tones on),
-   and its head look can be Auto (old from 45), Young or Old for each person:
-   only the pictures change, never the age. The prices start at Virtual
-   Villagers' ($50,000, $40,000, $50,000 and $5,000), follow the Prices
-   slider and the price cheats as the store does, and are free with Free and
-   Guaranteed Cheats. Every change goes to the Family History log. It uses
-   two small DLLs in the same folder (vf2upgrades_b200.dll,
-   vf2headlook_b200.dll) and is not yet tested in a running game.
+   after each row the window opens again, and the last row opens the game's
+   own Upgrade Me! page. Change Appearance shows the head and body in the
+   person's skin tone (with Skin Tones on), and its head look can be Auto
+   (old from 45), Young, Old or Random for each person: only the pictures
+   change, never the age. It also has Random head, Random body, Undo
+   changes, Reset to original, the skin tone and, with Change Sex and Gender
+   Presentation, Gender presentation and Change sex... (all free). Change
+   sex asks Yes / No first and is done at once, not by OK or Cancel; Reset
+   to original asks the same before it changes the sex back. The prices
+   start at Virtual Villagers' ($50,000, $40,000, $50,000 and $5,000),
+   follow the Prices slider and the price cheats as the store does, and are
+   free with Free and Guaranteed Cheats. Every change goes to the Family
+   History log. It uses two small DLLs in the same folder
+   (vf2upgrades_b200.dll, vf2headlook_b200.dll) and is not yet tested in a
+   running game.
 
    Sharp Full Screen Picture (AI 4K Filter) (off by default; Owner's Defaults
    and Select All tick it) draws the game's picture sharp at your screen's
@@ -466,6 +472,19 @@ ticked check the families you played each time it closes. Only if Repair Saves
 changes nothing. It needs the Family History log patch, and Python and this
 patcher where they were when you patched. To turn it off, untick it and patch
 the game again.
+Save Folder (on the Tools tab) chooses where one patched copy of the game
+saves. Nothing chosen means Documents, as the unpatched game. The folder you
+pick stands in for Documents: the game makes LDW and its own folder inside it,
+so the saves are in <your folder>\LDW\<game name>. Each patched copy has its
+own choice; patch the copy with this version first, and after that a change
+needs no new patch. Switching copies everything in the folder in use to the
+new one and checks every file; the originals stay. If files are already
+there, you are asked once, after a backup of them. The patcher refuses a
+folder the game could not write, or one whose name the game cannot spell. If
+the folder cannot be used when the game starts (a drive not plugged in), that
+session saves in Documents and tells you once; the Save Folder window shows
+the last problem. A OneDrive folder works, but cloud syncing can lock a save
+file for a moment while it uploads.
 Game Text opens Picture Studio on its Text tab: write anything in the game's
 own four fonts and save it as a PNG picture. Type or paste any text (Clear
 empties it), pick the font, Align, the color and Opacity, and add accents or

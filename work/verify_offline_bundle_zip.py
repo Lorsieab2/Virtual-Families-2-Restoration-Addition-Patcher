@@ -102,6 +102,8 @@ REQUIRED_RUNNERS = {
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
+    "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_revive.py",        # Revive Records: the snapshots of the family members who died
@@ -129,6 +131,7 @@ REQUIRED_RUNNERS = {
     "vf2_genealogy.py",
     "vf2_family_history.py",
     "vf2_tree_memory.py",
+    "vf2_sex_changes.py",
     "vf2_family_tree.py",
     "vf2_family_tree_window.py",
     "vf2_member_info.py",

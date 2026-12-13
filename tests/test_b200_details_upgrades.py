@@ -324,7 +324,7 @@ def results(lines):
 def dump(lines):
     d = [x for x in lines if x.startswith("DUMP")][-1].split()
     return {"age": int(d[4]), "likes": [int(x) for x in d[6:9]], "dislikes": [int(x) for x in d[10:13]],
-            "head": int(d[14]), "body": int(d[16]), "money": int(d[20]), "spends": int(d[22])}
+            "head": int(d[14]), "body": int(d[16]), "sex": int(d[18]), "money": int(d[20]), "spends": int(d[22])}
 
 
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
@@ -370,16 +370,20 @@ def test_a_row_not_bought_is_logged_cancelled_or_refused(harness):
     assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
                            "how not enough money"]
     # the reviewer on #669: the chooser's Cancel (Esc, the window's X), OK with nothing changed, and a record that does
-    # not look right (here the sex change the harness has no Gender DLL for) are logged too
+    # not look right (here a body number out of range) are logged too
     out = harness("y", "money", "5000", "chooser", "0", "hc")
     assert logged(out) == ["LOG Purchase cancelled item Change Appearance event  kind -1 detail  price 5000 back 0 "
                            "how Cancel, Esc or the window's X in the Change Appearance window"]
     out = harness("y", "money", "5000", "chooser", "0", "o")
     assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
                            "how no change was needed"]
-    out = harness("y", "money", "5000", "chooser", "0", "so")
+    out = harness("y", "money", "5000", "set", "0", "body", "99", "chooser", "0", "ho")
     assert logged(out) == ["LOG Purchase refused item Change Appearance event  kind -1 detail  price 5000 back 0 "
                            "how the family member's record does not look right"]
+    # Change Appearance's own price question (VV's, before the chooser opens): Cancel
+    out = harness("n", "money", "5000", "appearance", "0")
+    assert logged(out) == ["LOG Purchase cancelled item Change Appearance event  kind -1 detail  price 5000 back 0 "
+                           "how Cancel on the price question"]
     # bought: its own record only; the Running dislike alone: its own Cheat record only
     out = harness("y", "money", "50000", "set", "0", "age", "200", "buy", "0", str(AGE18))
     assert logged(out) == []
@@ -531,6 +535,138 @@ def test_the_head_look_is_part_of_the_looks_price(harness):
     assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
 
 
+# ===================================================================== VV parity (area 4): Change Appearance
+def boxes(lines):
+    return [x for x in lines if x.startswith("BOX")]
+
+
+def test_change_appearance_asks_the_price_first(harness):
+    """VV's ConfirmVV2Upgrade before its chooser (build_vv2_origins_feature.py): "Do you want to buy Change Appearance
+    for $5,000?" OK opens the chooser; Cancel opens nothing and is logged; nothing is paid either way (OK in the chooser
+    is the purchase)."""
+    out = harness("y", "money", "5000", "appearance", "0", "dump", "0")
+    assert results(out) == [1] and dump(out)["spends"] == 0 and not any(x.startswith("LOG") for x in out)
+    assert boxes(out) == ["BOX [Upgrades] Do you want to buy Change Appearance for $5,000?|Press OK to confirm, or "
+                          "Cancel. -> OK"]
+    out = harness("n", "money", "5000", "appearance", "0", "dump", "0")
+    assert results(out) == [0] and dump(out)["spends"] == 0
+    # the price the store would charge now, and nobody living: refused before the question
+    out = harness("y", "prices", "200", "0", "appearance", "0")
+    assert any("Change Appearance for $10,000?" in x for x in boxes(out))
+    out = harness("y", "set", "0", "health", "0", "appearance", "0")
+    assert results(out) == [0] and not any("Do you want to buy" in x for x in out)
+    assert any(x.endswith("how no living family member was selected") for x in out)
+
+
+def test_change_sex_asks_yes_no_and_is_done_at_once(harness):
+    """VV's sex_change_ui.h, as Virtual Families 1 and VF2's own Story page: Yes / No (No the default), then made at
+    once by Change Sex's DLL: not by OK or Cancel, and Undo changes does not undo it."""
+    out = harness("n", "chooser", "0", "s", "dump", "0")
+    assert not any(x.startswith("GENDER") for x in out) and dump(out)["sex"] == 0
+    (box,) = boxes(out)
+    assert box.startswith("BOX [Change sex] Change Ann's sex to female?||This changes the sex the game keeps for Ann.")
+    assert "It is done at once, not by OK or Cancel, and Undo changes does not undo it." in box
+    assert box.endswith(" -> No") and "is pregnant" not in box
+    # Yes: at once, free; then OK with nothing else changed: unchanged, nothing paid
+    out = harness("y", "money", "5000", "chooser", "0", "so", "dump", "0")
+    assert "GENDER change slot 0" in out and dump(out)["sex"] == 1
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+    # Undo changes and Cancel keep it; pressing it again changes it back (the question says "to male")
+    out = harness("y", "chooser", "0", "suc", "dump", "0")
+    assert results(out) == [CANCELLED] and dump(out)["sex"] == 1
+    out = harness("yy", "chooser", "0", "ssc", "dump", "0")
+    assert dump(out)["sex"] == 0 and "Change Ann's sex to male?" in boxes(out)[1]
+    # a pregnant family member is told; a file that cannot be written changes nothing
+    out = harness("n", "set", "0", "pregnant", "1", "chooser", "0", "s")
+    assert "Ann is pregnant. Ann stays pregnant, and the baby is born as before." in boxes(out)[0]
+    out = harness("y", "gender", "fail", "chooser", "0", "so", "dump", "0")
+    assert "GENDER change slot 0 refused" in out and dump(out)["sex"] == 0
+    assert any("The look could not be kept" in x and "Nothing was changed." in x for x in boxes(out))
+
+
+def test_reset_to_original_uses_vvs_words_and_asks_before_the_sex(harness):
+    # not known: VV's words, nothing changed
+    out = harness("", "chooser", "0", "ro", "dump", "0")
+    assert "BOX [Upgrades] Original look not known. Nothing was changed." in out
+    assert results(out) == [NO_CHANGE] and dump(out)["head"] == 3
+    # known, the same sex: no question; OK keeps it like any change (the genetics warning, the price)
+    out = harness("y", "money", "5000", "orig", "0", "10", "11", "chooser", "0", "ro", "dump", "0")
+    assert not any("[Reset to original]" in x for x in out) and not any(x.startswith("GENDER") for x in out)
+    assert results(out) == [OK] and (dump(out)["head"], dump(out)["body"], dump(out)["money"]) == (10, 11, 0)
+    # known, the other sex: asked first; No changes nothing at all
+    out = harness("n", "money", "5000", "orig", "1", "10", "11", "chooser", "0", "ro", "dump", "0")
+    box, unchanged = boxes(out)                 # the question, then OK's own "unchanged" notice
+    assert unchanged == "BOX [Upgrades] The appearance is unchanged. No money has been spent."
+    assert box.startswith("BOX [Reset to original] Reset Ann to their original look?||Their original sex is female, "
+                          "so the sex is changed back at once.")
+    assert results(out) == [NO_CHANGE] and (dump(out)["head"], dump(out)["sex"]) == (3, 0)
+    # Yes: the sex at once, the rest by OK
+    out = harness("yy", "money", "5000", "orig", "1", "10", "11", "chooser", "0", "ro", "dump", "0")
+    assert "GENDER change slot 0" in out and results(out) == [OK]
+    d = dump(out)
+    assert (d["sex"], d["head"], d["body"], d["money"]) == (1, 10, 11, 0)
+
+
+def test_the_head_look_random_is_vvs(harness):
+    """VV's Random in the Head look group (id 3505): Young or Old, the other one when it is one of them."""
+    out = harness("", "money", "5000", "chooser", "0", "Ro")
+    assert "HEADLOOK slot 0 look 1" in out and results(out) == [OK]                     # Auto: rolled (here Young)
+    out = harness("", "money", "5000", "headlook", "1", "chooser", "0", "Ro")
+    assert "HEADLOOK slot 0 look 2" in out                                              # Young -> Old
+    out = harness("", "money", "5000", "headlook", "2", "chooser", "0", "Ro")
+    assert "HEADLOOK slot 0 look 1" in out                                              # Old -> Young
+    out = harness("", "money", "5000", "headlook", "none", "chooser", "0", "Ro")
+    assert results(out) == [NO_CHANGE] and not any(x.startswith("HEADLOOK") for x in out)
+
+
+def test_the_chooser_matches_vv():
+    code = _c(SOURCE)
+    chooser = SOURCE[SOURCE.index("static void ShowChooser("):]
+    chooser = chooser[:chooser.index("DialogBoxIndirectParamW")]
+    # Random (3505) sits in the Head look group (16..314, 140..166) and rolls the head look; Randomize keeps head, body
+    assert re.search(r"t\.Item\(BUTTON, BS_PUSHBUTTON \| WS_TABSTOP \| WS_GROUP, 248, 149, 58, 13, ID_CA_RANDOM, "
+                     r'TRW\(L"Random"\)\);', chooser)
+    assert chooser.count("ID_CA_RANDOM,") == 1
+    assert "case ID_CA_RANDOM: c->pick.RandomLook(GetTickCount()); break;" in code
+    assert "EnableWindow(GetDlgItem(dlg, ID_CA_RANDOM), c->pick.now.headLook >= 0);" in code
+    # Change sex is no longer OK's: no sex in the picker's OK, no "sex" in the price note
+    commit = code[code.index("static int CommitLook("):code.index("struct Picker {")]
+    assert "B200Gender_ChangeSex" not in SOURCE[SOURCE.index("static int CommitLook("):SOURCE.index("struct Picker {")]
+    assert "want.sex" not in commit and "ToggleSex" not in code
+    assert "case ID_CA_SEX: ChangeSexNow(dlg, c->pick); break;" in code
+    assert "case ID_CA_ORIGINAL: ResetToOriginal(dlg, c->pick); break;" in code
+    assert 'L"OK pays %s when the head, body or head look changes. Gender presentation and skin "' in SOURCE
+    assert "No original look is kept" not in SOURCE and 'TRW(L"Original look not known. Nothing was changed.")' in SOURCE
+    # the price question before the chooser, then back to the Upgrades window after every row (VV's detail loop)
+    on = code[code.index("static int __cdecl OnUpgradeMe("):]
+    on = on[:on.index("\n}\n")]
+    assert "for (;;) {" in on and "const int row = ShowUpgrades(owner, slot);" in on
+    assert "if (AppearanceAsked(owner, slot)) ShowChooser(owner, slot);" in on
+    assert "if (!Living(Villager(slot))) return 0;" in on
+
+
+def test_the_change_sex_words_are_the_story_pages_and_translatable():
+    import json
+    story = (RUNTIME / "native" / "b200story" / "story_looks.inc").read_text(encoding="utf-8")
+    shared = ("Change %s's sex to %s?", "Babies follow the game's own rule", "These stay as they are: the name",
+              "The patcher's own records follow %s", "Reset %s to their original look?",
+              "The look could not be kept: the patcher's file")
+    for words in shared:
+        assert words in story and words in SOURCE, words
+    rows = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))["literals"]
+    english = {r["english"] for r in rows}
+    for text in ("Original look not known. Nothing was changed.",
+                 "It is done at once, not by OK or Cancel, and Undo changes does not undo it. Press Change sex again "
+                 "to change it back.",
+                 "Their original sex is %s, so the sex is changed back at once. The rest of the original look shows "
+                 "here, and OK keeps it."):
+        assert text in english, text
+    assert "No original look is kept for this family member yet." not in english
+    fr = (ROOT / "translations" / "fr.tsv").read_text(encoding="utf-8-sig")
+    assert "\tOriginal look not known. Nothing was changed.\t" in fr
+    assert "\tNo original look is kept for this family member yet.\t" not in fr
+
+
 # ===================================================================== Choose Time Skip Amount (area 1 spec)
 def test_choose_time_skip_amount_is_an_upgrade_me_row(harness):
     """The owner (2026-12-11): Choose Time Skip Amount goes in Upgrade Me!, priced in money (not the Story page), and
@@ -555,7 +691,7 @@ def test_the_time_skip_row_is_in_the_upgrades_window_only():
     assert "UpgradesProc, (LPARAM)skipPrice);" in code
     assert "if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }" in code
     on = code[code.index("static int __cdecl OnUpgradeMe("):]
-    assert "if (row == ROW_TIME_SKIP) {\n        BuyTimeSkip(owner);" in on[:on.index("return 0;\n}")]
+    assert "if (row == ROW_TIME_SKIP) {\n            if (BuyTimeSkip(owner)) return 0;" in on[:on.index("\n}\n")]
     assert 'Export(L"vf2time_b200.dll", "B200Time_TimeSkipPrice")' in SOURCE
     assert 'Export(L"vf2time_b200.dll", "B200Time_ChooseTimeSkip")' in SOURCE
     # never on the Story / Cheat Upgrades page (the owner's placement, 2026-12-11)

@@ -725,7 +725,8 @@ STORY_SHOW = "B200Story_Show"
 # appends to ldwLog.txt instead of erasing it at every start, writes each line at once, marks each start, writes a
 # repeated line once a minute with its count, at most 1,000 lines a minute, and at 4 MiB keeps the file as
 # "ldwLog <n>.txt" and starts a new one; nothing is ever deleted. One dormant byte (.vf2glog); zero never loads the DLL.
-# The same theGame::Init wrapper loads it first of all the companion DLLs, once, with a host table holding the address
+# The same theGame::Init wrapper loads it first of all the companion DLLs it loads (Custom Save Folder starts earlier,
+# before WinMain), once, with a host table holding the address
 # of ldwLog::WriteLine (/alternatename), so the DLL holds no game address. vf2gamelog.ini says KeepGameLog=1.
 GAME_LOG_SETTING = "keep_game_log"
 GAME_LOG_FLAG_SECTION = ".vf2glog"
@@ -734,6 +735,23 @@ GAME_LOG_DLL_NAME = "vf2gamelog_b200.dll"
 GAME_LOG_INI_NAME = "vf2gamelog.ini"
 GAME_LOG_STARTUP = "B200GameLog_Startup"
 GAME_LOG_WRITER_SYMBOL = "?WriteLine@ldwLog@@QAAXPBDZZ"
+# "Custom Save Folder" (after B212; the owner, 2026-12-11: "Custom Save Folder Location for each of the games or all of
+# them. The default location = Documents\LDW\(Game Name) but I would like players to have the ability to select their
+# own locations." And: "all patchers MUST use the SAME APPROACH!"): the Virtual Villagers patcher's companion,
+# runtime/native/vvfp_save_folder byte for byte (data/save_folder_source.json), built as "VF2 Save Folder.dll". With a
+# folder picked for the copy (its choice file "VF2 Save Folder.txt" beside the DLL, written by the patcher's Save
+# Folder window) it makes that folder stand in for Documents in every Documents lookup of the process, so the game
+# keeps making LDW\<exe name> inside it and every companion follows. No byte: the same theGame::Init wrapper starts it
+# in every executable, FIRST of all the companion DLLs, and only when the choice file is there (with none, nothing is
+# loaded: the stock game). The patcher ships the DLL with every patched executable, so a new choice never needs a patch.
+SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"
+SAVE_FOLDER_STARTUP = "VvfpStartup"
+SAVE_FOLDER_CHOICE_NAME = "VF2 Save Folder.txt"
+# Custom Save Folder starts BEFORE WinMain, as the Virtual Villagers patcher's startup stub starts it: main.obj's
+# WinMain is renamed, and the helper's WinMain loads the companion and then enters the game's own (a live test of the
+# Virtual Families 1 patcher, 2026-12-12: the game asks for Documents before theGame::Init).
+SAVE_FOLDER_WINMAIN = "_WinMain@16"
+SAVE_FOLDER_STOCK_WINMAIN = "_VF2StockWinMain@16"
 OUTFIT_PICTURES_FLAG_SECTION = VANILLA_BUGS_FLAG_SECTION
 OUTFIT_PICTURES_DLL_NAME = "vf2outfits_b200.dll"
 OUTFIT_PICTURES_INI_NAME = "vf2outfits.ini"
@@ -16968,6 +16986,47 @@ static void VF2LoadGameLogDll() {
     startup(&gVF2GameLogHost);
 }
 
+// Custom Save Folder loader (see SAVE_FOLDER_* in the generator). No byte: every executable has it, and it runs FIRST,
+// BEFORE WinMain (the WinMain below), as the Virtual Villagers patcher's startup stub starts it: before every other
+// companion DLL and before the game first asks for Documents. Only when the copy's choice file,
+// "VF2 Save Folder.txt", is in the patcher files folder does it load "VF2 Save Folder.dll" beside it (the Virtual
+// Villagers patcher's companion, runtime/native/vvfp_save_folder byte for byte) and call its VvfpStartup(0, 0), as the
+// Virtual Families 1 patcher's vf1fun.dll does. With no choice file nothing is loaded: the stock game. The companion
+// makes the picked folder stand in for Documents in every Documents lookup of the process (in memory; the executable
+// file is never changed).
+extern "C" __declspec(dllimport) unsigned long __stdcall GetFileAttributesW(const unsigned short *name);
+
+static void VF2LoadSaveFolderDll() {
+    unsigned short path[512];
+    unsigned long length = GetModuleFileNameW(0, path, 400);
+    if (length == 0 || length >= 400) return;
+    unsigned long cut = length;
+    while (cut > 0 && path[cut - 1] != 92) --cut;
+    if (cut == 0) return;
+    const char *choice = "__VF2_SAVE_FOLDER_CHOICE_PATH__";
+    unsigned long out = cut;
+    for (const char *c = choice; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    if (GetFileAttributesW(path) == 0xFFFFFFFFu) return;           // no choice: the stock game
+    const char *dll = "__VF2_SAVE_FOLDER_DLL_PATH__";
+    out = cut;
+    for (const char *c = dll; *c; ++c) path[out++] = (unsigned short)(unsigned char)*c;
+    path[out] = 0;
+    void *module = LoadLibraryW(path);
+    if (!module) return;
+    typedef void (__stdcall *VF2SaveFolderStartup)(int game, unsigned int shipped);
+    VF2SaveFolderStartup startup = (VF2SaveFolderStartup)GetProcAddress(module, "VvfpStartup");
+    if (startup) startup(0, 0);   // names no game: every patcher's copy reads only its own files
+}
+
+// The C runtime calls WinMain: this one. main.obj's own WinMain is renamed VF2StockWinMain by the generator
+// (patch_save_folder_winmain); the save folder companion starts, then the game's WinMain runs with the same arguments.
+extern "C" int __stdcall VF2StockWinMain(void *instance, void *previous, char *commandLine, int show);
+extern "C" int __stdcall WinMain(void *instance, void *previous, char *commandLine, int show) {
+    VF2LoadSaveFolderDll();
+    return VF2StockWinMain(instance, previous, commandLine, show);
+}
+
 // Up to 28 Children loader (see UP_TO_28_CHILDREN_* in the generator). Zero =
 // never loads the companion DLL. It is loaded by the same wrapper, after the
 // Time Controls DLL, once. .vf2kidt is the DLL's table of the extra children's
@@ -23279,6 +23338,9 @@ extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
 
 // CVillager::SetCarrying's CCollectable::Carry (a load picked up): a credited person's load is marked paid when they
 // were dropped on the item (claimed) or when this pickup takes a credited item off the ground. The pickup is the game's.
+// A claim covers only the credited item: when that one is gone already, CCollectableItem::Carry takes the nearest
+// OTHER yard item of the kind in reach (a new one of the kind may have come up since), and that real item is the
+// game's own load, paid as usual.
 extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, void *villager, int kind) {
     VF2CollectTogetherCarryFn carry = (VF2CollectTogetherCarryFn)VF2CollectTogetherCarrySymbol;
     if (gVF2CollectTogether != 1) return carry(collectable, 0, villager, kind);
@@ -23287,9 +23349,11 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         gVF2CollectTogetherPaid[slot] = gVF2CollectTogetherClaim[slot] == kind ? kind : 0;
         gVF2CollectTogetherClaim[slot] = 0;
     }
-    bool held[2];
-    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+    bool held[2], up[2];
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         held[yard] = gVF2CollectTogetherLast[yard].kind == kind && VF2CollectTogetherHeld(yard, gVF2CollectTogetherLast[yard]);
+        up[yard] = VF2CollectTogetherYard(yard)[0] != 0;
+    }
     bool result = carry(collectable, 0, villager, kind);
     for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         VF2CollectTogetherItem &last = gVF2CollectTogetherLast[yard];
@@ -23297,6 +23361,9 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         if (slot >= 0 && ((last.who >> slot) & 1u)) gVF2CollectTogetherPaid[slot] = kind;
         last.used = false;                           // gone: the next item there is a new one
     }
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+        if (up[yard] && !held[yard] && !VF2CollectTogetherYard(yard)[0] && slot >= 0)
+            gVF2CollectTogetherPaid[slot] = 0;       // another item of the kind: the game's own load
     return result;
 }
 
@@ -23867,6 +23934,14 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_GAME_LOG_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + GAME_LOG_DLL_NAME,
+    )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_SAVE_FOLDER_CHOICE_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + SAVE_FOLDER_CHOICE_NAME,
+    )
+    special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
+        "__VF2_SAVE_FOLDER_DLL_PATH__",
+        TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + SAVE_FOLDER_DLL_NAME,
     )
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(
         "__VF2_TIME_CONTROLS_RELATIVE_PATH__",
@@ -32702,6 +32777,60 @@ def patch_game_log_manifest(manifest):
         "log": "Documents\\LDW\\<executable name>\\ldwLog.txt, rolled to ldwLog <n>.txt at 4 MiB",
         "save_format": "unchanged: the log is the game's own text file, never a save",
         "flag_off": "the DLL is never loaded: the game's own writer runs as in the original game",
+    }
+
+
+def rename_defined_symbol(obj, old, new):
+    """Give a defined symbol of a COFF object a new (long) name: the name is appended to the string table."""
+    sym = obj.symbol(old)
+    if sym.section <= 0:
+        raise RuntimeError(f"{old} is not defined in {obj.path.name}")
+    strtab_ptr = obj.symptr + obj.nsyms * 18
+    size = struct.unpack_from("<I", obj.buf, strtab_ptr)[0]
+    obj.buf[strtab_ptr + size:strtab_ptr + size] = new.encode("ascii") + b"\0"
+    struct.pack_into("<I", obj.buf, strtab_ptr, size + len(new) + 1)
+    struct.pack_into("<II", obj.buf, sym.off, 0, size)
+    obj._parse()
+
+
+def patch_save_folder_winmain(manifest):
+    """Custom Save Folder: main.obj's WinMain becomes VF2StockWinMain; the helper's WinMain (special upgrade helper
+    C++) starts the save folder companion, then calls it. So the C runtime enters the helper first: before WinMain,
+    as the Virtual Villagers patcher's startup stub."""
+    obj_path = PATCHED / "main.obj"
+    obj = CoffObject(obj_path)
+    if SAVE_FOLDER_WINMAIN not in obj.symbol_by_name or SAVE_FOLDER_STOCK_WINMAIN in obj.symbol_by_name:
+        raise RuntimeError("main.obj's WinMain drifted (or was renamed already)")
+    rename_defined_symbol(obj, SAVE_FOLDER_WINMAIN, SAVE_FOLDER_STOCK_WINMAIN)
+    if obj.symbol(SAVE_FOLDER_STOCK_WINMAIN).section <= 0 or SAVE_FOLDER_WINMAIN in obj.symbol_by_name:
+        raise RuntimeError("main.obj's WinMain was not renamed")
+    obj.write(obj_path)
+
+
+def patch_save_folder_manifest(manifest):
+    """Custom Save Folder: no byte; the helper's WinMain (patch_save_folder_winmain) loads "VF2 Save Folder.dll" (the
+    Virtual Villagers patcher's companion) in every executable before the game's own WinMain, only when the copy's
+    choice file is beside it. The patcher ships the DLL with every patched executable; the choice file is written
+    only by the patcher's Save Folder window. Requires patch_save_folder_winmain."""
+    manifest["SaveFolder"] = {
+        "status": "loader installed in every executable (no byte)",
+        "label": "Custom Save Folder",
+        "hook": (
+            "the C runtime's call to WinMain -> the helper's WinMain (main.obj's is renamed VF2StockWinMain), "
+            f"which loads {TIME_CONTROLS_PATCHER_FOLDER}\\{SAVE_FOLDER_DLL_NAME} before the game's WinMain, first of "
+            f"all the companion DLLs, only when {SAVE_FOLDER_CHOICE_NAME} is beside it, and calls "
+            f"{SAVE_FOLDER_STARTUP}(0, 0) (__stdcall)"
+        ),
+        "companion_dll": SAVE_FOLDER_DLL_NAME,
+        "choice_file": SAVE_FOLDER_CHOICE_NAME,
+        "startup_export": SAVE_FOLDER_STARTUP,
+        "redirects": (
+            "every Documents lookup of the process (shell32's SHGetSpecialFolderPathA/W, SHGetFolderPathA/W, "
+            "SHGetKnownFolderPath, SHGetKnownFolderIDList, SHGetSpecialFolderLocation, SHGetFolderLocation), in "
+            "memory: all or none"
+        ),
+        "save_format": "unchanged: only the folder the saves are kept in",
+        "no_choice": "nothing is loaded: the game saves in Documents\\LDW\\<executable name> as it always did",
     }
 
 
@@ -48985,7 +49114,10 @@ def main():
     patch_title_box_manifest(manifest)
     # Translations (.vf2trns; the same loader, after the Unicode text DLLs).
     patch_translations_manifest(manifest)
-    # Keep the Game's Own Log (.vf2glog; the same loader, first of all).
+    # Custom Save Folder (no byte; the same loader, first of all, in every executable).
+    patch_save_folder_winmain(manifest)
+    patch_save_folder_manifest(manifest)
+    # Keep the Game's Own Log (.vf2glog; the same loader, first of the byte-switched ones).
     patch_game_log_manifest(manifest)
     # Revive (.vf2rviv; the same loader, last).
     patch_revive_manifest(manifest)

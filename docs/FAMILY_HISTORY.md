@@ -166,6 +166,16 @@ for everything"), one record per action and none when nothing changed:
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
   Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+- **Change Sex and Gender Presentation** and **Original Looks** (vf2gender_b200.dll, vf2origlook_b200.dll) add an
+  `Appearance changed <n>` record, the Virtual Villagers patcher's: `Name`, `Old head`, `Old body`, `New head`,
+  `New body`, `Old sex`, `New sex`, then -- when the gender presentation changed -- Virtual Villagers'
+  `Old gender presentation` / `New gender presentation` lines (`Own look` or `Other sex's look`), then `How`
+  (`Change sex`, `Gender presentation on` / `off`, `Reset to original`, or Change Appearance's) and `Generation`
+  (`B200History_AppearanceChanged`; `B200History_PresentationChanged` and `B200History_AppearanceChangedEx` with the
+  presentation). The readers (src/vf2_sex_changes.py, as Virtual Villagers' vv_sex_changes.py) take a name whose
+  `Old sex` and `New sex` differ, or one in the slot's `Data\Sex Changes\Sex Changes - Save <N>.txt`, as one person
+  whichever sex a record shows: the Family Tree Maker, the Family History reader and the tree file never make two
+  people of them, nor a new family of a founder whose sex changed.
 - **Last Names** (the game's DLL) adds a `Staff last name <n>` record (`Staff: Maid` or `Gardener`, `Name: <whole
   name>`, `Last name from: The list of last names`, `Generation`) the first time the visiting Maid or Gardener gets
   their last name, written by `B200History_StaffLastName`.

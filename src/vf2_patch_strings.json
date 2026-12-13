@@ -15997,6 +15997,15 @@
    "is_format": true
   },
   {
+   "name": "upgrades.it_is_done_at_once_not_by_ok_or_cancel_a",
+   "english": "It is done at once, not by OK or Cancel, and Undo changes does not undo it. Press Change sex again to change it back.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 351 letters",
+   "max_length": 351,
+   "is_format": null
+  },
+  {
    "name": "upgrades.needs_the_time_controls_patch",
    "english": "Needs the Time Controls patch.",
    "wide": true,
@@ -16012,15 +16021,6 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 144 letters",
    "max_length": 144,
-   "is_format": null
-  },
-  {
-   "name": "upgrades.no_original_look_is_kept_for_this_family",
-   "english": "No original look is kept for this family member yet.",
-   "wide": true,
-   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 156 letters",
-   "max_length": 156,
    "is_format": null
   },
   {
@@ -16043,11 +16043,11 @@
   },
   {
    "name": "upgrades.ok_pays_s_when_the_head_body_or_head_loo",
-   "english": "OK pays %s when the head, body or head look changes. The sex, gender presentation and skin tone are free. Cancel changes nothing.",
+   "english": "OK pays %s when the head, body or head look changes. Gender presentation and skin tone are free. Cancel changes nothing.",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 387 letters; the %s places are filled with the words shown",
-   "max_length": 387,
+   "note": "a dialog's text, at most 360 letters; the %s places are filled with the words shown",
+   "max_length": 360,
    "is_format": true
   },
   {
@@ -16066,6 +16066,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.original_look_not_known_nothing_was_chan",
+   "english": "Original look not known. Nothing was changed.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 135 letters",
+   "max_length": 135,
    "is_format": null
   },
   {
@@ -16166,6 +16175,15 @@
    "note": "a dialog's text, at most 210 letters",
    "max_length": 210,
    "is_format": null
+  },
+  {
+   "name": "upgrades.their_original_sex_is_s_so_the_sex_is_ch",
+   "english": "Their original sex is %s, so the sex is changed back at once. The rest of the original look shows here, and OK keeps it.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 360 letters; the %s places are filled with the words shown",
+   "max_length": 360,
+   "is_format": true
   },
   {
    "name": "upgrades.this_family_member_already_has_full_like",
