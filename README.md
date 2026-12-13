@@ -1146,7 +1146,9 @@ release bundle, like almost everything else)
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
   Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
   time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
-  (the store)**, the game's own page as before. Each row asks first and is paid
+  (the store)**, the game's own page as before. The first four rows have VV's picture beside them and VV's checkmark
+  badge, which VV shows only on an owned doubler, so it stays hidden here: the icons are VV's own, byte for byte
+  (`runtime/native/b200upgrades/origins`, built in by `b200upgrades.rc`; `data/origins_icons_source.json`). Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound

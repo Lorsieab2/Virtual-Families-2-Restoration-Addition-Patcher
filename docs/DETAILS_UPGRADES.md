@@ -149,13 +149,21 @@ written.
 5. **Wording:** "family member" and "money" where VV says "villager" and "tech points". The window and its message
    boxes are titled "Villager Upgrades", as VV's and Virtual Families 1's (the owner, 2026-12-13; it was "Upgrades for
    <name>", and its boxes "Upgrades").
-6. **No VV icons** beside the rows.
+6. ~~**No VV icons** beside the rows.~~ Superseded 2026-12-13 (the owner: VV's icon and checkmark beside each
+   upgrade): each row has VV's picture (VV2's dialog 212: Grant Youth, Set Age to 18 and Change Appearance 106,
+   Grant Running 108) at x 8, its words from x 40, and VV's checkmark badge (109) on the picture of the first three
+   rows, as dialog 212 has it. VV shows the badge only on an owned Tech or Food Point Doubler, never on a Villager
+   Upgrades row (vv2_origins_icons.c:341-350), so here it is always hidden. The icons are VV's assets/origins files,
+   byte for byte (`runtime/native/b200upgrades/origins`, `data/origins_icons_source.json`), built into the DLL by
+   `b200upgrades.rc` under VV's resource numbers.
 7. ~~**Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.~~
    Superseded 2026-12-12 (VV parity, area 4 A3): Change sex... asks Yes / No and is done at once, as VV and
    Virtual Families 1; still free.
 
 ## Evidence and checks
 
+- `tests/test_b200_origins_icons.py`: the icons byte for byte, the resource file and the build; the harness's
+  `icons` shows the window's pictures and hidden badges as it opens.
 - `tests/test_b200_details_upgrades.py`: names, the header, the source holds no game address, the exporter's row
   and records, the loader, the release scripts, the translations template; with an executable, every pin; with
   Visual Studio, the real test build in `runtime/native/b200upgrades/upgrades_harness.cpp`.

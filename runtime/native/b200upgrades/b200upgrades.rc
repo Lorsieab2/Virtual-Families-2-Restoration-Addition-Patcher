@@ -1,0 +1,9 @@
+/* b200upgrades.rc -- vf2upgrades_b200.dll's resources (build_b200upgrades.bat compiles it with rc and links it in).
+
+   The Virtual Villagers Fun Patcher's upgrade-row icons (its vv1_origins_icons.rc:1-10, assets/origins; included by
+   vv2_origins_icons.rc), copied byte for byte into origins/ (data/origins_icons_source.json,
+   tests/test_b200_origins_icons.py): the Upgrades window's row pictures and checkmark badge (b200upgrades.cpp). The
+   resource numbers are VV's. */
+106 ICON "origins/106-grant-youth.ico"
+108 ICON "origins/108-grant-running.ico"
+109 ICON "origins/109-upgrade-checkmark.ico"

@@ -20,6 +20,12 @@
 //   Upgrade Me! (the store)              the game's own Upgrade Me! page, exactly as before
 // The price is paid only when the player says OK and something changes, the way the store pays
 // (CScrollingStoreScene::HandlePurchaseItem's money call). Every change goes to the Family History log.
+// Each row has VV's picture beside it and VV's checkmark badge on the picture (the owner, 2026-12-13): the Virtual
+// Villagers patcher's own icons (assets/origins), byte for byte in b200upgrades/origins (b200upgrades.rc;
+// data/origins_icons_source.json), the same picture per row as VV2's dialog 212 (vv2_origins_icons.rc:152-176: Grant
+// Youth, Set Age to 18 and Change Appearance 106, Grant Running 108; the badge 109 on the first three rows). VV shows
+// the badge only on an owned Tech or Food Point Doubler, never on a Villager Upgrades row
+// (vv2_origins_icons.c:341-350), so here it is hidden.
 //
 // The family member's age is the only thing that sets their life stage in Virtual Families 2 (every draw reads it:
 // smaller below 14, the old head from 45), so writing the age moves the stage, as the game's own Set Age to 18 row does.
@@ -1025,13 +1031,59 @@ static int BuyTimeSkip(HWND owner) {
 }
 
 // ---- the Upgrades window (VV's dialog 212)
-enum { ID_UP_NAME = 1100, ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006 };
+// A row's picture is its row + 200, its badge VV's id, the row + 100 (ID_CHECK_FIRST + row: 1100, 1102, 1103).
+enum { ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006, ID_UP_ICON = 200, ID_UP_CHECK = 100 };
 static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE };
+// VV's icon resources (vv1_origins_icons.rc:6-9): b200upgrades.rc holds the ones used here.
+enum { ICON_YOUTH = 106, ICON_RUNNING = 108, ICON_CHECK = 109 };
+static const int kRowIcons[] = { ICON_YOUTH, ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
+static const int kBadgeRows = 3;                         // VV2's dialog 212: no badge on Change Appearance
+
+// A row's picture, as the dialog manager draws VV's ICON statement: the icon resource at the system's icon size (the
+// static control takes that size). Not in this build (built without b200upgrades.rc): no picture.
+static void SetIcon(HWND dlg, int id, int resource) {
+    HICON icon = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(resource), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
+    if (icon) SendDlgItemMessageW(dlg, id, STM_SETICON, (WPARAM)icon, 0);
+}
+
+// Whether a row shows VV's checkmark badge: VV shows it only on an owned Tech or Food Point Doubler (vv2_origins_icons.c:
+// 345-350), so no row of this window ever shows it.
+static bool RowChecked(int) { return false; }
+
+#ifdef B200UPGRADES_TEST
+// The test's look at the window as it opens (B200Upgrades_TestIcons): each row's picture and badge, then it closes.
+static bool gTestIcons;
+static char gTestIconsSeen[160];
+static void TestIconsSeen(HWND dlg) {
+    char *at = gTestIconsSeen;
+    *at = 0;
+    for (int i = 0; i < 4; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kRowIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        at += wsprintfA(at, "%s%d:%d:%c", i ? " " : "", kRowIcons[i], shown ? 1 : 0, b);
+    }
+}
+#endif
 
 // lp: Time Controls' time skip price (-2: not installed, the row is grayed out).
 static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
         EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);
+        for (int i = 0; i < 4; ++i) {
+            SetIcon(dlg, kRows[i] + ID_UP_ICON, kRowIcons[i]);
+            SetIcon(dlg, kRows[i] + ID_UP_CHECK, ICON_CHECK);        // the first three rows only (none: nothing set)
+            ShowWindow(GetDlgItem(dlg, kRows[i] + ID_UP_CHECK), RowChecked(kRows[i]) ? SW_SHOW : SW_HIDE);
+        }
+#ifdef B200UPGRADES_TEST
+        if (gTestIcons) { TestIconsSeen(dlg); EndDialog(dlg, IDCANCEL); return TRUE; }
+#endif
         SetForegroundWindow(dlg);
         scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
@@ -1057,12 +1109,16 @@ static int ShowUpgrades(HWND owner) {
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
+        // VV's row (dialog 212): the picture at x 8, its badge on it at x 22, 12 units lower (below), the words from x 40
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kRows[i] + ID_UP_ICON, L"");
         t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5; grown-ups min 18)")
                                                     : i == 1 ? TRW(L"Grant Running")
                                                     : i == 2 ? TRW(L"Set Age to 18") : TRW(L"Change Appearance"));
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, price[i]);
         t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L"Buy"));
     }
+    for (int i = 0; i < kBadgeRows; ++i)                 // VV's badges, on Grant Youth, Grant Running and Set Age to 18
+        t.Item(STATIC, SS_ICON, 22, 20 + 32 * i, 12, 12, kRows[i] + ID_UP_CHECK, L"");
     // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 138, 255, 16, ROW_TIME_SKIP, skipLabel);
     t.Item(STATIC, SS_LEFT, 40, 156, 255, 9, ID_UP_SKIP_NOTE,
@@ -1544,6 +1600,13 @@ extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Upgrades_TestTimeSki
     return label;
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestTimeSkip() { return BuyTimeSkip(0); }
+// The Upgrades window as it opens: "icon:shown:badge" per row (badge h hidden, s shown, - none, ? not the checkmark).
+extern "C" __declspec(dllexport) const char *__cdecl B200Upgrades_TestIcons() {
+    gTestIcons = true;
+    ShowUpgrades(0);
+    gTestIcons = false;
+    return gTestIconsSeen;
+}
 // Change Appearance's Buy in the Upgrades window: 1 when the chooser would open (after the price question).
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int slot) {
     return AppearanceAsked(0, slot) ? 1 : 0;

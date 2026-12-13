@@ -333,6 +333,15 @@ def dump(lines):
             "head": int(d[14]), "body": int(d[16]), "sex": int(d[18]), "money": int(d[20]), "spends": int(d[22])}
 
 
+def test_each_row_shows_vvs_picture_and_a_hidden_checkmark(harness):
+    """The owner (2026-12-13): VV's icon and checkmark beside each upgrade. The window as it opens (b200upgrades.rc
+    linked in): Grant Youth, Set Age to 18 and Change Appearance show VV's 106, Grant Running 108; the first three
+    rows carry VV's checkmark badge (109), hidden, as VV hides it on every Villager Upgrades row; Change Appearance has
+    none (VV2's dialog 212)."""
+    out = [x for x in harness("", "icons") if x.startswith("ICONS ")]
+    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:-"], out
+
+
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
     for row in (YOUTH, RUNNING, AGE18):
         out = harness("n", "money", "100000", "buy", "0", str(row), "dump", "0")

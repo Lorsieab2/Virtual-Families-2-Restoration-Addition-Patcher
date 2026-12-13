@@ -33,7 +33,7 @@ WIN32 = {
     "BS_PUSHBUTTON": 0x0, "BS_DEFPUSHBUTTON": 0x1, "BS_CHECKBOX": 0x2, "BS_AUTOCHECKBOX": 0x3,
     "BS_RADIOBUTTON": 0x4, "BS_3STATE": 0x5, "BS_AUTO3STATE": 0x6, "BS_GROUPBOX": 0x7, "BS_AUTORADIOBUTTON": 0x9,
     "BS_OWNERDRAW": 0xB, "BS_MULTILINE": 0x2000,
-    "SS_LEFT": 0x0, "SS_CENTER": 0x1, "SS_RIGHT": 0x2, "SS_OWNERDRAW": 0xD, "SS_NOPREFIX": 0x80,
+    "SS_LEFT": 0x0, "SS_CENTER": 0x1, "SS_RIGHT": 0x2, "SS_ICON": 0x3, "SS_OWNERDRAW": 0xD, "SS_NOPREFIX": 0x80,
     "ES_LEFT": 0x0, "ES_MULTILINE": 0x4, "ES_AUTOVSCROLL": 0x40, "ES_AUTOHSCROLL": 0x80, "ES_READONLY": 0x800,
     "ES_WANTRETURN": 0x1000, "ES_NUMBER": 0x2000,
     "LBS_NOTIFY": 0x1, "LBS_USETABSTOPS": 0x80, "LBS_NOINTEGRALHEIGHT": 0x100,
@@ -615,7 +615,7 @@ def test_every_dialog_is_found():
     assert counts == {"change-appearance": 26, "custom-event-editor": 20, "custom-event-popup": 6,
                       "custom-event-text": 2, "custom-events": 9,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
-                      "custom-events-writer": 14, "details-upgrades": 19, "owned-upgrades": 23, "pick-an-event": 6,
+                      "custom-events-writer": 14, "details-upgrades": 26, "owned-upgrades": 23, "pick-an-event": 6,
                       "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 6}, counts
     for name in NAMES:
         _, size, items, runtime, _ = DIALOGS[name]
@@ -648,18 +648,20 @@ def _kind(it) -> str:
     if cls == BUTTON:
         return {0: "push", 1: "push", 7: "group", 0xB: "owner"}.get(low, "check")
     if cls == STATIC:
-        return "owner" if (it["style"] & 0x1F) == 0xD else "static"
+        low = it["style"] & 0x1F
+        return "owner" if low == 0xD else "icon" if low == 0x3 else "static"      # SS_OWNERDRAW, SS_ICON
     return {EDIT: "edit", LISTBOX: "list", COMBOBOX: "combo"}.get(cls, "other")
 
 
 def overlaps(boxes, kinds, keys, exclusive, caption):
-    """Pairs of boxes (x, y, w, h) that intersect: a group box may hold controls wholly inside it, under its caption."""
+    """Pairs of boxes (x, y, w, h) that intersect: a group box may hold controls wholly inside it, under its caption;
+    VV's checkmark badge sits on its upgrade row's picture (two icons: vv2_origins_icons.rc dialog 212)."""
     bad = []
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):
             a, b = boxes[i], boxes[j]
             apart = a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
-            if apart:
+            if apart or (kinds[i] == "icon" and kinds[j] == "icon"):
                 continue
             if any((keys[i] in s1 and keys[j] in s2) or (keys[j] in s1 and keys[i] in s2) for s1, s2 in exclusive):
                 continue

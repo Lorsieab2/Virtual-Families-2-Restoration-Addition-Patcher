@@ -319,7 +319,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Details screen's Upgrade Me! button opens the Villager Upgrades window for
    the family member shown, as in the Virtual Villagers patcher: Grant Youth
    (35 years younger, never under 5), Grant Running, Set Age to 18 and Change
-   Appearance. Each asks first and is paid only when OK changes something;
+   Appearance, each with the Virtual Villagers picture beside it. Each asks
+   first and is paid only when OK changes something;
    after each row the window opens again, and the last row opens the game's
    own Upgrade Me! page. Grant Youth never makes a grown-up (18 or older, a
    career or a baby on the way) younger than 18. Change Appearance shows the

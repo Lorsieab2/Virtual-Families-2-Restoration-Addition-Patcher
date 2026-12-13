@@ -149,6 +149,7 @@ typedef int (__cdecl *NewAgeFn)(int, int, int);
 typedef const wchar_t *(__cdecl *SkipLabelFn)();
 typedef int (__cdecl *SkipFn)();
 typedef int (__cdecl *AppearanceFn)(int);
+typedef const char *(__cdecl *IconsFn)();
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
@@ -207,7 +208,8 @@ int main(int argc, char **argv) {
     SkipLabelFn skipLabel = (SkipLabelFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkipLabel");
     SkipFn skip = (SkipFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkip");
     AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
-    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance) {
+    IconsFn icons = (IconsFn)GetProcAddress(dll, "B200Upgrades_TestIcons");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons) {
         printf("NO EXPORTS\n");
         return 5;
     }
@@ -256,6 +258,8 @@ int main(int argc, char **argv) {
             printf("\n");
         } else if (!strcmp(c, "skip")) {
             printf("RESULT %d\n", skip());
+        } else if (!strcmp(c, "icons")) {                               // the Upgrades window's row pictures
+            printf("ICONS %s\n", icons());
         } else if (!strcmp(c, "appearance") && i + 1 < argc) {
             printf("RESULT %d\n", appearance(atoi(argv[++i])));
         } else if (!strcmp(c, "gender") && i + 1 < argc) {
