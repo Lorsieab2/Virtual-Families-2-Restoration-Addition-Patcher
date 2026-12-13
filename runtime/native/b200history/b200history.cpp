@@ -2255,12 +2255,15 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Revived(int slot) {
     if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;
 }
 
-// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll): a
-// family member's look or sex was changed by Change sex or Reset to original ("Appearance changed", the Virtual
-// Villagers patcher's record: the old and new head, body and sex, and how). Called after the change.
-extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int slot, int oldHead, int oldBody,
-                                                                           int newHead, int newBody, int oldSex,
-                                                                           int newSex, const char *how) {
+// A gender presentation in the log, in the Virtual Villagers patcher's words (native/shared/look_change_log.h): 1 the
+// other sex's look, 0 the family member's own.
+static const char *PresentationWord(int on) { return on ? "Other sex's look" : "Own look"; }
+
+// One "Appearance changed" record (the Virtual Villagers patcher's: the old and new head, body and sex; then, when the
+// gender presentation changed (each 0 or 1, and different), VV's "Old gender presentation" / "New gender
+// presentation" lines; then how).
+static void AppearanceRecord(int slot, int oldHead, int oldBody, int newHead, int newBody, int oldSex, int newSex,
+                             int oldPresentation, int newPresentation, const char *how) {
     int save = CurrentSlot();
     const unsigned char *v = Villager(slot);
     if (!save || !v || gInLoad || !how) return;
@@ -2275,9 +2278,44 @@ extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int 
     t.S("  New body: ").I(newBody).NL();
     t.S("  Old sex: ").S(SexWord(oldSex)).NL();
     t.S("  New sex: ").S(SexWord(newSex)).NL();
+    if ((oldPresentation == 0 || oldPresentation == 1) && (newPresentation == 0 || newPresentation == 1)
+        && oldPresentation != newPresentation) {
+        t.S("  Old gender presentation: ").S(PresentationWord(oldPresentation)).NL();
+        t.S("  New gender presentation: ").S(PresentationWord(newPresentation)).NL();
+    }
     Field(t, "  ", "How", how);
     Generation(t, Generations());
     Write(save, "Appearance changed", Body);
+}
+
+// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll): a
+// family member's look or sex was changed by Change sex or Reset to original ("Appearance changed", the Virtual
+// Villagers patcher's record: the old and new head, body and sex, and how). Called after the change.
+extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChanged(int slot, int oldHead, int oldBody,
+                                                                           int newHead, int newBody, int oldSex,
+                                                                           int newSex, const char *how) {
+    AppearanceRecord(slot, oldHead, oldBody, newHead, newBody, oldSex, newSex, -1, -1, how);
+}
+
+// ---- the same, with the gender presentation before and after (1 the other sex's look, 0 their own, -1 not known):
+// for Original Looks' Reset to original, which turns it off (VV's two lines when it changed).
+extern "C" __declspec(dllexport) void __cdecl B200History_AppearanceChangedEx(int slot, int oldHead, int oldBody,
+                                                                             int newHead, int newBody, int oldSex,
+                                                                             int newSex, int oldPresentation,
+                                                                             int newPresentation, const char *how) {
+    AppearanceRecord(slot, oldHead, oldBody, newHead, newBody, oldSex, newSex, oldPresentation, newPresentation, how);
+}
+
+// ---- for Change Sex and Gender Presentation (vf2gender_b200.dll): a family member's gender presentation was turned
+// on or off (1 the other sex's look, 0 their own). The "Appearance changed" record with the head, body and sex as they
+// are (unchanged) and VV's two lines: "Old gender presentation: Own look" / "New gender presentation: Other sex's look"
+// (native/shared/look_change_log.h). Called after the change.
+extern "C" __declspec(dllexport) void __cdecl B200History_PresentationChanged(int slot, int oldPresentation,
+                                                                             int newPresentation, const char *how) {
+    const unsigned char *v = Villager(slot);
+    if (!v) return;
+    const int head = I32(v, HIST_VILLAGER_HEAD), body = I32(v, HIST_VILLAGER_BODY), sex = I32(v, HIST_VILLAGER_GENDER);
+    AppearanceRecord(slot, head, body, head, body, sex, sex, oldPresentation, newPresentation, how);
 }
 
 // The name the log writes for a stored name (at most 25 bytes, a save's name field): the whole name the slot's Names

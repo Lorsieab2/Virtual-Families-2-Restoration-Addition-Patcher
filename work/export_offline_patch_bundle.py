@@ -83,6 +83,7 @@ GUI_TOOL_FILES = (
     "vf2_genealogy.py",
     "vf2_family_history.py",
     "vf2_tree_memory.py",
+    "vf2_sex_changes.py",         # the Sex Changes file: one person across a sex change
     "vf2_family_tree.py",
     "vf2_family_tree_window.py",
     "vf2_member_info.py",
