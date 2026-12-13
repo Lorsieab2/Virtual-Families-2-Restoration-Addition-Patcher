@@ -531,6 +531,42 @@ def test_the_head_look_is_part_of_the_looks_price(harness):
     assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
 
 
+# ===================================================================== Choose Time Skip Amount (area 1 spec)
+def test_choose_time_skip_amount_is_an_upgrade_me_row(harness):
+    """The owner (2026-12-11): Choose Time Skip Amount goes in Upgrade Me!, priced in money (not the Story page), and
+    stays on Time Controls. The row is Time Controls' own purchase: its label from B200Time_TimeSkipPrice (the same words
+    as Time Controls' button), its Buy is B200Time_ChooseTimeSkip (which asks, refuses, logs and starts); nothing is
+    paid or logged here."""
+    def label(*setup):
+        return [x[6:] for x in harness("", *setup, "skiplabel") if x.startswith("LABEL ")]
+    assert label("timeskip", "2000", "0") == ["Choose Time Skip Amount ($2,000)..."]
+    assert label("timeskip", "0", "0") == ["Choose Time Skip Amount (free)..."]
+    assert label("timeskip", "-1", "0") == ["Choose Time Skip Amount (unavailable)..."]
+    assert label("timeskip", "-2", "0") == ["Choose Time Skip Amount..."]      # no Time Controls: grayed out
+    for result in ("1", "0"):
+        out = harness("", "money", "5000", "timeskip", "2000", result, "skip", "dump", "0")
+        assert f"TIMESKIP owner 0 result {result}" in out and results(out) == [int(result)]
+        assert dump(out)["spends"] == 0 and not any(x.startswith(("LOG", "BOX")) for x in out)
+
+
+def test_the_time_skip_row_is_in_the_upgrades_window_only():
+    code = _c(SOURCE)
+    assert "EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);" in code          # grayed out: no Time Controls
+    assert "UpgradesProc, (LPARAM)skipPrice);" in code
+    assert "if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }" in code
+    on = code[code.index("static int __cdecl OnUpgradeMe("):]
+    assert "if (row == ROW_TIME_SKIP) {\n        BuyTimeSkip(owner);" in on[:on.index("return 0;\n}")]
+    assert 'Export(L"vf2time_b200.dll", "B200Time_TimeSkipPrice")' in SOURCE
+    assert 'Export(L"vf2time_b200.dll", "B200Time_ChooseTimeSkip")' in SOURCE
+    # never on the Story / Cheat Upgrades page (the owner's placement, 2026-12-11)
+    story = (RUNTIME / "native" / "b200story" / "b200story.cpp").read_text(encoding="utf-8")
+    assert "Time Skip" not in story and "B200Time_" not in story
+    # the same words as Time Controls' own button
+    time_src = (RUNTIME / "native" / "b200time" / "b200time_time.inc").read_text(encoding="utf-8")
+    for words in ('TRW(L"Choose Time Skip Amount (free)...")', 'TRW(L"Choose Time Skip Amount (%s)...")'):
+        assert words in time_src and words in SOURCE, words
+
+
 # ===================================================================== Head Look's own code over a fake family
 HEADLOOK_TEST = r"""
 // The stubs as the game reaches them: the villager in the register the stock compare uses, a jmp into the stub, then

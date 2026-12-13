@@ -105,6 +105,14 @@ extern "C" __declspec(dllexport) int __cdecl B200HeadLook_Set(int slot, int look
     return 1;
 }
 
+// ---- Time Controls' stand-in (vf2time_b200.dll): "timeskip <price> <result>"
+static int SkipPrice = -2, SkipResult = 0;
+extern "C" __declspec(dllexport) int __cdecl B200Time_TimeSkipPrice() { return SkipPrice; }
+extern "C" __declspec(dllexport) int __cdecl B200Time_ChooseTimeSkip(HWND owner) {
+    printf("TIMESKIP owner %d result %d\n", owner ? 1 : 0, SkipResult);
+    return SkipResult;
+}
+
 // ---- the store's price multiplier stand-in: "prices <percent> <free>"
 static int PricePercent = 100;
 static int __cdecl Multiplier(int price) { return (int)(((long long)price * PricePercent + 50) / 100); }
@@ -115,6 +123,8 @@ typedef int (__cdecl *PriceFn)(int);
 typedef int (__cdecl *BuyFn)(int, int);
 typedef int (__cdecl *ChooserFn)(int, const char *);
 typedef int (__cdecl *NewAgeFn)(int, int);
+typedef const wchar_t *(__cdecl *SkipLabelFn)();
+typedef int (__cdecl *SkipFn)();
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
@@ -170,7 +180,12 @@ int main(int argc, char **argv) {
     NewAgeFn newAge = (NewAgeFn)GetProcAddress(dll, "B200Upgrades_TestNewAge");
     PricesFn prices = (PricesFn)GetProcAddress(dll, "B200Upgrades_TestPrices");
     PriceFn price = (PriceFn)GetProcAddress(dll, "B200Upgrades_TestPrice");
-    if (!setup || !buy || !chooser || !newAge || !prices || !price) { printf("NO EXPORTS\n"); return 5; }
+    SkipLabelFn skipLabel = (SkipLabelFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkipLabel");
+    SkipFn skip = (SkipFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkip");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip) {
+        printf("NO EXPORTS\n");
+        return 5;
+    }
     setup(Villagers, (unsigned char *)Money, (void *)&Spend, (void *)&TestBox);
 
     for (int i = 2; i < argc; ++i) {
@@ -206,6 +221,16 @@ int main(int argc, char **argv) {
             if (!strcmp(a, "none")) HeadLookHere = false;
             else if (!strcmp(a, "fail")) HeadLookFails = true;
             else HeadLookNow = atoi(a);
+        } else if (!strcmp(c, "timeskip") && i + 2 < argc) {
+            SkipPrice = atoi(argv[i + 1]);
+            SkipResult = atoi(argv[i + 2]);
+            i += 2;
+        } else if (!strcmp(c, "skiplabel")) {
+            printf("LABEL ");
+            Utf8(skipLabel());
+            printf("\n");
+        } else if (!strcmp(c, "skip")) {
+            printf("RESULT %d\n", skip());
         } else if (!strcmp(c, "dump") && i + 1 < argc) {
             Dump(atoi(argv[++i]));
         } else {

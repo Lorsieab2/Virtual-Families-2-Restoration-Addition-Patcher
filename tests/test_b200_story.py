@@ -517,11 +517,11 @@ static int Layout(const DLGTEMPLATE *page) {
     while (*q++) {}                           // title
     ++q;                                      // point size
     while (*q++) {}                           // font
-    struct R { int x, y, cx, cy; DWORD style; WORD cls; } r[64];
+    struct R { int x, y, cx, cy; DWORD style; WORD cls; WORD id; } r[64];
     for (int i = 0; i < count && i < 64; ++i) {
         if (((const BYTE *)q - p) % 4) ++q;
         const DLGITEMTEMPLATE *it = (const DLGITEMTEMPLATE *)q;
-        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style;
+        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style; r[i].id = it->id;
         q = (const WORD *)(it + 1);
         r[i].cls = q[1];
         q += 2;
@@ -537,6 +537,9 @@ static int Layout(const DLGTEMPLATE *page) {
             bool apart = r[i].x + r[i].cx <= r[j].x || r[j].x + r[j].cx <= r[i].x
                       || r[i].y + r[i].cy <= r[j].y || r[j].y + r[j].cy <= r[i].y;
             CHECK(group || apart, "controls %d and %d overlap", i, j);
+            // one id, one control (GetDlgItem finds the first: the Owned Upgrades button shared 830 with the Looks
+            // line, so it was never grayed out)
+            CHECK(r[i].id == 0xFFFF || r[i].id != r[j].id, "controls %d and %d share the id %d", i, j, r[i].id);
         }
     printf("layout: %d controls\n", count);
     return gFail ? 1 : 0;
