@@ -22640,6 +22640,9 @@ extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
 
 // CVillager::SetCarrying's CCollectable::Carry (a load picked up): a credited person's load is marked paid when they
 // were dropped on the item (claimed) or when this pickup takes a credited item off the ground. The pickup is the game's.
+// A claim covers only the credited item: when that one is gone already, CCollectableItem::Carry takes the nearest
+// OTHER yard item of the kind in reach (a new one of the kind may have come up since), and that real item is the
+// game's own load, paid as usual.
 extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, void *villager, int kind) {
     VF2CollectTogetherCarryFn carry = (VF2CollectTogetherCarryFn)VF2CollectTogetherCarrySymbol;
     if (gVF2CollectTogether != 1) return carry(collectable, 0, villager, kind);
@@ -22648,9 +22651,11 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         gVF2CollectTogetherPaid[slot] = gVF2CollectTogetherClaim[slot] == kind ? kind : 0;
         gVF2CollectTogetherClaim[slot] = 0;
     }
-    bool held[2];
-    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+    bool held[2], up[2];
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         held[yard] = gVF2CollectTogetherLast[yard].kind == kind && VF2CollectTogetherHeld(yard, gVF2CollectTogetherLast[yard]);
+        up[yard] = VF2CollectTogetherYard(yard)[0] != 0;
+    }
     bool result = carry(collectable, 0, villager, kind);
     for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         VF2CollectTogetherItem &last = gVF2CollectTogetherLast[yard];
@@ -22658,6 +22663,9 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         if (slot >= 0 && ((last.who >> slot) & 1u)) gVF2CollectTogetherPaid[slot] = kind;
         last.used = false;                           // gone: the next item there is a new one
     }
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+        if (up[yard] && !held[yard] && !VF2CollectTogetherYard(yard)[0] && slot >= 0)
+            gVF2CollectTogetherPaid[slot] = 0;       // another item of the kind: the game's own load
     return result;
 }
 

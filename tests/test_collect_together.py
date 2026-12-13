@@ -466,6 +466,18 @@ int main() {
     CHECK(pick(0, 0x50) && strcmp(gLog, "carry:0:80:-1;") == 0);
     putdown(0, 0x50);
     CHECK(drops() == 0 && CollectableItem.Count((ECarrying)0x50) == 5 && Money.balance == 20.0);
+    // a claimed child whose item is gone takes ANOTHER item of the kind (a new one came up in reach): that real item
+    // is the game's own load, paid once
+    fresh();
+    item(0, 0x51, 300, 400, 1500, 100);
+    drop(0, 0x51);
+    CHECK(drops() == 5);
+    CollectableItem.raw[0x34C] = 0;                                   // the credited item is gone (it ran out)
+    item(1, 0x51, 310, 405, 1600, -1);                                // a new one of the kind, beside the child
+    fresh();
+    CHECK(pick(0, 0x51) && !up(1) && strcmp(gLog, "carry:0:81:1;") == 0);
+    putdown(0, 0x51);
+    CHECK(gDrops[0] == 1 && drops() == 1 && Money.balance == 45.0);   // 5 copies at the drop: 1 new, 4 sold; then 5 more
     // their next loads are the game's own again
     fresh();
     pick(1, 0x50);
