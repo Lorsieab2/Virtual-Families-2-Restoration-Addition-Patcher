@@ -948,7 +948,8 @@ class OfflineVF2PatcherTests(unittest.TestCase):
                 str(backup),
             )
             backup_manifest = json.loads((backup / "vf2_patch_backup_manifest.json").read_text(encoding="utf-8"))
-            backup_file = backup / backup_manifest["files"][0]["backup_path"]
+            # (the first file backed up: the save folder choice is recorded too, as absent before the first apply)
+            backup_file = backup / next(row["backup_path"] for row in backup_manifest["files"] if "backup_path" in row)
             backup_file.write_bytes(b"tampered backup bytes")
 
             result = self.run_patcher("restore", "--backup-dir", str(backup), expect=2)
@@ -2015,8 +2016,8 @@ class OfflineVF2PatcherTests(unittest.TestCase):
             )
             self.assertEqual(game_file.read_bytes(), patched)
             backup_manifest = json.loads((backup / "vf2_patch_backup_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(backup_manifest["files"][0]["file_path"], game_file.name)
-            self.assertEqual(backup_manifest["files"][0]["sha256"], sha256_bytes(original))
+            exe_row = next(row for row in backup_manifest["files"] if row["file_path"] == game_file.name)
+            self.assertEqual(exe_row["sha256"], sha256_bytes(original))
 
             self.run_patcher("restore", "--backup-dir", str(backup))
             self.assertEqual(game_file.read_bytes(), original)
