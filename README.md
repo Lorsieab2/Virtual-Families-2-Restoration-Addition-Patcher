@@ -113,8 +113,10 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   backup's Children and Outfits files that matched a family save are re-keyed to its paused copy (as Copy Player
   Slot re-keys a copy's), so a restored backup keeps every extra child, those who left home or died included,
   and its outfit pictures; one that did not match is copied exactly as it is. Back up before Start Over: with the
-  Family History log on, Start Over wipes everything in the slot's `Virtual Families 2 Patcher\Save <N>` folder but
-  its `Backups` (the logs, statistics, data, the Last Names rules too, and the Family Tree files and pictures).
+  Family History log on, Start Over wipes everything the patcher kept for that save slot, in
+  `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
+  Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
+  (in the save folder's Backups) and every picture: the tree pictures, exported and pasted ones too.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all

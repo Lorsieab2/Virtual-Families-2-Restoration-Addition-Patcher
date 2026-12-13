@@ -83,6 +83,7 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Head: 3
   Body: 4
   How: Founder (adopted and started the family) | Founder (after the eviction) | Heir (inherited the house)
+  Removed: 3 files (...) / Kept: ...    (a new family over an earlier family's files, not after Start Over)
   Generation: 1
 
 [...] Renamed 1                (a family member renamed in the Details box; Virtual Families 2 only)
@@ -96,7 +97,9 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
 
 [...] Evict Family 1                  [...] Start Over 1
   Family members: Ann, Bob              The earlier family's history was cleared.
-  Generation: 1
+  Generation: 1                         Removed: 12 files (the logs, ...)
+                                        Kept: the Backups folder and 2 tree pictures
+                                        Not removed: 1 file (...)   (only when one was)
 
 [...] Family Renamed 1         (written by Rename Family on the Tools tab)
   Old name: Smith
@@ -203,8 +206,11 @@ with the save's `Generation` when the save can be read; a log that cannot be wri
 stands.
 
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
-  everything in `Save <N>\` except a `Backups` folder in it; the new family's log opens with `Start Over 1` (after a
-  Start Over) and `Generation 1`.
+  everything in `Save <N>\` but what the Virtual Villagers Fun Patcher's Start Over keeps: a `Backups` folder (never
+  entered) and every picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, in any folder: the tree pictures in
+  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`); a link is
+  never followed. The Start Over record says what it removed and kept; the new family's log opens with
+  `Start Over 1` (after a Start Over) and `Generation 1`.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
@@ -249,7 +255,7 @@ two women marry, divorce and one remarries.
 | Rename | 0x4AAA82 and 0x4AB1FD, theVillagerScene's calls of `CFamilyTree::ChangeName` | calls | ChangeName's only callers; the game calls it whenever the Details box closes or the selection changes, so a record only when the name changes. Emulated |
 | Random Events | 0x46F403, CIslandEvents::FireEvent's only call of `ldwDialog::DoModal` | call | FireEvent is reached from FireEmailEvent (e-mail argument 1) and the public FireEvent (0, the hourly check and the store); its scan keeps only events whose IsEmailEvent (vtable +14h) equals that argument; the only CIslandEventDialog is built here and keeps the event at +50h and GetString(GetTitle()) at +54h, which DrawNoFadeScene draws (as an e-mail when +14h is true). The choice is +830h (0 A, 1 B), read when the event's vtable +10h (has choices) is true: CIslandEventDialog::HandleMessage 0x470A10 stores it from button 2 or 3 and runs ImpactGame with it on OK, inside DoModal, so a child who arrives or leaves with the event is recorded right after the event's record. Emulated: both public entries, an event of the other kind left out, the real constructor head, the real HandleMessage, and The Little Visitor and The Talent Scout run inside the dialog |
 | Evict Family | 0x4A68E8, theOptionsDialog::EvictFamily's call of CFamilyTree::EvictFamily | call | logged before the household is removed. Emulated |
-| Start Over | 0x4A42DF, the confirmed Start Over's call of theGameState::Init (Fix Vanilla Game Bugs; with it off, Start Over continues the game) | call | Emulated: the slot folder emptied, Backups kept, the next family's log opening with `Start Over 1` |
+| Start Over | 0x4A42DF, the confirmed Start Over's call of theGameState::Init (Fix Vanilla Game Bugs; with it off, Start Over continues the game) | call | Emulated: the slot folder emptied, Backups and pictures kept, the record saying what went and stayed, the next family's log opening with `Start Over 1` |
 | After a load | theGameState vtable slot 13 | vtable (chains Time Controls) | an existing family's past, once |
 
 Not logged: the Community Event dialog (`CCommunityEvent::Show`, 0x4A2AD9) shows only after an online poll

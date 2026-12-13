@@ -883,7 +883,7 @@
         "Game speed is set to Paused in the backup's family saves (your own saves are unchanged), so a restored backup opens paused and never catches up on the time since it was made.",
         "Only a family at Normal is paused. A save at another speed, or one that cannot be read, is copied exactly as it is.",
         "Every copied file is checked against the original. An older backup is never written over.",
-        "Back up before Start Over: with the Family History log on, it wipes all the patcher kept for that slot: its logs, statistics, data (Last Names rules too), Family Tree files and pictures. Backups stay."
+        "Back up before Start Over: with the Family History log on, it wipes the slot's logs, statistics, data and Family Tree files. It keeps Backups (before-repair ones too) and tree pictures."
       ]
     },
     "restore_saves": {

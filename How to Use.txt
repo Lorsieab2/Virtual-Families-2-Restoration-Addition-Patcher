@@ -419,10 +419,12 @@ Back Up Saves copies the save folder, including the patcher's own files in
 "Virtual Families 2 Patcher Data", into its Backups folder (the game is paused
 for the copy if it is running). Game speed is set to Paused in the backup's
 family saves (your own saves are unchanged), so a restored backup opens paused
-and never catches up on the time since it was made. Back up before Start
-Over: with the Family History log on, Start Over wipes everything the patcher
-kept for that save slot (its logs, statistics, data, the Last Names rules too,
-and its Family Tree files and pictures); only the slot's Backups folder stays.
+and never catches up on the time since it was made. Back up before Start Over:
+with the Family History log on, Start Over wipes everything the patcher kept
+for that save slot: its logs, statistics, data (the Last Names rules and the
+looks too) and its Family Tree files (the tree file, page and report). It keeps
+the slot's Backups folder, the before-repair backups (in the save folder's
+Backups) and every picture: the tree pictures, exported and pasted ones too.
 Restore Saves shows exactly what will change, asks first, and backs up your
 current saves before it restores anything.
 Backups... (on the Tools tab, beside Check Saves & Logs) and Details... (in
