@@ -165,6 +165,148 @@ def test_docs_describe_the_log():
         assert needle in doc, needle
 
 
+def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
+    """Start Over and a new family's wipe (DeleteTree / WipeSlot) keep what the Virtual Villagers Fun Patcher's Start
+    Over keeps (its native/shared/save_reset.c wipe_walk / wipe_file): a Backups folder at any depth, never entered,
+    and every picture by VV's list (the Family Tree Maker's PICTURE_TYPES); a link is never followed; the Start Over
+    record and a new family's first record say what went and stayed."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_family_tree as ft
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
+    # kept at any depth, as VV's; the record names the slot folder's own as "the Backups folder", a deeper one as
+    # "a Backups folder"
+    assert ('        if (dir && SameNameIgnoringCase(name, "Backups")) {\n'
+            "            if (len == Wiped.root) Wiped.backups = 1;   // the slot folder's own\n"
+            "            else Wiped.deeper = 1;\n"
+            "            continue;\n") in body
+    assert "if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;" in body
+    assert "if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }" in body
+    picture = text[text.index("static bool IsPicture("):text.index("static void DeleteTree(")]
+    assert tuple(re.findall(r'EndsWithNameIgnoringCase\(name, "([^"]+)"\)', picture)) == ft.PICTURE_TYPES
+    start_over = text[text.index("static void __fastcall StartOverHook("):]
+    start_over = start_over[:start_over.index("\n}\n")]
+    assert start_over.index("WipeSlot(slot);") < start_over.index("WipedLines(t);") < start_over.index(
+        'Write(slot, "Start Over", Body);')
+    assert "cleared = !over && (Wiped.removed || Wiped.failed);" in text and "if (cleared) WipedLines(t);" in text
+    lines = text[text.index("static void WipedLines("):]
+    lines = lines[:lines.index("\n}\n")]
+    # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
+    # "tree pictures") only when any were, and is left out when nothing was kept
+    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures) {" in lines and "tree picture" not in lines
+    assert lines.index('if (Wiped.backups) t.S("the Backups folder");') < lines.index(
+        'else if (Wiped.deeper) t.S("a Backups folder");')
+    assert 'if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");' in lines
+
+
+def _wipe_harness(build: Path) -> Path:
+    """The real DeleteTree and WipedLines, compiled from b200history.cpp into a small harness (VF2_VCVARS32):
+    `wipe_harness.exe <folder>` prints "<removed> <pictures> <failed> <backups>" and then the record's lines."""
+    vcvars = os.environ.get("VF2_VCVARS32")
+    if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "wipe_harness.cpp").write_text(
+        '#include "b200history.cpp"\n'
+        "#include <stdio.h>\n"
+        "int main(int argc, char **argv) {\n"
+        "    if (argc != 2) return 2;\n"
+        "    char path[MAX_PATH + 64], lines[1024];\n"
+        "    lstrcpynA(path, argv[1], MAX_PATH);\n"
+        "    Zero(&Wiped, sizeof(Wiped));\n"
+        "    DeleteTree(path, Length(path), sizeof(path));\n"
+        "    Text t;\n"
+        "    t.Init(lines, sizeof(lines));\n"
+        "    WipedLines(t);\n"
+        '    printf("%u %u %u %u\\n%s", Wiped.removed, Wiped.pictures, Wiped.failed, Wiped.backups, lines);\n'
+        "    return 0;\n"
+        "}\n", encoding="ascii")
+    include = RUNTIME / "native" / "b200unicode"
+    (build / "build.bat").write_text(
+        "@echo off\r\n"
+        f'call "{vcvars}" >nul || exit /b 1\r\n'
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200HISTORY_TEST /I "{SRC}" /I "{include}" wipe_harness.cpp '
+        "/Fewipe_harness.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    r = subprocess.run(["cmd.exe", "/c", str(build / "build.bat")], cwd=build, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return build / "wipe_harness.exe"
+
+
+REMOVED = "  Removed: {} (the logs, the statistics, the data, and the Family Tree page and report)"
+
+
+def _lines(out: str) -> list:
+    """The harness's lines (the record's CRLF lines through text-mode stdout read back as blank lines too)."""
+    return [line for line in out.splitlines() if line]
+
+
+def test_the_wipe_on_a_real_folder(tmp_path):
+    """The real DeleteTree on a real folder: Backups and every picture stay, everything else goes, a file held open is
+    counted as not removed, a junction is never followed, an emptied folder goes and one holding a picture stays; the
+    record's lines say so."""
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 1"
+    outside = tmp_path / "outside"
+    stem = "Virtual Families 2 Family Tree - Save 1"
+    kept = ["Backups/b.txt", "Backups/Replaced by copy 2026-12-01 - Save 1 - Old/Logs/x.txt",
+            f"Family Tree/{stem}.png", f"Family Tree/{stem} - Page 2.PNG", "Data/Family Tree/My tree.jpg",
+            "Data/Family Tree/Big tree.JPEG", "Data/Family Tree/Pictures/Pasted 2026-12-13 10-00-00-000000.png",
+            "Data/Family Tree/Pictures/scan.bmp", "Data/Family Tree/Pictures/a.gif",
+            "Data/Family Tree/Backups/deeper.txt"]
+    gone = ["Logs/Family History/Family History 1.txt", f"Family Tree/{stem}.html", f"Family Tree/{stem}.txt",
+            f"Data/Family Tree/{stem}.tree", "Data/Family Tree/Edits - Save 1.json",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 1.dat", "Statistics/Family Statistics.txt",
+            "Data/Family Tree/Pictures/notes.png.txt"]
+    held = "Data/Sex Changes/Sex Changes - Save 1.txt"
+    for name in kept + gone + [held]:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    outside.mkdir()
+    (outside / "not mine.txt").write_bytes(b"outside")
+    link = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(slot / "Linked"), str(outside)],
+                          capture_output=True, text=True)
+    assert link.returncode == 0, link.stdout + link.stderr
+    with open(slot / held, "rb"):                          # held open: DeleteFile is refused (no FILE_SHARE_DELETE)
+        r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == ["8 7 1 1",                 # removed, pictures kept, not removed, Backups there
+                                     REMOVED.format("8 files"), "  Kept: the Backups folder and 7 pictures",
+                                     "  Not removed: 1 file (in use or read-only)"], r.stdout
+    for name in kept + [held]:
+        assert (slot / name).read_bytes() == b"x", name
+    for name in gone:
+        assert not (slot / name).exists(), name
+    assert (outside / "not mine.txt").read_bytes() == b"outside", "a junction is never followed"
+    assert (slot / "Linked").exists(), "nor deleted"
+    assert not (slot / "Logs").exists() and not (slot / "Statistics").exists() and not (slot / "Data/Last Names").exists()
+    assert (slot / "Data/Family Tree/Pictures").is_dir()
+    os.rmdir(slot / "Linked")
+
+
+@pytest.mark.parametrize("there,kept", [
+    ([], None),                                                             # nothing kept: no Kept line (as VV)
+    (["Family Tree/Virtual Families 2 Family Tree - Save 1.png"], "1 picture"),     # no Backups folder
+    (["Data/Family Tree/a.jpg", "Data/Family Tree/Pictures/b.GIF"], "2 pictures"),
+    (["Backups/b.txt"], "the Backups folder"),
+    (["Backups/b.txt", "Family Tree/one.bmp"], "the Backups folder and 1 picture"),
+    (["Data/Backups/b.txt"], "a Backups folder"),                 # kept at any depth, as VV; not the slot folder's own
+    (["Data/Backups/b.txt", "Family Tree/one.png"], "a Backups folder and 1 picture"),
+    (["Backups/b.txt", "Data/Backups/b.txt"], "the Backups folder"),      # the slot folder's own wins
+], ids=["nothing", "one picture", "two pictures", "Backups only", "Backups and a picture", "a deeper Backups",
+        "a deeper Backups and a picture", "both Backups"])
+def test_the_kept_line_names_only_what_was_there(tmp_path, there, kept):
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 1"
+    for name in ["Logs/Family History/Family History 1.txt"] + there:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout)[1:] == [REMOVED.format("1 file")] + ([f"  Kept: {kept}"] if kept else []), r.stdout
+    assert all((slot / name).read_bytes() == b"x" for name in there)
+    assert not (slot / "Logs").exists()
+
+
 # ===================================================================== with the core exe
 def test_every_site_is_proved_against_the_b200_executable():
     G.validate(core_exe_bytes())
@@ -362,6 +504,10 @@ def test_exporter_records_drive_the_real_loader(built, tmp_path):
 
 # Each mutation of the DLL source must make the named scenario fail (the scenarios are not vacuous).
 MUTATIONS = [
+    ("no lost babies line", "    if (lost)\n", "    if (lost && !slot)\n",
+     "scenario_a_mother_who_dies_expecting_loses_the_babies"),
+    ("no lost before birth record", '    Write(slot, "Lost before birth", Body);', "    (void)Body;",
+     "scenario_a_mother_who_dies_expecting_loses_the_babies"),
     ("no birth record", '        Write(slot, "Birth", Body);', "        (void)Body;", "scenario_twins"),
     ("multiples not marked", 'n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet"', '"Single birth"',
      "scenario_triplets"),
@@ -450,10 +596,11 @@ MUTATIONS = [
      "scenario_evict_then_new_family_keeps_the_log"),
     ("eviction wipes", "    bool afterEviction = Evicted();", "    bool afterEviction = Evicted() && !tree;",
      "scenario_evict_then_new_family_keeps_the_log"),
-    ("no wipe for a new family", "        WipeSlot(slot);\n        CreateLog(slot);", "        CreateLog(slot);",
+    ("no wipe for a new family", "        bool over = PendingStartOver(slot);\n        WipeSlot(slot);\n",
+     "        bool over = PendingStartOver(slot);\n",
      "scenario_new_family_wipes_the_old_one"),
-    ("Start Over keeps the log", "        WipeSlot(slot);\n        Write(slot, \"Start Over\",",
-     "        if (!slot) WipeSlot(slot);\n        Write(slot, \"Start Over\",",
+    ("Start Over keeps the log", "        WipeSlot(slot);\n        Text t;\n        if (Begin(t)) {",
+     "        if (!slot) WipeSlot(slot);\n        Text t;\n        if (Begin(t)) {",
      "scenario_start_over_wipes_the_slot"),
     ("no Start Over record", "        if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))",
      "        if (over && !slot && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))",
@@ -466,9 +613,30 @@ MUTATIONS = [
      "    if (newFamily && afterEviction) {", "scenario_an_eviction_stays_in_its_own_slot"),
     ("a revival forgets no death", "    if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;",
      "    (void)slot;", "scenario_a_revived_person_who_dies_again_is_logged_again"),
-    ("Backups wiped", '        if (top && dir && SameNameIgnoringCase(name, "Backups")) continue;',
-     '        if (top && dir && SameNameIgnoringCase(name, "Backups") && !dir) continue;',
+    ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) {',
+     '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
+    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.removed) {",
+     "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
+    ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
+     '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
+     "scenario_start_over_keeps_one_picture_and_no_backups"),
+    ("a deeper Backups folder kept but not named", '        else if (Wiped.deeper) t.S("a Backups folder");',
+     '        else if (Wiped.deeper && Wiped.pictures) t.S("a Backups folder");',
+     "scenario_start_over_names_a_deeper_backups_folder"),
+    ("pictures wiped", "        if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }",
+     "        if (!dir && IsPicture(name) && !name) { ++Wiped.pictures; continue; }",
+     "scenario_start_over_keeps_backups_and_pictures_as_vv"),
+    ("a JPG picture wiped", '    return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpg")',
+     '    return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpgx")',
+     "scenario_start_over_keeps_backups_and_pictures_as_vv"),
+    ("the Start Over record does not say what went",
+     "            WipedLines(t);\n            Write(slot, \"Start Over\", Body);",
+     "            Write(slot, \"Start Over\", Body);", "scenario_start_over_wipes_the_slot"),
+    ("a new family's record does not say what went", "    if (cleared) WipedLines(t);",
+     "    if (cleared && !slot) WipedLines(t);",
+     "scenario_new_family_wipes_the_old_one"),
     ("a rename that changes nothing logged",
      "    if (!gInLoad && name && name[0] && !SameText(p.name, name, 25)) OnRename(p, name);",
      "    if (!gInLoad && name && name[0]) OnRename(p, name);", "scenario_rename_in_the_details_box"),
