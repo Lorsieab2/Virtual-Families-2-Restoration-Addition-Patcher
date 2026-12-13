@@ -1473,6 +1473,26 @@ def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
     return value
 
 
+# Stretch to Screen needs Sharp Full Screen Picture's DLL, and that needs Fix Vanilla Game Bugs. When a patch it needs
+# is off, a patch uses Picture size Off and says so in the log: it never fails and never ticks the other patch (the
+# owner, 2026-12-12). The Upscaling tab grays Stretch to Screen out with a note; the command line gets this line.
+PICTURE_SIZE_OFF_NOTE = ("Picture size: Off for this patch. Stretch to Screen needs {needs}, which is not ticked "
+                         "(the Patches tab).")
+
+
+def picture_size_off_note(args: argparse.Namespace, manifest: dict[str, Any], settings: dict[str, "PatchSetting"],
+                          selected: set[str]) -> str | None:
+    """The log's line when --sharp-picture-fit asks for stretch while Sharp Full Screen Picture is selected but
+    inactive (a patch it needs is off): nothing of it is installed, so the picture keeps its own shape (Off)."""
+    if getattr(args, "sharp_picture_fit", None) != "stretch" or SHARP_PICTURE_SETTING not in selected:
+        return None
+    if SHARP_PICTURE_SETTING not in effective_settings_report(manifest, settings, selected)["inactive"]:
+        return None
+    needs = setting_dependencies(manifest, settings).get(SHARP_PICTURE_SETTING, frozenset())
+    missing = [settings[other].label for other in sorted(needs) if other in settings and other not in selected]
+    return PICTURE_SIZE_OFF_NOTE.format(needs=", ".join(missing) or "a patch that is off")
+
+
 def sharp_picture_style_for(args: argparse.Namespace) -> str | None:
     """The Upscaling tab's style this run writes (SHARP_PICTURE_STYLES), or None to leave the folder's own."""
     value = getattr(args, "sharp_picture_style", None)
@@ -4820,6 +4840,9 @@ def apply_manifest(args: argparse.Namespace) -> int:
         manifest = read_json(manifest_path)
         output_dir = game_dir if reconfigure_output else resolve_apply_output_dir(args, game_dir, manifest)
         settings, enabled_settings = resolve_enabled_settings(manifest, args)
+        picture_note = picture_size_off_note(args, manifest, settings, enabled_settings)
+        if picture_note:
+            emit_progress(args, picture_note)
         patches = manifest_patches(manifest, settings, enabled_settings)
         assets = manifest_asset_patches(manifest, settings, enabled_settings)
         post_asset_patches = manifest_post_asset_patches(manifest, settings, enabled_settings)
@@ -5546,7 +5569,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sharp Full Screen Picture (AI 4K Filter): the picture's shape kept with black bars at the sides (bars, "
              "the default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
              "omitted, the folder's own choice is kept. (The window's Upscaling tab enables sharp_picture with "
-             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.)",
+             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.) While a patch "
+             "sharp_picture needs (Fix Vanilla Game Bugs) is off, nothing of it is installed, the picture keeps its "
+             "shape (Off), and the log says so.",
     )
     apply_cmd.add_argument(
         "--sharp-picture-style",

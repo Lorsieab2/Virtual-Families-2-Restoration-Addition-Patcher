@@ -333,7 +333,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    keeps the picture's shape, with black bars at the sides while the filter is
    on (a click on a bar does nothing); Stretch to Screen fills the whole
    screen, with the filter on or off (without the filter it needs Fix Vanilla
-   Game Bugs). Default Patches, Select All and Owner's Defaults set Picture
+   Game Bugs: while that is off, Stretch to Screen is grayed out with a short
+   note and the patch uses Off; your choice is kept for when you tick it
+   again). Default Patches, Select All and Owner's Defaults set Picture
    size to Off. The Upscaling tab also picks the look: AI 4K Filter (the
    default) or Pixel-Sharp (each game pixel a crisp square block), grayed out
    while the filter is off, and the AI 4K Filter's
