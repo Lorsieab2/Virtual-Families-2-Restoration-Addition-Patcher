@@ -183,10 +183,7 @@ def test_a_download_dialog_closed_before_the_list_comes_is_left_alone(watched, b
     read.set()
     _pump(watched, 1)
     assert watched.tk.off_main == []
-    # Only the poll's own command counts here: the window's other timers (scroll_both's settle, the frame
-    # buttons' add) are not worker polls.
-    assert [e for e in bg_errors if "<lambda>" in " ".join(map(str, e))] == [], \
-        "the closed dialog's look at the list was left pending"
+    assert bg_errors == [], "the closed dialog's look at the list was left pending"
 
 
 def test_a_skin_tone_preview_closed_before_its_picture_comes_is_left_alone(patcher, tmp_path, monkeypatch):
@@ -208,8 +205,7 @@ def test_a_skin_tone_preview_closed_before_its_picture_comes_is_left_alone(patch
     made.set()
     _pump(root, 0.5)
     assert root.tk.off_main == []
-    assert [e for e in errors if " ".join(map(str, e)).endswith('done"')] == [], \
-        "the closed guide's look at the picture was left pending"
+    assert errors == [], "the closed guide's look at the picture was left pending"
 
 
 def test_a_window_closed_before_its_frame_buttons_are_added_is_left_alone(watched, bg_errors):
@@ -220,8 +216,7 @@ def test_a_window_closed_before_its_frame_buttons_are_added_is_left_alone(watche
     GUI._window_buttons(type("Mapped", (), {"widget": window})())
     window.destroy()
     _pump(watched, 0.8)
-    assert [e for e in bg_errors if " ".join(map(str, e)).endswith('add"')] == [], \
-        "the closed window's frame-button timers were left pending"
+    assert bg_errors == [], "the closed window's frame-button timers were left pending"
 
 
 def _thread_targets(tree: ast.AST):
