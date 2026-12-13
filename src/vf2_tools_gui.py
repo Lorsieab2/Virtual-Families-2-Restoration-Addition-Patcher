@@ -1220,11 +1220,15 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
-            if result.left_out:
-                self._append_log(f"Move Player Slot: Save {result.source}'s Logs\\Reconciliation "
-                                 f"({len(result.left_out)} file(s)) was not moved; it stays in Save {result.source}, "
-                                 f"and Save {result.target}'s is written again the next time a family window "
-                                 f"shows it.\n")
+            if result.recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report "
+                                 f"({len(result.recycled)} file(s) in Logs\\Reconciliation) was sent to the Recycle "
+                                 f"Bin, not moved; Save {result.target}'s is written again the next time a family "
+                                 f"window shows it.\n")
+            if result.not_recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report could not "
+                                 f"be sent to the Recycle Bin ({result.recycle_problem}); it is still here:\n"
+                                 + "".join(f"  {lp.shown_path(p)}\n" for p in result.not_recycled))
             aside = (f"\n\nThe {len(result.removed)} file(s) Save {result.target} held before are kept in "
                      f"{result.set_aside}." if result.set_aside else "")
             messagebox.showinfo(
@@ -1309,7 +1313,8 @@ class ToolsTabMixin:
             if result.aside_folder is not None:
                 lines.append(f"The files that were in Save {result.target} are kept in {result.aside_folder}.")
             for path, why in result.skipped:
-                lines.append(f"Not copied: {path.name} ({why}).")
+                if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
+                    lines.append(f"Not copied: {path.name} ({why}).")
             report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
             if report_left:
                 self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "

@@ -621,7 +621,9 @@ Changelog
   slot is touched. Code: vf2_copy_slot.py. No live test.
   Its Move choice moves the family itself, renaming every file of its slot to
   the other slot's names (backed up first as "Backup <date> (before move)"),
-  but its Logs\Reconciliation report, which stays in the old slot (logged);
+  but its Logs\Reconciliation report, which goes to the Recycle Bin after the
+  move (never deleted for good; a path of 260 characters or more stays and is
+  listed), with its folder when empty, and the Run Log says so;
   only the slot number changes inside a log's first line and a tree file, and
   the newest Family History file gets one "Family Moved" record (the old and
   new slot). Code: vf2_move_slot.py. No live test.

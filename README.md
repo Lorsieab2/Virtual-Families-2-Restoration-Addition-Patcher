@@ -156,7 +156,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
   Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
-  renamed for the target (but the reconciliation report, which stays and is logged), and the newest Family
+  renamed for the target (but the reconciliation report, which goes to the Recycle Bin after the move and is
+  logged), and the newest Family
   History file gets one `Family Moved` record (`Moved from: Save
   <S>`, `Moved to: Save <T>`, `Family: <name>`; a slot with no log gets none).
 - **Rename Family...** changes the name a family slot is shown under. Virtual Families 2 has no family

@@ -322,20 +322,49 @@ class ConfirmationTests(Base):
 
 
 class ReconciliationReportTests(Base):
-    """The reconciliation report stays in the source's Save <N> (never moved, never deleted) and is listed; the
-    target's is written again when a family window shows it. Every other file moves."""
+    """The source's reconciliation report is never moved: once the move is done it goes to the Recycle Bin (never
+    deleted for good), and its emptied folders go too. The target's is written again when a family window shows it."""
 
-    def test_the_report_is_not_moved(self):
-        report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt", b"Save 1: Testfamily\r\n")
+    def setUp(self):
+        super().setUp()
+        self.report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt",
+                               b"Save 1: Testfamily\r\n")
+        patcher = mock.patch.object(ms, "too_long_for_the_recycle_bin", lambda path: False)   # the temp folder's depth
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_old_report_goes_to_the_recycle_bin(self):
+        from test_delete_slot import FakeBin
         plan = ms.plan_move(self.folder, 1, 4, WHEN)
-        self.assertEqual(plan.left_out, [report])
-        self.assertTrue(all(m.source != report for m in plan.moves))
-        result = self.move()
-        self.assertEqual(result.left_out, [report])
-        left = [p for p in self.snapshot() if p.parts[:2] == (PATCHER, "Save 1")]
-        self.assertEqual(left, [report.relative_to(self.folder)])
+        self.assertEqual(plan.left_out, [self.report])
+        self.assertTrue(all(m.source != self.report for m in plan.moves))
+        self.assertIn(f"{self.report.relative_to(self.folder)}  ->  the Recycle Bin (the old reconciliation report; "
+                      "Save 4's is written again)", ms.preview_lines(plan, WHEN))
+        bin_ = FakeBin(self.folder)
+        result = self.move(recycle=bin_)
+        self.assertEqual(bin_.calls, [[self.report]])
+        self.assertEqual((result.left_out, result.recycled, result.not_recycled), ([self.report], [self.report], []))
+        self.assertEqual(bin_.kept[self.report].read_bytes(), b"Save 1: Testfamily\r\n")    # in the Recycle Bin
+        self.assertFalse((self.folder / PATCHER / "Save 1").exists())     # Logs\Reconciliation went once empty
         self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
-        self.assertEqual(report.read_bytes(), b"Save 1: Testfamily\r\n")
+        self.assertTrue((self.folder / "Virtual Families 24.ldw").is_file())
+
+    def test_a_report_the_recycle_bin_refuses_stays_and_is_listed(self):
+        from test_delete_slot import FakeBin
+        result = self.move(recycle=FakeBin(self.folder, refuse=0))
+        self.assertEqual((result.recycled, result.not_recycled), ([], [self.report]))
+        self.assertIn("refused", result.recycle_problem)
+        self.assertEqual(self.report.read_bytes(), b"Save 1: Testfamily\r\n")          # never deleted
+        self.assertTrue((self.folder / "Virtual Families 24.ldw").is_file())          # the move itself stands
+
+    def test_a_report_past_the_recycle_bins_length_stays_and_is_never_sent(self):
+        from test_delete_slot import FakeBin
+        bin_ = FakeBin(self.folder)
+        with mock.patch.object(ms, "too_long_for_the_recycle_bin", lambda path: Path(path) == self.report):
+            result = self.move(recycle=bin_)
+        self.assertEqual((bin_.calls, result.not_recycled), ([], [self.report]))
+        self.assertIn("260 characters", result.recycle_problem)
+        self.assertEqual(self.report.read_bytes(), b"Save 1: Testfamily\r\n")
 
 
 if __name__ == "__main__":
