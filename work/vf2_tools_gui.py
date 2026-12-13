@@ -478,9 +478,13 @@ class ToolsTabMixin:
             except Exception as exc:          # shown to the player in words; the guide itself still opens
                 outcome["error"] = str(exc) or exc.__class__.__name__
 
+        jobs: list[str] = []                # the pending look, cancelled if the guide closes first
+
         def done() -> None:
+            jobs.clear()
             if thread.is_alive():
-                shown.after(100, done)
+                with contextlib.suppress(tk.TclError):
+                    jobs.append(shown.after(100, done))
                 return
             with contextlib.suppress(tk.TclError):
                 if not shown.winfo_exists():
@@ -495,7 +499,13 @@ class ToolsTabMixin:
         thread = threading.Thread(target=work, name="skin-tone-preview", daemon=True)
         thread.start()
         shown._vf2_thread = thread
-        shown.after(100, done)
+
+        def closed(_event=None) -> None:    # an after() left on a closed window is a Tcl background error
+            while jobs:
+                with contextlib.suppress(tk.TclError):
+                    shown.after_cancel(jobs.pop())
+        jobs.append(shown.after(100, done))
+        shown.bind("<Destroy>", closed, add="+")
         return shown
 
     def show_how_to_use_guide(self) -> tk.Toplevel:
