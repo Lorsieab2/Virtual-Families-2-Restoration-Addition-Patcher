@@ -5563,3 +5563,36 @@ After B212: Choose Time Skip Amount in Time Controls
     DoModal is the only one with the flag 1. Read only; nothing is
     written to the game. Seven new emulated scenarios run the real
     DoModal, event manager and aging code.
+
+Custom Events: a sex change and a gender presentation (next release)
+--------------------------------------------------------------------
+
+- Request: the owner (2026-12-13, item 26): Custom Events get the Virtual
+  Villagers patcher's gender-presentation effects, presentation on/off and
+  change sex, in the editor, the saved format and the logging.
+- The Virtual Villagers patcher's Custom Island Events "sex_change" (code
+  22) and "presentation" (code 23; a = 1 the other sex's look, 0 their
+  own look again), by its own numbers, for the event's person only. The
+  file lines are "Sex change: yes" and "Gender presentation: other | own"
+  (src/vf2_custom_events.py, the same as the Virtual Families 1 patcher's).
+  Neither carries a content filter or is risky, as there.
+- Made by vf2gender_b200.dll's own exports (B200Gender_ChangeSex,
+  B200Gender_SetPresentation; looked up with GetModuleHandle, so only while
+  the Story / Cheat Upgrades DLL has loaded it), exactly as the Story /
+  Cheat Upgrades page calls them: Change sex's "Appearance changed" record
+  (How: Change sex), its Sex Changes line and companions, and the
+  presentation's own record follow. The executable's VF2CustomEventsHost
+  is unchanged (no new host effect, no executable byte).
+- The popup and the event's Family History record get the Virtual
+  Villagers patcher's lines: "<name> is now male." / "is now female.",
+  "<name>'s gender presentation changes." (only when it changes
+  something). Without the gender DLL, or when its file cannot be written,
+  nothing changes and the record has a "Not made:" line saying why.
+- The in-game Effect window lists "Sex change", "Presentation: other sex"
+  and "Presentation: own look" after Clean yard; their hint says when
+  Change Sex and Gender Presentation is not in the game. The patcher's
+  Custom Event Library adds both changes (a check box for the look).
+- Only vf2customevents_b200.dll and the patcher change. Tests: the DLL's
+  own harnesses (tests/test_b200_custom_events.py,
+  tests/test_vf2_event_effect_lines.py) with a stand-in gender DLL. Not
+  live tested.

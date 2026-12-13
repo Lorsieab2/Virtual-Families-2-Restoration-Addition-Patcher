@@ -17,9 +17,12 @@ code the executable already uses: money, food (The Trainer's "set to 0" too), ha
 cheats' own CVillagerState setters, kept within 0..100; health never below 1, so no event kills), a sickness
 (Allergy Season's runny nose, the Power Failure's upset stomach, the EPA Visit's skin rash), a cure (the cheats'
 VF2ClearIllnesses), a career promotion (Professional Career Training's AdvanceCareer), house mess (The Blowing
-Trash), weeds (The Free Lawn Service) and cleaning (Housekeeping and Landscaping Services).  Nothing else can be
-set.  "Risky" effects (lowering health, setting food to 0) are allowed behind a "Do this at your own risk" question
-(Cancel is the default).
+Trash), weeds (The Free Lawn Service) and cleaning (Housekeeping and Landscaping Services), and, as the Virtual
+Villagers patcher's Custom Island Events can (its "sex_change" and "presentation" changes, codes 22 and 23:
+docs/event-collection/cie-v6-binary.md 29 and 34), a sex change and a gender presentation through vf2gender_b200.dll,
+exactly as the Story / Cheat Upgrades page's Change sex and Gender presentation make them (the owner, 2026-12-13: item
+26).  Nothing else can be set.  "Risky" effects (lowering health, setting food to 0) are allowed behind a "Do this at
+your own risk" question (Cancel is the default).
 
 THE FORMAT.  As vf1_custom_events (the example file explains it to players too):
 
@@ -44,6 +47,8 @@ THE FORMAT.  As vf1_custom_events (the example file explains it to players too):
     Weeds: 5                       weeds in the yard (1..15)
     Clean house: yes
     Clean yard: yes
+    Sex change: yes                the person's sex changes (needs Change Sex and Gender Presentation)
+    Gender presentation: other | own   the person is drawn with the other sex's look, or their own again
 
 CONTENT FILTERS.  The Virtual Villagers Fun Patcher's 28 filters.  A custom event that touches a ticked filter is left
 out; a random outcome that alone touches one is dropped and the others keep their shares.  They also apply to the
@@ -142,12 +147,21 @@ STOCK_EVENT_TITLES = {5: "Oh So Clever!", 25: "How've you been? (Sam)", 26: "Rem
 EFFECT_CODES = {
     "money": 1, "food": 2, "food_set": 3, "happiness": 4, "health": 5, "energy": 6, "fed": 7, "sick": 8,
     "cure": 9, "promote": 10, "house_mess": 11, "weeds": 12, "clean_house": 13, "clean_yard": 14,
+    # The Virtual Villagers patcher's own numbers for them (cie-v6-binary.md: 22 sex_change, 23 presentation). The DLL
+    # makes them through vf2gender_b200.dll, never the executable's VF2CustomEventsEffect. More Events' own effects are
+    # 15..19 and its event-done count 20 (vf2_more_events.MORE_CODES); 21 is not used.
+    "sex_change": 22, "presentation": 23,
 }
+# The effects only for the event's person: one family member, as the Virtual Villagers patcher's role (never everyone).
+PERSON_ONLY = ("sex_change", "presentation")
+# Gender presentation: a = 1 the other sex's look, 0 their own look again (cie-v6-binary.md 34).
+PRESENTATION_WORDS = {"other": 1, "on": 1, "other sex's look": 1, "own": 0, "off": 0, "own look": 0}
 TARGET_PERSON, TARGET_EVERYONE = 0, 1
 # CVillagerState::SetSymptom numbers (spec.md section 3): the Power Failure's stomach (2), the EPA Visit's skin rash
 # (5) and Allergy Season's runny nose (6; "allergies" is the Virtual Families 1 word, kept so a file works in both).
 SYMPTOMS = {"upset stomach": 2, "skin rash": 5, "allergies": 6, "runny nose": 6}
-# The sickness effect carries F08 (as the Virtual Villagers patcher's EFFECT_FILTERS "sick").
+# The sickness effect carries F08 (as the Virtual Villagers patcher's EFFECT_FILTERS "sick").  A sex change and a
+# gender presentation carry none: as there, a kind of person is never hidden.
 EFFECT_FILTERS = {"sick": ("F08",)}
 
 MAX_TITLE = 60
@@ -165,7 +179,7 @@ MAX_MESS = 15
 
 KEYWORDS = ("event", "enabled", "example", "content", "text", "page", "choice", "outcome", "result", "next", "money",
             "food", "happiness", "health", "energy", "fed", "sick", "cure", "promote", "house mess", "weeds",
-            "clean house", "clean yard")
+            "clean house", "clean yard", "sex change", "gender presentation")
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z ]*?)\s*:\s?(.*)$")
 
 
@@ -318,6 +332,14 @@ def _effect(key: str, value: str) -> tuple[Effect | None, str]:
         if low not in ("yes", ""):
             return None, f"{key.capitalize()}: write yes"
         return Effect(key.replace(" ", "_")), ""
+    if key == "sex change":
+        if low not in ("yes", "", "person", "the person"):
+            return None, "Sex change: write yes (it is for the event's person only)"
+        return Effect("sex_change"), ""
+    if key == "gender presentation":
+        if low not in PRESENTATION_WORDS:
+            return None, "Gender presentation: write other (the other sex's look) or own (their own look again)"
+        return Effect("presentation", PRESENTATION_WORDS[low]), ""
     return None, f"unknown effect {key}"
 
 

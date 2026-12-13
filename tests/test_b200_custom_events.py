@@ -198,11 +198,13 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     enum = re.search(r"enum \{ CE_MONEY = 1, ([^}]*)\}", DLL).group(1)
     names = ["CE_MONEY"] + [n.strip() for n in enum.split(",") if n.strip()]
-    assert [n[3:].lower() for n in names] == list(ce.EFFECT_CODES)
+    # the sex change and the gender presentation (22, 23) are made through vf2gender_b200.dll, never the executable
+    assert [n[3:].lower() for n in names] == [k for k in ce.EFFECT_CODES if k not in ce.PERSON_ONLY]
+    assert ce.PERSON_ONLY == ("sex_change", "presentation")
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
     cases = {int(c) for c in re.findall(r"case (\d+):", effect)}
     # Custom Events' codes, and More Events' own (15..19) and its event-done count (20): tests/test_b200_more_events.py
-    assert cases == set(ce.EFFECT_CODES.values()) | set(range(15, 21))
+    assert cases == {v for k, v in ce.EFFECT_CODES.items() if k not in ce.PERSON_ONLY} | set(range(15, 21))
     assert "VF2CustomEventsClamp(field[0x0C / 4] + amount, 1, kVF2VillagerStatMaximum)" in effect   # never kills
     assert "if (amount == 2 || amount == 5 || amount == 6) state->SetSymptom((ESymptom)amount);" in effect
     assert "amount < -FoodStore.food ? -FoodStore.food : amount" in effect                         # food never < 0
@@ -664,10 +666,64 @@ static void __cdecl Step(HWND dlg, int which) {
     }
 }
 
+// The Effect window's three looks rows (the owner, 2026-12-13, item 26): each picked, its hint and what OK would keep.
+static int gLooksRow;
+static void LooksStep(HWND dlg, int which) {
+    if (which != CE_DLG_EFFECT) return;
+    printf("SHOWN|%d\n", (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCURSEL, 0, 0));
+    printf("ROWS|%d\n", (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCOUNT, 0, 0));
+    SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)gLooksRow, 0);
+    CeEffectFields(dlg);
+    wchar_t hint[1200], name[200];
+    GetDlgItemTextW(dlg, ID_EF_HINT, hint, 1200);
+    SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETLBTEXT, (WPARAM)gLooksRow, (LPARAM)name);
+    CeEffect x;
+    bool read = CeEffectRead(dlg, x);
+    printf("ROW|"); Put(name); printf("|%d|%d|%d|%d|%d|%d|%d|", read ? 1 : 0, x.code, x.a, x.b, x.target,
+           IsWindowEnabled(GetDlgItem(dlg, ID_EF_WHO)) ? 1 : 0, IsWindowEnabled(GetDlgItem(dlg, ID_EF_FROM)) ? 1 : 0);
+    Put(hint); printf("\n");
+    Post(dlg, IDCANCEL);
+}
+
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
     gTestWrittenFolder = argc > 2 ? argv[2] : 0;
+    if (!wcscmp(argv[1], L"looks")) {
+        CeEffect bad[] = { { CE_SEX_CHANGE, 0, 0, 1 }, { CE_PRESENTATION, 2, 0, 0 }, { CE_PRESENTATION, 1, 0, 1 },
+                           { 21, 0, 0, 0 }, { CE_SEX_CHANGE, 0, 0, 0 }, { CE_PRESENTATION, 1, 0, 0 },
+                           { CE_PRESENTATION, 0, 0, 0 } };
+        for (const CeEffect &x : bad) printf("VALID|%d|%d|%d|%d\n", x.code, x.a, x.target, CeEffectValid(x) ? 1 : 0);
+        for (int k = 4; k < 7; ++k) {
+            wchar_t words[400];
+            CeEffectWords(bad[k], words, 400);
+            printf("WORDS|"); Put(words); printf("\n");
+        }
+        gTestDialog = LooksStep;
+        for (gLooksRow = 14; gLooksRow < 17; ++gLooksRow) {
+            CeEffect x = bad[gLooksRow - 10];
+            CeEditEffect(0, x);
+        }
+        // saved in a written event and read back: the compiler's own lines
+        LoadCustomEvents();
+        static WEvent e;
+        e.title = CeDup(L"Looks");
+        e.text = CeDup(L"Hi {name}");
+        e.answerCount = 1;
+        e.answers[0].label = CeDup(L"Go");
+        e.answers[0].outcomeCount = 1;
+        e.answers[0].outcomes[0].weight = 1;
+        e.answers[0].outcomes[0].result = CeDup(L"");
+        e.answers[0].outcomes[0].effectCount = 3;
+        for (int k = 0; k < 3; ++k) e.answers[0].outcomes[0].effects[k] = bad[4 + k];
+        printf("at %d\n", CeCommit(-1, &e));
+        File();
+        gCustomEventCount = 0;
+        gCustomEventsLoaded = false;
+        LoadCustomEvents();
+        Dump();
+        return 0;
+    }
     if (!wcscmp(argv[1], L"templates")) {
         Walk("list", CustomEventsTemplate());
         Walk("writer", CeWriterTemplate());
@@ -1091,6 +1147,62 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     sixth = lines.index("EDITOR|6||0|2|0")
     assert lines[sixth + 1].startswith("MSG|This event has a Sick effect, and your Content Filters keep sickness out")
     assert lines[sixth + 2:] == ["CHOSEN|0", "WHY|6"]
+
+
+LOOKS_EVENT = ("Event: Looks\nText: Hi {name}\nChoice: Go\n    Sex change: yes\n    Gender presentation: other\n"
+               "    Gender presentation: own\n")
+
+
+def test_a_sex_change_and_a_gender_presentation_compile_with_the_virtual_villagers_numbers():
+    ev = one(LOOKS_EVENT)
+    assert ev.ok, ev.problems
+    fx = ev.pages[0].choices[0].outcomes[0].effects
+    assert [(x.kind, x.a, x.b, x.target) for x in fx] == [("sex_change", 0, 0, 0), ("presentation", 1, 0, 0),
+                                                          ("presentation", 0, 0, 0)]
+    assert not ev.risky and ev.tags() == set()                          # no filter, never at the player's own risk
+    data, _ = ce.compile_events([ev])
+    assert "X\t22\t0\t0\t0" in data.decode() and "X\t23\t1\t0\t0" in data.decode() and "X\t23\t0\t0\t0" in data.decode()
+    assert (ce.EFFECT_CODES["sex_change"], ce.EFFECT_CODES["presentation"]) == (22, 23)
+    assert "enum { CE_SEX_CHANGE = 22, CE_PRESENTATION = 23 };" in DLL
+
+
+@pytest.mark.parametrize("line, problem", [
+    ("Sex change: everyone", "for the event's person only"),
+    ("Gender presentation: maybe", "write other"),
+    ("Gender presentation: yes", "write other"),
+])
+def test_a_sex_change_and_a_gender_presentation_refuse_with_their_reason(line, problem):
+    ev = one(f"Event: E\nText: x\n{line}\n")
+    assert not ev.ok and any(problem in p for p in ev.problems), ev.problems
+
+
+def test_the_effect_window_offers_the_sex_change_and_both_looks_and_saves_the_compilers_lines(writer_harness, tmp_path):
+    run = subprocess.run([str(writer_harness), "looks", str(tmp_path)], capture_output=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    lines = run.stdout.decode("utf-8").splitlines()
+    valid = [line.split("|")[1:] for line in lines if line.startswith("VALID|")]
+    # everyone, a third look, a presentation for everyone and the unused 21 are refused (as the compiler refuses them)
+    assert [v[3] for v in valid] == ["0", "0", "0", "0", "1", "1", "1"]
+    assert [line[6:] for line in lines if line.startswith("WORDS|")] == [
+        "Sex change (the person)", "Presentation: other sex (the person)", "Presentation: own look (the person)"]
+    # the window shows the effect's own row, offers 17 rows, and each looks row keeps exactly its effect
+    assert [line for line in lines if line.startswith("SHOWN|")] == ["SHOWN|14", "SHOWN|15", "SHOWN|16"]
+    assert set(line for line in lines if line.startswith("ROWS|")) == {"ROWS|17"}
+    rows = [line.split("|") for line in lines if line.startswith("ROW|")]
+    assert [r[1:9] for r in rows] == [
+        ["Sex change", "1", "22", "0", "0", "0", "0", "0"],
+        ["Presentation: other sex", "1", "23", "1", "0", "0", "0", "0"],
+        ["Presentation: own look", "1", "23", "0", "0", "0", "0", "0"]]
+    # no gender DLL in the harness: each hint says so, and the text fits its box (it scrolls, never cut)
+    for r in rows:
+        assert r[9].endswith("Change Sex and Gender Presentation is not in this game now: until it is, this changes "
+                             "nothing."), r
+    # saved and read back exactly as the compiler writes them
+    want, _ = ce.compile_events(ce.parse(LOOKS_EVENT.replace("Choice: Go\n", "Choice: Go\n    Outcome: 1\n"),
+                                         "t.txt"))
+    assert "at 0" in lines
+    assert file_block(run.stdout.decode("utf-8"), 0).encode("utf-8") == want
+    assert [line for line in lines if line.startswith("X|")] == ["X|22|0|0|0", "X|23|1|0|0", "X|23|0|0|0"]
 
 
 def test_the_writer_checks_exactly_the_compilers_rules():

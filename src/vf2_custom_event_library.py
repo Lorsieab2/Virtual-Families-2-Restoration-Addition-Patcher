@@ -74,7 +74,9 @@ HELP_TEXT = (
     "Changes\n"
     "Money, food, happiness, health, energy and fed, a sickness or a cure, a promotion, mess in the house, weeds in "
     "the yard, and cleaning: only what the game's own events do. A change is made to the event's family member or "
-    "to everyone. Lowering health or setting the food to 0 is risky: the game asks \"at your own risk\" first. "
+    "to everyone. A sex change and a gender presentation (the other sex's look, or their own again) are made to the "
+    "event's family member, as Change sex and Gender presentation make them, with the Change Sex and Gender "
+    "Presentation patch. Lowering health or setting the food to 0 is risky: the game asks \"at your own risk\" first. "
     "Health never goes below 1, so no event kills.\n\n"
     "Content filters\n"
     "Tick the content filters your event touches (Event tab), or that one outcome alone touches (Changes tab). When "
@@ -113,7 +115,7 @@ EVERYONE = "Everyone"
 
 # Changes, in the order the Add menu offers them, with their plain names (vf2_custom_events' effects, every one).
 EFFECT_ORDER = ("money", "food", "food_set", "happiness", "health", "energy", "fed", "sick", "cure", "promote",
-                "house_mess", "weeds", "clean_house", "clean_yard")
+                "house_mess", "weeds", "clean_house", "clean_yard", "sex_change", "presentation")
 EFFECT_NAMES = {
     "money": "Add or take money",
     "food": "Add or take food",
@@ -129,11 +131,16 @@ EFFECT_NAMES = {
     "weeds": "Weeds in the yard",
     "clean_house": "Clean the house",
     "clean_yard": "Clean the yard",
+    # the Virtual Villagers patcher's names for them (vv_cie_library_window.EFFECT_NAMES), for a family member
+    "sex_change": "A family member's sex changes (the game's own sex field)",
+    "presentation": "A family member's gender presentation (drawn with the other sex's look)",
 }
 EFFECT_KEYWORD = {"money": "Money", "food": "Food", "food_set": "Food", "happiness": "Happiness", "health": "Health",
                   "energy": "Energy", "fed": "Fed", "sick": "Sick", "cure": "Cure", "promote": "Promote",
                   "house_mess": "House mess", "weeds": "Weeds", "clean_house": "Clean house",
-                  "clean_yard": "Clean yard"}
+                  "clean_yard": "Clean yard", "sex_change": "Sex change", "presentation": "Gender presentation"}
+# Gender presentation's choices: a = 1 the other sex's look, 0 their own look again (the file's other / own).
+PRESENTATION_FILE_WORDS = {1: "other", 0: "own"}
 STATS = ("happiness", "health", "energy", "fed")
 WHO_KINDS = STATS + ("sick", "cure", "promote")
 RISKY = {
@@ -197,6 +204,13 @@ def describe_effect(x: ce.Effect) -> str:
         return "Clean the house"
     if k == "clean_yard":
         return "Clean the yard"
+    if k == "sex_change":   # vv_cie_library_window.effect_words
+        return f"{capital(who_words(ce.TARGET_PERSON))}'s sex changes (a pregnancy goes on)"
+    if k == "presentation":
+        if x.a:
+            return (f"{capital(who_words(ce.TARGET_PERSON))} is drawn with the other sex's look from now on (the "
+                    "recorded sex stays)")
+        return f"{capital(who_words(ce.TARGET_PERSON))} is drawn with their own look again"
     return k
 
 
@@ -218,6 +232,8 @@ def new_effect(kind: str) -> ce.Effect:
         return ce.Effect("sick", next(iter(SYMPTOM_NAMES)))
     if kind in ("house_mess", "weeds"):
         return ce.Effect(kind, 5)
+    if kind == "presentation":
+        return ce.Effect(kind, 1)          # the Virtual Villagers patcher's default: on
     return ce.Effect(kind)
 
 
@@ -439,6 +455,8 @@ def effect_line(x: ce.Effect) -> str:
         return f"{key}: {who}"
     if x.kind in ("house_mess", "weeds"):
         return f"{key}: {x.a}"
+    if x.kind == "presentation":
+        return f"{key}: {PRESENTATION_FILE_WORDS.get(x.a, str(x.a))}"
     return f"{key}: yes"
 
 
@@ -1995,6 +2013,23 @@ class Library:
             self._number_field(1, "How many:", x.a, set_attr("a"))
             ttk.Label(self.effect_form, text=f"From 1 to {ce.MAX_MESS}.").grid(row=2, column=0, columnspan=2,
                                                                               sticky="w")
+        elif x.kind == "presentation":   # the Virtual Villagers patcher's check box and words
+            on = tk.BooleanVar(master=self.window, value=bool(x.a))
+
+            def write_on(var=on) -> None:
+                x.a = 1 if var.get() else 0
+                self._effect_changed()
+            ttk.Checkbutton(self.effect_form, text="Use the other sex's look (untick: their own look again)",
+                            variable=on, command=write_on).grid(row=1, column=0, columnspan=2, sticky="w")
+            ttk.Label(self.effect_form, justify="left", wraplength=460, text=(
+                "As Change Appearance's \"Gender presentation\": the recorded sex stays. For the event's family "
+                "member. Needs the Change Sex and Gender Presentation patch.")).grid(row=2, column=0, columnspan=2,
+                                                                                   sticky="w")
+        elif x.kind == "sex_change":
+            ttk.Label(self.effect_form, justify="left", wraplength=460, text=(
+                "As Change sex: the same head and body numbers, and a pregnancy goes on. For the event's family "
+                "member. Needs the Change Sex and Gender Presentation patch.")).grid(row=1, column=0, columnspan=2,
+                                                                                   sticky="w")
         else:
             ttk.Label(self.effect_form, text="Nothing to set." if x.kind not in WHO_KINDS else "").grid(
                 row=1, column=0, columnspan=2, sticky="w")

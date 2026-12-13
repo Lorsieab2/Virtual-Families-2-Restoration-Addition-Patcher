@@ -1153,5 +1153,20 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
 
+- Next release (Custom Events: a sex change and a gender presentation; the
+  owner, 2026-12-13, item 26, as the Virtual Villagers patcher's Custom
+  Island Events): an event can change its person's sex (Sex change: yes)
+  or gender presentation (Gender presentation: other, or own for their own
+  look again), in the Custom Events folder's files, the patcher's Custom
+  Event Library and the in-game Effect window. They are made by Change Sex
+  and Gender Presentation's own DLL exactly as the Story / Cheat Upgrades
+  page makes them, so its files, Family History records and the other
+  patches follow; the popup says "<name> is now male." / "is now female."
+  or "<name>'s gender presentation changes.", and the event's Family
+  History record has the same line. Without Change Sex and Gender
+  Presentation they change nothing, and the record says why ("Not made").
+  Only the Custom Events DLL and the patcher change; tested with their own
+  tests; never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

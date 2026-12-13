@@ -49,6 +49,8 @@ LINES = [
     "A collectible appears in the yard.", "An item is put in the tray.", "1 sock is picked up.",
     "%d socks are picked up.", "Everyone watches TV.", "Everyone goes out to the yard.",
     "It starts to rain.", "Fog rolls in.", "(no effect)",
+    # the Virtual Villagers patcher's sex change and gender presentation lines (CG_AUTO_LINES; the owner, 2026-12-13)
+    "{name} is now male.", "{name} is now female.", "{name}'s gender presentation changes.",
 ]
 
 
@@ -147,6 +149,38 @@ struct V1Block {
     void *after[3];
 };
 static V1Block gV1 = { 1, 0, 0, TestPeople, TestName, TestEffect, { (void *)Poison, (void *)PoisonName, (void *)Poison } };
+// A stand-in vf2gender_b200.dll (the owner, 2026-12-13, item 26): its exports as the Story / Cheat Upgrades page calls
+// them; each change it makes prints a G row. gGenderOn 0: not loaded; gGenderFail: its file cannot be written.
+static int gGenderOn, gGenderFail, gSex[10], gPres[10];
+static int __cdecl TgNow(int slot, int *sex, int *head, int *body) { *sex = gSex[slot]; *head = 1; *body = 2; return 1; }
+static int __cdecl TgPresentation(int slot) { return gPres[slot]; }
+static int __cdecl TgChange(int slot) {
+    if (gGenderFail) return 0;
+    gSex[slot] = 1 - gSex[slot]; printf("G|sex|%d|%d\n", slot, gSex[slot]); return 1;
+}
+static int __cdecl TgSet(int slot, int on) {
+    if (gGenderFail) return 0;
+    gPres[slot] = on; printf("G|presentation|%d|%d\n", slot, on); return 1;
+}
+static FARPROC TgProc(const char *name) {
+    if (!gGenderOn) return 0;
+    if (!strcmp(name, "B200Gender_Now")) return (FARPROC)TgNow;
+    if (!strcmp(name, "B200Gender_Presentation")) return (FARPROC)TgPresentation;
+    if (!strcmp(name, "B200Gender_ChangeSex")) return (FARPROC)TgChange;
+    if (!strcmp(name, "B200Gender_SetPresentation")) return (FARPROC)TgSet;
+    return 0;
+}
+static void __cdecl TestHistory(int, const char *, int, int slot, const char *lines) {
+    printf("H|%d|", slot); Esc(lines); printf("\n");
+}
+static CeEffect gLooksSex[] = { { CE_SEX_CHANGE, 0, 0, 0 } }, gLooksOther[] = { { CE_PRESENTATION, 1, 0, 0 } },
+                gLooksOwn[] = { { CE_PRESENTATION, 0, 0, 0 } },
+                gLooksBoth[] = { { CE_SEX_CHANGE, 0, 0, 0 }, { CE_PRESENTATION, 1, 0, 0 } };
+static CeOutcome gLooksOut[4] = { { 1, -1, 1, (wchar_t *)L"", gLooksSex }, { 1, -1, 1, (wchar_t *)L"", gLooksOther },
+                                  { 1, -1, 1, (wchar_t *)L"", gLooksOwn }, { 1, -1, 2, (wchar_t *)L"", gLooksBoth } };
+static CeChoice gLooksChoices[4] = { { (wchar_t *)L"Sex", 1, &gLooksOut[0] }, { (wchar_t *)L"Other", 1, &gLooksOut[1] },
+                                     { (wchar_t *)L"Own", 1, &gLooksOut[2] }, { (wchar_t *)L"Both", 1, &gLooksOut[3] } };
+static CePage gLooksPage = { (wchar_t *)L"Looks, {name}?", 4, gLooksChoices };
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -176,6 +210,22 @@ int wmain(int argc, wchar_t **argv) {
         gCount = 2;                                   // Bo at home too: "everyone else" reaches him
         gAnswer = 0; printf("C|two\n"); PlayCustomEvent(0);
         gAnswer = 0; printf("C|pages\n"); PlayCustomEvent(1);
+        return 0;
+    }
+    if (!wcscmp(what, L"looks")) {                   // a sex change and a gender presentation (vf2gender_b200.dll's)
+        gTestGenderProc = TgProc;
+        gTestHistory = TestHistory;
+        gCustomEventsLoaded = true;
+        gCustomEvents[0].title = (wchar_t *)L"Looks"; gCustomEvents[0].pageCount = 1; gCustomEvents[0].pages = &gLooksPage;
+        gCustomEventCount = 1;
+        gCount = 1;
+        gGenderOn = 1;
+        for (int c = 0; c < 4; ++c) { gAnswer = c; printf("K|%d\n", c); PlayCustomEvent(0); }
+        gGenderOn = 0;
+        gAnswer = 1; printf("K|none\n"); PlayCustomEvent(0);
+        gGenderOn = 1; gGenderFail = 1;
+        gAnswer = 0; printf("K|fail\n"); PlayCustomEvent(0);
+        gGenderFail = 0; gAnswer = 1; printf("K|already\n"); PlayCustomEvent(0);   // the other look already: nothing to make
         return 0;
     }
     if (!wcscmp(what, L"long")) {
@@ -303,6 +353,49 @@ def popups(rows):
 
 def effects(rows):
     return [(int(r[1]), int(r[2]), int(r[3])) for r in rows if r[0] == "X"]
+
+
+def looks_rows(rows, kind):
+    return [r for r in rows if r[0] == kind]
+
+
+def test_a_sex_change_and_a_gender_presentation_are_made_by_the_gender_dll_and_logged(harness):
+    got = blocks(run(harness, "looks"), "K")
+    # Ann (slot 5) is male (0), her own look: each result says what it makes before it is made
+    [p] = popups(got["0"])
+    assert p[4:8] == ["Ann is now female.", "Ann's gender presentation changes.", "(no effect)",
+                      "Ann is now female.\\nAnn's gender presentation changes."]
+    assert looks_rows(got["0"], "G") == [["G", "sex", "5", "1"]]
+    assert looks_rows(got["0"], "H") == [["H", "5", "Choice: Sex\\nEffect: {name} is now female.\\n"]]
+    assert effects(got["0"]) == []                                  # never the executable's own effect call
+    # now female: the sex change line says male; the presentation goes on, then off, then both
+    assert popups(got["1"])[0][4] == "Ann is now male."
+    assert looks_rows(got["1"], "G") == [["G", "presentation", "5", "1"]]
+    assert looks_rows(got["2"], "G") == [["G", "presentation", "5", "0"]]
+    assert looks_rows(got["3"], "G") == [["G", "sex", "5", "0"], ["G", "presentation", "5", "1"]]
+    assert looks_rows(got["3"], "H") == [["H", "5", "Choice: Both\\nEffect: {name} is now male.\\n"
+                                                   "Effect: {name}'s gender presentation changes.\\n"]]
+    # without Change Sex and Gender Presentation: nothing changes, the popup says so and the log says why
+    assert popups(got["none"])[0][4:8] == ["(no effect)"] * 4
+    assert looks_rows(got["none"], "G") == []
+    assert looks_rows(got["none"], "H") == [["H", "5", "Choice: Other\\nEffect: (no effect)\\nNot made: {name}'s gender "
+                                                      "presentation (Change Sex and Gender Presentation is not in this "
+                                                      "game).\\n"]]
+    # its file cannot be written: nothing changes, and the log says why
+    assert looks_rows(got["fail"], "G") == []
+    assert looks_rows(got["fail"], "H") == [["H", "5", "Choice: Sex\\nEffect: {name} is now female.\\nNot made: {name}'s "
+                                                      "sex change (the patcher's file for this save could not be "
+                                                      "written).\\n"]]
+    # the other sex's look already: no line, no call, "(no effect)"
+    assert looks_rows(got["already"], "G") == [] and popups(got["already"])[0][5] == "(no effect)"
+
+
+def test_the_gender_effects_go_through_the_gender_dll_never_the_executable():
+    apply = DLL[DLL.index("static void CeApplyLooks("):]
+    apply = apply[:apply.index("\n}\n")]
+    assert '"B200Gender_ChangeSex"' in apply and '"B200Gender_SetPresentation"' in apply and "gHost->effect" not in apply
+    assert 'GetModuleHandleW(L"vf2gender_b200.dll")' in DLL and "LoadLibrary" not in DLL[DLL.index("CeGenderProc"):][:600]
+    assert "case CE_SEX_CHANGE: case CE_PRESENTATION: CeApplyLooks(x, person); return;" in DLL
 
 
 def test_a_custom_outcome_lists_one_line_per_effect_with_the_amount_made(harness):

@@ -976,7 +976,12 @@ release bundle, like almost everything else)
   checks and compiler (a file works in both games): a title, text, up to 4 choices, weighted random outcomes and pages
   that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
   "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
-  promotion, house mess, weeds, cleaning). The patcher compiles the accepted ones into `Custom Events.dat` and, while
+  promotion, house mess, weeds, cleaning), and, as the Virtual Villagers patcher's Custom Island Events (the owner,
+  2026-12-13, item 26), a sex change and a gender presentation (`Sex change: yes`, `Gender presentation: other | own`,
+  its codes 22 and 23) for the event's person: the DLL asks `vf2gender_b200.dll` for its own `B200Gender_ChangeSex` /
+  `B200Gender_SetPresentation`, as the Story / Cheat Upgrades page does, so the same files, Family History records and
+  companions follow; without **Change Sex and Gender Presentation** they change nothing and the event's record says
+  so. The patcher compiles the accepted ones into `Custom Events.dat` and, while
   Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
@@ -1369,7 +1374,8 @@ release bundle, like almost everything else)
   changed" record (How: Change sex) with the Family History log on; Up to 28 Children follows through
   `VvfpFamilyMemberSexChanged`, Skin Tones through its own `B200Skin_ToneOf` / `B200Skin_ToneGive`. Gender
   presentation splices the three draws that read the sex (DrawVillager, DrawDetailVillager, the Random Event
-  picture) to read the drawn sex. `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
+  picture) to read the drawn sex. A Custom Event can make both for its person too (`Sex change: yes`, `Gender
+  presentation: other | own`). `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
   proved on the B209 core and all 32 B211 matrix executables by `runtime/tools/gen_b200_looks_sites.py`);
   `vf2story_b200.dll` loads it (switch `vf2gender.ini`). **Not live tested.**
 

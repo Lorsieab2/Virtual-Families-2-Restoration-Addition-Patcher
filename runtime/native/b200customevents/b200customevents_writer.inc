@@ -76,6 +76,8 @@ static bool CeEffectValid(const CeEffect &x) {
     case CE_CURE: case CE_PROMOTE: return true;
     case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: return x.target == 0;
+    case CE_SEX_CHANGE: return x.target == 0;                                   // the event's person only
+    case CE_PRESENTATION: return x.target == 0 && (x.a == 0 || x.a == 1);       // 1 the other sex's look, 0 their own
     default: return false;
     }
 }
@@ -471,6 +473,13 @@ static const wchar_t *const gCeEffectNames[14] = {   // the Effect dialog's list
     TRN(L"Sick"), TRN(L"Cure"), TRN(L"Promote"), TRN(L"House mess"), TRN(L"Weeds"), TRN(L"Clean house"),
     TRN(L"Clean yard"),
 };
+// After them, the Virtual Villagers patcher's sex change and gender presentation: Change sex, then gender presentation
+// twice (CE_PRESENTATION with a = 1, the other sex's look; CE_KIND_OWN_LOOK, never in an event or a file: a = 0).
+enum { CE_KIND_OWN_LOOK = 100, CE_STOCK_KINDS = 14, CE_LOOKS_KINDS = 3 };
+static const int gCeLooksKinds[CE_LOOKS_KINDS] = { CE_SEX_CHANGE, CE_PRESENTATION, CE_KIND_OWN_LOOK };
+static const wchar_t *const gCeLooksNames[CE_LOOKS_KINDS] = {
+    TRN(L"Sex change"), TRN(L"Presentation: other sex"), TRN(L"Presentation: own look"),
+};
 static const int gCeSymptoms[3] = { CE_SYMPTOM_NOSE, CE_SYMPTOM_STOMACH, CE_SYMPTOM_RASH };
 static const wchar_t *const gCeSymptomNames[3] = {
     TRN(L"runny nose (allergies)"), TRN(L"upset stomach"), TRN(L"skin rash"),
@@ -487,6 +496,8 @@ static const wchar_t *CeSymptomName(int symptom) {
 static const wchar_t kCePlus[] = { L'+', 0 };
 static const wchar_t kCeIndent[] = { L' ', L' ', L' ', L' ', 0 };
 static const wchar_t kCeDash[] = { L' ', L'-', L' ', 0 };
+static const wchar_t kCeTwo[] = { L'%', L's', L' ', L'%', L's', 0 };                      // two texts, a space between
+static const wchar_t kCeNameWho[] = { L'%', L's', L' ', L'(', L'%', L's', L')', 0 };   // "<effect> (<who>)"
 
 static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
     wchar_t amount[64], who[64];
@@ -514,6 +525,10 @@ static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
     case CE_WEEDS: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Weeds: %d"), x.a); break;
     case CE_CLEAN_HOUSE: wcsncpy_s(out, cap, TRW(L"Clean house"), _TRUNCATE); break;
     case CE_CLEAN_YARD: wcsncpy_s(out, cap, TRW(L"Clean yard"), _TRUNCATE); break;
+    case CE_SEX_CHANGE: _snwprintf_s(out, cap, _TRUNCATE, kCeNameWho, TRW(gCeLooksNames[0]), who); break;
+    case CE_PRESENTATION:
+        _snwprintf_s(out, cap, _TRUNCATE, kCeNameWho, TRW(gCeLooksNames[x.a ? 1 : 2]), who);
+        break;
     default: _snwprintf_s(out, cap, _TRUNCATE, L"%d", x.code); break;
     }
     if (CeEffectRisky(x)) {
@@ -671,7 +686,8 @@ struct CeEffectEdit { CeEffect x; };
 
 static int CeEffectKind(HWND dlg) {
     int k = (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCURSEL, 0, 0);
-    return k < 0 ? CE_MONEY : k + CE_MONEY;
+    if (k >= CE_STOCK_KINDS && k < CE_STOCK_KINDS + CE_LOOKS_KINDS) return gCeLooksKinds[k - CE_STOCK_KINDS];
+    return k < 0 || k >= CE_STOCK_KINDS ? CE_MONEY : k + CE_MONEY;
 }
 
 // The fields the chosen effect uses, and what it takes.
@@ -706,6 +722,22 @@ static void CeEffectFields(HWND dlg) {
     case CE_HOUSE_MESS: hint = TRW(L"Pieces of mess in the house: 1 to 15."); break;
     case CE_WEEDS: hint = TRW(L"Weeds in the yard: 1 to 15."); break;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: hint = TRW(L"Nothing to fill in."); break;
+    case CE_SEX_CHANGE: case CE_PRESENTATION: case CE_KIND_OWN_LOOK: {
+        const wchar_t *what = code == CE_SEX_CHANGE
+            ? TRW(L"The event's person's sex changes, as Change sex does: the same head and body numbers, a pregnancy "
+                  L"goes on.")
+            : code == CE_PRESENTATION
+            ? TRW(L"The event's person is drawn with the other sex's look, as Gender presentation does: the sex the "
+                  L"game keeps stays.")
+            : TRW(L"The event's person is drawn with their own look again (Gender presentation off).");
+        if (CeGenderProc("B200Gender_Now")) { hint = what; break; }
+        static wchar_t both[1200];
+        _snwprintf_s(both, 1200, _TRUNCATE, kCeTwo, what,
+                     TRW(L"Change Sex and Gender Presentation is not in this game now: until it is, this changes "
+                         L"nothing."));
+        hint = both;
+        break;
+    }
     }
     SetDlgItemTextW(dlg, ID_EF_HINT, hint);
 }
@@ -754,6 +786,9 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
         if (!hasA || a < 1 || a > CE_MAX_MESS) refused = TRW(L"The number must be a whole number from 1 to 15.");
         x.a = a; x.target = 0;
         break;
+    case CE_SEX_CHANGE: x.target = 0; break;                        // the event's person only
+    case CE_PRESENTATION: x.a = 1; x.target = 0; break;             // the other sex's look
+    case CE_KIND_OWN_LOOK: x.code = CE_PRESENTATION; x.a = 0; x.target = 0; break;   // their own look again
     default: x.target = 0; break;     // the cleanings: nothing to fill in
     }
     if (!refused && (CeEffectFilters(x) & gContentFilters))
@@ -770,13 +805,20 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_INITDIALOG: {
         s = (CeEffectEdit *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)s);
-        for (int k = 0; k < 14; ++k) SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
+        for (int k = 0; k < CE_STOCK_KINDS; ++k)
+            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
+        for (int k = 0; k < CE_LOOKS_KINDS; ++k)
+            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeLooksNames[k]));
         for (int k = 0; k < 3; ++k) SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_ADDSTRING, 0, (LPARAM)TRW(gCeSymptomNames[k]));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"The event's person"));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"Everyone at home"));
         const CeEffect &x = s->x;
         int code = x.code >= CE_MONEY && x.code <= CE_CLEAN_YARD ? x.code : CE_MONEY;
-        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)(code - CE_MONEY), 0);
+        int row = code - CE_MONEY;
+        if (x.code == CE_SEX_CHANGE) row = CE_STOCK_KINDS;
+        else if (x.code == CE_PRESENTATION) row = CE_STOCK_KINDS + (x.a ? 1 : 2);
+        if (row >= CE_STOCK_KINDS) code = CE_CLEAN_YARD;   // nothing to fill in, as the cleanings
+        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)row, 0);
         int symptom = 0;
         for (int k = 0; k < 3; ++k) if (gCeSymptoms[k] == x.a && code == CE_SICK) symptom = k;
         SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_SETCURSEL, (WPARAM)symptom, 0);

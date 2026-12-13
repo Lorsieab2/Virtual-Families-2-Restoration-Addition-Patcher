@@ -46,6 +46,14 @@
 // person ({name}, the
 // "person" effects), an outcome among several and an amount "5 to 50" come from this DLL's own random numbers: the
 // game's rand() is never called more often.
+//
+// A SEX CHANGE AND A GENDER PRESENTATION (the Virtual Villagers patcher's Custom Island Events' "sex_change" and
+// "presentation", codes 22 and 23: its docs/event-collection/cie-v6-binary.md 29 and 34; the owner, 2026-12-13, item
+// 26) for the event's person are the only effects the executable does not make: this DLL asks vf2gender_b200.dll ("Change
+// Sex and Gender Presentation", loaded by the Story / Cheat Upgrades DLL while its switch is on) for its own
+// B200Gender_ChangeSex / B200Gender_SetPresentation, exactly as the Story / Cheat Upgrades page's Change sex and Gender
+// presentation call them, so the same files, Family History records and companions follow. Without that DLL they
+// change nothing, and the event's Family History record says so.
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef B200CUSTOMEVENTS_TEST
@@ -269,6 +277,11 @@ enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOI
        CE_MAX_EFFECTS = 16 };
 enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, CE_FED, CE_SICK, CE_CURE, CE_PROMOTE,
        CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };
+// The Virtual Villagers patcher's sex change and gender presentation, by its own numbers (cie-v6-binary.md: 22
+// sex_change, a = b = 0; 23 presentation, a = 1 the other sex's look, 0 the person's own look again). Only for the
+// event's person (one family member, as the Virtual Villagers patcher's role); made through vf2gender_b200.dll, never
+// the executable. More Events' own effects are 15..19 and its event-done count 20; 21 is not used.
+enum { CE_SEX_CHANGE = 22, CE_PRESENTATION = 23 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
@@ -486,6 +499,66 @@ static int CeAmount(const CeEffect &x) {
 
 static int ClampTo(int v, int low, int high) { return v < low ? low : v > high ? high : v; }
 
+// ---- a sex change and a gender presentation (vf2gender_b200.dll, "Change Sex and Gender Presentation")
+#ifdef B200CUSTOMEVENTS_TEST
+static FARPROC (*gTestGenderProc)(const char *name);   // the harness's stand-in for vf2gender_b200.dll's exports
+#endif
+// An export of vf2gender_b200.dll when it is loaded (the Story / Cheat Upgrades DLL loads it while its switch is on).
+static FARPROC CeGenderProc(const char *name) {
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestGenderProc) return gTestGenderProc(name);
+#endif
+    HMODULE gender = GetModuleHandleW(L"vf2gender_b200.dll");
+    return gender ? GetProcAddress(gender, name) : 0;
+}
+
+// Whether the family member in `slot` is at home now (the executable's own list).
+static bool CeAtHome(int slot) {
+    int slots[30];
+    int n = slot >= 0 && gHost ? gHost->people(slots, 30) : 0;
+    for (int k = 0; k < n && k < 30; ++k) if (slots[k] == slot) return true;
+    return false;
+}
+
+// Whether effect x (CE_SEX_CHANGE or CE_PRESENTATION) changes something now: vf2gender_b200.dll is loaded and started,
+// the event's person is at home with a sex the game uses, and a presentation is not already so. *sex: theirs now.
+static bool CeLooksChange(const CeEffect &x, int person, int *sex) {
+    typedef int (__cdecl *NowFn)(int, int *, int *, int *);
+    typedef int (__cdecl *CeSlotFn)(int);
+    if (!CeAtHome(person)) return false;
+    NowFn now = (NowFn)CeGenderProc("B200Gender_Now");
+    int head = 0, body = 0;
+    if (!now || now(person, sex, &head, &body) != 1 || (*sex != 0 && *sex != 1)) return false;
+    if (x.code == CE_SEX_CHANGE) return CeGenderProc("B200Gender_ChangeSex") != 0;
+    CeSlotFn presentation = (CeSlotFn)CeGenderProc("B200Gender_Presentation");
+    int on = presentation ? presentation(person) : -1;
+    return on >= 0 && CeGenderProc("B200Gender_SetPresentation") != 0 && on != (x.a ? 1 : 0);
+}
+
+static void CeLogAdd(const char *label, const wchar_t *value);   // the event's Family History lines (below)
+
+// Made for the event's person, as the Story / Cheat Upgrades page makes it: Change sex writes its own "Appearance
+// changed" record (How: Change sex) and tells every companion; Gender presentation's own record says "Gender
+// presentation on" / "off". One that cannot be made changes nothing, and the event's record says why (in English,
+// as every Family History line; "{name}" is filled by the log with the whole name).
+static void CeApplyLooks(const CeEffect &x, int person) {
+    typedef int (__cdecl *CeSlotFn)(int);
+    typedef int (__cdecl *CeSlot2Fn)(int, int);
+    if (!CeAtHome(person)) return;
+    bool change = x.code == CE_SEX_CHANGE;
+    FARPROC make = CeGenderProc(change ? "B200Gender_ChangeSex" : "B200Gender_SetPresentation");
+    if (!make) {
+        if (change) CeLogAdd("Not made", L"{name}'s sex change (Change Sex and Gender Presentation is not in this game).");
+        else CeLogAdd("Not made", L"{name}'s gender presentation (Change Sex and Gender Presentation is not in this game).");
+        return;
+    }
+    int sex = 0;
+    if (!CeLooksChange(x, person, &sex)) return;   // already so (or nobody): nothing to make
+    int done = change ? ((CeSlotFn)make)(person) : ((CeSlot2Fn)make)(person, x.a ? 1 : 0);
+    if (done == 0 && change) CeLogAdd("Not made", L"{name}'s sex change (the patcher's file for this save could not be written).");
+    else if (done == 0) CeLogAdd("Not made", L"{name}'s gender presentation (the patcher's file for this save could not be written).");
+}
+
 // ---- More Events' own effects (src/vf2_more_events.py MORE_CODES), through the executable's version 2 effect
 enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, ME_WEATHER, ME_EVENT_DONE };
 static void MeApply(const CeEffect &x) {
@@ -517,6 +590,7 @@ static void CeApply(const CeEffect &x, int person) {
     case CE_WEEDS: gHost->effect(CE_WEEDS, ClampTo(x.b > x.a ? CeAmount(x) : x.a, 1, 15), -1); return;
     case CE_CLEAN_HOUSE: gHost->effect(CE_CLEAN_HOUSE, 0, -1); return;
     case CE_CLEAN_YARD: gHost->effect(CE_CLEAN_YARD, 0, -1); return;
+    case CE_SEX_CHANGE: case CE_PRESENTATION: CeApplyLooks(x, person); return;   // vf2gender_b200.dll's, not the game's
     }
     if (x.code > CE_CLEAN_YARD) { MeApply(x); return; }   // More Events' own effects
     int amount = x.code == CE_SICK ? x.a : ClampTo(x.a, -100, 100);
@@ -648,6 +722,13 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
     }
     case CE_CLEAN_HOUSE: wcsncpy_s(out, cap, TRW(L"The house is cleaned."), _TRUNCATE); return;
     case CE_CLEAN_YARD: wcsncpy_s(out, cap, TRW(L"The yard is cleaned."), _TRUNCATE); return;
+    case CE_SEX_CHANGE: case CE_PRESENTATION: {   // the Virtual Villagers patcher's lines (CG_AUTO_LINES)
+        int sex = 0;
+        if (!CeLooksChange(x, person, &sex)) return;
+        if (x.code == CE_PRESENTATION) wcsncpy_s(out, cap, TRW(L"{name}'s gender presentation changes."), _TRUNCATE);
+        else wcsncpy_s(out, cap, sex == 1 ? TRW(L"{name} is now male.") : TRW(L"{name} is now female."), _TRUNCATE);
+        return;
+    }
     case ME_COLLECTIBLE: wcsncpy_s(out, cap, TRW(L"A collectible appears in the yard."), _TRUNCATE); return;
     case ME_TRAY_ITEM: wcsncpy_s(out, cap, TRW(L"An item is put in the tray."), _TRUNCATE); return;
     case ME_REMOVE_SOCK: {

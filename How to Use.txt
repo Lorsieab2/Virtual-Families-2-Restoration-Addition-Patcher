@@ -107,7 +107,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      original: the head and body the patcher first saw, gender
      presentation off and the sex back too. The name, skills, career,
      marriage and parents never change; babies follow the game's own rule
-     (one female and one male). The files are in the save slot's own
+     (one female and one male). A Custom Event can make both changes for
+     its person too. The files are in the save slot's own
      Virtual Families 2 Patcher\Save N\Data folder.
      Its Owned Upgrades... button ticks every one-time upgrade the family
      owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
@@ -226,6 +227,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    <the game>\Virtual Families 2 Patcher Data\Custom Events). Every window
    there has OK and Cancel; Cancel keeps nothing, and the list's Cancel (or
    Esc, or its X) plays nothing and gives the money back.
+   With Change Sex and Gender Presentation, an event can also change its
+   person's sex (Sex change: yes) or gender presentation (Gender
+   presentation: other, or own for their own look again), as Change sex
+   and Gender presentation do; without it those two change nothing.
    Custom events never change how often the game's own events come.
 
    Content Filters (off everywhere, Owner's Defaults and Select All too;

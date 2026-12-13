@@ -9553,6 +9553,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.change_sex_and_gender_presentation_is_no",
+   "english": "Change Sex and Gender Presentation is not in this game now: until it is, this changes nothing.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 282 letters",
+   "max_length": 282,
+   "is_format": null
+  },
+  {
    "name": "customevents.cheer_from_the_side",
    "english": "Cheer From the Side",
    "wide": true,
@@ -11299,6 +11308,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_now_female",
+   "english": "{name} is now female.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_is_now_male",
+   "english": "{name} is now male.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_promoted",
    "english": "{name} is promoted.",
    "wide": true,
@@ -11423,6 +11450,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.name_s_gender_presentation_changes",
+   "english": "{name}'s gender presentation changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
+   "is_format": null
   },
   {
    "name": "customevents.name_s_teacher",
@@ -11965,6 +12001,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.presentation_other_sex",
+   "english": "Presentation: other sex",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.presentation_own_look",
+   "english": "Presentation: own look",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.promote",
    "english": "Promote",
    "wide": true,
@@ -12201,6 +12255,15 @@
   {
    "name": "customevents.sell_some_old_things",
    "english": "Sell Some Old Things",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sex_change",
+   "english": "Sex change",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -12898,6 +12961,33 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_is_drawn_with_the_oth",
+   "english": "The event's person is drawn with the other sex's look, as Gender presentation does: the sex the game keeps stays.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 339 letters",
+   "max_length": 339,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_is_drawn_with_their_o",
+   "english": "The event's person is drawn with their own look again (Gender presentation off).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 240 letters",
+   "max_length": 240,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_s_sex_changes_as_chan",
+   "english": "The event's person's sex changes, as Change sex does: the same head and body numbers, a pregnancy goes on.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 318 letters",
+   "max_length": 318,
    "is_format": null
   },
   {
