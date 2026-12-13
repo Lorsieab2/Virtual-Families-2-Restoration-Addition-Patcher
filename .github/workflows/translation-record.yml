@@ -1,0 +1,70 @@
+name: Translation record
+
+# When translations/ changes on main (the owner merged a translation pull request, or committed one; a merge
+# by translations.yml's accept job starts this by hand, as its own merge starts no push run), and on a manual
+# run: every file there is scanned again with VirusTotal where its SHA-256 is not already recorded clean, and
+# validated (scripts/translation_record.py); translations/manifest.json is rewritten with each clean, valid
+# file's sha256, scan date and verdict, and committed. The patcher's Download from GitHub... offers only files
+# listed clean in it, and refuses any file whose hash is not. A file left out (flagged, not scanned, refused)
+# is named in the run's summary and fails the run. The Virtual Villagers Fun Patcher's translation-record.yml.
+#
+# Security: this runs on main (this repository's own files); the translation files are only read as data.
+# Only contents may write. VT_API_KEY is a secret passed as an environment variable to the one step that needs
+# it and never printed. The commit is made by the bot identity (github-actions[bot]) with no email address,
+# with the workflow's own token, which does not start this workflow again.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "translations/**"
+      - "!translations/manifest.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: translation-record
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record the scanned files
+    # The record belongs to main only (a manual run from another branch does nothing).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scan and validate every translation; write the record
+        id: record
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: python -I scripts/translation_record.py
+
+      - name: Commit the record
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          # No email address anywhere (the owner): the commit's address is left empty.
+          git config user.email ""
+          git add -- translations/manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Translations: record the scanned files"
+            git push origin HEAD
+          fi
+
+      - name: Fail when a file was left out of the record
+        if: steps.record.outputs.left_out != '0'
+        run: |
+          echo "A translation file is not clean or not valid and was left out of the record (see the step above)."
+          exit 1

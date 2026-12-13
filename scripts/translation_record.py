@@ -2,10 +2,10 @@
 
     python -I scripts/translation_record.py
 
-Run by .github/workflows/translations.yml's record job on the default branch's own checkout (every push to main
-that changes translations/, and a manual run), after its scan and validate jobs. The Virtual Villagers Fun
-Patcher's record (scripts/translation_submissions.py record, .github/workflows/translation-record.yml), with the
-same format:
+Run by .github/workflows/translation-record.yml on the default branch's own checkout (every push to main that
+changes translations/, and a manual run, which translations.yml's accept job starts after its merge). The Virtual
+Villagers Fun Patcher's record (scripts/translation_submissions.py record, .github/workflows/translation-record.yml),
+with the same format:
 
 * Every translations/*.tsv is checked as data with scripts/validate_translation.py (pre_check and check_file: the
   shape, the format, keys, placeholders, choices, the name and credit, no email address).
@@ -42,7 +42,7 @@ FOLDER = "translations"
 MANIFEST = f"{FOLDER}/manifest.json"
 CLEAN = "clean"
 GAME = "vf2"
-ABOUT = ("Written by .github/workflows/translations.yml (scripts/translation_record.py): every translation file "
+ABOUT = ("Written by .github/workflows/translation-record.yml (scripts/translation_record.py): every translation file "
          "here that passed the VirusTotal scan and the validator. The patcher's Download from GitHub... refuses "
          "any file whose SHA-256 is not listed clean.")
 

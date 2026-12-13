@@ -11,12 +11,6 @@ name: Translations
 #   refuse    a failed check takes the "accept-translation" label off again.
 #   accept    the owner's "accept-translation" label on a pull request that passed both: merged at
 #             exactly the commit that was scanned, then main is scanned again.
-#   record    on main only (a push or a manual run), after scan and validate: every file in
-#             translations/ is scanned again where its SHA-256 is not already recorded clean, and
-#             validated (scripts/translation_record.py); translations/manifest.json is rewritten with
-#             each clean, valid file's sha256, scan date and verdict, and committed. The patcher's
-#             Download from GitHub... offers only files listed clean in it, and refuses any file whose
-#             hash is not. A file left out (flagged, not scanned, refused) is named and fails the job.
 #
 # SECURITY. pull_request_target runs this file as it is on the BASE branch, with a token that can
 # comment, so a pull request from a fork gets its report. The pull request's code is therefore
@@ -25,9 +19,8 @@ name: Translations
 # and read by the base branch's own Python. No pull-request text (title, branch name, file names)
 # is ever written into a shell command: the scripts read the event file, and the shell sees only
 # numbers through environment variables. The VirusTotal key comes only from the VT_API_KEY secret,
-# reaches only the scan and record steps, and is never printed. Only the record job commits:
-# translations/manifest.json alone, on main, as the bot identity github-actions[bot] with no email
-# address, with the workflow's own token (which does not start this workflow again).
+# reaches only the scan step, and is never printed. No step commits anything, so no identity or
+# email address is configured.
 #
 # Merged files are scanned again on push to main (and by a manual run, which scans the whole folder).
 
@@ -181,54 +174,5 @@ jobs:
       - name: Scan main again (a merge by this workflow does not start a push run)
         run: gh workflow run translations.yml --repo "$GITHUB_REPOSITORY" --ref main
 
-  record:
-    name: Record the scanned files
-    needs: [scan, validate]
-    # Main's own files only (a push or a manual run), whatever scan and validate found: the record
-    # scans and validates every file again itself.
-    if: >-
-      !cancelled()
-      && github.event_name != 'pull_request_target'
-      && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    # The only other job that may write: translations/manifest.json, on main.
-    permissions:
-      contents: write
-    concurrency:
-      group: translation-record
-      cancel-in-progress: false
-    steps:
-      - name: Check out main (its own files, read as data)
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: true
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Scan and validate every translation; write the record
-        id: record
-        env:
-          VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: python -I scripts/translation_record.py
-
-      - name: Commit the record
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          # No email address anywhere (the owner): the commit's address is left empty.
-          git config user.email ""
-          git add -- translations/manifest.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Translations: record the scanned files"
-            git push origin HEAD
-          fi
-
-      - name: Fail when a file was left out of the record
-        if: steps.record.outputs.left_out != '0'
-        run: |
-          echo "A translation file is not clean or not valid and was left out of the record (see the step above)."
-          exit 1
+      - name: Record the scanned files on main (translation-record.yml, for the same reason)
+        run: gh workflow run translation-record.yml --repo "$GITHUB_REPOSITORY" --ref main

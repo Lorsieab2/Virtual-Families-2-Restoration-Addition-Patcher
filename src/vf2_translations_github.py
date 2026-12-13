@@ -5,10 +5,12 @@ public translations/ folder (translations/README.md), listed and downloaded with
   default branch (check_url; a redirect anywhere else is refused). No login and no credentials read from
   anywhere, nothing about the player sent: the requests carry only a fixed User-Agent.
 * Only files the repository's workflow recorded as clean are offered: translations/manifest.json, written by
-  .github/workflows/translations.yml's record job (scripts/translation_record.py) only for files that passed the
-  VirusTotal scan and the validator, gives each one's SHA-256, scan date and verdict. A file whose verdict there is
-  not "clean" is listed with the reason and never downloaded; with no readable manifest nothing is offered; and a
-  downloaded file whose bytes do not hash to the recorded SHA-256 is refused before anything is written.
+  .github/workflows/translation-record.yml (scripts/translation_record.py) only for files that passed the
+  VirusTotal scan and the validator, gives each one's SHA-256, scan date and verdict. As in the Virtual Villagers
+  patcher, a file not recorded clean (no entry, another verdict, or bytes that hash to anything else) is not listed
+  at all: list_remote gives its name and the reason in `hidden` (the window writes them to the Run Log). With no
+  readable manifest nothing is offered, and a downloaded file whose bytes do not hash to the recorded SHA-256 is
+  refused before anything is written.
 * The list: each .tsv (or .txt) file with its language, its credit (the @translator row), the date it last changed
   (the commits API with path=) and whether it is installed, installed but different ("Update available": the
   contents API's git blob SHA against the installed file's), or not installed.
@@ -176,6 +178,7 @@ def last_changed(name: str, branch: str, http=fetch) -> str:
 
 
 RECORD_UNREADABLE = "The list of scanned translations on GitHub could not be read."
+NOT_SCANNED_FILE = "is not the file that was scanned (its SHA-256 differs) and was not installed"
 
 
 def scanned_record(listing: list, branch: str, http=fetch) -> dict:
@@ -254,9 +257,11 @@ def kept_name(name: str, translator: str, taken) -> str:
     return candidate
 
 
-def list_remote(folder: Path | None = None, http=fetch, game: str = "vf2") -> list[Remote]:
-    """Every translation file in the repository's translations/ folder on its default branch, with its language,
-    credit, last change and installed status. Raises GitHubError (no network, the hourly limit...)."""
+def list_remote(folder: Path | None = None, http=fetch, game: str = "vf2", hidden: list | None = None) \
+        -> list[Remote]:
+    """Every translation file in the repository's translations/ folder on its default branch that the workflow
+    recorded as scanned clean, with its language, credit, last change and installed status. Each file left out for
+    that goes into `hidden` as (name, reason). Raises GitHubError (no network, the hourly limit, no record...)."""
     folder = folder or tr.TRANSLATIONS_DIR
     branch = default_branch(http)
     listing = _json(f"{API}/contents/{FOLDER}?ref={urllib.parse.quote(branch, safe='')}", http)
@@ -275,10 +280,9 @@ def list_remote(folder: Path | None = None, http=fetch, game: str = "vf2") -> li
         url = RAW + f"{branch}/{FOLDER}/{urllib.parse.quote(name)}"
         remote = Remote(name, sha, size, url, branch)
         why = not_offered(record.get(name))
-        if why:                                      # never downloaded: shown with the reason only
-            remote.problem = why
-            remote.status = installed_status(name, sha, folder, game)
-            out.append(remote)
+        if why:                                      # not listed and never downloaded (as VV)
+            if hidden is not None:
+                hidden.append((name, why))
             continue
         remote.sha256 = str(record[name]["sha256"]).lower()
         if size > MAX_FILE:
@@ -287,6 +291,11 @@ def list_remote(folder: Path | None = None, http=fetch, game: str = "vf2") -> li
             try:
                 data = http(url, branch, MAX_FILE)
                 remote.data = data
+                if len(data) <= MAX_FILE and git_blob_sha(data) == sha \
+                        and hashlib.sha256(data).hexdigest() != remote.sha256:
+                    if hidden is not None:                   # changed since its scan: not listed
+                        hidden.append((name, NOT_SCANNED_FILE))
+                    continue
                 info = read_remote(name, data, sha, game, remote.sha256)
                 remote.language, remote.code, remote.translator = info
             except GitHubError as exc:
@@ -312,7 +321,7 @@ def read_remote(name: str, data: bytes, sha: str, game: str = "vf2", sha256: str
     if git_blob_sha(data) != sha:
         raise GitHubError("the download did not match GitHub's list; please try again")
     if sha256 is not None and (not SHA256_RE.match(sha256) or hashlib.sha256(data).hexdigest() != sha256):
-        raise GitHubError("is not the file that was scanned (its SHA-256 differs) and was not installed")
+        raise GitHubError(NOT_SCANNED_FILE)
     parsed = tfmt.parse_bytes(data, game)
     if parsed.fatal:
         raise GitHubError("cannot be used: " + parsed.fatal)

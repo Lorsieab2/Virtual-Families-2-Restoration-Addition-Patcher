@@ -868,7 +868,7 @@ release bundle, like almost everything else)
   placeholders and gender / plural selects), **Add translation file...** (button or drag and drop), **Export...**,
   **Delete...** (to the Windows Recycle Bin after one Yes/No; English is never deleted), a multi-select list,
   **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
-  the workflow's record job recorded as scanned clean in `translations/manifest.json`, each checked against its
+  `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
   recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
