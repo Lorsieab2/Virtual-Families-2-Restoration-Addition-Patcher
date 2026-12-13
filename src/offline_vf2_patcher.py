@@ -1517,6 +1517,10 @@ HD_ART_REL = f"{SKIN_TONES_FOLDER}/HD Art"
 # The art: in the download, beside this script ("hd_art\<k>x"); in the repository, assets/hd_art/vf2/<k>x.
 HD_ART_FOLDERS = (Path(__file__).resolve().parent / "hd_art",
                   Path(__file__).resolve().parents[1] / "assets" / "hd_art" / "vf2")
+# The listing's key for a picture this patcher adds or replaces: "vf2fp/" and the file's place in the patched folder
+# (the HD art pipeline's name for the patcher's own art). Its art is installed when the patched folder's file there is
+# the one the art was made from, as for the game's own pictures.
+HD_ART_PATCHER_KEY = "vf2fp/"
 
 
 def sharp_picture_hd_or_default(value) -> int:
@@ -1553,6 +1557,20 @@ def _package_hd_art():
     return package_hd_art
 
 
+def _hd_art_patcher_sources(source: Path, output_dir: Path) -> dict[str, Path]:
+    """{listing key: the patched folder's file} for the listing's pictures of this patcher's own ("vf2fp/<path>")."""
+    listing = json.loads((source / "listing.json").read_text(encoding="utf-8"))
+    found = {}
+    for entry in listing.get("pictures", []):
+        key = entry.get("source", "")
+        if key.startswith(HD_ART_PATCHER_KEY):
+            try:
+                found[key] = resolve_under_game_dir(output_dir, key[len(HD_ART_PATCHER_KEY):])
+            except PatchError:
+                continue                                   # outside the game folder: never installed
+    return found
+
+
 def install_hd_art(output_dir: Path, hd: int) -> dict:
     """The HD art for `hd` (2 or 4) into the patched folder's "HD Art/<k>x" (package_hd_art.install, the files already
     there removed first); every other scale's folder is removed (all of them when `hd` is 0 or this patcher has no
@@ -1567,7 +1585,8 @@ def install_hd_art(output_dir: Path, hd: int) -> dict:
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
         return {"scale": 0, "pictures": 0, "left_out": [], "damaged": [], "no_art": bool(hd)}
-    result = _package_hd_art().install(source, output_dir, folder / f"{hd}x")
+    result = _package_hd_art().install(source, output_dir, folder / f"{hd}x",
+                                       extra_sources=_hd_art_patcher_sources(source, output_dir))
     return {"scale": result["scale"], "pictures": result["pictures"], "left_out": list(result["left_out"]),
             "damaged": list(result["damaged"]), "no_art": False}
 
