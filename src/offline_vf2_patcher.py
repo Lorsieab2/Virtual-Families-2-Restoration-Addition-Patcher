@@ -1616,7 +1616,7 @@ def read_check_logs(output_dir: Path | None) -> str | None:
     if output_dir is None:
         return None
     try:
-        text = (output_dir / SKIN_TONES_FOLDER / CHECK_LOGS_INI).read_text(encoding="latin-1")
+        text = check_logs_ini_text((output_dir / SKIN_TONES_FOLDER / CHECK_LOGS_INI).read_bytes())
     except OSError:
         return None
     for line in text.splitlines():
@@ -1634,21 +1634,33 @@ def close_check_python() -> str:
 
 
 def check_logs_text(choice: str, python: str | None = None, patcher: str | None = None) -> str:
-    """vf2checklogs.ini's text. With it on, the Python and the patcher's folder are named; a path the file cannot hold
-    (not Latin-1, the ANSI file the DLL reads) is left out, and the game then starts no check."""
+    """vf2checklogs.ini's text. With it on, the Python and the patcher's folder are named, whatever letters their paths
+    hold (check_logs_bytes)."""
     lines = ["[CheckLogs]",
              "; Written by the Virtual Families 2 patcher: Check logs automatically (Automatic=1 on, 0 off), and the "
              "Python and patcher folder that check the families played when the game closes.",
              f"Automatic={'1' if choice == 'on' else '0'}"]
     if choice == "on":
-        for key, path in (("Python", python or close_check_python()),
-                          ("Patcher", patcher or str(Path(__file__).resolve().parent))):
-            try:
-                path.encode("latin-1")
-            except UnicodeEncodeError:
-                continue
-            lines.append(f"{key}={path}")
+        lines.append(f"Python={python or close_check_python()}")
+        lines.append(f"Patcher={patcher or Path(__file__).resolve().parent}")
     return "\r\n".join(lines) + "\r\n"
+
+
+def check_logs_bytes(text: str) -> bytes:
+    """vf2checklogs.ini's bytes: plain ASCII, as always, or, when a path holds any other letter, Windows' Unicode ini
+    form (UTF-16 LE with a BOM). Its one reader, vf2history_b200.dll's StartCloseCheck, reads it with
+    GetPrivateProfileIntW / GetPrivateProfileStringW, which take that form whole on any Windows (an ANSI file would be
+    read in the machine's own code page)."""
+    if text.isascii():
+        return text.encode("ascii")
+    return b"\xff\xfe" + text.encode("utf-16-le")
+
+
+def check_logs_ini_text(data: bytes) -> str:
+    """vf2checklogs.ini's text, in either form (an older file, written before Unicode paths, is ANSI)."""
+    if data.startswith(b"\xff\xfe"):
+        return data[2:].decode("utf-16-le", "replace")
+    return data.decode("latin-1")
 
 
 def check_logs_choice(args: argparse.Namespace, kept: str | None) -> str:
@@ -1683,7 +1695,7 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
                 log_process_event(process_log, phase="apply", kind="check_logs_automatically", status="removed",
                                   output_file_path=check_logs_path())
             return
-        data = check_logs_text(choice).encode("latin-1")
+        data = check_logs_bytes(check_logs_text(choice))
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
