@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "runtime" / "tools"))
+import mixer_sense_check  # noqa: E402
 import vf2_more_events as me  # noqa: E402
 
 OUT = ROOT / me.NATIVE_INC
@@ -21,6 +23,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
+    # the mixers' combos must all make sense before the table is written (the owner, 2026-12-11)
+    mixer_sense_check.assert_sense()
     text = me.native_table()
     if args.write:
         OUT.write_text(text, encoding="utf-8", newline="\n")

@@ -96,7 +96,27 @@ class Emu:
             "GetProcAddress": self._imp_get_proc_address,
             "SetTimer": self._imp_set_timer,
             "KillTimer": self._imp_kill_timer,
+            # the years box (VF1's and VV's: a 2-character box holding 1, focused and selected)
+            "SendDlgItemMessageW": self._imp_send_dlg_item_message,
+            "SetDlgItemInt": self._imp_set_dlg_item_int,
+            "GetDlgItem": lambda emu: (0x9000 + (emu.arg(1) & 0xFFFF), 8),
+            "SetFocus": self._imp_set_focus,
+            # the time skip's file: an in-memory file system (self.files), never the disk
+            "CreateFileA": self._imp_create_file,
+            "ReadFile": self._imp_read_file,
+            "WriteFile": self._imp_write_file,
+            "CloseHandle": self._imp_close_handle,
+            "MoveFileExA": self._imp_move_file,
+            "DeleteFileA": self._imp_delete_file,
+            "CreateDirectoryA": self._imp_create_directory,
         })
+        self.files = {}               # path -> bytes: the files the DLL wrote (and the tests put there)
+        self.folders = set()          # the folders it made
+        self.handles = {}             # handle -> [path, mode "r"/"w", read position, bytes written]
+        self.fail_writes = False      # WriteFile writes nothing (a full disk)
+        self.dlg_messages = []        # (control id, message, wparam, lparam) of every SendDlgItemMessageW
+        self.dlg_ints = []            # (control id, value) of every SetDlgItemInt
+        self.focus = []               # every SetFocus window
         self.timers = {}              # id -> TIMERPROC of every live SetTimer (the tests call them as the game's loop would)
         # ISOLATION_AWARE_ENABLED makes the DLL wrap each user32 call in its own activation context
         # (CreateActCtxW / ActivateActCtx / DeactivateActCtx / ReleaseActCtx, found through GetProcAddress).
@@ -108,6 +128,9 @@ class Emu:
         }
         self.activations = 0
         self.modules = {}             # lower-case module name -> what GetModuleHandleW answers (a stood-in companion)
+        # exports a stood-in companion may lack (an older Family History DLL): GetProcAddress answers NULL unless a
+        # test puts them in dyn_procs
+        self.absent_procs = {"B200History_TimeWarpBy", "B200History_TimeSkip"}
 
     # ------------------------------------------------------------------ mapping
     def _map_image(self, pe, base, delta):
@@ -186,6 +209,8 @@ class Emu:
     def _imp_get_proc_address(self, emu):
         name = emu.cstr(emu.arg(1))
         fn = self.dyn_procs.get(name)
+        if fn is None and name in self.absent_procs:
+            return 0, 8                      # an export an older companion does not have: NULL, as Windows answers
         if fn is None:
             raise EmuError(f"the DLL asked GetProcAddress for the unexpected {name}")
         for addr, n in self.thunks.items():
@@ -228,6 +253,80 @@ class Emu:
 
     def _imp_kill_timer(self, emu):                # KillTimer(hwnd, id)
         return (1 if self.timers.pop(emu.arg(1), None) is not None else 0), 8
+
+    def _imp_send_dlg_item_message(self, emu):     # SendDlgItemMessageW(dialog, id, msg, wparam, lparam)
+        self.dlg_messages.append((emu.arg(1), emu.arg(2), emu.arg(3), emu.arg(4)))
+        return 0, 20
+
+    def _imp_set_dlg_item_int(self, emu):          # SetDlgItemInt(dialog, id, value, signed)
+        self.dlg_ints.append((emu.arg(1), emu.arg(2)))
+        return 1, 16
+
+    def _imp_set_focus(self, emu):
+        self.focus.append(emu.arg(0))
+        return 0, 4
+
+    _GENERIC_READ, _GENERIC_WRITE = 0x80000000, 0x40000000
+
+    def _imp_create_file(self, emu):               # CreateFileA(path, access, share, sa, disposition, flags, template)
+        path, access, disposition = emu.cstr(emu.arg(0)), emu.arg(1), emu.arg(4)
+        if access & self._GENERIC_WRITE:
+            folder = path.rsplit("\\", 1)[0]
+            if folder not in self.folders:
+                return 0xFFFFFFFF, 28                # the folder is not there: INVALID_HANDLE_VALUE
+            self.files[path] = b""                   # CREATE_ALWAYS
+            mode = "w"
+        else:
+            if path not in self.files or disposition != 3:
+                return 0xFFFFFFFF, 28
+            mode = "r"
+        handle = 0x4000 + 4 * (len(self.handles) + 1)
+        self.handles[handle] = [path, mode, 0]
+        return handle, 28
+
+    def _imp_read_file(self, emu):                 # ReadFile(h, buffer, n, &got, overlapped)
+        h = self.handles.get(emu.arg(0))
+        if not h or h[1] != "r":
+            return 0, 20
+        data = self.files.get(h[0], b"")[h[2]:h[2] + emu.arg(2)]
+        emu.write(emu.arg(1), data)
+        h[2] += len(data)
+        emu.w32(emu.arg(3), len(data))
+        return 1, 20
+
+    def _imp_write_file(self, emu):                # WriteFile(h, buffer, n, &put, overlapped)
+        h = self.handles.get(emu.arg(0))
+        if not h or h[1] != "w":
+            return 0, 20
+        if self.fail_writes:
+            emu.w32(emu.arg(3), 0)
+            return 0, 20
+        data = emu.read(emu.arg(1), emu.arg(2))
+        self.files[h[0]] = self.files[h[0]] + data
+        emu.w32(emu.arg(3), len(data))
+        return 1, 20
+
+    def _imp_close_handle(self, emu):
+        return (1 if self.handles.pop(emu.arg(0), None) is not None else 0), 4
+
+    def _imp_move_file(self, emu):                 # MoveFileExA(from, to, flags)
+        src, dst = emu.cstr(emu.arg(0)), emu.cstr(emu.arg(1))
+        self.calls.append(("MoveFileExA", src, dst, emu.arg(2)))
+        if src not in self.files or (dst in self.files and not emu.arg(2) & 1):
+            return 0, 12
+        self.files[dst] = self.files.pop(src)
+        return 1, 12
+
+    def _imp_delete_file(self, emu):
+        path = emu.cstr(emu.arg(0))
+        return (1 if self.files.pop(path, None) is not None else 0), 4
+
+    def _imp_create_directory(self, emu):
+        path = emu.cstr(emu.arg(0))
+        if path in self.folders:
+            return 0, 8                              # already there (ERROR_ALREADY_EXISTS): fine for the DLL
+        self.folders.add(path)
+        return 1, 8
 
     def _imp_message_box(self, emu):
         self.calls.append(("MessageBoxW", emu.wstr(emu.arg(1)), emu.wstr(emu.arg(2))))

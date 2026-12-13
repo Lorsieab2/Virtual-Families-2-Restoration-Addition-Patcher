@@ -495,6 +495,23 @@ The audits record the listed toned pixels apart (`eyes alike (owner)`, `eyes_own
 `tests/test_skin_eyes_alike.py` pins the list's counts, checks the shipped masks follow it, and pins four faces whose
 eyes now match better (male_heads00 r7c5 and r13c5, bigheads00 r13c1, bigheads10 r43c1).
 
+FACE SPOTS (the owner, 2026-12-11, word for word: "Make sure all light spots are covered on the face!!!", "Look at the
+hair color first and note its shape." and "use learning to paint the right pixels!!!"). On a toned head every light
+face pixel is skin; only the eye whites and irises, the pupils, the brows and lashes, the lips, and real hair (and
+glasses or ornaments) stay the game's own color. `runtime/tools/skin_face_spots_propose.py` proposes them, the same way
+as the Virtual Families 1 patcher: the hair first (its mass outside the face's hull, its kind from its median color,
+its shape grown into the face through its palette), then the guards (the whole eye, pink or red lips, the brows), then
+the candidates (untoned light pixels in the face joined to the skin) in three strict places only: enclosed in the skin,
+a warm dot on the face's outline below the eyes, or a warm strip at the temple beside dark hair. A gradient-boosted
+classifier (`runtime/tools/skin_pixel_classifier.py`; skin, hair, eye, lip, line), trained on the labels we trust,
+vetoes any it reads as hair, eye or lip. Held out (head rows 0, 3, 6, ...; 249,651 labeled pixels) it is right on
+92.7% of them. Two features are left out: the distance to the marked skin and "in the hair's shape" give away a
+pixel's own label. The 1,409 proposed pixels in 755 cells were each looked at, 6x, as the art beside Ebony after and
+the marks; a cell with any doubtful pixel was rejected whole: 633 cells (1,281 pixels; mostly eyes, brows and light
+hair edges). The list `FACE_SPOTS` (`runtime/tools/skin_face_spots_list.py`) keeps 122 cells, 128 pixels (male heads
+52 young and 42 old, female heads 8 and 11, big heads 3 and 12), and `apply_rules` tones them after the forehead light
+pass, before BOTH EYES ALIKE. Tests: `tests/test_skin_face_spots.py`.
+
 ## Steps and commands, in order
 
 Run from the repository's root. `<WB>` is the workbench's `VF2` folder, `<IMAGES>` the vanilla game's `Images`

@@ -1,15 +1,20 @@
-"""All Children Collect Together (the owner, 2026-12-07): dropping a child on a yard collectible gives every other
-child the player could drag one copy of it at once, counted as the game counts a pickup, and sends each of them over
-to bend down for it (cosmetic); the dropped child's own pickup is the game's own.
+"""All Children Collect Together (the owner, 2026-12-07): dropping a child on a yard collectible gives that child and
+every other child the player could drag one copy of it at once, counted as the game counts a pickup, and sends each of
+the others over to bend down for it (cosmetic). The owner (2026-12-11): "the item itself should visually still be able
+to be picked up by children as normal (stock game)"; (2026-12-12) "No, never twice": the dropped child's own pickup is
+the game's own and takes the item, and a credited child's later pickup or delivery of it pays nothing.
 
 * the hook, on the game's own object (work/desktop_obj_files or VF2_DESKTOP_OBJ_DIR) under unicorn:
   CCollectable::ProcessNearbyCollectables, stock and patched, for a yard collectible, a fossil with and without the
   Rock Hound Certificate, a mess and a carried thing: only the PickCollectable call (behavior 0x174) reaches the
   helper, with the same arguments, and the function's answer and stack are the game's;
+* CVillager::SetCarrying, stock and patched, under unicorn: its CCollectable::Carry and CCollectable::Drop calls reach
+  VF2CollectTogetherCarry / VF2CollectTogetherPutDown with the same `this` and arguments, and the rest is the game's;
 * with Visual Studio (VF2_VCVARS32): the helper's own C++ (cut from the generator) is compiled against stand-ins of
-  the game and run: each eligible child gets exactly one copy through CCollectable::Drop, nobody gets two, a second
-  drop on the same item hands out none, the game's own call is made first and unchanged, and the Family History gets
-  one record per drop.
+  the game and run: each eligible child, the dropped one included, gets exactly one copy through CCollectable::Drop,
+  nobody gets two, nothing is removed at the drop, a second drop on the same item hands out none, a credited child's
+  pickup and delivery of it pay nothing, a child the item did not credit is the game's own, the game's own call is
+  made first and unchanged, and the Family History gets one record per drop.
 """
 from __future__ import annotations
 
@@ -35,6 +40,11 @@ SETTING = "all_children_collect_together"
 PROCESS = "?ProcessNearbyCollectables@CCollectable@@QBE?B_NAAVCVillager@@@Z"
 NEW_BEHAVIOR = "?NewBehavior@CVillager@@QAEXW4EBehavior@@ABUSBehaviorData@@@Z"
 HELPER = "@VF2CollectTogetherNewBehavior@16"
+SET_CARRYING = "?SetCarrying@CVillager@@QAEXW4ECarrying@@@Z"
+CARRY = "?Carry@CCollectable@@QBE?B_NAAVCVillager@@W4ECarrying@@@Z"
+DROP = "?Drop@CCollectable@@QBEXAAVCVillager@@W4ECarrying@@@Z"
+CARRY_HELPER = "@VF2CollectTogetherCarry@16"
+DROP_HELPER = "@VF2CollectTogetherPutDown@16"
 
 
 def gen_text() -> str:
@@ -54,19 +64,30 @@ def test_the_constants_and_the_manifest_entry():
     assert G.COLLECT_TOGETHER_SETTING == SETTING
     assert G.COLLECT_TOGETHER_FLAG_SECTION == ".vf2coll" and G.COLLECT_TOGETHER_FLAG_SYMBOL == "_gVF2CollectTogether"
     assert G.COLLECT_TOGETHER_HELPER == HELPER and G.COLLECT_TOGETHER_CALL == 0x171
+    assert G.COLLECT_TOGETHER_SET_CARRYING == SET_CARRYING and G.COLLECT_TOGETHER_SET_CARRYING_SIZE == 0x43
+    assert (G.COLLECT_TOGETHER_CARRY_CALL, G.COLLECT_TOGETHER_DROP_CALL) == (0x16, 0x28)
+    assert (G.COLLECT_TOGETHER_CARRY, G.COLLECT_TOGETHER_DROP) == (CARRY, DROP)
+    assert (G.COLLECT_TOGETHER_CARRY_HELPER, G.COLLECT_TOGETHER_DROP_HELPER) == (CARRY_HELPER, DROP_HELPER)
     text = block()
     assert '#pragma section(".vf2coll", read, write)' in text
     assert "volatile unsigned char gVF2CollectTogether = 0;" in text
     assert 'extern "C" void __fastcall VF2CollectTogetherNewBehavior(void *villager, void *, int behavior, ' in text
+    assert 'extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, void *villager, int kind)' in text
+    assert 'extern "C" void __fastcall VF2CollectTogetherPutDown(void *collectable, void *, void *villager, int kind)' in text
     assert "patch_collect_together(manifest)" in gen_text()
 
 
 def test_the_copies_are_the_games_own_drop_and_nothing_is_carried():
     text = block()
-    assert "/alternatename:_VF2CollectTogetherDropSymbol=?Drop@CCollectable@@QBEXAAVCVillager@@W4ECarrying@@@Z" in text
-    # never the CCollectableItem one directly, never a carry (a carry removes a yard item)
-    assert "?Drop@CCollectableItem" not in text and "PlanToCarry" not in text.replace("no PlanToCarry", "")
-    assert "?Carry@" not in text
+    assert f"/alternatename:_VF2CollectTogetherDropSymbol={DROP}" in text
+    assert f"/alternatename:_VF2CollectTogetherCarrySymbol={CARRY}" in text
+    # never the CCollectableItem ones directly, never a carry planned (a carry removes a yard item); the one Carry call
+    # is SetCarrying's own, passed through
+    assert "?Drop@CCollectableItem" not in text and "?Carry@CCollectableItem" not in text
+    assert "PlanToCarry" not in text.replace("no PlanToCarry", "")
+    assert text.count("VF2CollectTogetherCarrySymbol;") == 1
+    # nothing takes a yard item off the ground (the game's own Remove is never called)
+    assert "Remove" not in text
 
 
 def test_the_setting_row():
@@ -113,6 +134,7 @@ def patched_obj(tmp_path_factory):
     try:
         patcher.PATCHED, patcher.SRC_OBJS = out, OBJ_DIR
         shutil.copy2(OBJ_DIR / "Collectable.obj", out / "Collectable.obj")
+        shutil.copy2(OBJ_DIR / "Villager.obj", out / "Villager.obj")
         manifest = {}
         patcher.patch_collect_together(manifest)
     finally:
@@ -198,6 +220,42 @@ def test_messes_carried_things_and_untrained_fossils_never_reach_it(patched_obj,
     assert "helper" not in [c[0] for c in fixed[1]]
 
 
+def _set_carrying(obj_dir, kind, carried=0x55):
+    """CVillager::SetCarrying(kind) on a person carrying `carried`. Returns (every call, the carried field after)."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    import vf2_people_emu as em
+    e = em.Emu(obj_dir, ["Villager"])
+    villager = e.alloc(0x1CC10)
+    e.w32(villager + 0x1BB9C, carried)
+    calls = []
+
+    def record(name, pop, value=0):
+        def fn(emu):
+            calls.append((name, emu.ecx, emu.arg(0), emu.arg(1)) if pop == 8 else (name, emu.ecx))
+            return value, pop
+        return fn
+    for name in (CARRY, CARRY_HELPER):
+        e.seam(name, record(name, 8, 1))
+    for name in (DROP, DROP_HELPER):
+        e.seam(name, record(name, 8))
+    e.seam("?RefreshDecals@CDecal@@QAEXXZ", record("decals", 0))
+    e.call(SET_CARRYING, (kind & 0xFFFFFFFF,), ecx=villager)
+    collectable = e.addr("?Collectable@@3VCCollectable@@A")
+    return [(c[0], c[1] - collectable) + tuple(a - villager if a == villager else a for a in c[2:])
+            if c[0] != "decals" else ("decals",) for c in calls], e.r32(villager + 0x1BB9C)
+
+
+@pytest.mark.parametrize("kind", [0x50, -1])
+def test_set_carryings_carry_and_drop_reach_the_helpers(patched_obj, kind):
+    obj_dir, _manifest = patched_obj
+    stock, stock_after = _set_carrying(OBJ_DIR, kind)
+    fixed, fixed_after = _set_carrying(obj_dir, kind)
+    rename = {CARRY: CARRY_HELPER, DROP: DROP_HELPER}
+    assert stock == ([(CARRY, 0, 0, 0x50), ("decals",)] if kind != -1 else [(DROP, 0, 0, 0x55), ("decals",)])
+    assert fixed == [((rename.get(c[0], c[0]),) + c[1:]) for c in stock]
+    assert stock_after == fixed_after == kind & 0xFFFFFFFF
+
+
 def test_the_manifest(patched_obj):
     _obj_dir, manifest = patched_obj
     entry = manifest["AllChildrenCollectTogether"]
@@ -205,6 +263,8 @@ def test_the_manifest(patched_obj):
     assert entry["runtime_flag"]["source_section"] == ".vf2coll"
     assert entry["runtime_flag"]["symbol"] == "_gVF2CollectTogether"
     assert entry["call"] == "0x171"
+    assert entry["set_carrying"] == SET_CARRYING
+    assert entry["set_carrying_hooks"] == [f"0x16 {CARRY} -> {CARRY_HELPER}", f"0x28 {DROP} -> {DROP_HELPER}"]
 
 
 # ===================================================================== the helper, compiled and run
@@ -294,6 +354,19 @@ static void __fastcall DropImpl(void *collectable, void *, void *v, int kind) {
 #define VF2CollectTogetherPlanToBendSymbol BendImpl
 #define VF2CollectTogetherPlanToPlaySoundSymbol SoundImpl
 #define VF2CollectTogetherDropSymbol DropImpl
+// CCollectable::Carry for a yard collectible: CCollectableItem::Carry takes the item of that kind off the ground (the
+// nearest within reach; here the first yard slot holding it), or nothing when it is gone already; it answers true
+static bool __fastcall CarryImpl(void *collectable, void *, void *v, int kind) {
+    if (collectable != VF2CollectTogetherCollectable) { Note("BADTHIS", Who(v), 0, 0); return false; }
+    int taken = -1;
+    for (int yard = 0; yard < 2 && taken < 0; ++yard) {
+        unsigned char *r = CollectableItem.raw + 0x34C + yard * 0x1C;
+        if (r[0] && *(int *)(r + 4) == kind) { r[0] = 0; taken = yard; }
+    }
+    Note("carry", Who(v), kind, taken);
+    return true;
+}
+#define VF2CollectTogetherCarrySymbol CarryImpl
 static int gRecords, gRecSlot, gRecKind, gRecRarity, gRecMoney;
 static unsigned gRecWho, gRecFirsts;
 static void __cdecl Collected(int slot, int kind, int rarity, unsigned who, unsigned firsts, int money) {
@@ -313,6 +386,7 @@ static void person(int slot, int age, int health) {
     *(int *)(v + 0x6A54) = age;
     *(int *)(v + 0x6B00) = health;
     *(int *)(v + 0x1BB48) = 100 + slot;            // the person's id
+    *(int *)(v + 0x1BB9C) = -1;                    // empty hands
 }
 static void item(int yard, int kind, int x, int y, int expiry, int claimer) {
     unsigned char *r = CollectableItem.raw + 0x34C + yard * 0x1C;
@@ -330,6 +404,14 @@ static void fresh() {
 }
 static int drops() { int n = 0; for (int i = 0; i < 30; ++i) n += gDrops[i]; return n; }
 static const char *label(int slot) { return (const char *)gPeople[slot].raw + 0x1BBA8; }
+// CVillager::SetCarrying's two calls: a load picked up, a load put down
+static bool pick(int slot, int kind) {
+    return VF2CollectTogetherCarry(VF2CollectTogetherCollectable, 0, &gPeople[slot], kind);
+}
+static void putdown(int slot, int kind) {
+    VF2CollectTogetherPutDown(VF2CollectTogetherCollectable, 0, &gPeople[slot], kind);
+}
+static bool up(int yard) { return CollectableItem.raw[0x34C + yard * 0x1C] != 0; }
 int main() {
     int failures = 0;
 #define CHECK(x) do { if (!(x)) { printf("FAIL %s\n", #x); ++failures; } else printf("ok %s\n", #x); } while (0)
@@ -353,38 +435,71 @@ int main() {
     item(0, 0x50, 300, 400, 1000, 100);
     drop(0, 0x50);
     CHECK(strcmp(gLog, "new:0:372:80;") == 0 && drops() == 0 && gRecords == 0);
-    // the byte 1: the game's own call first, then one copy for each eligible child, nobody twice
+    // the byte 1: the game's own call first, then one copy for each eligible child, the dropped one first, nobody twice
     gVF2CollectTogether = 1;
     fresh();
     drop(0, 0x50);
-    CHECK(strncmp(gLog, "new:0:372:80;", 13) == 0);
-    CHECK(gDrops[1] == 1 && gDrops[7] == 1 && gDrops[8] == 1 && gDrops[10] == 1 && drops() == 4);
-    CHECK(gDrops[0] == 0 && gDrops[2] == 0 && gDrops[3] == 0 && gDrops[4] == 0 && gDrops[5] == 0 && gDrops[6] == 0
-          && gDrops[9] == 0);
-    CHECK(CollectableItem.Count((ECarrying)0x50) == 4 && Money.balance == 15.0);   // 1 new + 3 sold at $5
-    CHECK(strstr(gLog, "drop:1:80:1;forget:1:1:0;go:1:3000400:2400;bend:1:1:0;sound:1:22:102;") != 0);
+    CHECK(strncmp(gLog, "new:0:372:80;drop:0:80:1;drop:1:80:2;", 37) == 0);
+    CHECK(up(0));                                                     // nothing is taken off the ground at the drop
+    CHECK(gDrops[0] == 1 && gDrops[1] == 1 && gDrops[7] == 1 && gDrops[8] == 1 && gDrops[10] == 1 && drops() == 5);
+    CHECK(gDrops[2] == 0 && gDrops[3] == 0 && gDrops[4] == 0 && gDrops[5] == 0 && gDrops[6] == 0 && gDrops[9] == 0);
+    CHECK(CollectableItem.Count((ECarrying)0x50) == 5 && Money.balance == 20.0);   // 1 new + 4 sold at $5
+    CHECK(strstr(gLog, "drop:1:80:2;forget:1:1:0;go:1:3000400:2400;bend:1:1:0;sound:1:22:102;") != 0);
     CHECK(strstr(gLog, "go:10:3000400:1400;") != 0);                  // health 25 or less: the slow speed
-    CHECK(strcmp(label(1), "Found something!") == 0 && strcmp(label(7), "Another one to sell!") == 0);
-    CHECK(strstr(gLog, "forget:0") == 0 && strstr(gLog, "go:0") == 0);   // the dropped child is the game's
-    CHECK(gRecords == 1 && gRecSlot == 0 && gRecKind == 0x50 && gRecRarity == 0 && gRecMoney == 15);
-    CHECK(gRecWho == ((1u << 1) | (1u << 7) | (1u << 8) | (1u << 10)) && gRecFirsts == (1u << 1));
-    // a second drop on the same item (another child now claims it): no copy more for anyone
+    CHECK(strcmp(label(1), "Another one to sell!") == 0 && strcmp(label(7), "Another one to sell!") == 0);
+    CHECK(strstr(gLog, "forget:0") == 0 && strstr(gLog, "go:0") == 0 && strstr(gLog, "carry:") == 0);
+    CHECK(gRecords == 1 && gRecSlot == 0 && gRecKind == 0x50 && gRecRarity == 0 && gRecMoney == 20);
+    CHECK(gRecWho == ((1u << 0) | (1u << 1) | (1u << 7) | (1u << 8) | (1u << 10)) && gRecFirsts == (1u << 0));
+    // a second drop on the same item (its claim let go; a credited child now claims it): the game's own pickup, no
+    // copy more for anyone
     fresh();
     item(0, 0x50, 300, 400, 1000, 101);
     drop(1, 0x50);
     CHECK(strcmp(gLog, "new:1:372:80;") == 0 && drops() == 0 && gRecords == 0);
-    CHECK(CollectableItem.Count((ECarrying)0x50) == 4);
-    // a new item of the same kind in the same yard slot (a new expiry): handed out again, the dropped child excluded
+    // that child picks it up (the game's own carry takes it) and its delivery pays nothing
+    fresh();
+    CHECK(pick(1, 0x50) && !up(0) && strcmp(gLog, "carry:1:80:0;") == 0);
+    putdown(1, 0x50);
+    CHECK(drops() == 0);
+    // the dropped child bends down after that: the item is gone, its claimed load pays nothing either
+    fresh();
+    CHECK(pick(0, 0x50) && strcmp(gLog, "carry:0:80:-1;") == 0);
+    putdown(0, 0x50);
+    CHECK(drops() == 0 && CollectableItem.Count((ECarrying)0x50) == 5 && Money.balance == 20.0);
+    // their next loads are the game's own again
+    fresh();
+    pick(1, 0x50);
+    putdown(1, 0x50);
+    CHECK(gDrops[1] == 1);
+    // a new item of the same kind in the same yard slot (a new expiry): credited again, the dropped child first
     fresh();
     item(0, 0x50, 300, 400, 2000, 101);
     drop(1, 0x50);
-    CHECK(gDrops[0] == 1 && gDrops[1] == 0 && gDrops[7] == 1 && gDrops[8] == 1 && gDrops[10] == 1 && drops() == 4);
-    CHECK(gRecords == 1 && gRecFirsts == 0 && gRecMoney == 20);
+    CHECK(gDrops[0] == 1 && gDrops[1] == 1 && gDrops[7] == 1 && gDrops[8] == 1 && gDrops[10] == 1 && drops() == 5);
+    CHECK(gRecords == 1 && gRecFirsts == 0 && gRecMoney == 25);
+    // a child the item did not credit (away at the drop, home now) dropped on it: the game's own, paid as usual
+    gPeople[3].raw[0x1BB88] = 0;
+    fresh();
+    item(0, 0x50, 300, 400, 2000, 103);
+    drop(3, 0x50);
+    CHECK(drops() == 0 && gRecords == 0);
+    pick(3, 0x50);
+    putdown(3, 0x50);
+    CHECK(gDrops[3] == 1 && drops() == 1 && !up(0));
+    gPeople[3].raw[0x1BB88] = 1;
     // the other yard slot, a rare item: its own words, its rarity in the record
     fresh();
     item(1, 0x5B + 8, 50, 60, 3000, 100);
     drop(0, 0x5B + 8);
-    CHECK(drops() == 4 && strcmp(label(1), "Found something rare!") == 0 && gRecRarity == 2 && gRecFirsts == 2u);
+    CHECK(drops() == 5 && strcmp(label(1), "Another one to sell!") == 0 && gRecRarity == 2 && gRecFirsts == 1u);
+    // a child carrying something: credited, its load kept (no run)
+    fresh();
+    *(int *)(gPeople[8].raw + 0x1BB9C) = 0x10;
+    item(0, 0x5C, 300, 400, 3500, 100);
+    drop(0, 0x5C);
+    CHECK(gDrops[8] == 1 && drops() == 5 && strstr(gLog, "forget:8") == 0 && strstr(gLog, "go:8") == 0);
+    CHECK(*(int *)(gPeople[8].raw + 0x1BB9C) == 0x10);
+    *(int *)(gPeople[8].raw + 0x1BB9C) = -1;
     // an adult dropped: nobody else gets one
     fresh();
     item(0, 0x57, 300, 400, 4000, 102);
@@ -400,12 +515,23 @@ int main() {
     item(0, 0x59, 300, 400, 6000, 100);
     drop(0, 0x5A);
     CHECK(drops() == 0);
-    // nobody else eligible: no record
+    // the byte 0: SetCarrying's Carry and Drop are the game's own
+    gVF2CollectTogether = 0;
+    fresh();
+    item(0, 0x61, 300, 400, 6500, 100);
+    pick(0, 0x61);
+    putdown(0, 0x61);
+    CHECK(strcmp(gLog, "carry:0:97:0;drop:0:97:1;") == 0);
+    gVF2CollectTogether = 1;
+    // nobody else eligible: the game's own pickup alone, no record, paid as usual
     fresh();
     for (int i = 1; i < 30; ++i) gPeople[i].raw[0x1BB84] = 0;
     item(0, 0x60, 300, 400, 7000, 100);
     drop(0, 0x60);
-    CHECK(drops() == 0 && gRecords == 0);
+    CHECK(drops() == 0 && gRecords == 0 && up(0));
+    pick(0, 0x60);
+    putdown(0, 0x60);
+    CHECK(gDrops[0] == 1 && drops() == 1);
     printf("== %d failure(s) ==\n", failures);
     return failures;
 }
@@ -419,7 +545,7 @@ def harness(tmp_path_factory):
     out = tmp_path_factory.mktemp("collect_together_cpp")
     text = block()
     text = text.replace('#pragma comment(linker, "/alternatename:', "// (alternatename) ")
-    for name in ("NewBehavior", "ForgetPlans", "PlanToGo", "PlanToBend", "PlanToPlaySound", "Drop"):
+    for name in ("NewBehavior", "ForgetPlans", "PlanToGo", "PlanToBend", "PlanToPlaySound", "Drop", "Carry"):
         decl = f'extern "C" void __cdecl VF2CollectTogether{name}Symbol();'
         assert decl in text
         text = text.replace(decl, "")
