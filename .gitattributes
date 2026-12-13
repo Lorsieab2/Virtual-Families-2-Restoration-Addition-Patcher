@@ -26,3 +26,6 @@ tests/test_package_hd_art.py -text
 assets/hd_art/** -text
 work/package_hd_art.py -text
 data/hd_renderer_source.json -text
+# Shared translations are listed in translations/manifest.json by exact-byte SHA-256, and Download from
+# GitHub... refuses a file whose hash differs; never let autocrlf rewrite their line endings.
+translations/**/*.tsv -text

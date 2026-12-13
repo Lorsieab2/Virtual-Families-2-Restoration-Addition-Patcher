@@ -78,6 +78,17 @@ def test_the_source_has_no_hard_coded_game_address():
     assert not found, f"literal addresses in the module source: {found}"
 
 
+def test_the_daily_changes_left_out_is_said_in_the_install_log():
+    """The Save slot holding other code, or no game clock found: no Daily changes record, the log installs without
+    it, and vf2history.log beside the DLL says so (as every other install fallback; a no-op in the test build)."""
+    cpp = (SRC / "b200history.cpp").read_text().replace("\r\n", "\n")
+    assert ('    if (!chainSave && !StatsAfterSave)\n'
+            '        Log("theGameState\'s Save slot holds other code of the executable\'s: no Daily changes record') in cpp
+    assert ('    else if (chainSave && !DailyClockFind())\n'
+            '        Log("CVillager::SetLeftHome\'s call of CGameTime::Seconds is not there: no Daily changes') in cpp
+    assert 'const wchar_t *file = L"vf2history.log";' in cpp
+
+
 def test_names_agree_everywhere():
     cpp = (SRC / "b200history.cpp").read_text()
     for needle in ('L"vf2history.ini"', 'L"FamilyHistory"', "B200History_Startup", 'L"vf2history.log"',
@@ -397,11 +408,13 @@ def test_the_plan(built, delta):
     scen = _scen()
     w = scen.HistoryWorld(CORE_EXE, built["test"], delta, install=False)
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 1
+    # + the Load slot and the Save slot (the Daily changes record chains Save, with or without Family Statistics)
+    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 2
     calls = {w.s(name) for name in S.CALL_HOOKS}
     assert {va for va, raw, data in writes if not data and raw[0] == 0xE8} == calls
     assert [(va, raw[0]) for va, raw, data in writes if not data and raw[0] == 0xE9] == [(w.s("V_IMPREGNATE"), 0xE9)]
-    assert [(va, len(raw)) for va, raw, data in writes if data] == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
+    assert [(va, len(raw)) for va, raw, data in writes if data] == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4),
+                                                                    (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
     status, writes = w.test_plan(False)
     assert (status, writes) == (0, [])
 
@@ -429,7 +442,7 @@ def test_resolver_scans_under_the_emulator(built):
     scen = _scen()
     w = scen.HistoryWorld.bare(CORE_EXE, built["test"], 0x1A0000, native_scan=False)
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 1
+    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 2   # the Load and Save slots
 
 
 @pytest.mark.parametrize("pin", ["ie_fire", "dv_divorce", "ds_marry", "v_impregnate"])
@@ -686,12 +699,14 @@ def test_every_mutation_is_caught(built, tmp_path, label, old, new, scenario):
 
 
 # ---- Family Statistics (tests/test_b200_family_statistics.py has the rest): the bridge in this DLL
-def test_the_save_slot_is_planned_only_with_family_statistics(built):
+def test_the_save_slot_is_planned_with_or_without_family_statistics(built):
+    """The Daily changes record (area 7) chains theGameState's Save slot as Family Statistics does: planned either
+    way, the stock Save what it chains."""
     scen = _scen()
     w = scen.HistoryWorld(CORE_EXE, built["test"], 0, install=False)
     status, writes = w.test_plan(True)
     data = [(va, len(raw)) for va, raw, d in writes if d]
-    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
+    assert status == 1 and data == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4), (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
     w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
     status, writes = w.test_plan(True)
     data = [(va, len(raw)) for va, raw, d in writes if d]

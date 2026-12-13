@@ -51,6 +51,9 @@ The copy, and how each file stays valid for the copied, renamed save
       name changes, a "Family Renamed" record (Rename Family's) is added to the newest file. The Family Tree
       Maker's tree files (".tree") get the new slot and family name; file names that say "Save <N>" say the
       target's number.
+    * Not copied: "Save <N>\\Family Tree" (made again each time) and "Save <N>\\Logs\\Reconciliation" (the read-only
+      reconciliation's report, vf2_reconcile: written again the next time a family window shows the slot; a copy
+      would name the source's slot). Each report file left out is listed (CopyResult.skipped).
 
 Safety
     * Refused while the game that uses the save folder is running. The target is any slot but the source.
@@ -107,6 +110,10 @@ SIDECAR_WHAT = {"Children": "Up to 28 Children", "Outfits": "outfit pictures", "
                 "Skin Tones": "skin tones", "Item Slots": "item slots out of sight",
                 "Furniture Layers": "furniture layers"}
 EXPORTS_FOLDER = "Family Tree"                          # Save <N>\Family Tree: made again each time; not copied
+# Save <N>\Logs\Reconciliation: the read-only reconciliation's report (vf2_reconcile, "Logs\\" + REPORT_FOLDER),
+# written again whenever a family window shows the slot. Neither copied nor moved.
+REGENERATED = ("Logs", "Reconciliation")
+REGENERATED_WHY = "the read-only reconciliation's report, written again the next time a family window shows the slot"
 TREE_FORMAT = "Virtual Families 2 Patcher family tree"   # vf2_tree_memory.FORMAT
 FLAG_FIRST = reader.HEADER_SIZE + 0x79                   # the settings file's in-use flag of slot 1 (gs+0x25B99)
 REPLACED = "replaced by copy"
@@ -517,6 +524,13 @@ def _retarget_name(name: str, source: int, target: int) -> str:
     return re.sub(_SAVE_WORD.format(n=source), f"Save {target}", name)
 
 
+def regenerated(inner: Path) -> bool:
+    """A file inside "Save <N>" (``inner``: relative to it) that a family window writes again: the reconciliation
+    report (REGENERATED)."""
+    parts = tuple(p.casefold() for p in Path(inner).parts)
+    return len(parts) > len(REGENERATED) and parts[:len(REGENERATED)] == tuple(p.casefold() for p in REGENERATED)
+
+
 def _patcher_files(root: Path) -> list[Path]:
     """Every file under the slot's patcher folder, relative, except the Family Tree Maker's pictures (Family Tree)."""
     found: list[Path] = []
@@ -560,6 +574,9 @@ def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
     out = slot_root(folder, target)
     history: list[NewFile] = []
     for relative in _patcher_files(root):
+        if regenerated(relative):
+            plan.skipped.append((root / relative, REGENERATED_WHY))
+            continue
         data = lp.long_path(root / relative).read_bytes()
         moved = Path(*[_retarget_name(part, source, target) for part in relative.parts])
         what = "patcher file"

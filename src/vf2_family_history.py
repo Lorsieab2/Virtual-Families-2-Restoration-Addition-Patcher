@@ -11,7 +11,8 @@ Each record is the Virtual Villagers patcher's layout: a heading "[YYYY-MM-DD HH
 "  Label: value" lines, a family member's own lines one step further in ("    Sex: Female"), then a blank line.
 The kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Revived, Left Home, Generation, New Generation, Random
 Event (an "Email Event" or a "Popup Event"), Roll the Dice, Pick an Event, Collected Together, Evict Family, Start Over, Family Renamed, Appearance
-changed, Family Tree.
+changed, Family Tree, Daily changes (the Virtual Villagers patcher's: once a game day, a family member's own health
+and sickness changes; kept for the record, it changes nobody's place in the tree).
 Only the records after the last Evict Family belong to the family in the save.
 
 Virtual Families 2's own (VF2 origin/feat/family-history 9bfd948, docs/FAMILY_HISTORY.md): an e-mail is "Email

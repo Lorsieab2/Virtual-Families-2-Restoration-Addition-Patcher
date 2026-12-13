@@ -32,6 +32,7 @@ import vf2_how_to_use
 import vf2_last_names
 import vf2_log_tools
 import vf2_long_paths as lp
+import vf2_reconcile_view as reconcile_view
 import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
@@ -1110,6 +1111,9 @@ class ToolsTabMixin:
         copy_button = ttk.Button(buttons, text="Copy")
         copy_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1142,6 +1146,7 @@ class ToolsTabMixin:
             copy_button.configure(text="Copy" if verb == "copy" else verb.capitalize() + "...")
             info = chosen_slot()
             where = folder()
+            reconcile_view.show(dialog, reconcile_var, where, reconcile_view.slot_of(where, info), export=False)
             problem = None
             if where is None:
                 problem = "No save folder was found for this game."
@@ -1215,6 +1220,15 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
+            if result.recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report "
+                                 f"({len(result.recycled)} file(s) in Logs\\Reconciliation) was sent to the Recycle "
+                                 f"Bin, not moved; Save {result.target}'s is written again the next time a family "
+                                 f"window shows it.\n")
+            if result.not_recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report could not "
+                                 f"be sent to the Recycle Bin ({result.recycle_problem}); it is still here:\n"
+                                 + "".join(f"  {lp.shown_path(p)}\n" for p in result.not_recycled))
             aside = (f"\n\nThe {len(result.removed)} file(s) Save {result.target} held before are kept in "
                      f"{result.set_aside}." if result.set_aside else "")
             messagebox.showinfo(
@@ -1299,7 +1313,13 @@ class ToolsTabMixin:
             if result.aside_folder is not None:
                 lines.append(f"The files that were in Save {result.target} are kept in {result.aside_folder}.")
             for path, why in result.skipped:
-                lines.append(f"Not copied: {path.name} ({why}).")
+                if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
+                    lines.append(f"Not copied: {path.name} ({why}).")
+            report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
+            if report_left:
+                self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "
+                                 f"({len(report_left)} file(s)) was left out of the copy; Save {result.target}'s is "
+                                 f"written again the next time a family window shows it.\n")
             lines += result.notes
             lines.append(f"Backup: {result.backup.backup_folder}")
             messagebox.showinfo("Copy Player Slot", "\n\n".join(lines), parent=dialog)
@@ -1395,6 +1415,9 @@ class ToolsTabMixin:
         rename_button = ttk.Button(buttons, text="Rename")
         rename_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1410,6 +1433,7 @@ class ToolsTabMixin:
             counter_var.set(shown)
             counter.configure(foreground="#a01010" if too_long else "")
             info = chosen_slot()
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), info))
             problem = None
             if folder() is None:
                 problem = "No save folder was found for this game."
@@ -1561,6 +1585,9 @@ class ToolsTabMixin:
         go_button = ttk.Button(buttons, text="Repair Saves & Logs..." if repair else "Check")
         go_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1573,6 +1600,7 @@ class ToolsTabMixin:
             return info if info is not None and where is not None and _has_save(where, info) else None
 
         def refresh(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen()))
             problem = None
             if folder() is None:
                 problem = "No save folder was found for this game."
@@ -1979,6 +2007,9 @@ class ToolsTabMixin:
         apply_button = ttk.Button(buttons, text="Apply...")
         apply_button.pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=640, justify="left").grid(
+            row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
         normal_font = tkfont.nametofont("TkDefaultFont")
@@ -2084,6 +2115,7 @@ class ToolsTabMixin:
             return out
 
         def refresh_check(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen_slot()))
             problem = None
             tree = state["tree"]
             if folder() is None:
@@ -2545,6 +2577,9 @@ class ToolsTabMixin:
         apply_button = ttk.Button(buttons, text="Apply")
         apply_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=7, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -2606,6 +2641,7 @@ class ToolsTabMixin:
                                         foreground="#c00000" if changed else "")
 
         def refresh_check(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen_slot()))
             family = state["family"]
             problem = None
             if folder() is None:
@@ -3070,6 +3106,9 @@ class ToolsTabMixin:
         pick_label = ttk.Label(pick_row, text="Set other saves to Paused: none chosen")
         pause_button = ttk.Button(frame, text="Set the saves to Paused")
         pause_button.grid(row=10, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=11, column=0, columnspan=3, sticky="w", pady=(8, 0))
         unpaused: list[Path] = []
 
         def show_picked() -> None:
@@ -3147,6 +3186,7 @@ class ToolsTabMixin:
 
         def check(*_args) -> None:
             info = chosen_slot()
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), info))
             target = target_var.get()
             if folder() is None:
                 problem = "No save folder was found for this game."

@@ -463,8 +463,16 @@ Check Saves & Logs checks whether the patcher's logs and data files for a
 family agree with its save (the save and its older copy, the slot menu's name,
 the Family History log, the Names and Last Names files, the Up to 28 Children,
 outfit pictures, Revive and Skin Tones files, Family Statistics and the game's
-own log). Each file is marked OK, WRONG, NOTE or UNCHECKED. It only reads, so
-the game may stay open.
+own log). Each file is marked OK, WRONG, NOTE or UNCHECKED. It changes no save
+or log, so the game may stay open.
+Every window that picks a family (Check and Repair Saves & Logs, Rename
+Family, Copy Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree
+Maker) also shows a read-only reconciliation line: it follows every family
+member through the save, the game's previous save and the Family History log,
+and says whether anyone is lost, renamed or changed with no record. Two family
+members of one name are told apart by their looks. Its report (Check writes it
+too) is Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation; Copy and Move
+leave it out. Nothing else is written.
 Repair Saves & Logs puts right only what can be put right safely, only what you
 tick: it ends cut-off Family History records, sets damaged data files aside
 (never deletes them), restores whole names the Names file lost when the log

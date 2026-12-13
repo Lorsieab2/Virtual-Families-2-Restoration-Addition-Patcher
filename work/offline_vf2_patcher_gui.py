@@ -33,7 +33,7 @@ import vf2_picture_preview
 import vf2_custom_events
 import vf2_more_events
 import scroll_both
-from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page, window_page
+from vf2_scrollbars import fit_window, idle_until_destroyed, scroll_page_wheel, scrolling_page, window_page
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
@@ -1004,7 +1004,7 @@ class SettingsRowStack:
     def schedule_layout(self) -> None:
         if self._pending is None:
             with contextlib.suppress(tk.TclError):
-                self._pending = self.canvas.after_idle(self.layout)
+                self._pending = idle_until_destroyed(self.canvas, self.layout)
 
     def layout(self) -> None:
         self._pending = None
@@ -2054,7 +2054,12 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _on_settings_canvas_configure(self, event: tk.Event) -> None:
         self.settings_rows.set_width(event.width)
-        self.root.after_idle(self._resize_all_markup_labels)
+        if getattr(self, "_markup_resize_job", None) is None:     # once for any number of Configure events
+            self._markup_resize_job = idle_until_destroyed(self.settings_canvas, self._resize_markup_labels_now)
+
+    def _resize_markup_labels_now(self) -> None:
+        self._markup_resize_job = None
+        self._resize_all_markup_labels()
 
     def _markup_label(self, parent: tk.Widget, text: str) -> tk.Text:
         widget = tk.Text(
@@ -2084,7 +2089,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         widget.bind("<Configure>", lambda _event, text_widget=widget: self._resize_markup_label(text_widget))
         widget.bind("<MouseWheel>", self._scroll_settings_canvas)
         self.description_widgets.append(widget)
-        self.root.after_idle(lambda text_widget=widget: self._resize_markup_label(text_widget))
+        # Queued on the label itself and cancelled if it goes first (a reload, or the window closed at once).
+        idle_until_destroyed(widget, lambda text_widget=widget: self._resize_markup_label(text_widget))
         return widget
 
     def _category_header(self, parent: tk.Widget, text: str, color: str) -> tk.Label:
