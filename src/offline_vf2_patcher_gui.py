@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+import queue
 import re
 import subprocess
 import threading
@@ -868,6 +869,8 @@ def restore_destination_text(backup_dir: str) -> str:
 # How often the main thread pumps the event loop while a worker runs. Small
 # enough that the bar animates smoothly, large enough not to spin the CPU.
 WAIT_POLL_SECONDS = 0.03
+# How often the main thread looks for what a patching run's worker thread handed it (_drain_worker_inbox).
+WORKER_POLL_MS = 50
 
 # How long to keep retrying the modal grab before giving up loudly.
 GRAB_TIMEOUT_SECONDS = 2.0
@@ -3309,10 +3312,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         except patcher.PatchError as exc:
             self._set_error(str(exc))
             return
-        args.progress_callback = lambda message: self.root.after(
-            0,
-            lambda text=message: self._append_log(text + "\n"),
-        )
+        inbox = self._worker_inbox()                    # the run's lines, shown by the main thread as they come
+        args.progress_callback = lambda message: inbox.put(("log", message + "\n"))
 
         if not dry_run and not messagebox.askyesno(
             f"Enable/Disable {APP_DISPLAY_NAME}",
@@ -3412,8 +3413,9 @@ class VF2PatcherGUI(ToolsTabMixin):
             "Checking your game files and preparing the patches.\n"
             "This can take a minute on a full release.\n"
         )
+        inbox = self._worker_inbox()
 
-        def worker() -> None:
+        def worker() -> None:              # never touches Tk, and holds nothing of the window (see _worker_inbox)
             stdout = io.StringIO()
             stderr = io.StringIO()
             success = True
@@ -3430,7 +3432,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             output = stdout.getvalue()
             err_output = stderr.getvalue()
             summary = getattr(args, "last_apply_summary", None) if args is not None else None
-            self.root.after(0, lambda: self._finish_worker(label, success, message, output, err_output, summary, dry_run))
+            inbox.put(("done", (label, success, message, output, err_output, summary, dry_run)))
 
         # If the thread cannot start -- the OS refusing another thread is the
         # real case -- nothing will ever call _finish_worker, and the popup
@@ -3441,6 +3443,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # is never scheduled.
         try:
             threading.Thread(target=worker, daemon=True).start()
+            self.root.after(WORKER_POLL_MS, self._drain_worker_inbox)
         except RuntimeError as exc:
             self._close_work_wait()
             self._set_busy(False)
@@ -3453,6 +3456,35 @@ class VF2PatcherGUI(ToolsTabMixin):
                 f"{label} could not be started because a worker thread "
                 f"could not be created:\n\n{exc}",
             )
+
+    def _worker_inbox(self) -> queue.SimpleQueue:
+        """What a patching run's worker thread hands the main thread: ("log", text) for each line of the run and
+        ("done", the _finish_worker arguments) at its end. A worker thread never calls Tk itself: with no main loop
+        to take the call it waits for one (a run that never finishes), and a window it held the last reference to
+        would be freed on that thread, which makes Tcl abort the patcher. It only puts in this queue, which the main
+        thread empties (_drain_worker_inbox)."""
+        inbox = self.__dict__.get("_inbox")
+        if inbox is None:
+            inbox = self._inbox = queue.SimpleQueue()
+        return inbox
+
+    def _drain_worker_inbox(self) -> None:
+        """On the main thread, every WORKER_POLL_MS while a run goes on: its lines shown, and its end handled."""
+        inbox, finished = self._worker_inbox(), None
+        while finished is None:
+            try:
+                kind, value = inbox.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "log":
+                self._append_log(value)
+            else:
+                finished = value
+        if finished is not None:
+            self._finish_worker(*finished)
+            return
+        with contextlib.suppress(tk.TclError):              # the window was closed meanwhile
+            self.root.after(WORKER_POLL_MS, self._drain_worker_inbox)
 
     def _finish_worker(
         self,
