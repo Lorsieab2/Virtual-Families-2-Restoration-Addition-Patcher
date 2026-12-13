@@ -10,7 +10,7 @@ call looked up by name). Layers:
 * always: the port is in the Pick an Event block, the dialog procedure attaches it at WM_INITDIALOG, every call it
   looks up is a user32 export in the table's order, and it imports nothing (no dllimport, no new placeholder);
 * with Visual Studio (VF2_VCVARS32): the port, cut from the generator, and the header are built into one harness.
-  Two copies of Pick an Event's template (400 x 236 at Segoe UI 9, its five controls) are made for real, one
+  Two copies of Pick an Event's template (400 x 236 at Segoe UI 9, resizable, its six controls) are made for real, one
   attached by the header and one by the port, and driven by the same messages: opening, shrinking to the smallest
   size, every bar code, the wheel, Shift + the wheel, the tilt wheel, a control taking the focus, a control hidden
   and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
@@ -108,12 +108,13 @@ static void Item(unsigned atom, DWORD style, int x, int y, int cx, int cy, int i
     L(style | WS_CHILD | WS_VISIBLE); L(0); W(x); W(y); W(cx); W(cy); W(id & 0xFFFF); W(0xFFFF); W(atom); T(text); W(0);
 }
 static void Build() {
-    L(DS_MODALFRAME | DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU); L(0); W(0); W(0); W(0);
-    W(400); W(236); W(0); W(0); T(L"Pick an Event"); W(9); T(L"Segoe UI");
-    Item(0x82, 0, 8, 6, 232, 10, -1, L"Choose the event that will happen next:");
-    Item(0x83, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP, 8, 18, 232, 190,
+    L(DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX); L(0); W(0); W(0);
+    W(0); W(400); W(236); W(0); W(0); T(L"Pick an Event"); W(9); T(L"Segoe UI");
+    Item(0x82, 0, 8, 6, 232, 10, 3004, L"Choose the event that will happen next:");
+    Item(0x83, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP, 8, 18, 232, 176,
          3001, L"");
-    Item(0x81, ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, 248, 18, 144, 190, 3002, L"");
+    Item(0x81, ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, 248, 18, 144, 176, 3002, L"");
+    Item(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 8, 198, 384, 12, 3003, L"Override");
     Item(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 212, 214, 96, 16, IDOK, L"Pick This Event");
     Item(0x80, BS_PUSHBUTTON | WS_TABSTOP, 312, 214, 80, 16, IDCANCEL, L"Cancel");
 }
