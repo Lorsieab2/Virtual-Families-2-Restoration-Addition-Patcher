@@ -99,7 +99,7 @@ def test_the_rules_are_vvs():
     for text in ("Grant Youth (-35 years, min age 5)", "Grant Running", "Set Age to 18", "Change Appearance",
                  "Do you want to buy %s for %s?\\nPress OK to confirm, or Cancel.",
                  "Press ESC to exit this menu.", "Warning: This will change the family member's head genetics.",
-                 "This family member is already full of youth. No money has been spent.", "Not enough money."):
+                 "This family member is already full of youth. No money has been deducted.", "Not enough money."):
         assert f'L"{text}"' in SOURCE, text
 
 
@@ -395,7 +395,7 @@ def test_a_row_not_bought_is_logged_cancelled_or_refused(harness):
 def test_the_price_is_paid_only_on_ok_and_only_when_something_changes(harness):
     out = harness("y", "money", "100000", "set", "0", "age", "360", "buy", "0", str(AGE18), "dump", "0")
     assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
-    assert any("No changes were needed. No money has been spent." in x for x in out)
+    assert any("No changes were needed. No money has been deducted." in x for x in out)
     out = harness("y", "money", "49999", "set", "0", "age", "200", "buy", "0", str(AGE18), "dump", "0")
     assert results(out) == [INSUFFICIENT] and dump(out)["age"] == 200 and dump(out)["spends"] == 0
     out = harness("y", "money", "50000", "set", "0", "age", "200", "buy", "0", str(AGE18), "dump", "0")
@@ -596,7 +596,7 @@ def test_reset_to_original_uses_vvs_words_and_asks_before_the_sex(harness):
     # known, the other sex: asked first; No changes nothing at all
     out = harness("n", "money", "5000", "orig", "1", "10", "11", "chooser", "0", "ro", "dump", "0")
     box, unchanged = boxes(out)                 # the question, then OK's own "unchanged" notice
-    assert unchanged == "BOX [Upgrades] The appearance is unchanged. No money has been spent."
+    assert unchanged == "BOX [Upgrades] The appearance is unchanged. No money has been deducted."
     assert box.startswith("BOX [Reset to original] Reset Ann to their original look?||Their original sex is female, "
                           "so the sex is changed back at once.")
     assert results(out) == [NO_CHANGE] and (dump(out)["head"], dump(out)["sex"]) == (3, 0)
