@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import offline_vf2_patcher_gui as gui
 import vf2_how_to_use as guides
 import vf2_save_backup as sb
+from save_snapshots import without_reconciliation_reports
 
 FOLDER = "Virtual Families 2 - Modded B202"
 
@@ -344,7 +345,9 @@ class ToolsTabTests(unittest.TestCase):
             gzip.decompress((fixtures / "one_generation_slot3.ldw.gz").read_bytes()))
 
     def _snapshot(self):
-        return {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()}
+        """Every file but the read-only reconciliation's reports (save_snapshots)."""
+        return without_reconciliation_reports(
+            {p.relative_to(self.folder): p.read_bytes() for p in self.folder.rglob("*") if p.is_file()})
 
     def test_rename_family_is_on_the_tools_tab_with_a_guide(self):
         labels = []
@@ -916,7 +919,7 @@ class ToolsTabTests(unittest.TestCase):
             text = self.info.call_args[0][1]
             self.assertTrue(text.startswith("Game speed set to Paused in 2 save(s)"))
             self.assertIn("Virtual Families 22.ldw (not a family's save", text)
-            self.assertEqual(live(self.folder), live_before)
+            self.assertEqual(without_reconciliation_reports(live(self.folder)), live_before)
             self.assertEqual(gsp.unpaused_backup_saves(self.folder), [])
             self.assertFalse(dialog._vf2_pause_backups_var.get())
             self.assertEqual(dialog._vf2_pick_label.cget("text"), "Set other saves to Paused: none chosen")
