@@ -38,6 +38,10 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+// Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
+// Villagers patcher's header, byte for byte (data/scroll_both_source.json). Each dialog calls
+// scroll_both_attach at WM_INITDIALOG.
+#include "../shared/scroll_both.h"
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -511,6 +515,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         FillStoryList(dlg);
         ShowStoryValues(dlg);
         ShowLooks(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_COMMAND: {

@@ -806,6 +806,7 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         }
         CeEffectFields(dlg);
         CeTestStep(dlg, CE_DLG_EFFECT);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_COMMAND:
@@ -879,6 +880,7 @@ static INT_PTR CALLBACK CeOutcomeProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) 
         CeShowCount(dlg, ID_OC_RESULT, ID_OC_RESULT_COUNT, CE_MAX_TEXT);
         CeOutcomeRows(dlg, s, 0);
         CeTestStep(dlg, CE_DLG_OUTCOME);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_COMMAND: {
@@ -1001,6 +1003,7 @@ static INT_PTR CALLBACK CeAnswerProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         CeShowCount(dlg, ID_AN_LABEL, ID_AN_LABEL_COUNT, CE_MAX_CHOICE);
         CeAnswerRows(dlg, s, 0);
         CeTestStep(dlg, CE_DLG_ANSWER);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     case WM_COMMAND: {
         int id = LOWORD(wp);
@@ -1133,6 +1136,7 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         CeWriterRows(dlg, s, 0);
         if (s->purchase) CeEditorInit(dlg, s);
         CeTestStep(dlg, s->purchase ? CE_DLG_EDITOR : CE_DLG_WRITER);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     case WM_COMMAND: {
         int id = LOWORD(wp);
