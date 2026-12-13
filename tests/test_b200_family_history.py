@@ -266,11 +266,13 @@ def test_the_plan(built, delta):
     scen = _scen()
     w = scen.HistoryWorld(CORE_EXE, built["test"], delta, install=False)
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 1
+    # + the Load slot and the Save slot (the Daily changes record chains Save, with or without Family Statistics)
+    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 2
     calls = {w.s(name) for name in S.CALL_HOOKS}
     assert {va for va, raw, data in writes if not data and raw[0] == 0xE8} == calls
     assert [(va, raw[0]) for va, raw, data in writes if not data and raw[0] == 0xE9] == [(w.s("V_IMPREGNATE"), 0xE9)]
-    assert [(va, len(raw)) for va, raw, data in writes if data] == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4)]
+    assert [(va, len(raw)) for va, raw, data in writes if data] == [(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT, 4),
+                                                                    (w.s("GS_VTABLE") + S.GS_SAVE_VSLOT, 4)]
     status, writes = w.test_plan(False)
     assert (status, writes) == (0, [])
 
@@ -298,7 +300,7 @@ def test_resolver_scans_under_the_emulator(built):
     scen = _scen()
     w = scen.HistoryWorld.bare(CORE_EXE, built["test"], 0x1A0000, native_scan=False)
     status, writes = w.test_plan(True)
-    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 1
+    assert status == 1 and len(writes) == len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 2   # the Load and Save slots
 
 
 @pytest.mark.parametrize("pin", ["ie_fire", "dv_divorce", "ds_marry", "v_impregnate"])
