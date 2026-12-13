@@ -664,34 +664,32 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
         self.assertNotIn("Please wait", self.app.status_var.get())
 
     def _capture_after(self):
-        """Collect what the worker hands back via root.after().
+        """Watch for the run's end.
 
-        _run_worker finishes by posting _finish_worker with root.after(0),
-        which only runs inside a live mainloop. These tests never call
-        mainloop() -- doing so would block the runner -- so the callback is
-        captured and invoked directly. That still exercises the real
-        _finish_worker; only Tk's delivery is stood in for.
+        _run_worker's worker never calls Tk: it puts its lines and its end in
+        the app's queue (_worker_inbox), and the main thread empties it every
+        WORKER_POLL_MS from a root.after() timer (_drain_worker_inbox). These
+        tests never call mainloop() -- doing so would block the runner -- so
+        _drain runs Tk's timers with root.update(). That still exercises the
+        real _drain_worker_inbox and _finish_worker.
         """
-        posted = []
-        original = self.root.after
+        finished = []
+        original = self.app._finish_worker
 
-        def spy(delay, callback=None, *args):
-            if callback is not None and delay == 0:
-                posted.append(lambda: callback(*args))
-                return "after#test"
-            return original(delay, callback, *args)
+        def spy(*args, **kwargs):
+            finished.append(args)
+            return original(*args, **kwargs)
 
-        self.root.after = spy
-        return posted
+        self.app._finish_worker = spy
+        return finished
 
-    def _drain(self, posted, timeout=5.0):
-        """Run whatever the worker posted, once it has posted it."""
+    def _drain(self, finished, timeout=5.0):
+        """Run the main thread's side until the worker's end was handled."""
         deadline = time.monotonic() + timeout
-        while not posted and time.monotonic() < deadline:
+        while not finished and time.monotonic() < deadline:
+            self.root.update()
             time.sleep(0.01)
-        self.assertTrue(posted, "the worker never posted its completion")
-        while posted:
-            posted.pop(0)()
+        self.assertTrue(finished, "the worker never handed back its end")
 
     def test_patching_shows_the_wait_popup_too_not_only_loading(self):
         """The owner asked for the popup while PATCHING, not only loading.
@@ -868,8 +866,9 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
             # an unbound protocol would close the window on the X.
             self.assertTrue(wait.protocol("WM_DELETE_WINDOW"),
                             "no close handler bound, so the X would destroy it")
-            self.assertFalse(wait.resizable()[0])
-            self.assertFalse(wait.resizable()[1])
+            # Resizable, with both scroll bars (the owner, 2026-12-12: every window).
+            self.assertTrue(wait.resizable()[0])
+            self.assertTrue(wait.resizable()[1])
         finally:
             wait.close()
 

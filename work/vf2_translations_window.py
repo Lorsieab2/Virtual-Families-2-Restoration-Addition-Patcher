@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
 import threading
@@ -23,7 +23,8 @@ import vf2_translation_format as tfmt
 import vf2_translation_strings as tstr
 import vf2_translations as tr
 import vf2_translations_github as ghub
-from vf2_scrollbars import fit_window, scrolling_page, window_page
+import scroll_both
+from vf2_scrollbars import fit_window, scrolled_listbox, scrolling_page, window_page
 
 TITLE = "Translations"
 GAME = "vf2"
@@ -208,7 +209,9 @@ class TranslationsWindow:
         listed = ttk.LabelFrame(frame, text="Translations in the patcher", padding=10)
         # Several at once: click, Ctrl+click, Shift+click (Tk's "extended" mode), Ctrl+A and Select All.
         # Selecting here never changes the game's language; that is only the box above.
-        self.listbox = tk.Listbox(listed, height=7, activestyle="none", selectmode="extended", exportselection=False)
+        # Both scroll bars, always shown (the owner, 2026-12-12).
+        list_box, self.listbox = scrolled_listbox(listed, height=7, activestyle="none", selectmode="extended",
+                                                  exportselection=False)
         self.listbox.bind("<Double-Button-1>", lambda _e: self.edit())
         for sequence in ("<Control-a>", "<Control-A>", "<<SelectAll>>"):
             self.listbox.bind(sequence, self._select_all_key)
@@ -232,7 +235,7 @@ class TranslationsWindow:
         under_list.append(ttk.Label(listed, textvariable=self.drop_hint, foreground="#666666"))
         for widget, pady in reversed(list(zip(under_list, ((4, 0), (6, 0), (6, 0), (4, 0))))):
             widget.pack(side="bottom", anchor="w", fill="x" if isinstance(widget, ttk.Frame) else "none", pady=pady)
-        self.listbox.pack(fill="both", expand=True)
+        list_box.pack(fill="both", expand=True)
 
         group = ttk.LabelFrame(frame, text="Share", padding=10)
         ttk.Label(group, text=tr.SHARE_INVITE, wraplength=700).pack(anchor="w")
@@ -345,11 +348,11 @@ class TranslationsWindow:
         name = self.new_language.get()
         code = dict(tr.LANGUAGES).get(name, "")
         if name == OTHER_LANGUAGE:
-            name = (simpledialog.askstring(TITLE, "The language's own name (as its speakers write it):",
+            name = (scroll_both.ask_string(TITLE, "The language's own name (as its speakers write it):",
                                            parent=self.window) or "").strip()
             if not name:
                 return None
-            code = (simpledialog.askstring(TITLE, "Its language code (e.g. fr, tr, ja, zh-Hans); leave empty "
+            code = (scroll_both.ask_string(TITLE, "Its language code (e.g. fr, tr, ja, zh-Hans); leave empty "
                                                   "if you do not know it:", parent=self.window) or "").strip()
         if tfmt.contains_email(name) or tfmt.contains_email(code):
             messagebox.showerror(TITLE, tfmt.EMAIL_MESSAGE, parent=self.window)
@@ -622,8 +625,7 @@ class TranslationsWindow:
     def show_guide(self) -> tk.Toplevel:
         window = tk.Toplevel(self.window)
         window.title("How to use: Translations")
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
+        frame = scroll_both.scroll_window(window, padding=16)  # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text=HELP[0], font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
         for line in HELP[1]:
             ttk.Label(frame, text=line, wraplength=520, justify="left").pack(anchor="w", pady=(0, 6))
@@ -638,6 +640,14 @@ class TranslationsWindow:
             editor.save()
         self.drop.remove()
         self.window.destroy()
+
+
+def _read(folder: Path, http) -> tuple[list, str]:
+    """The translations on GitHub and "" (or [] and what went wrong). Called on a worker thread: no Tk here."""
+    try:
+        return ghub.list_remote(folder, http), ""
+    except ghub.GitHubError as exc:
+        return [], str(exc)
 
 
 class DownloadDialog:
@@ -657,17 +667,19 @@ class DownloadDialog:
         win = self.window = tk.Toplevel(master)
         win.title("Download from GitHub")
         win.geometry("660x420")
-        frame = ttk.Frame(win, padding=12)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both scroll bars always shown, and resizable (the owner, 2026-12-12); the list has its own.
+        frame = window_page(win, padding=12)
+        scroll_both.always_resizable(win)
         ttk.Label(frame, text="Translations in the public translations folder on the patcher's GitHub page. Select "
                               "one or more (Ctrl+click, Shift+click) and press Download. No account is needed and "
                               "nothing about you is sent.", wraplength=620).pack(anchor="w")
-        self.tree = ttk.Treeview(frame, columns=[c for c, _t, _w in self.COLUMNS], show="headings",
-                                 selectmode="extended", height=10)
+        # Asks for a few rows: the list fills what the window has left, so the buttons under it stay in view.
+        holder, self.tree = scroll_both.scrolled(frame, ttk.Treeview, columns=[c for c, _t, _w in self.COLUMNS],
+                                                 show="headings", selectmode="extended", height=6)
         for column, title, width in self.COLUMNS:
             self.tree.heading(column, text=title)
             self.tree.column(column, width=width, anchor="w")
-        self.tree.pack(fill="both", expand=True, pady=(8, 0))
+        holder.pack(fill="both", expand=True, pady=(8, 0))
         self.status = tk.StringVar(master=win, value="Reading the list from GitHub...")
         ttk.Label(frame, textvariable=self.status, wraplength=620, foreground="#245a9a").pack(anchor="w", pady=(6, 0))
         row = ttk.Frame(frame)
@@ -678,21 +690,31 @@ class DownloadDialog:
         ttk.Button(row, text="Close", command=win.destroy).pack(side="right")
         win.bind("<Escape>", lambda _e: win.destroy())
         if background:
-            threading.Thread(target=self._read_in_background, daemon=True).start()
+            # The worker thread never touches Tk and holds nothing of the window: with no main loop to take a Tk
+            # call it would wait for one, and a window freed on it makes Tcl abort the patcher. It leaves the list
+            # in `box`, which the window looks at (_show_when_read).
+            box: list = []
+            folder, http = self.folder, self.http
+            threading.Thread(target=lambda: box.append(_read(folder, http)), daemon=True).start()
+            self.window.after(self.POLL_MS, lambda: self._show_when_read(box))
         else:
             self.show(*self._read())
 
-    def _read(self) -> tuple[list, str]:
-        try:
-            return ghub.list_remote(self.folder, self.http), ""
-        except ghub.GitHubError as exc:
-            return [], str(exc)
+    POLL_MS = 100
 
-    def _read_in_background(self) -> None:
-        remotes, problem = self._read()
+    def _read(self) -> tuple[list, str]:
+        return _read(self.folder, self.http)
+
+    def _show_when_read(self, box: list) -> None:
+        """On the main thread: the list shown once the worker has read it (nothing if the dialog was closed)."""
         try:
-            self.window.after(0, lambda: self.show(remotes, problem))
-        except (tk.TclError, RuntimeError):
+            if not self.window.winfo_exists():
+                return
+            if box:
+                self.show(*box[0])
+            else:
+                self.window.after(self.POLL_MS, lambda: self._show_when_read(box))
+        except tk.TclError:
             pass                                    # the dialog was closed meanwhile
 
     def show(self, remotes: list, problem: str = "") -> None:
@@ -745,8 +767,7 @@ class CreditDialog:
         win = self.window = tk.Toplevel(master)
         win.title("Credit name")
         win.transient(master)
-        frame = ttk.Frame(win, padding=14)
-        frame.pack(fill="both", expand=True)
+        frame = scroll_both.scroll_window(win, padding=14)     # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text="Credit name (required):", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.var = tk.StringVar(master=win, value="")
         self.entry = ttk.Entry(frame, textvariable=self.var, width=40)
@@ -871,10 +892,7 @@ class TranslationEditor:
                                     ("translation", "Translation", 440)):
             self.tree.heading(column, text=text)
             self.tree.column(column, width=width, stretch=column != "status")
-        bar = ttk.Scrollbar(table, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        bar.pack(side="right", fill="y")
+        scroll_both.bars(self.tree, table)              # both bars, always shown
         self.tree.tag_configure("error", foreground="#c00")
         self.tree.tag_configure("changed", foreground="#a60")
         self.tree.tag_configure("old", foreground="#888")
@@ -889,11 +907,11 @@ class TranslationEditor:
         notes = ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000)
         notes.pack(anchor="w")
         ttk.Label(edit, text="English:").pack(anchor="w")
-        self.english_text = tk.Text(edit, height=4, wrap="word", background="#f3f3f3")
-        self.english_text.pack(fill="x")
+        holder, self.english_text = scroll_both.scrolled(edit, tk.Text, height=4, wrap="word", background="#f3f3f3")
+        holder.pack(fill="x")
         ttk.Label(edit, text="Translation:").pack(anchor="w", pady=(4, 0))
-        self.translation_text = tk.Text(edit, height=5, wrap="word", undo=True)
-        self.translation_text.pack(fill="x")
+        holder, self.translation_text = scroll_both.scrolled(edit, tk.Text, height=5, wrap="word", undo=True)
+        holder.pack(fill="x")
         for widget in (self.english_text, self.translation_text):
             widget.tag_configure("placeholder", foreground="#0057c2", background="#e6efff")
         self.translation_text.bind("<KeyRelease>", lambda _e: self.changed())
