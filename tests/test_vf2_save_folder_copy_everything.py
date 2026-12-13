@@ -518,3 +518,47 @@ def test_the_button_is_in_the_window_its_words_fit_and_it_copies(copy, monkeypat
 def test_the_window_and_the_module_are_the_same_in_work():
     for name in ("vf2_save_folder.py", "vf2_save_folder_window.py", "vf2_patch_strings.json"):
         assert (ROOT / "work" / name).read_text(encoding="utf-8") == (ROOT / "src" / name).read_text(encoding="utf-8")
+
+
+# ===================================================================== a re-patch keeps the choice and both logs
+def test_a_repatch_keeps_the_choice_and_both_logs_byte_for_byte(tmp_path):
+    """Patching a copy again refreshes its folder from the original game, but the copy's save folder choice, the
+    patcher's switch log and the companion's log beside it are kept as they were (the owner's rule: everything is
+    logged)."""
+    import hashlib
+    import offline_vf2_patcher as patcher
+    game = tmp_path / "game"
+    game.mkdir()
+    original = b"\x00\x01\x03\x04"
+    (game / "Virtual Families 2.exe").write_bytes(original)
+    (tmp_path / "payload").mkdir()
+    (tmp_path / "payload" / "other.txt").write_bytes(b"other")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "manifest_version": 1, "name": "save folder logs test",
+        "settings": [{"id": "fix_vanilla_game_bugs", "label": "Fix", "default": True, "category": "optional"}],
+        "target_files": [{"path": "Virtual Families 2.exe", "sha256": hashlib.sha256(original).hexdigest(),
+                          "size": len(original)}],
+        "patches": [],
+        "asset_patches": [{"file_path": "other.txt", "source_path": "payload/other.txt",
+                           "source_sha256": hashlib.sha256(b"other").hexdigest(), "source_size": 5,
+                           "overwrite_existing": True, "allow_missing_target": True}],
+    }), encoding="utf-8")
+    out = tmp_path / "out"
+
+    def apply():
+        args = patcher.build_parser().parse_args(["apply", "--game-dir", str(game), "--output-dir", str(out),
+                                                  "--manifest", str(manifest)])
+        assert args.func(args) == 0
+
+    apply()
+    files = out / sf.PATCHER_FILES_FOLDER
+    kept = {sf.CHOICE_FILE: b"; the player's own note\r\nversion=1\r\nfolder=D:\\My Saves\r\nprevious=\r\n",
+            sf.SWITCH_LOG: "2026-12-12 10:00:00  Copy: a -> b: 3 file(s) to copy\r\n".encode("utf-8"),
+            sf.LOG_FILE: "2026-12-12 10:05:00  D:\\My Saves could not be used\r\n".encode("utf-8")}
+    _tree(files, kept)
+    (files / "stale.txt").write_bytes(b"not the patcher's: removed by a refresh")
+    apply()
+    assert {name: (files / name).read_bytes() for name in kept} == kept
+    assert not (files / "stale.txt").exists()                 # the folder really was refreshed
+    assert set(patcher.save_folder_kept_paths()) == {f"{sf.PATCHER_FILES_FOLDER}/{name}" for name in kept}

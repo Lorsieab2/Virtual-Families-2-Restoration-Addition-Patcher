@@ -5019,6 +5019,10 @@ Custom Save Folder (next release; after B212)
   saved wherever the player picked. Unlike the Virtual Villagers patcher,
   there is no "<exe name up to the last dot>" folder: nothing of this
   patcher ever wrote one.
+- A re-patch keeps the save folder's two logs beside the choice, byte for
+  byte, as it keeps the choice: VF2 Save Folder Switch Log.txt and VF2 Save
+  Folder Log.txt (the owner's rule: everything is logged). Before, refreshing
+  the copy's folder deleted them (offline_vf2_patcher.SAVE_FOLDER_KEPT_LOGS).
 - Not built here yet (the DLL and the executables), and not live tested. The
   executables must be rebuilt for the loader.
 
