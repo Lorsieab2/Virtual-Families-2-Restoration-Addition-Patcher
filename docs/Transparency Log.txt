@@ -5432,6 +5432,15 @@ After B212: exact pickups (Fix Vanilla Game Bugs) and All Children Collect Toget
   VF2CollectTogetherPutDown: a claimed load, or a pickup that takes a
   credited item off the ground for a child it credited, is marked paid,
   and a paid load gives nothing when it is put down.
+- 2026-12-13 (the owner, upgrade-menu batch A #4: a lone child's pickup
+  as the Virtual Villagers patcher treats it): a child dropped with no
+  other child there is credited at the drop too, as
+  vvfp_all_children_collect.c credits the dropped child (new_drop,
+  vv1_job / vv2_job: no test for others). VF2CollectTogetherHandOut's
+  "nobody to collect with" return is gone: the lone child gets its copy
+  through CCollectable::Drop at the drop, the item is kept with it as for
+  any drop (its own pickup and delivery then pay nothing), nobody runs,
+  and the drop gets its Collected Together record.
 - The game has no age test for dragging or picking up (CheckForVillagerClick
   and the pickup path read none), so every child the player could drag gets
   a copy, babies included.

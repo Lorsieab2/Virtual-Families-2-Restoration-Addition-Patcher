@@ -945,7 +945,8 @@ release bundle, like almost everything else)
   without the Rock Hound Certificate, upgrade 0x10A, gets "Special training is needed" instead, so then nobody gets
   one); that call (stock exe 0x4138F6) is retargeted to `VF2CollectTogetherNewBehavior`, which makes the game's own
   call first, so the dropped child's pickup is unchanged. With the byte set, a child (age below 0x118 units, the
-  game's 14 years) dropped and another child there, the dropped child first, then each other child at home, alive, not
+  game's 14 years) dropped, the dropped child first (also when no other child is there, as the Virtual Villagers
+  patcher does; the owner, 2026-12-13), then each other child at home, alive, not
   in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
   dragging or picking up) gets one copy through the game's own `CCollectable::Drop`, the call a carried collectible's
   drop makes: for a yard collectible that is the Collection branch of `CCollectableItem::Drop` (count + 1, the first

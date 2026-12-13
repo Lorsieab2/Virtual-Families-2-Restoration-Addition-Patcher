@@ -14,7 +14,8 @@ the game's own and takes the item, and a credited child's later pickup or delive
   the game and run: each eligible child, the dropped one included, gets exactly one copy through CCollectable::Drop,
   nobody gets two, nothing is removed at the drop, a second drop on the same item hands out none, a credited child's
   pickup and delivery of it pay nothing, a child the item did not credit is the game's own, the game's own call is
-  made first and unchanged, and the Family History gets one record per drop.
+  made first and unchanged, and the Family History gets one record per drop; a child dropped with no other child to
+  collect with is credited the same way, as the Virtual Villagers patcher's (the owner, 2026-12-13).
 """
 from __future__ import annotations
 
@@ -535,15 +536,24 @@ int main() {
     putdown(0, 0x61);
     CHECK(strcmp(gLog, "carry:0:97:0;drop:0:97:1;") == 0);
     gVF2CollectTogether = 1;
-    // nobody else eligible: the game's own pickup alone, no record, paid as usual
+    // nobody else eligible (the owner, 2026-12-13, batch A #4): a lone child is credited at the drop as the Virtual
+    // Villagers patcher's (vvfp_all_children_collect.c: the dropped child always, no test for others): one copy, the
+    // item stays for its own pickup, nobody runs, one record; its own pickup and delivery then pay nothing more
     fresh();
     for (int i = 1; i < 30; ++i) gPeople[i].raw[0x1BB84] = 0;
     item(0, 0x60, 300, 400, 7000, 100);
     drop(0, 0x60);
-    CHECK(drops() == 0 && gRecords == 0 && up(0));
+    CHECK(strcmp(gLog, "new:0:372:96;drop:0:96:1;") == 0 && gDrops[0] == 1 && drops() == 1 && up(0));
+    CHECK(gRecords == 1 && gRecSlot == 0 && gRecKind == 0x60 && gRecWho == 1u && gRecFirsts == 1u && gRecMoney == 0);
+    fresh();
+    CHECK(pick(0, 0x60) && !up(0) && strcmp(gLog, "carry:0:96:0;") == 0);
+    putdown(0, 0x60);
+    CHECK(drops() == 0 && CollectableItem.Count((ECarrying)0x60) == 1);
+    // its next load is the game's own again
+    fresh();
     pick(0, 0x60);
     putdown(0, 0x60);
-    CHECK(gDrops[0] == 1 && drops() == 1);
+    CHECK(gDrops[0] == 1 && drops() == 1 && CollectableItem.Count((ECarrying)0x60) == 2);
     printf("== %d failure(s) ==\n", failures);
     return failures;
 }

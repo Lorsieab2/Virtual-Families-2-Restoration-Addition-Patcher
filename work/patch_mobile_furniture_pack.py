@@ -23500,9 +23500,9 @@ static void VF2HistoryOwnedChange(int item, int was, int now) {
 // training is needed" instead) is retargeted here. The dropped person's own pickup is the game's own call, made first
 // and unchanged: nothing is taken off the ground at the drop, the dropped person's bend and carry take the item, and
 // while it is there more people can be dropped on it as the game allows. Then, with the byte set, a child (age below
-// 0x118 units, 14 years: the game's own child boundary) dropped on it and at least one other child the player could
-// drag right now (at home, alive, not in the hand, not busy: CheckForVillagerClick's own tests), every such child --
-// the dropped one first -- gets one copy at once, through the game's own CCollectable::Drop: for a yard collectible
+// 0x118 units, 14 years: the game's own child boundary) dropped on it and every other child the player could drag
+// right now (at home, alive, not in the hand, not busy: CheckForVillagerClick's own tests) -- none, or any number --
+// get one copy each at once, the dropped one first, through the game's own CCollectable::Drop: for a yard collectible
 // that is the Collection branch of CCollectableItem::Drop (count + 1, the first copy's goals, a duplicate sold for the
 // game's own price), which never reads the person or a position (only a mess's Drop puts a thing back on the ground).
 // Each other child with empty hands is then sent to the item the way CVillagerManager::MakeAllVillagersRunTo sends
@@ -23513,8 +23513,11 @@ static void VF2HistoryOwnedChange(int item, int was, int now) {
 // +0x29 CCollectable::Drop, a load put down at the Collection or at any interruption: their only callers) come here
 // too: a credited child dropped on the item is claimed, and its load pays nothing whether or not the item is still
 // there when it bends down; a pickup that takes a remembered item off the ground marks a credited child's load paid;
-// a load marked paid gives nothing when it is put down. Anyone the item did not credit is the game's own. A drop with
-// nobody else to collect with is the game's own, unchanged.
+// a load marked paid gives nothing when it is put down. Anyone the item did not credit is the game's own. A child
+// dropped with nobody else to collect with is credited the same way, at the drop, and its own pickup then pays nothing
+// more, as the Virtual Villagers patcher's (vvfp_all_children_collect.c new_drop and vv1_job / vv2_job: the dropped
+// child is always credited, with no test for others; the owner, 2026-12-13): an interrupted pickup of a lone child
+// still counts, and its record is written as for any drop.
 #pragma section(".vf2coll", read, write)
 extern "C" __declspec(allocate(".vf2coll"))
 volatile unsigned char gVF2CollectTogether = 0;
@@ -23658,10 +23661,6 @@ extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
         return 0;
     }
     if (VF2CollectTogetherField(dropped, 0x6A54) >= kVF2CollectTogetherChildAge) return 0;
-    int others = 0;
-    for (int slot = 0; slot < kVF2ResidentSlotCount && slot < 32; ++slot)
-        if (VF2CollectTogetherChild(slot, dropped)) ++others;
-    if (!others) return 0;                           // nobody to collect with: the game's own pickup alone
     unsigned char *record = VF2CollectTogetherYard(yard);
     last.kind = kind;
     last.expiry = *reinterpret_cast<int *>(record + 8);
