@@ -88,6 +88,18 @@ def test_an_heir_whose_sex_changed_is_one_person(tmp_path):
     assert v.sex_changed == {"Cal"}
 
 
+def test_picture_studio_draws_an_heir_whose_sex_changed_once(tmp_path):
+    """Picture Studio's From my save builds the family as the Family Tree does: one Cal, drawn with the sex Cal has
+    now (the villager record's), never a second Cal "In the Family Tree" with the old sex."""
+    import vf2_people_pictures as pp
+    import vf2_picture_maker as pm
+    write_save(tmp_path, heir_changed_sex())
+    assert [it.group for it in pm.saved_items(tmp_path, 1) if it.label == "Cal"] == ["At home", "At home"]
+    sex_changes(tmp_path, b"M\tF\tCal\r\n")
+    cals = [it for it in pm.saved_items(tmp_path, 1) if it.label == "Cal"]
+    assert len(cals) == 1 and cals[0].group == "At home" and cals[0].person.sex == pp.FEMALE
+
+
 def test_the_villager_record_matches_whichever_sex_the_entry_kept():
     save = r.parse_family_save(heir_changed_sex())
     entry = r.PeepRecord("Cal", True, 0, 4, 4, 5, 0, -1, "", "")
