@@ -31,6 +31,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+import scroll_both
 import vf2_game_mechanics as gm
 from vf2_tree_editor_tools import TOOL_HEADING_SPACING, tool_fonts, tool_text
 from vf2_scrollbars import window_page
@@ -167,10 +168,7 @@ def open_game_mechanics(parent: tk.Misc, families=(), find=None, exes=None, save
     # labels 9 bold.
     fonts = tool_fonts(window)
     page = tool_text(body, wrap="word", padx=8, pady=8, cursor="arrow", borderwidth=1, relief="solid")
-    scroll = ttk.Scrollbar(body, orient="vertical", command=page.yview)
-    page.configure(yscrollcommand=scroll.set)
-    scroll.pack(side="right", fill="y")
-    page.pack(side="left", fill="both", expand=True)
+    scroll_both.bars(page, body)                    # both bars, always shown (the owner, 2026-12-12)
 
     page.tag_configure("heading", font=fonts["heading"], **TOOL_HEADING_SPACING)
     page.tag_configure("line", lmargin1=8, lmargin2=28, spacing3=2)

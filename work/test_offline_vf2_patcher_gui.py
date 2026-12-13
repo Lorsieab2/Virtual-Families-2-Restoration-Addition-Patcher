@@ -664,34 +664,32 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
         self.assertNotIn("Please wait", self.app.status_var.get())
 
     def _capture_after(self):
-        """Collect what the worker hands back via root.after().
+        """Watch for the run's end.
 
-        _run_worker finishes by posting _finish_worker with root.after(0),
-        which only runs inside a live mainloop. These tests never call
-        mainloop() -- doing so would block the runner -- so the callback is
-        captured and invoked directly. That still exercises the real
-        _finish_worker; only Tk's delivery is stood in for.
+        _run_worker's worker never calls Tk: it puts its lines and its end in
+        the app's queue (_worker_inbox), and the main thread empties it every
+        WORKER_POLL_MS from a root.after() timer (_drain_worker_inbox). These
+        tests never call mainloop() -- doing so would block the runner -- so
+        _drain runs Tk's timers with root.update(). That still exercises the
+        real _drain_worker_inbox and _finish_worker.
         """
-        posted = []
-        original = self.root.after
+        finished = []
+        original = self.app._finish_worker
 
-        def spy(delay, callback=None, *args):
-            if callback is not None and delay == 0:
-                posted.append(lambda: callback(*args))
-                return "after#test"
-            return original(delay, callback, *args)
+        def spy(*args, **kwargs):
+            finished.append(args)
+            return original(*args, **kwargs)
 
-        self.root.after = spy
-        return posted
+        self.app._finish_worker = spy
+        return finished
 
-    def _drain(self, posted, timeout=5.0):
-        """Run whatever the worker posted, once it has posted it."""
+    def _drain(self, finished, timeout=5.0):
+        """Run the main thread's side until the worker's end was handled."""
         deadline = time.monotonic() + timeout
-        while not posted and time.monotonic() < deadline:
+        while not finished and time.monotonic() < deadline:
+            self.root.update()
             time.sleep(0.01)
-        self.assertTrue(posted, "the worker never posted its completion")
-        while posted:
-            posted.pop(0)()
+        self.assertTrue(finished, "the worker never handed back its end")
 
     def test_patching_shows_the_wait_popup_too_not_only_loading(self):
         """The owner asked for the popup while PATCHING, not only loading.
@@ -868,8 +866,9 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
             # an unbound protocol would close the window on the X.
             self.assertTrue(wait.protocol("WM_DELETE_WINDOW"),
                             "no close handler bound, so the X would destroy it")
-            self.assertFalse(wait.resizable()[0])
-            self.assertFalse(wait.resizable()[1])
+            # Resizable, with both scroll bars (the owner, 2026-12-12: every window).
+            self.assertTrue(wait.resizable()[0])
+            self.assertTrue(wait.resizable()[1])
         finally:
             wait.close()
 
@@ -1548,16 +1547,49 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
             if has_button:
                 line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
                         f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
-                self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
+                warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+                after = f"{warning} " if warning else ""
+                self.assertTrue(description.startswith(f"{line} {after}{setting_id} - "), description)
                 self.assertEqual(texts[0].tag_names("1.0"), ("important",))
                 self.assertEqual(str(texts[0].tag_cget("important", "foreground")), "#c00000")
-                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1} chars"), ("normal",))
+                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1 + len(after)} chars"), ("normal",))
             else:
                 self.assertFalse(description.startswith("IMPORTANT:"), description)
         # (this table has no slider records, so its slider rows have no Settings... button here)
         self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
                                        gui.SKIN_TONES_SETTING_ID,
                                        gui.MORE_EVENTS_SETTING_ID})
+
+    def test_picked_and_custom_event_rows_start_with_the_red_warning(self):
+        """The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row
+        (src/vv_fun_patcher_gui.py, the owner's words of 2026-11-15), adapted (the area 1 spec, 2026-12-11): Pick an
+        Event's row says what the override can do, Custom Events' row that player-made events may hold sensitive
+        subjects. Bold and red, before the row's own words; no other row has one."""
+        import tkinter as tk
+
+        self.assertEqual(set(gui.SETTINGS_ROW_WARNINGS), {"pick_an_event", gui.CUSTOM_EVENTS_SETTING_ID})
+        self.assertEqual(gui.setting_warning_line("prices_slider"), "")
+        found = set()
+        for item in self.app.settings_inner.winfo_children():
+            checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
+            texts = [c for c in item.winfo_children() if isinstance(c, tk.Text)]
+            if not checks or not texts:
+                continue
+            setting_id = next(row["id"] for row in self.rows if row["label"] == checks[0])
+            description = texts[0].get("1.0", "end-1c")
+            warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+            if not warning:
+                for other in gui.SETTINGS_ROW_WARNINGS.values():
+                    self.assertNotIn(other, description)
+                continue
+            found.add(setting_id)
+            at = description.index(warning)
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at} chars"), ("important",))
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at + len(warning) - 1} chars"), ("important",))
+            self.assertTrue(description[at + len(warning):].startswith(f" {setting_id} - "), description)
+        self.assertEqual(found, set(gui.SETTINGS_ROW_WARNINGS) & {row["id"] for row in self.rows})
+        self.assertIn("pick_an_event", found)
+        self.assertIn("override", gui.SETTINGS_ROW_WARNINGS["pick_an_event"])
 
     def _show_offscreen(self, size="1000x1400"):
         # Mapped far off every screen and see-through: the test never takes the player's screen.
