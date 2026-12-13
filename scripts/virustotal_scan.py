@@ -61,6 +61,7 @@ class Result:
     status: str                                   # "clean", "flagged" or "not scanned"
     engines: list[str] = field(default_factory=list)
     detail: str = ""
+    engine_count: int = 0                         # how many engines gave a result (translations/manifest.json)
 
 
 class _HostOnly(urllib.request.HTTPRedirectHandler):
@@ -138,12 +139,16 @@ class VirusTotal:
         return found
 
     def _verdict(self, path: str, digest: str, attributes: dict, results_key: str, stats_key: str) -> Result:
-        engines = self._engines(attributes.get(results_key) or {})
+        results = attributes.get(results_key) or {}
+        engines = self._engines(results)
         stats = attributes.get(stats_key) or {}
         bad_count = sum(int(stats.get(k) or 0) for k in BAD)
+        count = (sum(v for v in stats.values() if isinstance(v, int)) if isinstance(stats, dict) and stats
+                 else len(results) if isinstance(results, dict) else 0)
         if engines or bad_count:
-            return Result(path, digest, "flagged", engines or [f"{bad_count} engine(s), not named by VirusTotal"])
-        return Result(path, digest, "clean")
+            return Result(path, digest, "flagged", engines or [f"{bad_count} engine(s), not named by VirusTotal"],
+                          engine_count=count)
+        return Result(path, digest, "clean", engine_count=count)
 
     def scan(self, path: str, data: bytes) -> Result:
         digest = hashlib.sha256(data).hexdigest()

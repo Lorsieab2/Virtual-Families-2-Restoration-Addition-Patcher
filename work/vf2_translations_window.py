@@ -56,7 +56,9 @@ HELP = (
         "\"Language in the game\" at the top.",
         "Download from GitHub... lists the translations in the public translations folder on the patcher's "
         "GitHub page (language, credit, when it last changed, and \"Update available\" when yours differs): "
-        "select one or more and press Download. No account is needed and nothing about you is sent.",
+        "select one or more and press Download. No account is needed and nothing about you is sent. Only files "
+        "the GitHub page's own check recorded as scanned clean (VirusTotal) are offered; any other file is "
+        "refused, and the Status column says why.",
         "Export... saves a copy of each selected translation (one file each). Delete... moves the selected "
         "files to the Windows Recycle Bin, after one Yes/No (No does nothing), so you can restore them from "
         "there. \"English (original)\" is part of the game and is never deleted. A translation that came with "
@@ -164,8 +166,9 @@ class FileDrop:
 
 class TranslationsWindow:
     def __init__(self, master, game: str | None, folders: dict[str, list], folder: Path | None = None,
-                 choices_path: Path | None = None) -> None:
+                 choices_path: Path | None = None, log=None) -> None:
         self.master = master
+        self.log = log                              # the patcher's Run Log (text), or None
         self.folders = {g: [str(f) for f in v if f] for g, v in folders.items()}
         self.folder = folder or tr.TRANSLATIONS_DIR
         self.choices_path = choices_path
@@ -563,7 +566,7 @@ class TranslationsWindow:
 
     def download(self) -> "DownloadDialog":
         """Download from GitHub...: the public translations folder's files, to pick and install."""
-        return DownloadDialog(self.window, self.folder, on_installed=self.refresh)
+        return DownloadDialog(self.window, self.folder, on_installed=self.refresh, log=self.log)
 
     def open_folder(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -653,16 +656,21 @@ def _read(folder: Path, http) -> tuple[list, str]:
 class DownloadDialog:
     """Download from GitHub...: the translations in the patcher's GitHub repository's public translations/ folder
     (vf2_translations_github): language, credit, last change and status; several at once (click, Ctrl+click,
-    Shift+click, Select All); Download checks each as data before it is installed. The list is read in the
-    background; `http` is the downloader (tests pass a stand-in) and `background` False reads it at once."""
+    Shift+click, Select All); Download checks each as data before it is installed. Only files the repository's
+    workflow recorded as scanned clean can be downloaded; any other is listed with the reason, which also goes to
+    `log` (the patcher's Run Log), as does each refused download. The list is read in the background; `http` is the
+    downloader (tests pass a stand-in) and `background` False reads it at once."""
 
     COLUMNS = (("language", "Language", 200), ("credit", "Credit", 150), ("changed", "Last changed", 100),
                ("status", "Status", 130))
 
-    def __init__(self, master, folder: Path, on_installed=None, http=None, background: bool = True) -> None:
+    def __init__(self, master, folder: Path, on_installed=None, http=None, background: bool = True,
+                 log=None) -> None:
         self.folder = folder
         self.on_installed = on_installed
         self.http = http or ghub.fetch
+        self.log = log
+        self._logged: set[str] = set()
         self.remotes: list[ghub.Remote] = []
         win = self.window = tk.Toplevel(master)
         win.title("Download from GitHub")
@@ -729,20 +737,33 @@ class DownloadDialog:
             with contextlib.suppress(tk.TclError):
                 self.window.after_cancel(job)
 
+    def _log(self, line: str) -> None:
+        """A line in the patcher's Run Log, once per dialog."""
+        if self.log is not None and line not in self._logged:
+            self._logged.add(line)
+            self.log(line + "\n")
+
     def show(self, remotes: list, problem: str = "") -> None:
         self.remotes = list(remotes)
         self.tree.delete(*self.tree.get_children())
         for n, (remote, label) in enumerate(zip(self.remotes, ghub.labels(self.remotes))):
             status = remote.problem and f"Cannot be used: {remote.problem}" or remote.status
             self.tree.insert("", "end", iid=str(n), values=(label, remote.translator, remote.changed or "?", status))
+            if remote.problem:
+                self._log(f"Download from GitHub: {remote.name} is not offered: {remote.problem}")
         if problem:
             self.status.set(problem)
+            self._log(f"Download from GitHub: nothing is offered: {problem}")
         elif not self.remotes:
             self.status.set("There are no translations on GitHub yet.")
         else:
             updates = sum(1 for r in self.remotes if r.status == ghub.UPDATE)
-            self.status.set(f"{len(self.remotes)} translation(s) on GitHub" + (f", {updates} with an update." if updates
-                                                                              else "."))
+            text = f"{len(self.remotes)} translation(s) on GitHub" + (f", {updates} with an update." if updates
+                                                                      else ".")
+            blocked = sum(1 for r in self.remotes if r.problem)
+            if blocked:
+                text += f" {blocked} cannot be downloaded: the Status column says why."
+            self.status.set(text)
 
     def select_all(self) -> None:
         self.tree.selection_set(self.tree.get_children())
@@ -758,6 +779,9 @@ class DownloadDialog:
         results = ghub.install(chosen, self.folder, self.http)
         done = [r for r, path, _p in results if path is not None]
         failed = [f"{r.name}: {p}" for r, path, p in results if path is None]
+        for r, path, p in results:
+            if path is None:
+                self._log(f"Download from GitHub: {r.name} was not downloaded: {p}")
         self.show(self.remotes)
         message = f"Downloaded {len(done)} translation(s); choose one under \"Language in the game\"."
         if failed:
@@ -1240,7 +1264,9 @@ def open_window(master, folders: list, hold=None) -> TranslationsWindow:
                 existing.window.deiconify()
                 existing.window.lift()
                 return existing
-    window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)})
+    # Download from GitHub... says in the patcher's Run Log why a file is not offered or was refused.
+    window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)},
+                                log=getattr(master, "_append_log", None))
     if hold is not None:
         hold(window.window)
     with contextlib.suppress(AttributeError):

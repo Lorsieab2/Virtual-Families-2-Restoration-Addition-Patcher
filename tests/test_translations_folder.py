@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 import unittest
+import datetime as dt
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -22,6 +24,7 @@ import vf2_translation_format as tf  # noqa: E402
 import validate_translation as vt  # noqa: E402
 import virustotal_scan as vs  # noqa: E402
 import translation_pr_files as tp  # noqa: E402
+import translation_record as rec  # noqa: E402
 
 try:
     import yaml
@@ -512,7 +515,7 @@ class ReadmeTests(unittest.TestCase):
 
     def test_the_folder_holds_only_the_guide_and_language_files(self):
         for path in (ROOT / "translations").iterdir():
-            if path.name != "README.md":
+            if path.name not in ("README.md", "manifest.json"):     # the guide; the record the workflow writes
                 self.assertEqual(vt.pre_check("translations/" + path.name, path.read_bytes()), "", path.name)
                 self.assertTrue(vt.check_file("translations/" + path.name, path.read_bytes())[0], path.name)
 
@@ -531,11 +534,15 @@ class WorkflowTests(unittest.TestCase):
     def test_minimal_permissions(self):
         top = re.search(r"(?m)^permissions:\n((?:  .*\n)+)", self.text).group(1)
         self.assertEqual(top.split(), ["contents:", "read", "pull-requests:", "write", "issues:", "write"])
-        # only the owner-label accept job may write, and it checks the owner
+        # only the owner-label accept job and the record job (on main only) may write
         writes = re.findall(r"contents: write", self.text)
-        self.assertEqual(len(writes), 1)
-        accept = self.text[self.text.index("  accept:"):]
+        self.assertEqual(len(writes), 2)
+        accept = self.text[self.text.index("  accept:"):self.text.index("  record:")]
         self.assertIn("contents: write", accept)
+        record = self.text[self.text.index("  record:"):]
+        self.assertIn("contents: write", record)
+        self.assertIn("github.event_name != 'pull_request_target'", record)
+        self.assertIn("github.ref == 'refs/heads/main'", record)
         self.assertIn("github.event.sender.login == github.repository_owner", accept)
         self.assertIn("--match-head-commit \"$HEAD_SHA\"", accept)
 
@@ -554,8 +561,9 @@ class WorkflowTests(unittest.TestCase):
     def test_never_checks_out_or_runs_the_pull_request(self):
         self.assertNotIn("ref:", self.text)
         self.assertNotRegex(self.text, r"head\.ref|head_ref|refs/pull|merge_commit_sha")
-        self.assertEqual(self.text.count("actions/checkout@v4"), 2)
-        self.assertEqual(self.text.count("persist-credentials: false"), 2)
+        self.assertEqual(self.text.count("actions/checkout@v4"), 3)
+        self.assertEqual(self.text.count("persist-credentials: false"), 2)       # the pull request's jobs
+        self.assertEqual(self.text.count("persist-credentials: true"), 1)        # the record job pushes (main)
         self.assertNotRegex(self.text, r"\b(pip install|npm|make)\b")
         for line in re.findall(r"(?m)^\s+run: (.*)$", self.text):
             if line.startswith("python"):
@@ -593,12 +601,35 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("--remove-label accept-translation", refuse)
 
     def test_secret_handling(self):
-        self.assertEqual(self.text.count("secrets.VT_API_KEY"), 1)
-        scan_step = self.text[self.text.index("- name: Scan every file with VirusTotal"):]
-        scan_step = scan_step[:scan_step.index("\n      - ")]
-        self.assertIn("VT_API_KEY: ${{ secrets.VT_API_KEY }}", scan_step)
+        self.assertEqual(self.text.count("secrets.VT_API_KEY"), 2)
+        for name in ("- name: Scan every file with VirusTotal", "- name: Scan and validate every translation"):
+            step = self.text[self.text.index(name):]
+            step = step[:step.index("\n      - ")]
+            self.assertIn("VT_API_KEY: ${{ secrets.VT_API_KEY }}", step)
         self.assertNotRegex(self.text, r"echo .*VT_API_KEY|VT_API_KEY.*>>")
-        self.assertNotRegex(self.text, r"user\.email|@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
+        # the record's commit names the bot and no email address (the owner)
+        self.assertEqual(re.findall(r"user\.email.*", self.text), ['user.email ""'])
+        self.assertNotRegex(self.text, r"@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
+
+    def test_the_record_job_writes_and_commits_only_the_manifest(self):
+        # The Virtual Villagers Fun Patcher's translation-record.yml, as a job of this workflow.
+        if yaml is None:
+            self.skipTest("PyYAML is not installed")
+        job = yaml.safe_load(self.text)["jobs"]["record"]
+        self.assertEqual(job["needs"], ["scan", "validate"])
+        self.assertTrue(job["if"].startswith("!cancelled()"))
+        self.assertEqual(job["permissions"], {"contents": "write"})
+        self.assertEqual(job["concurrency"], {"group": "translation-record", "cancel-in-progress": False})
+        steps = job["steps"]
+        record = next(s for s in steps if s.get("id") == "record")
+        self.assertEqual(record["run"], "python -I scripts/translation_record.py")
+        commit = steps[steps.index(record) + 1]["run"]
+        order = [commit.index(part) for part in ("set -euo pipefail", 'git config user.name "github-actions[bot]"',
+                                                 "git add -- translations/manifest.json", "git diff --cached --quiet",
+                                                 "git commit", "git push origin HEAD")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(steps[-1]["if"], "steps.record.outputs.left_out != '0'")
+        self.assertIn("exit 1", steps[-1]["run"])
 
     def test_yaml_structure(self):
         if yaml is None:
@@ -619,6 +650,77 @@ class WorkflowTests(unittest.TestCase):
                     self.assertNotIn("${{", step["run"], name)
         scan_env = [s.get("env", {}) for s in jobs["scan"]["steps"]]
         self.assertIn({"VT_API_KEY": "${{ secrets.VT_API_KEY }}"}, scan_env)
+
+
+# ------------------------------------------------------------------------------------------ the record
+class RecordScanner:
+    """VirusTotal stand-in for the record: `flagged` hashes are flagged, every other file is clean."""
+
+    def __init__(self, flagged=()):
+        self.flagged, self.paths = set(flagged), []
+
+    def scan(self, path, data):
+        self.paths.append(path)
+        sha = hashlib.sha256(data).hexdigest()
+        if sha in self.flagged:
+            return vs.Result(path, sha, "flagged", ["EngineB (Trojan.X)"], engine_count=70)
+        return vs.Result(path, sha, "clean", engine_count=70)
+
+
+class RecordTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="vf2-record-", dir=os.environ.get("TEMP") or None))
+        self.folder = self.root / "translations"
+        self.folder.mkdir()
+        self.now = dt.datetime(2026, 11, 2, 12, 0, tzinfo=dt.timezone.utc)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_the_manifest_lists_only_clean_valid_files_and_rescans_only_new_hashes(self):
+        (self.folder / "fr.tsv").write_bytes(make())
+        (self.folder / "fr-zoe-ukasz.tsv").write_bytes(make(translator="Zoë Łukasz"))     # the credit's slug
+        bad = make(code="de", language="Deutsch", translator="Kai")
+        (self.folder / "de.tsv").write_bytes(bad)
+        (self.folder / "es.tsv").write_bytes(make(code="es", language="Español", translator="ann@example.com"))
+        (self.folder / "it.tsv").write_bytes(make(code="it", language="Italiano", translator="(TEST) Ann"))
+        (self.folder / "README.md").write_text("# hi", encoding="utf-8")
+        scanner = RecordScanner({hashlib.sha256(bad).hexdigest()})
+        manifest, problems = rec.record(self.root, scanner=scanner, now=self.now, last_change=lambda r, root: "")
+        self.assertEqual(sorted(manifest["files"]), ["fr-zoe-ukasz.tsv", "fr.tsv", "it.tsv"])
+        self.assertEqual(manifest["files"]["fr-zoe-ukasz.tsv"]["translator"], "Zoë Łukasz")
+        self.assertEqual(manifest["files"]["fr.tsv"], {
+            "sha256": hashlib.sha256(make()).hexdigest(), "scanned": "2026-11-02T12:00:00Z", "verdict": "clean",
+            "engines": 70, "game": "vf2", "language": "Français", "code": "fr", "translator": "Marie",
+            "test": False, "changed": "2026-11-02T12:00:00Z"})
+        self.assertTrue(manifest["files"]["it.tsv"]["test"])
+        self.assertTrue(any(p.startswith("translations/de.tsv: flagged") for p in problems))
+        self.assertTrue(any(p.startswith("translations/es.tsv: refused by the validator") for p in problems))
+        self.assertNotIn("translations/es.tsv", scanner.paths)            # the validator first: never sent
+        text = (self.folder / "manifest.json").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(text)["files"], manifest["files"])
+        self.assertIn("Zoë Łukasz", text)                                  # UTF-8, not escaped
+        # A file already recorded clean with the same SHA-256 is not scanned again; a changed one is.
+        (self.folder / "fr.tsv").write_bytes(make(translator="Marie B"))
+        again = RecordScanner({hashlib.sha256(bad).hexdigest()})
+        manifest, _p = rec.record(self.root, scanner=again, now=self.now,
+                                  last_change=lambda r, root: "2026-11-03T08:00:00Z")
+        self.assertEqual(sorted(again.paths), ["translations/de.tsv", "translations/fr.tsv"])
+        self.assertEqual(manifest["files"]["fr.tsv"]["translator"], "Marie B")
+        self.assertEqual(manifest["files"]["fr.tsv"]["changed"], "2026-11-03T08:00:00Z")
+
+    def test_without_a_virustotal_key_nothing_new_is_recorded(self):
+        (self.folder / "fr.tsv").write_bytes(make())
+        manifest, problems = rec.record(self.root, scanner=rec._NoKey(), last_change=lambda r, root: "")
+        self.assertEqual(manifest["files"], {})
+        self.assertIn("not scanned", problems[0])
+        self.assertIn(vs.MISSING_KEY, problems[0])
+
+    def test_the_record_never_runs_a_file(self):
+        text = (ROOT / "scripts" / "translation_record.py").read_text(encoding="utf-8")
+        for call in ("exec(", "eval(", "os.system", "shell=True", "importlib", "pickle", "__import__"):
+            self.assertNotIn(call, text)
 
 
 if __name__ == "__main__":
