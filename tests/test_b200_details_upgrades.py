@@ -595,7 +595,8 @@ def test_reset_to_original_uses_vvs_words_and_asks_before_the_sex(harness):
     assert results(out) == [OK] and (dump(out)["head"], dump(out)["body"], dump(out)["money"]) == (10, 11, 0)
     # known, the other sex: asked first; No changes nothing at all
     out = harness("n", "money", "5000", "orig", "1", "10", "11", "chooser", "0", "ro", "dump", "0")
-    (box,) = boxes(out)
+    box, unchanged = boxes(out)                 # the question, then OK's own "unchanged" notice
+    assert unchanged == "BOX [Upgrades] The appearance is unchanged. No money has been spent."
     assert box.startswith("BOX [Reset to original] Reset Ann to their original look?||Their original sex is female, "
                           "so the sex is changed back at once.")
     assert results(out) == [NO_CHANGE] and (dump(out)["head"], dump(out)["sex"]) == (3, 0)
