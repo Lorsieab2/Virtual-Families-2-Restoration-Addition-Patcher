@@ -186,7 +186,8 @@ def run(work: Path, scanned: set[str], root: Path = ROOT) -> bool:
     if not sections:
         sections.append("No translation file to check.")
     head = ("### Translation check: passed\n\nEvery file reads as a Virtual Families 2 translation (format 1). "
-            "The owner accepts it by merging, or with the `accept-translation` label."
+            "The owner accepts it by merging it (the `accept-translation` label scans and checks the files again "
+            "first)."
             if passed else
             "### Translation check: refused\n\nPlease fix the lines named below and push again (or upload the "
             "fixed file to this pull request). " + tfmt.EMAIL_MESSAGE)
