@@ -1004,6 +1004,7 @@ static INT_PTR CALLBACK SkipYearsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         }
         SetDlgItemTextW(dlg, ID_TS_NOTE, note);
         SkipYearsFocus(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return FALSE;                               // the focus is set: the years box, its 1 selected
     }
     case WM_COMMAND:
@@ -1215,7 +1216,7 @@ static void RefreshTime(HWND dlg) {
 
 static INT_PTR CALLBACK TimeProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
     switch (msg) {
-    case WM_INITDIALOG: RefreshTime(dlg); return TRUE;
+    case WM_INITDIALOG: RefreshTime(dlg); scroll_both_attach(dlg); return TRUE;
     case WM_COMMAND:
         switch (LOWORD(wp)) {
         case ID_TC_PAUSE: PauseGame(); break;
