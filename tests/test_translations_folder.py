@@ -702,13 +702,26 @@ class RecordWorkflowTests(unittest.TestCase):
         self.path = ROOT / ".github" / "workflows" / "translation-record.yml"
         self.text = self.path.read_text(encoding="utf-8")
 
-    def test_triggers_permissions_and_concurrency(self):
-        self.assertRegex(self.text, r'(?m)^  push:\n    branches: \[main\]\n    paths:\n      - "translations/\*\*"\n'
-                                    r'      - "!translations/manifest\.json"\n  workflow_dispatch:\n')
-        self.assertRegex(self.text, r"(?m)^permissions:\n  contents: write\n\n")
-        self.assertEqual(self.text.count(": write"), 1)                        # only contents may write
+    def test_the_record_workflow_pushes_nothing_and_fails_when_the_manifest_is_stale(self):
+        # The Virtual Villagers Fun Patcher's translation-record.yml (its #1025): the branch ruleset refuses the
+        # workflow's own pushes, so it only checks: it regenerates the manifest and fails when the committed one
+        # differs.
+        body = "\n".join(line for line in self.text.splitlines() if not line.lstrip().startswith("#"))
+        self.assertEqual(re.findall(r"^\s+([\w-]+): (?:read|write)$", body, re.M), ["contents"])
+        self.assertIn("contents: read", body)
+        self.assertNotRegex(body, r": write\b")
+        for forbidden in ("git push", "git commit", "gh pr", "gh api"):
+            self.assertNotIn(forbidden, body)
+        self.assertIn("run: python -I scripts/translation_record.py", body)
+        self.assertIn('git status --porcelain -- "$manifest"', body)
+        self.assertIn("translation record out of date", body)
+        self.assertIn("exit 1", body)
+
+    def test_triggers_and_concurrency(self):
+        self.assertRegex(self.text, r"(?m)^  push:\n    branches: \[main\]\n    paths:\n      - 'translations/\*\*'\n"
+                                    r"  workflow_dispatch:\n")
         self.assertRegex(self.text, r"(?m)^concurrency:\n  group: translation-record\n  cancel-in-progress: false\n")
-        self.assertNotRegex(self.text, r"pull_request")
+        self.assertNotRegex(self.text, r"(?m)^\s+pull_request")
 
     def test_secret_and_no_email(self):
         self.assertEqual(self.text.count("secrets.VT_API_KEY"), 1)
@@ -716,8 +729,7 @@ class RecordWorkflowTests(unittest.TestCase):
         step = step[:step.index("\n      - ")]
         self.assertIn("VT_API_KEY: ${{ secrets.VT_API_KEY }}", step)
         self.assertNotRegex(self.text, r"echo .*VT_API_KEY|VT_API_KEY.*>>")
-        self.assertEqual(re.findall(r"user\.email.*", self.text), ['user.email ""'])
-        self.assertNotRegex(self.text, r"@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
+        self.assertNotRegex(self.text, r"user\.email|@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
 
     def test_the_accept_job_starts_the_record_after_its_merge(self):
         # A merge by translations.yml's accept job starts no push run, so it starts the record by hand.
@@ -730,21 +742,25 @@ class RecordWorkflowTests(unittest.TestCase):
             self.skipTest("PyYAML is not installed; the text checks above cover the workflow")
         doc = yaml.safe_load(self.text)
         self.assertEqual(doc["name"], "Translation record")
-        self.assertEqual(set(doc.get("on", doc.get(True))), {"push", "workflow_dispatch"})
-        self.assertEqual(doc["permissions"], {"contents": "write"})
+        self.assertEqual(doc.get("on", doc.get(True)), {"push": {"branches": ["main"], "paths": ["translations/**"]},
+                                                         "workflow_dispatch": None})
+        self.assertEqual(doc["permissions"], {"contents": "read"})
         job = doc["jobs"]["record"]
-        self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
         self.assertNotIn("permissions", job)
         steps = job["steps"]
-        record = next(s for s in steps if s.get("id") == "record")
-        self.assertEqual(record["run"], "python -I scripts/translation_record.py")
-        commit = steps[steps.index(record) + 1]["run"]
-        order = [commit.index(part) for part in ("set -euo pipefail", 'git config user.name "github-actions[bot]"',
-                                                 "git add -- translations/manifest.json", "git diff --cached --quiet",
-                                                 "git commit", "git push origin HEAD")]
-        self.assertEqual(order, sorted(order))
-        self.assertEqual(steps[-1]["if"], "steps.record.outputs.left_out != '0'")
-        self.assertIn("exit 1", steps[-1]["run"])
+        self.assertEqual(steps[0]["with"], {"fetch-depth": 0, "persist-credentials": False})
+        names = [s.get("name") for s in steps]
+        record, check, keep = (names.index("Scan and validate every translation; write the manifest"),
+                               names.index("Check that the committed manifest is current"),
+                               names.index("Keep the regenerated manifest"))
+        self.assertTrue(record < check < keep)
+        self.assertEqual((steps[record]["id"], steps[check]["id"]), ("record", "check"))
+        self.assertEqual(steps[record]["run"], "python -I scripts/translation_record.py")
+        self.assertEqual(steps[keep]["if"], "failure() && steps.check.outcome == 'failure'")
+        self.assertEqual(steps[keep]["with"]["name"], "translation-manifest")
+        left_out = steps[names.index("Fail when a file was left out of the record")]
+        self.assertEqual(left_out["if"], "!cancelled() && steps.record.outputs.left_out != '0'")
+        self.assertIn("exit 1", left_out["run"])
         for step in steps:
             self.assertNotIn("${{", step.get("run", ""))
 
