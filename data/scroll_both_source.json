@@ -1,0 +1,17 @@
+{
+  "what": "The Virtual Villagers Fun Patcher's shared both-scroll-bars helper for Tk, src/scroll_both.py, copied byte for byte (the owner, 2026-12-12: every window shows a horizontal and a vertical scroll bar, always, grayed when nothing overflows). Never edited here: a change is made upstream and copied again with this record. The patcher ships the work/ copy, so both copies are pinned.",
+  "source_repository": "Lorsieab2/Virtual-Villagers-Fun-Patcher",
+  "source_branch": "feat/scroll-bars-everywhere",
+  "source_commit": "d56c4ab19795a9e0514458a7573d8600a39f6754",
+  "source_path": "src/scroll_both.py",
+  "files": {
+    "src/scroll_both.py": {
+      "sha256": "a5ff00270ddf43a2d74aa2f5d72e17ea8885af3a88cd6884e2a3f709398e97d5",
+      "git_blob": "0b34b5848396679d56dbd11f03828adeddec102c"
+    },
+    "work/scroll_both.py": {
+      "sha256": "a5ff00270ddf43a2d74aa2f5d72e17ea8885af3a88cd6884e2a3f709398e97d5",
+      "git_blob": "0b34b5848396679d56dbd11f03828adeddec102c"
+    }
+  }
+}

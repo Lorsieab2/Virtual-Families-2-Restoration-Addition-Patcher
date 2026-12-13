@@ -8,3 +8,7 @@ runtime/fonts/** -text
 # its line endings
 src/picture_kit/** -text
 work/picture_kit/** -text
+# The shared both-scroll-bars helper (src/scroll_both.py, work/scroll_both.py), copied byte for byte from the Virtual
+# Villagers patcher: its SHA-256s are checked against data/scroll_both_source.json (tests/test_scroll_both_source.py)
+src/scroll_both.py -text
+work/scroll_both.py -text
