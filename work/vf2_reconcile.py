@@ -58,6 +58,7 @@ from typing import Callable
 
 import vf2_family_history as history
 import vf2_genealogy as gen
+import vf2_long_paths as lp
 import vf2_names
 import vf2_retro_renames as retro
 import vf2_save_reader as reader
@@ -275,7 +276,7 @@ def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path]]:
     base = gen.slot_root(folder, slot) / "Logs" / "Family History"
     stranded = []
     try:
-        names = [p for p in base.iterdir() if p.is_file()] if base.is_dir() else []
+        names = [p for p in lp.iterdir(base) if lp.long_path(p).is_file()] if lp.long_path(base).is_dir() else []
     except OSError:
         names = []
     for p in names:
@@ -340,7 +341,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
     if slot not in (1, 2, 3, 4, 5):
         raise ReconcileError(T("reconcile.no_slot", "There is no save slot {slot}.", slot=slot))
     save_file = folder / reader.save_file_name(slot)
-    if not save_file.is_file():
+    if not lp.long_path(save_file).is_file():
         raise ReconcileError(T("reconcile.no_family", "Save {slot} has no family in {folder} ({file} is not there).",
                                slot=slot, folder=folder.name, file=save_file.name))
     now, older = _live_copies(folder, slot)
@@ -459,7 +460,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         texts = []
         for p in read_files:
             try:
-                texts.append(history.log_text(p.read_bytes()))
+                texts.append(history.log_text(lp.long_path(p).read_bytes()))
             except OSError:
                 continue
         written = retro.written(retro.logged(part, texts))
@@ -554,10 +555,11 @@ def report_path(folder: Path, slot: int) -> Path:
 
 
 def export(rec: Reconciliation) -> Path:
-    """Write the report, in English, through a temporary file moved into place."""
+    """Write the report, in English, through a temporary file moved into place (at any path length: lp.long_path
+    for the file calls; the path returned is the ordinary one)."""
     target = report_path(rec.folder, rec.slot)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
-    temporary.write_bytes(history.log_bytes(rec.render(E).replace("\n", "\r\n")))
-    os.replace(temporary, target)
+    lp.long_path(temporary).write_bytes(history.log_bytes(rec.render(E).replace("\n", "\r\n")))
+    os.replace(lp.long_path(temporary), lp.long_path(target))
     return target

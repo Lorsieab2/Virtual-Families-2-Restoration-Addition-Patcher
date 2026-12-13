@@ -20,6 +20,7 @@ import struct
 import threading
 from pathlib import Path
 
+import vf2_long_paths as lp
 import vf2_reconcile as reconcile
 from vf2_reconcile import T
 
@@ -36,7 +37,7 @@ def slot_of(folder: Path | None, chosen) -> int | None:
     slot = chosen if isinstance(chosen, int) else getattr(chosen, "slot", None)
     if slot is None and isinstance(chosen, tuple) and chosen:
         slot = chosen[0]
-    if not isinstance(slot, int) or not (Path(folder) / reconcile.reader.save_file_name(slot)).is_file():
+    if not isinstance(slot, int) or not lp.long_path(Path(folder) / reconcile.reader.save_file_name(slot)).is_file():
         return None
     return slot
 
@@ -93,19 +94,19 @@ def watch(widget, var, folder: Path, slot: int, export: bool = True, on_done=Non
         widget.__dict__.pop(_STATE, None)
         if kind == "error":
             var.set(T("reconcile.could_not_run", "Reconciliation: could not run ({error}). Nothing was changed.",
-                      error=value))
+                      error=lp.shown_path(value)))
             return
         rec = value["result"]
         text = rec.summary(T)
         if "path" in value:
             try:
-                shown = Path(value["path"]).relative_to(where)
+                shown = lp.plain_path(value["path"]).relative_to(lp.plain_path(where))
             except ValueError:
-                shown = Path(value["path"]).name
+                shown = lp.plain_path(value["path"]).name
             text += T("reconcile.report_at", " Report: {path}.", path=shown)
         elif "export_error" in value:
             text += T("reconcile.report_not_written", " (The report could not be written: {error}.)",
-                      error=value["export_error"])
+                      error=lp.shown_path(value["export_error"]))
         var.set(text)
         if on_done is not None:
             on_done(rec)
