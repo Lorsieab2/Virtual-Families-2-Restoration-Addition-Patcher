@@ -8860,7 +8860,7 @@
   {
    "id": 4132,
    "key": "eString_PickEventCannotFree",
-   "english": "That event can't happen right now, so nothing happened. Nothing was charged.",
+   "english": "That event can't happen right now, so nothing happened. No money has been deducted.",
    "source": "Pick an Event"
   },
   {
@@ -15872,11 +15872,11 @@
   },
   {
    "name": "time.your_family_no_longer_has_s_the_price_of",
-   "english": "Your family no longer has %s, the price of Choose Time Skip Amount (the same as the store's Time Warp), so the time skip did not start. Nothing was charged.",
+   "english": "Your family no longer has %s, the price of Choose Time Skip Amount (the same as the store's Time Warp), so the time skip did not start. No money has been deducted.",
    "wide": true,
    "where": "Time Controls: the Settings menu button and its dialog",
-   "note": "a dialog's text, at most 468 letters; the %s places are filled with the words shown",
-   "max_length": 468,
+   "note": "a dialog's text, at most 489 letters; the %s places are filled with the words shown",
+   "max_length": 489,
    "is_format": true
   },
   {
