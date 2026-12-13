@@ -868,8 +868,9 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
             # an unbound protocol would close the window on the X.
             self.assertTrue(wait.protocol("WM_DELETE_WINDOW"),
                             "no close handler bound, so the X would destroy it")
-            self.assertFalse(wait.resizable()[0])
-            self.assertFalse(wait.resizable()[1])
+            # Resizable, with both scroll bars (the owner, 2026-12-12: every window).
+            self.assertTrue(wait.resizable()[0])
+            self.assertTrue(wait.resizable()[1])
         finally:
             wait.close()
 

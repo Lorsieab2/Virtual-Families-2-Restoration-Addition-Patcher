@@ -3,7 +3,7 @@ hope all windows that use the windows dialogs have scroll bars, horizontal and v
 it").
 
 * runtime/native/shared/scroll_both.h is the Virtual Villagers patcher's native/shared/scroll_both.h byte for byte,
-  as data/scroll_both_source.json records it (never edited here);
+  as data/scroll_both_native_source.json records it (never edited here);
 * every dialog procedure a DLL under runtime/native hands DialogBoxIndirectParamW calls scroll_both_attach at
   WM_INITDIALOG, and every DLL that makes a dialog includes the header;
 * the one dialog made outside the DLLs, Pick an Event's, is compiled into the executable itself (work/
@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "runtime" / "native"
 HEADER = NATIVE / "shared" / "scroll_both.h"
-RECORD = json.loads((ROOT / "data" / "scroll_both_source.json").read_text(encoding="utf-8"))
+RECORD = json.loads((ROOT / "data" / "scroll_both_native_source.json").read_text(encoding="utf-8"))
 INCLUDE = '#include "../shared/scroll_both.h"'
 
 
