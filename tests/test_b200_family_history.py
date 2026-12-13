@@ -78,6 +78,17 @@ def test_the_source_has_no_hard_coded_game_address():
     assert not found, f"literal addresses in the module source: {found}"
 
 
+def test_the_daily_changes_left_out_is_said_in_the_install_log():
+    """The Save slot holding other code, or no game clock found: no Daily changes record, the log installs without
+    it, and vf2history.log beside the DLL says so (as every other install fallback; a no-op in the test build)."""
+    cpp = (SRC / "b200history.cpp").read_text().replace("\r\n", "\n")
+    assert ('    if (!chainSave && !StatsAfterSave)\n'
+            '        Log("theGameState\'s Save slot holds other code of the executable\'s: no Daily changes record') in cpp
+    assert ('    else if (chainSave && !DailyClockFind())\n'
+            '        Log("CVillager::SetLeftHome\'s call of CGameTime::Seconds is not there: no Daily changes') in cpp
+    assert 'const wchar_t *file = L"vf2history.log";' in cpp
+
+
 def test_names_agree_everywhere():
     cpp = (SRC / "b200history.cpp").read_text()
     for needle in ('L"vf2history.ini"', 'L"FamilyHistory"', "B200History_Startup", 'L"vf2history.log"',

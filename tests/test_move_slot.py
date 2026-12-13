@@ -43,6 +43,14 @@ class Base(tc.Base):
 
 
 class MoveTests(Base):
+    def test_the_daily_changes_file_moves_with_the_family(self):
+        data = b"VFD2" + bytes(range(200))
+        self.put(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat", data)
+        self.move()
+        after = self.snapshot()
+        self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
+        self.assertNotIn(Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat"), after)
+
     def test_everything_of_the_slot_moves_and_the_source_is_left_empty(self):
         before = self.snapshot()
         result = self.move()

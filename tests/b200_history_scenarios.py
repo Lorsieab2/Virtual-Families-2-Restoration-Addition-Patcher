@@ -2472,13 +2472,61 @@ def scenario_a_save_slot_of_other_executable_code_leaves_daily_changes_off(w: Hi
     w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
 
 
+def daily_skip_flag(w: HistoryWorld, slot=1):
+    """The Daily Changes file's time-skip flag (its header's sixth dword)."""
+    return struct.unpack_from("<I", w.fs.read(daily_file(slot)), 20)[0]
+
+
+def scenario_daily_changes_a_time_skip_survives_a_quit_and_a_load(w: HistoryWorld):
+    """The skip is kept in the Daily Changes file the moment it begins: a load of the slot (after a quit, or a crash
+    before any save) still ends no day before the skip's next step, nor until its end record."""
+    day_family(w)
+    w.e.call(w.e.dll_export("B200History_TimeSkip"), (30, 2000, 0, 0))
+    assert daily_skip_flag(w) == 1, "written at once, before any save"
+    w.set_health(0, 80)
+    w.pass_()
+    assert w.load(1) == 1                                     # the game quit mid-skip and loaded again
+    w.set_health(0, 79)
+    w.pass_()
+    w.game_day(103 * DAY)                                     # an autosave before the skip's next step
+    w.save()
+    assert not daily(w) and daily_skip_flag(w) == 1
+    w.e.call(w.e.dll_export("B200History_TimeSkip"), (30, 0, 30, _c(w, "finished.")))
+    assert daily_skip_flag(w) == 0
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and "  Game days: 3" in rec[0][1] and "  Health: 100 -> 79" in rec[0][1]
+
+
+def scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0(w: HistoryWorld):
+    """VV's daily_day_now leaves out a villager whose health is 0 or less (cod_daily.inc 501): a family member who
+    died is gone from the day as last seen alive, even while the body is still in the house."""
+    day_family(w)
+    w.set_health(1, 30)
+    w.pass_()
+    w.set_clock(12, 50)
+    w.set_health(1, 0)                                        # dead, the body not yet taken away
+    w.pass_()
+    w.set_clock(13)
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and rec[0][1][0] == "  Name: Ben"
+    assert rec[0][1][2] == "  To: 2026-10-25 12:50:00 (last seen)" and "  Health: 100 -> 30" in rec[0][1]
+    assert not [x for x in rec[0][1] if x.endswith("-> 0")]
+    w.game_day(101 * DAY)
+    w.save()
+    assert len(daily(w)) == 1, "never again while the body stays"
+
+
 DAILY = [scenario_daily_changes_one_record_a_game_day, scenario_daily_changes_sickness_with_its_times,
          scenario_daily_changes_more_than_eight_sickness_changes,
          scenario_daily_changes_several_game_days_are_one_record, scenario_daily_changes_a_time_skip_is_one_record,
          scenario_daily_changes_leave_out_what_a_features_own_record_says,
          scenario_daily_changes_someone_gone_and_someone_who_came,
          scenario_daily_changes_a_load_starts_from_the_last_save,
-         scenario_daily_changes_start_over_and_another_slot_begin_again]
+         scenario_daily_changes_start_over_and_another_slot_begin_again,
+         scenario_daily_changes_a_time_skip_survives_a_quit_and_a_load,
+         scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0]
 
 
 ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
