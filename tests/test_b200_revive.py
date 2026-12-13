@@ -436,7 +436,11 @@ def test_the_capture_helper_does_nothing_while_the_byte_is_0(built):
 
 
 # CVillagerState::Reset(int age)'s last stores: health 90 (+0Ch), no cause of death (+10h = -1), then +30h = 30.
-STATE_RESET_TAIL = re.compile(rb"\xC7([\x40-\x47])\x0C\x5A\x00\x00\x00\xC7\1\x10\xFF\xFF\xFF\xFF\xC7\1\x30\x1E\x00\x00\x00")
+# The retail executable stores them back to back; the patched executables are built by a newer compiler that puts
+# the zero stores of +14h..+28h (seven instructions, 25 bytes) between the cause of death and +30h, so up to 40 bytes
+# may lie between them.
+STATE_RESET_TAIL = re.compile(rb"\xC7([\x40-\x47])\x0C\x5A\x00\x00\x00\xC7\1\x10\xFF\xFF\xFF\xFF.{0,40}?"
+                              rb"\xC7\1\x30\x1E\x00\x00\x00", re.S)
 
 
 def test_the_games_own_reset_a_revival_runs_clears_the_pregnancy(built):
