@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 import vf2_save_reader as reader
 
 UNITS_PER_YEAR = reader.AGE_UNITS_PER_YEAR
@@ -466,7 +467,7 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
     folder = Path(folder)
     path = Path(save_file) if save_file is not None else save_path(folder, slot)
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
     except OSError as exc:
         raise GenealogyError(f"The save {path} could not be read: {exc}") from exc
     try:
@@ -524,7 +525,7 @@ def read_skin_tones(folder: Path, slot: int, data: bytes, save, village: Village
 
 def _sidecar(folder: Path, slot: int) -> ChildrenSidecar | None:
     try:
-        raw = children_sidecar_path(folder, slot).read_bytes()
+        raw = lp.long_path(children_sidecar_path(folder, slot)).read_bytes()
     except OSError:
         return None
     return read_children_sidecar(raw)

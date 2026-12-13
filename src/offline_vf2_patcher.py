@@ -71,7 +71,11 @@ import vf2_save_folder as save_folder_resolver  # noqa: E402 -- Custom Save Fold
 
 
 class PatchError(RuntimeError):
-    """Raised for any validation or patching failure."""
+    """Raised for any validation or patching failure. Its text shows every path in the ordinary form: the file calls
+    use the \\\\?\\ form (long_path), which the player never reads."""
+
+    def __str__(self) -> str:
+        return shown_path(super().__str__())
 
 
 @dataclass(frozen=True)
@@ -179,48 +183,10 @@ ProgressCallback = Callable[[str], None]
 # The longest path, in characters, the game can open: Windows' MAX_PATH is 260 including the closing NUL,
 # and Virtual Families 2 is not long-path aware, so a game file past this is a file the game cannot load.
 GAME_MAX_PATH_CHARS = 259
-# The patcher's own reads and writes switch to the extended-length (\\?\) form from this length on, well
-# below MAX_PATH, so the names it derives from a path (".vf2patch.tmp" beside a target, a backup's
-# "files\..." copy, a parent folder for mkdir, whose own limit is 248) never reach the limit either.
-LONG_PATH_THRESHOLD = 200
-_EXTENDED_PREFIX = "\\\\?\\"
-
-
-def long_path(path: Path | str, *, force: bool = False) -> Path:
-    """PATH in Windows' extended-length form when it is long enough to need it (or always, with FORCE).
-
-    The unzipped patcher can sit deep (OneDrive, Desktop, long folder names, then the Virtual Families 2 Fun
-    Patcher Files folder), and Windows refuses an ordinary path past 260 characters unless long paths are
-    switched on for the whole machine. The extended-length form has no such limit. Short paths come back unchanged, so a
-    normal install behaves exactly as before; FORCE is for the root of a tree walk or delete, whose
-    descendants can be long even when the root is not. Off Windows the path is returned as it is.
-    """
-    if os.name != "nt":
-        return Path(path)
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text)
-    absolute = os.path.abspath(text)
-    if not force and len(absolute) < LONG_PATH_THRESHOLD:
-        return Path(path)
-    if absolute.startswith("\\\\"):
-        return Path(_EXTENDED_PREFIX + "UNC\\" + absolute[2:])
-    return Path(_EXTENDED_PREFIX + absolute)
-
-
-def plain_path(path: Path | str) -> Path:
-    """PATH without the extended-length prefix long_path() adds, for messages and comparisons."""
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX + "UNC\\"):
-        return Path("\\\\" + text[len(_EXTENDED_PREFIX) + 4:])
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text[len(_EXTENDED_PREFIX):])
-    return Path(text)
-
-
-def resolve_path(path: Path | str) -> Path:
-    """Path(PATH).resolve() that also works past MAX_PATH, returned in the ordinary form."""
-    return plain_path(long_path(Path(path)).resolve())
+# The patcher's own reads and writes use the extended-length (\\?\) form at every length (long_path; plain_path
+# and resolve_path give the ordinary form back). The save tools use the same helper: one module for the patcher and
+# every tool (vf2_long_paths).
+from vf2_long_paths import long_path, plain_path, resolve_path, shown_path  # noqa: E402,F401
 
 
 def check_game_path_lengths(output_dir: Path, rel_paths: list[str] | set[str]) -> None:
@@ -290,6 +256,7 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
 
 
 def emit_progress(args: argparse.Namespace, message: str) -> None:
+    message = shown_path(message)                  # paths as the player reads them, never the \\?\ form
     callback = getattr(args, "progress_callback", None)
     if callback is not None:
         callback(message)
@@ -344,7 +311,8 @@ def log_process_event(
     if error:
         row["error"] = error
     row.update(extra)
-    process_log.append(row)
+    # The log keeps paths in the ordinary form (the file calls' \\?\ form never reaches it).
+    process_log.append({key: shown_path(value) if isinstance(value, str) else value for key, value in row.items()})
 
 
 # A dry run's view of the slots that hold the player's own pictures (vf2_my_pictures.dry_run_view): the
@@ -353,7 +321,7 @@ _DRY_RUN_VIEW: dict[str, bytes] = {}
 
 
 def _view_key(path: Path) -> str:
-    return os.path.normcase(os.path.abspath(str(path)))
+    return os.path.normcase(os.path.abspath(str(plain_path(path))))
 
 
 def _viewed(path: Path) -> bytes | None:
@@ -466,7 +434,7 @@ def canonical_rel_path_key(rel_path: str) -> str:
 
 def _resolve_under(base: Path, rel_path: str, what: str) -> Path:
     # Checked in the ordinary form (plain_path), returned in the form the file I/O needs (long_path): a
-    # resolved path past LONG_PATH_THRESHOLD comes back extended-length, so every read, write, temp file
+    # resolved path comes back extended-length, so every read, write, temp file
     # and parent mkdir derived from it works however deep the folder sits.
     root = plain_path(long_path(base).resolve())
     candidate = root / rel_path
@@ -700,7 +668,7 @@ def relative_to_game_dir(game_dir: Path, path: Path) -> str:
     try:
         return str(plain_path(long_path(path).resolve()).relative_to(plain_path(long_path(game_dir).resolve())))
     except ValueError:
-        return str(path)
+        return str(plain_path(path))
 
 
 def resolve_expected_exe_target(
@@ -2574,7 +2542,7 @@ def _retry_after_clearing_read_only(func: Callable[..., Any], path: str, exc: An
 
 def remove_output_entry(path: Path) -> None:
     """Delete one top-level entry of a modded output folder, including read-only files."""
-    path = long_path(path, force=True)
+    path = long_path(path)
     if path.is_dir():
         if sys.version_info >= (3, 12):
             shutil.rmtree(path, onexc=_retry_after_clearing_read_only)
@@ -2648,7 +2616,7 @@ def prepare_output_dir(
 
     output_root.mkdir(parents=True, exist_ok=True)
     normalized_skips = {str(Path(path)) for path in skip_rel_paths}
-    walk_root = long_path(source_root, force=True)
+    walk_root = long_path(source_root)
     for source in walk_root.rglob("*"):
         rel = source.relative_to(walk_root)
         if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
@@ -2682,7 +2650,7 @@ def planned_output_game_files(
     planned.update(str(Path(str(check.get("output_file_path") or check["file_path"]))) for check in asset_checks)
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
-        walk_root = long_path(game_dir, force=True)
+        walk_root = long_path(game_dir)
         for source in walk_root.rglob("*"):
             rel = source.relative_to(walk_root)
             if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
@@ -2768,7 +2736,7 @@ def enforce_modded_exe_name(
 
 
 def count_files(root: Path) -> int:
-    root = long_path(root, force=True)
+    root = long_path(root)
     if not root.is_dir():
         return 0
     return sum(1 for path in root.rglob("*") if path.is_file())
@@ -4731,7 +4699,7 @@ def create_backup(
     backup_targets: dict[str, bool] = {rel_path: True for rel_path in grouped}
     output_backup_paths: set[str] = set()
     if output_dir.resolve() != game_dir.resolve() and output_dir.is_dir():
-        walk_root = long_path(output_dir, force=True)
+        walk_root = long_path(output_dir)
         for existing in walk_root.rglob("*"):
             if not existing.is_file():
                 continue

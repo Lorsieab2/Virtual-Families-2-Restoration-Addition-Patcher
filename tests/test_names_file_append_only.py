@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+import vf2_long_paths as lp  # noqa: E402
 import vf2_names as N  # noqa: E402
 
 A = N.Entry("Maximilianus Fi...", 18, "Maximilianus Fitzgerald")
@@ -51,7 +52,7 @@ def test_a_file_that_cannot_be_read_is_left_as_it_is(tmp_path, monkeypatch):
     real = Path.read_bytes
 
     def refused(self):
-        if self == path:
+        if lp.plain_path(self) == path:                # the module reads it in the \\?\ form (vf2_long_paths)
             raise PermissionError("locked")
         return real(self)
     monkeypatch.setattr(Path, "read_bytes", refused)

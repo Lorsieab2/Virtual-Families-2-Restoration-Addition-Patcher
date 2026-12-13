@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 
 # --- the file: ldwGameState::Save / Load ----------------------------------------------------------
 
@@ -535,8 +536,8 @@ def classify_save_file(name: str) -> tuple[str, int] | None:
 
 
 def read_family_save(path: str | Path) -> FamilySave:
-    return parse_family_save(Path(path).read_bytes())
+    return parse_family_save(lp.long_path(Path(path)).read_bytes())
 
 
 def read_settings(path: str | Path) -> Settings:
-    return parse_settings(Path(path).read_bytes())
+    return parse_settings(lp.long_path(Path(path)).read_bytes())

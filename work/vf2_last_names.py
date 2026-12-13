@@ -77,6 +77,7 @@ from pathlib import Path
 import vf2_family_history as family_history
 import vf2_game_text as game_text
 import vf2_genealogy as gen
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
@@ -354,7 +355,7 @@ def render_record(record: Record) -> bytes:
 
 def read_record(folder: Path, slot: int) -> Record:
     try:
-        return parse_record(record_path(folder, slot).read_bytes().decode("utf-8"))
+        return parse_record(lp.long_path(record_path(folder, slot)).read_bytes().decode("utf-8"))
     except (OSError, UnicodeError):
         return Record()
 
@@ -407,7 +408,7 @@ def read_family(folder: Path, slot: int) -> Family:
     folder = Path(folder)
     path = rename.save_path(folder, slot)
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
         save = reader.parse_family_save(data)
     except FileNotFoundError as exc:
         raise LastNamesError(f"Family slot {slot} has no family ({path.name} is missing).") from exc
@@ -728,9 +729,9 @@ def _logs(folder: Path, slot: int) -> list[Path]:
 
 def _tree_files(folder: Path, slot: int) -> list[Path]:
     where = gen.slot_root(folder, slot) / "Data" / "Family Tree"
-    if not where.is_dir():
+    if not lp.long_path(where).is_dir():
         return []
-    return sorted(p for p in where.iterdir() if p.is_file() and p.suffix.lower() in (".tree", ".json"))
+    return sorted(p for p in lp.iterdir(where) if lp.long_path(p).is_file() and p.suffix.lower() in (".tree", ".json"))
 
 
 def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:
@@ -774,7 +775,7 @@ def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:
         result.changes.append(rename.FileChange(path, before, after))
     plain = _plain_names(family, result.renames)
     for path in _logs(folder, slot):
-        raw = path.read_bytes()
+        raw = lp.long_path(path).read_bytes()
         text = family_history.log_text(raw)
         new_text = renamed_log(text, result.renames, plain)
         if new_text != text:
@@ -783,7 +784,7 @@ def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:
     if tree_renames:
         import vf2_family_tree as tree          # imported here: the tree module is large
         for path in _tree_files(folder, slot):
-            raw = path.read_bytes()
+            raw = lp.long_path(path).read_bytes()
             try:
                 text = raw.decode("utf-8")
             except UnicodeError:
@@ -823,7 +824,7 @@ def renamed_records(folder: Path, slot: int, renamed: list[tuple[str, str, objec
     Age ("(unknown)" when the save keeps none), Sex, Head, Body, How, and the save's generation when it can be read."""
     if generations is None:
         try:
-            generations = reader.parse_family_save(rename.save_path(folder, slot).read_bytes()).family_tree.num_generations
+            generations = reader.parse_family_save(lp.long_path(rename.save_path(folder, slot)).read_bytes()).family_tree.num_generations
         except (OSError, reader.SaveFormatError, ValueError, struct.error):
             generations = None
     records = []
@@ -859,7 +860,7 @@ def write_record(folder: Path, slot: int, record: Record) -> rename.FileChange:
     """The record's change (nothing is written here): its "used" lines are only ever added to."""
     path = record_path(folder, slot)
     try:
-        before = path.read_bytes()
+        before = lp.long_path(path).read_bytes()
     except FileNotFoundError:
         before = None
     on_disk = parse_record(before.decode("utf-8", "replace")) if before else Record()
@@ -911,17 +912,17 @@ def give_last_names(folder: Path, slot: int, chosen: dict[Key, str], record: Rec
     done: list[rename.FileChange] = []
     try:
         for change in changes:
-            now_there = change.path.read_bytes() if change.path.exists() else None
+            now_there = lp.long_path(change.path).read_bytes() if lp.long_path(change.path).exists() else None
             if (now_there is None) != change.created or (now_there is not None and now_there != change.original):
                 raise LastNamesError(f"{change.path.name} changed while the last names were being given.")
             done.append(change)
-            change.path.parent.mkdir(parents=True, exist_ok=True)
+            lp.long_path(change.path.parent).mkdir(parents=True, exist_ok=True)
             rename._write_atomically(change.path, change.updated)
         for change in changes:
-            if change.path.read_bytes() != change.updated:
+            if lp.long_path(change.path).read_bytes() != change.updated:
                 raise LastNamesError(f"{change.path.name} did not read back as written.")
         if work.renames:
-            check = reader.parse_family_save(rename.save_path(folder, slot).read_bytes())
+            check = reader.parse_family_save(lp.long_path(rename.save_path(folder, slot)).read_bytes())
             for m in family.members:
                 if m.key in work.renames and check.villager(m.slot).name != work.renames[m.key]:
                     raise LastNamesError(f"The save does not hold {work.renames[m.key]}.")

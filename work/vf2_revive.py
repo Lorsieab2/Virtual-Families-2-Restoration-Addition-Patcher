@@ -48,6 +48,7 @@ from datetime import datetime
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 import vf2_save_reader as reader
 
 # ---------------------------------------------------------------- the rules
@@ -397,7 +398,7 @@ class SaveFile:
 
 def _load(path: Path, source: int) -> SaveFile | None:
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
         return SaveFile(path, data, reader.parse_family_save(data), source)
     except (OSError, reader.SaveFormatError, ValueError, IndexError, struct.error):
         return None
@@ -455,7 +456,7 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     # children 7..28: the Up to 28 Children file of this very save
     try:
         kids = vf2_genealogy.read_children_sidecar(
-            (Path(folder) / DATA_FOLDER / "Children" / (reader.save_file_name(number) + ".dat")).read_bytes())
+            lp.long_path(Path(folder) / DATA_FOLDER / "Children" / (reader.save_file_name(number) + ".dat")).read_bytes())
     except OSError:
         kids = None
     if kids is not None and kids.save_hash == fnv1a64(f.data) and kids.save_size == len(f.data):
@@ -577,7 +578,7 @@ def _existing(folder: Path, number: int, slot: int) -> list:
     out = []
     for n in {number, slot, slot + reader.PREVIOUS_SAVE_OFFSET}:
         try:
-            f = read_file(sidecar_path(folder, n).read_bytes())
+            f = read_file(lp.long_path(sidecar_path(folder, n)).read_bytes())
         except OSError:
             continue
         if f is not None:
@@ -595,7 +596,7 @@ def plan(folder: Path, live: Path, number: int, slot: int, in_backup: bool) -> T
         target = SaveFile(target.path, target.data, target.save, THIS_SAVE)
     t = Target(Path(folder), number, slot, sidecar_path(folder, number), target, in_backup)
     try:
-        t.old = t.path.read_bytes()
+        t.old = lp.long_path(t.path).read_bytes()
     except OSError:
         t.old = None
     sources = _sources(folder, number, slot, target, live)
@@ -656,24 +657,24 @@ def _aside(path: Path) -> Path:
     stem = path.name[:-len(".dat")]
     for k in range(1, 1000):
         candidate = path.with_name(f"{stem}.unreadable-{k}.dat")
-        if not candidate.exists():
+        if not lp.long_path(candidate).exists():
             return candidate
     raise OSError(f"no free name to set {path.name} aside")
 
 
 def _swap_in(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.vf2-revive-tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise OSError(f"{path} did not read back as written")
 
 
@@ -713,19 +714,19 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
             aside = copy = None
             if t.status == "set aside":
                 aside = _aside(t.path)
-                os.replace(t.path, aside)
+                os.replace(lp.long_path(t.path), lp.long_path(aside))
                 done.append((t, aside, None))
                 t.old = None
             elif t.old is not None:
                 copy = t.path.parent / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
-                copy.parent.mkdir(parents=True, exist_ok=True)
-                copy.write_bytes(t.old)
-                if copy.read_bytes() != t.old:
+                lp.long_path(copy.parent).mkdir(parents=True, exist_ok=True)
+                lp.long_path(copy).write_bytes(t.old)
+                if lp.long_path(copy).read_bytes() != t.old:
                     raise OSError(f"the copy of {t.path.name} did not read back")
             if aside is None:
                 done.append((t, None, copy))
             _swap_in(t.path, t.new)
-            if not describes(t.path.read_bytes(), t.save.data):
+            if not describes(lp.long_path(t.path).read_bytes(), t.save.data):
                 raise OSError(f"{t.path.name} does not describe its save after writing")
             t.status = "set aside and written" if aside is not None else "written"
     except OSError as exc:
@@ -734,10 +735,10 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
             try:
                 if t.old is not None:
                     _swap_in(t.path, t.old)
-                elif t.path.exists():
-                    t.path.unlink()
-                if aside is not None and aside.exists():
-                    os.replace(aside, t.path)
+                elif lp.long_path(t.path).exists():
+                    lp.long_path(t.path).unlink()
+                if aside is not None and lp.long_path(aside).exists():
+                    os.replace(lp.long_path(aside), lp.long_path(t.path))
                 t.status = "rolled back"
             except OSError as again:
                 t.status = f"failed: could not be put back ({again})"

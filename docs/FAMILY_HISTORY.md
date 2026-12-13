@@ -83,6 +83,7 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Head: 3
   Body: 4
   How: Founder (adopted and started the family) | Founder (after the eviction) | Heir (inherited the house)
+  Removed: 3 files (...) / Kept: ...    (a new family over an earlier family's files, not after Start Over)
   Generation: 1
 
 [...] Renamed 1                (a family member renamed in the Details box; Virtual Families 2 only)
@@ -96,7 +97,9 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
 
 [...] Evict Family 1                  [...] Start Over 1
   Family members: Ann, Bob              The earlier family's history was cleared.
-  Generation: 1
+  Generation: 1                         Removed: 12 files (the logs, ...)
+                                        Kept: the Backups folder and 2 pictures
+                                        Not removed: 1 file (...)   (only when one was)
 
 [...] Family Renamed 1         (written by Rename Family on the Tools tab)
   Old name: Smith
@@ -139,6 +142,29 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Family role: Child             (their place in that generation's Family Tree record: Parent, Parent (married in)
   Generation: 1                   or Child; the generation is the record's)
   Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
+
+[...] Death 4                             (a mother who died expecting: the babies lost with her, the Virtual
+  Name: Ann                                Villagers patcher's line; Repair Saves & Logs adds it to an older
+  Age at death: 26                         Death record the save or the log proves, before its Head line)
+  Sex: Female
+  Cause of death: Disease
+  Nursing: yes, 2 babies (never born: lost with their mother)     ("1 baby" for one)
+  Head: 3
+  Body: 4
+  Family role: Parent
+  Generation: 1
+
+[...] Lost before birth 1                 (right after her Death record: the Virtual Villagers patcher's record of
+  Mother: Ann                              the babies, never born; Repair Saves & Logs adds it, as
+    Head: 3                                "[backfilled, no date] Lost before birth <n>" with the Note below, after
+    Body: 4                                an older Death record the save proves)
+  Father: Ben   (or "Father: (unknown)")
+    Head: 7
+    Body: 8
+  Babies Nursing: 2
+  What happened: the mother died while nursing; never born
+  Generation: 1
+  Note: Recorded afterwards (from the save: her record still holds the pregnancy)     (Repair's only)
 
 [backfilled, no date] Renamed 2          (Repair Saves & Logs: a rename the previous save or a backup proves, with no
   Old name: Cid                           record; the Details box's record, recorded afterwards;
@@ -219,8 +245,14 @@ with the save's `Generation` when the save can be read; a log that cannot be wri
 stands.
 
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
-  everything in `Save <N>\` except a `Backups` folder in it; the new family's log opens with `Start Over 1` (after a
-  Start Over) and `Generation 1`.
+  everything in `Save <N>\` but what the Virtual Villagers Fun Patcher's Start Over keeps: a `Backups` folder (never
+  entered) and every picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, in any folder: the tree pictures in
+  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`); a link is
+  never followed. The Start Over record says what it removed and kept; the new family's log opens with
+  `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
+  kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
+  `Data\Backups`) was kept, and every kept picture (`1 picture`, `2 pictures`); it is left out when nothing was
+  kept.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
@@ -231,6 +263,23 @@ stands.
   the slot, its Start Over, eviction or new family). So after Start Over or Evict Family in Save 1, a family adopted
   in a slot whose save the game cannot load is that slot's new family (no `Start Over` record, not "after the
   eviction"), and Save 1's next family still opens with its `Start Over 1`.
+- **Babies lost with their mother** (Death; the Virtual Villagers patcher's `cod_lost.inc` lost_line): a mother who
+  dies while expecting keeps her pregnancy field (+6B18h) set, because its only write of 0 is the delivery inside the
+  physiology pass (proved by runtime/tools/gen_b200_history_sites.py), and that pass runs for living family members
+  only (docs/game-mechanics/spec.md section 2). So her babies are never born: her Death record says
+  `  Nursing: yes, N babies (never born: lost with their mother)` (`1 baby` for one; the babies expected, +6B1Ch,
+  read before the game's own ReportDeath), right after the cause of death, in the game's own word for the state
+  ("Nursing", as the Conception's `Babies Nursing`), and a `Lost before birth <n>` record follows it (the Virtual
+  Villagers patcher's cod_lost.inc lost_record, which goes to its Births and Conceptions log; here the one Family
+  History log, numbered per kind as every record is): the mother's name and looks, the father as her babies' Birth
+  record would name him (read before the game's own ReportDeath, or `(unknown)`), `Babies Nursing: N` and
+  `What happened: the mother died while nursing; never born`. The babies get no record of their own. Repair Saves &
+  Logs' "Babies lost with their mother (never born)" adds what an older Death record lacks of the two (the line
+  before its `Head:` line, the record right after it, with the father of her open Conception when the log has one)
+  only when the save's dead record of that name and looks still has its pregnancy field set; never twice, never when
+  namesakes share her looks. The log alone proves nothing (the owner, 2026-12-13): her Conception with no Birth (or
+  Divorce or Left Home) after it and then her Death is a NOTE, "may have been expecting when she died; this can't be
+  proved from the logs", and nothing is written.
 - **Family role** (Death, Arrived): `Parent`, `Parent (married in)` or `Child` from the current generation's record;
   children 7 to 28 (Up to 28 Children, not in the record) are `Child` too, read from the executable's `.vf2kidt`
   table that vf2kids_b200.dll keeps; a parent of the generation before is `Grandparent`; anyone else is
@@ -304,7 +353,7 @@ two women marry, divorce and one remarries.
 | Rename | 0x4AAA82 and 0x4AB1FD, theVillagerScene's calls of `CFamilyTree::ChangeName` | calls | ChangeName's only callers; the game calls it whenever the Details box closes or the selection changes, so a record only when the name changes. Emulated |
 | Random Events | 0x46F403, CIslandEvents::FireEvent's only call of `ldwDialog::DoModal` | call | FireEvent is reached from FireEmailEvent (e-mail argument 1) and the public FireEvent (0, the hourly check and the store); its scan keeps only events whose IsEmailEvent (vtable +14h) equals that argument; the only CIslandEventDialog is built here and keeps the event at +50h and GetString(GetTitle()) at +54h, which DrawNoFadeScene draws (as an e-mail when +14h is true). The choice is +830h (0 A, 1 B), read when the event's vtable +10h (has choices) is true: CIslandEventDialog::HandleMessage 0x470A10 stores it from button 2 or 3 and runs ImpactGame with it on OK, inside DoModal, so a child who arrives or leaves with the event is recorded right after the event's record. Emulated: both public entries, an event of the other kind left out, the real constructor head, the real HandleMessage, and The Little Visitor and The Talent Scout run inside the dialog |
 | Evict Family | 0x4A68E8, theOptionsDialog::EvictFamily's call of CFamilyTree::EvictFamily | call | logged before the household is removed. Emulated |
-| Start Over | 0x4A42DF, the confirmed Start Over's call of theGameState::Init (Fix Vanilla Game Bugs; with it off, Start Over continues the game) | call | Emulated: the slot folder emptied, Backups kept, the next family's log opening with `Start Over 1` |
+| Start Over | 0x4A42DF, the confirmed Start Over's call of theGameState::Init (Fix Vanilla Game Bugs; with it off, Start Over continues the game) | call | Emulated: the slot folder emptied, Backups and pictures kept, the record saying what went and stayed, the next family's log opening with `Start Over 1` |
 | After a load | theGameState vtable slot 13 | vtable (chains Time Controls) | an existing family's past, once |
 | Daily changes | theGameState vtable slot 14 (+38h, Save: the day's end, slots 1..5), 0x4A7D05 (the physiology pass: sickness), CGameTime::Seconds 0x468B00 on theGameTime 0x683038 (the game day: SetLeftHome 0x4C2460's own call at +0Fh) | vtable (chains Time Controls; other code of the executable's there: no Daily changes record, the log installs without it, `vf2history.log` beside the DLL says so, and Family Statistics is not planned) | emulated: one record a game day, several days at once, a time skip, the sickness times, a load, someone gone or arrived, a feature's own record left out, Start Over |
 

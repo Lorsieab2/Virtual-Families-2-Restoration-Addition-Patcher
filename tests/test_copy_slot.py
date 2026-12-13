@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_copy_slot as cs  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_rename_family as rf  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
@@ -298,12 +299,13 @@ class CopyTests(Base):
         moves = []
         real_rename, real_replace = os.rename, os.replace
 
+        # Recorded in the ordinary form: the file calls themselves get the \\?\ form (vf2_long_paths).
         def rename(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_rename(a, b)
 
         def replace(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_replace(a, b)
 
         with mock.patch.object(cs.os, "rename", rename), mock.patch.object(cs.os, "replace", replace), \
