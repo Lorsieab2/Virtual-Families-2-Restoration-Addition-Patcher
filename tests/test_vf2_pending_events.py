@@ -315,7 +315,7 @@ int main() {
     // The reviewer on #679: with 32 bought events waiting, the editor never opens (nothing written for nothing).
     Reset();
     gEditorDll = true;
-    for (int i = 0; i < kVF2PendingMax; ++i) CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 0));
+    for (int i = 0; i < kVF2PendingMax; ++i) CHECK(VF2PendingAddPick((void *)0x77, 7, 0x10, 0, false));
     CHECK(gVF2PendingCount == kVF2PendingMax);
     Money.total = -2000;                                          // the store took the price
     VF2PurchaseCustomEvent();
