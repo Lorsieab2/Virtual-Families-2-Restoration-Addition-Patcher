@@ -124,6 +124,17 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
   Generation: 1                   or Child; the generation is the record's)
   Note: Recorded afterwards (from the save's Family Tree: no date, age at death or cause of death)
 
+[...] Death 4                             (a mother who died expecting: the babies lost with her, the Virtual
+  Name: Ann                                Villagers patcher's line; Repair Saves & Logs adds it to an older
+  Age at death: 26                         Death record the save or the log proves, before its Head line)
+  Sex: Female
+  Cause of death: Disease
+  Nursing: yes, 2 babies (never born: lost with their mother)     ("1 baby" for one)
+  Head: 3
+  Body: 4
+  Family role: Parent
+  Generation: 1
+
 [backfilled, no date] Renamed 2          (Repair Saves & Logs: a rename the previous save or a backup proves, with no
   Old name: Cid                           record; the Details box's record, recorded afterwards;
   New name: Zed                           src/vf2_retro_renames.py)
@@ -215,6 +226,18 @@ stands.
   the slot, its Start Over, eviction or new family). So after Start Over or Evict Family in Save 1, a family adopted
   in a slot whose save the game cannot load is that slot's new family (no `Start Over` record, not "after the
   eviction"), and Save 1's next family still opens with its `Start Over 1`.
+- **Babies lost with their mother** (Death; the Virtual Villagers patcher's `cod_lost.inc` lost_line): a mother who
+  dies while expecting keeps her pregnancy field (+6B18h) set, because its only write of 0 is the delivery inside the
+  physiology pass (proved by runtime/tools/gen_b200_history_sites.py), and that pass runs for living family members
+  only (docs/game-mechanics/spec.md section 2). So her babies are never born: her Death record says
+  `  Nursing: yes, N babies (never born: lost with their mother)` (`1 baby` for one; the babies expected, +6B1Ch,
+  read before the game's own ReportDeath), right after the cause of death, in the game's own word for the state
+  ("Nursing", as the Conception's `Babies Nursing`). The babies get no record of their own. Repair Saves & Logs'
+  "Babies lost with their mother (never born)" adds the line to an older Death record, before its `Head:` line, when
+  the save's dead record of that name and looks still has its pregnancy field set, or when the log has her
+  Conception with no Birth (or Divorce or Left Home) after it and then her Death at most 2 whole years older (a
+  pregnancy is 21 age units, 20 to a year); never to a record that has it, never when namesakes share her looks, the
+  death came later, or the save says she was not expecting.
 - **Family role** (Death, Arrived): `Parent`, `Parent (married in)` or `Child` from the current generation's record;
   children 7 to 28 (Up to 28 Children, not in the record) are `Child` too, read from the executable's `.vf2kidt`
   table that vf2kids_b200.dll keeps; a parent of the generation before is `Grandparent`; anyone else is

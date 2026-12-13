@@ -1459,12 +1459,23 @@ static void OnBirths(int mother) {
 }
 
 // ---- deaths (both callers deactivate the villager right after reporting it, so each death is reported once)
+// Babies lost with their mother (the Virtual Villagers patcher's cod_lost.inc lost_line): a mother who dies while
+// expecting keeps her pregnancy field (+6B18h) set, since its only write of 0 is the delivery inside the physiology
+// pass, which runs for the living only; so her babies are never born, and her Death record says so. How many she
+// carried (+6B1Ch: 1, 2 or 3; any other value is one baby), or 0 when she was not expecting.
+static int LostBabies(const unsigned char *v) {
+    if (!v || !I32(v, HIST_VILLAGER_PREGNANT)) return 0;
+    const int carried = I32(v, HIST_VILLAGER_CARRIED);
+    return carried == 2 || carried == 3 ? carried : 1;
+}
+
 static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
     const unsigned char *v = (const unsigned char *)villager;
     Person p;
     Capture(v, p);
     bool dead = v && I32(v, HIST_VILLAGER_HEALTH) <= 0;
     int cause = v ? I32(v, HIST_VILLAGER_CAUSE) : -1;
+    const int lost = LostBabies(v);                    // read before the game's own ReportDeath runs
     int role = TreeRole(p);
     int gen = Generations();
     char widowed[28];
@@ -1487,6 +1498,9 @@ static void ReportDeath(TreeVillagerFn next, void *tree, void *villager) {
     t.S("  Age at death: ").U(Years(p.age)).NL();
     t.S("  Sex: ").S(SexWord(p.sex)).NL();
     Field(t, "  ", "Cause of death", CauseWord(cause));
+    if (lost)
+        t.S("  ").S(Word(HIST_STR_NURSING)).S(": yes, ").I(lost).S(lost == 1 ? " baby" : " babies")
+            .S(" (never born: lost with their mother)").NL();
     t.S("  Head: ").I(p.head).NL().S("  Body: ").I(p.body).NL();
     Field(t, "  ", "Family role", RoleText(role));
     Generation(t, gen);

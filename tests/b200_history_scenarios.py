@@ -1088,6 +1088,26 @@ def scenario_child_dies(w: HistoryWorld):
     assert [h for h in w.headings() if h.startswith("Death")] == ["Death 1"]
 
 
+def scenario_a_mother_who_dies_expecting_loses_the_babies(w: HistoryWorld):
+    """Babies lost with their mother (the Virtual Villagers patcher's cod_lost.inc): a mother who dies expecting
+    twins keeps her pregnancy field (the physiology pass, the only delivery, runs for the living only), so her Death
+    record says the two babies were never born, right after its cause of death. Nobody else's death says it."""
+    founded(w)
+    assert w.impregnate(0, 1, (0, 99)) == 1
+    assert w.e.r32(w.villager(0) + S.VILLAGER_CARRIED) == 2 and w.e.r32(w.villager(0) + S.VILLAGER_PREGNANT) != 0
+    w.kill(0, 2)
+    w.report_death_timeflow()
+    assert w.active(0) == 0, "the upkeep deactivated the dead mother"
+    lines = death_lines("Ana", 25, FEMALE, "Old age", "Parent", widowed="Ben")
+    lines.insert(4, "  Nursing: yes, 2 babies (never born: lost with their mother)")
+    assert w.last() == ("Death 1", lines)
+    assert w.e.r32(w.villager(0) + S.VILLAGER_PREGNANT) != 0, "the game's own ReportDeath left the pregnancy as it was"
+    w.kill(1, 2)
+    w.report_death_timeflow()
+    assert [h for h in w.headings() if h.startswith("Death")] == ["Death 1", "Death 2"]
+    assert not any(line.startswith("  Nursing:") for line in w.last()[1]), "a death with no pregnancy has no line"
+
+
 def scenario_a_revived_person_who_dies_again_is_logged_again(w: HistoryWorld):
     """Revive a Family Member (vf2revive_b200.dll) brings a dead child back in the same slot at the very age it died
     at; it tells this DLL (B200History_Revived), so the second death is logged when it happens, not at the next
@@ -2176,7 +2196,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies, scenario_spouse_dies_and_remarriage,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies,
+       scenario_a_mother_who_dies_expecting_loses_the_babies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,
        scenario_a_grandparent_who_dies_is_a_grandparent,

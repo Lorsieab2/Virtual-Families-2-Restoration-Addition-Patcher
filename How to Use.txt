@@ -466,6 +466,10 @@ from the list, a child a parent's by the family's rule, an adopted child the
 family's. It goes into the save, the Names and Last Names files, the Family
 History log, the Family Tree and every data file. A name that already has a
 last name stays as it is.
+Add babies lost with their mother (ticked when found): a mother who died
+expecting never gives birth, so her Death record gets the line "Nursing: yes,
+2 babies (never born: lost with their mother)" when the save or the log proves
+it. The Family History log patch writes that line itself when it happens.
 Two more rows, ticked when they find something, rename family members the
 same way: Restore names the Details screen cut short (the original game's
 Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole
