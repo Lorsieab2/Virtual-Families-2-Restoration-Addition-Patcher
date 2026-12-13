@@ -11,7 +11,9 @@ with a fake process list and a stand-in for the question; no game, real save or 
 from __future__ import annotations
 
 import argparse
+import functools
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -195,12 +197,82 @@ def test_without_the_family_history_log_the_setting_is_taken_out(tmp_path):
     assert not (bare / vp.SKIN_TONES_FOLDER / vp.CHECK_LOGS_INI).exists()
 
 
-def test_an_unknown_choice_is_refused_and_a_path_the_file_cannot_hold_is_left_out():
+def test_an_unknown_choice_is_refused():
     with pytest.raises(vp.PatchError):
         vp.check_logs_choice(argparse.Namespace(check_logs_automatically="maybe"), None)
     assert vp.check_logs_choice(argparse.Namespace(check_logs_automatically=None), None) == "on"
-    text = vp.check_logs_text("on", python="C:\\\u041f\\pythonw.exe", patcher=r"C:\Patcher")
-    assert "Python=" not in text and "Patcher=C:\\Patcher" in text
+
+
+CHECK_LOGS_COMMENT = ("; Written by the Virtual Families 2 patcher: Check logs automatically (Automatic=1 on, 0 off), and "
+                      "the Python and patcher folder that check the families played when the game closes.")
+HANZI_PYTHON, HANZI_PATCHER = r"C:\Users\花子\Python\pythonw.exe", r"C:\Users\花子\Patcher Files"
+
+
+def written(out: Path, python: str, patcher: str, choice: str = "on") -> bytes:
+    """vf2checklogs.ini as write_check_logs writes it, naming this Python and patcher folder."""
+    text = functools.partial(vp.check_logs_text, python=python, patcher=patcher)
+    with mock.patch.object(vp, "check_logs_text", text):
+        vp.write_check_logs(argparse.Namespace(check_logs_automatically=choice), out, {"family_history"}, [])
+    return (out / vp.SKIN_TONES_FOLDER / vp.CHECK_LOGS_INI).read_bytes()
+
+
+def test_ascii_paths_give_the_same_bytes_as_before(tmp_path):
+    data = written(_game(tmp_path), r"C:\Python\pythonw.exe", r"C:\Patcher Files")
+    assert data == (f"[CheckLogs]\r\n{CHECK_LOGS_COMMENT}\r\nAutomatic=1\r\nPython=C:\\Python\\pythonw.exe\r\n"
+                    "Patcher=C:\\Patcher Files\r\n").encode("ascii")
+
+
+@pytest.mark.parametrize("python,patcher", [(r"C:\Users\Zoë\pythonw.exe", r"C:\Users\Zoë\Files"),
+                                            (HANZI_PYTHON, HANZI_PATCHER)])
+def test_a_path_with_any_other_letter_makes_the_file_unicode(tmp_path, python, patcher):
+    """Never left out: with a letter beyond ASCII the file is Windows' Unicode ini form (UTF-16 LE with a BOM), which
+    the DLL's GetPrivateProfileStringW reads whole on any Windows."""
+    out = _game(tmp_path)
+    data = written(out, python, patcher)
+    assert data == b"\xff\xfe" + (f"[CheckLogs]\r\n{CHECK_LOGS_COMMENT}\r\nAutomatic=1\r\nPython={python}\r\n"
+                                   f"Patcher={patcher}\r\n").encode("utf-16-le")
+    assert f"Python={python}\r\nPatcher={patcher}\r\n" in vp.check_logs_ini_text(data)
+    assert vp.read_check_logs(out) == "on"
+    assert written(out, python, patcher, "off").startswith(b"[CheckLogs]") and vp.read_check_logs(out) == "off"
+
+
+def test_an_older_ansi_file_still_reads(tmp_path):
+    out = _game(tmp_path)
+    (out / vp.SKIN_TONES_FOLDER / vp.CHECK_LOGS_INI).write_bytes(b"[CheckLogs]\r\nAutomatic=0\r\nPython=C:\\Zo\xeb\r\n")
+    assert vp.read_check_logs(out) == "off"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' own profile calls")
+def test_windows_reads_the_unicode_file_as_the_dll_does(tmp_path):
+    """The calls vf2history_b200.dll's StartCloseCheck makes (b200history.cpp), on the file the patcher writes."""
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    out = _game(tmp_path)
+    written(out, HANZI_PYTHON, HANZI_PATCHER)
+    ini = str(out / vp.SKIN_TONES_FOLDER / vp.CHECK_LOGS_INI)
+
+    def read(key: str) -> str:
+        buffer = ctypes.create_unicode_buffer(260)
+        kernel32.GetPrivateProfileStringW("CheckLogs", key, "", buffer, 260, ini)
+        return buffer.value
+
+    assert kernel32.GetPrivateProfileIntW("CheckLogs", "Automatic", 0, ini) == 1
+    assert (read("Python"), read("Patcher")) == (HANZI_PYTHON, HANZI_PATCHER)
+
+
+def test_only_wide_profile_calls_read_vf2checklogs_ini():
+    """The file can be Unicode because its one reader is b200history.cpp's wide calls; no other native source names it,
+    and none calls an ANSI profile function (the Sharp Picture test harness's own test file aside)."""
+    native = ROOT / "runtime" / "native"
+    sources = [path for path in sorted(native.rglob("*")) if path.suffix in (".c", ".cpp", ".h", ".inc")]
+    naming = [path.relative_to(native).as_posix() for path in sources
+              if vp.CHECK_LOGS_INI in path.read_text(encoding="utf-8", errors="replace")]
+    assert naming == ["b200history/b200history.cpp"]
+    narrow = re.compile(r"\b(?:Get|Write)PrivateProfile(?:String|Int|Section|SectionNames|Struct)A?\s*\(")
+    found = [f"{path.relative_to(native)}:{n}" for path in sources if path.name != "sharp_picture_harness.c"
+             for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
+             if narrow.search(line)]
+    assert found == []
 
 
 def test_the_close_check_script_is_the_one_the_dll_starts():
