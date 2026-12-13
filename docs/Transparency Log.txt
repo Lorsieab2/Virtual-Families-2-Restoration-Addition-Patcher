@@ -5460,6 +5460,10 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
   (dialog 218, ShowVV2AppearanceChooser): the same rows, prices (in dollars),
   questions and results; Grant Full Mastery and the head look, masks and
   hair-color buttons are left out (docs/DETAILS_UPGRADES.md, decisions).
+- The title (the owner, 2026-12-13): the window is "Villager Upgrades", as
+  VV's dialog 212 and Virtual Families 1's, and so is every message box it
+  shows (they were "Upgrades for <name>" and "Upgrades"). The translation
+  template's two old lines are one: "Villager Upgrades".
 - The change (vf2upgrades_b200.dll only; no executable, save or game data
   change): vf2outfits_b200.dll starts it. It finds theVillagerScene::
   HandleMouse by its bytes (the whole function, the object file's
