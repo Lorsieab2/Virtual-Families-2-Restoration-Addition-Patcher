@@ -412,7 +412,8 @@ def test_the_upscaling_tab_and_the_presets(tmp_path, monkeypatch):
         tab = app.picture_holder
         assert app.notebook.tab(tab, "text") == "Upscaling"
         preview = set(_walk(app.picture_preview.frame))
-        radios = [w for w in _walk(tab) if w.winfo_class() == "TRadiobutton" and w not in preview]
+        hd_row = set(_walk(app.upscaling_hd_frame))
+        radios = [w for w in _walk(tab) if w.winfo_class() == "TRadiobutton" and w not in preview | hd_row]
         assert [r.cget("text") for r in radios] == [gui.UPSCALING_FIT_OFF, gui.UPSCALING_FIT_STRETCH] + \
             [label for _value, label, _about in gui.PICTURE_STYLES]
         assert list(app.picture_style_radios) == ["ai-4k", "pixel-sharp"]          # Upscaled Art is held
@@ -423,7 +424,9 @@ def test_the_upscaling_tab_and_the_presets(tmp_path, monkeypatch):
         assert [c.cget("text") for c in checks] == [gui.UPSCALING_FILTER_LABEL]
         assert str(checks[0].cget("variable")) == str(app.setting_vars[ROW_ID])
         assert {"sharp_picture_fit", ROW_ID, "picture_tab"} <= app.help_keys
-        assert app.upscaling_hd_frame.winfo_children() == []                     # HD art's place, empty for now
+        # HD Graphics (Disabled / 2x / 4x) in HD art's place (tests/test_b200_hd_renderer.py has the rest)
+        assert [w.cget("text") for w in _walk(app.upscaling_hd_frame) if w.winfo_class() == "TRadiobutton"] == \
+            [label for _value, label in gui.PICTURE_HD_CHOICES]
         # not on the Patches tab, no Settings window
         assert not hasattr(app, "open_sharp_picture_settings")
         assert [row.setting_id for row in app.settings_rows.rows if row.kind == "setting"] == ["fix_vanilla_game_bugs"]
@@ -467,12 +470,14 @@ def test_the_upscaling_tab_and_the_presets(tmp_path, monkeypatch):
         assert app.picture_strength_var.get() == 50
         assert app.setting_vars["fix_vanilla_game_bugs"].get()                 # Big Game Window stays on
         assert app.upscaling_build({ROW_ID, "fix_vanilla_game_bugs"})[1:] == ("ai-4k", "bars")
+        assert app.picture_hd() == 4                                           # HD Graphics 4x (Owner's Defaults)
         app.set_upscaling_fit("stretch")
         app.set_sharp_picture_style("pixel-sharp")
         app.set_sharp_picture_strength(10)
         app.select_default_settings()
         assert not app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
         assert app.sharp_picture_style == "ai-4k" and app.sharp_picture_strength == 50
+        assert app.picture_hd() == 0                                           # HD Graphics Disabled
         app.set_upscaling_fit("stretch")
         app.select_all_settings()
         assert app.setting_vars[ROW_ID].get() and app.upscaling_fit == "off"
@@ -812,7 +817,8 @@ def run(out: Path, mode: str, fit: str = "bars", mouse: bool = True) -> str:
 
 def test_the_shipped_dll_exports_and_imports(harness):
     pefile = pytest.importorskip("pefile")
-    shipped = {"B200SharpPicture_Startup", "B200SharpPicture_Installed", "B200SharpPicture_Rect"}
+    shipped = {"B200SharpPicture_Startup", "B200SharpPicture_Installed", "B200SharpPicture_Rect",
+               "B200SharpPicture_HdInstalled"}
     for name, exports in (("vf2sharp_b200.dll", shipped),
                           ("vf2sharp_b200_test.dll", shipped | {"B200SharpPicture_TestPicture",
                                                                 "B200SharpPicture_TestUseModule",

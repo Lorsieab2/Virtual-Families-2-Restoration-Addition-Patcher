@@ -12,6 +12,10 @@ rem                                 at, the frame proof alone and the step-down)
 rem                                 by tests\test_b200_sharp_picture.py. The harness is linked at 0x30000000, clear of
 rem                                 the game's own 0x400000.
 rem
+rem HD Graphics (runtime\native\b200sharp\hd: the Virtual Villagers Fun Patcher's HD renderer) is compiled into the
+rem same DLL: its shaders, hd_shaders.hlsl byte for byte, are compiled the way VV's build compiles them, and Virtual
+rem Families' own toned-row shader (hd_vf2_shaders.hlsl) beside them.
+rem
 rem VF2_SHARP_BUILD_DIR, when set, is the folder the files are written to instead of runtime\build (the tests build
 rem their own copy there).
 setlocal
@@ -35,10 +39,15 @@ if not exist "%SHADERS%" mkdir "%SHADERS%"
 for %%E in (ed_step1 ed_step2 fit_rows fit_columns pixel_sharp) do (
     "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_sp_%%E /Fh "%SHADERS%\sharp_picture_%%E.h" "%COMMON%\sharp_picture.hlsl" >nul || exit /b 1
 )
-cl /nologo /O2 /MT /W4 /WX /LD /GS /I "%SHADERS%" /I "%COMMON%" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200.obj" /Fe"%OUTDIR%\vf2sharp_b200.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
+"%FXC%" /nologo /T vs_3_0 /E vs_draw /O3 /Vn g_hd_vs_draw /Fh "%SHADERS%\hd_vs_draw.h" "%SRC%\hd\hd_shaders.hlsl" >nul || exit /b 1
+for %%E in (ps_tex ps_color ps_box ps_tint ps_sdl) do (
+    "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_hd_%%E /Fh "%SHADERS%\hd_%%E.h" "%SRC%\hd\hd_shaders.hlsl" >nul || exit /b 1
+)
+"%FXC%" /nologo /T ps_3_0 /E ps_derive /O3 /Vn g_hd_ps_derive /Fh "%SHADERS%\hd_ps_derive.h" "%SRC%\hd\hd_vf2_shaders.hlsl" >nul || exit /b 1
+cl /nologo /O2 /MT /W4 /WX /LD /GS /I "%SHADERS%" /I "%COMMON%" /I "%SRC%" /I "%SRC%\hd" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200.obj" /Fe"%OUTDIR%\vf2sharp_b200.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
 if not exist "%OUTDIR%\vf2sharp_b200.dll" exit /b 1
 if /i not "%~1"=="harness" exit /b 0
-cl /nologo /O2 /MT /W4 /WX /LD /GS /DB200SHARP_TEST /I "%SHADERS%" /I "%COMMON%" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200_test.obj" /Fe"%OUTDIR%\vf2sharp_b200_test.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
+cl /nologo /O2 /MT /W4 /WX /LD /GS /DB200SHARP_TEST /I "%SHADERS%" /I "%COMMON%" /I "%SRC%" /I "%SRC%\hd" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200_test.obj" /Fe"%OUTDIR%\vf2sharp_b200_test.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
 cl /nologo /O2 /MT /W4 /GS /D_CRT_SECURE_NO_WARNINGS "%SRC%\sharp_picture_harness.c" "%SRC%\vv4k_filters.c" /Fo"%OUTDIR%\\" /Fe"%OUTDIR%\sharp_picture_harness.exe" /link user32.lib gdi32.lib kernel32.lib /BASE:0x30000000 /DYNAMICBASE:NO || exit /b 1
 if not exist "%OUTDIR%\sharp_picture_harness.exe" exit /b 1
 exit /b 0

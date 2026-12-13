@@ -1443,6 +1443,7 @@ def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_se
 #   Strength=0..100, steps of 5               the AI 4K Filter's Strength (kit v5): 0 Pixel-Sharp, 100 the filter
 #                                             alone; 50 when missing or bad (the owner, 2026-12-09: "ok when you do
 #                                             the final release and any updates in place = 50% strength 4k filter.")
+#   HDScale=2 | 4                             HD Graphics (below); not written when Disabled
 # read by the DLL when the game starts. upscaled-art is drawn by its own companion, which Virtual Families 2 does not
 # have yet: vf2sharp_b200.dll draws the AI 4K Filter for it. --sharp-picture-fit, --sharp-picture-style and
 # --sharp-picture-strength set them;
@@ -1523,11 +1524,84 @@ UPSCALING_TAB_NOTE = b"(the Upscaling tab)"     # this patcher's name for the ta
 
 
 def sharp_picture_ini_text(fit: str, style: str | None = None,
-                           strength: int = picture_styles.STRENGTH_DEFAULT) -> bytes:
+                           strength: int = picture_styles.STRENGTH_DEFAULT, hd: int = 0) -> bytes:
     """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
-    Strength is 50). The kit's comment line names the tab by its old name; the patcher's tab is called Upscaling (the
-    owner, 2026-12-11: "instead of calling the upscaling tab "Picture", call it "Upscaling"."), so its comment says so."""
-    return picture_styles.ini_text(style, fit == "stretch", strength).replace(KIT_TAB_NOTE, UPSCALING_TAB_NOTE, 1)
+    Strength is 50), and HDScale= when HD Graphics is on (2 or 4; nothing when Disabled), as the Virtual Villagers Fun
+    Patcher and the Virtual Families 1 Fun Patcher write it. The kit's comment line names the tab by its old name; the
+    patcher's tab is called Upscaling (the owner, 2026-12-11: "instead of calling the upscaling tab "Picture", call it
+    "Upscaling"."), so its comment says so."""
+    text = picture_styles.ini_text(style, fit == "stretch", strength).replace(KIT_TAB_NOTE, UPSCALING_TAB_NOTE, 1)
+    hd = sharp_picture_hd_or_default(hd)
+    return text + f"HDScale={hd}\r\n".encode("ascii") if hd else text
+
+
+# HD Graphics (the owner, 2026-12-11: the Virtual Villagers Fun Patcher's HD renderer, "the same implementation" in
+# Virtual Families; Disabled / 2x / 4x, Disabled by default, Owner's Defaults 4x): vf2sharp_b200.dll's HD renderer
+# (runtime/native/b200sharp/hd) draws the game on the graphics card with the art made 2x or 4x (the HD art pipeline).
+# Written as "HDScale=2" or "=4" into "Sharp Picture.ini" (nothing when Disabled), and the art for that scale is
+# installed beside the DLL ("HD Art\<k>x", src/package_hd_art.py's install: only the pictures whose file in the
+# patched folder is the one the art was made from). With HD on, HD draws each frame; the filter draws only when HD is
+# off or cannot start. It needs Sharp Full Screen Picture's DLL, so Fix Vanilla Game Bugs. --sharp-picture-hd sets it;
+# when it is not given the folder's own is kept.
+SHARP_PICTURE_HD_SCALES = (0, 2, 4)
+SHARP_PICTURE_HD_DEFAULT, SHARP_PICTURE_HD_OWNERS_DEFAULT = 0, 4
+HD_ART_REL = f"{SKIN_TONES_FOLDER}/HD Art"
+# The art: in the download, beside this script ("hd_art\<k>x"); in the repository, assets/hd_art/vf2/<k>x.
+HD_ART_FOLDERS = (Path(__file__).resolve().parent / "hd_art",
+                  Path(__file__).resolve().parents[1] / "assets" / "hd_art" / "vf2")
+
+
+def sharp_picture_hd_or_default(value) -> int:
+    """An HD scale as a setting holds it: 0, 2 or 4; anything else is 0 (Disabled)."""
+    if isinstance(value, (str, bytes)) and value.strip().isdigit():
+        value = int(value.strip())
+    return value if isinstance(value, int) and not isinstance(value, bool) and value in SHARP_PICTURE_HD_SCALES else 0
+
+
+def sharp_picture_hd_for(args: argparse.Namespace) -> int | None:
+    """The HD Graphics scale this run writes (0, 2 or 4), or None to leave the folder's own."""
+    hd = getattr(args, "sharp_picture_hd", None)
+    if hd is None:
+        return None
+    if isinstance(hd, bool) or hd not in SHARP_PICTURE_HD_SCALES:
+        raise PatchError(f"HD Graphics: the scale must be 0 (Disabled), 2 or 4, not {hd!r}. Nothing was written.")
+    return hd
+
+
+def hd_art_source(scale: int) -> Path | None:
+    """The patcher's art for `scale` (its listing.json's folder), or None when the patcher has none."""
+    for folder in HD_ART_FOLDERS:
+        if (folder / f"{scale}x" / "listing.json").is_file():
+            return folder / f"{scale}x"
+    return None
+
+
+def _package_hd_art():
+    """src/package_hd_art.py (the Virtual Villagers Fun Patcher's, byte for byte), beside this script."""
+    folder = Path(__file__).resolve().parent
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+    import package_hd_art
+    return package_hd_art
+
+
+def install_hd_art(output_dir: Path, hd: int) -> dict:
+    """The HD art for `hd` (2 or 4) into the patched folder's "HD Art/<k>x" (package_hd_art.install, the files already
+    there removed first); every other scale's folder is removed (all of them when `hd` is 0 or this patcher has no
+    art for it). Returns what was done: {"scale", "pictures", "left_out", "damaged", "no_art"} (scale 0 when nothing
+    is installed; no_art: HD is on but this patcher has no art for it, so the game's own art is drawn)."""
+    folder = resolve_under_game_dir(output_dir, HD_ART_REL)
+    source = hd_art_source(hd) if hd else None
+    for k in (2, 4):
+        if (source is None or k != hd) and (folder / f"{k}x").is_dir():
+            shutil.rmtree(long_path(folder / f"{k}x"))
+    if source is None:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+        return {"scale": 0, "pictures": 0, "left_out": [], "damaged": [], "no_art": bool(hd)}
+    result = _package_hd_art().install(source, output_dir, folder / f"{hd}x")
+    return {"scale": result["scale"], "pictures": result["pictures"], "left_out": list(result["left_out"]),
+            "damaged": list(result["damaged"]), "no_art": False}
 
 
 def sharp_picture_fit_path() -> str:
@@ -1573,6 +1647,15 @@ def read_sharp_picture_style(output_dir: Path | None) -> str | None:
     return None
 
 
+def read_sharp_picture_hd(output_dir: Path | None) -> int | None:
+    """The HD Graphics scale the folder has now (0 when its "Sharp Picture.ini" has none), or None when there is no
+    file or it cannot be read."""
+    values = _sharp_picture_values(output_dir)
+    if not values:
+        return None
+    return sharp_picture_hd_or_default(values.get("hdscale"))
+
+
 def read_sharp_picture_strength(output_dir: Path | None) -> int | None:
     """The AI 4K Filter's Strength the folder has now, or None (none, or it cannot be read; a bad one is 50)."""
     values = _sharp_picture_values(output_dir)
@@ -1594,11 +1677,14 @@ def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) ->
 
 def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
                             process_log: list[dict[str, Any]], kept: str | None = None,
-                            kept_style: str | None = None, kept_strength: int | None = None) -> None:
+                            kept_style: str | None = None, kept_strength: int | None = None,
+                            kept_hd: int | None = None, emit: Callable[[str], None] | None = None) -> None:
     """With Sharp Full Screen Picture installed, "Sharp Picture.ini" beside its DLL; without it, that file taken out
-    (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength`: the folder's own choices from
-    before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength), used when the run
-    names none (black bars, the AI 4K Filter and Strength 50 when there are none either)."""
+    (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength` / `kept_hd`: the folder's own
+    choices from before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength,
+    read_sharp_picture_hd), used when the run names none (black bars, the AI 4K Filter, Strength 50 and HD Graphics
+    Disabled when there are none either). Then HD Graphics' art for the scale written (none when Disabled or not
+    installed), checked against the files the patched folder now has."""
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / SHARP_PICTURE_INI
     old = folder / OLD_SHARP_PICTURE_INI
@@ -1607,7 +1693,33 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
     strength = sharp_picture_strength_for(args)
     if strength is None:
         strength = picture_styles.STRENGTH_DEFAULT if kept_strength is None else kept_strength
+    hd = sharp_picture_hd_for(args)
+    if hd is None:
+        hd = SHARP_PICTURE_HD_DEFAULT if kept_hd is None else kept_hd
     installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
+    _write_sharp_picture_ini(target, old, installed, fit, style, strength, hd, process_log)
+    had_art = resolve_under_game_dir(output_dir, HD_ART_REL).exists()
+    try:
+        hd_art = install_hd_art(output_dir, hd if installed else 0)
+    except (OSError, ValueError, KeyError) as exc:
+        raise PatchError(f"Could not install HD Graphics' art ({output_dir / HD_ART_REL}): {exc}") from exc
+    if had_art or hd_art["scale"] or hd_art["no_art"]:   # logged when there is art, was art, or HD is on without art
+        log_process_event(process_log, phase="apply", kind="hd_art", status="success", output_file_path=HD_ART_REL,
+                          **hd_art)
+    if emit is not None:
+        if hd_art["scale"]:
+            emit(f"HD Graphics: {hd_art['pictures']} HD picture(s) installed for {hd_art['scale']}x "
+                 f"({len(hd_art['left_out'])} left as the game's own).")
+        elif hd_art["no_art"]:
+            emit("HD Graphics: this patcher has no HD art for that scale; the game's own art is drawn on the graphics "
+                 "card.")
+        for problem in hd_art["damaged"]:
+            emit(f"HD Graphics: {problem}")
+
+
+def _write_sharp_picture_ini(target: Path, old: Path, installed: bool, fit: str, style: str, strength: int, hd: int,
+                             process_log: list[dict[str, Any]]) -> None:
+    """"Sharp Picture.ini" written (or taken out when the DLL is not installed); the earlier vf2sharp.ini taken out."""
     try:
         if old.is_file():
             old.unlink()
@@ -1619,14 +1731,14 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
                 log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
                                   output_file_path=sharp_picture_fit_path())
             return
-        data = sharp_picture_ini_text(fit, style, strength)
+        data = sharp_picture_ini_text(fit, style, strength, hd)
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
     except OSError as exc:
         raise PatchError(f"Could not write Sharp Full Screen Picture's settings ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="success",
-                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength)
+                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength, hd=hd)
 
 
 # Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
@@ -5021,9 +5133,11 @@ def apply_manifest(args: argparse.Namespace) -> int:
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
         kept_sharp_picture_style = read_sharp_picture_style(output_dir)
         kept_sharp_picture_strength = read_sharp_picture_strength(output_dir)
+        kept_sharp_picture_hd = read_sharp_picture_hd(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         sharp_picture_style_for(args)   # and an unknown style
         sharp_picture_strength_for(args)   # and a Strength off the steps
+        sharp_picture_hd_for(args)   # and an HD scale other than 0, 2 or 4
         kept_check_logs = read_check_logs(output_dir)
         check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
@@ -5172,7 +5286,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit,
-                                kept_sharp_picture_style, kept_sharp_picture_strength)
+                                    kept_sharp_picture_style, kept_sharp_picture_strength, kept_sharp_picture_hd,
+                                    emit=lambda line: emit_progress(args, line))
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
@@ -5639,6 +5754,16 @@ def build_parser() -> argparse.ArgumentParser:
              "the original pixel art, higher is smoother (more AI look); 50 is the default. Written as Strength= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-hd",
+        type=int,
+        choices=SHARP_PICTURE_HD_SCALES,
+        default=None,
+        help="HD Graphics (the Upscaling tab): 0 Disabled (the default), 2 or 4: the game drawn on the graphics card "
+             "with its art made 2x or 4x, written as HDScale= in \"Sharp Picture.ini\" with the art for that scale; "
+             "used only while sharp_picture is enabled (it needs Fix Vanilla Game Bugs). When omitted, the folder's "
+             "own choice is kept.",
     )
     apply_cmd.add_argument(
         "--check-logs-automatically",

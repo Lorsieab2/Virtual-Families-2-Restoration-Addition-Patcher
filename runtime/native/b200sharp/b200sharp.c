@@ -49,7 +49,7 @@
    this companion loads no DLL).  No byte of the game's code or of SDL2.dll is written: four entries of the game's
    import table.  Started by vf2outfits_b200.dll (Fix Vanilla Game Bugs) only when this file is beside it, which the
    patcher does only while the setting is on, on the game's own thread.  Game files, art and saves are untouched; it
-   reads "Sharp Picture.ini" and writes nothing.  No text, no debug output.
+   reads "Sharp Picture.ini" and writes nothing but HD Graphics' log (below).  No debug output.
 
    THE PICTURE TAB (the owner, 2026-12-08: "I'd like options: Pixel-sharp / the 4k filter (rename to AI 4k filter) /
    the graphics replacement"; 2026-12-09: "all chats need to coordinate so they have the same upscaling
@@ -57,7 +57,15 @@
    Patcher's picture kit (v2), native/common/sharp_picture.h and sharp_picture.hlsl at the repository's top, byte for
    byte (src/picture_kit/SHA256SUMS pins them; this file keeps only this game's hooks).  "Sharp Picture.ini" beside this DLL, [Sharp Picture]: Style=pixel-sharp draws Pixel-Sharp (each game
    pixel a whole-number block, only the seams blended); anything else -- ai-4k, or upscaled-art, which its own
-   companion draws and which is not built for this game yet -- the AI 4K Filter.  Stretch=1 stretches; else bars. */
+   companion draws and which is not built for this game yet -- the AI 4K Filter.  Stretch=1 stretches; else bars.
+
+   HD GRAPHICS (the Upscaling tab's HD Graphics: Disabled by default, 4x in Owner's Defaults; hd/hd_render_vf2.h, the
+   Virtual Villagers Fun Patcher's HD renderer, as the Virtual Families 1 Fun Patcher has it).  Only with HDScale=2 or 4
+   in "Sharp Picture.ini" and only once the filter is installed: B200SharpPicture_Startup then also hooks the game's
+   drawing routines in memory (all or none), records each draw, and draws the frame on the GPU at K times its size with
+   the patcher's packaged HD art ("HD Art\<k>x" beside this DLL), on a Direct3D 9Ex device of its own.  It writes "HD
+   Graphics Log.txt" beside this DLL (how it started, art it could not use, why it stopped), never per frame.  When HD
+   cannot start or stops, the filter draws as above. */
 
 /* sharp_picture.h is shared with the Fish and Plant Tycoon Fix Patcher unchanged: the parts this companion does not
    call (sp_show, which uploads and draws in one call, and sp_start_upscaled_art) are left out by the compiler. */
@@ -437,10 +445,40 @@ static int sp_draw(void) {
     return 1;
 }
 
+/* ---- HD Graphics (hd/hd_render_vf2.h: the Virtual Villagers Fun Patcher's HD renderer; OFF unless HDScale is set) -- */
+
+/* The renderer's files ("HD Graphics Log.txt", "HD Art\<k>x") are beside this DLL, in the patcher's folder: the
+   path of `leaf` there (its length; 0 when it does not fit). */
+#define VVFP_PATCHER_FILES_PATH_CAP 1024
+static DWORD vvfp_patcher_file_path_w(wchar_t *out, DWORD cap, const char *leaf) {
+    DWORD n = GetModuleFileNameW(g_self, out, cap);
+    wchar_t *slash = NULL, *w;
+    int add;
+    if (n == 0 || n >= cap || leaf == NULL || leaf[0] == 0) {
+        return 0;
+    }
+    for (w = out; *w; ++w) {
+        if (*w == L'\\' || *w == L'/') {
+            slash = w;
+        }
+    }
+    if (slash == NULL) {
+        return 0;
+    }
+    n = (DWORD)(slash + 1 - out);
+    add = MultiByteToWideChar(CP_ACP, 0, leaf, -1, out + n, (int)(cap - n));
+    return add > 0 ? n + (DWORD)add - 1 : 0;
+}
+
+#include "hd_render_vf2.h"
+
 /* ---- the game's imports ------------------------------------------------------------------------------------------- */
 
 static int __cdecl sp_update_texture(void *texture, const void *rect, const void *pixels, int pitch) {
     int result = g_update_texture(texture, rect, pixels, pitch);   /* SDL keeps a current picture, always */
+    if (g_active && rect == NULL && pixels != NULL && hd_take_frame(pixels, pitch)) {
+        return result;   /* HD draws this frame: no upload */
+    }
     if (g_active && sp_frame != NULL && rect == NULL && pixels != NULL && sp_upload(pixels, pitch)) {
         g_frame_ready = 1;
     }
@@ -458,6 +496,9 @@ static int __cdecl sp_render_copy(void *renderer, void *texture, const void *fro
 static void __cdecl sp_render_present(void *renderer) {
     if (g_active) {
         int ok = 0;
+        if (hd_present()) {
+            return;   /* HD drew and presented the frame */
+        }
         __try {
             ok = sp_draw();
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -492,6 +533,7 @@ static void sp_read_settings(void) {
     lstrcpyW(slash + 1, L"Sharp Picture.ini");
     sp_stretch = GetPrivateProfileIntW(L"Sharp Picture", L"Stretch", 0, path) == 1;
     sp_style = sp_read_style(path);
+    hd_read_settings(path);   /* HDScale=2|4 (HD Graphics), HDBudgetMB */
 }
 
 /* The game's one SDL window (ids are given from 1 up; exactly one window with a renderer must be there), else NULL. */
@@ -519,8 +561,14 @@ __declspec(dllexport) int __cdecl B200SharpPicture_Installed(void) {
     return g_installed;
 }
 
+/* 1 when HD Graphics' hooks are installed (for the tests), else 0. */
+__declspec(dllexport) int __cdecl B200SharpPicture_HdInstalled(void) {
+    return hd_hooked;
+}
+
 /* Called once by vf2outfits_b200.dll from B200Outfits_Startup (the executable's loader, theGame::Init), on the game's
-   own thread, only while this file is beside it.  1 when installed; 0 (the stock game) otherwise. */
+   own thread, only while this file is beside it.  1 when installed; 0 (the stock game) otherwise.  HD Graphics starts
+   at its end when "Sharp Picture.ini" sets HDScale (B200SharpPicture_HdInstalled says whether it did). */
 __declspec(dllexport) int __cdecl B200SharpPicture_Startup(void) {
     static const char *const FRAME_NAMES[4] = {"SDL_UpdateTexture", "SDL_RenderClear", "SDL_RenderCopy",
                                                "SDL_RenderPresent"};
@@ -598,6 +646,9 @@ __declspec(dllexport) int __cdecl B200SharpPicture_Startup(void) {
     sp_set(frame_slots[3], (void *)sp_render_present);
     InterlockedExchange(&g_active, 1);
     g_installed = 1;
+    /* HD Graphics (HDScale=2|4): its hooks now, before the game loads its pictures; every companion the executable's
+       loader loads before Outfit Pictures (Skin Tones among them) has started */
+    hd_start(module, sdl);
     return 1;
 }
 

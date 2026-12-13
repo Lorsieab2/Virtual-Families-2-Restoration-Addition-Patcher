@@ -366,10 +366,10 @@ def save_saved_upscaling_fit(fit: str, settings_path: Path | None = None) -> Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def upscaling_companion_needed(filter_on: bool, fit: str) -> bool:
-    """Whether the build installs Sharp Full Screen Picture's vf2sharp_b200.dll: the AI 4K Filter on, or Stretch to
-    Screen."""
-    return bool(filter_on) or fit == "stretch"
+def upscaling_companion_needed(filter_on: bool, fit: str, hd_scale: int = 0) -> bool:
+    """Whether the build installs Sharp Full Screen Picture's vf2sharp_b200.dll: the AI 4K Filter on, Stretch to
+    Screen, or HD Graphics 2x or 4x."""
+    return bool(filter_on) or fit == "stretch" or hd_scale > 0
 
 
 def upscaling_style(filter_on: bool, chosen: str) -> str:
@@ -381,6 +381,42 @@ def upscaling_style(filter_on: bool, chosen: str) -> str:
 def upscaling_patcher_fit(fit: str) -> str:
     """The patcher's fit for a Picture size: "stretch" (Stretch=1), else "bars" (Off: the picture's own shape)."""
     return "stretch" if fit == "stretch" else "bars"
+
+
+# HD Graphics (the Virtual Villagers Fun Patcher's row on its Upscaling tab, as the Virtual Families 1 Fun Patcher has
+# it; the owner 2026-12-11: Disabled / 2x / 4x; Disabled by default, 4x in Owner's Defaults): the game drawn on the
+# graphics card with its art made 2x or 4x (vf2sharp_b200.dll's HD renderer). Kept in the local settings file
+# ("picture_hd": {"vf2": 0 | 2 | 4}, VV's key and shape) and written as HDScale= into "Sharp Picture.ini", with the art
+# for that scale, when you patch. On, it ships Sharp Full Screen Picture's DLL even with the AI 4K Filter's switch off
+# (as Stretch to Screen does).
+PICTURE_HD_SETTING_KEY = "picture_hd"
+PICTURE_HD_LABEL = "HD Graphics:"
+PICTURE_HD_CHOICES = ((0, "Disabled"), (2, "2x HD Graphics"), (4, "4x HD Graphics"))
+PICTURE_HD_HELP = ("Draws the game on your graphics card with its art redrawn at 2x or 4x the detail (the same sizes "
+                   "on screen, sharper art). Disabled: the original art, with the AI 4K Filter as set above. With HD "
+                   "Graphics on, the filter is used only if HD cannot start. 4x needs about 1 GB of graphics memory. "
+                   "**Needs Fix Vanilla Game Bugs** (its full screen mouse fix puts clicks on the right spot of the "
+                   "HD picture).")
+UPSCALING_HD_NEEDS = ("HD Graphics (the Upscaling tab) needs {needs}: tick it on the Patches tab, or set HD Graphics "
+                      "to Disabled. Nothing was written.")
+UPSCALING_TEXTS += (PICTURE_HD_LABEL, *(label for _value, label in PICTURE_HD_CHOICES), PICTURE_HD_HELP)
+
+
+def load_picture_hd(settings_path: Path | None = None) -> int:
+    """The HD Graphics scale the local settings file keeps for this game; 0 (Disabled) for anything else or none."""
+    saved = _read_settings_file(settings_path or local_settings_path()).get(PICTURE_HD_SETTING_KEY)
+    return patcher.sharp_picture_hd_or_default(saved.get(UPSCALING_GAME) if isinstance(saved, dict) else None)
+
+
+def save_picture_hd(scale: int, settings_path: Path | None = None) -> None:
+    """Keep the HD Graphics scale in the local settings file (every other key, and other games', kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    saved = data.get(PICTURE_HD_SETTING_KEY)
+    saved = dict(saved) if isinstance(saved, dict) else {}
+    saved[UPSCALING_GAME] = patcher.sharp_picture_hd_or_default(scale)
+    data[PICTURE_HD_SETTING_KEY] = saved
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
@@ -720,6 +756,7 @@ def build_apply_namespace(
     sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
     sharp_picture_strength: int | None = None,
+    sharp_picture_hd: int | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -766,6 +803,8 @@ def build_apply_namespace(
         sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
         # and the AI 4K Filter's Strength, 0..100 in steps of 5 (None keeps the folder's own)
         sharp_picture_strength=None if sharp_picture_strength is None else picture_strength(sharp_picture_strength),
+        # HD Graphics: 0 Disabled, 2 or 4 (Sharp Picture.ini HDScale=, with the art); None keeps what the folder holds.
+        sharp_picture_hd=None if sharp_picture_hd is None else patcher.sharp_picture_hd_or_default(sharp_picture_hd),
         # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
@@ -1315,6 +1354,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.upscaling_fit: str = load_saved_upscaling_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
         self.sharp_picture_strength: int = load_saved_sharp_picture_strength()
+        # HD Graphics (Disabled / 2x / 4x), kept in the settings file and saved at once.
+        self.picture_hd_var = tk.IntVar(master=self.root, value=load_picture_hd())
+        self.picture_hd_var.trace_add("write", lambda *_args: self._save_picture_hd())
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
         # More Events' replacement chance (0..100, steps of 5), kept in the local settings file.
@@ -2131,6 +2173,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self._set_picture_hd(patcher.SHARP_PICTURE_HD_DEFAULT)   # HD Graphics Disabled (the owner, 2026-12-11)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
@@ -2197,6 +2240,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self._set_picture_hd(patcher.SHARP_PICTURE_HD_OWNERS_DEFAULT)   # HD Graphics 4x (the owner, 2026-12-11)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
@@ -2783,10 +2827,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                                                          anchor="e")
                 self.picture_strength_number.pack(side="left", padx=(8, 0))
                 row += 2
-        # HD art (the HD renderer, its own branch): an empty frame between the filter and the preview, for its
-        # "HD art" choice, as on the Virtual Villagers Fun Patcher's Upscaling tab.
+        # HD Graphics (Disabled / 2x / 4x) between the filter and the preview, as on the Virtual Villagers Fun
+        # Patcher's Upscaling tab.
         self.upscaling_hd_frame = ttk.Frame(box)
         self.upscaling_hd_frame.grid(row=3, column=0, sticky="ew")
+        self._build_picture_hd(self.upscaling_hd_frame)
         # the live preview (picture kit v6; the owner, 2026-12-09: "make the pic a screenshot of the details screen
         # with a villager on it! for each individual games"): Virtual Families 2's Details screen with one family
         # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one.
@@ -2819,6 +2864,33 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         tab.bind("<Configure>", rewrap, add="+")
 
+    def _build_picture_hd(self, parent: tk.Widget) -> None:
+        """HD Graphics: its label and three choices on one line (saved at once), and its help under them, the
+        dependency in **bold** (as the Virtual Villagers Fun Patcher's build_picture_hd_row)."""
+        line = ttk.Frame(parent)
+        line.pack(anchor="w", fill="x", pady=(8, 0))
+        ttk.Label(line, text=PICTURE_HD_LABEL).pack(side="left", padx=(0, 6))
+        for value, label in PICTURE_HD_CHOICES:
+            ttk.Radiobutton(line, text=label, value=value, variable=self.picture_hd_var).pack(side="left",
+                                                                                             padx=(0, 10))
+        help_text = self._markup_label(parent, PICTURE_HD_HELP)
+        help_text.unbind("<MouseWheel>")   # the wheel scrolls this tab, not the Patches tab's list
+        help_text.pack(anchor="w", fill="x", pady=(2, 0))
+
+    def picture_hd(self) -> int:
+        """The HD Graphics scale now: 0 (Disabled), 2 or 4 (Disabled when the variable holds anything else)."""
+        try:
+            return patcher.sharp_picture_hd_or_default(self.picture_hd_var.get())
+        except (tk.TclError, ValueError, TypeError, AttributeError):
+            return 0
+
+    def _set_picture_hd(self, scale: int) -> None:
+        self.picture_hd_var.set(patcher.sharp_picture_hd_or_default(scale))   # saved by its trace
+
+    def _save_picture_hd(self) -> None:
+        with contextlib.suppress(OSError, TypeError, ValueError):
+            save_picture_hd(self.picture_hd())
+
     def upscaling_filter_on(self) -> bool:
         """Whether the AI 4K Filter's switch (Sharp Full Screen Picture's tick) is on."""
         var = getattr(self, "setting_vars", {}).get(SHARP_PICTURE_SETTING_ID)
@@ -2845,11 +2917,18 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         Stretch to Screen without the filter adds Sharp Full Screen Picture to this patch only (its tick stays off); it
         needs what the patch needs (Fix Vanilla Game Bugs). While that is unticked the patch uses Off (nothing
-        installed): it never fails and never ticks it (upscaling_fallback_message says so in the log)."""
+        installed): it never fails and never ticks it (upscaling_fallback_message says so in the log). HD Graphics
+        without the filter adds it the same way; it needs Fix Vanilla Game Bugs too, and a clear error says so when
+        that is not ticked."""
         selected = set(selected)
         filter_on = SHARP_PICTURE_SETTING_ID in selected
         fit = self.upscaling_effective_fit(selected)
-        if upscaling_companion_needed(filter_on, fit) and SHARP_PICTURE_SETTING_ID in self.settings:
+        hd = self.picture_hd()
+        if hd and not filter_on and SHARP_PICTURE_SETTING_ID in self.settings:
+            missing = self.upscaling_stretch_missing(selected)
+            if missing:
+                raise patcher.PatchError(UPSCALING_HD_NEEDS.format(needs=", ".join(missing)))
+        if upscaling_companion_needed(filter_on, fit, hd) and SHARP_PICTURE_SETTING_ID in self.settings:
             selected.add(SHARP_PICTURE_SETTING_ID)
         return (selected, upscaling_style(filter_on, self.sharp_picture_style), upscaling_patcher_fit(fit))
 
@@ -3277,6 +3356,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 sharp_picture_fit=picture_fit,
                 sharp_picture_style=picture_style,
                 sharp_picture_strength=self.sharp_picture_strength,
+                sharp_picture_hd=self.picture_hd(),
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
             )

@@ -11,3 +11,11 @@ work/picture_kit/** -text
 # The Virtual Villagers patcher's save folder companion (runtime/native/vvfp_save_folder), byte for byte: its SHA-256s are
 # checked against data/save_folder_source.json (tests/test_save_folder_companion.py)
 runtime/native/vvfp_save_folder/** -text
+# The Virtual Villagers Fun Patcher's HD renderer (runtime/native/b200sharp/hd) and its art packager, byte for byte:
+# their SHA-256s and git blobs are checked against data/hd_renderer_source.json (tests/test_b200_hd_renderer.py)
+runtime/native/b200sharp/hd/** -text
+src/package_hd_art.py -text
+tests/test_package_hd_art.py -text
+assets/hd_art/** -text
+work/package_hd_art.py -text
+data/hd_renderer_source.json -text

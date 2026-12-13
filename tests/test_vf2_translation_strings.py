@@ -216,7 +216,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "b200gender.cpp", "b200origlook.cpp", "b200headlook.cpp",
                  # Free Placement shows no text: its literals are its log file's name, its log lines and the
                  # companions' export names
-                 "b200freeplace.cpp"}
+                 "b200freeplace.cpp",
+                 # HD Graphics' unit harness (the Virtual Villagers patcher's, byte for byte; never shipped): its
+                 # checks' own lines
+                 "hd_unit_harness.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
