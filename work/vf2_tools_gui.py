@@ -1773,10 +1773,11 @@ class ToolsTabMixin:
         shown_rows: list[tuple[str, ttk.Checkbutton]] = []
         lists: dict[str, object] = {}
         # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
-        # additions), each kind ticked or not as its own default says (vf2_log_tools.KINDS). Every kind is a row: one
-        # with nothing to do is disabled, with a gray note saying why (the Virtual Villagers patcher's checklist).
+        # additions) and the renames after them, in vf2_log_tools.KINDS order (the Virtual Villagers patcher's row
+        # order), each kind ticked or not as its own default says. Every kind is a row: one with nothing to do is
+        # disabled, with a gray note saying why (the Virtual Villagers patcher's checklist).
         heading = False
-        for row in sorted(result.rows, key=lambda r: r.addition):
+        for row in result.rows:
             if row.addition and not heading:
                 heading = True
                 ttk.Label(frame, text="Add what older records lack:", font=("Segoe UI", 9, "bold")).pack(
@@ -1854,6 +1855,9 @@ class ToolsTabMixin:
                 messagebox.showerror("Repair Saves & Logs", str(exc), parent=window)
                 return
             self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
+            # Every change in the Run Log too (the Family History log has its records): each repair and what it
+            # changed, and the backup made first.
+            self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
             close()
             messagebox.showinfo("Repair Saves & Logs", vf2_log_tools.describe(done), parent=parent)
 
