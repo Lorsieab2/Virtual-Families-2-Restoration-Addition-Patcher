@@ -43,26 +43,54 @@ def test_the_copy_reads_the_choice_file_this_patcher_writes():
     assert "VvfpStartup" in definition
 
 
-def _wrapper_body(gen: str) -> str:
-    wrapper = gen[gen.index('extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {'):]
-    wrapper = wrapper[:wrapper.index("return theGameState::Get();")]
-    return wrapper[wrapper.index("tried = true;") + len("tried = true;"):]
+def _function(gen: str, head: str) -> str:
+    body = gen[gen.index(head):]
+    return body[:body.index("\n}\n")]
 
 
-def test_every_executable_starts_it_first_and_only_with_a_choice_file():
-    gen = GENERATOR.read_text(encoding="utf-8")
-    body = _wrapper_body(gen)
-    first = re.search(r"\b(VF2Load\w+)\(\);", body)
-    assert first.group(1) == "VF2LoadSaveFolderDll" and body.count("VF2LoadSaveFolderDll();") == 1
-    loader = gen[gen.index("static void VF2LoadSaveFolderDll() {"):]
-    loader = loader[:loader.index("\n}\n") if "\n}\n" in loader else loader.index("\r\n}\r\n")]
+def test_every_executable_starts_it_before_winmain_and_only_with_a_choice_file():
+    """As the Virtual Villagers patcher's startup stub: the C runtime enters the helper's WinMain, which starts the
+    companion and then calls the game's own WinMain (main.obj's, renamed), so it runs before any game code asks for
+    Documents. The theGame::Init wrapper no longer loads it."""
+    gen = GENERATOR.read_text(encoding="utf-8").replace("\r\n", "\n")
+    winmain = _function(gen, 'extern "C" int __stdcall WinMain(void *instance, void *previous, char *commandLine, int show) {')
+    calls = re.findall(r"\b(\w+)\(", winmain.split("{", 1)[1])
+    assert calls == ["VF2LoadSaveFolderDll", "VF2StockWinMain"], calls
+    assert "return VF2StockWinMain(instance, previous, commandLine, show);" in winmain
+    assert 'SAVE_FOLDER_WINMAIN = "_WinMain@16"' in gen and 'SAVE_FOLDER_STOCK_WINMAIN = "_VF2StockWinMain@16"' in gen
+    assert "    patch_save_folder_winmain(manifest)\n    patch_save_folder_manifest(manifest)\n" in gen
+    wrapper = _function(gen, 'extern "C" void *__cdecl VF2GameStateGetAfterTimeControlsLoad() {')
+    assert "VF2LoadSaveFolderDll" not in wrapper
+    assert gen.count("VF2LoadSaveFolderDll();") == 1
+    loader = _function(gen, "static void VF2LoadSaveFolderDll() {")
     assert (loader.index('"__VF2_SAVE_FOLDER_CHOICE_PATH__"') < loader.index("GetFileAttributesW(path)")
             < loader.index('"__VF2_SAVE_FOLDER_DLL_PATH__"') < loader.index("LoadLibraryW(path)"))
     assert '"VvfpStartup"' in loader and "__stdcall" in loader and "startup(0, 0)" in loader
     for needle in ('SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"', 'SAVE_FOLDER_CHOICE_NAME = "VF2 Save Folder.txt"',
-                   'SAVE_FOLDER_STARTUP = "VvfpStartup"', "patch_save_folder_manifest(manifest)"):
+                   'SAVE_FOLDER_STARTUP = "VvfpStartup"'):
         assert needle in gen, needle
     assert gen.count('"__VF2_SAVE_FOLDER_CHOICE_PATH__"') == 2 and gen.count('"__VF2_SAVE_FOLDER_DLL_PATH__"') == 2
+
+
+def test_the_winmain_rename(tmp_path, monkeypatch):
+    """main.obj's WinMain becomes VF2StockWinMain (still defined, same section); no _WinMain@16 is left in it."""
+    import pytest
+    import shutil
+    import patch_mobile_furniture_pack as G
+    from coff_patch import CoffObject
+    stock = ROOT / "work" / "desktop_obj_files" / "main.obj"
+    if not stock.exists():
+        pytest.skip("the game's desktop objects are not in this checkout")
+    shutil.copy(stock, tmp_path / "main.obj")
+    monkeypatch.setattr(G, "PATCHED", tmp_path)
+    before = CoffObject(tmp_path / "main.obj").symbol("_WinMain@16")
+    G.patch_save_folder_winmain({})
+    after = CoffObject(tmp_path / "main.obj")
+    assert "_WinMain@16" not in after.symbol_by_name
+    renamed = after.symbol("_VF2StockWinMain@16")
+    assert (renamed.section, renamed.value) == (before.section, before.value)
+    with pytest.raises(RuntimeError):
+        G.patch_save_folder_winmain({})
 
 
 def test_the_generator_manifest():
