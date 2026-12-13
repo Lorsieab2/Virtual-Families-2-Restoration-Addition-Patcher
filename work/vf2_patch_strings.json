@@ -15970,12 +15970,12 @@
    "is_format": null
   },
   {
-   "name": "upgrades.grant_youth_35_years_min_age_5",
-   "english": "Grant Youth (-35 years, min age 5)",
+   "name": "upgrades.grant_youth_35_years_min_age_5_grown_ups",
+   "english": "Grant Youth (-35 years, min age 5; grown-ups min 18)",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 102 letters",
-   "max_length": 102,
+   "note": "a dialog's text, at most 156 letters",
+   "max_length": 156,
    "is_format": null
   },
   {

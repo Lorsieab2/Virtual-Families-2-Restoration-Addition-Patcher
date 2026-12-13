@@ -10,7 +10,8 @@
 //
 // The Details screen's Upgrade Me! button (theVillagerScene::HandleMouse, b200upgrades_sites.h) plays its sound and
 // then opens this DLL's Upgrades window for the family member shown. Its rows:
-//   Grant Youth (-35 years, min age 5)   $50,000   35 years younger, never under 5 (VV's rule)
+//   Grant Youth (-35 years, min age 5;   $50,000   35 years younger, never under 5 (VV's rule); a grown-up never under
+//     grown-ups min 18)                            18 (Virtual Families 1's; the owner, 2026-12-13)
 //   Grant Running                        $40,000   "running" (like 1Dh) added to the Likes, a Running dislike removed
 //   Set Age to 18                        $50,000   the age exactly 18 (360 age units, as the game's own row writes it)
 //   Change Appearance                    $5,000    the chooser: head and body with live pictures (the game's own),
@@ -463,15 +464,6 @@ static bool ConfirmBuy(HWND owner, int row) {
     return Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 
-// The owner's own "do this at your own risk" words (Story / Cheat Upgrades' StoryRisk): OK / Cancel, Cancel the default.
-static bool AtOwnRisk(HWND owner, const wchar_t *risk) {
-    wchar_t text[1536];
-    const wchar_t *args[2] = { risk, TRW(L"Recommended to make a backup of the save. May cause issues with gameplay. "
-                                         L"Continue at your own risk!") };
-    FormatW(text, 1536, L"%s\n\n%s", args, 2);
-    return Box(owner, text, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
-}
-
 // The values the Family History's "Values changed" record shows: age in years, health, happiness, energy, Fed.
 static void ReadValues(const unsigned char *v, int out[5]) {
     const unsigned s = UP_VILLAGER_STATE;
@@ -487,27 +479,26 @@ static bool Grown(const unsigned char *v) {
         || I32(v, UP_VILLAGER_STATE + UP_STATE_PREGNANT) != 0;
 }
 
-// The age a row gives (the rules, pure): Grant Youth 35 years younger but never under 5 (and never older: someone
-// already 5 or younger is "already full of youth"); Set Age to 18 exactly 18. -1: no change is needed.
-static int NewAge(int row, int ageUnits) {
+// The age a row gives (the rules, pure): Grant Youth 35 years younger but never under the floor, 5 years for a child
+// and 18 for a grown-up (the owner, 2026-12-13, as Virtual Families 1's DuYouthTarget: the game never makes a grown-up
+// young again), and never older: someone already at the floor or under it is "already full of youth"; Set Age to 18
+// exactly 18. -1: no change is needed.
+static int NewAge(int row, int ageUnits, bool grown) {
     if (row == ROW_YOUTH) {
-        if (ageUnits <= UP_YOUTH_FLOOR_UNITS) return -1;
+        const int lowest = grown ? UP_GROWN_UP_UNITS : UP_YOUTH_FLOOR_UNITS;
+        if (ageUnits <= lowest) return -1;
         int younger = ageUnits - UP_YOUTH_UNITS;
-        return younger < UP_YOUTH_FLOOR_UNITS ? UP_YOUTH_FLOOR_UNITS : younger;
+        return younger < lowest ? lowest : younger;
     }
     return ageUnits == UP_AGE_18_UNITS ? -1 : UP_AGE_18_UNITS;
 }
 
-static int BuyAge(HWND owner, int slot, int row) {
+static int BuyAge(int slot, int row) {
     unsigned char *v = Villager(slot);
     const int age = I32(v, UP_VILLAGER_AGE);
     if (age < 0) return RES_BAD_RECORD;
-    const int want = NewAge(row, age);
+    const int want = NewAge(row, age, Grown(v));
     if (want < 0) return RES_NO_CHANGE;
-    if (Grown(v) && want < UP_GROWN_UP_UNITS
-        && !AtOwnRisk(owner, TRW(L"They are a grown-up (18 or older, or with a career or a baby on the way). The game "
-                                 L"never makes a grown-up young again, so a child with a career or a pregnancy is "
-                                 L"something the game itself never has."))) return RES_CANCELLED;
     const int price = RowPrice(row);
     if (Balance() < (double)price) return RES_INSUFFICIENT;
     int before[5], after[5];
@@ -580,10 +571,8 @@ static int BuyRow(HWND owner, int slot, int row) {
         ShowResult(owner, row, RES_INVALID);
         return RES_INVALID;
     }
-    int result = row == ROW_RUNNING ? BuyRunning(slot) : BuyAge(owner, slot, row);
+    int result = row == ROW_RUNNING ? BuyRunning(slot) : BuyAge(slot, row);
     if (result == RES_SUCCESS) ++B200Upgrades_Status.bought;
-    else if (result == RES_CANCELLED)
-        LogNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the at-your-own-risk warning"));
     else if (const char *how = NotBoughtHow(row, result)) LogNotBought(PURCHASE_REFUSED, row, how);
     ShowResult(owner, row, result);
     return result;
@@ -1068,7 +1057,7 @@ static int ShowUpgrades(HWND owner) {
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
-        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5)")
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5; grown-ups min 18)")
                                                     : i == 1 ? TRW(L"Grant Running")
                                                     : i == 2 ? TRW(L"Set Age to 18") : TRW(L"Change Appearance"));
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, price[i]);
@@ -1539,8 +1528,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestSetup(unsigned ch
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuy(int slot, int row) {
     return BuyRow(0, slot, row);
 }
-extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits) {
-    return NewAge(row, ageUnits);
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits, int grown) {
+    return NewAge(row, ageUnits, grown != 0);
 }
 // The store's multiplier (0: none) and Free and Guaranteed Cheats, as Resolve finds them in the game.
 extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *multiplier, int freeCheats) {

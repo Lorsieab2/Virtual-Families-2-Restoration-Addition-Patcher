@@ -676,6 +676,7 @@
       "guide": [
         "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, like the one in our other patchers. After each row it opens again.",
         "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
+        "Grant Youth never makes a grown-up (18 or older, a career or a baby on the way) younger than 18.",
         "Choose Time Skip Amount (with Time Controls on) moves the whole family forward 1 to 72 years, one Time Warp at a time, for the Time Warp's price. It is the same as Time Controls' button.",
         "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young, Old or Random; only the pictures change, never the age.",
         "It also has Random head, Random body, Undo changes, Reset to original, the skin tone, and Gender presentation and Change sex... (with Change Sex and Gender Presentation); those last three are free.",

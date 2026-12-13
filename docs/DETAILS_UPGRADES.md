@@ -53,7 +53,7 @@ is stock and required.
 
 | Row | Price | What it does |
 | --- | --- | --- |
-| Grant Youth (-35 years, min age 5) | $50,000 | 700 age units younger, never under 100 (5 years). 5 or younger: "already full of youth", nothing paid. |
+| Grant Youth (-35 years, min age 5; grown-ups min 18) | $50,000 | 700 age units younger, never under 100 (5 years), and a grown-up (18 or older, a career or a baby on the way) never under 360 (18 years). At the floor or under it: "already full of youth", nothing paid. |
 | Grant Running | $40,000 | Running (like 1Dh) goes in the first empty Likes place (CLikeList::Add's rule); a Running dislike is always removed (free when nothing else changes). Likes full: nothing paid. |
 | Set Age to 18 | $50,000 | The age becomes 360 age units, as the game's own Set Age to 18 row writes it. Already 360: nothing paid. |
 | Change Appearance | $5,000 | The chooser (below). |
@@ -142,8 +142,10 @@ written.
    not toned; GDI+ may apply a PNG's gamma, so the preview's shades can differ slightly from the game's.
 3. **Head Look starts with Details Screen Upgrades** (same setting, no row of its own); its rename hooks are
    best-effort (if another DLL holds them, a renamed person's look is matched again by the roster).
-4. **A grown-up made younger than 18** by Grant Youth (any adult under 54) is asked at their own risk first
-   (Story / Cheat Upgrades' words): VV has no such question; the game never makes a grown-up a child.
+4. **A grown-up is never made younger than 18** by Grant Youth (the owner, 2026-12-13): a grown-up (18 or older, a
+   career or a baby on the way) under 53 becomes 18, as Virtual Families 1's DuYouthTarget; one already 18 or under is
+   "already full of youth", nothing paid. VV has no grown-up floor (min age 5 for everyone), but the game never makes
+   a grown-up a child. It used to ask "at your own risk" (Story / Cheat Upgrades' words) and then allow it.
 5. **Wording:** "family member" and "money" where VV says "villager" and "tech points". The window and its message
    boxes are titled "Villager Upgrades", as VV's and Virtual Families 1's (the owner, 2026-12-13; it was "Upgrades for
    <name>", and its boxes "Upgrades").

@@ -96,11 +96,17 @@ def test_the_rules_are_vvs():
     assert (S.COST_YOUTH, S.COST_RUNNING, S.COST_AGE_18, S.COST_APPEARANCE) == (50_000, 40_000, 50_000, 5_000)
     assert S.YOUTH_UNITS == 35 * S.UNITS_PER_YEAR and S.YOUTH_FLOOR_UNITS == 5 * S.UNITS_PER_YEAR
     assert S.AGE_18_UNITS == 18 * S.UNITS_PER_YEAR
-    for text in ("Grant Youth (-35 years, min age 5)", "Grant Running", "Set Age to 18", "Change Appearance",
+    assert S.GROWN_UP_UNITS == 18 * S.UNITS_PER_YEAR          # a grown-up's Grant Youth floor (Virtual Families 1's)
+    for text in ("Grant Youth (-35 years, min age 5; grown-ups min 18)", "Grant Running", "Set Age to 18",
+                 "Change Appearance",
                  "Do you want to buy %s for %s?\\nPress OK to confirm, or Cancel.",
                  "Press ESC to exit this menu.", "Warning: This will change the family member's head genetics.",
                  "This family member is already full of youth. No money has been deducted.", "Not enough money."):
         assert f'L"{text}"' in SOURCE, text
+    # no "at your own risk" question: a grown-up is never made younger than 18 (the owner, 2026-12-13)
+    assert "AtOwnRisk" not in SOURCE and "own risk" not in SOURCE
+    assert "const int lowest = grown ? UP_GROWN_UP_UNITS : UP_YOUTH_FLOOR_UNITS;" in SOURCE
+    assert "const int want = NewAge(row, age, Grown(v));" in SOURCE
 
 
 def test_there_is_no_debug_text():
@@ -242,7 +248,7 @@ def test_the_translations_template_lists_its_texts():
     import json
     rows = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))["literals"]
     english = {r["english"] for r in rows}
-    for text in ("Grant Youth (-35 years, min age 5)", "Not enough money.", "Villager Upgrades"):
+    for text in ("Grant Youth (-35 years, min age 5; grown-ups min 18)", "Not enough money.", "Villager Upgrades"):
         assert text in english, text
     assert {r["english"] for r in ps.marked_texts()} <= english
 
@@ -346,9 +352,6 @@ def test_a_row_not_bought_is_logged_cancelled_or_refused(harness):
     out = harness("n", "money", "100000", "buy", "0", str(AGE18))
     assert logged(out) == ["LOG Purchase cancelled item Set Age to 18 event  kind -1 detail  price 50000 back 0 "
                            "how Cancel on the price question"]
-    out = harness("yn", "money", "100000", "buy", "0", str(YOUTH))
-    assert logged(out) == ["LOG Purchase cancelled item Grant Youth event  kind -1 detail  price 50000 back 0 "
-                           "how Cancel on the at-your-own-risk warning"]
     out = harness("y", "money", "49999", "set", "0", "age", "200", "buy", "0", str(AGE18))
     assert logged(out) == ["LOG Purchase refused item Set Age to 18 event  kind -1 detail  price 50000 back 0 "
                            "how not enough money"]
@@ -413,13 +416,23 @@ def test_set_age_to_18_and_its_log_line(harness):
 
 
 def test_grant_youth_rules(harness):
+    """Grant Youth: 35 years younger, never under 5 for a child and never under 18 for a grown-up (18 or older, a
+    career or a baby on the way), as Virtual Families 1's DuYouthTarget (the owner, 2026-12-13: the "at your own
+    risk" question is gone); never older: someone at their floor or under it is "already full of youth"."""
     run = harness
-    assert [l for l in run("", "newage", str(YOUTH), "2000") if l.startswith("AGE")] == ["AGE 1300"]   # 100 -> 65
-    assert [l for l in run("", "newage", str(YOUTH), "720") if l.startswith("AGE")] == ["AGE 100"]     # floor 5
-    assert [l for l in run("", "newage", str(YOUTH), "101") if l.startswith("AGE")] == ["AGE 100"]
-    assert [l for l in run("", "newage", str(YOUTH), "100") if l.startswith("AGE")] == ["AGE -1"]      # full of youth
-    assert [l for l in run("", "newage", str(AGE18), "360") if l.startswith("AGE")] == ["AGE -1"]
-    # an elder stays grown-up: no second question
+
+    def age(row, units, grown):
+        return [l for l in run("", "newage", str(row), str(units), str(grown)) if l.startswith("AGE")]
+    assert age(YOUTH, 2000, 1) == ["AGE 1300"]       # 100 -> 65
+    assert age(YOUTH, 720, 1) == ["AGE 360"]         # a grown-up's floor: 18
+    assert age(YOUTH, 361, 1) == ["AGE 360"]
+    assert age(YOUTH, 360, 1) == ["AGE -1"]          # 18 already: full of youth
+    assert age(YOUTH, 320, 1) == ["AGE -1"]          # a 16-year-old grown-up (a career): never made older
+    assert age(YOUTH, 720, 0) == ["AGE 100"]         # a child's floor: 5
+    assert age(YOUTH, 101, 0) == ["AGE 100"]
+    assert age(YOUTH, 100, 0) == ["AGE -1"]          # full of youth
+    assert age(AGE18, 360, 0) == ["AGE -1"]
+    # an elder: 35 years younger, the price question only
     out = run("y", "money", "50000", "set", "0", "age", "1500", "buy", "0", str(YOUTH), "dump", "0")
     assert results(out) == [OK] and dump(out)["age"] == 800 and dump(out)["money"] == 0
     assert "LOG Values slot 0 how Grant Youth (Upgrades) old 75 100 80 70 60 new 40 100 80 70 60" in out
@@ -427,13 +440,24 @@ def test_grant_youth_rules(harness):
     out = run("y", "money", "50000", "set", "0", "age", "100", "buy", "0", str(YOUTH), "dump", "0")
     assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
     assert any("already full of youth" in x for x in out)
-    # a grown-up made a child asks at their own risk first: Cancel changes nothing, OK pays and moves the stage
-    out = run("yn", "money", "50000", "buy", "0", str(YOUTH), "dump", "0")
-    assert results(out) == [CANCELLED] and dump(out)["age"] == 700 and dump(out)["spends"] == 0
-    assert any("Continue at your own risk!" in x for x in out)
-    out = run("yy", "money", "50000", "buy", "0", str(YOUTH), "dump", "0")
-    assert results(out) == [OK] and dump(out)["age"] == 100
-    # a child made younger: no risk question
+    # a grown-up of 35 becomes 18, never a child; no second question
+    out = run("y", "money", "50000", "buy", "0", str(YOUTH), "dump", "0")
+    assert results(out) == [OK] and dump(out)["age"] == 360 and dump(out)["money"] == 0
+    assert "LOG Values slot 0 how Grant Youth (Upgrades) old 35 100 80 70 60 new 18 100 80 70 60" in out
+    assert len(boxes(out)) == 2 and not any("own risk" in x for x in out)
+    # a grown-up of 18, a 16-year-old with a career and a pregnant 17-year-old: already full of youth, nothing paid
+    for grown in (("set", "0", "age", "360"), ("set", "0", "age", "320", "set", "0", "career", "3"),
+                  ("set", "0", "age", "340", "set", "0", "pregnant", "1")):
+        out = run("y", "money", "50000", *grown, "buy", "0", str(YOUTH), "dump", "0")
+        assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+        assert dump(out)["age"] == int(grown[3]) and any("already full of youth" in x for x in out)
+        assert [x for x in out if x.startswith("LOG Purchase")] == [
+            "LOG Purchase refused item Grant Youth event  kind -1 detail  price 50000 back 0 how already full of youth"]
+    # a pregnant 20-year-old: 18
+    out = run("y", "money", "50000", "set", "0", "age", "400", "set", "0", "pregnant", "1", "buy", "0", str(YOUTH),
+              "dump", "0")
+    assert results(out) == [OK] and dump(out)["age"] == 360
+    # a child made younger: down to 5, no question beyond the price
     out = run("y", "money", "50000", "set", "0", "age", "300", "buy", "0", str(YOUTH), "dump", "0")
     assert results(out) == [OK] and dump(out)["age"] == 100
     assert not any("own risk" in x for x in out)

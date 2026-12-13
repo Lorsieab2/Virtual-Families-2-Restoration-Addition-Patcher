@@ -5482,6 +5482,14 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
 - Logged: Values changed (Grant Youth, Set Age to 18), Cheat (Grant Running),
   Appearance changed (Change Appearance; the tone, sex and presentation by
   their own DLLs' records).
+- Grant Youth on a grown-up (the owner, 2026-12-13): a grown-up (18 or
+  older, a career or a baby on the way) is never made younger than 18 (360
+  age units), as in Virtual Families 1 (details_upgrades.inc DuYouthTarget);
+  one already 18 or younger is "already full of youth" and pays nothing (a
+  "Purchase refused" record). The "at your own risk" question that allowed
+  it is gone, and so is its "Cancel on the at-your-own-risk warning"
+  record. The row reads "Grant Youth (-35 years, min age 5; grown-ups min
+  18)", Virtual Families 1's words; a child's floor is still VV's 5 years.
 - The exporter ships vf2upgrades_b200.dll (payload/DetailsUpgrades,
   --details-upgrades-dll) and vf2upgrades.ini ([Patches] DetailsUpgrades=1),
   only with the Outfit Pictures loader, remove_when_disabled.

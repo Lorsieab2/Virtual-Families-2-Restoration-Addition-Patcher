@@ -145,7 +145,7 @@ typedef void (__cdecl *PricesFn)(void *, int);
 typedef int (__cdecl *PriceFn)(int);
 typedef int (__cdecl *BuyFn)(int, int);
 typedef int (__cdecl *ChooserFn)(int, const char *);
-typedef int (__cdecl *NewAgeFn)(int, int);
+typedef int (__cdecl *NewAgeFn)(int, int, int);
 typedef const wchar_t *(__cdecl *SkipLabelFn)();
 typedef int (__cdecl *SkipFn)();
 typedef int (__cdecl *AppearanceFn)(int);
@@ -230,9 +230,9 @@ int main(int argc, char **argv) {
             int r = chooser(atoi(argv[i + 1]), argv[i + 2]);
             printf("RESULT %d\n", r);
             i += 2;
-        } else if (!strcmp(c, "newage") && i + 2 < argc) {
-            printf("AGE %d\n", newAge(atoi(argv[i + 1]), atoi(argv[i + 2])));
-            i += 2;
+        } else if (!strcmp(c, "newage") && i + 3 < argc) {              // row, age, grown (0 or 1)
+            printf("AGE %d\n", newAge(atoi(argv[i + 1]), atoi(argv[i + 2]), atoi(argv[i + 3])));
+            i += 3;
         } else if (!strcmp(c, "prices") && i + 2 < argc) {
             PricePercent = atoi(argv[i + 1]);
             prices((void *)&Multiplier, atoi(argv[i + 2]));
