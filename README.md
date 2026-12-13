@@ -82,7 +82,7 @@ Release ZIPs and compiled game payloads are intentionally not committed to the s
 
 Vanilla *Virtual Families 2* saves are compatible with the modded version. The patcher creates a separate modded game folder by default and does not overwrite the selected vanilla installation.
 
-Note that VF2 derives its save folder from the executable's own filename: saves live in `Documents\LDW\<exe name>\`, where `<exe name>` is the executable's filename with its extension removed. A modded or playtest EXE with a different filename therefore starts with its own empty save folder rather than continuing an existing family.
+Note that VF2 derives its save folder from the executable's own filename: saves live in `Documents\LDW\<exe name>\`, where `<exe name>` is the executable's filename up to its FIRST dot, as the game cuts it: `VF2 v1.2 Test.exe` saves in `Documents\LDW\VF2 v1\`. (This line said "with its extension removed" before; that was wrong for a name with more than one dot.) A modded or playtest EXE with a different filename therefore starts with its own empty save folder rather than continuing an existing family.
 
 ## What the patcher does
 
@@ -226,6 +226,23 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   layout (old and new name, the age "(unknown)", and a Note naming the two copies; `docs/FAMILY_HISTORY.md`), one per
   change of name, oldest first. A rename a `Renamed` or `Repaired` record already names is never added again; saves
   and backups are only read (`src/vf2_retro_renames.py`). Tests: `tests/test_retro_renames.py`.
+  Two more rows rename family members, each ticked when it finds something (the Virtual Villagers patcher's
+  `vv_cut_names.py` and `vv_number_names.py`): **Restore names the Details screen cut short** gives a living family
+  member whose name the original game's Details screen cut ("Bartholomew Christopher" became "Bartholomew") the whole
+  name the Family History log keeps for the same head, body and sex, when the save's name is exactly what the stock
+  screen leaves of it (the start the stock Segoe32Bold draws within its 147-pixel box, at most 18 bytes) and nothing
+  else could be them (`src/vf2_cut_names.py`); **Number duplicate names (Soda I, Soda II...), in the game and the
+  logs** numbers everyone the family tree knows who shares a name, the dead too, oldest first, as the Family Tree
+  Maker numbers its picture (`src/vf2_number_names.py`). Two of one name with the same looks and sex, and records
+  with no looks, are left as they are and listed. Both go everywhere the last names go
+  (`vf2_tree_last_names.plan_everyone`: the save, the Children, outfit pictures, Revive and Skin Tones files re-matched
+  to the new save, the Family History log, the Family Tree Maker's files, the Names and Last Names files), in the
+  Virtual Villagers patcher's row order (after the repairs and the records added for older records, the cut names
+  before the last names and the numbering after them), each planned again on the files the rows before it left,
+  each person given a `Renamed` record with How "Repair Saves & Logs (<row>)", and neither is asked about by the close-time check. The
+  Family Tree Maker's **Number duplicate names** asks (OK / Cancel) to number them in the save and logs too, in the
+  tree's own order, through the same Repair. Every Repair is also written to the Run Log. Tests:
+  `tests/test_number_and_cut_names.py`.
 - **Check logs automatically** (a box under them, on by default) is the Virtual Villagers patcher's close-time check.
   When the game is patched, `vf2checklogs.ini` is written beside `vf2history_b200.dll` (Automatic, the Python that
   runs the patcher and the patcher's folder; removed when the Family History log is off). When the game starts, the

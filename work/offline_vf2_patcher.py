@@ -1881,6 +1881,47 @@ def keep_save_folder_choice(output_dir: Path, kept: bytes | None, process_log: l
                       output_file_path=save_folder_choice_path())
 
 
+# The save folder's two logs beside the choice are kept the same way (the owner's rule: everything is logged): the
+# Save Folder window's switch log (vf2_save_folder.SWITCH_LOG) and the companion's own log (LOG_FILE). Read before the
+# output folder is refreshed, put back byte for byte; never written or removed by an apply, and not in its backup (a
+# Restore Backup never rolls a log back).
+SAVE_FOLDER_KEPT_LOGS = (save_folder_resolver.SWITCH_LOG, save_folder_resolver.LOG_FILE)
+
+
+def save_folder_kept_paths() -> list[str]:
+    """Everything of Custom Save Folder a re-patch keeps, relative to the game folder: the choice and both logs."""
+    return [save_folder_choice_path(),
+            *(f"{save_folder_resolver.PATCHER_FILES_FOLDER}/{name}" for name in SAVE_FOLDER_KEPT_LOGS)]
+
+
+def read_save_folder_logs(output_dir: Path | None) -> dict[str, bytes]:
+    """The copy's save folder logs' bytes (relative path -> bytes; only those there), read before the refresh."""
+    kept: dict[str, bytes] = {}
+    if output_dir is None:
+        return kept
+    for rel in save_folder_kept_paths()[1:]:
+        target = resolve_under_game_dir(output_dir, rel)
+        try:
+            if target.is_file():
+                kept[rel] = target.read_bytes()
+        except OSError as exc:
+            raise PatchError(f"Could not read the save folder log ({target}): {exc}") from exc
+    return kept
+
+
+def keep_save_folder_logs(output_dir: Path, kept: dict[str, bytes], process_log: list[dict[str, Any]]) -> None:
+    """Put the copy's save folder logs back exactly as they were (a copy with none gets none)."""
+    for rel, data in kept.items():
+        target = resolve_under_game_dir(output_dir, rel)
+        try:
+            if not (target.is_file() and target.read_bytes() == data):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(target, data)
+        except OSError as exc:
+            raise PatchError(f"Could not keep the save folder log ({target}): {exc}") from exc
+        log_process_event(process_log, phase="apply", kind="save_folder_log", status="kept", output_file_path=rel)
+
+
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
 # installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
 # DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
@@ -5145,6 +5186,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
         kept_replace_percent = read_more_events_replace_percent(output_dir)
         more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
         kept_save_folder = read_save_folder_choice(output_dir)
+        kept_save_folder_logs = read_save_folder_logs(output_dir)
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -5338,6 +5380,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
         )
         if not args.dry_run:
             keep_save_folder_choice(output_dir, kept_save_folder, process_log)
+            keep_save_folder_logs(output_dir, kept_save_folder_logs, process_log)
         # Where this copy's game saves (vf2_save_folder): the root its kept choice names, else the Documents folder
         # Windows reports (it may be redirected, to OneDrive say), + LDW + the exe's name cut at its FIRST dot, as the
         # game's own MakePath builds it.

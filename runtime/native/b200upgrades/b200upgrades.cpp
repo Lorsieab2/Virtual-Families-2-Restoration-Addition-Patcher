@@ -34,6 +34,10 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+// Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
+// Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
+// scroll_both_attach at WM_INITDIALOG.
+#include "../shared/scroll_both.h"
 #include <new>
 #include <objidl.h>
 #pragma warning(push, 3)
@@ -392,29 +396,29 @@ static void ShowResult(HWND owner, int row, int result) {
     switch (result) {
     case RES_SUCCESS: FormatW(text, 640, TRW(L"%s completed."), &name, 1); break;
     case RES_NO_CHANGE:
-        lstrcpynW(text, row == ROW_YOUTH ? TRW(L"This family member is already full of youth. No money has been spent.")
-                        : row == ROW_RUNNING ? TRW(L"This family member already likes Running. No money has been spent.")
-                        : row == ROW_AGE18 ? TRW(L"No changes were needed. No money has been spent.")
-                        : TRW(L"The appearance is unchanged. No money has been spent."), 640);
+        lstrcpynW(text, row == ROW_YOUTH ? TRW(L"This family member is already full of youth. No money has been deducted.")
+                        : row == ROW_RUNNING ? TRW(L"This family member already likes Running. No money has been deducted.")
+                        : row == ROW_AGE18 ? TRW(L"No changes were needed. No money has been deducted.")
+                        : TRW(L"The appearance is unchanged. No money has been deducted."), 640);
         break;
     case RES_INSUFFICIENT: lstrcpynW(text, TRW(L"Not enough money."), 640); break;
     case RES_INVALID:
-        lstrcpynW(text, TRW(L"No valid living family member is selected. No money has been spent."), 640);
+        lstrcpynW(text, TRW(L"No valid living family member is selected. No money has been deducted."), 640);
         break;
     case RES_NO_SLOT:
         lstrcpynW(text, TRW(L"This family member already has full Likes slots. Running can not be added."), 640);
         break;
     case RES_DISLIKE_ONLY:
         lstrcpynW(text, TRW(L"This family member's Likes are full, so Running could not be added, but its Running "
-                            L"dislike was removed. No money has been spent."), 640);
+                            L"dislike was removed. No money has been deducted."), 640);
         break;
     case RES_RUNNING_DISLIKE_REMOVED:
         lstrcpynW(text, TRW(L"This family member already likes Running, but its Running dislike was removed. No money "
-                            L"has been spent."), 640);
+                            L"has been deducted."), 640);
         break;
     case RES_BAD_RECORD:
         lstrcpynW(text, TRW(L"This family member's record does not look right, so nothing was changed. No money has "
-                            L"been spent."), 640);
+                            L"been deducted."), 640);
         break;
     default: return;                                     // Cancel: nothing to say
     }
@@ -1038,6 +1042,7 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
         EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);
         SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     if (msg == WM_COMMAND && HIWORD(wp) == BN_CLICKED) {
@@ -1308,6 +1313,7 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         SetDlgItemTextW(dlg, ID_CA_PRICE_NOTE, note);
         ShowChoice(dlg, *c);
         SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_DRAWITEM:

@@ -52,6 +52,10 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+// Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
+// Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
+// scroll_both_attach at WM_INITDIALOG.
+#include "../shared/scroll_both.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -850,6 +854,7 @@ static INT_PTR CALLBACK CePopupProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         }
         ShowWindow(GetDlgItem(dlg, IDOK), labelled ? SW_HIDE : SW_SHOW);
         SetFocus(GetDlgItem(dlg, labelled ? ID_CE_CHOICE1 : IDOK));
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return FALSE;
     }
     case WM_COMMAND:
@@ -1178,6 +1183,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
                 L"closed. Cancel plays none."));
         SendMessageW(dlg, CE_REFILL, (WPARAM)-1, 0);
         CeTestStep(dlg, CE_DLG_LIST);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     case CE_REFILL: {
         HWND list = GetDlgItem(dlg, ID_CE_LIST);
@@ -1298,6 +1304,7 @@ static INT_PTR CALLBACK CeTextProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_INITDIALOG:
         SetDlgItemTextW(dlg, ID_CE_ABOUT, (const wchar_t *)lp);
         CeTestStep(dlg, CE_DLG_TEXT);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     case WM_COMMAND:
         if (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL) EndDialog(dlg, IDOK);

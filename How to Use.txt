@@ -466,6 +466,13 @@ from the list, a child a parent's by the family's rule, an adopted child the
 family's. It goes into the save, the Names and Last Names files, the Family
 History log, the Family Tree and every data file. A name that already has a
 last name stays as it is.
+Two more rows, ticked when they find something, rename family members the
+same way: Restore names the Details screen cut short (the original game's
+Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole
+name for the same looks and sex comes back), and Number duplicate names (two
+called Soda become Soda I and Soda II, oldest first, the dead too). The Family
+Tree Maker's Number duplicate names asks (OK / Cancel) to do the same in the
+save and logs.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now

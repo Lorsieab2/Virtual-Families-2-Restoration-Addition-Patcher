@@ -1,0 +1,467 @@
+"""Number duplicate names in the save and the logs (src/vf2_number_names.py) and Restore names the Details screen cut
+short (src/vf2_cut_names.py): Repair Saves & Logs' two renames, and the Family Tree Maker's Number duplicate names
+question -- the Virtual Families 1 patcher's tests/test_number_and_cut_names.py on Virtual Families 2's files.
+
+The Virtual Villagers patcher's src/vv_number_names.py and src/vv_cut_names.py, ported. Every test works on a temp copy
+of a real ten-generation save (tests/fixtures/vf2_saves/ten_generations_slot4: Brunory, Logino and Lucky are each the
+name of two family members) with the data files built beside it and a fake process list; no real save, game or process
+is touched.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+import vf2_close_check as cc  # noqa: E402
+import vf2_copy_slot as cs  # noqa: E402
+import vf2_cut_names as cn  # noqa: E402
+import vf2_family_history as FH  # noqa: E402
+import vf2_game_text as T  # noqa: E402
+import vf2_genealogy as gen  # noqa: E402
+import vf2_last_names as L  # noqa: E402
+import vf2_log_tools as lt  # noqa: E402
+import vf2_names as names  # noqa: E402
+import vf2_number_names as nn  # noqa: E402
+import vf2_save_backup as sb  # noqa: E402
+import vf2_save_reader as r  # noqa: E402
+import vf2_tree_last_names as TL  # noqa: E402
+import vf2_tree_memory as tm  # noqa: E402
+from test_log_tools import Processes  # noqa: E402
+from test_sidecar_rekey import kids_sidecar, layers_sidecar, outfits_sidecar, revive_sidecar, skin_sidecar  # noqa: E402
+
+FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
+NOW = datetime(2026, 12, 13, 12, 0, 0)
+SAVE1, PREVIOUS1 = r.save_file_name(1), r.save_file_name(21)
+# Marcino (married in, 18) and his wife Jessie are living family members of the fixture's family.
+MARCINO = ("Marcino", 38, 28, "Male")
+CUT, FULL = "Maximilian Fi", "Maximilian Fitzroy"
+
+
+def fixture(name: str) -> bytes:
+    return gzip.decompress((FIX / name).read_bytes())
+
+
+@pytest.fixture
+def folder(tmp_path):
+    where = tmp_path / "Documents" / "LDW" / "Virtual Families 2 - Modded"
+    where.mkdir(parents=True)
+    (where / r.save_file_name(0)).write_bytes(fixture("settings_slot0.ldw.gz"))
+    (where / SAVE1).write_bytes(fixture("ten_generations_slot4.ldw.gz"))
+    return where
+
+
+def history_path(folder: Path) -> Path:
+    path = gen.slot_root(folder, 1) / "Logs" / "Family History" / "Family History 1.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def write_log(folder: Path, records: str) -> Path:
+    path = history_path(folder)
+    path.write_bytes(("Family: Lorsieab2 (Save 1)\r\n" + records).encode("utf-8"))
+    return path
+
+
+def marriage(spouse: str, sex: str = "Male", head: int = 38, body: int = 28, member: str = "Jessie") -> str:
+    return (f"[2026-11-05 10:00:00] Marriage 1\r\n  Family member: {member}\r\n    Age: 18\r\n    Sex: Female\r\n"
+            f"    Head: 48\r\n    Body: 49\r\n  Married: {spouse}\r\n    Age: 18\r\n    Sex: {sex}\r\n"
+            f"    Head: {head}\r\n    Body: {body}\r\n  Current spouse of {member}: {spouse}\r\n  Generation: 10\r\n\r\n")
+
+
+def renamed(n: int, old: str, new: str) -> str:
+    """The Family History DLL's record of the stock cut: CFamilyTree::ChangeName, as a rename in the Details box."""
+    return (f"[2026-11-06 1{n}:00:00] Renamed {n}\r\n  Old name: {old}\r\n  New name: {new}\r\n  Age: 18\r\n"
+            "  Sex: Male\r\n  Head: 38\r\n  Body: 28\r\n  Generation: 10\r\n\r\n")
+
+
+def with_name(data: bytes, key: tuple, new: str) -> bytes:
+    """The save with one family member renamed everywhere it names them (vf2_tree_last_names.renamed_save)."""
+    return TL.renamed_save(data, {key: new}, lambda text: text)
+
+
+def with_files(folder: Path) -> dict[str, Path]:
+    """Children, outfit pictures, Revive, Skin Tones and Furniture Layers files describing the save, for N and N+20."""
+    out = {}
+    for number in (1, 21):
+        data = (folder / r.save_file_name(number)).read_bytes()
+        for kind, make in (("Children", kids_sidecar), ("Outfits", outfits_sidecar), ("Revive", revive_sidecar),
+                           ("Skin Tones", skin_sidecar), ("Furniture Layers", layers_sidecar)):
+            path = cs.sidecar_path(folder, kind, number)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(make(data))
+            out[f"{kind} {number}"] = path
+    return out
+
+
+def files(folder: Path) -> dict[str, bytes]:
+    return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*")
+            if p.is_file() and sb.BACKUPS_FOLDER not in p.relative_to(folder).parts}
+
+
+def living(folder: Path) -> dict[tuple, str]:
+    return {m.key[1:]: m.name for m in L.read_family(folder, 1).members}
+
+
+# ------------------------------------------------------------------ the stock Details screen's cut
+
+
+def test_the_cut_is_what_the_stock_details_screen_leaves():
+    """The stock box is 147 pixels of Segoe32Bold (runtime/b200_details_sites.py: "Bartholomew Christopher", 275
+    pixels, lost its end), and GetText(.., 13h) keeps 18 bytes."""
+    font = T.stock_font(T.load_font("Segoe32Bold"))
+    assert T.get_width(font, b"Bartholomew Christopher") == 275
+    assert cn.details_cut("Bartholomew Christopher") == "Bartholomew"
+    assert cn.details_cut(FULL) == CUT and T.get_width(font, CUT.encode()) <= 147 < T.get_width(font, b"Maximilian Fit")
+    assert cn.details_cut("i" * 24) == "i" * 18, "a narrow name: GetText keeps 18 bytes"
+    assert cn.details_cut("Ann") == "Ann" and cn.details_cut("Zoë Smith") is None
+    assert cn.could_be_cut(FULL, CUT)
+    assert not cn.could_be_cut("Chapa Wanjiko", "Chapa"), "a name shortened on purpose is not a cut"
+    assert not cn.could_be_cut("Ann", "Ann")
+
+
+# ------------------------------------------------------------------ Restore names the Details screen cut short
+
+
+@pytest.fixture
+def cut_folder(folder):
+    """Marcino married Jessie as Maximilian Fitzroy; the stock Details screen cut his name (the Family History DLL
+    logged it as a rename) in the save and its previous save."""
+    data = with_name((folder / SAVE1).read_bytes(), MARCINO, CUT)
+    (folder / SAVE1).write_bytes(data)
+    (folder / PREVIOUS1).write_bytes(data)
+    write_log(folder, marriage(FULL) + renamed(1, FULL, CUT))
+    return folder
+
+
+def test_check_finds_the_cut_name_and_offers_it_ticked(cut_folder):
+    result = lt.check(cut_folder, 1)
+    fix = next(f for f in result.repairs if f.id == cn.KIND_ID)
+    assert fix.default and fix.renames and not fix.addition and fix.found == 1
+    assert fix.title == "Restore names the Details screen cut short"
+    assert fix.lines[0].startswith(f"{CUT} -> {FULL} (Male, head 38, body 28, age 18: ")
+    assert "(names the Details screen cut short)" in result.text and f"{CUT} -> {FULL}" in result.text
+    assert fix not in cc.fixes(result), "renames are never asked about by the close-time check"
+
+
+def test_repair_restores_the_whole_name_everywhere_backed_up_and_logged(cut_folder):
+    sidecars = with_files(cut_folder)
+    before = (cut_folder / SAVE1).read_bytes()
+    done = lt.repair(cut_folder, 1, {cn.KIND_ID}, processes=Processes(), now=NOW)
+    assert [f.id for f in done.done] == [cn.KIND_ID]
+    backups = sb.list_backups(cut_folder)
+    assert len(backups) == 1 and backups[0].before_repair
+    assert (backups[0].path / SAVE1).read_bytes() == before
+    assert living(cut_folder)[MARCINO[1:]] == FULL
+    after = (cut_folder / SAVE1).read_bytes()
+    for kind in ("Children", "Outfits", "Revive", "Skin Tones", "Furniture Layers"):
+        assert cs.sidecar_describes(kind, sidecars[f"{kind} 1"].read_bytes(), after), f"{kind}: re-matched"
+    text = history_path(cut_folder).read_bytes().decode("utf-8")
+    assert f"  Married: {FULL}\r\n" in text and f"  Current spouse of Jessie: {FULL}\r\n" in text
+    record = text[text.index("] Renamed 2\r\n"):]
+    assert f"  Old name: {CUT}\r\n  New name: {FULL}\r\n  Age: 18\r\n  Sex: Male\r\n  Head: 38\r\n  Body: 28\r\n" in record
+    assert "  How: Repair Saves & Logs (Restore names the Details screen cut short)\r\n" in record
+    again = lt.check(cut_folder, 1)
+    assert not [f for f in again.repairs if f.id in (cn.KIND_ID, "logged_renames")], "nothing offered again"
+    assert f"{CUT} -> {FULL}" in lt.describe(done) and "(before repair)" in lt.describe(done)
+
+
+def test_a_long_whole_name_goes_in_the_names_file(folder):
+    full, cut = "Bartholomew Christopher", "Bartholomew"
+    (folder / SAVE1).write_bytes(with_name((folder / SAVE1).read_bytes(), MARCINO, cut))
+    write_log(folder, marriage(full))
+    lt.repair(folder, 1, {cn.KIND_ID}, processes=Processes(), now=NOW)
+    member = next(m for m in L.read_family(folder, 1).members if m.key[1:] == MARCINO[1:])
+    assert member.name == full and member.stored.endswith(names.MARK) and len(member.stored.encode()) <= 18
+
+
+@pytest.mark.parametrize("records,why", [
+    (marriage(FULL, sex="Female"), "another sex"),
+    (marriage(FULL, body=99), "other looks"),
+    (marriage(FULL) + "[2026-11-07 10:00:00] Death 1\r\n  Name: Maximilian Fitzroy\r\n  Age at death: 18\r\n"
+     "  Sex: Male\r\n  Head: 38\r\n  Body: 28\r\n  Generation: 10\r\n\r\n", "dead"),
+    (marriage(FULL) + "[2026-11-07 10:00:00] Evict Family 1\r\n  Family members: Jessie\r\n  Generation: 10\r\n\r\n",
+     "another family's records"),
+])
+def test_what_does_not_agree_is_never_matched(folder, records, why):
+    (folder / SAVE1).write_bytes(with_name((folder / SAVE1).read_bytes(), MARCINO, CUT))
+    write_log(folder, records)
+    assert cn.find(folder, 1).cuts == [], why
+
+
+def test_a_name_shortened_on_purpose_is_never_restored(folder):
+    """"Maximilian" is not what the stock screen leaves of "Maximilian Fitzroy" ("Maximilian Fi"): the player typed it."""
+    (folder / SAVE1).write_bytes(with_name((folder / SAVE1).read_bytes(), MARCINO, "Maximilian"))
+    write_log(folder, marriage(FULL))
+    assert cn.find(folder, 1).cuts == []
+
+
+def test_a_revived_whole_name_is_matched(folder):
+    (folder / SAVE1).write_bytes(with_name((folder / SAVE1).read_bytes(), MARCINO, CUT))
+    write_log(folder, marriage(FULL) + f"[2026-11-07 10:00:00] Death 1\r\n  Name: {FULL}\r\n  Sex: Male\r\n"
+              "  Head: 38\r\n  Body: 28\r\n\r\n" + f"[2026-11-08 10:00:00] Revived 1\r\n  Name: {FULL}\r\n"
+              "  Age: 18\r\n  Sex: Male\r\n  Head: 38\r\n  Body: 28\r\n\r\n")
+    assert [c.full for c in cn.find(folder, 1).cuts] == [FULL]
+
+
+def test_two_whole_names_decide_nothing(folder):
+    (folder / SAVE1).write_bytes(with_name((folder / SAVE1).read_bytes(), MARCINO, CUT))
+    write_log(folder, marriage(FULL) + marriage("Maximilian Fiddle"))
+    found = cn.find(folder, 1)
+    assert found.cuts == [] and "could be Maximilian Fiddle or Maximilian Fitzroy" in found.notes[0]
+
+
+def test_refused_while_the_game_runs_and_nothing_changes(cut_folder):
+    before = files(cut_folder)
+    with pytest.raises(lt.GameRunning):
+        lt.repair(cut_folder, 1, {cn.KIND_ID}, processes=Processes(running=True), now=NOW)
+    assert files(cut_folder) == before and not (cut_folder / sb.BACKUPS_FOLDER).exists()
+
+
+def test_a_failed_write_puts_every_file_back(cut_folder, monkeypatch):
+    with_files(cut_folder)
+    before = files(cut_folder)
+    real = lt._write
+    calls = []
+
+    def failing(path, data):
+        calls.append(path)
+        if len(calls) == 3:
+            raise OSError("disk full")
+        return real(path, data)
+
+    monkeypatch.setattr(lt, "_write", failing)
+    with pytest.raises(lt.LogToolError, match="every file was put back"):
+        lt.repair(cut_folder, 1, {cn.KIND_ID}, processes=Processes(), now=NOW)
+    assert files(cut_folder) == before
+
+
+# ------------------------------------------------------------------ Number duplicate names
+
+DUPLICATES = ["Brunory -> Brunory I", "Brunory -> Brunory II", "Logino -> Logino I", "Logino -> Logino II",
+              "Lucky -> Lucky I", "Lucky -> Lucky II"]
+
+
+def test_check_offers_the_numbering_ticked_and_the_close_time_check_never_asks(folder):
+    result = lt.check(folder, 1)
+    fix = next(f for f in result.repairs if f.id == nn.KIND_ID)
+    assert fix.default and fix.renames and not fix.addition and fix.found == 6
+    assert fix.title == "Number duplicate names (Soda I, Soda II...), in the game and the logs"
+    assert [line.split(" (")[0] for line in fix.lines[:6]] == DUPLICATES
+    assert "Family tree (duplicate names)" in result.text
+    assert fix not in cc.fixes(result)
+    asked = []
+    cc.check_after_close(folder, 0, ask=lambda t: asked.append(t) or False, tell=lambda *a, **k: None,
+                         processes=Processes())
+    assert not [t for t in asked if "Brunory I" in t]
+
+
+def test_repair_numbers_them_in_the_save_the_logs_and_every_file(folder):
+    village = gen.load_village(folder, slot=1, remember=True)      # the Family Tree Maker's memory of the family
+    brunory = sorted((p for p in village.known() if p.name == "Brunory"), key=lambda p: p.order_key())
+    tree = tm.tree_file(folder, 1)
+    data = json.loads(tree.read_text("utf-8"))
+    data["edits"] = {"entries": {f"Brunory|{p.head}|{p.body}": {"colour": c} for p, c in zip(brunory, ("red", "blue"))}}
+    tree.write_text(json.dumps(data), encoding="utf-8")
+    first = brunory[0]
+    log = write_log(folder, f"[2026-11-01 10:00:00] Left Home 1\r\n  Name: Brunory\r\n  Age: 19\r\n  Sex: Male\r\n"
+                            f"  Head: {first.head}\r\n  Body: {first.body}\r\n  What happened: Brunory is going to "
+                            "college!\r\n  Generation: 3\r\n\r\n")
+    done = lt.repair(folder, 1, {nn.KIND_ID}, processes=Processes(), now=NOW)
+    assert [f.id for f in done.done] == [nn.KIND_ID]
+    known = {(p.name, p.head, p.body) for p in gen.load_village(folder, slot=1).known()}
+    assert {("Brunory I", first.head, first.body), ("Brunory II", brunory[1].head, brunory[1].body)} <= known
+    assert not {n for n, _h, _b in known} & {"Brunory", "Logino", "Lucky"}
+    text = log.read_bytes().decode("utf-8")
+    assert "  Name: Brunory I\r\n" in text
+    records = FH.entries(FH.log_text(log.read_bytes()))
+    renames = [(e.get("Old name"), e.get("New name"), e.get("How")) for e in records if e.kind == "Renamed"]
+    assert sorted(old + " -> " + new for old, new, _how in renames) == DUPLICATES
+    assert {how for _o, _n, how in renames} == {"Repair Saves & Logs (Number duplicate names (Soda I, Soda II...), "
+                                               "in the game and the logs)"}
+    assert set(json.loads(tree.read_text("utf-8"))["edits"]["entries"]) == {
+        f"Brunory I|{first.head}|{first.body}", f"Brunory II|{brunory[1].head}|{brunory[1].body}"}
+    again = lt.check(folder, 1)
+    assert not [f for f in again.repairs if f.id in (nn.KIND_ID, "logged_renames")], "nothing offered again"
+
+
+def test_the_order_is_the_one_asked_for(folder):
+    """Jessie (18) and her son Doc (0), both renamed Wren: oldest first by appearance, youngest first when asked."""
+    data = with_name(with_name((folder / SAVE1).read_bytes(), ("Jessie", 48, 49, "Female"), "Wren"),
+                     ("Doc", 6, 29, "Male"), "Wren")
+    (folder / SAVE1).write_bytes(data)
+    appearance, youngest = nn.pending(folder, 1), nn.pending(folder, 1, "youngest")
+    assert {k: v for k, v in appearance.renamed.items() if k[0] == "Wren"} == {
+        ("Wren", 48, 49, "Female"): "Wren I", ("Wren", 6, 29, "Male"): "Wren II"}
+    assert {k: v for k, v in youngest.renamed.items() if k[0] == "Wren"} == {
+        ("Wren", 48, 49, "Female"): "Wren II", ("Wren", 6, 29, "Male"): "Wren I"}
+    lt.repair(folder, 1, {nn.KIND_ID}, processes=Processes(), now=NOW, number_order="youngest")
+    known = {(p.name, p.head, p.body, p.sex) for p in gen.load_village(folder, slot=1).known()}
+    assert {(new, *key[1:]) for key, new in youngest.renamed.items()} <= known
+
+
+def test_namesakes_of_the_same_looks_keep_their_name_and_are_listed(folder):
+    """A second Brunory with the first one's head, body and sex cannot be told apart from him in the records: the two
+    keep their name and are listed, never guessed; the other Brunory is numbered around them."""
+    import dataclasses
+    village = gen.load_village(folder, slot=1)
+    first = next(p for p in village.known() if p.name == "Brunory" and (p.head, p.body) == (8, 32))
+    twin = dataclasses.replace(first, id=max(village.people) + 1)
+    village.people[twin.id] = twin
+    wanted = nn.numbering(village)
+    assert ("Brunory", 8, 32, "Male") not in wanted.renamed
+    assert wanted.renamed[("Brunory", 6, 23, "Male")] == "Brunory III", "the two take I and II as one block"
+    assert any("2 family members are called Brunory and look the same" in note for note in wanted.notes)
+
+
+def test_the_cut_names_are_restored_first_and_the_numbering_planned_again(folder):
+    """Marcino's name was cut to "Maximilian Fi" and his wife is called that too: restoring his whole name first
+    leaves her nobody to be numbered with, so only the family's other namesakes are numbered."""
+    jessie = ("Jessie", 48, 49, "Female")
+    data = with_name(with_name((folder / SAVE1).read_bytes(), MARCINO, CUT), jessie, CUT)
+    (folder / SAVE1).write_bytes(data)
+    write_log(folder, marriage(FULL, member=CUT))
+    assert any(line.startswith(f"{CUT} -> {CUT} I") for line in nn.pending(folder, 1).lines), "before: numbered"
+    done = lt.repair(folder, 1, {cn.KIND_ID, nn.KIND_ID}, processes=Processes(), now=NOW)
+    assert [f.id for f in done.done] == [cn.KIND_ID, nn.KIND_ID]
+    assert living(folder)[MARCINO[1:]] == FULL and living(folder)[jessie[1:]] == CUT
+    records = FH.entries(FH.log_text(history_path(folder).read_bytes()))
+    news = [e.get("New name") for e in records if e.kind == "Renamed"]
+    assert news[0] == FULL and "Brunory I" in news and not {CUT + " I", CUT + " II"} & set(news)
+
+
+# ------------------------------------------------------------------ the windows
+
+
+def walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from walk(child)
+
+
+@pytest.fixture(scope="module")
+def tk_root():
+    """One Tk root for the module, as tests/test_family_tree.py keeps."""
+    import tkinter as tk
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"no Tk display: {exc}")
+    root.withdraw()
+    yield root
+    for pending in root.tk.splitlist(root.tk.call("after", "info")):
+        root.tk.call("after", "cancel", pending)
+    root.destroy()
+
+
+class FakeApp:
+    def __init__(self, root):
+        self.root = root
+        self.tree_style = None
+        self.tree_window = {}
+        self.logged = []
+
+    def _run_with_wait(self, label, func, keep_open=False):
+        return func()
+
+    def _save_settings(self):
+        pass
+
+    def _append_log(self, text):
+        self.logged.append(text)
+
+
+def tree_editor(tk_root, folder, order="appearance"):
+    import vf2_family_tree as ft
+    import vf2_family_tree_window as w
+    village = gen.load_village(folder, gen.GAME, 1, remember=True)
+    app = FakeApp(tk_root)
+    edits = ft.Edits()
+    edits.number_order = order
+    editor = w.TreeEditor(app, folder, gen.GAME, 1, gen.GAME_TITLE, None, village, edits)
+    editor.withdraw()
+    return editor, app
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_the_tree_asks_before_numbering_the_save_and_cancel_changes_nothing(tk_root, folder, monkeypatch, answer):
+    import vf2_family_tree_window as w
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    asked, shown = [], []
+    monkeypatch.setattr(w.messagebox, "askokcancel", lambda title, text, **k: asked.append(text) or answer)
+    monkeypatch.setattr(w.messagebox, "askyesno", lambda *a, **k: pytest.fail(f"asked again: {a}"))
+    monkeypatch.setattr(w.messagebox, "showinfo", lambda title, text, **k: shown.append(text))
+    monkeypatch.setattr(w.messagebox, "showerror", lambda title, text, **k: shown.append("ERROR " + text))
+    youngest = nn.pending(folder, 1, "youngest")
+    editor, app = tree_editor(tk_root, folder, "youngest")
+    try:
+        before = (folder / SAVE1).read_bytes()
+        editor._number_names()
+        assert editor.edits.number_names, "numbered on the tree either way"
+        assert len(asked) == 1 and "Also number them in the game's save and logs?" in asked[0]
+        assert "by age now, youngest first" in asked[0]
+        if not answer:
+            assert (folder / SAVE1).read_bytes() == before
+            assert not (folder / sb.BACKUPS_FOLDER).exists() and shown == [] and app.logged == []
+            return
+        known = {(p.name, p.head, p.body, p.sex) for p in gen.load_village(folder, slot=1).known()}
+        assert {(new, *key[1:]) for key, new in youngest.renamed.items()} <= known, "the tree's order"
+        assert sb.list_backups(folder)[0].before_repair
+        assert shown and shown[-1].startswith("6 family member(s) numbered in the save and the logs"), shown
+        assert app.logged and "Number Duplicate Names (Family Tree Maker)" in app.logged[0] and "Lucky -> Lucky" in \
+            app.logged[0]
+        assert {"Brunory I", "Brunory II"} <= {p.name for p in editor.village.known()}
+    finally:
+        editor.destroy()
+
+
+def test_the_tree_sends_the_player_to_repair_first_while_a_cut_name_is_in_the_save(tk_root, cut_folder, monkeypatch):
+    import vf2_family_tree_window as w
+    shown = []
+    monkeypatch.setattr(w.messagebox, "askokcancel", lambda *a, **k: True)
+    monkeypatch.setattr(w.messagebox, "showinfo", lambda title, text, **k: shown.append(text))
+    editor, app = tree_editor(tk_root, cut_folder)
+    try:
+        before = (cut_folder / SAVE1).read_bytes()
+        editor._number_names()
+        assert shown and "Restore them first with Repair Saves & Logs" in shown[0]
+        assert (cut_folder / SAVE1).read_bytes() == before and app.logged == []
+    finally:
+        editor.destroy()
+
+
+def test_the_checklist_shows_both_rows_and_the_run_log_gets_every_change(tk_root, folder, tmp_path, monkeypatch):
+    import offline_vf2_patcher_gui as gui
+    import vf2_rename_family as rename
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    monkeypatch.setattr(sb, "documents_folder", lambda: folder.parents[1])
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    shown = []
+    for name in ("showinfo", "showerror"):
+        monkeypatch.setattr(tools.messagebox, name, lambda *a, _n=name, **k: shown.append((_n, a)))
+    app = gui.VF2PatcherGUI(tk_root)
+    app._run_with_wait = lambda message, work, keep_open=False: work()
+    dialog = app.repair_saves_and_logs()
+    info = next(i for i in rename.read_slots(folder) if i.slot == 1)
+    checklist = app._repair_logs(dialog, folder, info)
+    ticks = dict((fix_id, var.get()) for fix_id, var in checklist._vf2_ticks)
+    assert ticks.get(nn.KIND_ID) is True
+    texts = [str(w.cget("text")) for w in walk(checklist) if w.winfo_class() in ("TLabel", "TCheckbutton")]
+    assert any(t.startswith("Number duplicate names (Soda I, Soda II...), in the game and the logs: 6 found")
+               for t in texts)
+    assert any(t.startswith("Restore names the Details screen cut short: 0 found") for t in texts)
+    for fix_id, var in checklist._vf2_ticks:
+        var.set(fix_id == nn.KIND_ID)
+    checklist._vf2_start()
+    assert shown[-1][0] == "showinfo" and "Lucky -> Lucky II" in shown[-1][1][1]
+    run_log = app.log_text.get("1.0", "end")
+    assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "(before repair)" in run_log
+    dialog.destroy()
