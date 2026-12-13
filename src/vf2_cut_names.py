@@ -63,7 +63,7 @@ def details_cut(name: str) -> str | None:
     names whole)."""
     if not name or any(not 0x20 <= ord(ch) <= 0x7E for ch in name):
         return None
-    raw = name.encode("ascii")
+    raw = game_text.encode(name)                # the same bytes: every character is " " to "~"
     font = _stock_font()
     kept = len(raw)
     while kept and game_text.get_width(font, raw[:kept]) > DETAILS_BOX:
