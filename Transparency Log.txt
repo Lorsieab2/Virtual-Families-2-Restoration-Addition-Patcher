@@ -279,30 +279,35 @@ Changelog
 
 - Change Sex and Gender Presentation (a Main patch since the owner's answer
   of 2026-12-13, as in Virtual Families 1's patcher; off by default and in
-  Select All; Owner's Defaults ticks it; needs Cheat Upgrades, so Enable All
-  Main Patches leaves it off while Cheat Upgrades is off and says so in the
-  Run Log; ticking the row itself ticks Cheat Upgrades): the Story /
-  Cheat Upgrades page's Change sex... writes the sex the game keeps for the
-  family member picked (and the current generation's Family Tree entries of
-  that person); Gender presentation: use the other sex's look only changes
-  the three draws that read the sex (the house, the Details screen, the
-  Random Event picture). Writes Gender Presentation - Save N.dat (the flag
-  and the birth sex) and appends Sex Changes - Save N.txt in the save slot's
-  Virtual Families 2 Patcher\Save N\Data folder, and an Appearance changed
-  record with the Family History log on. Installs vf2gender_b200.dll and
-  vf2gender.ini in the Virtual Families 2 Patcher Files folder only while
-  it and Cheat Upgrades are on; the Story / Cheat Upgrades DLL loads it (no
-  executable byte of its own). Not yet tested in a running game.
+  Select All; Owner's Defaults ticks it; needs Fix Vanilla Game Bugs, and no
+  Cheat Upgrades since the owner's answer of 2026-12-13): Change Appearance
+  (Details Screen Upgrades) and, with Cheat Upgrades, the Story / Cheat
+  Upgrades page have Change sex..., which writes the sex the game keeps for
+  the family member picked (and the current generation's Family Tree entries
+  of that person); Gender presentation: use the other sex's look only
+  changes the three draws that read the sex (the house, the Details screen,
+  the Random Event picture). Writes Gender Presentation - Save N.dat (the
+  flag and the birth sex) and appends Sex Changes - Save N.txt in the save
+  slot's Virtual Families 2 Patcher\Save N\Data folder, and an Appearance
+  changed record with the Family History log on. Installs vf2gender_b200.dll
+  and vf2gender.ini in the Virtual Families 2 Patcher Files folder only
+  while it and Fix Vanilla Game Bugs are on; the Fix Vanilla Game Bugs DLL
+  starts it, and the Story / Cheat Upgrades DLL loads it too while Cheat
+  Upgrades is on (no executable byte of its own). Not yet tested in a
+  running game.
 
-- Original Looks (an Optional patch, on by default; needs Cheat Upgrades):
-  keeps each family member's first-seen sex, head and body (a look the game
-  itself gives them is kept in it) in Original Looks - Save N.dat in the save
-  slot's Virtual Families 2 Patcher\Save N\Data folder, for the Story /
-  Cheat Upgrades page's Reset to original. Writes nothing to the game except
-  when Reset to original is chosen. A file of another family is renamed
-  aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll and
-  vf2origlook.ini only while it and Cheat Upgrades are on; the Story / Cheat
-  Upgrades DLL loads it. Not yet tested in a running game.
+- Original Looks (an Optional patch, on by default; needs Fix Vanilla Game
+  Bugs, and no Cheat Upgrades since the owner's answer of 2026-12-13): keeps
+  each family member's first-seen sex, head and body (a look the game itself
+  gives them is kept in it) in Original Looks - Save N.dat in the save
+  slot's Virtual Families 2 Patcher\Save N\Data folder, for Reset to
+  original in Change Appearance (Details Screen Upgrades) and, with Cheat
+  Upgrades, on the Story / Cheat Upgrades page. Writes nothing to the game
+  except when Reset to original is chosen. A file of another family is
+  renamed aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll
+  and vf2origlook.ini only while it and Fix Vanilla Game Bugs are on; the
+  Fix Vanilla Game Bugs DLL starts it, and the Story / Cheat Upgrades DLL
+  loads it too while Cheat Upgrades is on. Not yet tested in a running game.
 - Check logs automatically (Tools tab; on by default; needs the Family History
   log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
   (the setting, the Python that runs the patcher and the patcher's folder;
