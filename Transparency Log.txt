@@ -305,6 +305,16 @@ Changelog
   patcher folder has moved, nothing is started. Not yet tested in a running
   game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
   game runs and backs up first.
+- The read-only reconciliation (every window that picks a family: Check and
+  Repair Saves & Logs, Rename Family, Copy / Move / Delete Player Slot, Last
+  Names, Skin Tones, Game Speed, the Family Tree Maker): reads Virtual
+  Families 2<N>.ldw and its previous save (N+20, and the copies in Backups for
+  renames), the Family History log, the Names and Sex Changes files, and
+  writes one file, its report: Virtual Families 2 Patcher\Save <N>\Logs\
+  Reconciliation\Virtual Families 2 Reconciliation - Save <N>.txt (through a
+  temporary file beside it, replaced whole each time). Copy / Move / Delete
+  Player Slot only read (no report). The save, its copies and every log are
+  never changed.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
   when ticked; game closed; backup first) writes the new names into the save,
   the Names and Last Names files, the Family History log, the Up to 28

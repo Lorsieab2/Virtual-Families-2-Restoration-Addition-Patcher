@@ -184,6 +184,18 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   checks every file; the originals stay. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
   `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
   `tests/test_save_folder_companion.py`.
+- **The read-only reconciliation** (the Virtual Villagers patcher's `vv_reconcile.py`, as the Virtual Families 1
+  patcher's `vf1_reconcile.py`): every window that picks a family (Check / Repair Saves & Logs, Rename Family,
+  Copy / Move / Delete Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree Maker) runs it on a worker
+  thread when a family is chosen and shows one line, such as "Reconciliation (read-only): nothing lost, no
+  contradiction (6 family members followed).". It follows every family member through the save, the previous
+  save (slot + 20), the save's Family Tree and the Family History log by who they are (sex, head, body, parents'
+  looks; namesakes told apart by their looks) and lists each contradiction (someone gone with no Death, Left Home
+  or Divorce record, a rename or a sex change with no record, a Family History file missing from the run, records
+  dated after the save) with the Virtual Villagers patcher's question ids. It only reports (it does not ask the
+  player yet). The report is `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2
+  Reconciliation - Save <N>.txt` (Copy / Move / Delete only read). The modules are `src/vf2_reconcile.py` and
+  `src/vf2_reconcile_view.py`, tested in `tests/test_reconcile.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
