@@ -493,7 +493,7 @@ def _remove_empty(root: Path, removed: list[Path]) -> None:
     """The folders under ``root`` (and ``root``) left empty, removed deepest first; anything left in one stays."""
     if not lp.long_path(root).is_dir() or save_backup._is_link(root):
         return
-    folders = [lp.plain_path(dirpath) for dirpath, _dirs, _files in os.walk(lp.long_path(root, force=True))]
+    folders = [lp.plain_path(dirpath) for dirpath, _dirs, _files in os.walk(lp.long_path(root))]
     for sub in sorted(folders, key=lambda p: -len(p.parts)):
         try:
             if not any(lp.iterdir(sub)):

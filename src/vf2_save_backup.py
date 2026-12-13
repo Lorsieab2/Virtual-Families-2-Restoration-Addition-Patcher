@@ -1123,9 +1123,9 @@ def delete_backup(save_folder: Path, backup: Path) -> None:
     for _attempt in range(DELETE_ATTEMPTS):
         try:
             if sys.version_info >= (3, 12):
-                shutil.rmtree(lp.long_path(doomed, force=True), onexc=retry_writable)
+                shutil.rmtree(lp.long_path(doomed), onexc=retry_writable)
             else:                                         # onexc is new in 3.12; the README promises 3.9
-                shutil.rmtree(lp.long_path(doomed, force=True), onerror=retry_writable)
+                shutil.rmtree(lp.long_path(doomed), onerror=retry_writable)
             return
         except FileNotFoundError:
             return

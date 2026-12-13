@@ -12,6 +12,7 @@ Recycle Bin is touched.
 from __future__ import annotations
 
 import builtins
+import dataclasses
 import errno
 import io
 import os
@@ -43,8 +44,7 @@ LATER = datetime(2026, 10, 31, 13, 0, 0)
 SAVE = {n: r.save_file_name(n) for n in range(6)}
 
 
-def L(path) -> Path:
-    return lp.long_path(path, force=True)
+L = lp.long_path
 
 
 def _too_long(value) -> bool:
@@ -59,14 +59,33 @@ def _too_long(value) -> bool:
     return not text.startswith(PREFIX) and len(os.path.abspath(text)) > LIMIT
 
 
+def _refused(value) -> OSError:
+    """What Windows raises for an ordinary path past MAX_PATH when long paths are off: ERROR_PATH_NOT_FOUND."""
+    return OSError(errno.ENOENT, "The system cannot find the path specified", os.fspath(value), 3)
+
+
+def exists_as_312(path) -> bool:
+    """Path.exists() as Python 3.12 has it (the tests' CI runs 3.12): os.stat, with only these errors meaning "no"."""
+    try:
+        os.stat(path)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP) or \
+                getattr(exc, "winerror", None) in (21, 123, 1921):
+            return False
+        raise
+    return True
+
+
 def no_long_paths(monkeypatch) -> None:
-    """From here on the test runs as on a machine without long paths: a file call handed an ordinary path past 259
-    characters fails (os.path's questions answer False), as Windows' own do there."""
+    """From here on the test runs as on a machine without long paths, whatever this machine's own setting: a file call
+    handed an ordinary path past 259 characters fails as Windows' own do there, with ERROR_PATH_NOT_FOUND
+    (FileNotFoundError, WinError 3), and os.path's questions answer False. The stand-in decides by the path's length
+    alone; it never asks Windows."""
     def refusing(real, count=1):
         def call(*args, **kwargs):
             for value in args[:count]:
                 if _too_long(value):
-                    raise OSError(errno.ENAMETOOLONG, "The filename or extension is too long", os.fspath(value))
+                    raise _refused(value)
             return real(*args, **kwargs)
         return call
 
@@ -89,6 +108,33 @@ def no_long_paths(monkeypatch) -> None:
         return
     if hasattr(_winapi, "CopyFile2"):
         monkeypatch.setattr(_winapi, "CopyFile2", refusing(_winapi.CopyFile2, 2))
+
+
+def prefixed(value) -> list[str]:
+    """Every path or text in ``value`` (a tool's result, at any depth) in the \\\\?\\ form: as str() writes it
+    ("\\\\?\\C:\\...") or as pathlib's repr() and as_posix() do ("//?/C:/...")."""
+    found: list[str] = []
+
+    def visit(item, depth: int = 0) -> None:
+        if depth > 8:
+            return
+        if isinstance(item, (str, os.PathLike)):
+            text = os.fspath(item)
+            if isinstance(text, str) and (PREFIX in text or "//?/" in text.replace("\\", "/")):
+                found.append(text)
+        elif isinstance(item, dict):
+            for key, inner in item.items():
+                visit(key, depth + 1)
+                visit(inner, depth + 1)
+        elif isinstance(item, (list, tuple, set, frozenset)):
+            for inner in item:
+                visit(inner, depth + 1)
+        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
+            for field in dataclasses.fields(item):
+                visit(getattr(item, field.name), depth + 1)
+
+    visit(value)
+    return found
 
 
 def tree(folder: Path) -> dict[str, bytes]:
@@ -127,15 +173,16 @@ def test_long_path_drive_unc_already_prefixed_and_relative(tmp_path, monkeypatch
     assert str(L("C:\\a\\b")) == "\\\\?\\C:\\a\\b"
     assert str(L("C:/a/./b/../c")) == "\\\\?\\C:\\a\\c"        # made whole first: \\?\ takes no "/" or ".."
     assert str(L("\\\\server\\share\\x")) == "\\\\?\\UNC\\server\\share\\x"
-    for already in ("\\\\?\\C:\\a\\b", "\\\\?\\UNC\\server\\share\\x"):
-        assert str(lp.long_path(already)) == already and str(L(already)) == already
-    long = "C:\\" + "x" * 250
-    assert str(lp.long_path(long)) == PREFIX + long                 # long enough to need it: made long by itself
-    assert str(lp.long_path("\\\\server\\share\\" + "x" * 250)) == "\\\\?\\UNC\\server\\share\\" + "x" * 250
+    for already in ("\\\\?\\C:\\a\\b", "\\\\?\\UNC\\server\\share\\x", "\\\\.\\pipe\\x"):
+        assert str(L(already)) == already                           # as it is: already the form Windows takes
     monkeypatch.chdir(tmp_path)
     assert L("rel\\x") == Path(PREFIX + str(tmp_path / "rel" / "x"))
-    deep_relative = "\\".join(["r" * 50] * 4)
-    assert lp.long_path(deep_relative) == Path(PREFIX + str(tmp_path / deep_relative))
+    assert L(Path("rel")) == L(tmp_path / "rel")
+    # Every path, short or long, gets the prefix (the Virtual Villagers patcher's rule).
+    assert L(tmp_path / "f") == Path(PREFIX + str(tmp_path / "f"))
+    assert L("C:\\" + "x" * 300) == Path(PREFIX + "C:\\" + "x" * 300)
+    assert lp.LIMIT == 259 and not lp.too_long("C:\\" + "x" * 256) and lp.too_long("C:\\" + "x" * 257)
+    assert lp.too_long(L("C:\\" + "x" * 257)) and not lp.too_long(L("C:\\x"))   # measured without the prefix
 
 
 @windows_only
@@ -148,14 +195,30 @@ def test_the_ordinary_form_comes_back_for_the_player():
     assert lp.resolve_path(L("C:\\a\\b")) == Path("C:\\a\\b").resolve()
     # One helper: the patcher's are the same functions, and Save Folder's is it, made long whatever the length.
     assert vp.long_path is lp.long_path and vp.plain_path is lp.plain_path and vp.resolve_path is lp.resolve_path
+    # What the patcher shows and logs stays ordinary though its file calls use the prefix.
+    assert str(vp.PatchError(f"Could not read {L('C:\\a\\b')}")) == "Could not read C:\\a\\b"
+    shown, log = [], []
+    vp.emit_progress(type("Args", (), {"progress_callback": shown.append})(), f"Reading {L('C:\\a')}")
+    vp.log_process_event(log, phase="apply", kind="copy", status="ok", source_path=str(L("C:\\a")), count=1)
+    assert shown == ["Reading C:\\a"] and log[0]["source_path"] == "C:\\a" and log[0]["count"] == 1
     assert sf.long_path("C:\\a") == Path("\\\\?\\C:\\a") and sf.shown is lp.shown_path
 
 
-def test_short_paths_are_left_as_they_are(tmp_path, monkeypatch):
-    short = tmp_path / "f"
-    assert lp.long_path(short) == short and lp.long_path(str(short)) == short
-    monkeypatch.chdir(tmp_path)
-    assert lp.long_path("f\\x") == Path("f\\x")                     # not even made absolute: as before
+@windows_only
+def test_an_8_3_short_name_works_in_every_form(tmp_path):
+    """A folder named by its 8.3 short name (as a CI runner's C:\\Users\\RUNNER~1): prefixed, back, shown, read."""
+    import ctypes
+    folder = tmp_path / "a folder with a long name"
+    folder.mkdir()
+    (folder / "file.txt").write_text("x")
+    buffer = ctypes.create_unicode_buffer(1024)
+    if not ctypes.windll.kernel32.GetShortPathNameW(str(folder), buffer, 1024) or buffer.value == str(folder):
+        pytest.skip("this drive makes no 8.3 names")
+    short = Path(buffer.value)
+    assert "~" in short.name and L(short) == Path(PREFIX + str(short)) and lp.plain_path(L(short)) == short
+    assert lp.plain_path(L(short).as_posix()) == short and lp.shown_path(repr(L(short))) == repr(short)
+    assert (L(short) / "file.txt").read_text() == "x"
+    assert lp.resolve_path(short) == folder.resolve() and lp.resolve_path(L(short)) == folder.resolve()
 
 
 def test_listings_give_ordinary_paths_under_the_folder_as_given(tmp_path, monkeypatch):
@@ -174,9 +237,12 @@ def test_listings_give_ordinary_paths_under_the_folder_as_given(tmp_path, monkey
 def test_the_stand_in_refuses_what_windows_refuses(deep, monkeypatch):
     no_long_paths(monkeypatch)
     save = deep / SAVE[1]
-    with pytest.raises(OSError):
+    with pytest.raises(FileNotFoundError) as refused:
         save.read_bytes()
-    assert not save.exists() and not deep.is_dir()
+    assert refused.value.winerror == 3 and refused.value.errno == errno.ENOENT
+    assert not save.exists() and not deep.is_dir() and not save.is_file()
+    assert not exists_as_312(save) and not exists_as_312(deep)          # Python 3.12's rule says "no" too
+    assert exists_as_312(L(save)) and exists_as_312(L(deep))
     assert L(save).read_bytes() and lp.long_path(save).read_bytes() and L(deep).is_dir()
 
 
@@ -248,6 +314,61 @@ def test_delete_a_slot_past_max_path(deep, monkeypatch):
 
 
 @windows_only
+def test_the_recycle_bin_refuses_a_path_it_cannot_take_and_touches_nothing(deep):
+    import vf2_translations as tr
+    save1 = deep / SAVE[1]
+
+    def shell(_op):
+        raise AssertionError("Windows' shell is never handed a path it cannot take")
+
+    with pytest.raises(OSError) as raised:
+        tr.recycle([save1], operation=shell)
+    assert str(raised.value) == ("The Recycle Bin cannot take a path of 260 characters or more, so nothing was moved: "
+                                 + save1.name)
+    assert L(save1).is_file()
+
+
+@windows_only
+def test_a_file_the_recycle_bin_cannot_take_is_left_listed_and_logged(deep, monkeypatch):
+    """Delete Player Slot as the Virtual Villagers patcher's: the file stays, never deleted for good; the message
+    names the first 25 and "...and N more", the Run Log every one by its full path."""
+    import vf2_translations as tr
+    for n in range(30):                                                  # more than the message names
+        path = deep / tc.PATCHER / "Save 1" / "Logs" / "More" / f"note {n:02}.txt"
+        os.makedirs(L(path.parent), exist_ok=True)
+        L(path).write_bytes(b"kept")
+    no_long_paths(monkeypatch)
+
+    def shell(_op):
+        raise AssertionError("Windows' shell is never handed a path it cannot take")
+
+    plan = ds.plan_delete(deep, 1)
+    before = tree(deep)
+    result = ds.delete_slot(deep, 1, processes=tc.NoGame(), now=WHEN, expected=plan.signature(),
+                            recycle=lambda paths: tr.recycle(paths, operation=shell))
+    assert result.recycled == [] and sorted(result.not_recycled) == sorted(plan.files) and len(plan.files) > 25
+    assert "cannot take a path of 260 characters" in result.problem
+    assert tree(deep) == before                                          # nothing moved, nothing deleted
+    shown = ds.left_text(result).splitlines()
+    assert shown[:25] == [f"  {p.relative_to(deep)}" for p in result.not_recycled[:25]]
+    assert shown[25:] == [f"  ...and {len(plan.files) - 25} more"]
+    logged = ds.run_log_text(result)
+    assert logged.startswith(f"Delete Player Slot: Save 1 was only partly deleted. {result.problem} 0 file(s) are in "
+                             f"the Recycle Bin; {len(plan.files)} are still here:")
+    assert all(f"\n  {p}\n" in logged for p in plan.files) and PREFIX not in logged
+    gui = (ROOT / "src" / "vf2_tools_gui.py").read_text(encoding="utf-8")
+    assert "self._append_log(vf2_delete_slot.run_log_text(result))" in gui and "vf2_delete_slot.left_text(result)" in gui
+
+
+def test_the_message_names_25_files_then_how_many_more(tmp_path):
+    for count, more in ((25, None), (26, 1), (40, 15)):
+        result = ds.DeleteResult(tmp_path, 1, "Smith", not_recycled=[tmp_path / f"file {n}" for n in range(count)])
+        lines = ds.left_text(result).splitlines()
+        assert lines[:25] == [f"  file {n}" for n in range(min(count, 25))]
+        assert lines[25:] == ([] if more is None else [f"  ...and {more} more"])
+
+
+@windows_only
 def test_the_repair_backup_past_max_path(deep, monkeypatch):
     import test_log_tools as tlt
     monkeypatch.setattr(lt, "KINDS", tuple(k for k in lt.KINDS if not k.addition))
@@ -262,6 +383,25 @@ def test_the_repair_backup_past_max_path(deep, monkeypatch):
     assert len(backups) == 1 and backups[0].before_repair
     assert L(backups[0].path / SAVE[1]).is_file() and PREFIX not in str(backups[0].path)
     assert "reset_values" not in {fix.id for fix in lt.check(deep, 1).repairs}
+
+
+@windows_only
+@pytest.mark.parametrize("where", ["short", "deep"])
+def test_no_returned_path_is_in_the_prefixed_form(where, request, monkeypatch):
+    """Copy, move, back up and restore: every path they return or keep is the ordinary one, short folder or deep."""
+    folder = request.getfixturevalue(where)
+    no_long_paths(monkeypatch)
+    at = [datetime(2026, 10, 31, 15, n, 0) for n in range(5)]
+    backup = sb.back_up_save_folder(folder, processes=tc.NoGame(), now=at[0])
+    results = [backup, sb.list_backups(folder),
+               cs.copy_slot(folder, 1, 4, "The Copies", processes=tc.NoGame(), now=at[1]),
+               ms.move_slot(folder, 2, 5, processes=tc.NoGame(), now=at[2])]
+    L(folder / SAVE[1]).write_bytes(b"changed since")
+    results += [sb.restore_backup(folder, backup.backup_folder, slot=1, processes=tc.NoGame(), now=at[3]),
+                sb.list_backups(folder), ds.plan_delete(folder, 4), list(lp.iterdir(folder)),
+                list(lp.rglob(folder, "*.ldw")), lp.resolve_path(folder)]
+    assert prefixed(results) == []
+    assert prefixed([Path(PREFIX + "C:\\a"), {"k": "//?/C:/a"}]) == [PREFIX + "C:\\a", "//?/C:/a"]   # it does look
 
 
 # ------------------------------------------------------------------ short paths: as before

@@ -80,10 +80,9 @@ class Choice:
     previous: str | None = None
 
 
-def long_path(path: str | os.PathLike[str]) -> Path:
-    """``path`` made absolute, in the \\\\?\\ form on Windows, whatever its length: a switch copies whole trees,
-    whose files can be long when the folder is not (vf2_long_paths, the patcher's and every tool's one helper)."""
-    return lp.long_path(path, force=True)
+# ``path`` made absolute, in the \\?\ form on Windows, whatever its length: a switch copies whole trees, whose files
+# can be long when the folder is not (vf2_long_paths, the patcher's and every tool's one helper).
+long_path = lp.long_path
 
 
 # A path (or an error's text) as the player reads it, without the \\\\?\\ prefix.

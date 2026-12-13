@@ -32,6 +32,11 @@ Order and safety
       clear, as the game writes an empty slot) -- and also after a failure once the slot's save is gone, so the slot
       is never listed with no save behind it.
     * The slot's folders left empty are removed (empty folders only).
+    * A file whose path is 260 characters or more (a deep save folder or backup) cannot go to the Recycle Bin:
+      Windows' shell takes no longer path. Such a batch is refused before anything in it is touched
+      (vf2_translations.recycle), so the delete stops there as for any refusal: the file stays where it is and is
+      listed -- in the message (the first 25, then "...and N more", as the Virtual Villagers patcher's
+      vv_copy_slot_window does) and in the Run Log (every one, by its full path). It is never deleted for good.
 
 Nothing here touches Tk; the tests drive it against throwaway save folders with a stand-in Recycle Bin.
 """
@@ -53,6 +58,7 @@ import vf2_save_backup as save_backup
 TITLE = "Delete Player Slot"
 PICTURES = (".png", ".jpg", ".jpeg", ".bmp", ".gif")
 BATCH = 1000                     # files or whole folders per Recycle Bin call
+LEFT_SHOWN = 25                  # the files still there that the message names (the Virtual Villagers patcher's)
 # A folder costs Windows about as much to recycle as 30 loose files (measured for the Virtual Villagers patcher,
 # 2026-11-25: ~0.2 s a folder whatever it holds, ~5 ms a file), so only a folder of at least that many goes whole.
 WHOLE_FOLDER_FROM = 30
@@ -304,6 +310,22 @@ class DeleteResult:
     notes: list[str] = field(default_factory=list)
 
 
+def left_text(result: DeleteResult) -> str:
+    """The files still in place, by their place in the save folder, one to a line: the first LEFT_SHOWN, then
+    "...and N more" (the Virtual Villagers patcher's src/vv_copy_slot_window.py, its partly-deleted message)."""
+    lines = [f"  {p.relative_to(result.folder)}" for p in result.not_recycled[:LEFT_SHOWN]]
+    if len(result.not_recycled) > LEFT_SHOWN:
+        lines.append(f"  ...and {len(result.not_recycled) - LEFT_SHOWN} more")
+    return "\n".join(lines)
+
+
+def run_log_text(result: DeleteResult) -> str:
+    """The Run Log's lines for a delete that stopped: why, and every file still in place by its full path."""
+    head = (f"Delete Player Slot: Save {result.slot} was only partly deleted. {result.problem} "
+            f"{len(result.recycled)} file(s) are in the Recycle Bin; {len(result.not_recycled)} are still here:")
+    return "\n".join([head] + [f"  {lp.shown_path(p)}" for p in result.not_recycled]) + "\n"
+
+
 def _refuse_if_running(folder: Path, processes) -> None:
     try:
         cs._refuse_if_running(folder, processes)
@@ -329,7 +351,7 @@ def _linked(entry: os.DirEntry) -> bool:
 
 def _holds_no_file(folder: Path) -> bool:
     """An empty folder (or only empty folders in it), no link anywhere."""
-    with os.scandir(lp.long_path(folder, force=True)) as scan:
+    with os.scandir(lp.long_path(folder)) as scan:
         for entry in scan:
             if _linked(entry) or not entry.is_dir(follow_symlinks=False) or not _holds_no_file(folder / entry.name):
                 return False
@@ -367,7 +389,7 @@ def _recycle_items(root: Path | None, files: list[Path]) -> list[tuple[Path, lis
             return whole[key]
         ok = True
         try:
-            with os.scandir(lp.long_path(folder, force=True)) as scan:
+            with os.scandir(lp.long_path(folder)) as scan:
                 entries = list(scan)
         except OSError:
             entries, ok = [], False

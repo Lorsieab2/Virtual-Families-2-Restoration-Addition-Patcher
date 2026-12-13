@@ -1251,12 +1251,13 @@ class ToolsTabMixin:
                     f"are in the Recycle Bin, where they can be put back.{kept}{notes}", parent=dialog)
             else:
                 self.status_var.set(f"Delete Player Slot: Save {result.slot} was only partly deleted.")
-                left = "\n".join(f"  {p.relative_to(where)}" for p in result.not_recycled[:25])
-                more = f"\n  ...and {len(result.not_recycled) - 25} more" if len(result.not_recycled) > 25 else ""
+                # Every file still here in the Run Log too, by its full path (the message names the first 25).
+                self._append_log(vf2_delete_slot.run_log_text(result))
                 messagebox.showerror(
                     title,
                     f"{result.problem} {len(result.recycled)} file(s) are in the Recycle Bin; "
-                    f"{len(result.not_recycled)} are still here:\n\n{left}{more}{notes}", parent=dialog)
+                    f"{len(result.not_recycled)} are still here:\n\n{vf2_delete_slot.left_text(result)}{notes}",
+                    parent=dialog)
             load_slots()
 
         def start() -> None:

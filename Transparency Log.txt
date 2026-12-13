@@ -36,11 +36,13 @@ What the patcher does
   and does not actually change or write files.
 - Provides restore support for backups created by the patcher.
 - Opens every file the patcher and its Tools tab's save tools read, write,
-  list, copy, move or delete in Windows' extended-length form (\\?\...) once
-  its path is long, so a save folder or backup deeper than 260 characters
+  list, copy, move or delete in Windows' extended-length form (\\?\...),
+  whatever its length, so a save folder or backup deeper than 260 characters
   still works without turning on long paths in Windows. The paths shown and
-  logged stay the ordinary ones, and Delete Player Slot hands its files to the
-  Windows Recycle Bin by their ordinary paths.
+  logged stay the ordinary ones. Delete Player Slot hands its files to the
+  Windows Recycle Bin by their ordinary paths; a file whose path is 260
+  characters or more cannot go there, so it is left where it is, never
+  deleted for good, and listed in the message and the Run Log.
 
 What the patcher does not do
 ----------------------------
