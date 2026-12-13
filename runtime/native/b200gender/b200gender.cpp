@@ -306,11 +306,17 @@ extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int slot
     }
     PatcherChange(slot);
     RebuildFlips();
-    // The Family History's "Appearance changed" record: the head, body and sex stay; how says what changed.
+    // The Family History's "Appearance changed" record: the head, body and sex stay; VV's "Old gender presentation" /
+    // "New gender presentation" lines (native/shared/look_change_log.h), and how says what changed. A Family History
+    // DLL without B200History_PresentationChanged writes the record without those two lines.
+    const char *how = want ? "Gender presentation on" : "Gender presentation off";
+    typedef void (__cdecl *PresentationFn)(int, int, int, const char *);
     typedef void (__cdecl *ChangedFn)(int, int, int, int, int, int, int, const char *);
-    if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")) {
+    if (PresentationFn logged = (PresentationFn)Export(L"vf2history_b200.dll", "B200History_PresentationChanged")) {
+        logged(slot, 1 - want, want, how);
+    } else if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")) {
         int head = I32(v, LOOKS_VILLAGER_HEAD), body = I32(v, LOOKS_VILLAGER_BODY), sex = I32(v, LOOKS_VILLAGER_GENDER);
-        changed(slot, head, body, head, body, sex, sex, want ? "Gender presentation on" : "Gender presentation off");
+        changed(slot, head, body, head, body, sex, sex, how);
     }
     return 1;
 }

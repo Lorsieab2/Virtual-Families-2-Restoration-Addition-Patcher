@@ -53,6 +53,7 @@ import vf2_game_pictures as gp
 import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
+import vf2_sex_changes
 import vf2_skin_tones as skin
 import vf2_upscaled_art as upscaled
 from vf2_scrollbars import fit_window, horizontal_bar, window_page
@@ -380,13 +381,15 @@ def tree_view(seat: str) -> str:
 
 
 def saved_items(folder: Path, slot: int) -> list[SavedItem]:
-    """Everyone the save names, in family words, and the tool tray's outfits. Read only."""
+    """Everyone the save names, in family words, and the tool tray's outfits. Read only. A family member whose sex
+    changed (Change sex: the slot's Sex Changes file, vf2_sex_changes) is one person, as on the Family Tree."""
     path = gen.save_path(folder, slot)
     data = path.read_bytes()
     save = reader.parse_family_save(data)
     tones, baby_tone = kept_tones(folder, slot, data, save)
     seats = tree_tones(folder, slot, data, save)
-    family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot))
+    family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot),
+                              sex_changed=vf2_sex_changes.changed_names(folder, slot))
     items: list[SavedItem] = []
     seen_slots: set[int] = set()
     for person in sorted(family.people.values(), key=lambda p: (p.generation, p.birth_record or 0, p.id)):
