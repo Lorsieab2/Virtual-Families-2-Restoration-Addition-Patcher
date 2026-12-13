@@ -98,7 +98,7 @@ why they left are read back from the log's own Marriage, Death and Divorce recor
 [...] Evict Family 1                  [...] Start Over 1
   Family members: Ann, Bob              The earlier family's history was cleared.
   Generation: 1                         Removed: 12 files (the logs, ...)
-                                        Kept: the Backups folder and 2 tree pictures
+                                        Kept: the Backups folder and 2 pictures
                                         Not removed: 1 file (...)   (only when one was)
 
 [...] Family Renamed 1         (written by Rename Family on the Tools tab)
@@ -210,7 +210,9 @@ stands.
   entered) and every picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, in any folder: the tree pictures in
   `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`); a link is
   never followed. The Start Over record says what it removed and kept; the new family's log opens with
-  `Start Over 1` (after a Start Over) and `Generation 1`.
+  `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names the `Backups`
+  folder only when `Save <N>\` has one and counts every kept picture (`1 picture`, `2 pictures`), and is left out
+  when nothing was kept.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
