@@ -259,7 +259,9 @@ def test_the_dll_builds_clean_with_w4_wx(built):
     import pefile
     pe = pefile.PE(str(built["release"]))
     exports = {e.name.decode() for e in pe.DIRECTORY_ENTRY_EXPORT.symbols}
-    assert exports == {"B200Time_Startup", "B200Time_Status"}, "no test entry point may ship"
+    # the Story / Cheat Upgrades page's Choose Time Skip Amount button (area 1 spec) calls the last two
+    assert exports == {"B200Time_Startup", "B200Time_Status", "B200Time_TimeSkipPrice", "B200Time_ChooseTimeSkip"}, \
+        "no test entry point may ship"
     imports = {d.dll.decode().lower() for d in pe.DIRECTORY_ENTRY_IMPORT}
     assert imports == {"kernel32.dll", "user32.dll"}
     assert pe.OPTIONAL_HEADER.DllCharacteristics & 0x40, "ASLR"
@@ -448,8 +450,8 @@ MUTATIONS = [
      "B200TC_VILLAGER_ARRAY_OFFSET + B200TC_VILLAGER_AGE_OFFSET + 4;"),
     ("warp: aging wrapper ignores the warp", "b200time_time.inc", "NativeIncrementAge(age, WarpTicksFor(age, ticks));",
      "NativeIncrementAge(age, ticks);"),
-    ("warp: load keeps the queue", "b200time_time.inc", "    WarpPending = 0;\n    WarpTicks = 0;\n    int *field = (int *)",
-     "    int *field = (int *)"),
+    ("warp: load keeps the queue", "b200time_time.inc", "    WarpPending = 0;\n    WarpTicks = 0;\n    SkipLoaded(state, slot);",
+     "    SkipLoaded(state, slot);"),
     ("pause: does not pause the clock", "b200time_time.inc", "    SetSpeed(GameTime, B200TC_PAUSED_OFFSET);\n    *field +=",
      "    *field +="),
     ("pause: wrong offset", "b200time_time.inc", "    *field += B200TC_PAUSED_OFFSET;", "    *field += B200TC_PAUSED_OFFSET - 1;"),
@@ -484,7 +486,8 @@ MUTATIONS = [
      "    MoneySpend(Money, -(float)price, false);\n"
      "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {\n"),
     ("short: not refused", "b200time_time.inc", "if (!free && *Money < (double)price) {", "if (false) {"),
-    ("short: exactly enough refused", "b200time_time.inc", "*Money < (double)price", "*Money <= (double)price"),
+    ("short: exactly enough refused", "b200time_time.inc", "if (!free && *Money < (double)price)",
+     "if (!free && *Money <= (double)price)"),       # the Time Warp's (Choose Time Skip Amount has its own check)
     ("short: refused but still warps", "b200time_time.inc",
      "is not enough. Nothing was changed.\"), cost, have);\n        MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);"
      "\n        char how[80];",
@@ -507,11 +510,12 @@ MUTATIONS = [
     ("dialog: status shows the wrong speed", "b200time_time.inc", 'speed == (int)B200TC_SPEED_FAST ? TRW(L"fast")',
      'speed == (int)B200TC_SPEED_FAST ? TRW(L"slow")'),
     ("save: clock not rebased", "b200time_time.inc", "    if (running) SetSpeed(GameTime, B200TC_SPEED_NORMAL);\n", ""),
-    ("save: speed not put back", "b200time_time.inc", "    *field = live;\n    return ok;", "    return ok;"),
+    ("save: speed not put back", "b200time_time.inc", "    *field = live;\n    if (ok) SkipSaved(state, slot);",
+     "    if (ok) SkipSaved(state, slot);"),
     ("save: clock not put back", "b200time_time.inc", "    if (running) SetSpeed(GameTime, live);\n", ""),
     ("save: slot 0 touched", "b200time_time.inc", "int *field = state && slot ?", "int *field = state ?"),
-    ("save: stock speed rewritten", "b200time_time.inc", "if (!field || StockSpeedValue(live)) return",
-     "if (!field) return"),
+    ("save: stock speed rewritten", "b200time_time.inc", "if (!field || StockSpeedValue(live)) {",
+     "if (!field) {"),
     ("save: paused saved running", "b200time_time.inc",
      "*field = paused ? (int)(B200TC_PAUSED_OFFSET + B200TC_SPEED_NORMAL) : (int)B200TC_SPEED_NORMAL;",
      "*field = B200TC_SPEED_NORMAL;"),
@@ -567,18 +571,19 @@ MUTATIONS = [
     ("skip: paid twice", "b200time_time.inc", "MoneySpend(Money, -(float)cost, false);",
      "MoneySpend(Money, -2 * (float)cost, false);"),
     ("skip: a load keeps it", "b200time_time.inc", "    TimeSkipDrop();\n    WarpPending = 0;", "    WarpPending = 0;"),
-    ("skip: another family goes on", "b200time_time.inc", "if (AnyoneCanAge()) TimeSkipDrop();",
+    ("skip: another family goes on", "b200time_time.inc",
+     "if (AnyoneCanAge()) TimeSkipStop(LOG_TEXT(\"stopped early. Another family is at home.\"), 0);",
      "if (AnyoneCanAge()) return;"),
     ("skip: no closing notice", "b200time_time.inc",
      "    MessageBoxW(GetActiveWindow(), text, title, MB_OK | MB_ICONINFORMATION);", ""),
     ("skip: 73 years accepted", "b200time_time.inc", "years > (UINT)kSkipMaxYears", "years > (UINT)kSkipMaxYears + 1"),
     ("skip: Time Warp not refused while it runs", "b200time_time.inc",
-     "    if (TimeSkipBusy(dlg, title)) {\n"
-     "        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), \"a time skip is under way\");\n"
+     "    if (TimeSkipBusy(dlg)) {\n"
+     "        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), LOG_TEXT(\"A time skip is under way.\"));\n"
      "        return;\n    }\n    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already",
      "    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already"),
     ("skip: steps not logged", "b200time_time.inc",
-     "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free);\n", ""),
+     "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free, by);\n", ""),
 ]
 
 

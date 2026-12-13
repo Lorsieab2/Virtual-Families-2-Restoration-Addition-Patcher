@@ -7313,7 +7313,7 @@ PATCH_TEXT_ROWS = (
     ("eString_CustomEventsDescription", "Play an event you wrote yourself: from the patcher's Custom Events folder, or written in the game in "
      "this window (Write a New Event...). It pops up in the game once the store is closed; if you play none, "
      "your money is given back."),
-    ("eString_CustomEventsNone", "No custom event was played. Nothing was charged."),
+    ("eString_CustomEventsNone", "No custom event was played, so it cost you nothing. Any money paid for it was given back."),
     # Story / Cheat Upgrades (VF2PurchaseStory): the Special Upgrades row (the page is the DLL's window)
     ("eString_StoryTitle", "Story / Cheat Upgrades"),
     ("eString_StoryDescription", "Set one family member's exact age, health, happiness, energy and Fed, and open "
@@ -21931,6 +21931,16 @@ static bool VF2PendingAddPick(void *scene, int picked, int stockEnd, int paid) {
     return check != 0 && VF2PendingAdd(kVF2PendingMore, index, check, paid, kind == 1);
 }
 
+// The Custom Events DLL's own box for how a purchase ended (B200CustomEvents_Said; the area 1 spec): 1 queued ("on its
+// way"), 0 none queued, 2 it could not happen, 3 the queue was full before the editor opened; `paid` given back. 0 when
+// the DLL has none (then the game's message).
+static int VF2CustomEventsSaid(int what, int paid) {
+    if (!gVF2CustomEventsModule) return 0;
+    int (__cdecl *said)(int, int) =
+        (int (__cdecl *)(int, int))GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Said");
+    return said ? said(what, paid) : 0;
+}
+
 // A kept pick, now (its popup over `scene`). The money back and the game's "can't happen" message when it can't.
 static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
     void *outer = gVF2EventScene;
@@ -21961,8 +21971,10 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
         VF2PurchaseLog(kVF2PurchaseRefunded, event.source == kVF2PendingCustom ? "Custom Events" : "Pick an Event",
                        title, event.source == kVF2PendingCustom ? 0 : event.email ? 1 : 0, event.paid, event.paid,
                        event.email ? "it could not happen when its e-mail was read" : "it could not happen when it was due");
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)(event.source == kVF2PendingCustom
-            ? __VF2_CUSTOM_EVENTS_NONE_STRING_ID__ : __VF2_PICK_EVENT_CANNOT_STRING_ID__)));
+        // a custom event: the DLL says the money was given back (never "Nothing was charged." after a refund)
+        if (event.source != kVF2PendingCustom || !VF2CustomEventsSaid(2, event.paid))
+            VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)(event.source == kVF2PendingCustom
+                ? __VF2_CUSTOM_EVENTS_NONE_STRING_ID__ : __VF2_PICK_EVENT_CANNOT_STRING_ID__)));
     } else if (event.source != kVF2PendingCustom) {
         VF2PickEventLog(event.paid);
     }
@@ -21975,13 +21987,35 @@ static void VF2PendingPlay(void *scene, const VF2PendingEvent &event) {
 extern "C" void __cdecl VF2PurchaseCustomEvent() {
     void *scene = VF2ReviveStoreScene();
     int paid = VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__);
+    // 32 bought events already wait: said before the editor opens (the reviewer on #679), never after an event was
+    // written and its questions answered
+    VF2PendingSync();
+    if (gVF2PendingCount >= kVF2PendingMax) {
+        if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
+        VF2PurchaseLog(kVF2PurchaseRefused, "Custom Events", 0, -1, paid, paid,
+                       "32 bought events already wait to happen, so the Custom Event window was not opened.");
+        if (!VF2CustomEventsSaid(3, paid))
+            VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+        theGameState::Get()->SaveCurrentGame();
+        return;
+    }
     int chosen = 0;
+    // The DLL's Custom Event editor (the area 1 spec, 2026-12-11): it asks the price question for `paid` itself, and
+    // says how the purchase ended (VF2CustomEventsSaid). An older DLL: its list, and the game's message.
     if (gVF2CustomEventsModule) {
-        int (__cdecl *choose)() = (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose");
-        if (choose) chosen = choose();
+        int (__cdecl *chooseFor)(int) =
+            (int (__cdecl *)(int))GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_ChooseFor");
+        if (chooseFor) {
+            chosen = chooseFor(paid);
+        } else {
+            int (__cdecl *choose)() = (int (__cdecl *)())GetProcAddress(gVF2CustomEventsModule, "B200CustomEvents_Choose");
+            if (choose) chosen = choose();
+        }
     }
     int check = chosen ? VF2MoreEventsCall("B200CustomEvents_CustomCheck", chosen - 1, 0) : 0;   // its fingerprint
-    if (!chosen || !check || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {
+    if (chosen && check && VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {
+        VF2CustomEventsSaid(1, paid);                                // "Your custom event is on its way."
+    } else {
         if (paid > 0) Money.Adjust((float)paid, false);              // nothing was bought
         if (!gVF2CustomEventsModule)
             VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid, "the list could not be shown");
@@ -21998,12 +22032,22 @@ extern "C" void __cdecl VF2PurchaseCustomEvent() {
             else if (reason == 3)
                 VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, -1, paid, paid,
                                "the Custom Events DLL was not started");
+            else if (reason == 4)
+                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid,
+                               "The player pressed No on the price question.");
+            else if (reason == 5)
+                VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid,
+                               "The player pressed Cancel on the question to go on at their own risk.");
+            else if (reason == 6)
+                VF2PurchaseLog(kVF2PurchaseRefused, "Custom Events", 0, -1, paid, paid,
+                               "The Content Filters keep the event's sickness out (F08).");
             else
                 VF2PurchaseLog(kVF2PurchaseCancelled, "Custom Events", 0, -1, paid, paid, "Cancel, Esc or the window's X");
         } else
             VF2PurchaseLog(kVF2PurchaseRefunded, "Custom Events", 0, 0, paid, paid,
                            check ? gVF2PendingWhy : "the picked event could not be found");
-        VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
+        if (!VF2CustomEventsSaid(0, paid))                           // "... Your $N was given back."
+            VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)__VF2_CUSTOM_EVENTS_NONE_STRING_ID__));
     }
     theGameState::Get()->SaveCurrentGame();
 }
@@ -22640,6 +22684,9 @@ extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
 
 // CVillager::SetCarrying's CCollectable::Carry (a load picked up): a credited person's load is marked paid when they
 // were dropped on the item (claimed) or when this pickup takes a credited item off the ground. The pickup is the game's.
+// A claim covers only the credited item: when that one is gone already, CCollectableItem::Carry takes the nearest
+// OTHER yard item of the kind in reach (a new one of the kind may have come up since), and that real item is the
+// game's own load, paid as usual.
 extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, void *villager, int kind) {
     VF2CollectTogetherCarryFn carry = (VF2CollectTogetherCarryFn)VF2CollectTogetherCarrySymbol;
     if (gVF2CollectTogether != 1) return carry(collectable, 0, villager, kind);
@@ -22648,9 +22695,11 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         gVF2CollectTogetherPaid[slot] = gVF2CollectTogetherClaim[slot] == kind ? kind : 0;
         gVF2CollectTogetherClaim[slot] = 0;
     }
-    bool held[2];
-    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+    bool held[2], up[2];
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         held[yard] = gVF2CollectTogetherLast[yard].kind == kind && VF2CollectTogetherHeld(yard, gVF2CollectTogetherLast[yard]);
+        up[yard] = VF2CollectTogetherYard(yard)[0] != 0;
+    }
     bool result = carry(collectable, 0, villager, kind);
     for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard) {
         VF2CollectTogetherItem &last = gVF2CollectTogetherLast[yard];
@@ -22658,6 +22707,9 @@ extern "C" bool __fastcall VF2CollectTogetherCarry(void *collectable, void *, vo
         if (slot >= 0 && ((last.who >> slot) & 1u)) gVF2CollectTogetherPaid[slot] = kind;
         last.used = false;                           // gone: the next item there is a new one
     }
+    for (int yard = 0; yard < kVF2CollectTogetherYardSlots; ++yard)
+        if (up[yard] && !held[yard] && !VF2CollectTogetherYard(yard)[0] && slot >= 0)
+            gVF2CollectTogetherPaid[slot] = 0;       // another item of the kind: the game's own load
     return result;
 }
 
