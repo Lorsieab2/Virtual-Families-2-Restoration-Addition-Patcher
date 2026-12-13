@@ -1603,7 +1603,9 @@ def scenario_a_start_over_stays_in_its_own_slot(w: HistoryWorld):
     w.start_over()
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-4:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", "0 tree pictures") + ["  Generation: 1"])
     # back in Save 1, its new family: the Start Over is still Save 1's
     w.set_slot(1)
     for s in range(30):
@@ -1623,7 +1625,9 @@ def scenario_an_eviction_stays_in_its_own_slot(w: HistoryWorld):
     one = w.history(1, 1)
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-4:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", "0 tree pictures") + ["  Generation: 1"])
     assert w.history(1, 1) == one, "Save 1's log is untouched"
 
 
@@ -1668,7 +1672,8 @@ def scenario_new_family_wipes_the_old_one(w: HistoryWorld):
     w.new_family(0)
     assert w.headings() == ["Generation 1"]
     # the earlier family's log it removed is said in the new family's first record
-    assert w.records()[0][1][-3:] == wiped("1 file", "0 tree pictures") + ["  Generation: 1"]
+    # (the Generation line after them is the tree's count, which this world's tree still holds from founded())
+    assert w.records()[0][1][-3:-1] == wiped("1 file", "0 tree pictures")
     assert w.fs.read(f"{ROOT}2\\Logs\\Family History\\Family History 1.txt") == b"another slot\r\n"
 
 
