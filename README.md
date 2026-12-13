@@ -112,7 +112,11 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   another speed, one that cannot be read, and the previous saves `<N+20>` are copied exactly as they are. A
   backup's Children and Outfits files that matched a family save are re-keyed to its paused copy (as Copy Player
   Slot re-keys a copy's), so a restored backup keeps every extra child, those who left home or died included,
-  and its outfit pictures; one that did not match is copied exactly as it is.
+  and its outfit pictures; one that did not match is copied exactly as it is. Back up before Start Over: with the
+  Family History log on, Start Over wipes everything the patcher kept for that save slot, in
+  `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
+  Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
+  (in the save folder's Backups) and every picture: the tree pictures, exported and pasted ones too.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
@@ -143,7 +147,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
   (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`), and
   `Virtual Families 2 Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
-  not its pictures, which it makes again). The new name is written where Rename Family writes it, in the copied
+  not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
+  when a family window shows the slot; the Run Log says it was left out). The new name is written where Rename Family writes it, in the copied
   save and the slot menu, and the settings file marks the slot in use. Each Children and Outfits sidecar is
   re-keyed to the copied save's FNV-1a hash and size (one for another save is copied unchanged, a damaged one is
   not copied), the log's `Family: <name> (Save <N>)` lines say the new save number and a `Family Renamed` record
@@ -155,7 +160,9 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
   Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
-  renamed for the target, and the newest Family History file gets one `Family Moved` record (`Moved from: Save
+  renamed for the target (but the reconciliation report, which goes to the Recycle Bin after the move and is
+  logged), and the newest Family
+  History file gets one `Family Moved` record (`Moved from: Save
   <S>`, `Moved to: Save <T>`, `Family: <name>`; a slot with no log gets none).
 - **Rename Family...** changes the name a family slot is shown under. Virtual Families 2 has no family
   surname: the slot is shown under the player name typed when it was started (main menu `Player:`, Change
@@ -184,6 +191,18 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   checks every file; the originals stay. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
   `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
   `tests/test_save_folder_companion.py`.
+- **The read-only reconciliation** (the Virtual Villagers patcher's `vv_reconcile.py`, as the Virtual Families 1
+  patcher's `vf1_reconcile.py`): every window that picks a family (Check / Repair Saves & Logs, Rename Family,
+  Copy / Move / Delete Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree Maker) runs it on a worker
+  thread when a family is chosen and shows one line, such as "Reconciliation (read-only): nothing lost, no
+  contradiction (6 family members followed).". It follows every family member through the save, the previous
+  save (slot + 20; never the patcher's Backups), the save's Family Tree and the Family History log by who they are (sex, head, body, parents'
+  looks; namesakes told apart by their looks) and lists each contradiction (someone gone with no Death, Left Home
+  or Divorce record, a rename or a sex change with no record, a Family History file missing from the run, records
+  dated after the save) with the Virtual Villagers patcher's question ids. It only reports (it does not ask the
+  player yet). The report is `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2
+  Reconciliation - Save <N>.txt` (Copy / Move / Delete only read; Copy and Move leave it out). The modules are `src/vf2_reconcile.py` and
+  `src/vf2_reconcile_view.py`, tested in `tests/test_reconcile.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
@@ -867,8 +886,9 @@ release bundle, like almost everything else)
   template, `src/vf2_translation_strings.py`, and a two-column editor with the game's own font as a preview, protected
   placeholders and gender / plural selects), **Add translation file...** (button or drag and drop), **Export...**,
   **Delete...** (to the Windows Recycle Bin after one Yes/No; English is never deleted), a multi-select list,
-  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login, validated as
-  data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
+  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
+  `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
+  recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
@@ -1279,7 +1299,7 @@ release bundle, like almost everything else)
   rolling to the next numbered file after 2000 records. Each record is the Virtual Villagers patcher's
   layout: a heading `[YYYY-MM-DD HH:MM:SS] <Kind> <n>` (Conception, Birth, Death, Marriage, Divorce,
   Arrived, Left Home, Generation, New Generation, Renamed, Random Event, Evict Family, Start Over, Family
-  Renamed, Family Tree), then `  Label: value` lines and a blank line; each family member is written as
+  Renamed, Family Tree, Daily changes), then `  Label: value` lines and a blank line; each family member is written as
   that patcher writes a villager: the name, then the age, sex, head and body. It records
   marriages and remarriages, same-sex ones included (naming the current spouse and the earlier one, and
   whether that one died or was divorced), spouses lost to divorce (the patcher's Divorce Spouse) or death,
@@ -1287,7 +1307,9 @@ release bundle, like almost everything else)
   cause and the person's age, children who join (Adoption Services, The Little Visitor) or leave home
   (college, Boarding School, The Talent Scout), each new generation and its heir, a rename in the Details
   box, a new family, Start Over and Evict Family, and every Random Event as `Email Event: <subject>` or
-  `Popup Event: <title>`, the text its dialog shows, with the choice made. Rename Family (Tools tab) adds a
+  `Popup Event: <title>`, the text its dialog shows, with the choice made; and once a game day a `Daily changes`
+  record for each family member whose health or sickness changed on its own (the Virtual Villagers Fun
+  Patcher's; a time skip is one record). Rename Family (Tools tab) adds a
   `Family Renamed` record to a slot
   that has a log. Virtual Families 2 has no family surname, so each file is headed with the player name the save holds. An
   existing family's past is filled in once from its Family Tree, marked "backfilled, no date". No other

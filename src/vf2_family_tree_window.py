@@ -45,7 +45,9 @@ import vf2_family_tree as ft
 import vf2_gdiplus
 import vf2_genealogy as gen
 import vf2_line_colours
+import vf2_long_paths as lp
 import vf2_member_info
+import vf2_reconcile_view as reconcile_view
 import vf2_save_reader
 import vf2_save_backup as save_backup
 import vf2_tree_memory
@@ -508,7 +510,7 @@ def slot_families(folder: Path) -> list[SimpleNamespace]:
     for slot in range(1, 6):
         path = gen.save_path(folder, slot)
         name, label = None, f"Save {slot}: (empty)"
-        if path.is_file():
+        if lp.long_path(path).is_file():
             try:
                 save = vf2_save_reader.read_family_save(path)
                 name = save.nickname or f"Save {slot}"
@@ -611,6 +613,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
     go_button = ttk.Button(buttons, text=go_text)
     go_button.pack(side="left")
     ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+    reconcile_var = tk.StringVar()          # the read-only reconciliation's one line (vf2_reconcile_view)
+    ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+        row=row + 2, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
     def chosen():
         picked = slot_list.curselection()
@@ -623,6 +628,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
         return images_folder(images_var.get())
 
     def refresh(*_args) -> None:
+        index = folder_box.current()
+        where = state["folders"][index] if 0 <= index < len(state["folders"]) else None
+        reconcile_view.show(dialog, reconcile_var, where, reconcile_view.slot_of(where, chosen()))
         problem = None
         if not state["folders"]:
             problem = "No save folder was found. Choose one with Other... (Documents\\LDW\\<the game's name>)."
@@ -798,7 +806,7 @@ def _saved_renames(folder: Path, game: int, slot: int) -> dict:
     """The renamed-family member answers the saved edits keep; none when there is no readable file."""
     try:
         path = ft.Edits.path(folder, game, slot)
-        return ft.Edits.load(path).renames if path.is_file() else {}
+        return ft.Edits.load(path).renames if lp.long_path(path).is_file() else {}
     except ValueError:
         return {}
 
@@ -871,7 +879,7 @@ def _open_editor(app, parent, folder: Path, game: int, info, title: str, images:
     path = ft.Edits.path(folder, game, info.slot)
     try:
         # A village with no tree of its own yet starts with the look last used (ft.STYLE_KEYS).
-        edits = ft.Edits.load(path) if path.is_file() else ft.styled(getattr(app, "tree_style", None))
+        edits = ft.Edits.load(path) if lp.long_path(path).is_file() else ft.styled(getattr(app, "tree_style", None))
     except ValueError as exc:
         if not messagebox.askyesno("Family Tree Maker", f"{exc}\n\nStart with no marks or edits?  (The file is "
                                                   "kept as it is until you change something.)", parent=parent):
@@ -933,7 +941,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         # tree never saved goes back to them (it went to the factory look, and made that the look
         # remembered for every new tree).
         self.opened_edits = json.dumps(edits.to_data())
-        self.opened_from_file = ft.Edits.path(self.folder, game, slot).is_file()
+        self.opened_from_file = lp.long_path(ft.Edits.path(self.folder, game, slot)).is_file()
         self.present = ft.sheets_present(game, images, village, edits)     # with each member's skin tone
         self.library = game_libraries(app)
         self.selected: list[int] = []
@@ -973,7 +981,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         done = self.__dict__.get("_backdrop_done", {})
         done["closed"] = True
         if "ok" in done and done.get("temp") is not None:     # drawn, but not yet shown
-            done["temp"].unlink(missing_ok=True)
+            lp.long_path(done["temp"]).unlink(missing_ok=True)
         for name in ("_backdrop_poll", "_write_job", "_backdrop_job"):
             job = self.__dict__.pop(name, None)
             if job is not None:
@@ -3055,7 +3063,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         for path in (ft.Edits.path(self.folder, self.game, self.slot),):
             try:
                 if path is not None:
-                    path.unlink(missing_ok=True)
+                    lp.long_path(path).unlink(missing_ok=True)
             except OSError as exc:
                 messagebox.showerror("Family Tree Maker", f"{path.name} could not be deleted: {exc}", parent=self)
                 return
@@ -3754,7 +3762,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             except (OSError, ValueError):
                 done["ok"] = False
             if done.get("closed"):              # the editor closed meanwhile: nobody will show it
-                temp.unlink(missing_ok=True)
+                lp.long_path(temp).unlink(missing_ok=True)
         self._backdrop_done = done
         thread = threading.Thread(target=work, name="Family Tree background", daemon=True)
         thread.start()
@@ -3775,7 +3783,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             pass                                # the editor was closed meanwhile
         finally:
             try:
-                temp.unlink()
+                lp.long_path(temp).unlink()
             except OSError:
                 pass
 
@@ -5886,7 +5894,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         beside the save (made when first needed)."""
         folder = ft.data_folder(self.folder, self.slot)
         try:
-            folder.mkdir(parents=True, exist_ok=True)
+            lp.long_path(folder).mkdir(parents=True, exist_ok=True)
         except OSError:
             return None
         return folder
@@ -5934,7 +5942,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         if not path:
             return
         try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            data = json.loads(lp.long_path(Path(path)).read_text(encoding="utf-8"))
             if not isinstance(data, dict) or data.get("format") != TREE_FORMAT:
                 raise ValueError("it is not a Family Tree Maker tree file")
             edits = ft.Edits.from_data(data.get("edits", {}))
@@ -5985,7 +5993,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             photo = None
         finally:
             try:
-                temp.unlink()
+                lp.long_path(temp).unlink()
             except OSError:
                 pass
         window = tk.Toplevel(self)
@@ -6148,7 +6156,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                 path = ft.Edits.path(self.folder, self.game, self.slot)
                 keep_look = True                # nothing saved: the remembered look stays as it was
                 try:
-                    if path.is_file():
+                    if lp.long_path(path).is_file():
                         self.edits, keep_look = ft.Edits.load(path), False
                     elif self.opened_from_file:     # deleted (Delete This Tree): as a new tree opens
                         self.edits = ft.styled(getattr(self.app, "tree_style", None))

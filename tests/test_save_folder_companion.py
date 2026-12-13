@@ -120,7 +120,7 @@ def test_the_exporter_ships_it_with_every_patch(tmp_path, monkeypatch):
     rel = (ROOT / "work" / "export_release_bundle.py").read_text(encoding="utf-8")
     assert '("--save-folder-companion", args.save_folder_companion)' in rel and "VF2 Save Folder.dll" in rel
     assert '"build_save_folder.bat"' in (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
-    for name in ("vf2_save_folder.py", "vf2_save_folder_window.py"):
+    for name in ("vf2_save_folder.py", "vf2_save_folder_window.py", "vf2_long_paths.py"):
         assert name in X.GUI_TOOL_FILES
         import verify_offline_bundle_zip as V
         assert name in V.REQUIRED_RUNNERS

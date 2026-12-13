@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_copy_slot as cs  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_rename_family as rf  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
@@ -213,6 +214,16 @@ class CopyTests(Base):
         self.assertEqual((tree["slot"], tree["family"]), (4, "The Copies"))
         self.assertEqual(tree["members"], {"list": [], "next": 1})
 
+    def test_the_daily_changes_file_goes_with_the_copy(self):
+        """vf2history_b200.dll's Daily Changes file (the days so far, a time skip under way) is copied as it is: it
+        names no slot and no family name."""
+        data = b"VFD2" + bytes(range(200))
+        self.put(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat", data)
+        self.copy()
+        after = self.snapshot()
+        self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
+        self.assertEqual(after[Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat")], data)
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")
@@ -288,12 +299,13 @@ class CopyTests(Base):
         moves = []
         real_rename, real_replace = os.rename, os.replace
 
+        # Recorded in the ordinary form: the file calls themselves get the \\?\ form (vf2_long_paths).
         def rename(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_rename(a, b)
 
         def replace(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_replace(a, b)
 
         with mock.patch.object(cs.os, "rename", rename), mock.patch.object(cs.os, "replace", replace), \
@@ -575,6 +587,22 @@ class BackupLabelTests(unittest.TestCase):
             info = sb.list_backups(folder)[0]
             self.assertTrue(info.before_copy)
             self.assertEqual(info.label, "2026-10-31 12:00:00 (before copy)")
+
+
+
+class ReconciliationReportTests(Base):
+    """Save <N>\\Logs\\Reconciliation (vf2_reconcile's report) is written again when a family window shows a slot; a
+    copy would name the source's slot, so it is left out and listed."""
+
+    def test_the_report_is_left_out_of_a_copy_and_listed(self):
+        import vf2_reconcile
+        self.assertEqual(cs.REGENERATED, ("Logs", vf2_reconcile.REPORT_FOLDER))
+        report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt", b"Save 1: Testfamily\r\n")
+        result = self.copy()
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
+        self.assertIn((report, cs.REGENERATED_WHY), result.skipped)
+        self.assertEqual(report.read_bytes(), b"Save 1: Testfamily\r\n")        # the source's is only read
+        self.assertTrue((self.folder / PATCHER / "Save 4" / "Logs" / "Family History" / "Family History 1.txt").is_file())
 
 
 if __name__ == "__main__":

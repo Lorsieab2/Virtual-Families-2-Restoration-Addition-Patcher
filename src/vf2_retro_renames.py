@@ -38,6 +38,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import vf2_family_history as family_history
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_save_reader as reader
 
@@ -96,7 +97,7 @@ def _saved_at(save) -> datetime:
 
 def _read(path: Path, label: str, order: int) -> Copy | None:
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
         save = reader.parse_family_save(data)
         return Copy(path, label, _saved_at(save), order, save, data)
     except (OSError, reader.SaveFormatError, struct.error, ValueError, IndexError, OverflowError):
@@ -106,14 +107,16 @@ def _read(path: Path, label: str, order: int) -> Copy | None:
 def _backups(folder: Path) -> list[Path]:
     backups = Path(folder) / "Backups"
     try:
-        return sorted(b for b in backups.iterdir() if b.is_dir()) if backups.is_dir() else []
+        return sorted(b for b in lp.iterdir(backups) if lp.long_path(b).is_dir()) if lp.long_path(backups).is_dir() else []
     except OSError:
         return []
 
 
-def copies(folder: Path, slot: int) -> tuple[Copy | None, list[Copy]]:
+def copies(folder: Path, slot: int, backups: bool = True) -> tuple[Copy | None, list[Copy]]:
     """The save now and every older copy of it (the live folder's previous save, then each backup's two), each file
-    once (a copy with the same bytes as one before it is left out), only those saved before the save now."""
+    once (a copy with the same bytes as one before it is left out), only those saved before the save now.
+    `backups`: False leaves the patcher's Backups out (the read-only reconciliation reads only the save and
+    the logs, as the Virtual Villagers patcher's does)."""
     folder = Path(folder)
     now = _read(folder / reader.save_file_name(slot), reader.save_file_name(slot), 0)
     if now is None:
@@ -122,7 +125,8 @@ def copies(folder: Path, slot: int) -> tuple[Copy | None, list[Copy]]:
     seen = {now.data}
     order = 1
     places = [(folder, "", (slot + PREVIOUS,))]
-    places += [(b, f"Backups\\{b.name}\\", (slot, slot + PREVIOUS)) for b in _backups(folder)]
+    if backups:
+        places += [(b, f"Backups\\{b.name}\\", (slot, slot + PREVIOUS)) for b in _backups(folder)]
     for where, label, numbers in places:
         for number in numbers:
             name = reader.save_file_name(number)
@@ -201,7 +205,7 @@ def logged(entries: list, texts: list[str]) -> set[tuple[str, str]]:
     return out
 
 
-def _written(done: set[tuple[str, str]]):
+def written(done: set[tuple[str, str]]):
     """written(old, new): a record already says `old` became `new`, or a name `new` later became (the Last Names
     window and Repair Saves & Logs rename the earlier records, a Renamed record among them, to the newest name)."""
     def written(old: str, new: str) -> bool:
@@ -233,10 +237,10 @@ def _named_after(entries: list):
     return lambda name, moment: any(when > moment and name in values for when, values in dated)
 
 
-def find(folder: Path, slot: int, entries: list) -> tuple[list[Change], list[Copy]]:
+def find(folder: Path, slot: int, entries: list, backups: bool = True) -> tuple[list[Change], list[Copy]]:
     """Every change of name the copies prove that the log does not hold yet (reads only), oldest first, and the copies
-    (the save now last)."""
-    now, older = copies(folder, slot)
+    (the save now last). `backups`: False leaves the patcher's Backups out (see `copies`)."""
+    now, older = copies(folder, slot, backups)
     if now is None or not older:
         return [], []
     all_copies = older + [now]
@@ -252,9 +256,9 @@ def find(folder: Path, slot: int, entries: list) -> tuple[list[Change], list[Cop
     for k in range(index_now):
         for i, s in match(seen_by_copy[k], current).items():
             timelines[i].append(s)
-    texts = [family_history.log_text(p.read_bytes()) for p in family_history.files(Path(folder), slot)]
+    texts = [family_history.log_text(lp.long_path(p).read_bytes()) for p in family_history.files(Path(folder), slot)]
     done = logged(entries, texts)
-    written = _written(done)
+    is_written = written(done)
     named_after = _named_after(entries)
     out: list[Change] = []
     for i, line in timelines.items():
@@ -262,7 +266,7 @@ def find(folder: Path, slot: int, entries: list) -> tuple[list[Change], list[Cop
         for a, b in zip(line, line[1:]):        # a: the newest copy with the old name; b: the oldest with the new
             if a.name == b.name:
                 continue
-            if written(a.name, b.name) or named_after(a.name, all_copies[b.copy].when):
+            if is_written(a.name, b.name) or named_after(a.name, all_copies[b.copy].when):
                 continue
             done.add((a.name, b.name))
             out.append(Change(a, b))

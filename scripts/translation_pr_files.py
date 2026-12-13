@@ -8,12 +8,15 @@ Used by .github/workflows/translations.yml. Nothing fetched here is ever execute
   and each changed file under translations/ is downloaded through the API at the pull request's
   head commit, at most 2 MB, into <work>/files/. Anything that is not a UTF-8 "<code>.tsv" directly
   in translations/ is refused before it is downloaded or scanned (validate_translation.pre_check).
-  The repository's owner and collaborators may also edit translations/README.md and remove files.
+  The repository's owner and collaborators may also edit translations/README.md and remove or rename
+  files. A renamed file keeps its old path ("previous"), so the accept job's staged folder loses it
+  as the merge will; an old path that is not a translation file name is refused, and never echoed.
 * push / workflow_dispatch: the base branch's own checkout is trusted; the .tsv files the push
   changed (or, for a manual run, every .tsv in translations/) are copied from it.
 
-Writes <work>/manifest.json: {"mode", "head_sha", "files": [{path, local, sha256, size}],
-"refused": [{path, reason}], "skipped": [{path, reason}]}. Exit code 0, or 2 when the event is unusable.
+Writes <work>/manifest.json: {"mode", "head_sha", "files": [{path, local, sha256, size, previous?}],
+"refused": [{path, reason}], "skipped": [{path, reason}], "removed": [path]} ("removed": the translation
+files the owner removes). Exit code 0, or 2 when the event is unusable.
 The token comes from the GH_TOKEN environment variable and is only ever sent to api.github.com.
 """
 
@@ -99,7 +102,7 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
     if number <= 0 or not REPO_RE.match(repo) or not SHA_RE.match(sha) or not REPO_RE.match(head_repo):
         raise Unusable("the event has no usable pull request")
     trusted = str(pr.get("author_association") or "") in TRUSTED
-    manifest: dict = {"mode": "pr", "head_sha": sha, "files": [], "refused": [], "skipped": []}
+    manifest: dict = {"mode": "pr", "head_sha": sha, "files": [], "refused": [], "skipped": [], "removed": []}
     for item in changed_pr_files(repo, number, token, get):
         path = str(item.get("filename") or "")
         status = str(item.get("status") or "")
@@ -109,12 +112,28 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
         if status == "removed" or (old.startswith(vt.FOLDER + "/") and not path.startswith(vt.FOLDER + "/")):
             if trusted:
                 manifest["skipped"].append({"path": old or path, "reason": "removed by the owner"})
+                if vt.PATH_RE.match(old or path):
+                    manifest["removed"].append(old or path)
             else:
                 manifest["refused"].append({"path": old or path, "reason": "only the owner removes translation files"})
             continue
         if path == vt.README and trusted:
             manifest["skipped"].append({"path": path, "reason": "the folder's guide, edited by the owner"})
             continue
+        previous = ""
+        if status == "renamed":
+            # Codex (the Virtual Villagers Fun Patcher's #1029): a rename also takes the old path away, so the
+            # accept job's staged folder (and the manifest made from it) must lose it too. The old path is
+            # pull-request text as well: it must be a translation file name, and it is not echoed when it is not.
+            previous = old
+            if vt.pre_check(previous, size=None):
+                manifest["refused"].append({"path": path, "reason": f"{path}: renamed from a file that is not a "
+                                                                    "translations/<language code>.tsv file"})
+                continue
+            if not trusted:
+                manifest["refused"].append({"path": path, "reason": f"{path}: renamed from another translation file; "
+                                                                    "only the owner removes translation files"})
+                continue
         why = vt.pre_check(path, size=None)
         if why:
             manifest["refused"].append({"path": path, "reason": why})
@@ -129,6 +148,8 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
             manifest["refused"].append({"path": path, "reason": why})
             continue
         _store(work, path, data, manifest)
+        if previous:
+            manifest["files"][-1]["previous"] = previous
     return manifest
 
 

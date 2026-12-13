@@ -7484,9 +7484,11 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventConfirm", "Do you want to buy Pick an Event ({event}) for {price}?"),
     ("eString_PickEventConfirmPress", "Press OK to confirm, or Cancel."),
     ("eString_PickEventOnItsWay", "{event} is on its way."),
-    # A free pick (Free and Guaranteed Cheats) took nothing, so its refund never says "Your $0 was given back"
+    # A free pick (Free and Guaranteed Cheats) took nothing, so its refund never says "Your $0 was given back"; it
+    # ends "No money has been deducted.", VF's form of VV's "No tech points have been deducted."
     # (Virtual Families 1's words; this place held an unused "Not enough money" title, so no other row's id moves)
-    ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. Nothing was charged."),
+    ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. No money has been "
+     "deducted."),
     ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
 ) + PICK_NEEDS_SENTENCES
 

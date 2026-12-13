@@ -9,8 +9,19 @@ name: Translations
 #             (scripts/validate_translation.py, src/vf2_translation_format.py): keys, placeholders,
 #             gender and plural choices, and no email address anywhere (the line is named).
 #   refuse    a failed check takes the "accept-translation" label off again.
-#   accept    the owner's "accept-translation" label on a pull request that passed both: merged at
-#             exactly the commit that was scanned, then main is scanned again.
+#   accept    the owner's "accept-translation" label on a pull request into the default branch that
+#             passed both: the checked files are fetched again as data, put into the default
+#             branch's checkout (scripts/translation_record.py stage), scanned again and recorded in
+#             translations/manifest.json, which is kept as the run's "translation-manifest"
+#             download; then it comments that the pull request can be merged. A maintainer merges
+#             it, and commits that manifest through a pull request of its own.
+#
+# This workflow pushes NOTHING and merges nothing. Its accept job used to merge the pull request
+# itself and start the scans of main, which the repository's branch ruleset refuses (it
+# restricts updating every branch, and github-actions is not in its bypass list). The maintainer's
+# merge is an ordinary push to main: it starts this workflow's scan of main and
+# translation-record.yml, which flags the committed manifest as out of date until the regenerated
+# one is committed. This is the Virtual Villagers Fun Patcher's translation-pr.yml (its #1029).
 #
 # SECURITY. pull_request_target runs this file as it is on the BASE branch, with a token that can
 # comment, so a pull request from a fork gets its report. The pull request's code is therefore
@@ -19,8 +30,10 @@ name: Translations
 # and read by the base branch's own Python. No pull-request text (title, branch name, file names)
 # is ever written into a shell command: the scripts read the event file, and the shell sees only
 # numbers through environment variables. The VirusTotal key comes only from the VT_API_KEY secret,
-# reaches only the scan step, and is never printed. No step commits anything, so no identity or
-# email address is configured.
+# reaches only the steps that scan (the scan, and the accept job's rescan), and is never printed.
+# No step commits anything, so no identity or email address is configured, and no checkout keeps
+# the token. The accept job copies the checked files into its own
+# checkout of the default branch only to regenerate the manifest; they are still only data.
 #
 # Merged files are scanned again on push to main (and by a manual run, which scans the whole folder).
 
@@ -39,8 +52,9 @@ permissions:
   issues: write
 
 # One run per pull request at a time: a newer push, reopen or label cancels the older run, so a stale
-# run can never scan, check or merge after the pull request moved on. (The accept job's merge also
-# names the commit it checked with --match-head-commit, so GitHub refuses it if the head moved.)
+# run can never scan, check or call a pull request ready after it moved on. (The accept job also
+# names the commit it checked, and asks GitHub for the pull request's head again just before it
+# keeps the manifest: a head that moved fails the run, which comments and takes the label off.)
 # Pushes to main and manual runs get their own group and are never cancelled.
 concurrency:
   group: translations-${{ github.event.pull_request.number || github.run_id }}
@@ -156,20 +170,77 @@ jobs:
       && github.event.action == 'labeled'
       && github.event.label.name == 'accept-translation'
       && github.event.sender.login == github.repository_owner
+      && github.event.pull_request.base.ref == github.event.repository.default_branch
+      && needs.scan.result == 'success'
+      && needs.validate.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # The only job that may write: merge the checked pull request, then start the scan of main.
+    timeout-minutes: 60
+    # It never writes contents: it pushes, commits and merges nothing. It comments, takes the label
+    # off when it fails, and keeps the regenerated manifest as the run's download.
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
-      actions: write
+      issues: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Merge exactly the commit that was scanned and checked
-        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --merge --match-head-commit "$HEAD_SHA"
+      - name: Check out the base branch (never the pull request)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # The manifest's "changed" dates come from `git log`, so the whole history is needed.
+          fetch-depth: 0
 
-      - name: Scan main again (a merge by this workflow does not start a push run)
-        run: gh workflow run translations.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the changed translation files again (as data, at the commit both checks read)
+        run: python -I scripts/translation_pr_files.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/translations"
+
+      - name: Put the checked files in place for the manifest (as data, nothing is committed)
+        env:
+          SCANNED: ${{ needs.scan.outputs.hashes }}
+        run: python -I scripts/translation_record.py stage "$RUNNER_TEMP/translations"
+
+      - name: Scan again and regenerate the manifest
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: python -I scripts/translation_record.py
+
+      - name: Check that the pull request is still at the checked commit
+        run: |
+          set -euo pipefail
+          now="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)"
+          if [ "$now" != "$HEAD_SHA" ]; then
+            echo "::error::the pull request changed after it was checked"
+            exit 1
+          fi
+
+      - name: Keep the regenerated manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-manifest
+          path: translations/manifest.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Comment that the pull request can be merged
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          printf '## Ready to merge\n\nBoth checks passed (the VirusTotal scan and the validator) on commit %s, so a maintainer can merge this pull request. The workflow merges nothing and pushes nothing.\n\nAfter merging, commit translations/manifest.json from this run'"'"'s translation-manifest download (%s) through a pull request. Until it is committed, translation-record will flag the manifest as out of date.\n' "$HEAD_SHA" "$RUN_URL" > "$RUNNER_TEMP/ready.md"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/ready.md"
+
+      - name: Report a pull request that changed or a run that stopped
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          printf 'Not ready: the pull request changed after it was checked, or this run stopped (%s). Nothing was merged or pushed. A new commit is checked by its own run; add the accept-translation label again once it passes.\n' "$RUN_URL" > "$RUNNER_TEMP/moved.md"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/moved.md"
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label accept-translation

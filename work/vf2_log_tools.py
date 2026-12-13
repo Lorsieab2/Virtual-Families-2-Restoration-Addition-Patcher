@@ -49,6 +49,15 @@ repair)", listed by Restore Saves):
 What older records lack (the Virtual Villagers patcher's retroactive additions, src/vv_log_additions.py): Check Saves
 & Logs lists it, and Repair Saves & Logs offers each kind under "Add what older records lack", ticked or not as the
 kind's default says, after the repairs:
+    * Babies lost with their mother (the Virtual Villagers patcher's src/vv_log_additions.py plan_lost): ticked when
+      found. A mother who died expecting never gives birth (the physiology pass, the only delivery, runs for the
+      living only), and since this patch's b200history.cpp her Death record says so ("  Nursing: yes, 2 babies (never
+      born: lost with their mother)") and a "Lost before birth" record follows it. An older Death record gets what it
+      lacks of the two (the line before its "  Head:" line, a "[backfilled, no date] Lost before birth <n>" record
+      after it) only when the save's dead record of her name and looks still has its pregnancy field set (only the
+      delivery clears it). The log alone never proves it (the owner, 2026-12-13): her Conception with no Birth after
+      it and then her Death is listed as "may have been expecting", and nothing is written. Namesakes are listed,
+      never guessed.
     * Renamed records for family members renamed between two saves with none written (the Virtual Villagers
       patcher's src/vv_log_retro_records.py plan_renames; the owner, 2026-12-06: "retroactively fill old logs when you
       can too"): ticked when found. A family member the previous save (N+20) or a backup holds under another whole
@@ -122,6 +131,7 @@ import vf2_family_history as history
 import vf2_game_text as game_text
 import vf2_genealogy as gen
 import vf2_last_names as last_names
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
@@ -282,7 +292,7 @@ def save_path(folder: Path, number: int) -> Path:
 
 def _read(path: Path) -> bytes | None:
     try:
-        return path.read_bytes()
+        return lp.long_path(path).read_bytes()
     except FileNotFoundError:
         return None
 
@@ -305,7 +315,7 @@ def _aside(path: Path) -> Path:
     own MoveAside; vf2_revive._aside)."""
     stem = path.name[:-4] if path.name.lower().endswith(".dat") else path.name
     k = 1
-    while (path.parent / f"{stem}.unreadable-{k}.dat").exists():
+    while lp.long_path(path.parent / f"{stem}.unreadable-{k}.dat").exists():
         k += 1
     return path.parent / f"{stem}.unreadable-{k}.dat"
 
@@ -459,7 +469,7 @@ def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None
     for path in paths:
         label = _rel(folder, path)
         try:
-            data = path.read_bytes()
+            data = lp.long_path(path).read_bytes()
         except OSError as exc:
             report.add(label, "UNCHECKED", f"could not be read ({exc})")
             continue
@@ -509,7 +519,7 @@ def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None
     return log, (repair if repair.changes else None)
 
 
-def _family_part(entries: list) -> list:
+def family_part(entries: list) -> list:
     """The records of the family in the save: those after the last Evict Family or Start Over."""
     start = 0
     for i, e in enumerate(entries):
@@ -529,7 +539,7 @@ def _revived(e) -> bool:
 
 def _check_history_against_save(report: Report, folder: Path, slot: int, log: _Log, save) -> None:
     label = f"{LOGS}\\Save {slot}\\Logs\\Family History (against the save)"
-    part = _family_part(log.entries)
+    part = family_part(log.entries)
     numbers: dict[tuple[str, int], int] = {}
     for e in log.entries:
         numbers[(e.kind, e.number)] = numbers.get((e.kind, e.number), 0) + 1
@@ -706,7 +716,7 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
                                           "the game does not use it for this save; it is left as it is.")
         root = Path(folder) / copy_slot.DATA_FOLDER / kind
         aside = sorted(p.name for number in (slot, slot + PREVIOUS)
-                       for p in root.glob(f"{reader.save_file_name(number)}.unreadable-*.dat"))
+                       for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
         if aside:
             report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, never "
                                                    f"deleted: {_names(aside, 4)}.")
@@ -760,7 +770,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
         report.add(label, "UNCHECKED", f"could not be read ({exc})")
         return
     if raw is None:
-        if table.is_file():
+        if lp.long_path(table).is_file():
             report.add(label, "NOTE", "is not there beside Family Statistics.txt; the game writes it again at its next "
                                       "save.")
         return
@@ -770,7 +780,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
                                   "it aside (never deleted) and starts the statistics again.")
     else:
         report.add(label, "OK", "the state file's version line is right.")
-    left = sorted(p.name for p in root.glob("*.tmp"))            # family_stats.h: written whole to "<path>.tmp" first
+    left = sorted(p.name for p in lp.glob(root, "*.tmp"))            # family_stats.h: written whole to "<path>.tmp" first
     if left:
         report.add(_rel(folder, root), "NOTE", f"{len(left)} temporary file(s) left by a save that was cut off: "
                                                f"{_names(left, 4)}; the game never reads them.")
@@ -784,7 +794,7 @@ def _check_game_log(report: Report, folder: Path) -> None:
     except OSError as exc:
         report.add(label, "UNCHECKED", f"could not be read ({exc})")
         return
-    rolled = sorted(Path(folder).glob("ldwLog *.txt"))          # b200gamelog.cpp: a full log becomes "ldwLog <n>.txt"
+    rolled = sorted(lp.glob(Path(folder), "ldwLog *.txt"))          # b200gamelog.cpp: a full log becomes "ldwLog <n>.txt"
     if raw is None:
         report.add(label, "UNCHECKED", "is not there (the game has not written it yet).")
         return
@@ -1049,7 +1059,7 @@ def plan_missing_deaths(save, entries: list, whole_of) -> tuple[list[MissingDeat
     Death record by their name and sex (a record's head and body may differ from the tree's, which keeps the look
     they had when entered); two of one name and sex with fewer records are told apart by their head, or are left as
     they are and listed."""
-    part = _family_part(entries)
+    part = family_part(entries)
     recorded: dict[tuple[str, str], list[str]] = {}
     for e in part:
         if e.kind == "Death":
@@ -1110,8 +1120,8 @@ def _kind_missing_deaths(ctx: Context) -> Repair | None:
                                   ". Repair Saves & Logs can add them, marked as recorded afterwards.")
     paths = history.files(ctx.folder, ctx.slot)
     try:
-        texts = [history.log_text(p.read_bytes()) for p in paths]
-        data = paths[-1].read_bytes()
+        texts = [history.log_text(lp.long_path(p).read_bytes()) for p in paths]
+        data = lp.long_path(paths[-1]).read_bytes()
     except OSError as exc:
         ctx.notes[MISSING_DEATHS_ID] = f"not added: the log could not be read ({exc})."
         return None
@@ -1214,8 +1224,8 @@ def _kind_renamed(ctx: Context) -> Repair | None:
                                   "can add them, marked as recorded afterwards.")
     paths = history.files(ctx.folder, ctx.slot)
     try:
-        texts = [history.log_text(p.read_bytes()) for p in paths]
-        data = paths[-1].read_bytes()
+        texts = [history.log_text(lp.long_path(p).read_bytes()) for p in paths]
+        data = lp.long_path(paths[-1]).read_bytes()
     except OSError as exc:
         ctx.notes[RENAMED_ID] = f"not added: the log could not be read ({exc})."
         return None
@@ -1223,6 +1233,298 @@ def _kind_renamed(ctx: Context) -> Repair | None:
     updated = data + prefix + history.log_bytes(retro.records(texts, found, all_copies))
     return Repair(RENAMED_ID, RENAMED_LABEL, [retro.describe(c, all_copies) for c in found],
                   [Change(paths[-1], data, updated)], count=len(found))
+
+
+# ---------------------------------------------------------------------------
+# Babies lost with their mother (the Virtual Villagers patcher's src/vv_log_additions.py plan_lost; b200history.cpp
+# ReportDeath writes the line as the death happens)
+# ---------------------------------------------------------------------------
+
+LOST_ID = "lost_babies"
+LOST_LABEL = "Babies lost with their mother (never born)"
+LOST_KIND = "Lost before birth"
+LOST_WHAT = "the mother died while nursing; never born"
+LOST_NOTE = "Recorded afterwards (from the save: her record still holds the pregnancy)"
+# A pregnancy lasts 21 age units, 20 to a year (docs/game-mechanics/spec.md section 6): a mother who died before the
+# delivery died at most 2 whole years older than she was at the conception.
+LOST_YEARS = 2
+
+
+def _fmt(text: str, **values) -> str:
+    return text.format(**values)
+
+
+_LOST_HEADING = re.compile(r"^\[(?P<when>[^\]]*)\] (?P<kind>.+) (?P<n>\d+)$")
+
+
+def lost_line(babies: int) -> str:
+    """The Death record's line, as b200history.cpp writes it (the Virtual Villagers patcher's cod_lost.inc
+    lost_line)."""
+    return f"  Nursing: yes, {babies} {'baby' if babies == 1 else 'babies'} (never born: lost with their mother)"
+
+
+def lost_record_lines(name: str, head, body, father, babies: int, generation: str | None) -> list[str]:
+    """The "Lost before birth" record's lines, as b200history.cpp writes them (the Virtual Villagers patcher's
+    cod_lost.inc lost_record): the mother, the father (None: unknown), the babies, what happened; then, added
+    afterwards, its generation and the note."""
+    lines = [f"  Mother: {name}", f"    Head: {head}", f"    Body: {body}"]
+    lines += ([f"  Father: {father[0]}", f"    Head: {father[1]}", f"    Body: {father[2]}"] if father
+              else ["  Father: (unknown)"])
+    lines += [f"  Babies Nursing: {babies}", f"  What happened: {LOST_WHAT}"]
+    if generation:
+        lines.append(f"  Generation: {generation}")
+    return lines + [f"  Note: {LOST_NOTE}"]
+
+
+def _lost_count(value) -> int:
+    """How many babies a babies-expected value means: 2 or 3, else one."""
+    try:
+        n = int(str(value).strip())
+    except (TypeError, ValueError):
+        return 1
+    return n if n in (2, 3) else 1
+
+
+def _whole_years(value) -> int | None:
+    text = (value or "").strip()
+    return int(text) if text.isdigit() else None
+
+
+@dataclass
+class _Record:
+    """One record of a Family History file, with where its lines are (indexes into the file's lines)."""
+    file: int
+    start: int                     # its heading line
+    end: int                       # its last line with a field
+    head: int | None               # its top-level "  Head:" line
+    entry: object                  # vf2_family_history.Entry
+    nursing: bool                  # it already has a top-level "Nursing:" line
+
+
+@dataclass
+class LostBabies:
+    record: _Record                # her Death record
+    name: str
+    head: str
+    body: str
+    babies: int
+    line: bool = True              # her Death record gets its Nursing line
+    lost: bool = True              # a "Lost before birth" record goes after it
+    father: tuple | None = None    # (name, head, body) from her open Conception, None: unknown
+
+    def describe(self) -> str:
+        """As Repair Saves & Logs lists it, and its "Repaired" record writes it."""
+        babies = (_fmt("1 baby") if self.babies == 1
+                  else _fmt("{count} babies", count=self.babies))
+        number = self.record.entry.number
+        what = (_fmt("Death {number} gets its Nursing line and a Lost before birth record after "
+                     "it", number=number) if self.line and self.lost
+                else _fmt("Death {number} gets its Nursing line", number=number) if self.line
+                else _fmt("a Lost before birth record goes after Death {number}",
+                          number=number))
+        return _fmt("{name} (head {head}, body {body}): died expecting {babies}; {what}",
+                    name=self.name, head=self.head, body=self.body, babies=babies, what=what)
+
+
+def _log_records(texts: list[str]) -> list[_Record]:
+    """Every record of the log's files, in order, with its place."""
+    out: list[_Record] = []
+    for k, text in enumerate(texts):
+        lines = text.split("\n")
+        starts = [i for i, line in enumerate(lines) if _LOST_HEADING.match(line.rstrip("\r"))]
+        for n, start in enumerate(starts):
+            stop = starts[n + 1] if n + 1 < len(starts) else len(lines)
+            block = [line.rstrip("\r") for line in lines[start:stop]]
+            parsed = history.entries("\n".join(block))
+            if not parsed:
+                continue
+            fields = [start + i for i, line in enumerate(block) if i and line.strip()]
+            head = next((start + i for i, line in enumerate(block) if line.startswith("  Head:")), None)
+            nursing = any(line.startswith("  Nursing:") for line in block)
+            out.append(_Record(k, start, fields[-1] if fields else start, head, parsed[0], nursing))
+    return out
+
+
+def _looks_key(name, sub_or_entry) -> tuple[str, str, str]:
+    return (name or "", (sub_or_entry.get("Head") or "").strip(), (sub_or_entry.get("Body") or "").strip())
+
+
+def plan_lost_babies(texts: list[str], villagers, whole_of) -> tuple[list[LostBabies], list[str]]:
+    """The Death records of mothers who died expecting that lack the babies lost with them (their Nursing line, or the
+    "Lost before birth" record after them), oldest first, and what is left as it is (``texts``: every file of the
+    log, in order; ``villagers``: the save's villager records; ``whole_of``: a stored name's whole name).
+
+    Only the save proves it: a dead family member's record keeps the pregnancy field it had (its only write of 0 is
+    the delivery, in the physiology pass, which runs for the living only), so a dead record with it set died
+    expecting, and its one Death record of that name and looks gets what it lacks. The log alone never does (the
+    owner, 2026-12-13): a Conception with no Birth after it and then the mother's Death is listed as "may have been
+    expecting", and nothing is written. Never guessed: namesakes with her looks are listed and left as they are."""
+    records = _log_records(texts)
+    start = 0
+    for i, rec in enumerate(records):
+        if rec.entry.kind in ("Evict Family", "Start Over"):
+            start = i + 1
+    part = records[start:]
+    expecting: dict[tuple, int] = {}               # (whole name, head, body) -> babies, from a dead record
+    not_expecting: set[tuple] = set()
+    for v in villagers:
+        if not v.name or v.health > 0:
+            continue
+        key = (whole_of(v.name), str(v.head), str(v.body))
+        if v.pregnancy_mark:
+            expecting[key] = _lost_count(v.babies_expected)
+        else:
+            not_expecting.add(key)
+    # Walk the log: each Death of a mother-to-be, the open Conception it ends (its father and age), and whether a
+    # "Lost before birth" record of hers follows it.
+    deaths: dict[tuple, list[_Record]] = {}
+    conceived: dict[int, tuple] = {}               # id(Death record) -> (father or None, babies, age at conception)
+    recorded: set[int] = set()                     # id(Death record) followed by her "Lost before birth" record
+    open_: dict[tuple, tuple] = {}                 # the mother's looks -> (father, babies, her age at the conception)
+    last_death: dict[tuple, _Record] = {}
+    for rec in part:
+        e = rec.entry
+        if e.kind == "Conception":
+            mother = e.sub("Mother")
+            father = e.sub("Father")
+            known = e.get("Father") not in (None, "", "(unknown)") and "Head" in father and "Body" in father
+            open_[_looks_key(e.get("Mother"), mother)] = (
+                (e.get("Father"), father["Head"].strip(), father["Body"].strip()) if known else None,
+                _lost_count(e.get("Babies Nursing")), _whole_years(mother.get("Age at conception")))
+        elif e.kind == "Birth":
+            open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
+        elif e.kind == "Divorce":
+            for label in ("Family member", "Divorced"):
+                open_.pop(_looks_key(e.get(label), e.sub(label)), None)
+        elif e.kind == "Left Home":
+            open_.pop(_looks_key(e.get("Name"), e), None)
+        elif e.kind == "Appearance changed" and e.get("Old head") is not None and e.get("New head") is not None:
+            old = (e.get("Name") or "", e.get("Old head", "").strip(), (e.get("Old body") or "").strip())
+            if old in open_:
+                open_[(old[0], e.get("New head", "").strip(), (e.get("New body") or "").strip())] = open_.pop(old)
+        elif e.kind == LOST_KIND:
+            death = last_death.get(_looks_key(e.get("Mother"), e.sub("Mother")))
+            if death is not None:
+                recorded.add(id(death))
+        elif e.kind == "Death":
+            key = _looks_key(e.get("Name"), e)
+            deaths.setdefault(key, []).append(rec)
+            last_death[key] = rec
+            if key in open_ and not e.backfilled:
+                conceived[id(rec)] = open_.pop(key)
+    found: list[LostBabies] = []
+    notes: list[str] = []
+    for key, babies in expecting.items():
+        recs = deaths.get(key, [])
+        if len(recs) > 1:
+            if not all(r.nursing and id(r) in recorded for r in recs):
+                notes.append(_fmt("{name} (head {head}, body {body}) died expecting, and the "
+                                  "log has {count} Death records of that name and looks; which one is hers cannot be "
+                                  "told, so nothing is added", name=key[0], head=key[1], body=key[2], count=len(recs)))
+            continue
+        if not recs:
+            continue
+        rec = recs[0]
+        line, lost = not rec.nursing, id(rec) not in recorded
+        if line or lost:
+            father = conceived.get(id(rec), (None,))[0]
+            found.append(LostBabies(rec, *key, babies, line, lost, father))
+    for rec in part:
+        if id(rec) not in conceived:
+            continue
+        key = _looks_key(rec.entry.get("Name"), rec.entry)
+        if key in expecting or rec.nursing:
+            continue
+        _father, _babies, age = conceived[id(rec)]
+        died = _whole_years(rec.entry.get("Age at death"))
+        if key in not_expecting:
+            notes.append(_fmt("{name} (head {head}, body {body}): a Conception has no "
+                              "Birth after it, but the save says she was not expecting when she died, so nothing is "
+                              "added", name=key[0], head=key[1], body=key[2]))
+        elif died is None or age is None or died > age + LOST_YEARS:
+            notes.append(_fmt("{name} (head {head}, body {body}): a Conception has no Birth "
+                              "after it, but her Death record does not show she died before the babies were due (they "
+                              "may have been born with no Birth record), so nothing is added", name=key[0], head=key[1],
+                              body=key[2]))
+        else:
+            notes.append(_fmt("{name} (head {head}, body {body}) may have been expecting when "
+                              "she died (a Conception has no Birth after it); this can't be proved from the logs, so "
+                              "nothing is added", name=key[0], head=key[1], body=key[2]))
+    found.sort(key=lambda p: (p.record.file, p.record.start))
+    return found, notes
+
+
+def lost_babies_files(raws: list[bytes], planned: list[LostBabies], number: int) -> dict[int, bytes]:
+    """Each file the lines go into (its index): its bytes with each Nursing line added before the record's "  Head:"
+    line (where b200history.cpp writes it), or after its last line when it has none, and each "[backfilled, no date]
+    Lost before birth <n>" record right after the Death record (``number``: the first one's; they go on from there,
+    oldest first), with the file's own line ending. Nothing else changes."""
+    numbers = {}
+    for p in planned:
+        if p.lost:
+            numbers[id(p)] = number
+            number += 1
+    out: dict[int, bytes] = {}
+    for k in sorted({p.record.file for p in planned}):
+        lines = raws[k].split(b"\n")
+        crlf = any(line.endswith(b"\r") for line in lines)
+        end = b"\r" if crlf else b""
+        for p in sorted((p for p in planned if p.record.file == k), key=lambda p: p.record.start, reverse=True):
+            if p.lost:
+                record = [f"[{BACKFILLED}] {LOST_KIND} {numbers[id(p)]}"]
+                record += lost_record_lines(p.name, p.head, p.body, p.father, p.babies,
+                                            p.record.entry.get("Generation"))
+                block = [history.log_bytes(line) + end for line in record]
+                after = p.record.end + 1
+                if all(not line.strip() for line in lines[after:]):
+                    # The file's last record: the new one after its blank line, then the file's own ending.
+                    lines[after:] = [end] + block + [end, b""]
+                elif not lines[after].strip():
+                    lines[after + 1:after + 1] = block + [end]
+                else:
+                    lines[after:after] = [end] + block
+            if p.line:
+                at = p.record.head if p.record.head is not None else p.record.end + 1
+                lines.insert(at, history.log_bytes(lost_line(p.babies)) + end)
+        out[k] = b"\n".join(lines)
+    return out
+
+
+def _kind_lost_babies(ctx: Context) -> Repair | None:
+    label = _fmt("{folder} (babies lost with their mother)",
+                 folder=f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History")
+    if ctx.save is None:
+        ctx.notes[LOST_ID] = _fmt("not checked: the save could not be read.")
+        return None
+    if ctx.log is None:
+        ctx.notes[LOST_ID] = _fmt("there is no Family History log to add them to.")
+        return None
+    paths = history.files(ctx.folder, ctx.slot)
+    try:
+        raws = [p.read_bytes() for p in paths]
+    except OSError as exc:
+        ctx.notes[LOST_ID] = _fmt("not added: the log could not be read ({error}).",
+                                  error=exc)
+        return None
+    texts = [history.log_text(raw) for raw in raws]
+    heading = re.compile(rf"^\[[^\]]*\] {re.escape(LOST_KIND)} (\d+)\r?$", re.MULTILINE)
+    number = max([0] + [int(n) for t in texts for n in heading.findall(t)]) + 1
+    book = names.Book(ctx.folder)
+    planned, notes = plan_lost_babies(texts, ctx.save.villagers, lambda s: book.full(ctx.slot, s))
+    for note in notes:
+        ctx.report.add(label, "NOTE", note + ".")
+    if not planned:
+        if not notes:
+            ctx.report.add(label, "OK", _fmt("every mother the save shows died expecting has the "
+                                             "babies lost with her in the log (or there is none)."))
+        return None
+    ctx.report.add(label, "NOTE", _fmt("{count} mother(s) the save shows died expecting lack "
+                                       "the babies lost with them in the log (the Nursing line on the Death record, or "
+                                       "the Lost before birth record after it): {names}. Repair Saves & Logs can add "
+                                       "them.", count=len(planned), names=_names(p.name for p in planned)))
+    updated = lost_babies_files(raws, planned, number)
+    return Repair(LOST_ID, LOST_LABEL, [p.describe() for p in planned],
+                  [Change(paths[k], raws[k], data) for k, data in updated.items()], count=len(planned))
 
 
 KINDS: tuple[Kind, ...] = (
@@ -1234,6 +1536,10 @@ KINDS: tuple[Kind, ...] = (
          none="no short name in the save lost a whole name the logs prove."),
     Kind("set_aside", "Set damaged data files aside", _kind_sidecars,
          none="every Up to 28 Children, outfit pictures, Revive and Skin Tones file can be read."),
+    # Where the Virtual Villagers patcher runs its plan_lost: before the missing Death records and the renames. Ticked
+    # when found, as its kinds are.
+    Kind(LOST_ID, LOST_LABEL, _kind_lost_babies, addition=True, noun=True,
+         none="no mother who died expecting is missing the babies lost with her."),
     # The owner (2026-12-06): "retroactively fill old logs when you can too". Ticked when found, as the Virtual
     # Villagers patcher's kinds; before the renames below, so it reads the names as they were before this repair.
     Kind(RENAMED_ID, RENAMED_LABEL, _kind_renamed, addition=True, noun=True,
@@ -1267,7 +1573,7 @@ def check(folder: Path, slot: int, number_order: str = "appearance") -> CheckRes
     folder = Path(folder)
     if slot not in SLOTS:
         raise LogToolError(f"There is no save slot {slot}.")
-    if not save_path(folder, slot).is_file():
+    if not lp.long_path(save_path(folder, slot)).is_file():
         raise LogToolError(f"Save {slot} has no family in {folder.name} ({save_path(folder, slot).name} is not there).")
     report = Report()
     repairs: list[Repair] = []
@@ -1325,18 +1631,18 @@ def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -
 
 def _write(path: Path, data: bytes) -> None:
     """Replace ``path`` with ``data`` through a temporary file beside it, then read it back."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.repair-{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise LogToolError(f"{path.name} did not read back as written.")
 
 
@@ -1345,10 +1651,10 @@ def _undo(done: list[Change]) -> list[str]:
     for change in reversed(done):
         try:
             if change.moved_to is not None:
-                if change.moved_to.exists() and not change.path.exists():
-                    os.replace(change.moved_to, change.path)
+                if lp.long_path(change.moved_to).exists() and not lp.long_path(change.path).exists():
+                    os.replace(lp.long_path(change.moved_to), lp.long_path(change.path))
             elif change.original is None:
-                change.path.unlink(missing_ok=True)
+                lp.long_path(change.path).unlink(missing_ok=True)
             else:
                 _write(change.path, change.original)
         except (OSError, LogToolError) as exc:
@@ -1391,10 +1697,10 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                     raise LogToolError(f"{change.path.name} changed while it was being repaired.")
                 done.append(change)
                 if change.moved_to is not None:
-                    if change.moved_to.exists():
+                    if lp.long_path(change.moved_to).exists():
                         raise LogToolError(f"{change.moved_to.name} is already there.")
-                    os.replace(change.path, change.moved_to)
-                    if change.moved_to.read_bytes() != change.original:
+                    os.replace(lp.long_path(change.path), lp.long_path(change.moved_to))
+                    if lp.long_path(change.moved_to).read_bytes() != change.original:
                         raise LogToolError(f"{change.moved_to.name} did not read back as it was.")
                 else:
                     _write(change.path, change.updated)

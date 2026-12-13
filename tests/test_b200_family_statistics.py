@@ -2,14 +2,15 @@
 
 * always: the setting row and its records (the DLL and vf2stats.ini, which require the Family History log, so the
   patcher ticks the log with it), the bridge in vf2history_b200.dll (loaded only with vf2stats.ini's
-  [Patches] FamilyStatistics=1, the Save slot chained only then, slots 1..5 only), the new gs_save pin, no game address
-  in the new DLL, no executable byte for it;
+  [Patches] FamilyStatistics=1, the Save slot chained (also for the Daily changes record), slots 1..5 only), the new
+  gs_save pin, no game address in the new DLL, no executable byte for it;
 * with the B200 core executable (VF2_B200_CORE_EXE): the gs_save pin and theGameState's Save slot are proved;
 * with VF2_VCVARS32: the shipped DLL builds with /W4 /WX and exports its one entry point, and the harness
   (runtime/native/b200stats/family_stats_harness.cpp, which includes the very family_stats.h the DLL ships) runs every
   row's counting, the same-family rules and the file safety on a test's own files;
-* the Family History DLL's side, run in the emulator over the real core executable (the Save slot planned only with
-  Family Statistics on, the family at home handed over), is in tests/test_b200_family_history.py, which builds that DLL.
+* the Family History DLL's side, run in the emulator over the real core executable (the Save slot planned with or
+  without Family Statistics, the family at home handed over), is in tests/test_b200_family_history.py, which builds
+  that DLL.
 """
 from __future__ import annotations
 
@@ -79,8 +80,10 @@ def test_the_history_dll_bridges_only_while_the_setting_is_on():
     assert 'Beside(L"vf2stats_b200.dll", path);' in cpp
     assert 'GetProcAddress(stats, "B200Stats_AfterSave")' in cpp
     assert cpp.index("if (on) LoadStatistics();") < cpp.index("int built = BuildPlan(on, plan);")
-    assert "if (!SlotChain(vt + HIST_GS_SAVE_VSLOT, SITE(GS_SAVE), &save)) return false;" in cpp
-    assert "if (ok && slot >= 1 && slot <= 5) StatisticsAfterSave(slot);" in cpp
+    assert "bool chainSave = SlotChain(vt + HIST_GS_SAVE_VSLOT, SITE(GS_SAVE), &save);" in cpp
+    assert "if (StatsAfterSave && !chainSave) return false;" in cpp
+    assert "if (ok && slot >= 1 && slot <= 5) {\n        DailySaved(slot);" in cpp
+    assert "        StatisticsAfterSave(slot);\n    }" in cpp
     assert "if (!Active(v) || v[HIST_VILLAGER_LEFT_HOME] || I32(v, HIST_VILLAGER_HEALTH) <= 0) continue;" in cpp
 
 

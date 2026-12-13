@@ -11,7 +11,8 @@ translator's credit name is shown in the credits.
 
 1. **Get a file.** To improve a language, open its file in this folder and press the download
    button ("Download raw file"), or use the patcher's **Download from GitHub...** button (Tools tab,
-   **Translations...**), which lists this folder and installs the ones you pick. To start a new
+   **Translations...**), which lists this folder and installs the ones you pick (only files recorded
+   as scanned clean in `manifest.json`, see "What happens next"). To start a new
    language, press **Make a translation...** in the same window: it writes the English template
    (every line of the game and of the patches, with the room each one has) and opens an editor.
 2. **Translate it** with any text editor (Notepad is fine) or a spreadsheet. Fill in the
@@ -118,5 +119,27 @@ When you open the pull request, two checks run on it:
 You can fix the file and upload it again to the same pull request; both checks run again. Only
 `.tsv` files directly in this folder, at most 2 MB, can be shared.
 
-The owner accepts a translation that passed both checks by merging it, or by adding the
-**accept-translation** label (which merges it). A check that fails takes the label off again.
+Once a file is accepted, every push to main scans it again where its SHA-256 is not yet recorded
+clean, checks it again, and records each clean, valid file in `manifest.json` with its SHA-256,
+scan date and verdict. `manifest.json` is updated only from that check's scan, through a pull
+request. The patcher's **Download from GitHub...** offers only the files recorded clean there, and
+refuses any file whose SHA-256 is not the recorded one.
+
+`translation-record.yml` pushes nothing (the branch ruleset refuses the workflow's own pushes): it fails when
+the regenerated manifest differs from the committed one, and keeps the regenerated file as the run's
+`translation-manifest` artifact. Commit that file as `translations/manifest.json` through a pull request, or
+run `VT_API_KEY=<key> python -I scripts/translation_record.py` in a full clone and commit the result. You can
+also start the workflow by hand (Actions, Translation record, Run workflow).
+
+The owner accepts a translation that passed both checks by merging it. Adding the
+**accept-translation** label first runs both checks again; if they pass, the workflow comments that
+the pull request can be merged (naming the commit it checked) and keeps `manifest.json`,
+regenerated with the files, as the run's **`translation-manifest`** download (30 days). If not, it
+takes the label off and comments why. It never merges and pushes nothing.
+
+After merging, the owner commits the manifest through a pull request of its own: the accept run's
+download, or the one `translation-record.yml` keeps. The pull request check refuses `manifest.json`
+in a submission (only `.tsv` files may be shared), so its checks fail on that pull request by
+design and the owner merges it after looking at it. A file whose bytes were recorded keeps its
+recorded date, so a manifest regenerated before the merge is still current after it (unless other
+translations changed in between).

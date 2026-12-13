@@ -31,6 +31,8 @@ import vf2_game_speed
 import vf2_how_to_use
 import vf2_last_names
 import vf2_log_tools
+import vf2_long_paths as lp
+import vf2_reconcile_view as reconcile_view
 import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
@@ -122,7 +124,7 @@ def _who(info) -> str:
 
 def _has_save(folder: Path, info) -> bool:
     """Check Saves & Logs / Repair Saves & Logs: the slot has a save file (whatever is wrong with it)."""
-    return vf2_rename_family.save_path(folder, info.slot).is_file()
+    return lp.long_path(vf2_rename_family.save_path(folder, info.slot)).is_file()
 
 
 ALL_GENERATIONS = "All generations"      # the Last Names window's By generation box: everyone
@@ -476,7 +478,7 @@ class ToolsTabMixin:
                 import vf2_skin_art
                 outcome["image"] = vf2_skin_art.preview(folder)
             except Exception as exc:          # shown to the player in words; the guide itself still opens
-                outcome["error"] = str(exc) or exc.__class__.__name__
+                outcome["error"] = lp.shown_path(exc) or exc.__class__.__name__
 
         jobs: list[str] = []                # the pending look, cancelled if the guide closes first
 
@@ -650,7 +652,7 @@ class ToolsTabMixin:
                 try:
                     outcomes.append((folder, vf2_save_backup.back_up_save_folder(folder), None))
                 except (vf2_save_backup.BackupError, OSError) as exc:
-                    outcomes.append((folder, None, str(exc)))
+                    outcomes.append((folder, None, lp.shown_path(exc)))
             return outcomes
 
         outcomes = self._run_with_wait("Backing up saves…\n\nA running game is paused for the copy.", work)
@@ -730,9 +732,9 @@ class ToolsTabMixin:
     def _open_folder(self, path: Path) -> None:
         """Open a folder (a file's own folder) in Explorer, or say it is not there."""
         target = Path(path).expanduser()
-        if target.is_file():
+        if lp.long_path(target).is_file():
             target = target.parent
-        if not target.is_dir():
+        if not lp.long_path(target).is_dir():
             self.status_var.set(f"Folder not found: {target}")
             messagebox.showerror("Cannot open folder", self.status_var.get())
             return
@@ -864,7 +866,7 @@ class ToolsTabMixin:
             try:
                 vf2_save_backup.delete_backup(folder, info.path)
             except (vf2_save_backup.BackupError, OSError) as exc:
-                messagebox.showerror("Delete Backup", str(exc), parent=dialog)
+                messagebox.showerror("Delete Backup", lp.shown_path(exc), parent=dialog)
             refresh()
 
         listbox.bind("<<ListboxSelect>>", selected)
@@ -909,7 +911,7 @@ class ToolsTabMixin:
                 "Checking the backup…", lambda: vf2_save_backup.plan_restore(folder, info.path, slot)
             )
         except (vf2_save_backup.BackupError, OSError) as exc:
-            messagebox.showerror("Restore Saves", str(exc), parent=parent)
+            messagebox.showerror("Restore Saves", lp.shown_path(exc), parent=parent)
             return False
         if plan.changes == 0:
             messagebox.showinfo(
@@ -939,7 +941,7 @@ class ToolsTabMixin:
             )
         except (vf2_save_backup.BackupError, OSError) as exc:
             self.status_var.set("Restore Saves: the restore did not complete.")
-            messagebox.showerror("Restore Saves", str(exc), parent=parent)
+            messagebox.showerror("Restore Saves", lp.shown_path(exc), parent=parent)
             return False
         undo = (
             f"\n\nYour saves from before the restore are in:\n{result.before_restore.backup_folder}"
@@ -1109,6 +1111,9 @@ class ToolsTabMixin:
         copy_button = ttk.Button(buttons, text="Copy")
         copy_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1141,6 +1146,7 @@ class ToolsTabMixin:
             copy_button.configure(text="Copy" if verb == "copy" else verb.capitalize() + "...")
             info = chosen_slot()
             where = folder()
+            reconcile_view.show(dialog, reconcile_var, where, reconcile_view.slot_of(where, info), export=False)
             problem = None
             if where is None:
                 problem = "No save folder was found for this game."
@@ -1206,7 +1212,7 @@ class ToolsTabMixin:
                     where, info.slot, target, parent=dialog)
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Move Player Slot: nothing was moved.")
-                messagebox.showerror(title, str(exc), parent=dialog)
+                messagebox.showerror(title, lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             if result is None:
@@ -1214,6 +1220,15 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
+            if result.recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report "
+                                 f"({len(result.recycled)} file(s) in Logs\\Reconciliation) was sent to the Recycle "
+                                 f"Bin, not moved; Save {result.target}'s is written again the next time a family "
+                                 f"window shows it.\n")
+            if result.not_recycled:
+                self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report could not "
+                                 f"be sent to the Recycle Bin ({result.recycle_problem}); it is still here:\n"
+                                 + "".join(f"  {lp.shown_path(p)}\n" for p in result.not_recycled))
             aside = (f"\n\nThe {len(result.removed)} file(s) Save {result.target} held before are kept in "
                      f"{result.set_aside}." if result.set_aside else "")
             messagebox.showinfo(
@@ -1233,7 +1248,7 @@ class ToolsTabMixin:
                     where, slot, parent=dialog)
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Delete Player Slot: nothing was deleted.")
-                messagebox.showerror(title, str(exc), parent=dialog)
+                messagebox.showerror(title, lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             if result is None:
@@ -1250,12 +1265,13 @@ class ToolsTabMixin:
                     f"are in the Recycle Bin, where they can be put back.{kept}{notes}", parent=dialog)
             else:
                 self.status_var.set(f"Delete Player Slot: Save {result.slot} was only partly deleted.")
-                left = "\n".join(f"  {p.relative_to(where)}" for p in result.not_recycled[:25])
-                more = f"\n  ...and {len(result.not_recycled) - 25} more" if len(result.not_recycled) > 25 else ""
+                # Every file still here in the Run Log too, by its full path (the message names the first 25).
+                self._append_log(vf2_delete_slot.run_log_text(result))
                 messagebox.showerror(
                     title,
                     f"{result.problem} {len(result.recycled)} file(s) are in the Recycle Bin; "
-                    f"{len(result.not_recycled)} are still here:\n\n{left}{more}{notes}", parent=dialog)
+                    f"{len(result.not_recycled)} are still here:\n\n{vf2_delete_slot.left_text(result)}{notes}",
+                    parent=dialog)
             load_slots()
 
         def start() -> None:
@@ -1286,7 +1302,7 @@ class ToolsTabMixin:
                 )
             except (vf2_copy_slot.CopyError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Copy Player Slot: nothing was copied.")
-                messagebox.showerror("Copy Player Slot", str(exc), parent=dialog)
+                messagebox.showerror("Copy Player Slot", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Copy Player Slot: {result.old_name} (Save {result.source}) copied to Save "
@@ -1297,7 +1313,13 @@ class ToolsTabMixin:
             if result.aside_folder is not None:
                 lines.append(f"The files that were in Save {result.target} are kept in {result.aside_folder}.")
             for path, why in result.skipped:
-                lines.append(f"Not copied: {path.name} ({why}).")
+                if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
+                    lines.append(f"Not copied: {path.name} ({why}).")
+            report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
+            if report_left:
+                self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "
+                                 f"({len(report_left)} file(s)) was left out of the copy; Save {result.target}'s is "
+                                 f"written again the next time a family window shows it.\n")
             lines += result.notes
             lines.append(f"Backup: {result.backup.backup_folder}")
             messagebox.showinfo("Copy Player Slot", "\n\n".join(lines), parent=dialog)
@@ -1393,6 +1415,9 @@ class ToolsTabMixin:
         rename_button = ttk.Button(buttons, text="Rename")
         rename_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1408,6 +1433,7 @@ class ToolsTabMixin:
             counter_var.set(shown)
             counter.configure(foreground="#a01010" if too_long else "")
             info = chosen_slot()
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), info))
             problem = None
             if folder() is None:
                 problem = "No save folder was found for this game."
@@ -1460,7 +1486,7 @@ class ToolsTabMixin:
                 )
             except (vf2_rename_family.RenameError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Rename Family: nothing was renamed.")
-                messagebox.showerror("Rename Family", str(exc), parent=dialog)
+                messagebox.showerror("Rename Family", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Rename Family: {result.old_name} is now {result.new_name}.")
@@ -1559,6 +1585,9 @@ class ToolsTabMixin:
         go_button = ttk.Button(buttons, text="Repair Saves & Logs..." if repair else "Check")
         go_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1571,6 +1600,7 @@ class ToolsTabMixin:
             return info if info is not None and where is not None and _has_save(where, info) else None
 
         def refresh(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen()))
             problem = None
             if folder() is None:
                 problem = "No save folder was found for this game."
@@ -1647,7 +1677,7 @@ class ToolsTabMixin:
         except (vf2_log_tools.LogToolError, OSError) as exc:
             self._regrab(parent)
             self.status_var.set("Check Saves & Logs: the logs could not be checked.")
-            messagebox.showerror("Check Saves & Logs", str(exc), parent=parent)
+            messagebox.showerror("Check Saves & Logs", lp.shown_path(exc), parent=parent)
             return None
         self._regrab(parent)
         self.status_var.set(f"Check Saves & Logs: {_who(info)}: {result.summary}")
@@ -1706,7 +1736,7 @@ class ToolsTabMixin:
         except (vf2_log_tools.LogToolError, OSError) as exc:
             self._regrab(parent)
             self.status_var.set("Repair Saves & Logs: the logs could not be checked; nothing was changed.")
-            messagebox.showerror("Repair Saves & Logs", str(exc), parent=parent)
+            messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=parent)
             return None
         self._regrab(parent)
         if not result.repairs:
@@ -1852,7 +1882,7 @@ class ToolsTabMixin:
             except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
                 self._regrab(window)
                 self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                messagebox.showerror("Repair Saves & Logs", str(exc), parent=window)
+                messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
                 return
             self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
             # Every change in the Run Log too (the Family History log has its records): each repair and what it
@@ -1977,6 +2007,9 @@ class ToolsTabMixin:
         apply_button = ttk.Button(buttons, text="Apply...")
         apply_button.pack(side="left", padx=(8, 0))
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=640, justify="left").grid(
+            row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
         normal_font = tkfont.nametofont("TkDefaultFont")
@@ -2082,6 +2115,7 @@ class ToolsTabMixin:
             return out
 
         def refresh_check(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen_slot()))
             problem = None
             tree = state["tree"]
             if folder() is None:
@@ -2166,7 +2200,7 @@ class ToolsTabMixin:
                     if state["family"] is None:
                         L.read_family(where, info.slot)          # the reason it cannot be read
                 except (L.LastNamesError, vf2_genealogy.GenealogyError, OSError, ValueError) as exc:
-                    state["tree"], state["error"] = None, str(exc)
+                    state["tree"], state["error"] = None, lp.shown_path(exc)
             tree = state["tree"]
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
@@ -2417,11 +2451,11 @@ class ToolsTabMixin:
                     lambda: T.give_everyone(where, info.slot, picks, rules_now, how),
                 )
             except L.NothingToDo as exc:
-                messagebox.showinfo("Last Names", str(exc), parent=dialog)
+                messagebox.showinfo("Last Names", lp.shown_path(exc), parent=dialog)
                 return
             except (L.LastNamesError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Last Names: nothing was changed.")
-                messagebox.showerror("Last Names", str(exc), parent=dialog)
+                messagebox.showerror("Last Names", lp.shown_path(exc), parent=dialog)
                 load_family()
                 return
             self.status_var.set(f"Last Names: {len(result.renames)} family member(s) renamed.")
@@ -2543,6 +2577,9 @@ class ToolsTabMixin:
         apply_button = ttk.Button(buttons, text="Apply")
         apply_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=7, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -2604,6 +2641,7 @@ class ToolsTabMixin:
                                         foreground="#c00000" if changed else "")
 
         def refresh_check(*_args) -> None:
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), chosen_slot()))
             family = state["family"]
             problem = None
             if folder() is None:
@@ -2852,7 +2890,7 @@ class ToolsTabMixin:
                 )
             except (vf2_skin_tones.SkinToneError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Skin Tones: nothing was changed.")
-                messagebox.showerror("Skin Tones", str(exc), parent=dialog)
+                messagebox.showerror("Skin Tones", lp.shown_path(exc), parent=dialog)
                 load_family()
                 return
             self.status_var.set(f"Skin Tones: {len(result.changes)} skin tone(s) changed in Save {result.slot}.")
@@ -2970,7 +3008,7 @@ class ToolsTabMixin:
                 try:
                     outcomes.append((folder, vf2_revive.backfill(folder), None))
                 except (OSError, ValueError) as exc:
-                    outcomes.append((folder, None, str(exc)))
+                    outcomes.append((folder, None, lp.shown_path(exc)))
             return outcomes
 
         outcomes = self._run_with_wait("Recording the family members who died…", work)
@@ -3068,6 +3106,9 @@ class ToolsTabMixin:
         pick_label = ttk.Label(pick_row, text="Set other saves to Paused: none chosen")
         pause_button = ttk.Button(frame, text="Set the saves to Paused")
         pause_button.grid(row=10, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
+        ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+            row=11, column=0, columnspan=3, sticky="w", pady=(8, 0))
         unpaused: list[Path] = []
 
         def show_picked() -> None:
@@ -3145,6 +3186,7 @@ class ToolsTabMixin:
 
         def check(*_args) -> None:
             info = chosen_slot()
+            reconcile_view.show(dialog, reconcile_var, folder(), reconcile_view.slot_of(folder(), info))
             target = target_var.get()
             if folder() is None:
                 problem = "No save folder was found for this game."
@@ -3205,7 +3247,7 @@ class ToolsTabMixin:
                 )
             except (vf2_game_speed.SpeedError, vf2_save_backup.BackupError, OSError) as exc:
                 self.status_var.set("Game Speed: nothing was changed.")
-                messagebox.showerror("Game Speed", str(exc), parent=dialog)
+                messagebox.showerror("Game Speed", lp.shown_path(exc), parent=dialog)
                 load_slots()
                 return
             self.status_var.set(f"Game Speed: Save {info.slot} is now {result.after}.")
@@ -3305,7 +3347,7 @@ class ToolsTabMixin:
                     "Setting the game speed in the backup…",
                     lambda: vf2_game_speed.set_backup_speed(folder, info.path, target, number))
             except (vf2_game_speed.SpeedError, vf2_save_backup.BackupError, OSError) as exc:
-                messagebox.showerror("Game Speed", f"The game speed was not changed. {exc}", parent=window)
+                messagebox.showerror("Game Speed", f"The game speed was not changed. {lp.shown_path(exc)}", parent=window)
                 return
             lines = [f"Backup {info.label}:"]
             lines += [f"{name}: {new} (was {old})" for name, old, new in done.changed]

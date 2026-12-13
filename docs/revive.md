@@ -44,7 +44,10 @@ Conception and Birth records name them.
   dislike lists and `LoadAI`. So a revival is the game's own creator followed by the subset of LoadState's copies that
   is the person (who they are, looks, parents, skills, likes, dislikes, fertility, procreation desire); age, health,
   moods, needs, plans and the AI values stay as Init made them. With only the tree's career, the salary is the game's
-  own (`CVillagerSkills::UpdateSalary`).
+  own (`CVillagerSkills::UpdateSalary`). A pregnancy is never brought back, as in the Virtual Villagers patcher
+  (its `revive_snapshot.h` counts "a pregnancy and everything it copies onto the mother" as state): `Reset(age)`
+  clears the pregnancy (+24h) and the babies expected (+28h), villager +6B18h / +6B1Ch, and nothing copies them back,
+  so a mother who died expecting comes back not expecting (`tests/test_b200_revive.py`).
 * The same mistake was in the generated Adoption Services chooser (`VF2AdoptRandomChildChoice`, the age passed first
   and -1 third); that chooser is not installed (its route was reverted after a crash), so it is corrected in the code
   only. Its revert note also says the crash was never pinned down and names, among the suspects, a theMessageBoxDlg
