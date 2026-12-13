@@ -4998,6 +4998,27 @@ Custom Save Folder (next release; after B212)
   folder. Switching copies everything in the folder in use and checks every
   file (size and SHA-256); files already in the new folder get one question,
   after a backup to LDW\Save Folder Backups. Nothing is moved or deleted.
+- Copy everything (the owner, 2026-12-12: "how about existing files and
+  backups and everythng? i want that too!"; the Virtual Villagers patcher's
+  f076ac283): a switch copies every file the game and the patcher keep for
+  the copy under the save root's LDW folder, in the same layout
+  (vf2_save_folder.inventory): the save folder with everything in it (the
+  saves and their previous saves, ldwLog.txt, wc.dat, Virtual Families 2
+  Patcher Data with its sidecars and the Custom Events written in the game,
+  Virtual Families 2 Patcher\Save <N>'s Logs and Data, Back Up Saves'
+  Backups) and the copy's earlier LDW\Save Folder Backups from the root in
+  use, Documents and every remembered root. Identical files already there
+  are left as they are; only different ones are in the one question, backed
+  up first. The choice file, written last, records previous=<the root used
+  before> (the companion ignores it). The Save Folder window's Copy
+  Everything Here Now runs the same copy from that root to the one in use,
+  without switching; its label is the template line
+  patch/save_folder.copy_now. Not copied: the patcher files folder beside the
+  executable (Pending Events.dat stays there), the patcher's Custom Events,
+  My Pictures and Picture Studio Pictures beside the patcher, and pictures
+  saved wherever the player picked. Unlike the Virtual Villagers patcher,
+  there is no "<exe name up to the last dot>" folder: nothing of this
+  patcher ever wrote one.
 - Not built here yet (the DLL and the executables), and not live tested. The
   executables must be rebuilt for the loader.
 

@@ -13873,6 +13873,15 @@
    "is_format": null
   },
   {
+   "name": "save_folder.copy_now",
+   "english": "Copy Everything Here Now",
+   "wide": true,
+   "where": "the patcher's Tools tab: the Save Folder window (a button: copy every file this copy keeps from its earlier save folder into the one in use, again)",
+   "note": "the patcher's own window, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.2nd_bathroom",
    "english": "2nd Bathroom",
    "wide": true,
