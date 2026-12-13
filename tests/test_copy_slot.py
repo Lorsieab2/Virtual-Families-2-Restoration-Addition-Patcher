@@ -214,6 +214,16 @@ class CopyTests(Base):
         self.assertEqual((tree["slot"], tree["family"]), (4, "The Copies"))
         self.assertEqual(tree["members"], {"list": [], "next": 1})
 
+    def test_the_daily_changes_file_goes_with_the_copy(self):
+        """vf2history_b200.dll's Daily Changes file (the days so far, a time skip under way) is copied as it is: it
+        names no slot and no family name."""
+        data = b"VFD2" + bytes(range(200))
+        self.put(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat", data)
+        self.copy()
+        after = self.snapshot()
+        self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
+        self.assertEqual(after[Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat")], data)
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")
