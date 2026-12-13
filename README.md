@@ -359,7 +359,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
 - **Picture Studio...** (called Picture Maker until 2026-12) draws family members exactly as Virtual Families 2 draws them and saves them as PNG
   pictures with a clear background: the Fish and Plant Tycoon patcher's Picture Studio made for this game. **From
   my save** lists everyone in a family's save by where they are (at home, left home, died, earlier generations only
-  in the Family Tree) and the Male and Female Outfits in the tool tray. Every family member, at home or not, can be
+  in the Family Tree) and the Male and Female Outfits in the tool tray; someone whose sex was changed (Change sex) is
+  one person there, as on the Family Tree (`src/vf2_sex_changes.py`). Every family member, at home or not, can be
   drawn every way the game draws people (the owner, 2026-12-07: "we should always be able to choose all the
   posings"): in the house (any of the 56 body frames: walking NE/SE/SW/NW, 15 actions, 9 sitting and lying; any
   of the 12 head turns; the shadow; an expecting mother's 1-3 babies in her arms; the main menu's family too), on
