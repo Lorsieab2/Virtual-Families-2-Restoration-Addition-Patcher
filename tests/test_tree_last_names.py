@@ -117,7 +117,7 @@ def test_check_lists_it_as_an_addition_unticked_and_the_close_time_check_never_a
     assert fix.addition and fix.default is False and fix.title == "Give last names to everyone in the family tree"
     assert "Family tree (last names)" in result.text and "have no last name" in result.text
     asked = []
-    assert cc.fixes(result) == [f for f in result.repairs if not f.addition]
+    assert cc.fixes(result) == [f for f in result.repairs if not f.addition and not f.renames]
     outcomes = cc.check_after_close(folder, 0, ask=lambda t: asked.append(t) or False, tell=lambda *a, **k: None,
                                     processes=Processes())
     assert all("Give last names" not in q for q in asked) and outcomes[0][0] == 1
@@ -257,7 +257,9 @@ def test_the_looks_files_follow_the_renames_when_that_module_is_there(folder, mo
     before = (folder / r.save_file_name(1)).read_bytes()
     lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
     assert looks.read_bytes() == b"new"
-    assert seen[-1][:3] == (folder, 1, before) and seen[-1][3] == (folder / r.save_file_name(1)).read_bytes()
+    # (the check after the repair plans Number duplicate names, whose renames carry the looks files too)
+    after = (folder / r.save_file_name(1)).read_bytes()
+    assert any(s[:3] == (folder, 1, before) and s[3] == after for s in seen)
 
 
 def test_the_real_looks_files_follow_the_renames(folder):
@@ -304,7 +306,9 @@ def test_refused_while_the_game_runs_and_nothing_changes(folder):
 
 def test_kinds_are_a_registry_a_new_kind_drops_in(folder, monkeypatch):
     assert [k.id for k in lt.KINDS] == ["reset_values", "end_cut_records", "restore_whole_names", "set_aside",
-                                        "logged_renames", "tree_last_names", "missing_deaths", "revive_records"]
+                                        "logged_renames", "cut_names", "number_names", "tree_last_names",
+                                        "missing_deaths", "revive_records"]
+    assert [k.id for k in lt.KINDS if k.renames] == ["cut_names", "number_names"]
     assert [k.id for k in lt.KINDS if k.addition] == ["logged_renames", "tree_last_names", "missing_deaths",
                                                       "revive_records"]
     extra = lt.Kind("say_hello", "Say hello", lambda ctx: (ctx.report.add("Hello", "NOTE", "hello."),
@@ -338,7 +342,9 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         index = dialog._vf2_slot_list.curselection()[0]
         info = [i for i in __import__("vf2_rename_family").read_slots(folder)][index]
         checklist = app._repair_logs(dialog, folder, info)
-        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("tree_last_names", False)]
+        # the fixture's namesakes (Brunory, Logino, Lucky): Number duplicate names, ticked when found
+        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("number_names", True),
+                                                                                ("tree_last_names", False)]
 
         def walk(w):
             for c in w.winfo_children():
@@ -348,7 +354,8 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         assert "Add what older records lack:" in texts
         assert any(t.startswith("Give last names to everyone in the family tree: ") and t.endswith(" found")
                    for t in texts)
-        checklist._vf2_ticks[0][1].set(True)
+        for fix_id, var in checklist._vf2_ticks:
+            var.set(fix_id == "tree_last_names")
         checklist._vf2_start()
         assert "(before repair)" in shown[-1][1]
         assert "Jessiana" not in {p.name for p in people(folder).values()}
