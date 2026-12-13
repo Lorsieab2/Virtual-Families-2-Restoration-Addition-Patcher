@@ -55,21 +55,6 @@ kind's default says, after the repairs:
       name, with the same sex, head, body and parents' looks and nobody else who could be them, was renamed with no
       record: a "[backfilled, no date] Renamed <n>" record is added, marked recorded afterwards and naming the two
       copies (vf2_retro_renames, docs/FAMILY_HISTORY.md). Never guessed; never twice.
-    * Restore names the Details screen cut short (the Virtual Villagers patcher's src/vv_cut_names.py; vf2_cut_names):
-      a living family member's name the original game's Details screen cut ("Bartholomew Christopher" became
-      "Bartholomew") gets back the whole name the Family History log keeps for the same head, body and sex, when the
-      save's name is exactly what the stock screen leaves of it and nothing else could be them. Ticked when found.
-    * Number duplicate names (the Virtual Villagers patcher's src/vv_number_names.py; vf2_number_names): family
-      members who share a name, the dead too, numbered "Soda I", "Soda II"... oldest first, as the Family Tree Maker
-      numbers them on its picture. Ticked when found, as the Virtual Villagers patcher's row is.
-      Both rename family members everywhere, as the last names below do (vf2_tree_last_names.plan_everyone): the
-      save, the Children, outfit pictures, Revive and Skin Tones files (re-matched to the new save), the Family History
-      log, the Family Tree Maker's files, the Names file and the Last Names file, with a "Renamed" record per person.
-      Each is planned again on the files everything before it left (the cut names first, so the numbering never works
-      from a cut name); after the Renamed records of older renames, so those read the names as they were.
-    * Give last names to everyone in the family tree (the owner, 2026-12-04; vf2_tree_last_names): unticked by
-      default. Never asked about by the close-time check (vf2_close_check), which asks only about what is wrong; nor
-      are the two renames above.
     * Death records of family members the Family Tree shows dead with none written (the Virtual Villagers patcher's
       src/vv_missing_deaths.py; the owner, 2026-12-06: every death is logged): ticked when found. A Family Tree
       place the game set to -1 (CFamilyTree::ReportDeath, the only writer) is a death the save proves; with no Death
@@ -79,6 +64,23 @@ kind's default says, after the repairs:
     * Revive records of family members who died with none made (the Virtual Villagers patcher runs its revival
       backfill inside Repair): ticked when found; Add Earlier Deaths to Revive's planning (vf2_revive.plan and
       settle) for this family's two saves only, its changes written by repair() like every other kind's.
+    * Restore names the Details screen cut short (the Virtual Villagers patcher's src/vv_cut_names.py; vf2_cut_names):
+      a living family member's name the original game's Details screen cut ("Bartholomew Christopher" became
+      "Bartholomew") gets back the whole name the Family History log keeps for the same head, body and sex, when the
+      save's name is exactly what the stock screen leaves of it and nothing else could be them. Ticked when found.
+    * Give last names to everyone in the family tree (the owner, 2026-12-04; vf2_tree_last_names): unticked by
+      default. Never asked about by the close-time check (vf2_close_check), which asks only about what is wrong; nor
+      are the two renames around it.
+    * Number duplicate names (the Virtual Villagers patcher's src/vv_number_names.py; vf2_number_names): family
+      members who share a name, the dead too, numbered "Soda I", "Soda II"... oldest first, as the Family Tree Maker
+      numbers them on its picture. Ticked when found, as the Virtual Villagers patcher's row is.
+      Both rename family members everywhere, as the last names above do (vf2_tree_last_names.plan_everyone): the
+      save, the Children, outfit pictures, Revive and Skin Tones files (re-matched to the new save), the Family History
+      log, the Family Tree Maker's files, the Names file and the Last Names file, with a "Renamed" record per person.
+      Both sit, and run, where the Virtual Villagers patcher has its rows: after the records added above, the cut
+      names before the last names and the numbering after them, each planned again on the files everything before it
+      left (so the numbering never works from a cut name, and the Renamed records of older renames read the names as
+      they were).
 The kinds are a registry (KINDS: id, label, check, default tick, addition, the gray note when it finds nothing): a
 new kind is one entry, its check adding its lines to the report and returning its row, whose changes repair() writes.
 Every kind is a row of the checklist (CheckResult.rows), disabled when it has nothing to do. Each addition is planned
@@ -1233,27 +1235,29 @@ KINDS: tuple[Kind, ...] = (
     Kind("set_aside", "Set damaged data files aside", _kind_sidecars,
          none="every Up to 28 Children, outfit pictures, Revive and Skin Tones file can be read."),
     # The owner (2026-12-06): "retroactively fill old logs when you can too". Ticked when found, as the Virtual
-    # Villagers patcher's kinds; before the last names, so it reads the names as they were before this repair.
+    # Villagers patcher's kinds; before the renames below, so it reads the names as they were before this repair.
     Kind(RENAMED_ID, RENAMED_LABEL, _kind_renamed, addition=True, noun=True,
          none="every rename the save's previous save and backups prove has a record."),
-    # The renames (the Virtual Villagers patcher's order: the cut names first, so the numbering never works from a cut
-    # name), after the Renamed records of older renames, so those read the names as they were. Ticked when found, as
-    # that patcher's rows are.
-    Kind("cut_names", "Restore names the Details screen cut short", _kind_cut_names, renames=True,
-         none="no name in the save was cut short by the Details screen (or none can be matched to a whole name in "
-              "the log)."),
-    Kind("number_names", "Number duplicate names (Soda I, Soda II...), in the game and the logs", _kind_number_names,
-         renames=True, none="no two family members share a name (or every namesake is numbered)."),
-    # The owner (2026-12-04): "repair saves should retroactively give last names to everyone in the family tree".
-    # Unticked when the checklist opens: it renames people, which the player chooses.
-    Kind("tree_last_names", "Give last names to everyone in the family tree", _kind_tree_last_names,
-         default=False, addition=True, none="everyone in the family tree has a last name."),
     # The owner (2026-12-06): every death is logged. Ticked when found, as the Virtual Villagers patcher's kinds.
     Kind(MISSING_DEATHS_ID, MISSING_DEATHS_LABEL, _kind_missing_deaths, addition=True, noun=True,
          none="everyone the Family Tree shows dead has a Death record."),
     # After the Death records, as the Virtual Villagers patcher runs its revival backfill after its records are in.
     Kind(REVIVE_ID, REVIVE_LABEL, _kind_revive, addition=True, noun=True,
          none="everyone who died has a Revive record."),
+    # The renames, where the Virtual Villagers patcher has its rows and runs them: after every record its kinds add
+    # (the Renamed records of older renames above read the names as they were), then the cut names restored, the
+    # last names given and the duplicate names numbered, in that order, so the numbering never works from a cut name
+    # or from a name about to get its last name. The records just added are renamed with the rest.
+    Kind("cut_names", "Restore names the Details screen cut short", _kind_cut_names, renames=True,
+         none="no name in the save was cut short by the Details screen (or none can be matched to a whole name in "
+              "the log)."),
+    # The owner (2026-12-04): "repair saves should retroactively give last names to everyone in the family tree".
+    # Unticked when the checklist opens: it renames people, which the player chooses.
+    Kind("tree_last_names", "Give last names to everyone in the family tree", _kind_tree_last_names,
+         default=False, addition=True, none="everyone in the family tree has a last name."),
+    # Ticked when found, as the Virtual Villagers patcher's row is.
+    Kind("number_names", "Number duplicate names (Soda I, Soda II...), in the game and the logs", _kind_number_names,
+         renames=True, none="no two family members share a name (or every namesake is numbered)."),
 )
 
 

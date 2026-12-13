@@ -236,9 +236,10 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Maker numbers its picture (`src/vf2_number_names.py`). Two of one name with the same looks and sex, and records
   with no looks, are left as they are and listed. Both go everywhere the last names go
   (`vf2_tree_last_names.plan_everyone`: the save, the Children, outfit pictures, Revive and Skin Tones files re-matched
-  to the new save, the Family History log, the Family Tree Maker's files, the Names and Last Names files), each
-  planned again after the repairs and the Renamed records of older renames (the cut names first), each person given
-  a `Renamed` record with How "Repair Saves & Logs (<row>)", and neither is asked about by the close-time check. The
+  to the new save, the Family History log, the Family Tree Maker's files, the Names and Last Names files), in the
+  Virtual Villagers patcher's row order (after the repairs and the records added for older records, the cut names
+  before the last names and the numbering after them), each planned again on the files the rows before it left,
+  each person given a `Renamed` record with How "Repair Saves & Logs (<row>)", and neither is asked about by the close-time check. The
   Family Tree Maker's **Number duplicate names** asks (OK / Cancel) to number them in the save and logs too, in the
   tree's own order, through the same Repair. Every Repair is also written to the Run Log. Tests:
   `tests/test_number_and_cut_names.py`.

@@ -306,11 +306,11 @@ def test_refused_while_the_game_runs_and_nothing_changes(folder):
 
 def test_kinds_are_a_registry_a_new_kind_drops_in(folder, monkeypatch):
     assert [k.id for k in lt.KINDS] == ["reset_values", "end_cut_records", "restore_whole_names", "set_aside",
-                                        "logged_renames", "cut_names", "number_names", "tree_last_names",
-                                        "missing_deaths", "revive_records"]
+                                        "logged_renames", "missing_deaths", "revive_records", "cut_names",
+                                        "tree_last_names", "number_names"]
     assert [k.id for k in lt.KINDS if k.renames] == ["cut_names", "number_names"]
-    assert [k.id for k in lt.KINDS if k.addition] == ["logged_renames", "tree_last_names", "missing_deaths",
-                                                      "revive_records"]
+    assert [k.id for k in lt.KINDS if k.addition] == ["logged_renames", "missing_deaths", "revive_records",
+                                                      "tree_last_names"]
     extra = lt.Kind("say_hello", "Say hello", lambda ctx: (ctx.report.add("Hello", "NOTE", "hello."),
                                                             lt.Repair("say_hello", "Say hello"))[1],
                     default=False, addition=True)
@@ -343,8 +343,8 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         info = [i for i in __import__("vf2_rename_family").read_slots(folder)][index]
         checklist = app._repair_logs(dialog, folder, info)
         # the fixture's namesakes (Brunory, Logino, Lucky): Number duplicate names, ticked when found
-        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("number_names", True),
-                                                                                ("tree_last_names", False)]
+        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("tree_last_names", False),
+                                                                                ("number_names", True)]
 
         def walk(w):
             for c in w.winfo_children():
