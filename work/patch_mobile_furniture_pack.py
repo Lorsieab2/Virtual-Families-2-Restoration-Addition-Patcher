@@ -18160,8 +18160,8 @@ static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long
 // ---- Both scroll bars on Pick an Event's dialog (the owner, 2026-12-12: "I hope all windows that use the windows
 // dialogs have scroll bars, horizontal and vertical too. regardless if they need it"). A line-for-line port of the
 // Virtual Villagers patcher's native/shared/scroll_both.h (the header the companion DLLs include byte for byte,
-// runtime/native/shared/scroll_both.h, data/scroll_both_source.json) for code without <windows.h>: every user32 call
-// is looked up by name, as VF2PickWin's are, so the executable imports nothing new. Its behavior is the header's
+// runtime/native/shared/scroll_both.h, data/scroll_both_native_source.json) for code without <windows.h>: every user32
+// call is looked up by name, as VF2PickWin's are, so the executable imports nothing new. Its behavior is the header's
 // (tests/test_b200_pick_event_scroll_bars.py drives a real dialog with each, message by message, and compares): both
 // bars always shown (SIF_DISABLENOSCROLL: grayed while everything fits), a sizing border and a smallest size of a third
 // of the opening size (never under 240 x 160), the child controls scrolled, the wheel, Shift + the wheel (down goes
