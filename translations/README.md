@@ -11,7 +11,8 @@ translator's credit name is shown in the credits.
 
 1. **Get a file.** To improve a language, open its file in this folder and press the download
    button ("Download raw file"), or use the patcher's **Download from GitHub...** button (Tools tab,
-   **Translations...**), which lists this folder and installs the ones you pick. To start a new
+   **Translations...**), which lists this folder and installs the ones you pick (only files recorded
+   as scanned clean in `manifest.json`, see "What happens next"). To start a new
    language, press **Make a translation...** in the same window: it writes the English template
    (every line of the game and of the patches, with the room each one has) and opens an editor.
 2. **Translate it** with any text editor (Notepad is fine) or a spreadsheet. Fill in the
@@ -117,6 +118,12 @@ When you open the pull request, two checks run on it:
 
 You can fix the file and upload it again to the same pull request; both checks run again. Only
 `.tsv` files directly in this folder, at most 2 MB, can be shared.
+
+Once a file is accepted, every push to main scans it again where its SHA-256 is not yet recorded
+clean, checks it again, and records each clean, valid file in `manifest.json` with its SHA-256,
+scan date and verdict. `manifest.json` is written only by that check. The patcher's
+**Download from GitHub...** offers only the files recorded clean there, and refuses any file whose
+SHA-256 is not the recorded one.
 
 The owner accepts a translation that passed both checks by merging it, or by adding the
 **accept-translation** label (which merges it). A check that fails takes the label off again.

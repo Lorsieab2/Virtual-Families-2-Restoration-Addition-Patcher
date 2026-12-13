@@ -871,8 +871,9 @@ release bundle, like almost everything else)
   template, `src/vf2_translation_strings.py`, and a two-column editor with the game's own font as a preview, protected
   placeholders and gender / plural selects), **Add translation file...** (button or drag and drop), **Export...**,
   **Delete...** (to the Windows Recycle Bin after one Yes/No; English is never deleted), a multi-select list,
-  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login, validated as
-  data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
+  **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
+  `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
+  recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
