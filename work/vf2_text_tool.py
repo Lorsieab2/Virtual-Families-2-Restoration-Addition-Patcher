@@ -34,6 +34,7 @@ from tkinter import colorchooser, filedialog, ttk
 import vf2_game_text as T
 import vf2_names
 import vf2_picture_image as pi
+import scroll_both
 from vf2_scrollbars import horizontal_bar
 
 TAB_TITLE = "Text"
@@ -495,7 +496,7 @@ class TextTab:
         box = ttk.Frame(left)
         box.pack(fill="x", pady=(8, 0))
         self.text = tk.Text(box, height=5, width=60, wrap="none", undo=True, font=("Segoe UI", 11))
-        bar = ttk.Scrollbar(box, orient="vertical", command=self.text.yview)
+        bar = scroll_both.AlwaysScrollbar(box, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="x", expand=True)
@@ -533,8 +534,8 @@ class TextTab:
         holder.pack(fill="both", expand=True, pady=(6, 0))
         self.canvas = tk.Canvas(holder, width=PREVIEW_W, height=PREVIEW_H, highlightthickness=1,
                                 highlightbackground="#c0c0c0", background=dict(BACKGROUNDS)[DEFAULT_BACKGROUND])
-        ybar = ttk.Scrollbar(holder, orient="vertical", command=self.canvas.yview)
-        xbar = ttk.Scrollbar(holder, orient="horizontal", command=self.canvas.xview)
+        ybar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=self.canvas.yview)
+        xbar = scroll_both.AlwaysScrollbar(holder, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         ybar.grid(row=0, column=1, sticky="ns")
@@ -566,10 +567,7 @@ class TextTab:
         holder.pack(fill="both", expand=True, pady=(8, 0))
         canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0, height=90,
                            background=ttk.Style(self.window).lookup("TFrame", "background") or "#f0f0f0")
-        bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
+        scroll_both.bars(canvas, holder)                # both bars, always shown (the owner, 2026-12-12)
         self.accent_frame = ttk.Frame(canvas)
         canvas.create_window((0, 0), window=self.accent_frame, anchor="nw")
         self.accent_frame.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -626,8 +624,8 @@ class TextTab:
         self.results.column("code", width=80, stretch=False)
         self.results.column("name", width=240)
         self.results.column("from", width=160, stretch=False)
-        ybar = ttk.Scrollbar(holder, orient="vertical", command=self.results.yview)
-        xbar = ttk.Scrollbar(holder, orient="horizontal", command=self.results.xview)
+        ybar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=self.results.yview)
+        xbar = scroll_both.AlwaysScrollbar(holder, orient="horizontal", command=self.results.xview)
         self.results.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
         ybar.pack(side="right", fill="y")
         xbar.pack(side="bottom", fill="x")

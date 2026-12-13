@@ -3797,6 +3797,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_line_colours.py",
             "vf2_tree_editor_tools.py",
             "vf2_scrollbars.py",
+            "scroll_both.py",
             "vf2_gdiplus.py",
             "vf2_picture_maker.py",
             "vf2_my_pictures.py",

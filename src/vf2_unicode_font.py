@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_game_text as T
 import vf2_glyph_render as R
+import scroll_both
 from vf2_scrollbars import fit_window, window_page
 
 TITLE = "Unicode Font"
@@ -249,10 +250,7 @@ class UnicodeFontWindow:
         box = ttk.Frame(left)
         box.pack(fill="y", expand=True, pady=(4, 0))
         self.face_list = tk.Listbox(box, width=34, height=20, exportselection=False)
-        sb = ttk.Scrollbar(box, orient="vertical", command=self.face_list.yview)
-        self.face_list.configure(yscrollcommand=sb.set)
-        self.face_list.pack(side="left", fill="y")
-        sb.pack(side="left", fill="y")
+        scroll_both.bars(self.face_list, box)           # both bars, always shown (the owner, 2026-12-12)
         self.face_list.bind("<<ListboxSelect>>", lambda _e: self.face_picked())
         right = ttk.Frame(middle)
         right.pack(side="left", fill="both", expand=True, padx=(12, 0))
