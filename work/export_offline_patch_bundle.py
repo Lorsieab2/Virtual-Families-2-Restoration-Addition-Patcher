@@ -187,6 +187,7 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "family_history",
     "family_statistics",
     "last_names",
+    "number_names_automatically",
     "r_refreshes_store",
     "render_unicode_in_game_fonts",
     "copy_paste_text_boxes",
@@ -449,6 +450,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "family_history",
     "family_statistics",
     "last_names",
+    "number_names_automatically",
     "r_refreshes_store",
     "expanded_flea_market",
     "free_guaranteed_cheats",
@@ -730,6 +732,16 @@ SETTINGS = [
         "description": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose. An adopted child (The Little Visitor, Adoption Services) takes the family's last name: the one a baby of the current couple would get by the same rules, or the founder's last name when that gives none. A married-in spouse and the founder who starts a family arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them: Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
         # On by default, an Optional row, as the Virtual Villagers patcher's Villagers Have Last Names
         # (data/vv*_last_names_feature.json "enabled": true).
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "number_names_automatically",
+        "label": "Number Duplicate Names Automatically",
+        "description": "A baby named like a living family member is numbered as it is named, as the Virtual Villagers patcher's villagers are: when someone at home already has the baby's whole name (\"Chip Kenobi\", or a numbered \"Chip Kenobi II\"), the baby takes the next number after the highest one of them holds, an unnumbered one counting as I (\"Chip Kenobi\" is born \"Chip Kenobi II\"; with a Chip Kenobi I and a Chip Kenobi III at home, \"Chip Kenobi IV\"). A number is never given twice: every number given, and every number Repair Saves & Logs' Number duplicate names gives, is kept in a small file beside each save (Virtual Families 2 Patcher\\Save N\\Data\\Number Names), so a baby named like a namesake who died or left takes the number after theirs too. The number is given the moment the baby is conceived, right after its last name, so the Family Tree, Up to 28 Children's record and the Family History log see the numbered name, and it is part of the name the game saves. The family member who already had the name keeps it until Repair Saves & Logs' Number duplicate names makes them \"I\" (in the save and every log, after a backup). A baby whose name already ends in a numeral is left as it is, and so is a numbered name longer than the 18 bytes a name keeps. On by default, as in the Virtual Villagers patcher. Not yet tested in a running game. **Needs Last Names: its DLL names each baby and asks this one for the number.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Last Names DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's "Number villagers who share a name automatically" (on by default there; the
+        # VF1 patcher's NumberNamesAutomatically). DLL only: vf2lastnames_b200.dll loads vf2numbers_b200.dll, so no
+        # executable byte changes. Its records require last_names too (setting_dependencies).
         "default": True,
         "category": "optional",
     },
@@ -1995,6 +2007,59 @@ def last_names_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "last_names"],
             "note": note + " Disabling Last Names removes only this exact file.",
+        })
+    return records
+
+
+NUMBER_NAMES_DLL_NAME = "vf2numbers_b200.dll"
+NUMBER_NAMES_INI_NAME = "vf2numbers.ini"
+NUMBER_NAMES_INI_TEXT = "[Patches]\r\nNumberNamesAutomatically=1\r\n"
+
+
+def number_names_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Number Duplicate Names Automatically DLL and its one-line ini, beside the game only while that setting AND
+    Last Names are on. No executable byte: the Last Names DLL (itself loaded by the executable's .vf2lnam loader)
+    loads vf2numbers_b200.dll when vf2numbers.ini says NumberNamesAutomatically=1 and asks it for each baby's number
+    (docs/NUMBER_NAMES.md). A build without the Last Names loader (no LastNames contract) gets no records."""
+    if not isinstance(build_manifest_data.get("LastNames"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Last Names loader; pass --number-names-dll with the built "
+            f"{NUMBER_NAMES_DLL_NAME} (runtime\\native\\build_b200numbers.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != NUMBER_NAMES_DLL_NAME:
+        raise ValueError(f"--number-names-dll must be an existing {NUMBER_NAMES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Number Names DLL")
+    data = dll_path.read_bytes()
+    if b"B200Numbers_Next" not in data:
+        raise ValueError("The Number Names DLL must be the shipped build (exports B200Numbers_Next).")
+    payload_dir = bundle_dir / "payload" / "NumberNames"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / NUMBER_NAMES_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / NUMBER_NAMES_INI_NAME
+    staged_ini.write_bytes(NUMBER_NAMES_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Number Duplicate Names Automatically companion DLL, loaded by the Last Names DLL."),
+        (staged_ini, "Number Duplicate Names Automatically switch (NumberNamesAutomatically=1) read by the Last "
+                     "Names DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "last_names", "number_names_automatically"],
+            "note": note + " Disabling Number Duplicate Names Automatically removes only this exact file.",
         })
     return records
 
@@ -7318,6 +7383,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.last_names_dll).resolve() if getattr(args, "last_names_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(number_names_asset_patches(
+            bundle_dir,
+            Path(args.number_names_dll).resolve() if getattr(args, "number_names_dll", None) else None,
+            build_manifest_data,
+        ))
         if not skin_tones_held():    # held for the next release (owner, 2026-11-28): no DLL, ini or masks
             asset_patches.extend(skin_tones_asset_patches(
                 bundle_dir,
@@ -8016,6 +8086,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
+    parser.add_argument("--number-names-dll", help="The built vf2numbers_b200.dll (runtime\\native\\build_b200numbers.bat) to ship behind the number_names_automatically setting (vf2lastnames_b200.dll loads it, so it adds no executable byte). Required when the build has the Last Names loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
     parser.add_argument("--gender-dll", help="The built vf2gender_b200.dll (runtime\\native\\build_b200gender.bat) to ship behind the change_sex_and_gender and cheat_upgrades settings (the Story / Cheat Upgrades DLL loads it). Required when the build has the Story / Cheat Upgrades loader.")

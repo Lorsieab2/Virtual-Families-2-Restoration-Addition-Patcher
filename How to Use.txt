@@ -497,7 +497,11 @@ Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole
 name for the same looks and sex comes back), and Number duplicate names (two
 called Soda become Soda I and Soda II, oldest first, the dead too). The Family
 Tree Maker's Number duplicate names asks (OK / Cancel) to do the same in the
-save and logs.
+save and logs. With the Number Duplicate Names Automatically patch on (with
+Last Names), a baby named like someone at home is numbered as it is conceived
+("Chip Kenobi" is born "Chip Kenobi II"); a number is never given twice, as
+every number used is kept in Virtual Families 2 Patcher\Save N\Data\Number
+Names.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now

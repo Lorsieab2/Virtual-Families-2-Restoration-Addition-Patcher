@@ -36,6 +36,15 @@
 // (which retargets three of the same calls and requires the stock target), and calls B200LastNames_Startup() once.
 // Installing is: setting -> resolve -> plan -> apply, all or nothing; each hooked call may go to the stock function
 // or to a handler outside the executable (another companion's), and the handler here calls whichever it found.
+//
+// NUMBER DUPLICATE NAMES AUTOMATICALLY (docs/NUMBER_NAMES.md): while vf2numbers.ini beside this DLL says [Patches]
+// NumberNamesAutomatically=1, this DLL loads vf2numbers_b200.dll from its own folder and, right after a baby's last
+// name (each birth's AddOffspring call, before the call), asks it for the baby's number: a baby named like a living
+// family member takes the next number ("Chip Kenobi" is born "Chip Kenobi II"), written into the baby's name before
+// the Family Tree, Up to 28 Children's record or any log sees it. The Virtual Villagers patcher's companion that names
+// a baby calls its "VVFP Number Names.dll" at the same point, right after the last-name rule. Everyone else living at
+// home is read from the household array the baby is in (its slot field gives its place; every other villager there
+// is checked to hold its own place).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -47,9 +56,10 @@
 
 // ---------------------------------------------------------------- status
 struct LnStatus {
-    unsigned magic, version, requested, resolved, installed, writeMask, births, arrivals, given;
+    unsigned magic, version, requested, resolved, installed, writeMask, births, arrivals, given, numbered;
 };
-extern "C" __declspec(dllexport) volatile LnStatus B200LastNames_Status = { LN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) volatile LnStatus B200LastNames_Status = { LN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0,
+                                                                            0 };
 
 static unsigned Sites[LN_SITE_COUNT];
 #define SITE(name) (Sites[LN_SITE_##name])
@@ -411,9 +421,8 @@ static unsigned Append(char *out, unsigned at, unsigned cap, const char *s) {
     return at;
 }
 
-// <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat;
-// `folders` (optional) gets the four folders to make, nul-separated.
-static bool RecordPath(int slot, char *out, unsigned cap) {
+// "<save folder>\Virtual Families 2 Patcher\Save <N>\Data\<what>\Virtual Families 2 <what> - Save <N>.dat".
+static bool DataPath(int slot, const char *what, char *out, unsigned cap) {
     unsigned gs = GameState();
     if (!gs || slot < 1 || slot > 5) return false;
     const unsigned *vtable = *(const unsigned *const *)gs;
@@ -429,11 +438,17 @@ static bool RecordPath(int slot, char *out, unsigned cap) {
     char digit[2] = { (char)('0' + slot), 0 };
     at = Append(out, at, cap, "Virtual Families 2 Patcher\\Save ");
     at = Append(out, at, cap, digit);
-    at = Append(out, at, cap, "\\Data\\Last Names\\Virtual Families 2 Last Names - Save ");
+    at = Append(out, at, cap, "\\Data\\");
+    at = Append(out, at, cap, what);
+    at = Append(out, at, cap, "\\Virtual Families 2 ");
+    at = Append(out, at, cap, what);
+    at = Append(out, at, cap, " - Save ");
     at = Append(out, at, cap, digit);
     at = Append(out, at, cap, ".dat");
     return at + 1 < cap;
 }
+
+static bool RecordPath(int slot, char *out, unsigned cap) { return DataPath(slot, "Last Names", out, cap); }
 
 static void LoadRecord(int slot) {
     RecordSize = 0;
@@ -456,9 +471,10 @@ static void LoadRecord(int slot) {
 // earlier family's record -- its rules and the names it used -- is not this family's. It is moved aside, never
 // deleted, to "...Save <N> (earlier family).dat" beside it (replacing an older one there), so the new family starts
 // with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
-static void SetAsideRecord(int slot) {
+// The Number Names file (the numbers the earlier family gave) is set aside the same way while numbering is on.
+static void SetAside(int slot, const char *what) {
     char path[MAX_PATH + 128], aside[MAX_PATH + 160];
-    if (!slot || !RecordPath(slot, path, sizeof(path))) return;
+    if (!slot || !DataPath(slot, what, path, sizeof(path))) return;
     unsigned n = Len(path, sizeof(path));
     if (n < 4) return;
     unsigned k = 0;
@@ -843,6 +859,94 @@ static void OnBirth(unsigned char *mother, unsigned char *baby) {
     if (last.n && Fits(field, n, last)) Give(baby, last, slot, from);
 }
 
+// ================================================================ Number Duplicate Names Automatically
+// vf2numbers_b200.dll (loaded by B200LastNames_Startup while vf2numbers.ini says NumberNamesAutomatically=1). Names
+// cross in UTF-8; the save's file is
+//   <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Number Names\Virtual Families 2 Number Names - Save <N>.dat
+typedef int (__cdecl *NumbersNextFn)(const char *file, const char *name, const char *const *living, int count);
+typedef int (__cdecl *NumbersNumeralFn)(int number, char *out, int cap);
+typedef int (__cdecl *NumbersGivenFn)(const char *file, const char *name, int number);
+static NumbersNextFn NumbersNext;
+static NumbersNumeralFn NumbersNumeral;
+static NumbersGivenFn NumbersGiven;
+
+// A stored name (`n` bytes) in UTF-8, without trailing spaces; false when it does not fit or is empty.
+static bool StoredUtf8(const unsigned char *s, unsigned n, char *out, unsigned cap) {
+    unsigned cps[64];
+    unsigned count = ut::Decode(s, n, cps, 64), m = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned char b[4];
+        unsigned k = ut::PutUtf8(cps[i], b);
+        if (!k || m + k >= cap) return false;
+        Copy(out + m, b, k);
+        m += k;
+    }
+    while (m && out[m - 1] == ' ') --m;
+    out[m] = 0;
+    return m != 0;
+}
+
+// The baby numbered when someone living at home has their full name (vf2numbers_b200.dll decides; nothing happens
+// without it). Right after the baby's last name, so the name numbered is the name the baby keeps.
+static bool InImage(unsigned va);
+static char NumbersLiving[LN_HOUSEHOLD_SLOTS][4 * kNameMax + 4];
+static void NumberBorn(unsigned char *baby) {
+    if (!NumbersNext || !NumbersNumeral || !NumbersGiven || !baby) return;
+    unsigned char *field = baby + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    while (n && field[n - 1] == ' ') --n;
+    static char u[4 * kNameMax + 4], file[MAX_PATH + 160], numeral[24];
+    if (!n || EndsWithMark(field, n) || !StoredUtf8(field, n, u, sizeof(u))) return;
+    int place = I32(baby, LN_VILLAGER_SLOT);
+    if (place < 0 || place >= (int)LN_HOUSEHOLD_SLOTS) return;
+    unsigned char *first = baby - (unsigned)place * LN_VILLAGER_STRIDE;
+    // the household array is the villager manager's, a global of the executable: a baby anywhere else is not numbered
+    if (!InImage((unsigned)first) || !InImage((unsigned)first + LN_HOUSEHOLD_SLOTS * LN_VILLAGER_STRIDE - 1)) return;
+    const char *living[LN_HOUSEHOLD_SLOTS];
+    int count = 0;
+    for (int i = 0; i < (int)LN_HOUSEHOLD_SLOTS; ++i) {
+        unsigned char *v = first + (unsigned)i * LN_VILLAGER_STRIDE;
+        if (v == baby || I32(v, LN_VILLAGER_SLOT) != i) continue;      // not the household array's own villager
+        if (!v[LN_VILLAGER_ACTIVE] || v[LN_VILLAGER_LEFT_HOME] || I32(v, LN_VILLAGER_HEALTH) <= 0) continue;
+        const unsigned char *other = v + LN_VILLAGER_NAME;
+        if (StoredUtf8(other, Len((const char *)other, LN_VILLAGER_NAME_LEN - 1), NumbersLiving[count],
+                       sizeof(NumbersLiving[count])))
+            living[count] = NumbersLiving[count], ++count;
+    }
+    int slot = CurrentSlot();
+    bool known = slot && DataPath(slot, "Number Names", file, sizeof(file));
+    int number = NumbersNext(known ? file : 0, u, living, count);
+    int nl = number >= 2 ? NumbersNumeral(number, numeral, (int)sizeof(numeral)) : 0;
+    if (nl <= 0 || n + 1 + (unsigned)nl > LN_NAME_ROOM) return;   // no number, or no room: left for Repair
+    unsigned char out[LN_VILLAGER_NAME_LEN];
+    Zero(out, sizeof(out));
+    Copy(out, field, n);
+    out[n] = ' ';
+    Copy(out + n + 1, numeral, (unsigned)nl);
+    Copy(field, out, LN_VILLAGER_NAME_LEN);
+    ++B200LastNames_Status.numbered;
+    NumbersGiven(known ? file : 0, u, number);
+}
+
+// vf2numbers_b200.dll beside this one, while vf2numbers.ini says [Patches] NumberNamesAutomatically=1. Without it (the
+// setting off, the file missing or not that DLL) no baby is numbered.
+static void LoadNumbers() {
+    wchar_t path[MAX_PATH];
+    unsigned n = 0;
+    while (Folder[n] && n + 24 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    const wchar_t *ini = L"vf2numbers.ini";
+    for (unsigned i = 0; i <= 14; ++i) path[n + i] = ini[i];
+    if (GetPrivateProfileIntW(L"Patches", L"NumberNamesAutomatically", 0, path) != 1) return;
+    const wchar_t *dll = L"vf2numbers_b200.dll";
+    for (unsigned i = 0; i <= 19; ++i) path[n + i] = dll[i];
+    HMODULE numbers = LoadLibraryW(path);
+    if (!numbers) return;
+    NumbersNext = (NumbersNextFn)GetProcAddress(numbers, "B200Numbers_Next");
+    NumbersNumeral = (NumbersNumeralFn)GetProcAddress(numbers, "B200Numbers_Numeral");
+    NumbersGiven = (NumbersGivenFn)GetProcAddress(numbers, "B200Numbers_Given");
+    if (!NumbersNext || !NumbersNumeral || !NumbersGiven) NumbersNext = 0;
+}
+
 // ================================================================ the hooks
 typedef bool (__thiscall *TreeVillagerFn)(void *tree, void *villager);
 typedef bool (__thiscall *TreeTwoFn)(void *tree, void *a, void *b);
@@ -850,9 +954,11 @@ static TreeVillagerFn NextBirth[3], NextNewFamily, NextArrival[3];
 static TreeTwoFn NextMarriage;
 static unsigned char *gMother;
 
-static bool __fastcall Birth1(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[0](tree, baby); }
-static bool __fastcall Birth2(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[1](tree, baby); }
-static bool __fastcall Birth3(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[2](tree, baby); }
+// Each baby: its last name (OnBirth), then its number (NumberBorn), before AddOffspring records it.
+static void Born(void *baby) { OnBirth(gMother, (unsigned char *)baby); NumberBorn((unsigned char *)baby); }
+static bool __fastcall Birth1(void *tree, void *, void *baby) { Born(baby); return NextBirth[0](tree, baby); }
+static bool __fastcall Birth2(void *tree, void *, void *baby) { Born(baby); return NextBirth[1](tree, baby); }
+static bool __fastcall Birth3(void *tree, void *, void *baby) { Born(baby); return NextBirth[2](tree, baby); }
 static void *BirthHandlers[3] = { (void *)&Birth1, (void *)&Birth2, (void *)&Birth3 };
 // Impregnate's mother is edi at each of its AddOffspring calls (this, kept in edi through the whole function): the
 // stub keeps it and goes on to the handler with the stack as the call left it (the return address, the baby).
@@ -873,7 +979,8 @@ static bool __fastcall Marriage(void *tree, void *, void *a, void *b) {
     return NextMarriage(tree, a, b);
 }
 static bool __fastcall NewFamily(void *tree, void *, void *villager) {
-    SetAsideRecord(CurrentSlot());          // the earlier family's rules are not the new family's
+    SetAside(CurrentSlot(), "Last Names");  // the earlier family's rules are not the new family's
+    if (NumbersNext) SetAside(CurrentSlot(), "Number Names");   // nor the numbers it gave
     OnArrival((unsigned char *)villager);
     return NextNewFamily(tree, villager);
 }
@@ -1193,6 +1300,7 @@ extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     B200LastNames_Status.resolved = 1;
     if (!Apply(plan)) return;
     B200LastNames_Status.installed = 1;
+    LoadNumbers();
     // the Maid and the Gardener: on their own, so a game without the site still gets the family's last names
     static HookWrite staff;
     if (PlanStaff(staff)) {

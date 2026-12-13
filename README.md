@@ -1342,6 +1342,20 @@ release bundle, like almost everything else)
   call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
   Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
   `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
+- **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **on by default**, as the
+  Virtual Villagers patcher's "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a
+  baby named like a living family member is numbered the moment it is conceived, right after its last name: it takes
+  the next number after the highest one a living namesake holds, an unnumbered one counting as I ("Chip Kenobi" is
+  born "Chip Kenobi II"), and never a number given before: every number given, by the DLL or by Repair Saves & Logs'
+  Number duplicate names, is kept in `Virtual Families 2 Patcher\Save N\Data\Number Names\Virtual Families 2 Number
+  Names - Save N.dat` (the Virtual Villagers patcher's file, header `VF2 NUMBER NAMES v1`, with the save's own
+  `auto<TAB>on/off` line). A name that already ends in a numeral, or a numbered name longer than 18 bytes, is left for
+  Repair. `vf2numbers_b200.dll` (`runtime\native\build_b200numbers.bat`) holds no game address and installs no hook:
+  `vf2lastnames_b200.dll` loads it while `vf2numbers.ini` says `NumberNamesAutomatically=1` and asks it for each
+  baby's number in its Impregnate handlers, reading the others at home from the household array the baby is in (no
+  new pin, no executable byte). A new family sets the earlier family's file aside, as the Last Names record. **Not
+  live tested.** See `docs/NUMBER_NAMES.md`; tests: `tests/test_b200_number_names.py`,
+  `tests/test_number_and_cut_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's

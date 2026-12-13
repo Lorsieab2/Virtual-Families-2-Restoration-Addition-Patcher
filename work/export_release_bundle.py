@@ -113,6 +113,10 @@ def main() -> int:
     parser.add_argument("--last-names-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2lastnames_b200.dll"),
                         help="Built vf2lastnames_b200.dll (build_b200lastnames.bat) shipped behind the last_names setting")
+    # Number Duplicate Names Automatically: the Last Names DLL loads it (build_b200numbers.bat); no executable byte.
+    parser.add_argument("--number-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2numbers_b200.dll"),
+                        help="Built vf2numbers_b200.dll shipped behind the number_names_automatically setting")
     parser.add_argument("--revive-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2revive_b200.dll"),
                         help="Built vf2revive_b200.dll (build_b200revive.bat) shipped behind the revive setting")
@@ -282,6 +286,7 @@ def main() -> int:
                         ("--gender-dll", args.gender_dll),
                         ("--original-looks-dll", args.original_looks_dll),
                         ("--last-names-dll", args.last_names_dll),
+                        ("--number-names-dll", args.number_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),

@@ -1005,7 +1005,13 @@ def _kind_number_names(ctx: Context) -> Repair | None:
     lines = list(wanted.lines) + [f"Left as it is: {note}." for note in wanted.notes]
     lines.append("The numbered names go into the save, every data file, the Family History log, the Family Tree "
                  "Maker's files, the Names file and the Last Names file.")
-    return Repair(number_names.KIND_ID, number_names.LABEL, lines, _rename_changes(ctx, work),
+    changes = _rename_changes(ctx, work)
+    # The save's Number Names file keeps every number now in use, so none is ever given again (vf2numbers_b200.dll
+    # reads it at each baby; the Virtual Villagers patcher's record_used).
+    path, before, after = number_names.file_after(ctx.folder, ctx.slot, wanted)
+    if after is not None:
+        changes.append(Change(path, before, after))
+    return Repair(number_names.KIND_ID, number_names.LABEL, lines, changes,
                   renamed=_renamed(ctx, wanted.renamed), count=len(wanted.renamed))
 
 

@@ -217,7 +217,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "b200gender.cpp", "b200origlook.cpp", "b200headlook.cpp",
                  # Free Placement shows no text: its literals are its log file's name, its log lines and the
                  # companions' export names
-                 "b200freeplace.cpp"}
+                 "b200freeplace.cpp",
+                 # Number Duplicate Names Automatically shows no text: its literal is its file's header; its harness
+                 # (never shipped) prints its checks' own lines and the names it numbers
+                 "b200numbers.cpp", "numbers_harness.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
