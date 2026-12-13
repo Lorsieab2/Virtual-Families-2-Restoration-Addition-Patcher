@@ -82,7 +82,7 @@ Release ZIPs and compiled game payloads are intentionally not committed to the s
 
 Vanilla *Virtual Families 2* saves are compatible with the modded version. The patcher creates a separate modded game folder by default and does not overwrite the selected vanilla installation.
 
-Note that VF2 derives its save folder from the executable's own filename: saves live in `Documents\LDW\<exe name>\`, where `<exe name>` is the executable's filename with its extension removed. A modded or playtest EXE with a different filename therefore starts with its own empty save folder rather than continuing an existing family.
+Note that VF2 derives its save folder from the executable's own filename: saves live in `Documents\LDW\<exe name>\`, where `<exe name>` is the executable's filename up to its FIRST dot, as the game cuts it: `VF2 v1.2 Test.exe` saves in `Documents\LDW\VF2 v1\`. (This line said "with its extension removed" before; that was wrong for a name with more than one dot.) A modded or playtest EXE with a different filename therefore starts with its own empty save folder rather than continuing an existing family.
 
 ## What the patcher does
 
