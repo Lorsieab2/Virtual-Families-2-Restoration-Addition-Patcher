@@ -16,9 +16,9 @@
 //   <save folder>\Virtual Families 2 Patcher\Save <N>\Logs\Family History\Family History <k>.txt
 //
 // The file opens with "Family: <name> (Save <N>)"; after 2000 records the next one opens file <k+1>. A new family
-// (the adoption of a founder, unless it follows Evict Family) and Start Over delete that slot's folder, Backups
-// excepted; an existing family seen for the first time gets its Family Tree as "[backfilled, no date] Family
-// Tree <n>" records, once (never when the log already holds a record).
+// (the adoption of a founder, unless it follows Evict Family) and Start Over delete that slot's folder, Backups and
+// pictures excepted (WipeSlot); an existing family seen for the first time gets its Family Tree as "[backfilled, no
+// date] Family Tree <n>" records, once (never when the log already holds a record).
 //
 // The B200 executable is RELOCATED (DYNAMICBASE) and each matrix variant links to different addresses, so this
 // DLL holds NO game address. b200history_sites.h (generated and proved by runtime/tools/gen_b200_history_sites.py)
@@ -1192,9 +1192,37 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 }
 
 // ================================================================ wiping a slot (Start Over, a new family)
-// Deletes everything in <save folder>\Virtual Families 2 Patcher\Save <slot>\ except a Backups folder in it.
-static void DeleteTree(char *path, unsigned len, unsigned cap, bool top) {
+// Deletes everything in <save folder>\Virtual Families 2 Patcher\Save <slot>\ but what the Virtual Villagers Fun
+// Patcher's Start Over keeps (its native/shared/save_reset.c, wipe_walk and wipe_file), in any folder of it:
+//   * a folder named Backups, never entered (Copy Player Slot's "Backups\Replaced by copy <date> ..." is there; the
+//     copies Repair Saves & Logs makes first, "Backup <date> (before repair)", are in the save folder's own Backups,
+//     never in a slot's folder);
+//   * every picture, by its name's end: .png, .jpg, .jpeg, .bmp, .gif (VV's list, the Family Tree Maker's
+//     PICTURE_TYPES): the tree pictures in Family Tree ("Virtual Families 2 Family Tree - Save <N>.png" and its
+//     " - Page <k>.png"), the pictures Export as Picture saves in Data\Family Tree (its first folder) and the pasted
+//     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
+// Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
+// Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
+// deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
+// counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
+// `deeper`: a Backups folder further down was; `root`: the slot folder's path length, set by the outermost
+// DeleteTree).
+static struct { unsigned removed, pictures, failed, backups, deeper, root; } Wiped;
+
+static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
+    unsigned n = Length(name), t = Length(tail);
+    return n >= t && SameNameIgnoringCase(name + n - t, tail);
+}
+
+static bool IsPicture(const char *name) {
+    return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpg")
+        || EndsWithNameIgnoringCase(name, ".jpeg") || EndsWithNameIgnoringCase(name, ".bmp")
+        || EndsWithNameIgnoringCase(name, ".gif");
+}
+
+static void DeleteTree(char *path, unsigned len, unsigned cap) {
     if (len + 4 >= cap) return;
+    if (!Wiped.root) Wiped.root = len;
     Copy(path + len, "\\*", 3);
     WIN32_FIND_DATAA found;
     HANDLE h = FindFirstFileA(path, &found);
@@ -1203,18 +1231,25 @@ static void DeleteTree(char *path, unsigned len, unsigned cap, bool top) {
     do {
         const char *name = found.cFileName;
         if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) continue;
+        if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;   // a link: never followed or deleted
         bool dir = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        if (top && dir && SameNameIgnoringCase(name, "Backups")) continue;
+        if (dir && SameNameIgnoringCase(name, "Backups")) {
+            if (len == Wiped.root) Wiped.backups = 1;   // the slot folder's own
+            else Wiped.deeper = 1;
+            continue;
+        }
+        if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) continue;
         path[len] = '\\';
         Copy(path + len + 1, name, n + 1);
         if (dir) {
-            DeleteTree(path, len + 1 + n, cap, false);
+            DeleteTree(path, len + 1 + n, cap);
             RemoveDirectoryA(path);
         } else {
             if (found.dwFileAttributes & FILE_ATTRIBUTE_READONLY) SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
-            DeleteFileA(path);
+            if (DeleteFileA(path)) ++Wiped.removed;
+            else ++Wiped.failed;
         }
         path[len] = 0;
     } while (FindNextFileA(h, &found));
@@ -1268,10 +1303,31 @@ static void WipeSlot(int slot) {
     char path[MAX_PATH + 64];
     Text t;
     t.Init(path, sizeof(path));
+    Zero(&Wiped, sizeof(Wiped));
     if (!SlotRoot(slot, t)) return;
-    DeleteTree(path, t.n, sizeof(path), true);
+    DeleteTree(path, t.n, sizeof(path));
     ClearSession();
     ++B200History_Status.wipes;
+}
+
+// What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
+// when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
+// the slot folder has one, else "a Backups folder" when only a deeper one was kept, and "<k> pictures" (every kept
+// picture) when any, left out when nothing was kept; and
+// "  Not removed: <f> files (in use or read-only)" when any could not be deleted.
+static void WipedLines(Text &t) {
+    t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
+        .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {
+        t.S("  Kept: ");
+        if (Wiped.backups) t.S("the Backups folder");
+        else if (Wiped.deeper) t.S("a Backups folder");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(" and ");
+        if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
+        t.NL();
+    }
+    if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
+                          .S(" (in use or read-only)").NL();
 }
 
 // ================================================================ the events
@@ -1567,6 +1623,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
     Person p;
     Capture(v, p);
     const char *how;
+    bool cleared = false;
     // The evicted flag is this slot's only when the tree in memory is this slot's family (a load that failed leaves
     // the slot before's tree there); before any of those this session (0) the flag is trusted, as it always was.
     if (newFamily && afterEviction && (gTreeSlot == slot || gTreeSlot == 0)) {
@@ -1576,6 +1633,8 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
         // After Start Over its own record (written then, with its date) opens the new log.
         bool over = PendingStartOver(slot);
         WipeSlot(slot);
+        // an earlier family's files (not after Start Over, whose own record already says what went): said
+        cleared = !over && (Wiped.removed || Wiped.failed);
         CreateLog(slot);
         char path[MAX_PATH + 64];
         if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))
@@ -1591,6 +1650,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
     ToneLine(t, "  ", p);
     LastNameLine(t, "  ", p);
     Field(t, "  ", "How", how);
+    if (cleared) WipedLines(t);
     Generation(t, Generations());
     Write(slot, newFamily ? "Generation" : Word(HIST_STR_NEW_GENERATION), Body);
 }
@@ -1850,15 +1910,21 @@ static void __fastcall EvictHook(void *tree, void *) {
     NextEvict(tree);
 }
 
-// Start Over: the slot's folder is the next family's alone (Backups kept), and its log holds only the Start Over
-// record, dated now, until the slot's next family opens a new log with it (PendingStartOver). The game saves the
-// emptied family at once: after this Init call the stub calls 0x49AB50, which is Save(0) and Save(current slot)
-// through theGameState's vtable slot 14 (+38h), so the record never sits over a family that is still played.
+// Start Over: the slot's folder is the next family's alone (Backups and pictures kept: WipeSlot), and its log holds
+// only the Start Over record, dated now, saying what was removed and kept, until the slot's next family opens a new
+// log with it (PendingStartOver). The game saves the emptied family at once: after this Init call the stub calls
+// 0x49AB50, which is Save(0) and Save(current slot) through theGameState's vtable slot 14 (+38h), so the record never
+// sits over a family that is still played.
 static void __fastcall StartOverHook(void *state, void *) {
     int slot = CurrentSlot();
     if (slot) {
         WipeSlot(slot);
-        Write(slot, "Start Over", "  The earlier family's history was cleared.\r\n");
+        Text t;
+        if (Begin(t)) {
+            t.S("  The earlier family's history was cleared.").NL();
+            WipedLines(t);
+            Write(slot, "Start Over", Body);
+        }
         gTreeSlot = slot;
     }
     NextStartOver(state);

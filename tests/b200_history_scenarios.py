@@ -95,6 +95,7 @@ class FileSystem:
         self.finds = {}
         self.next = 0x100
         self.last_error = 0
+        self.locked = set()             # files another program holds open: DeleteFileA fails on them
         self.log = []
         self.heap = []                  # (address, bytes) of every HeapAlloc
         self.emu = None
@@ -204,6 +205,9 @@ class FileSystem:
         def delete(e):
             path = e.cstr(e.arg(0))
             fs.log.append(("DeleteFileA", path))
+            if fs.key(path) in fs.locked:
+                fs.last_error = 32                  # ERROR_SHARING_VIOLATION
+                return 0, 4
             if fs.files.pop(fs.key(path), None) is None:
                 fs.last_error = ERROR_FILE_NOT_FOUND
                 return 0, 4
@@ -1504,6 +1508,99 @@ def scenario_evict_then_new_family_keeps_the_log(w: HistoryWorld):
                                                        + ["  How: Founder (after the eviction)", "  Generation: 1"])
 
 
+def wiped(removed: str, kept: str | None) -> list:
+    """What a wipe's record says it removed and kept (b200history.cpp WipedLines): the Kept line names the Backups
+    folder only when one was there and the pictures only when any were, and is left out when nothing was kept."""
+    return ([f"  Removed: {removed} (the logs, the statistics, the data, and the Family Tree page and report)"]
+            + ([f"  Kept: {kept}"] if kept else []))
+
+
+def scenario_start_over_with_nothing_to_keep_says_no_kept_line(w: HistoryWorld):
+    founded(w)
+    w.start_over()
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."] + wiped("1 file", None))]
+
+
+def scenario_start_over_names_a_deeper_backups_folder(w: HistoryWorld):
+    """Only a deeper Backups folder (kept at any depth, as VV's): the Kept line names it as "a Backups folder"."""
+    founded(w)
+    deeper = f"{ROOT}1\\Data\\Backups\\keep.txt"
+    w.fs.write(deeper, b"kept")
+    w.start_over()
+    assert w.fs.read(deeper) == b"kept"
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."]
+                            + wiped("1 file", "a Backups folder"))]
+
+
+def scenario_start_over_keeps_one_picture_and_no_backups(w: HistoryWorld):
+    """No Backups folder in the slot's folder: the Kept line names only the picture ("1 picture", any kind)."""
+    founded(w)
+    picture = f"{ROOT}1\\Family Tree\\Virtual Families 2 Family Tree - Save 1.png"
+    w.fs.write(picture, b"x")
+    w.start_over()
+    assert w.fs.read(picture) == b"x"
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."]
+                            + wiped("1 file", "1 picture"))]
+    # a new family over an earlier family's files, with a picture and no Backups: the same rule (as
+    # scenario_a_start_over_stays_in_its_own_slot reaches Save 2's new family)
+    w.fs.write(w.history_path(1, 2), b"Family: Old Player (Save 2)\r\n[2026-01-01 00:00:00] Generation 1\r\n"
+                                     b"  Name: Old\r\n\r\n")
+    pasted = f"{ROOT}2\\Data\\Family Tree\\Pictures\\Pasted 1.png"
+    w.fs.write(pasted, b"x")
+    _to_a_slot_the_game_cannot_load(w, 2, "Gus")
+    assert w.fs.read(pasted) == b"x"
+    assert w.last(2)[1][-4:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", "1 picture") + ["  Generation: 1"])
+
+
+def scenario_start_over_keeps_backups_and_pictures_as_vv(w: HistoryWorld):
+    """As the Virtual Villagers Fun Patcher's Start Over (native/shared/save_reset.c wipe_walk / wipe_file): Backups
+    (never entered) and every picture (.png .jpg .jpeg .bmp .gif, in any folder: the tree pictures, the exported and
+    the pasted ones) stay; the logs, statistics, data (the .tree file, its edits, Last Names) and the tree's page and
+    report go; a file that cannot be deleted is said; another slot is never touched."""
+    founded(w)
+    root = f"{ROOT}1"
+    stem = "Virtual Families 2 Family Tree - Save 1"
+    kept = [root + "\\Backups\\b.txt",
+            root + "\\Backups\\Replaced by copy 2026-12-01 - Save 1 - Old\\Logs\\x.txt",
+            root + f"\\Family Tree\\{stem}.png", root + f"\\Family Tree\\{stem} - Page 2.PNG",
+            root + "\\Data\\Family Tree\\My tree.jpg", root + "\\Data\\Family Tree\\Big tree.JPEG",
+            root + "\\Data\\Family Tree\\Pictures\\Pasted 2026-12-13 10-00-00-000000.png",
+            root + "\\Data\\Family Tree\\Pictures\\scan.bmp", root + "\\Data\\Family Tree\\Pictures\\a.gif"]
+    gone = [root + f"\\Family Tree\\{stem}.html", root + f"\\Family Tree\\{stem}.txt",
+            root + f"\\Data\\Family Tree\\{stem}.tree", root + "\\Data\\Family Tree\\Edits - Save 1.json",
+            root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat",
+            root + "\\Statistics\\Family Statistics.txt", root + "\\Statistics\\Family Statistics.dat",
+            root + "\\Data\\Family Tree\\Pictures\\notes.png.txt"]
+    held = root + "\\Data\\Sex Changes\\Sex Changes - Save 1.txt"
+    for path in kept + gone + [held]:
+        w.fs.write(path, b"x")
+    w.fs.write(f"{ROOT}2\\Data\\Family Tree\\other.tree", b"other slot")
+    w.fs.locked.add(w.fs.key(held))
+    w.start_over()
+    log = w.history_path(1, 1)
+    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]])
+    assert all(w.fs.read(p) == b"x" for p in kept)
+    assert w.fs.read(f"{ROOT}2\\Data\\Family Tree\\other.tree") == b"other slot"
+    assert w.fs.key(root + "\\Data\\Last Names") not in w.fs.dirs, "an emptied folder goes"
+    assert w.fs.key(root + "\\Data\\Family Tree\\Pictures") in w.fs.dirs, "a folder with a kept picture stays"
+    # the old log and the eight files above went; seven pictures stayed; the held file is said
+    said = (["  The earlier family's history was cleared."] + wiped("9 files", "the Backups folder and 7 pictures")
+            + ["  Not removed: 1 file (in use or read-only)"])
+    assert w.records() == [("Start Over 1", said)]
+    # the next family: the pictures are still there, and its log opens with the Start Over record, its own
+    # first record saying nothing more about the wipe (Start Over's already did)
+    w.fs.locked.clear()
+    w.household(("Gus", MALE, 500))
+    w.new_family(0)
+    assert all(w.fs.read(p) == b"x" for p in kept)
+    assert w.records() == [
+        ("Start Over 1", said),
+        ("Generation 1", self_lines("Gus", 25, MALE) + ["  How: Founder (adopted and started the family)",
+                                                       "  Generation: 1"]),
+    ]
+
+
 def scenario_start_over_wipes_the_slot(w: HistoryWorld):
     founded(w)
     w.fs.write(f"{ROOT}1\\Backups\\keep.txt", b"kept")
@@ -1512,11 +1609,12 @@ def scenario_start_over_wipes_the_slot(w: HistoryWorld):
     log = w.history_path(1, 1)
     assert w.fs.under(f"{ROOT}1") == sorted([w.fs.key(f"{ROOT}1\\Backups\\keep.txt"), w.fs.key(log)]), \
         "only Backups is kept, and the log holds the Start Over"
-    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."])]
+    said = ["  The earlier family's history was cleared."] + wiped("1 file", "the Backups folder")
+    assert w.records() == [("Start Over 1", said)]
     w.household(("Gus", MALE, 500))
     w.new_family(0)
     assert w.records() == [
-        ("Start Over 1", ["  The earlier family's history was cleared."]),
+        ("Start Over 1", said),
         ("Generation 1", self_lines("Gus", 25, MALE) + ["  How: Founder (adopted and started the family)",
                                                        "  Generation: 1"]),
     ]
@@ -1544,7 +1642,9 @@ def scenario_a_start_over_stays_in_its_own_slot(w: HistoryWorld):
     w.start_over()
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-3:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", None) + ["  Generation: 1"])
     # back in Save 1, its new family: the Start Over is still Save 1's
     w.set_slot(1)
     for s in range(30):
@@ -1564,7 +1664,9 @@ def scenario_an_eviction_stays_in_its_own_slot(w: HistoryWorld):
     one = w.history(1, 1)
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-3:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", None) + ["  Generation: 1"])
     assert w.history(1, 1) == one, "Save 1's log is untouched"
 
 
@@ -1608,6 +1710,9 @@ def scenario_new_family_wipes_the_old_one(w: HistoryWorld):
     w.household(("Hal", MALE, 500))
     w.new_family(0)
     assert w.headings() == ["Generation 1"]
+    # the earlier family's log it removed is said in the new family's first record
+    # (the Generation line after them is the tree's count, which this world's tree still holds from founded())
+    assert w.records()[0][1][-2:-1] == wiped("1 file", None)
     assert w.fs.read(f"{ROOT}2\\Logs\\Family History\\Family History 1.txt") == b"another slot\r\n"
 
 
@@ -2183,7 +2288,10 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_remarriage_over_a_dead_spouse_the_log_never_saw, scenario_divorce_and_remarriage,
        scenario_random_events, scenario_random_event_title_is_the_dialogs, scenario_the_choice_is_the_dialogs,
        scenario_children_join_and_leave, scenario_next_generation, scenario_evict_then_new_family_keeps_the_log,
-       scenario_start_over_wipes_the_slot, scenario_new_family_wipes_the_old_one, scenario_backfill_once,
+       scenario_start_over_wipes_the_slot, scenario_start_over_keeps_backups_and_pictures_as_vv,
+       scenario_start_over_with_nothing_to_keep_says_no_kept_line, scenario_start_over_keeps_one_picture_and_no_backups,
+       scenario_start_over_names_a_deeper_backups_folder,
+       scenario_new_family_wipes_the_old_one, scenario_backfill_once,
        scenario_a_start_over_stays_in_its_own_slot, scenario_an_eviction_stays_in_its_own_slot,
        scenario_a_start_over_outlives_the_game_being_closed,
        scenario_a_revived_person_who_dies_again_is_logged_again, scenario_the_log_name_for_revive_is_the_whole_name,
