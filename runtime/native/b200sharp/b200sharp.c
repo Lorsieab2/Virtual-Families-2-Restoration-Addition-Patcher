@@ -472,6 +472,10 @@ static DWORD vvfp_patcher_file_path_w(wchar_t *out, DWORD cap, const char *leaf)
 
 #include "hd_render_vf2.h"
 
+/* H11, VV's VvfpHdOffscreen (hd_render_vf2.h), under VV's own undecorated name: a companion that draws, fills or frees
+   a surface with SDL directly, not through the game's imports, says so (vf2unicode_b200.dll's remade font copies). */
+#pragma comment(linker, "/EXPORT:VvfpHdOffscreen=_VvfpHdOffscreen@16")
+
 /* ---- the game's imports ------------------------------------------------------------------------------------------- */
 
 static int __cdecl sp_update_texture(void *texture, const void *rect, const void *pixels, int pitch) {

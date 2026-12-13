@@ -40,7 +40,7 @@ for %%E in (ed_step1 ed_step2 fit_rows fit_columns pixel_sharp) do (
     "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_sp_%%E /Fh "%SHADERS%\sharp_picture_%%E.h" "%COMMON%\sharp_picture.hlsl" >nul || exit /b 1
 )
 "%FXC%" /nologo /T vs_3_0 /E vs_draw /O3 /Vn g_hd_vs_draw /Fh "%SHADERS%\hd_vs_draw.h" "%SRC%\hd\hd_shaders.hlsl" >nul || exit /b 1
-for %%E in (ps_tex ps_color ps_box ps_tint ps_sdl) do (
+for %%E in (ps_tex ps_color ps_box ps_tint ps_sdl ps_ex) do (
     "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_hd_%%E /Fh "%SHADERS%\hd_%%E.h" "%SRC%\hd\hd_shaders.hlsl" >nul || exit /b 1
 )
 "%FXC%" /nologo /T ps_3_0 /E ps_derive /O3 /Vn g_hd_ps_derive /Fh "%SHADERS%\hd_ps_derive.h" "%SRC%\hd\hd_vf2_shaders.hlsl" >nul || exit /b 1

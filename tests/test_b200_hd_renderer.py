@@ -87,6 +87,22 @@ def test_the_copies_are_the_virtual_villagers_files_byte_for_byte():
         assert _git_blob(data) == pins["git_blob"], name
 
 
+def test_the_offscreen_export_is_vvs_and_unicode_names_says_what_it_frees():
+    """VV's VvfpHdOffscreen (op 1 fill, op 2 scaled blit, op 3 free), exported under VV's undecorated name; Unicode
+    Names, the one companion that frees a surface the game made with SDL directly (a font's tinted copy, remade when
+    the font's sheet grows), tells HD before the free, so a new surface at the same address is never the old one."""
+    body = RENDER[RENDER.index("void __stdcall VvfpHdOffscreen("):]
+    body = body[:body.index("\n}\n") + 3]
+    for op in ("op == 1 && args != NULL", "op == 2 && target != NULL", "op == 3", "hd_reg_free(&hd_reg, surface)"):
+        assert op in body, op
+    assert '#pragma comment(linker, "/EXPORT:VvfpHdOffscreen=_VvfpHdOffscreen@16")' in SHARP
+    uni = (RUNTIME / "native" / "b200unicode" / "b200unicode.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert 'GetModuleHandleW(L"vf2sharp_b200.dll")' in uni and 'GetProcAddress(sharp, "VvfpHdOffscreen")' in uni
+    rebuild = uni[uni.index("static void RebuildTints("):]
+    rebuild = rebuild[:rebuild.index("\n}\n")]
+    assert rebuild.index("hd(3, (void *)node[1], 0, 0)") < rebuild.index("SdlFree((SDL_Surface *)node[1])")
+
+
 def test_git_keeps_the_copies_byte_for_byte():
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     for line in ("runtime/native/b200sharp/hd/** -text", "src/package_hd_art.py -text", "work/package_hd_art.py -text",
@@ -104,7 +120,10 @@ def test_the_adapter_changes_only_virtual_families_2s_parts():
     # no debug or test code of VV's: never compiled in, never included
     assert "#define HD_DEBUG 0" in RENDER
     assert '#include "hd_debug.h"' not in RENDER and '#include "hd_test.h"' not in RENDER
-    assert "VvfpHdOffscreen" not in RENDER and "VVFP_TEST" not in RENDER
+    assert "VVFP_TEST" not in RENDER
+    # VV's game-only routines (The Secret City's fading line and raw copy, the Focus Window, the filled triangle)
+    for name in ('#include "hd_focus.h"', '#include "hd_tri.h"', "hd_focus_draw", "hd_tri_draw", "HD_OP_RAMP", "hd_raw("):
+        assert name not in RENDER, name
     for header in ("hd_math.h", "hd_registry.h", "hd_art.h", "install_sites.h", "b200hd_sites.h"):
         assert f'#include "{header}"' in RENDER, header
     # the executable is relocated and each variant links elsewhere: no game address in the DLL's source

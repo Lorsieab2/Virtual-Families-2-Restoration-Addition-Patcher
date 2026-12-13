@@ -1,14 +1,22 @@
 /* hd_render_vf2.h -- the HD shadow renderer in Virtual Families 2 (vf2sharp_b200.dll): the Virtual Villagers Fun
-   Patcher's own (its native/vvfp_sharp_picture/hd_render.h, branch feat/hd-shadow-renderer-vv1, commit a911467f5;
+   Patcher's own (its native/vvfp_sharp_picture/hd_render.h, branch main, commit 2705a5d1c, its #995;
    data/hd_renderer_source.json records its blob), with only Virtual Families 2's parts changed -- the same parts, and
    the same changes, as the Virtual Families 1 Fun Patcher's hd_render_vf1.h (its #230), whose game is the same LDW
    library.  The owner, 2026-12-11: VF has "the same implementation" as VV; VV owns the renderer.  OFF unless "Sharp
    Picture.ini" says HDScale=2 or 4.
 
    Included by b200sharp.c after its own helpers (sp_import, sp_set, sp_client, sp_code_sections, g_hwnd, g_self) and
-   the picture kit (sp_fit, sp_stretch).  The kit's files are not changed, and this renderer calls none of the kit's
-   drawing: it has a Direct3D 9Ex device of its own.  The files it includes beside it (hd_math.h, hd_registry.h,
-   hd_art.h, hd_index.h, install_sites.h, hd_shaders.hlsl) are VV's byte for byte.
+   the picture kit (sp_fit, sp_stretch, sp_style, sp_strength, sp_kernel and the fit shaders' bytecode).  The kit's
+   files are not changed.  This renderer has a Direct3D 9Ex device of its own.  The files it includes beside it
+   (hd_math.h, hd_registry.h, hd_art.h, hd_index.h, install_sites.h, hd_shaders.hlsl) are VV's byte for byte;
+   VV's hd_focus.h and hd_tri.h (The Tree of Life's and New Believers' own drawing) and its routines of The Secret
+   City (the fading line, the raw copy) are not: this game has none of them.
+
+   THE FILTER ON THE HD PICTURE (VV's; the owner, 2026-12-12: "the hd art is meant to work with the 4k filter").
+   The HD screen target is shown through the picture kit's own fit, in the Picture tab's style and Strength
+   (hd_show): the AI 4K Filter's Catmull-Rom fit (fit_rows, fit_columns) with its Strength's Pixel-Sharp mix, or
+   Pixel-Sharp (pixel_sharp) -- the kit's shaders and kernel, made on this device.  The edge-directed 2x is not
+   run: the HD art already holds the detail it would guess.
 
    THE DESIGN (VV's).  The game keeps drawing its own 1024x768 picture on the CPU (gameplay, clicks and the hit test
    read it).  Each of its drawing routines is hooked at its entry and RECORDS what it draws, in order, as a command,
@@ -44,6 +52,8 @@
                                            copy of the screen under it is a blit from the screen)
      H10 Skin Tones' toned rows (vf2skin_b200.dll tells HD when it keeps or frees one): their HD art made once from
         the sheet's (hd_derive_row).
+     H11 VvfpHdOffscreen (an export, VV's): a companion that draws offscreen with SDL directly says so (Unicode
+        Names tells it of the font copies it frees itself; Skin Tones' rows go through H10).
    Each draw records the surface it draws INTO (the game's gfx+0x30 at the time): any surface but the screen becomes
    an OFFSCREEN render target, so offscreen compositions need no special case.
 
@@ -70,6 +80,7 @@
 #include "hd_ps_tint.h"
 #include "hd_ps_sdl.h"
 #include "hd_ps_derive.h"   /* Virtual Families' own: hd_vf2_shaders.hlsl */
+#include "hd_ps_ex.h"
 
 /* Virtual Families 2 has no debug or test build of the renderer: none of VV's debug code is compiled. */
 #define HD_DEBUG 0
@@ -126,7 +137,8 @@ static struct {
 /* ---- commands ------------------------------------------------------------------------------------------------------ */
 
 enum { HD_OP_DRAW = 1, HD_OP_BOX, HD_OP_FILL, HD_OP_POINTS, HD_OP_INIT };
-/* COPY: SDL's NONE and opaque fills; SDL: SDL's BLEND; RGB: the Ex blitter's blend (color only); TRUNC: the game's
+/* COPY: SDL's NONE and opaque fills; SDL: SDL's BLEND; RGB: the Ex blitter's blend exactly (ps_ex and ps_box, ONE /
+   INVSRCALPHA, color only); TRUNC: the game's
    truncating blends (the source's term premultiplied the game's way, ONE / INVSRCALPHA, color only). */
 enum { HD_BLEND_COPY = 0, HD_BLEND_SDL, HD_BLEND_RGB, HD_BLEND_TRUNC, HD_BLEND_SDL_PIXEL, HD_BLEND_ALPHA };
 /* SDL_PIXEL: SDL's per-pixel-alpha blit exactly (ps_sdl): ONE / INVSRCALPHA, every channel.  ALPHA (Virtual Families
@@ -156,14 +168,24 @@ static IDirect3D9Ex *hd_d3d;
 static IDirect3DDevice9Ex *hd_dev;
 static D3DPRESENT_PARAMETERS hd_pp;
 static IDirect3DVertexShader9 *hd_vs;
-static IDirect3DPixelShader9 *hd_ps_tex, *hd_ps_color, *hd_ps_box, *hd_ps_tint, *hd_ps_sdl;
+static IDirect3DPixelShader9 *hd_ps_tex, *hd_ps_color, *hd_ps_box, *hd_ps_tint, *hd_ps_sdl, *hd_ps_ex;
 static IDirect3DPixelShader9 *hd_ps_derive;   /* Virtual Families' own (a toned row's HD art) */
-/* The span table (ps_box, sampler 1): G32R32F, HD_SPANS_W x HD_SPANS_H, rows filled per frame. */
+/* The filter on the HD picture: the picture kit's own fit shaders (sharp_picture.hlsl), on this device. */
+static IDirect3DVertexShader9 *hd_fit_vs;
+static IDirect3DPixelShader9 *hd_fit_rows, *hd_fit_columns, *hd_fit_sharp;
+static IDirect3DTexture9 *hd_fit_mid;
+static int hd_fit_mid_w, hd_fit_mid_h;
+/* The span table (ps_box, sampler 1): G32R32F, HD_SPANS_W x HD_SPANS_H, rows filled per frame.  Two rows a scaled
+   draw, so one upload holds 512 scaled draws (New Believers' Overview Map makes over 200); draws of the same
+   rectangles share their two rows (hd_span_find).  A frame that makes more grows its rows and the replay moves the
+   GPU window to each draw's pair (hd_span_window_base): no scaled draw is ever left out. */
 #define HD_SPANS_W 1024
-#define HD_SPANS_H 256
+#define HD_SPANS_H 1024
 static IDirect3DTexture9 *hd_spans_tex;
 static float *hd_spans;             /* the frame's rows: HD_SPANS_W (first, last) pairs each */
-static int hd_nspan_rows;
+static int hd_nspan_rows, hd_capspan_rows;
+static int (*hd_span_keys)[6];      /* each row pair's src x, w, dst w, src y, h, dst h */
+static int hd_span_base = -1;       /* the frame's row in the GPU table's first row (-1: none uploaded) */
 static int hd_span_starts[HD_SPANS_W], hd_span_ends[HD_SPANS_W];
 static IDirect3DVertexDeclaration9 *hd_decl;
 static unsigned int hd_max_tex = 2048;
@@ -187,13 +209,17 @@ static const D3DVERTEXELEMENT9 HD_DECL[] = {
 
 #define HD_NOTE(...) ((void)0)
 #define HD_COUNT(what) ((void)0)
+#define HD_PERF_MARK(v) ((void)0)
+#define HD_PERF_ADD(field, v) ((void)0)
 
 /* ---- the log ------------------------------------------------------------------------------------------------------ */
 
 /* "HD Graphics Log.txt" beside the DLL (started fresh each session, 200 lines at most): how HD started, which art it
    could not load and why, when the graphics memory budget made it release pictures, and why HD stopped.  Written
-   only when one of those happens (never per frame). */
+   only when one of those happens (never per frame).  The file stays open for the session: opening and closing it
+   for a line can take 10-200 ms (the file is scanned on close), and a picture's load can log. */
 static int hd_log_lines = -1;
+static HANDLE hd_log_file = INVALID_HANDLE_VALUE;
 
 static void hd_log(const char *fmt, ...) {
     wchar_t path[VVFP_PATCHER_FILES_PATH_CAP];
@@ -204,10 +230,14 @@ static void hd_log(const char *fmt, ...) {
     va_list args;
     int len;
     if (hd_log_lines >= 200) return;
-    if (vvfp_patcher_file_path_w(path, VVFP_PATCHER_FILES_PATH_CAP, "HD Graphics Log.txt") == 0) return;
-    f = CreateFileW(path, FILE_APPEND_DATA | (hd_log_lines < 0 ? GENERIC_WRITE : 0), FILE_SHARE_READ, NULL,
-                    hd_log_lines < 0 ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (hd_log_file == INVALID_HANDLE_VALUE) {
+        if (vvfp_patcher_file_path_w(path, VVFP_PATCHER_FILES_PATH_CAP, "HD Graphics Log.txt") == 0) return;
+        hd_log_file = CreateFileW(path, FILE_APPEND_DATA | (hd_log_lines < 0 ? GENERIC_WRITE : 0),
+                                  FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
+                                  hd_log_lines < 0 ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (hd_log_file == INVALID_HANDLE_VALUE) return;
+    }
+    f = hd_log_file;
     if (hd_log_lines < 0) hd_log_lines = 0;
     ++hd_log_lines;
     GetLocalTime(&now);
@@ -220,7 +250,6 @@ static void hd_log(const char *fmt, ...) {
     text[len++] = '\n';
     SetFilePointer(f, 0, NULL, FILE_END);
     WriteFile(f, text, (DWORD)len, &wrote, NULL);
-    CloseHandle(f);
 }
 
 /* ---- the registry's GPU side ----------------------------------------------------------------------------------------- */
@@ -242,19 +271,30 @@ static int hd_on(void) {
 }
 
 /* HD stops for the session: every GPU object goes; the hooks stay and pass every call straight on. */
+static void hd_jobs_stop(void);
+static void hd_art_retire_sweep(int all);
+
 static void hd_stop(const char *why) {
     int i;
     (void)why;
     HD_NOTE("HD stopped: %s", why);
     hd_log("HD Graphics stopped for this session: %s. The AI 4K Filter draws the game instead.", why);
     hd_failed = 1;
+    hd_jobs_stop();
     for (i = 0; i < hd_ncmds; ++i) {
         if (hd_cmds[i].snap != NULL) IDirect3DTexture9_Release(hd_cmds[i].snap);
     }
     hd_ncmds = hd_npts = hd_nspan_rows = 0;
     hd_reg_clear(&hd_reg);
+    hd_art_retire_sweep(1);
     hd_screen = NULL;
+    SP_RELEASE(hd_fit_mid);
+    SP_RELEASE(hd_fit_sharp);
+    SP_RELEASE(hd_fit_columns);
+    SP_RELEASE(hd_fit_rows);
+    SP_RELEASE(hd_fit_vs);
     SP_RELEASE(hd_decl);
+    SP_RELEASE(hd_ps_ex);
     SP_RELEASE(hd_ps_sdl);
     SP_RELEASE(hd_ps_derive);
     SP_RELEASE(hd_ps_tint);
@@ -311,9 +351,35 @@ static int hd_make_device(int cw, int ch) {
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_box, &hd_ps_box)) &&
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_tint, &hd_ps_tint)) &&
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_sdl, &hd_ps_sdl)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_ex, &hd_ps_ex)) &&
            SUCCEEDED(IDirect3DDevice9_CreateTexture(dev, HD_SPANS_W, HD_SPANS_H, 1, D3DUSAGE_DYNAMIC, D3DFMT_G32R32F,
                                                     D3DPOOL_DEFAULT, &hd_spans_tex, NULL)) &&
-           SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(dev, HD_DECL, &hd_decl));
+           SUCCEEDED(IDirect3DDevice9_CreateVertexDeclaration(dev, HD_DECL, &hd_decl)) &&
+           SUCCEEDED(IDirect3DDevice9_CreateVertexShader(dev, (const DWORD *)g_sp_vs_quad, &hd_fit_vs)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_sp_fit_rows, &hd_fit_rows)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_sp_fit_columns, &hd_fit_columns)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_sp_pixel_sharp, &hd_fit_sharp));
+}
+
+/* No HDBudgetMB set: the budget holds the whole installed set, with room for the screens, toned rows and letter pages
+   beside it, when that fits in three quarters of the card's texture memory, so no picture is released and loaded
+   again in play.  Else the fixed budget (1024 MB at 4x, else 512).  Once, when the device is first made (the same rule
+   as the Virtual Families 1 Fun Patcher's HD renderer). */
+static void hd_fit_budget(void) {
+    static int done;
+    unsigned int avail, need;
+    if (done || !hd_budget_auto || hd_set_mb == 0 || hd_dev == NULL) return;
+    done = 1;
+    avail = IDirect3DDevice9_GetAvailableTextureMem((IDirect3DDevice9 *)hd_dev) >> 20;
+    need = hd_set_mb + 512;
+    if (need > hd_budget_mb && need <= avail / 4 * 3) {
+        hd_budget_mb = need;
+        hd_log("Graphics memory budget %u MB: the whole HD set (%u MB) stays loaded (the card has %u MB).", need,
+               hd_set_mb, avail);
+    } else if (need > hd_budget_mb) {
+        hd_log("Graphics memory budget %u MB: the whole HD set (%u MB) does not fit in the card's %u MB, so pictures "
+               "not drawn lately are released and load again when drawn.", hd_budget_mb, hd_set_mb, avail);
+    }
 }
 
 /* No HDBudgetMB set: the budget holds the whole installed set, with room for the screens and toned rows beside it,
@@ -415,6 +481,19 @@ static void hd_quad(float x0, float y0, float x1, float y1, float u0, float v0, 
 static void hd_set_source(IDirect3DPixelShader9 *ps, IDirect3DTexture9 *tex, int tex_w, int tex_h, int filter);
 #include "hd_art.h"
 
+/* hd_art_upload; debug builds also count its time toward the frame's (hd_perf). */
+static int hd_art_upload_timed(hd_surf *s) {
+#if HD_DEBUG
+    int made;
+    HD_PERF_T0;
+    made = hd_art_upload(s);
+    HD_PERF_T1;
+    return made;
+#else
+    return hd_art_upload(s);
+#endif
+}
+
 /* The record's texture for drawing FROM it this frame (made at its first draw; a TEMP's pixels again each frame it is
    drawn).  0: nothing to draw from. */
 static int hd_extra_ready(hd_surf *s);
@@ -425,7 +504,9 @@ static int hd_source_ready(hd_surf *s) {
     if (s->kind == HD_KIND_TEMP && s->tex != NULL && s->uploaded_frame != hd_reg.frame) {
         hd_reg_drop_tex(&hd_reg, s);
     }
-    if (s->tex == NULL && hd_scale > 1 && s->kind == HD_KIND_STATIC && hd_art_upload(s)) {
+    /* the HD art, once loaded in the background; until then (and for good when it has none) the game's own picture */
+    if ((s->tex == NULL || s->tex_k == 1) && hd_scale > 1 && s->kind == HD_KIND_STATIC && s->art >= 0 &&
+        hd_art_upload_timed(s)) {
         s->uploaded_frame = hd_reg.frame;
 #if HD_DEBUG
         hd_dbg_uploaded(s);
@@ -456,18 +537,45 @@ static D3DCOLOR hd_premul(int A, int r, int g, int b) {
 }
 
 /* Two span table rows (columns, then rows) for a scaled draw of src into dst (logical): the game's own boxes
-   (hd_span_row).  -1: no room this frame (the draw is not made). */
+   (hd_span_row); a pair made earlier this frame for the same rectangles is used again.  The rows grow as the frame
+   needs (never capped).  -1 only when memory runs out or the draw is wider than the table (wider than any screen). */
 static int hd_span_rows(const hd_rect *src, const hd_rect *dst) {
-    int row = hd_nspan_rows;
-    if (dst->w > HD_SPANS_W || dst->h > HD_SPANS_W || row + 2 > HD_SPANS_H) return -1;
-    if (hd_spans == NULL) {
-        hd_spans = (float *)malloc((size_t)HD_SPANS_W * HD_SPANS_H * 2 * sizeof *hd_spans);
-        if (hd_spans == NULL) return -1;
+    int row = hd_nspan_rows, pair;
+    const int key[6] = {src->x, src->w, dst->w, src->y, src->h, dst->h};
+    if (dst->w > HD_SPANS_W || dst->h > HD_SPANS_W) return -1;
+    pair = hd_span_find((const int(*)[6])hd_span_keys, row / 2, HD_SPANS_H / 2, key);
+    if (pair >= 0) return 2 * pair;
+    if (row + 2 > hd_capspan_rows) {
+        int cap = hd_capspan_rows ? hd_capspan_rows * 2 : HD_SPANS_H;
+        float *rows = (float *)realloc(hd_spans, (size_t)HD_SPANS_W * cap * 2 * sizeof *rows);
+        int(*keys)[6];
+        if (rows == NULL) return -1;
+        hd_spans = rows;
+        keys = (int(*)[6])realloc(hd_span_keys, (size_t)(cap / 2) * sizeof *keys);
+        if (keys == NULL) return -1;
+        hd_span_keys = keys;
+        hd_capspan_rows = cap;
     }
     hd_span_row(src->x, src->w, dst->w, hd_spans + (size_t)row * HD_SPANS_W * 2, hd_span_starts, hd_span_ends);
     hd_span_row(src->y, src->h, dst->h, hd_spans + (size_t)(row + 1) * HD_SPANS_W * 2, hd_span_starts, hd_span_ends);
+    memcpy(hd_span_keys[row / 2], key, sizeof key);
     hd_nspan_rows += 2;
     return row;
+}
+
+/* The frame's rows from `base` (as many as the GPU table holds) into it; hd_span_base says which.  0: the lock
+   failed. */
+static int hd_span_upload(int base) {
+    D3DLOCKED_RECT locked;
+    int y, n = hd_nspan_rows - base < HD_SPANS_H ? hd_nspan_rows - base : HD_SPANS_H;
+    if (FAILED(IDirect3DTexture9_LockRect(hd_spans_tex, 0, &locked, NULL, D3DLOCK_DISCARD))) return 0;
+    for (y = 0; y < n; ++y) {
+        memcpy((unsigned char *)locked.pBits + (size_t)y * locked.Pitch,
+               hd_spans + (size_t)(base + y) * HD_SPANS_W * 2, (size_t)HD_SPANS_W * 2 * sizeof *hd_spans);
+    }
+    IDirect3DTexture9_UnlockRect(hd_spans_tex, 0);
+    hd_span_base = base;
+    return 1;
 }
 
 static int hd_recording(void) {
@@ -664,7 +772,10 @@ static int __fastcall hd_load(void *image, void *edx, const char *name) {
             if (surface != NULL) {
                 hd_surf *s = hd_reg_add(&hd_reg, surface, hd_load_stand_in ? HD_KIND_PLACEHOLDER : HD_KIND_STATIC,
                                         HD_S_W(surface), HD_S_H(surface));
-                if (s != NULL && name != NULL) lstrcpynA(s->name, name, HD_NAME_CAP);
+                if (s != NULL && name != NULL) {
+                    lstrcpynA(s->name, name, HD_NAME_CAP);
+                    hd_art_prefetch(s);   /* the scene's pictures start decoding as the game loads them */
+                }
                 HD_COUNT(loads);
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -709,7 +820,7 @@ static void __fastcall hd_ex(void *gfx, void *edx, void *src, int x, int y, int 
                         c->dst = g.dst;
                         c->first = hd_span_rows(&g.src, &g.dst);
                         if (c->first < 0) {
-                            HD_NOTE("a scaled draw from %p: no span table room", _ReturnAddress());
+                            HD_NOTE("a scaled draw from %p: no memory for its spans", _ReturnAddress());
                             c->op = 0;   /* not drawn */
                         }
                         c->blend = HD_BLEND_RGB;
@@ -1051,8 +1162,10 @@ static void hd_extra_gone(const void *surface);
 static void __cdecl hd_free(void *surface) {
     if (surface != NULL && hd_hooked) {
         __try {
+            hd_surf *s = hd_reg_find(&hd_reg, surface);
             if (hd_screen != NULL && surface == hd_screen->surface) hd_screen = NULL;
             hd_extra_gone(surface);   /* a toned row of Skin Tones' (below) */
+            if (s != NULL) hd_art_forget(s);
             hd_reg_free(&hd_reg, surface);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
@@ -1089,6 +1202,50 @@ static void *__cdecl hd_convert(void *src, const void *format, unsigned int flag
         }
     }
     return s;
+}
+
+/* H11 (VV's H10): a companion that draws offscreen with SDL directly (not through the game's imports) says what it did:
+     op 1  `surface` was filled with args[0] (ARGB) all over;
+     op 2  `surface` was blitted (SDL_UpperBlitScaled, whole) into `target` at args[0..3] (x, y, w, h), alpha mod
+           args[4], blend args[5] (SDL's: 0 none, 1 blend);
+     op 3  `surface` was freed. */
+void __stdcall VvfpHdOffscreen(int op, void *surface, void *target, const int *args) {
+    if (!hd_recording() || surface == NULL) {
+        if (op == 3 && surface != NULL && hd_hooked) hd_reg_free(&hd_reg, surface);
+        return;
+    }
+    __try {
+        if (op == 1 && args != NULL) {
+            hd_surf *t = hd_target(surface, _ReturnAddress());
+            hd_cmd *c;
+            if (t != NULL && (c = hd_push(HD_OP_FILL, t, _ReturnAddress())) != NULL) {
+                c->blend = HD_BLEND_COPY;
+                c->dst.w = t->w;
+                c->dst.h = t->h;
+                c->mod = (D3DCOLOR)args[0];
+            }
+        } else if (op == 2 && target != NULL && args != NULL) {
+            hd_surf *t = hd_target(target, _ReturnAddress()), *s = hd_reg_find(&hd_reg, surface);
+            D3DCOLOR mod = D3DCOLOR_ARGB(args[4] & 0xFF, 255, 255, 255);
+            hd_cmd *c;
+            if (t != NULL && s != NULL && args[2] > 0 && args[3] > 0 && (s = hd_drawn_from(s, t, &mod)) != NULL &&
+                (c = hd_push(HD_OP_DRAW, t, _ReturnAddress())) != NULL) {
+                c->src = s;
+                c->srect.w = s->w;
+                c->srect.h = s->h;
+                c->dst.x = args[0];
+                c->dst.y = args[1];
+                c->dst.w = args[2];
+                c->dst.h = args[3];
+                c->blend = (unsigned char)(args[5] == 0 ? HD_BLEND_COPY : HD_BLEND_SDL);
+                c->mod = mod;
+            }
+        } else if (op == 3) {
+            hd_reg_free(&hd_reg, surface);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        hd_stop("an exception in VvfpHdOffscreen");
+    }
 }
 
 /* ---- the frame: replay and present ----------------------------------------------------------------------------- */
@@ -1140,7 +1297,8 @@ static void hd_set_blend(int blend) {
     IDirect3DDevice9_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, TRUE);
     IDirect3DDevice9_SetRenderState(dev, D3DRS_BLENDOP, D3DBLENDOP_ADD);
     IDirect3DDevice9_SetRenderState(dev, D3DRS_SRCBLEND,
-                                    blend == HD_BLEND_TRUNC || blend == HD_BLEND_SDL_PIXEL ? D3DBLEND_ONE
+                                    blend == HD_BLEND_TRUNC || blend == HD_BLEND_SDL_PIXEL || blend == HD_BLEND_RGB
+                                        ? D3DBLEND_ONE
                                                                                            : D3DBLEND_SRCALPHA);
     IDirect3DDevice9_SetRenderState(dev, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     if (blend == HD_BLEND_SDL || blend == HD_BLEND_SDL_PIXEL) {   /* SDL's BLEND: dstA = srcA + dstA * (1 - srcA) */
@@ -1244,8 +1402,10 @@ static void hd_draw_cmd(const hd_cmd *c) {
         hd_src_texels(&c->srect, s->tex_k, s->tex_w, s->tex_h, &t);
         {
             IDirect3DPixelShader9 *ps = c->ps == HD_PS_TINT ? hd_ps_tint
-                                      : c->blend == HD_BLEND_SDL_PIXEL ? hd_ps_sdl : hd_ps_tex;
-            if (s->art > 0) {
+                                      : c->blend == HD_BLEND_SDL_PIXEL ? hd_ps_sdl
+                                      : c->blend == HD_BLEND_RGB       ? hd_ps_ex
+                                                                       : hd_ps_tex;
+            if (HD_ART_LOADED(s)) {
                 hd_art_draw(c, s, k, ps);
                 break;
             }
@@ -1259,8 +1419,8 @@ static void hd_draw_cmd(const hd_cmd *c) {
         const hd_surf *s = c->src;
         float box[4], dk[4];
         if (s == NULL || s->tex == NULL) return;
-        if (s->art > 0) {   /* the HD art: scaled with filtering (its boxes are the 1x art's) */
-            hd_art_draw(c, s, k, hd_ps_tex);
+        if (HD_ART_LOADED(s)) {   /* the HD art: scaled with filtering (its boxes are the 1x art's) */
+            hd_art_draw(c, s, k, c->blend == HD_BLEND_RGB ? hd_ps_ex : hd_ps_tex);
             break;
         }
         box[0] = (float)c->srect.x;
@@ -1270,7 +1430,14 @@ static void hd_draw_cmd(const hd_cmd *c) {
         dk[0] = (float)c->dst.w;
         dk[1] = (float)c->dst.h;
         dk[2] = (float)s->tex_k;
-        dk[3] = (float)c->first;   /* its span table rows */
+        {   /* its span table rows: the GPU window moved to them first when they lie outside it */
+            int base = hd_span_window_base(c->first, hd_span_base, HD_SPANS_H);
+            if (base != hd_span_base) {
+                hd_flush();   /* the quads so far read the window as it was */
+                if (!hd_span_upload(base)) return;
+            }
+            dk[3] = (float)(c->first - hd_span_base);
+        }
         hd_set_source(hd_ps_box, (IDirect3DTexture9 *)s->tex, s->tex_w, s->tex_h, D3DTEXF_POINT);
         hd_quad((float)(c->dst.x * k), (float)(c->dst.y * k), (float)((c->dst.x + c->dst.w) * k),
                 (float)((c->dst.y + c->dst.h) * k), 0, 0, (float)c->dst.w, (float)c->dst.h, c->mod, c->tint, box, dk);
@@ -1317,16 +1484,8 @@ static int hd_replay(void) {
     IDirect3DDevice9 *dev = (IDirect3DDevice9 *)hd_dev;
     int i;
     if (hd_ncmds == 0) return 1;
-    if (hd_nspan_rows > 0) {
-        D3DLOCKED_RECT locked;
-        int y;
-        if (FAILED(IDirect3DTexture9_LockRect(hd_spans_tex, 0, &locked, NULL, D3DLOCK_DISCARD))) return 0;
-        for (y = 0; y < hd_nspan_rows; ++y) {
-            memcpy((unsigned char *)locked.pBits + (size_t)y * locked.Pitch, hd_spans + (size_t)y * HD_SPANS_W * 2,
-                   (size_t)HD_SPANS_W * 2 * sizeof *hd_spans);
-        }
-        IDirect3DTexture9_UnlockRect(hd_spans_tex, 0);
-    }
+    hd_span_base = -1;
+    if (hd_nspan_rows > 0 && !hd_span_upload(0)) return 0;
     if (FAILED(IDirect3DDevice9_BeginScene(dev))) return 0;
     hd_states();
     for (i = 0; i < hd_ncmds; ++i) hd_draw_cmd(&hd_cmds[i]);
@@ -1427,8 +1586,10 @@ static IDirect3DTexture9 *hd_derive_row(hd_surf *row, const hd_extra *x) {
         row->w != sheet->w || x->row < 0 || (x->row + 1) * x->cell_h > sheet->h) {
         return NULL;
     }
-    if (sheet->tex == NULL && !hd_source_ready(sheet)) return NULL;   /* its HD art, loaded now */
-    if (sheet->art <= 0 || sheet->tex_k != k) return NULL;            /* no HD art: the row's own pixels */
+    /* the sheet's HD art: its load started or moved on (in the background, VV's loader); until it is there, and for
+       good when it has none, the row's own pixels (hd_extra_ready asks again each draw) */
+    if (!HD_ART_LOADED(sheet) && !hd_source_ready(sheet)) return NULL;
+    if (!HD_ART_LOADED(sheet) || sheet->tex_k != k) return NULL;
     if ((unsigned int)(row->w * k) > hd_max_tex || (unsigned int)(row->h * k) > hd_max_tex) return NULL;
     base = hd_upload_rows(sheet->surface, x->row * x->cell_h, x->cell_h);
     tone = hd_upload_pixels(row->surface);
@@ -1482,12 +1643,12 @@ static IDirect3DTexture9 *hd_derive_row(hd_surf *row, const hd_extra *x) {
 }
 
 /* The HD texture of a toned row (see above), made when it has none.  0: none here (the record's own pixels are
-   drawn). */
+   drawn; made again at a later draw once the sheet's HD art has loaded). */
 static int hd_extra_ready(hd_surf *s) {
     hd_extra *x = hd_extra_slot(s->surface, 0);
     IDirect3DTexture9 *t;
     if (x == NULL || x->what != HD_EXTRA_ROW || !hd_device()) return 0;
-    if (s->tex != NULL) return s->tex_k == hd_scale;
+    if (s->tex != NULL && s->tex_k == hd_scale) return 1;
     t = hd_derive_row(s, x);
     if (t == NULL) return 0;
     hd_reg_drop_tex(&hd_reg, s);
@@ -1536,6 +1697,7 @@ static void hd_frame_end(void) {
     hd_npts = 0;
     hd_nspan_rows = 0;
     hd_uploads = 0;
+    hd_jobs_sweep();
     hd_reg_end_frame(&hd_reg);
     {
         static int logged;
@@ -1547,35 +1709,137 @@ static void hd_frame_end(void) {
                    "again when the game next draws them.", hd_budget_mb, before, released);
         }
     }
+    {   /* once a second: the 32-bit process's address space -- when it runs short, a smaller budget (logged) */
+        static DWORD checked;
+        DWORD now = GetTickCount();
+        if (now - checked >= 1000) {
+            unsigned int free_mb = hd_free_address_mb(), tex_mb = (unsigned int)(hd_reg.tex_bytes >> 20);
+            checked = now;
+            if (free_mb < HD_ADDRESS_RESERVE_MB && tex_mb > 256 && tex_mb / 4 * 3 < hd_budget_mb) {
+                hd_budget_mb = tex_mb / 4 * 3;
+                hd_log("The game's address space is short (%u MB free): graphics memory budget lowered to %u MB.",
+                       free_mb, hd_budget_mb);
+            }
+        }
+    }
 }
 
-/* The screen's target shown in the window (cw x ch): fitted like the filter (black bars, or stretched). */
+/* One pass of the picture kit's fit shaders on this device (the kit's sp_pass, on hd_dev). */
+static void hd_fit_pass(IDirect3DPixelShader9 *ps, IDirect3DTexture9 *from, int from_w, int from_h,
+                        IDirect3DSurface9 *to) {
+    static const float quad[4][4] = {{-2, 2, 0.5f, 1}, {2, 2, 0.5f, 1}, {-2, -2, 0.5f, 1}, {2, -2, 0.5f, 1}};
+    IDirect3DDevice9 *dev = (IDirect3DDevice9 *)hd_dev;
+    float size[4];
+    size[0] = (float)from_w;
+    size[1] = (float)from_h;
+    size[2] = 1.0f / (float)from_w;
+    size[3] = 1.0f / (float)from_h;
+    IDirect3DDevice9_SetRenderTarget(dev, 0, to);
+    IDirect3DDevice9_SetPixelShader(dev, ps);
+    IDirect3DDevice9_SetTexture(dev, 0, (IDirect3DBaseTexture9 *)from);
+    IDirect3DDevice9_SetPixelShaderConstantF(dev, 0, size, 1);
+    IDirect3DDevice9_DrawPrimitiveUP(dev, D3DPT_TRIANGLESTRIP, 2, quad, sizeof quad[0]);
+}
+
+static void hd_fit_sampler(IDirect3DDevice9 *dev, DWORD stage) {
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+    IDirect3DDevice9_SetSamplerState(dev, stage, D3DSAMP_SRGBTEXTURE, FALSE);
+}
+
+/* The screen's target (W*K x H*K) shown in the window (cw x ch) through the filter as set, in the filter's rectangle
+   (sp_fit: black bars, or stretched) -- the owner, 2026-12-12: "the hd art is meant to work with the 4k filter"; the
+   same as the Fish & Plant Tycoon Fix Patcher's HD renderer (its 6e4d22a).  The AI 4K Filter: the kit's Catmull-Rom
+   fit, its kernel widened when the picture is shown smaller than the target (sp_kernel), and its Strength's
+   Pixel-Sharp mix read from the target itself (fitMap: the target's own size, prescale 1; Strength 0: Pixel-Sharp
+   alone, no filter).  Pixel-Sharp: the kit's pixel_sharp from the target when the picture is at least the target's
+   size; smaller, the fit alone (Strength 100), which does not alias.  The edge-directed 2x is not run: the HD art
+   already holds the detail it would guess.  The shaders are made with the device and the middle target only when the
+   window's width or the target's height changes: nothing is made per frame. */
 static int hd_show(int cw, int ch) {
     IDirect3DDevice9 *dev = (IDirect3DDevice9 *)hd_dev;
     IDirect3DSurface9 *back = NULL;
-    static const float none[4] = {0, 0, 0, 0};
-    int x, y, w, h;
+    IDirect3DTexture9 *screen;
+    float consts[4][4];
+    int x, y, w, h, sw, sh, ok = 1;
     if (FAILED(IDirect3DDevice9_GetBackBuffer(dev, 0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return 0;
     if (FAILED(IDirect3DDevice9_BeginScene(dev))) {
         IDirect3DSurface9_Release(back);
         return 0;
     }
-    hd_states();
-    hd_set_target(back, cw, ch, back);
-    IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
-    if (hd_screen != NULL && hd_screen->tex != NULL) {
+    hd_st.rt_key = NULL;   /* the replay's cached states are not this pass's */
+    hd_st.ps = NULL;
+    hd_st.tex = HD_ST_NONE;
+    hd_st.blend = -1;
+    hd_st.filter = -1;
+    IDirect3DDevice9_SetVertexShader(dev, hd_fit_vs);
+    IDirect3DDevice9_SetFVF(dev, D3DFVF_XYZW);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_CULLMODE, D3DCULL_NONE);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_ZENABLE, D3DZB_FALSE);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_ALPHABLENDENABLE, FALSE);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_COLORWRITEENABLE, 0xF);
+    IDirect3DDevice9_SetRenderState(dev, D3DRS_SRGBWRITEENABLE, FALSE);
+    hd_fit_sampler(dev, 0);
+    if (hd_screen == NULL || hd_screen->tex == NULL || !hd_screen->is_target) {
+        IDirect3DDevice9_SetRenderTarget(dev, 0, back);
+        IDirect3DDevice9_Clear(dev, 0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+    } else {
+        screen = (IDirect3DTexture9 *)hd_screen->tex;
+        sw = hd_screen->tex_w;
+        sh = hd_screen->tex_h;
         sp_fit(cw, ch, &x, &y, &w, &h);
-        hd_set_blend(HD_BLEND_COPY);
-        hd_set_source(hd_ps_tex, (IDirect3DTexture9 *)hd_screen->tex, hd_screen->tex_w, hd_screen->tex_h,
-                      (w == hd_screen->tex_w && h == hd_screen->tex_h) ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-        /* the screen's alpha is not shown: the color only (the tint's weight 0, alpha forced by COPY into X8R8G8B8) */
-        hd_quad((float)x, (float)y, (float)(x + w), (float)(y + h), 0, 0, 1, 1, 0xFFFFFFFFu, 0, none, none);
-        hd_flush();
+        consts[0][0] = (float)x;
+        consts[0][1] = (float)y;
+        consts[0][2] = (float)w;
+        consts[0][3] = (float)h;
+        consts[1][0] = (float)sw;   /* fitMap: the target is the frame, prescale 1, no offset */
+        consts[1][1] = (float)sh;
+        consts[1][2] = 1.0f;
+        consts[1][3] = 0.0f;
+        if (hd_fit_single_pass(sp_style == SP_STYLE_PIXEL_SHARP, w, h, sw, sh)) {
+            IDirect3DDevice9_SetPixelShaderConstantF(dev, 1, &consts[0][0], 2);
+            hd_fit_pass(hd_fit_sharp, screen, sw, sh, back);
+        } else if (hd_fit_mid == NULL || hd_fit_mid_w != cw || hd_fit_mid_h != sh) {
+            SP_RELEASE(hd_fit_mid);
+            hd_fit_mid_w = cw;
+            hd_fit_mid_h = sh;
+            ok = SUCCEEDED(IDirect3DDevice9_CreateTexture(dev, cw, sh, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F,
+                                                          D3DPOOL_DEFAULT, &hd_fit_mid, NULL));
+        }
+        if (ok && !hd_fit_single_pass(sp_style == SP_STYLE_PIXEL_SHARP, w, h, sw, sh)) {
+            sp_kernel(consts[2], w, sw, 1);
+            IDirect3DDevice9_SetPixelShaderConstantF(dev, 1, &consts[0][0], 3);
+            {
+                IDirect3DSurface9 *mid = NULL;
+                if (FAILED(IDirect3DTexture9_GetSurfaceLevel(hd_fit_mid, 0, &mid))) {
+                    ok = 0;
+                } else {
+                    hd_fit_pass(hd_fit_rows, screen, sw, sh, mid);
+                    IDirect3DSurface9_Release(mid);
+                }
+            }
+            sp_kernel(consts[2], h, sh, 1);
+            IDirect3DDevice9_SetPixelShaderConstantF(dev, 3, &consts[2][0], 1);
+            /* the Strength: Pixel-Sharp from the HD picture (s1) mixed in by fit_columns */
+            consts[3][0] = hd_fit_strength(sp_style == SP_STYLE_PIXEL_SHARP, sp_strength);
+            consts[3][1] = 1.0f / (float)sw;
+            consts[3][2] = 1.0f / (float)sh;
+            consts[3][3] = 0.0f;
+            IDirect3DDevice9_SetPixelShaderConstantF(dev, 4, &consts[3][0], 1);
+            hd_fit_sampler(dev, 1);
+            IDirect3DDevice9_SetTexture(dev, 1, (IDirect3DBaseTexture9 *)screen);
+            if (ok) hd_fit_pass(hd_fit_columns, hd_fit_mid, cw, sh, back);
+            IDirect3DDevice9_SetTexture(dev, 1, NULL);
+        }
     }
     IDirect3DDevice9_SetTexture(dev, 0, NULL);
     IDirect3DDevice9_EndScene(dev);
     IDirect3DSurface9_Release(back);
-    return 1;
+    return ok;
 }
 
 /* The window's new size: the same device, its back buffer that size (Direct3D 9Ex keeps every texture). */
@@ -1604,6 +1868,9 @@ static int hd_present(void) {
     int cw, ch, ok = 0;
     HRESULT hr;
     if (!hd_on()) return 0;
+#if HD_DEBUG
+    hd_perf_frame();
+#endif
     __try {
         if (hd_device()) {
             ok = hd_replay();
@@ -1824,8 +2091,12 @@ static void hd_start(HMODULE module, HMODULE sdl) {
             if (hd_arts[i].state >= 0) set += (unsigned long long)hd_arts[i].tw * (unsigned long long)hd_arts[i].th * 4;
         }
         hd_set_mb = (unsigned int)((set + (1u << 20) - 1) >> 20);
-        hd_log("HD Graphics %dx started: %d HD pictures installed (%u MB of textures).", hd_scale, hd_narts,
-               hd_set_mb);
+        if (!hd_jobs_start()) {
+            hd_log("HD art loads in the frame that first draws it (no loading thread could be started).");
+        }
+        hd_log("HD Graphics %dx started: %d HD pictures installed (%u MB of textures); graphics memory budget %u MB "
+               "(pictures not drawn lately are released past it and load again when drawn).", hd_scale, hd_narts,
+               hd_set_mb, hd_budget_mb);
         if (hd_dev != NULL) hd_fit_budget();
     }
 }
