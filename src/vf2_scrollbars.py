@@ -12,10 +12,44 @@ a whole window) both bars; Shift + the mouse wheel scrolls sideways (shifted, sc
 """
 from __future__ import annotations
 
+import contextlib
 import tkinter as tk
 from tkinter import ttk
 
 from scroll_both import SHIFT, AlwaysScrollbar, always_resizable, shifted  # noqa: F401 (SHIFT: used by importers)
+
+
+def idle_until_destroyed(widget: tk.Misc, func, ms: int | None = None) -> str | None:
+    """``widget.after_idle(func)`` (``widget.after(ms, func)`` with `ms`), cancelled if `widget` is destroyed first.
+
+    A call left queued on a destroyed widget runs a command Tk has already deleted: a Tcl background error ("invalid
+    command name ...") for each, as the patcher's window left when it was closed right after its patch list was built
+    (tests/test_idle_callbacks_on_close.py). Each widget keeps its queued calls and cancels them on its own <Destroy>,
+    as _window_buttons does for a window's. Returns the call's id, or None when the widget is already gone."""
+    jobs = widget.__dict__.get("_vf2_idle_jobs")
+    if jobs is None:
+        jobs = widget._vf2_idle_jobs = set()
+
+        def destroyed(event) -> None:
+            if event.widget is not widget:
+                return                                          # one of its widgets, not this one
+            while jobs:
+                with contextlib.suppress(tk.TclError):
+                    widget.after_cancel(jobs.pop())
+        with contextlib.suppress(tk.TclError):
+            widget.bind("<Destroy>", destroyed, add="+")
+    job: list[str] = []
+
+    def run() -> None:
+        if job:
+            jobs.discard(job[0])
+        func()
+    try:
+        job.append(widget.after_idle(run) if ms is None else widget.after(ms, run))
+    except tk.TclError:
+        return None                                             # the window is closing
+    jobs.add(job[0])
+    return job[0]
 
 
 class AutoScrollbar(AlwaysScrollbar):
@@ -158,7 +192,7 @@ def fill_or_keep_width(canvas: tk.Canvas, item, inner: tk.Widget, least: int | N
                 canvas.itemconfigure(item, width=wanted)
             canvas.configure(scrollregion=canvas.bbox("all"))
             if least is not None and state["check"] is None:
-                state["check"] = canvas.after_idle(check)
+                state["check"] = idle_until_destroyed(canvas, check)
         except tk.TclError:
             pass                                                # the window is closing
 
@@ -228,10 +262,7 @@ def scrolling_page(holder: tk.Widget, **options):
 
     def later(_event=None) -> None:
         if state["pending"] is None:
-            try:
-                state["pending"] = page.after_idle(fit)
-            except tk.TclError:
-                pass
+            state["pending"] = idle_until_destroyed(page, fit)
 
     def set_least(height) -> None:
         state["least"] = height if callable(height) else max(0, int(height))
