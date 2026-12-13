@@ -452,6 +452,7 @@ def test_the_gui_window_presets_and_box(tmp_path, monkeypatch):
         assert app.slider_values == {s.key: s.number(s.owners_default) for s in ds.SLIDERS}
         saved = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["difficulty_sliders"]
         assert saved["salary_multiplier"] == 0.5 and saved["interest_rate_percent"] == 1 and saved["prices_multiplier"] == 2
+        app.setting_vars["prices_slider"].set(True)             # (Select All left it unticked: its window is grayed)
         window = app.open_slider_settings("prices_slider")
         assert "0.1-10x Prices" in window.title()
         assert window._vf2_box.get() == "2"
@@ -468,6 +469,7 @@ def test_the_gui_window_presets_and_box(tmp_path, monkeypatch):
         assert not any(app.setting_vars[s].get() for s in ds.SETTING_IDS)
         assert app.slider_values == {s.key: s.default_number for s in ds.SLIDERS}
         window._vf2_close()
+        app.setting_vars["bank_interest_rate"].set(True)        # a row's window is grayed while it is unticked
         rate = app.open_slider_settings("bank_interest_rate")
         assert "1-11% Bank Interest Rate" in rate.title() and rate._vf2_box.get() == "10%"
         rate._vf2_box.delete(0, "end")

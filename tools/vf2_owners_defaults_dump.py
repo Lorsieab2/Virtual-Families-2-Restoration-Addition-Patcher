@@ -84,6 +84,17 @@ class Value:
         self._traces.append(lambda: callback())
 
 
+class NoWaits:
+    """The window's Tk root where it only waits: a Difficulty Slider's Run Log line, which the real window writes once
+    the number has settled, is never scheduled here; main() writes it with log_slider_changes after the preset."""
+
+    def after(self, _ms, _callback):
+        return None
+
+    def after_cancel(self, _job) -> None:
+        pass
+
+
 def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list[str]):
     """The window's state after load_manifest_settings, with no Tk: the same attributes the preset reads and sets."""
 
@@ -97,7 +108,12 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w = Headless()
     # as VF2PatcherGUI.__init__ sets them (each read from the local settings file, here a new empty one)
     w.slider_values = gui.load_saved_sliders()
+    w.root = NoWaits()                                      # never a Tk window: only its waits
+    w._slider_logged = dict(w.slider_values)                # the numbers last written to the Run Log
+    w._slider_log_job = None
     w.slider_windows = {}
+    w.difficulty_sliders_window = None                      # the Difficulty Sliders page, never opened here
+    w.difficulty_slider_rows = []
     w.skin_tone_preference = gui.load_saved_skin_tone_preference()
     w.skin_tone_random_on, w.skin_tone_random_percent = gui.load_saved_skin_tone_random()
     if hasattr(gui, "load_saved_skin_tone_twins"):           # a bundle from before the Twins and triplets sliders has none
@@ -179,6 +195,8 @@ def main(argv=None) -> int:
     log: list[str] = []
     window = headless_window(gui, patcher, manifest_path, manifest, log)
     getattr(window, PRESETS[args.preset])()                     # the preset button
+    if hasattr(window, "log_slider_changes"):                 # the slider lines the window writes once they settle
+        window.log_slider_changes()
 
     chosen = {
         "patches": {sid: bool(var.get()) for sid, var in sorted(window.setting_vars.items())},

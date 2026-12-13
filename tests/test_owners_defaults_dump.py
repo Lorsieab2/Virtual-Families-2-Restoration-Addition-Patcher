@@ -58,6 +58,17 @@ class HeadlessPresetTests(unittest.TestCase):
     def test_starts_as_the_window_loads_a_manifest(self):
         self.assertEqual(self.ticked(), {"core_executable", "render_unicode_in_game_fonts"})
 
+    def test_every_slider_the_preset_changes_gets_its_run_log_line(self):
+        before = dict(self.window.slider_values)
+        self.window.select_owners_default_settings()
+        self.window.log_slider_changes()             # what the window writes once the numbers settle
+        changed = [key for key, number in self.window.slider_values.items() if before.get(key) != number]
+        lines = [line for line in self.log if line.startswith("Difficulty Sliders: ")]
+        self.assertTrue(changed)
+        self.assertEqual(len(lines), len(changed), lines)
+        self.window.log_slider_changes()             # nothing twice
+        self.assertEqual(len([line for line in self.log if line.startswith("Difficulty Sliders: ")]), len(changed))
+
     def test_owners_defaults_is_the_windows_own_selection_and_values(self):
         self.window.select_owners_default_settings()
         expected = gui.owners_default_selection(self.window.settings)
