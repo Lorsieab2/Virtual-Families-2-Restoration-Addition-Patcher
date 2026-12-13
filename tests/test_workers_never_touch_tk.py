@@ -17,6 +17,7 @@ import tkinter as tk
 import pytest
 
 import test_gui_window_layout as layout
+import offline_vf2_patcher_gui as GUI  # noqa: E402  (src is on the path once layout is imported)
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the patcher's windows are Windows windows")
 
@@ -93,16 +94,21 @@ def _wait(root, until, seconds: float = 20.0) -> None:
     assert until(), "the window never got what the worker thread had for it"
 
 
-def test_the_check_notes_a_worker_that_calls_tk(watched):
-    def worker() -> None:
-        try:
-            watched.after(0, lambda: None)
-        except RuntimeError:
-            pass                                    # "main thread is not in main loop": tkinter gave up waiting
-    thread = threading.Thread(target=worker, name="a worker calling Tk", daemon=True)
+class _FakeInterpreter:
+    """Stands in for a Tk interpreter in the check's own test: a worker thread must never call a real one (that is
+    the bug under test, and it can leave Tcl unable to start the next Tk in this process)."""
+
+    def call(self, *args):
+        return ""
+
+
+def test_the_check_notes_a_worker_that_calls_tk():
+    watched_tk = WatchedTk(_FakeInterpreter())
+    thread = threading.Thread(target=lambda: watched_tk.call("after", 0), name="a worker calling Tk", daemon=True)
     thread.start()
     thread.join(10)
-    assert any(who == "a worker calling Tk" for _name, who in watched.tk.off_main)
+    watched_tk.call("update")                      # the main thread's own calls are not noted
+    assert watched_tk.off_main == [("call", "a worker calling Tk")]
 
 
 def test_the_check_notes_an_after_left_on_a_closed_window(watched, bg_errors):
@@ -204,6 +210,18 @@ def test_a_skin_tone_preview_closed_before_its_picture_comes_is_left_alone(patch
     assert root.tk.off_main == []
     assert [e for e in errors if " ".join(map(str, e)).endswith('done"')] == [], \
         "the closed guide's look at the picture was left pending"
+
+
+def test_a_window_closed_before_its_frame_buttons_are_added_is_left_alone(watched, bg_errors):
+    """Every window gets Minimize and Maximize put back on its frame a moment after it opens (_window_buttons, at
+    idle, 150 and 600 ms); a window closed before that cancels them."""
+    window = tk.Toplevel(watched)
+    window.transient(watched)
+    GUI._window_buttons(type("Mapped", (), {"widget": window})())
+    window.destroy()
+    _pump(watched, 0.8)
+    assert [e for e in bg_errors if " ".join(map(str, e)).endswith('add"')] == [], \
+        "the closed window's frame-button timers were left pending"
 
 
 def _thread_targets(tree: ast.AST):
