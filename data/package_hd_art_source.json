@@ -2,15 +2,15 @@
   "what": "The Virtual Villagers Fun Patcher's HD art packager (src/package_hd_art.py: BC3 copies, split pictures stitched and checked, the patch-time install) and its test, copied byte for byte. Never edited here: a change is made upstream and copied again with this record.",
   "source_repository": "Lorsieab2/Virtual-Villagers-Fun-Patcher",
   "source_branch": "feat/hd-shadow-renderer-vv1",
-  "source_commit": "411332800971a7d1786bb50eee4bf4466c800e2a",
+  "source_commit": "a911467f52efdebffa178068c09ebd178cdf70b1",
   "files": {
     "src/package_hd_art.py": {
-      "sha256": "7d46432fd145d6cf053a122b42821e12cf0f85ee8586c8a9cdabb14576c324af",
-      "git_blob": "662c5e875e3c39368a5432b2434ae249cc7a37b4"
+      "sha256": "735b89cda70a455d3a4c11f1fe5ffcf96504425f95a4f0cb769141123c9b1431",
+      "git_blob": "e9ac5c21b6871b267e0388aa7443568a6be2a54c"
     },
     "tests/test_package_hd_art.py": {
-      "sha256": "e1d1daee3a9d00485cbf837263b814baed097596b4a92bbf755b279739cd9eb7",
-      "git_blob": "5bb542a8acfe0841566cead8e364b5d51b9599f5"
+      "sha256": "941aae1515bb3d9bc06067f4adf64b32cc84febc287a62010578ecd77f65feca",
+      "git_blob": "f8381d8baeda6f0ddabe9e6770f2cc01b8c9fc00"
     }
   }
 }
