@@ -320,5 +320,23 @@ class ConfirmationTests(Base):
         self.assertIn(f"Virtual Families 21.ldw  ->  Virtual Families 24.ldw", lines)
 
 
+
+class ReconciliationReportTests(Base):
+    """The reconciliation report stays in the source's Save <N> (never moved, never deleted) and is listed; the
+    target's is written again when a family window shows it. Every other file moves."""
+
+    def test_the_report_is_not_moved(self):
+        report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt", b"Save 1: Testfamily\r\n")
+        plan = ms.plan_move(self.folder, 1, 4, WHEN)
+        self.assertEqual(plan.left_out, [report])
+        self.assertTrue(all(m.source != report for m in plan.moves))
+        result = self.move()
+        self.assertEqual(result.left_out, [report])
+        left = [p for p in self.snapshot() if p.parts[:2] == (PATCHER, "Save 1")]
+        self.assertEqual(left, [report.relative_to(self.folder)])
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
+        self.assertEqual(report.read_bytes(), b"Save 1: Testfamily\r\n")
+
+
 if __name__ == "__main__":
     unittest.main()

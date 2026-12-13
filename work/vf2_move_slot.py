@@ -12,7 +12,9 @@ What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_sl
     * "Virtual Families 2 Patcher Data\\Children\\..." and "...\\Outfits\\..." sidecars of N and N+20 (and the
       ".unreadable-K.dat" ones a DLL set aside), and the Names file "...\\Names\\Virtual Families 2<N>.ldw.txt".
     * Everything in "Virtual Families 2 Patcher\\Save <N>\\": the Family History log, the Family Tree Maker's tree
-      file and edits, and its Family Tree folder (the page, report and pictures).
+      file and edits, and its Family Tree folder (the page, report and pictures). Not its "Logs\\Reconciliation"
+      (the read-only reconciliation's report, vf2_copy_slot.REGENERATED): it stays in "Save <N>", and the
+      target's is written again the next time a family window shows it.
     * In the shared settings file "Virtual Families 20.ldw": the target's slot-menu entry gets the family's name
       and its in-use flag, and the source's gets "NEW PLAYER" and a clear flag, as the game itself writes them.
     The whole-folder backups in "Backups" are snapshots of every slot at once and stay as they are.
@@ -154,6 +156,7 @@ class Plan:
     overwritten: str | None = None                              # the family replaced ("(no name)" unreadable)
     fingerprints: tuple = ()                                    # what each file was when planned
     moved_record: Path | None = None                            # the log file given the Family Moved record
+    left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report
 
     @property
     def shown_name(self) -> str:
@@ -324,7 +327,11 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
         plan.removals = slot_files(folder, target)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
+    root_s = cs.slot_root(folder, source)
     for path in everything:
+        if path.is_relative_to(root_s) and cs.regenerated(path.relative_to(root_s)):
+            plan.left_out.append(path)                      # the reconciliation report: written again, never moved
+            continue
         relative = path.relative_to(folder)
         try:
             raw = path.read_bytes()
@@ -437,6 +444,7 @@ class MoveResult:
     removed: list[Path] = field(default_factory=list)            # the target's files, set aside
     set_aside: Path | None = None
     overwritten: str | None = None
+    left_out: list[Path] = field(default_factory=list)           # not moved: the reconciliation report
 
 
 @dataclass
@@ -633,4 +641,4 @@ def move_slot(
             f"were. A backup is in {backup.backup_folder}.") from exc
     return MoveResult(folder, source, target, plan.shown_name, backup,
                       [(m.source, m.target) for m in plan.moves], [m.target for m in plan.moves if m.data is not None],
-                      list(plan.removals), aside, plan.overwritten)
+                      list(plan.removals), aside, plan.overwritten, list(plan.left_out))

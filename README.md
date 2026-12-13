@@ -143,7 +143,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
   (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`), and
   `Virtual Families 2 Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
-  not its pictures, which it makes again). The new name is written where Rename Family writes it, in the copied
+  not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
+  when a family window shows the slot; the Run Log says it was left out). The new name is written where Rename Family writes it, in the copied
   save and the slot menu, and the settings file marks the slot in use. Each Children and Outfits sidecar is
   re-keyed to the copied save's FNV-1a hash and size (one for another save is copied unchanged, a damaged one is
   not copied), the log's `Family: <name> (Save <N>)` lines say the new save number and a `Family Renamed` record
@@ -155,7 +156,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
   Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
-  renamed for the target, and the newest Family History file gets one `Family Moved` record (`Moved from: Save
+  renamed for the target (but the reconciliation report, which stays and is logged), and the newest Family
+  History file gets one `Family Moved` record (`Moved from: Save
   <S>`, `Moved to: Save <T>`, `Family: <name>`; a slot with no log gets none).
 - **Rename Family...** changes the name a family slot is shown under. Virtual Families 2 has no family
   surname: the slot is shown under the player name typed when it was started (main menu `Player:`, Change
@@ -189,12 +191,12 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Copy / Move / Delete Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree Maker) runs it on a worker
   thread when a family is chosen and shows one line, such as "Reconciliation (read-only): nothing lost, no
   contradiction (6 family members followed).". It follows every family member through the save, the previous
-  save (slot + 20), the save's Family Tree and the Family History log by who they are (sex, head, body, parents'
+  save (slot + 20; never the patcher's Backups), the save's Family Tree and the Family History log by who they are (sex, head, body, parents'
   looks; namesakes told apart by their looks) and lists each contradiction (someone gone with no Death, Left Home
   or Divorce record, a rename or a sex change with no record, a Family History file missing from the run, records
   dated after the save) with the Virtual Villagers patcher's question ids. It only reports (it does not ask the
   player yet). The report is `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2
-  Reconciliation - Save <N>.txt` (Copy / Move / Delete only read). The modules are `src/vf2_reconcile.py` and
+  Reconciliation - Save <N>.txt` (Copy / Move / Delete only read; Copy and Move leave it out). The modules are `src/vf2_reconcile.py` and
   `src/vf2_reconcile_view.py`, tested in `tests/test_reconcile.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:

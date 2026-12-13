@@ -1219,6 +1219,11 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
+            if result.left_out:
+                self._append_log(f"Move Player Slot: Save {result.source}'s Logs\\Reconciliation "
+                                 f"({len(result.left_out)} file(s)) was not moved; it stays in Save {result.source}, "
+                                 f"and Save {result.target}'s is written again the next time a family window "
+                                 f"shows it.\n")
             aside = (f"\n\nThe {len(result.removed)} file(s) Save {result.target} held before are kept in "
                      f"{result.set_aside}." if result.set_aside else "")
             messagebox.showinfo(
@@ -1303,6 +1308,11 @@ class ToolsTabMixin:
                 lines.append(f"The files that were in Save {result.target} are kept in {result.aside_folder}.")
             for path, why in result.skipped:
                 lines.append(f"Not copied: {path.name} ({why}).")
+            report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
+            if report_left:
+                self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "
+                                 f"({len(report_left)} file(s)) was left out of the copy; Save {result.target}'s is "
+                                 f"written again the next time a family window shows it.\n")
             lines += result.notes
             lines.append(f"Backup: {result.backup.backup_folder}")
             messagebox.showinfo("Copy Player Slot", "\n\n".join(lines), parent=dialog)
