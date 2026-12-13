@@ -1521,6 +1521,17 @@ def scenario_start_over_with_nothing_to_keep_says_no_kept_line(w: HistoryWorld):
     assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."] + wiped("1 file", None))]
 
 
+def scenario_start_over_names_a_deeper_backups_folder(w: HistoryWorld):
+    """Only a deeper Backups folder (kept at any depth, as VV's): the Kept line names it as "a Backups folder"."""
+    founded(w)
+    deeper = f"{ROOT}1\\Data\\Backups\\keep.txt"
+    w.fs.write(deeper, b"kept")
+    w.start_over()
+    assert w.fs.read(deeper) == b"kept"
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."]
+                            + wiped("1 file", "a Backups folder"))]
+
+
 def scenario_start_over_keeps_one_picture_and_no_backups(w: HistoryWorld):
     """No Backups folder in the slot's folder: the Kept line names only the picture ("1 picture", any kind)."""
     founded(w)
@@ -2279,6 +2290,7 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_children_join_and_leave, scenario_next_generation, scenario_evict_then_new_family_keeps_the_log,
        scenario_start_over_wipes_the_slot, scenario_start_over_keeps_backups_and_pictures_as_vv,
        scenario_start_over_with_nothing_to_keep_says_no_kept_line, scenario_start_over_keeps_one_picture_and_no_backups,
+       scenario_start_over_names_a_deeper_backups_folder,
        scenario_new_family_wipes_the_old_one, scenario_backfill_once,
        scenario_a_start_over_stays_in_its_own_slot, scenario_an_eviction_stays_in_its_own_slot,
        scenario_a_start_over_outlives_the_game_being_closed,

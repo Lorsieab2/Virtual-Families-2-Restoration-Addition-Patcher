@@ -174,9 +174,12 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     import vf2_family_tree as ft
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
-    # kept at any depth, as VV's; named in the record when it is the slot folder's own
-    assert ('if (dir && SameNameIgnoringCase(name, "Backups")) { if (len == Wiped.root) Wiped.backups = 1; continue; }'
-            in body)
+    # kept at any depth, as VV's; the record names the slot folder's own as "the Backups folder", a deeper one as
+    # "a Backups folder"
+    assert ('        if (dir && SameNameIgnoringCase(name, "Backups")) {\n'
+            "            if (len == Wiped.root) Wiped.backups = 1;   // the slot folder's own\n"
+            "            else Wiped.deeper = 1;\n"
+            "            continue;\n") in body
     assert "if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;" in body
     assert "if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }" in body
     picture = text[text.index("static bool IsPicture("):text.index("static void DeleteTree(")]
@@ -190,7 +193,9 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     lines = lines[:lines.index("\n}\n")]
     # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
     # "tree pictures") only when any were, and is left out when nothing was kept
-    assert "if (Wiped.backups || Wiped.pictures) {" in lines and "tree picture" not in lines
+    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures) {" in lines and "tree picture" not in lines
+    assert lines.index('if (Wiped.backups) t.S("the Backups folder");') < lines.index(
+        'else if (Wiped.deeper) t.S("a Backups folder");')
     assert 'if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");' in lines
 
 
@@ -284,8 +289,11 @@ def test_the_wipe_on_a_real_folder(tmp_path):
     (["Data/Family Tree/a.jpg", "Data/Family Tree/Pictures/b.GIF"], "2 pictures"),
     (["Backups/b.txt"], "the Backups folder"),
     (["Backups/b.txt", "Family Tree/one.bmp"], "the Backups folder and 1 picture"),
-    (["Data/Backups/b.txt"], None),           # kept (any depth, as VV), but not the slot folder's own Backups folder
-], ids=["nothing", "one picture", "two pictures", "Backups only", "Backups and a picture", "a deeper Backups"])
+    (["Data/Backups/b.txt"], "a Backups folder"),                 # kept at any depth, as VV; not the slot folder's own
+    (["Data/Backups/b.txt", "Family Tree/one.png"], "a Backups folder and 1 picture"),
+    (["Backups/b.txt", "Data/Backups/b.txt"], "the Backups folder"),      # the slot folder's own wins
+], ids=["nothing", "one picture", "two pictures", "Backups only", "Backups and a picture", "a deeper Backups",
+        "a deeper Backups and a picture", "both Backups"])
 def test_the_kept_line_names_only_what_was_there(tmp_path, there, kept):
     harness = _wipe_harness(tmp_path / "build")
     slot = tmp_path / "Virtual Families 2 Patcher" / "Save 1"
@@ -601,15 +609,18 @@ MUTATIONS = [
      "    if (newFamily && afterEviction) {", "scenario_an_eviction_stays_in_its_own_slot"),
     ("a revival forgets no death", "    if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;",
      "    (void)slot;", "scenario_a_revived_person_who_dies_again_is_logged_again"),
-    ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) { if (len == Wiped.root)',
-     '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) { if (len == Wiped.root)',
+    ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) {',
+     '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
-    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.pictures) {",
-     "    if (Wiped.backups || Wiped.pictures || Wiped.removed) {",
+    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.removed) {",
      "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
     ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
      '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
      "scenario_start_over_keeps_one_picture_and_no_backups"),
+    ("a deeper Backups folder kept but not named", '        else if (Wiped.deeper) t.S("a Backups folder");',
+     '        else if (Wiped.deeper && Wiped.pictures) t.S("a Backups folder");',
+     "scenario_start_over_names_a_deeper_backups_folder"),
     ("pictures wiped", "        if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }",
      "        if (!dir && IsPicture(name) && !name) { ++Wiped.pictures; continue; }",
      "scenario_start_over_keeps_backups_and_pictures_as_vv"),
