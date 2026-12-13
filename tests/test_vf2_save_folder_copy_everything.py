@@ -562,3 +562,45 @@ def test_a_repatch_keeps_the_choice_and_both_logs_byte_for_byte(tmp_path):
     assert {name: (files / name).read_bytes() for name in kept} == kept
     assert not (files / "stale.txt").exists()                 # the folder really was refreshed
     assert set(patcher.save_folder_kept_paths()) == {f"{sf.PATCHER_FILES_FOLDER}/{name}" for name in kept}
+
+
+# ===================================================================== every name cut: the FIRST dot
+DOTTED = "VF2 v1.2 Test.exe"            # the game saves in LDW\VF2 v1 (ldwGameState::MakePath), never "VF2 v1.2 Test"
+
+
+def test_every_python_cut_of_an_exe_name_is_at_the_first_dot():
+    import export_offline_patch_bundle as X
+    import offline_vf2_patcher as patcher
+    import vf2_save_reader as reader
+    assert sf.exe_stem(DOTTED) == "VF2 v1"
+    assert sf.exe_stem(Path("C:/Games/x.y") / DOTTED) == "VF2 v1"
+    assert sb.exe_save_folder_name(DOTTED) == "VF2 v1"
+    assert reader.save_folder_name(DOTTED) == "VF2 v1"
+    assert patcher.manifest_output_save_folder_name({}, DOTTED) == "VF2 v1"
+    assert X.modded_save_folder_name("B2.1") == sf.exe_stem(X.modded_exe_output_name("B2.1"))
+    assert "." not in X.modded_save_folder_name("B2.1")
+
+
+def test_the_playtest_build_script_names_the_save_folder_at_the_first_dot():
+    """work/build_playtest.ps1 prints where a playtest build saves: its Get-VF2SaveFolderName, run in PowerShell."""
+    import re
+    import shutil
+    import subprocess
+    script = (ROOT / "work" / "build_playtest.ps1").read_text(encoding="utf-8")
+    assert "GetFileNameWithoutExtension" not in script                      # the last-dot cut is gone
+    assert "$saveFolder = Join-Path $saveRoot (Get-VF2SaveFolderName $ExeName)" in script
+    function = re.search(r"function Get-VF2SaveFolderName\(.*?\n\}\n", script.replace("\r\n", "\n"), re.S).group(0)
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if shell is None:
+        pytest.skip("no PowerShell to run the script's function")
+    for name in (DOTTED, f"C:\\Builds\\x.y\\{DOTTED}", "Virtual Families 2 Modded Playtest 2.exe"):
+        out = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+                              function + f"\nGet-VF2SaveFolderName '{name}'"],
+                             capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0, out.stderr
+        assert out.stdout.strip() == sf.exe_stem(Path(name).name), (name, out.stdout)
+
+
+def test_the_readme_says_the_first_dot():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "`VF2 v1.2 Test.exe` saves in `Documents\\LDW\\VF2 v1\\`" in readme

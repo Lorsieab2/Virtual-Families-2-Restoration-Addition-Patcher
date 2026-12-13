@@ -23,9 +23,10 @@
 # matrix variant), since that's what playtest requests almost always want.
 param(
     [string]$OutName,
-    # VF2 derives its save folder from the executable filename
-    # (Documents\LDW\<exe name>), so changing this name per build strands the
-    # previous playtest family in an old folder. Keep one stable name.
+    # VF2 derives its save folder from the executable filename cut at its
+    # FIRST dot (Documents\LDW\<exe name up to its first dot>), so changing
+    # this name per build strands the previous playtest family in an old
+    # folder. Keep one stable name.
     [string]$ExeName = "Virtual Families 2 Modded Playtest 2.exe",
     [bool]$Cheat = $true,
     [bool]$MobileRenovations = $true,
@@ -367,8 +368,13 @@ $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 # -ExeName differs from the last one silently starts an empty family instead of
 # continuing the existing one. Print the exact folder this build will use, and
 # say whether it already holds saves, so a name change can never be silent.
+# The game cuts the executable's file name at its FIRST dot (ldwGameState::MakePath; src/vf2_save_folder.py
+# exe_stem, runtime/native/common/save_folder.h): "VF2 v1.2 Test.exe" saves in LDW\VF2 v1, never LDW\VF2 v1.2 Test.
+function Get-VF2SaveFolderName([string]$Name) {
+    return ([IO.Path]::GetFileName($Name) -split '\.', 2)[0]
+}
 $saveRoot = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "LDW"
-$saveFolder = Join-Path $saveRoot ([IO.Path]::GetFileNameWithoutExtension($ExeName))
+$saveFolder = Join-Path $saveRoot (Get-VF2SaveFolderName $ExeName)
 $saveState = if (Test-Path -LiteralPath $saveFolder) {
     "that folder already exists on this build machine"
 } else {
@@ -381,7 +387,7 @@ Write-Host "  $exe"
 Write-Host "  $((Get-Item $exe).Length) bytes, SHA256 $hash"
 Write-Host ""
 Write-Host "  Saves: $saveFolder"
-Write-Host "         VF2 derives this from the executable filename, so the same"
+Write-Host "         VF2 derives this from the executable filename (cut at its first dot), so the same"
 Write-Host "         relative path applies on whatever machine runs the build."
 Write-Host "         ($saveState -- existence alone does not prove it holds a family,"
 Write-Host "          and says nothing about a machine this build is handed off to.)"
