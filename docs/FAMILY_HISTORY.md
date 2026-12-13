@@ -147,7 +147,10 @@ a name the new one later became) means it is already written. (The Note is one l
 The records a Random Event's choice makes (a child who arrives or leaves home) follow the event's own record.
 A Random Event picked with the store's **Pick an Event** (the executable's VF2PurchasePickEvent, through the game's own
 FireEvent / FireEmailEvent) is followed by a `Pick an Event <n>` record (`Cost: $2000`, `Popup Event: <title>` or
-`Email Event: <title>`, `Generation`), written by `B200History_PickedEvent`, as Virtual Families 1's kind 9.
+`Email Event: <title>`, `Changed by: Pick an Event`, `Generation`), written by `B200History_PickedEvent`, as Virtual
+Families 1's kind 9. Every Pick an Event record (this one and its `Purchase made`, `Purchase cancelled`, `Purchase
+refused` and `Purchase refunded` records) ends with `Changed by: Pick an Event`, as the Virtual Villagers patcher's
+Pick Island Event records do.
 Virtual Families 1's Roll the Dice, Spawn Child, Adopt Outside Child, Adopt New Person and "Left the house" come from
 vf1fun's Cheat Upgrades and have no Virtual Families 2 counterpart; `Renamed` has no Virtual Families 1 counterpart in
 the game (Virtual Families 1's Repair Saves & Logs backfills it in the same layout).
