@@ -4517,7 +4517,9 @@ Change Sex and Gender Presentation, Original Looks (B212 (PREVIEW); after B211; 
   the same rows, words, files and records in each (owner: "use dlls and
   outside files unless necessary").
 - Rows: change_sex_and_gender ("Change Sex and Gender Presentation",
-  Optional, off; Select All and Owner's Defaults tick it) and original_looks
+  off; Select All and Owner's Defaults tick it; Optional until the owner's
+  answer of 2026-12-13, #29, put it under Main Patches, where Enable All
+  Main Patches leaves it off while Cheat Upgrades is off) and original_looks
   ("Original Looks", Optional, on). Each record requires core_executable,
   cheat_upgrades and its own setting: vf2gender_b200.dll + vf2gender.ini
   ([Patches] ChangeSexAndGender=1), vf2origlook_b200.dll + vf2origlook.ini

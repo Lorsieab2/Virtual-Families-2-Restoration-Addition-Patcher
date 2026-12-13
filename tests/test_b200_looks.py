@@ -105,7 +105,9 @@ def test_the_rows_and_their_records():
     assert gender["label"] == "Change Sex and Gender Presentation" and gender["default"] is False
     assert orig["label"] == "Original Looks" and orig["default"] is True
     for row in (gender, orig):
-        assert row["category"] == "optional" and "**Needs Cheat Upgrades" in row["description"]
+        assert "**Needs Cheat Upgrades" in row["description"]
+    # Under Main Patches, as Virtual Families 1's row (the owner, 2026-12-13, #29); Original Looks stays Optional.
+    assert gender["category"] == "main" and orig["category"] == "optional"
     assert "Off by default and in Select All; Owner's Defaults ticks it" in gender["description"]
     assert "original_looks" in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert "change_sex_and_gender" not in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS

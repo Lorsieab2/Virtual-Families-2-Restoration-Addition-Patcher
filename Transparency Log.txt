@@ -277,8 +277,11 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
-- Change Sex and Gender Presentation (an Optional patch, off by default and
-  in Select All; Owner's Defaults ticks it; needs Cheat Upgrades): the Story /
+- Change Sex and Gender Presentation (a Main patch since the owner's answer
+  of 2026-12-13, as in Virtual Families 1's patcher; off by default and in
+  Select All; Owner's Defaults ticks it; needs Cheat Upgrades, so Enable All
+  Main Patches leaves it off while Cheat Upgrades is off and says so in the
+  Run Log; ticking the row itself ticks Cheat Upgrades): the Story /
   Cheat Upgrades page's Change sex... writes the sex the game keeps for the
   family member picked (and the current generation's Family Tree entries of
   that person); Gender presentation: use the other sex's look only changes
