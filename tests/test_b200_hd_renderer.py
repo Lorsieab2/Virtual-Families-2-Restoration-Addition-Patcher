@@ -233,6 +233,17 @@ def test_the_colored_text_hook_waits_for_the_first_frame():
     assert hook.index("vvfp_site_holds(hd_sites[HD_FONT].va") < hook.index("vvfp_install_sites(&site, 1)")
 
 
+def test_the_budget_holds_the_whole_set_when_the_card_has_room():
+    """VF1's #230 fix (a picture released and loaded again in play froze it 557 ms): with no HDBudgetMB, the budget is
+    the installed set plus 512 MB when that fits in three quarters of the card's texture memory."""
+    fit = RENDER.split("static void hd_fit_budget(void) {", 1)[1].split("\n}\n", 1)[0]
+    assert "need = hd_set_mb + 512;" in fit and "need <= avail / 4 * 3" in fit and "!hd_budget_auto" in fit
+    settings = RENDER.split("static void hd_read_settings(const wchar_t *ini) {", 1)[1].split("\n}\n", 1)[0]
+    assert 'L"HDBudgetMB", -1, ini' in settings and "hd_budget_auto = budget < 0;" in settings
+    device = RENDER.split("static int hd_device(void) {", 1)[1].split("\n}\n", 1)[0]
+    assert "hd_fit_budget();" in device
+
+
 def test_every_graphic_is_drawn_in_hd():
     """The owner, 2026-12-11: "upscale every graphic ... no skips".  Beyond the game's own pictures: the light spots
     (a copy of the screen, then the alpha copy), and Skin Tones' toned rows (their HD art made once from the
