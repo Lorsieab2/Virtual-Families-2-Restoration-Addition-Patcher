@@ -43,6 +43,7 @@ from datetime import datetime
 from pathlib import Path
 
 import vf2_family_history as family_history
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
@@ -514,7 +515,7 @@ def _stored_name(data: bytes, slot: int) -> bytes:
 
 def _read(path: Path) -> bytes | None:
     try:
-        return path.read_bytes()
+        return lp.long_path(path).read_bytes()
     except FileNotFoundError:
         return None
     except OSError as exc:
@@ -551,7 +552,7 @@ def read_family(folder: Path, slot: int) -> Family:
     family = Family(folder, slot)
     save_file = rename.save_path(folder, slot)
     try:
-        data = save_file.read_bytes()
+        data = lp.long_path(save_file).read_bytes()
     except FileNotFoundError:
         family.problem = "This slot has no family."
         return family
@@ -670,18 +671,18 @@ def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -
 def _write_atomically(path: Path, data: bytes) -> None:
     temporary = path.with_name(f"{path.name}.skin-{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     except BaseException:
         try:
-            temporary.unlink()
+            lp.long_path(temporary).unlink()
         except OSError:
             pass
         raise
-    if path.read_bytes() != data:
+    if lp.long_path(path).read_bytes() != data:
         raise SkinToneError(f"{path.name} did not read back as written.")
 
 
@@ -714,20 +715,20 @@ def log_changes(folder: Path, slot: int, changes: list[Change], generations: int
     logs = rename.history_folder(folder, slot)
     files = []
     k = 1
-    while (logs / f"Family History {k}.txt").is_file():
+    while lp.long_path(logs / f"Family History {k}.txt").is_file():
         files.append(logs / f"Family History {k}.txt")
         k += 1
     if not files or not changes:
         return None
     number = 1
     for path in files:
-        text = family_history.log_text(path.read_bytes())
+        text = family_history.log_text(lp.long_path(path).read_bytes())
         number = max([number] + [int(n) + 1 for n in _CHANGED.findall(text)])
     newest = files[-1]
-    data = newest.read_bytes()
+    data = lp.long_path(newest).read_bytes()
     prefix = b"" if not data or data.endswith(b"\n") else b"\r\n"
     text = "".join(history_record(c, generations, when, number + k, how) for k, c in enumerate(changes))
-    with open(newest, "ab") as out:
+    with open(lp.long_path(newest), "ab") as out:
         out.write(prefix + family_history.log_bytes(text))
     return newest
 
@@ -769,7 +770,7 @@ def set_tones(
     _refuse_if_running(folder, controller)        # the backup took a moment
     path, original = family.path, family.data
     try:
-        changed_meanwhile = path.read_bytes() != original
+        changed_meanwhile = lp.long_path(path).read_bytes() != original
     except OSError as exc:
         raise SkinToneError(f"{path.name} could not be read again, so nothing was changed ({exc}).") from exc
     if changed_meanwhile:
@@ -778,12 +779,12 @@ def set_tones(
                             f"A backup is in {backup.backup_folder}.")
     try:
         _write_atomically(path, new_bytes)
-        if read_file(path.read_bytes()) != updated:
+        if read_file(lp.long_path(path).read_bytes()) != updated:
             raise SkinToneError(f"{path.name} does not hold the new skin tones.")
     except (OSError, SkinToneError) as exc:
         problem = None
         try:
-            if path.read_bytes() != original:
+            if lp.long_path(path).read_bytes() != original:
                 _write_atomically(path, original)
         except (OSError, SkinToneError) as undo:
             problem = undo
@@ -973,7 +974,7 @@ def tree_tones(folder: Path, slot: int, family: Family | None = None) -> tuple[F
     out: list[TreeTone] = []
     data = save = None
     if family.problem is None and family.tones is not None:
-        data = rename.save_path(folder, slot).read_bytes()
+        data = lp.long_path(rename.save_path(folder, slot)).read_bytes()
         save = reader.parse_family_save(data)
     entries = family.tones.entries if family.tones is not None else ()
     household: dict[tuple, list[Member]] = {}

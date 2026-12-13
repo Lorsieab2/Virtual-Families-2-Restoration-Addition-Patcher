@@ -122,6 +122,7 @@ import vf2_family_history as history
 import vf2_game_text as game_text
 import vf2_genealogy as gen
 import vf2_last_names as last_names
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
@@ -282,7 +283,7 @@ def save_path(folder: Path, number: int) -> Path:
 
 def _read(path: Path) -> bytes | None:
     try:
-        return path.read_bytes()
+        return lp.long_path(path).read_bytes()
     except FileNotFoundError:
         return None
 
@@ -305,7 +306,7 @@ def _aside(path: Path) -> Path:
     own MoveAside; vf2_revive._aside)."""
     stem = path.name[:-4] if path.name.lower().endswith(".dat") else path.name
     k = 1
-    while (path.parent / f"{stem}.unreadable-{k}.dat").exists():
+    while lp.long_path(path.parent / f"{stem}.unreadable-{k}.dat").exists():
         k += 1
     return path.parent / f"{stem}.unreadable-{k}.dat"
 
@@ -459,7 +460,7 @@ def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None
     for path in paths:
         label = _rel(folder, path)
         try:
-            data = path.read_bytes()
+            data = lp.long_path(path).read_bytes()
         except OSError as exc:
             report.add(label, "UNCHECKED", f"could not be read ({exc})")
             continue
@@ -706,7 +707,7 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
                                           "the game does not use it for this save; it is left as it is.")
         root = Path(folder) / copy_slot.DATA_FOLDER / kind
         aside = sorted(p.name for number in (slot, slot + PREVIOUS)
-                       for p in root.glob(f"{reader.save_file_name(number)}.unreadable-*.dat"))
+                       for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
         if aside:
             report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, never "
                                                    f"deleted: {_names(aside, 4)}.")
@@ -760,7 +761,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
         report.add(label, "UNCHECKED", f"could not be read ({exc})")
         return
     if raw is None:
-        if table.is_file():
+        if lp.long_path(table).is_file():
             report.add(label, "NOTE", "is not there beside Family Statistics.txt; the game writes it again at its next "
                                       "save.")
         return
@@ -770,7 +771,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
                                   "it aside (never deleted) and starts the statistics again.")
     else:
         report.add(label, "OK", "the state file's version line is right.")
-    left = sorted(p.name for p in root.glob("*.tmp"))            # family_stats.h: written whole to "<path>.tmp" first
+    left = sorted(p.name for p in lp.glob(root, "*.tmp"))            # family_stats.h: written whole to "<path>.tmp" first
     if left:
         report.add(_rel(folder, root), "NOTE", f"{len(left)} temporary file(s) left by a save that was cut off: "
                                                f"{_names(left, 4)}; the game never reads them.")
@@ -784,7 +785,7 @@ def _check_game_log(report: Report, folder: Path) -> None:
     except OSError as exc:
         report.add(label, "UNCHECKED", f"could not be read ({exc})")
         return
-    rolled = sorted(Path(folder).glob("ldwLog *.txt"))          # b200gamelog.cpp: a full log becomes "ldwLog <n>.txt"
+    rolled = sorted(lp.glob(Path(folder), "ldwLog *.txt"))          # b200gamelog.cpp: a full log becomes "ldwLog <n>.txt"
     if raw is None:
         report.add(label, "UNCHECKED", "is not there (the game has not written it yet).")
         return
@@ -1110,8 +1111,8 @@ def _kind_missing_deaths(ctx: Context) -> Repair | None:
                                   ". Repair Saves & Logs can add them, marked as recorded afterwards.")
     paths = history.files(ctx.folder, ctx.slot)
     try:
-        texts = [history.log_text(p.read_bytes()) for p in paths]
-        data = paths[-1].read_bytes()
+        texts = [history.log_text(lp.long_path(p).read_bytes()) for p in paths]
+        data = lp.long_path(paths[-1]).read_bytes()
     except OSError as exc:
         ctx.notes[MISSING_DEATHS_ID] = f"not added: the log could not be read ({exc})."
         return None
@@ -1214,8 +1215,8 @@ def _kind_renamed(ctx: Context) -> Repair | None:
                                   "can add them, marked as recorded afterwards.")
     paths = history.files(ctx.folder, ctx.slot)
     try:
-        texts = [history.log_text(p.read_bytes()) for p in paths]
-        data = paths[-1].read_bytes()
+        texts = [history.log_text(lp.long_path(p).read_bytes()) for p in paths]
+        data = lp.long_path(paths[-1]).read_bytes()
     except OSError as exc:
         ctx.notes[RENAMED_ID] = f"not added: the log could not be read ({exc})."
         return None
@@ -1267,7 +1268,7 @@ def check(folder: Path, slot: int, number_order: str = "appearance") -> CheckRes
     folder = Path(folder)
     if slot not in SLOTS:
         raise LogToolError(f"There is no save slot {slot}.")
-    if not save_path(folder, slot).is_file():
+    if not lp.long_path(save_path(folder, slot)).is_file():
         raise LogToolError(f"Save {slot} has no family in {folder.name} ({save_path(folder, slot).name} is not there).")
     report = Report()
     repairs: list[Repair] = []
@@ -1325,18 +1326,18 @@ def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -
 
 def _write(path: Path, data: bytes) -> None:
     """Replace ``path`` with ``data`` through a temporary file beside it, then read it back."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.repair-{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise LogToolError(f"{path.name} did not read back as written.")
 
 
@@ -1345,10 +1346,10 @@ def _undo(done: list[Change]) -> list[str]:
     for change in reversed(done):
         try:
             if change.moved_to is not None:
-                if change.moved_to.exists() and not change.path.exists():
-                    os.replace(change.moved_to, change.path)
+                if lp.long_path(change.moved_to).exists() and not lp.long_path(change.path).exists():
+                    os.replace(lp.long_path(change.moved_to), lp.long_path(change.path))
             elif change.original is None:
-                change.path.unlink(missing_ok=True)
+                lp.long_path(change.path).unlink(missing_ok=True)
             else:
                 _write(change.path, change.original)
         except (OSError, LogToolError) as exc:
@@ -1391,10 +1392,10 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                     raise LogToolError(f"{change.path.name} changed while it was being repaired.")
                 done.append(change)
                 if change.moved_to is not None:
-                    if change.moved_to.exists():
+                    if lp.long_path(change.moved_to).exists():
                         raise LogToolError(f"{change.moved_to.name} is already there.")
-                    os.replace(change.path, change.moved_to)
-                    if change.moved_to.read_bytes() != change.original:
+                    os.replace(lp.long_path(change.path), lp.long_path(change.moved_to))
+                    if lp.long_path(change.moved_to).read_bytes() != change.original:
                         raise LogToolError(f"{change.moved_to.name} did not read back as it was.")
                 else:
                     _write(change.path, change.updated)
