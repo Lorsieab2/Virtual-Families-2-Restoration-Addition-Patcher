@@ -338,7 +338,7 @@ ALLOWED = {
 }
 CODEC = re.compile(r"""(?:\.(?:decode|encode)\(\s*|encoding\s*=\s*|codecs\.\w+\([^)]*?)["']([A-Za-z0-9_-]+)["']""")
 SAVE_TEXT_MODULES = ("vf2_save_reader.py", "vf2_genealogy.py", "vf2_family_history.py", "vf2_rename_family.py",
-                     "vf2_copy_slot.py")
+                     "vf2_copy_slot.py", "vf2_sex_changes.py")
 
 
 class SourceScanTests(unittest.TestCase):

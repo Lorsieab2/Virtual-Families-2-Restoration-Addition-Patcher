@@ -1279,8 +1279,11 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_INITDIALOG: {
         c = (Chooser *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)c);
+        // Change Sex and Gender Presentation off: its two controls are not shown at all (VV's sex_change_ui.h,
+        // Virtual Families 1's Change Appearance), not greyed out.
         const bool genderHere = Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex") != 0;
-        EnableWindow(GetDlgItem(dlg, ID_CA_SEX), genderHere);
+        ShowWindow(GetDlgItem(dlg, ID_CA_SEX), genderHere ? SW_SHOW : SW_HIDE);
+        ShowWindow(GetDlgItem(dlg, ID_CA_PRESENTATION), genderHere ? SW_SHOW : SW_HIDE);
         EnableWindow(GetDlgItem(dlg, ID_CA_PRESENTATION), c->pick.now.presentation >= 0);
         EnableWindow(GetDlgItem(dlg, ID_CA_ORIGINAL), Export(L"vf2origlook_b200.dll", "B200OrigLook_Get") != 0);
         ToneNameFn toneName = (ToneNameFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneName");
