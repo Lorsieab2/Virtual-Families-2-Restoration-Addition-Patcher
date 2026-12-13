@@ -121,9 +121,15 @@ You can fix the file and upload it again to the same pull request; both checks r
 
 Once a file is accepted, every push to main scans it again where its SHA-256 is not yet recorded
 clean, checks it again, and records each clean, valid file in `manifest.json` with its SHA-256,
-scan date and verdict. `manifest.json` is written only by that check. The patcher's
-**Download from GitHub...** offers only the files recorded clean there, and refuses any file whose
-SHA-256 is not the recorded one.
+scan date and verdict. `manifest.json` is updated only from that check's scan, through a pull
+request. The patcher's **Download from GitHub...** offers only the files recorded clean there, and
+refuses any file whose SHA-256 is not the recorded one.
+
+`translation-record.yml` pushes nothing (the branch ruleset refuses the workflow's own pushes): it fails when
+the regenerated manifest differs from the committed one, and keeps the regenerated file as the run's
+`translation-manifest` artifact. Commit that file as `translations/manifest.json` through a pull request, or
+run `VT_API_KEY=<key> python -I scripts/translation_record.py` in a full clone and commit the result. You can
+also start the workflow by hand (Actions, Translation record, Run workflow).
 
 The owner accepts a translation that passed both checks by merging it, or by adding the
 **accept-translation** label (which merges it). A check that fails takes the label off again.
