@@ -18,7 +18,12 @@ tests/test_presentation_effect.py checks the same, word for word.
   out and the effect says it could not be made (in the popup and the Family History); with a stand-in
   vf2gender_b200.dll the writer is called once with (person, 1) or (person, 0), and only for the choice picked; the
   DLL's reader reads the If: the patcher wrote;
-* the Custom Event Library offers it and writes it (and an If:) back as the patcher reads it.
+* the Custom Event Library offers it and writes it (and an If:) back as the patcher reads it;
+* the in-game Write an Event window's Effect window offers it as the Virtual Villagers patcher's event editor does
+  (VVFP-ref origin/main src/vv_cie_library_window.py:123-136, :347-349 and :2775-2787: "A villager's gender
+  presentation", the other sex's look or their own again; its in-game Custom Island Event editor,
+  native/vvfp_story_upgrades/story_custom_ui.inc with dialog 303, offers none), and a written event keeps
+  Presentation: other / own (tests/test_b200_custom_events.py's round trip, MSVC only).
 """
 from __future__ import annotations
 
@@ -175,6 +180,56 @@ def test_the_library_offers_it_and_writes_it_back():
     assert again.ok and [(o.conditions, [(x.kind, x.a) for x in o.effects]) for o in again.pages[0].choices[0].outcomes] \
         == [(["presentation available"], [("presentation", 1), ("happiness", 10)]), ([], [])]
 
+
+# ===================================================================== the in-game Write an Event window
+CUSTOM_TESTS = (ROOT / "tests" / "test_b200_custom_events.py").read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def _writer_body(name: str) -> str:
+    return WRITER.split(name, 1)[1].split("\n}\n", 1)[0]
+
+
+def _joined(code: str) -> str:
+    """C source with its string literals' line continuations joined ("..." L"..." becomes one literal)."""
+    return re.sub(r'"\s*\n\s*L"', "", code)
+
+
+def test_the_effect_window_offers_the_presentation_as_vvs_editor_does():
+    names = WRITER.split("static const wchar_t *const gCeEffectNames[15] = {", 1)[1].split("};", 1)[0]
+    assert names.rstrip().endswith('TRN(L"Clean yard"), TRN(L"Presentation"),')
+    kind = _writer_body("static int CeEffectKind(HWND dlg) {")
+    assert "k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY" in kind
+    assert "enum { CE_EFFECT_ROWS = 15 };" in WRITER
+    init = _writer_body("static INT_PTR CALLBACK CeEffectProc(")
+    assert "for (int k = 0; k < CE_EFFECT_ROWS; ++k)" in init
+    assert "code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY" in init
+    # the choice box is the sickness's or the style's (VV: the other sex's look, or their own again)
+    choice = _writer_body("static void CeEffectChoice(HWND dlg, bool style, int pick) {")
+    assert choice.index('TRW(L"The other style")') < choice.index('TRW(L"Their own style")')
+    assert 'style ? TRW(L"Style:") : TRW(L"Sickness:")' in choice
+    fields = _writer_body("static void CeEffectFields(HWND dlg) {")
+    assert "code == CE_SICK || code == CE_PRESENTATION" in fields
+    hint = _joined(fields.split("case CE_PRESENTATION:", 1)[1])
+    assert ('TRW(L"The event\'s person dresses in the other sex\'s style, or in their own again; the recorded sex '
+            'stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter '
+            'F27 (Lasting changes to a villager) keeps it out.")') in hint
+    read = _joined(_writer_body("static bool CeEffectRead(HWND dlg, CeEffect &x) {"))
+    assert "x.a = k == 1 ? 0 : 1; x.b = 0; x.target = 0;" in read.split("case CE_PRESENTATION:", 1)[1]
+    assert ('TRW(L"Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be '
+            'used. To use it, untick that filter in the patcher\'s Content Filters settings and patch again.")') in read
+    template = _writer_body("static Template &CeEffectTemplate() {")
+    assert 'ID_EF_CHOICE_LABEL, TRW(L"Sickness:")' in template
+
+
+def test_a_written_event_keeps_its_presentation_lines():
+    roundtrip = CUSTOM_TESTS.split('ROUNDTRIP = """\\\n', 1)[1].split('"""', 1)[0].replace("\\\\", "\\")
+    assert "    Presentation: other\n    Presentation: own\n" in roundtrip
+    events = ce.parse(roundtrip, "t.txt")
+    assert all(e.ok for e in events), [e.problems for e in events]
+    lines = ce.compile_events(events)[0].decode("utf-8").split("\r\n")
+    assert "X\t21\t1\t0\t0" in lines and "X\t21\t0\t0\t0" in lines
+    # the harness saves those events through the writer, reads them back and saves them again from the dialogs' form
+    # (tests/test_b200_custom_events.py, MSVC only)
 
 # ===================================================================== in a process built from b200customevents.cpp
 STAND_IN = r'''

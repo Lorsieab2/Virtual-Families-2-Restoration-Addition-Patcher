@@ -474,10 +474,13 @@ static int CeWrittenCount() {
 }
 
 // ---------------------------------------------------------------- words for an effect (the lists, the window's box)
-static const wchar_t *const gCeEffectNames[14] = {   // the Effect dialog's list, in code order (CE_MONEY first)
+// The Effect dialog's list: the codes in order (CE_MONEY first), then the gender presentation (CE_PRESENTATION, 21),
+// as the Virtual Villagers patcher's event editor offers "A villager's gender presentation" (vv_cie_library_window.py).
+enum { CE_EFFECT_ROWS = 15 };
+static const wchar_t *const gCeEffectNames[15] = {
     TRN(L"Money"), TRN(L"Food"), TRN(L"Food: set to"), TRN(L"Happiness"), TRN(L"Health"), TRN(L"Energy"), TRN(L"Fed"),
     TRN(L"Sick"), TRN(L"Cure"), TRN(L"Promote"), TRN(L"House mess"), TRN(L"Weeds"), TRN(L"Clean house"),
-    TRN(L"Clean yard"),
+    TRN(L"Clean yard"), TRN(L"Presentation"),
 };
 static const int gCeSymptoms[3] = { CE_SYMPTOM_NOSE, CE_SYMPTOM_STOMACH, CE_SYMPTOM_RASH };
 static const wchar_t *const gCeSymptomNames[3] = {
@@ -628,6 +631,7 @@ enum {
     ID_AN_LABEL = 930, ID_AN_LABEL_COUNT, ID_AN_OUTCOMES, ID_AN_ADD, ID_AN_CHANGE, ID_AN_REMOVE, ID_AN_NOTE,
     ID_OC_CHANCE = 950, ID_OC_RESULT, ID_OC_RESULT_COUNT, ID_OC_EFFECTS, ID_OC_ADD, ID_OC_CHANGE, ID_OC_REMOVE,
     ID_EF_KIND = 970, ID_EF_FROM, ID_EF_TO, ID_EF_SYMPTOM, ID_EF_WHO, ID_EF_HINT, ID_EF_FROM_LABEL, ID_EF_TO_LABEL,
+    ID_EF_CHOICE_LABEL,
 };
 
 static const DWORD kCeMultiline = ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_BORDER | WS_TABSTOP;
@@ -686,7 +690,24 @@ struct CeEffectEdit { CeEffect x; };
 
 static int CeEffectKind(HWND dlg) {
     int k = (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCURSEL, 0, 0);
-    return k < 0 ? CE_MONEY : k + CE_MONEY;
+    return k < 0 ? CE_MONEY : k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY;
+}
+
+// The choice box (ID_EF_SYMPTOM): the sickness, or for a gender presentation the style -- as the Virtual Villagers
+// patcher's event editor offers it, the other sex's look or their own again. Row `pick` chosen; the box remembers
+// which list it holds (GWLP_USERDATA 1 the sicknesses, 2 the styles).
+static void CeEffectChoice(HWND dlg, bool style, int pick) {
+    HWND box = GetDlgItem(dlg, ID_EF_SYMPTOM);
+    SendMessageW(box, CB_RESETCONTENT, 0, 0);
+    if (style) {
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"The other style"));
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Their own style"));
+    } else {
+        for (int k = 0; k < 3; ++k) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(gCeSymptomNames[k]));
+    }
+    SendMessageW(box, CB_SETCURSEL, (WPARAM)pick, 0);
+    SetWindowLongPtrW(box, GWLP_USERDATA, style ? 2 : 1);
+    SetDlgItemTextW(dlg, ID_EF_CHOICE_LABEL, style ? TRW(L"Style:") : TRW(L"Sickness:"));
 }
 
 // The fields the chosen effect uses, and what it takes.
@@ -700,7 +721,10 @@ static void CeEffectFields(HWND dlg) {
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM_LABEL), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO), range);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO_LABEL), range);
-    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK);
+    bool style = code == CE_PRESENTATION;
+    if (GetWindowLongPtrW(GetDlgItem(dlg, ID_EF_SYMPTOM), GWLP_USERDATA) != (style ? 2 : 1))
+        CeEffectChoice(dlg, style, 0);   // the other list: its first row
+    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || code == CE_PRESENTATION);
     EnableWindow(GetDlgItem(dlg, ID_EF_WHO), who);
     const wchar_t *hint = L"";
     switch (code) {
@@ -721,6 +745,11 @@ static void CeEffectFields(HWND dlg) {
     case CE_HOUSE_MESS: hint = TRW(L"Pieces of mess in the house: 1 to 15."); break;
     case CE_WEEDS: hint = TRW(L"Weeds in the yard: 1 to 15."); break;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: hint = TRW(L"Nothing to fill in."); break;
+    case CE_PRESENTATION:
+        hint = TRW(L"The event's person dresses in the other sex's style, or in their own again; the recorded sex "
+                   L"stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content "
+                   L"filter F27 (Lasting changes to a villager) keeps it out.");
+        break;
     }
     SetDlgItemTextW(dlg, ID_EF_HINT, hint);
 }
@@ -769,10 +798,18 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
         if (!hasA || a < 1 || a > CE_MAX_MESS) refused = TRW(L"The number must be a whole number from 1 to 15.");
         x.a = a; x.target = 0;
         break;
+    case CE_PRESENTATION: {   // the Style box: 0 the other style, 1 their own
+        int k = (int)SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_GETCURSEL, 0, 0);
+        x.a = k == 1 ? 0 : 1; x.b = 0; x.target = 0;
+        break;
+    }
     default: x.target = 0; break;     // the cleanings: nothing to fill in
     }
     if (!refused && (CeEffectFilters(x) & gContentFilters))
-        refused = TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so "
+        refused = x.code == CE_PRESENTATION
+                ? TRW(L"Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be "
+                      L"used. To use it, untick that filter in the patcher's Content Filters settings and patch again.")
+                : TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so "
                       L"this effect cannot be used. To use it, untick that filter in the patcher's Content Filters "
                       L"settings and patch again.");
     if (refused) { CeRefuse(dlg, refused); return false; }
@@ -785,19 +822,21 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_INITDIALOG: {
         s = (CeEffectEdit *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)s);
-        for (int k = 0; k < 14; ++k) SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
-        for (int k = 0; k < 3; ++k) SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_ADDSTRING, 0, (LPARAM)TRW(gCeSymptomNames[k]));
+        for (int k = 0; k < CE_EFFECT_ROWS; ++k)
+            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"The event's person"));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"Everyone at home"));
         const CeEffect &x = s->x;
-        int code = x.code >= CE_MONEY && x.code <= CE_CLEAN_YARD ? x.code : CE_MONEY;
-        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)(code - CE_MONEY), 0);
+        int code = (x.code >= CE_MONEY && x.code <= CE_CLEAN_YARD) || x.code == CE_PRESENTATION ? x.code : CE_MONEY;
+        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL,
+                            (WPARAM)(code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY), 0);
         int symptom = 0;
         for (int k = 0; k < 3; ++k) if (gCeSymptoms[k] == x.a && code == CE_SICK) symptom = k;
-        SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_SETCURSEL, (WPARAM)symptom, 0);
+        if (code == CE_PRESENTATION) CeEffectChoice(dlg, true, x.a ? 0 : 1);   // the other style first
+        else CeEffectChoice(dlg, false, symptom);
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_SETCURSEL, x.target == 1 ? 1 : 0, 0);
         if (x.code && code != CE_SICK && code != CE_CURE && code != CE_PROMOTE && code != CE_CLEAN_HOUSE
-            && code != CE_CLEAN_YARD) {
+            && code != CE_CLEAN_YARD && code != CE_PRESENTATION) {
             wchar_t number[16];
             _snwprintf_s(number, 16, _TRUNCATE, L"%d", x.a);
             SetDlgItemTextW(dlg, ID_EF_FROM, number);
@@ -836,7 +875,7 @@ static Template &CeEffectTemplate() {
     t.Item(EDIT, kCeLine, 74, 28, 70, 13, ID_EF_FROM, L"");
     t.Item(STATIC, SS_RIGHT, 150, 30, 60, 10, ID_EF_TO_LABEL, TRW(L"To:"));
     t.Item(EDIT, kCeLine, 214, 28, 76, 13, ID_EF_TO, L"");
-    t.Item(STATIC, SS_LEFT, 10, 48, 60, 10, -1, TRW(L"Sickness:"));
+    t.Item(STATIC, SS_LEFT, 10, 48, 60, 10, ID_EF_CHOICE_LABEL, TRW(L"Sickness:"));
     t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 74, 46, 216, 80, ID_EF_SYMPTOM, L"");
     t.Item(STATIC, SS_LEFT, 10, 66, 60, 10, -1, TRW(L"Who:"));
     t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 74, 64, 216, 60, ID_EF_WHO, L"");

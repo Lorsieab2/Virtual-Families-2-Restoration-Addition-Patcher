@@ -818,6 +818,8 @@ Choice: Go
     Energy: -3 person
     Fed: +30 everyone
     Food: 10 to 40
+    Presentation: other
+    Presentation: own
 Choice: Stay
 
 Event: Only OK

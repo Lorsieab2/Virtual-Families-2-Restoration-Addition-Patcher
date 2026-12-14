@@ -5629,6 +5629,10 @@ After B212: the gender presentation effect in Custom Events and More Events
 - New If: presentation available (5) lets an outcome come only while that
   DLL is in the game; another outcome of its choice must have no If:.
 - Content Filter F27 (Lasting changes to a villager) drops such outcomes.
+- The in-game Write an Event window's Effect window offers it too
+  ("Presentation", with a Style box: the other style or their own), as
+  the Virtual Villagers patcher's event editor offers "A villager's gender
+  presentation" (src/vv_cie_library_window.py). Its F27 refusal names F27.
 - Tests: tests/test_vf2_presentation_effect.py (a real-process harness with
   a stand-in vf2gender_b200.dll) and the effect lines. The DLL needs
   rebuilding. Not live tested.

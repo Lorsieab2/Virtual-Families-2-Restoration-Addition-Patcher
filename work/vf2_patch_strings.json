@@ -12010,6 +12010,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.presentation",
+   "english": "Presentation",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.promote",
    "english": "Promote",
    "wide": true,
@@ -12444,6 +12453,15 @@
   {
    "name": "customevents.straight_a_s",
    "english": "Straight A's!",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.style",
+   "english": "Style:",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -12955,6 +12973,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_event_s_person_dresses_in_the_other",
+   "english": "The event's person dresses in the other sex's style, or in their own again; the recorded sex stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_family_cheered_loud_enough_to_scare",
    "english": "The family cheered loud enough to scare the neighbor's cat.",
    "wide": true,
@@ -13243,6 +13270,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_other_style",
+   "english": "The other style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_person",
    "english": "the person",
    "wide": true,
@@ -13425,6 +13461,15 @@
   {
    "name": "customevents.the_zoo",
    "english": "the zoo",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.their_own_style",
+   "english": "Their own style",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14239,6 +14284,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 153 letters",
    "max_length": 153,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_lasting_change",
+   "english": "Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be used. To use it, untick that filter in the patcher's Content Filters settings and patch again.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 558 letters",
+   "max_length": 558,
    "is_format": null
   },
   {
