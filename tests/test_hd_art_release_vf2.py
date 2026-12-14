@@ -149,7 +149,7 @@ def test_the_verifier_refuses_any_zip_at_the_gate(bundle, monkeypatch):
     folder, _gate = bundle
     archive = folder.parent / f"{ROOT_NAME}.zip"
     packager.package(folder, archive)
-    monkeypatch.setattr(hz, "GATE", archive.stat().st_size)
+    monkeypatch.setattr(verifier, "GATE", archive.stat().st_size)      # the verifier's own gate, not the planner's
     with pytest.raises(ValueError, match="gate"):
         verifier.verify_archive(archive)
 
@@ -199,6 +199,40 @@ def test_the_ready_check_waits_for_every_part_and_hashes_once(bundle, monkeypatc
     monkeypatch.setattr(patcher, "_hd_art_sha256", lambda path: pytest.fail("hashed"))
     picture.unlink()
     assert patcher.hd_art_missing(4, files, hash_files=False) == PARTS    # the tab's quick check: sizes only
+
+
+def test_a_scale_in_one_zip_names_that_zip_never_every_part(tmp_path, monkeypatch):
+    one = f"{ROOT_NAME}-HD-Art-vf2-4x.zip"
+    monkeypatch.setattr(patcher, "hd_art_missing",
+                        lambda scale, folder=None, hash_files=True: [one] if scale == 4 else [])
+    out = tmp_path / "out"
+    (out / patcher.SKIN_TONES_FOLDER).mkdir(parents=True)
+    (out / patcher.SKIN_TONES_FOLDER / patcher.SHARP_PICTURE_DLL).write_bytes(b"MZ")
+    lines = []
+    args = Namespace(sharp_picture_fit=None, sharp_picture_style=None, sharp_picture_strength=None, sharp_picture_hd=4)
+    patcher.write_sharp_picture_fit(args, out, {patcher.SHARP_PICTURE_SETTING}, [], emit=lines.append)
+    assert lines == [f"HD Graphics: 4x HD Graphics (art not downloaded: {one}). HD Graphics stays off until it is "
+                     "extracted into the patcher folder."]
+    import offline_vf2_patcher_gui as gui
+    assert gui.PICTURE_HD_NOT_DOWNLOADED.format(scale=4, parts=one) == f"4x HD Graphics (art not downloaded: {one})"
+
+
+def test_a_planner_bug_does_not_fool_the_verifier(bundle, monkeypatch):
+    """The verifier reads the zips and the listing itself: a plan that leaves a file out of every part (and a
+    release manifest that agrees with the zips written from it) is still refused."""
+    folder, gate = bundle
+    monkeypatch.setattr(hz, "GATE", gate)
+    real_plan = hz.plan
+
+    def buggy_plan(*args, **kwargs):
+        plan = real_plan(*args, **kwargs)
+        plan["zips"][-1]["members"].pop()
+        return plan
+    monkeypatch.setattr(hz, "plan", buggy_plan)
+    archive = folder.parent / f"{ROOT_NAME}.zip"
+    packager.package(folder, archive)
+    with pytest.raises(ValueError, match="Images__c.png.png"):
+        verifier.verify_archive(archive)
 
 
 def test_in_the_repository_nothing_is_a_download():
