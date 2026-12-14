@@ -10,7 +10,10 @@ changes.
 What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_slot.leftovers)
     * "Virtual Families 2<N>.ldw" and the game's previous save "Virtual Families 2<N+20>.ldw".
     * "Virtual Families 2 Patcher Data\\Children\\..." and "...\\Outfits\\..." sidecars of N and N+20 (and the
-      ".unreadable-K.dat" ones a DLL set aside), and the Names file "...\\Names\\Virtual Families 2<N>.ldw.txt".
+      ".unreadable-K.dat" ones a DLL set aside; every folder of vf2_copy_slot.SLOT_DATA_FOLDERS), the Time Skip file
+      "...\\Time Skip\\Virtual Families 2<N>.ldw.dat" (Choose Time Skip Amount's paid time skip under way: the moved
+      family goes on with it in the target, which Copy never allows), and the Names file
+      "...\\Names\\Virtual Families 2<N>.ldw.txt".
     * Everything in "Virtual Families 2 Patcher\\Save <N>\\": the Family History log, the Family Tree Maker's tree
       file and edits, and its Family Tree folder (the page, report and pictures). Not its "Logs\\Reconciliation"
       (the read-only reconciliation's report, vf2_copy_slot.REGENERATED): once the move is done and verified,
@@ -132,13 +135,13 @@ def slot_of_relative(relative: Path, slot: int) -> bool:
     here = Path()
     numbers = (slot, slot + OFFSET)
     own = {str(cs.save_path(here, n)).casefold() for n in numbers}
-    own |= {str(cs.sidecar_path(here, kind, n)).casefold() for kind in cs.SIDECAR_FOLDERS for n in numbers}
+    own |= {str(cs.sidecar_path(here, kind, n)).casefold() for kind in cs.SLOT_DATA_FOLDERS for n in numbers}
     own.add(str(vf2_names.names_path(here, slot)).casefold())
     if str(relative).casefold() in own:
         return True
     # A sidecar a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers).
     if len(parts) == 3 and parts[0].casefold() == cs.DATA_FOLDER.casefold() \
-            and parts[1].casefold() in {kind.casefold() for kind in cs.SIDECAR_FOLDERS}:
+            and parts[1].casefold() in {kind.casefold() for kind in cs.SLOT_DATA_FOLDERS}:
         name = parts[2].casefold()
         return name.endswith(".dat") and any(
             name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers)

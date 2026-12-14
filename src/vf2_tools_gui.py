@@ -1060,7 +1060,9 @@ class ToolsTabMixin:
                 "up first, into <save folder>\\Backups\\Backup <date and time> (before copy). A slot with no save is "
                 "empty, whatever the game's player list says. A slot that holds a family is replaced only after you "
                 "answer Yes to a warning that names it; its files are moved into <save folder>\\Backups\\Replaced by "
-                "copy <date and time> - Save <N> - <name>, never deleted.\n\n"
+                "copy <date and time> - Save <N> - <name>, never deleted. A time skip under way is not copied: it "
+                "goes on in its own slot, so it is never lived or paid for twice, and the message after the copy says "
+                "so. Move and Delete take it with the slot.\n\n"
                 "Move instead takes the family itself, keeping its name, to the other slot with everything tied to its "
                 "slot -- its save and the game's previous save, Up to 28 Children, the outfit pictures, the Revive snapshots, the skin tones, the Names file, "
                 "the Family History log and the Family Tree files -- and leaves its slot empty. You see every file "
@@ -1317,6 +1319,8 @@ class ToolsTabMixin:
             for path, why in result.skipped:
                 if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
                     lines.append(f"Not copied: {path.name} ({why}).")
+                if path.parent.name.casefold() == vf2_copy_slot.TIME_SKIP_FOLDER.casefold():
+                    self._append_log(f"Copy Player Slot: {path.relative_to(where)} was not copied ({why}).\n")
             report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
             if report_left:
                 self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "

@@ -944,7 +944,7 @@
       "guide": [
         "Copies a family into another save slot of the same save folder, under a new name. Quit the game first, from its own menu.",
         "Pick the family, the slot and the new name, then Copy and Yes. A slot with no save is empty; one with another family is replaced only after a warning that names it.",
-        "Everything kept for the family goes too. Your saves are backed up first (before copy), and a replaced family's files go to Backups\\Replaced by copy.",
+        "Everything kept for the family goes too (a time skip under way stays behind). Your saves are backed up first (before copy), and a replaced family's files go to Backups\\Replaced by copy.",
         "Choose Move to move the family itself, keeping its name, with every file of its slot: saves, sidecars, Names file, Family History and Family Tree files. Its old slot is left empty.",
         "Move lists every file first, backs up first (before move) and keeps the target slot's old files in Backups\\Replaced by move.",
         "Choose Delete to send every file of a slot, in the save folder and in its backups, to the Recycle Bin. Pictures stay.",
