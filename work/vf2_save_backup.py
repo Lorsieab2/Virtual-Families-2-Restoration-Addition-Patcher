@@ -70,9 +70,7 @@ import ctypes
 import hashlib
 import os
 import re
-import shutil
 import stat
-import sys
 import time
 import uuid
 from contextlib import contextmanager
@@ -192,32 +190,23 @@ def running_games(save_folder: Path, processes: "ProcessController") -> list[tup
 # What is copied
 # ---------------------------------------------------------------------------
 
-_IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
-
-
-def _is_link(path: Path) -> bool:
-    """A symbolic link or junction, which the copy never follows."""
-    if lp.long_path(path).is_symlink():
-        return True
-    try:
-        tag = getattr(lp.long_path(path).lstat(), "st_reparse_tag", 0)
-    except OSError:
-        return False
-    return tag == _IO_REPARSE_TAG_MOUNT_POINT
-
-
-def files_to_back_up(save_folder: Path) -> list[Path]:
-    """Every file under ``save_folder`` except those in its Backups folder, relative and sorted."""
+def files_to_back_up(save_folder: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under ``save_folder`` except those in its Backups folder, relative and sorted. A link inside the
+    save folder (a junction or a symbolic link, to a folder or a file: vf2_long_paths.is_link) is not entered and not
+    listed, so a link can never pull an unrelated tree -- or the save folder itself -- into the copy; each one is
+    added to ``links`` (when given) for the caller's log."""
     files: list[Path] = []
 
     def walk(folder: Path, relative: Path) -> None:
         for entry in sorted(lp.iterdir(folder), key=lambda item: item.name.casefold()):
             if relative == Path() and entry.name.casefold() == BACKUPS_FOLDER.casefold():
                 continue
-            if lp.long_path(entry).is_dir():
-                if not _is_link(entry):
-                    walk(entry, relative / entry.name)
-            elif lp.long_path(entry).is_file() and not _is_link(entry):
+            if lp.is_link(entry):
+                if links is not None:
+                    links.append(entry)
+            elif lp.long_path(entry).is_dir():
+                walk(entry, relative / entry.name)
+            elif lp.long_path(entry).is_file():
                 files.append(relative / entry.name)
 
     walk(save_folder, Path())
@@ -252,6 +241,7 @@ class BackupResult:
     rematched_sidecars: list[Path] = field(default_factory=list)   # re-keyed to a paused copy
     # Slot saves whose copy was not set to Paused (another speed, or not a save Game Speed can read): kept as they were.
     not_paused: list[tuple[str, str]] = field(default_factory=list)
+    links: list[Path] = field(default_factory=list)   # links in the save folder: skipped, never followed or copied
 
     @property
     def file_count(self) -> int:
@@ -383,12 +373,13 @@ def _long_path_name(number: int, name: str) -> str:
     return f"{number} {short[:40].rstrip(' .')}"
 
 
-def backup_contents(backup: Path) -> dict[Path, Path]:
+def backup_contents(backup: Path, links: list[Path] | None = None) -> dict[Path, Path]:
     """Every file a backup holds: its place in the save folder -> where it is in the backup (a file kept
-    under a short name in the backup's Long Paths folder, at its own place)."""
+    under a short name in the backup's Long Paths folder, at its own place). Nothing behind a link (a junction or
+    a symbolic link) is listed; each link met is added to ``links`` when given."""
     root = Path(backup)
-    out = {p: root / p for p in files_to_back_up(root) if not (p.parts and p.parts[0] == LONG_PATHS)}
-    out.update(long_places(root))
+    out = {p: root / p for p in files_to_back_up(root, links) if not (p.parts and p.parts[0] == LONG_PATHS)}
+    out.update(long_places(root, links))
     return out
 
 
@@ -404,11 +395,17 @@ def _own_place(relative: str) -> Path | None:
     return place
 
 
-def long_places(backup: Path) -> dict[Path, Path]:
+def long_places(backup: Path, links: list[Path] | None = None) -> dict[Path, Path]:
     """Only the files a backup keeps under a short name in its Long Paths folder (its index read, the backup
-    never listed): their place in the save folder -> where they are.  Every other file is at its own place."""
+    never listed): their place in the save folder -> where they are.  Every other file is at its own place.
+    A Long Paths folder, or a file in it, that is a link (a junction or a symbolic link) is never read: nothing
+    of the place it names is restored or deleted (each link met is added to ``links`` when given)."""
     root = Path(backup)
     out: dict[Path, Path] = {}
+    if lp.is_link(root / LONG_PATHS):
+        if links is not None and root / LONG_PATHS not in links:
+            links.append(root / LONG_PATHS)
+        return out
     try:
         text = lp.long_path(root / LONG_PATHS / LONG_PATHS_INDEX).read_bytes().decode("utf-8", "replace")
     except FileNotFoundError:
@@ -418,6 +415,10 @@ def long_places(backup: Path) -> dict[Path, Path]:
         place = _own_place(relative)
         if tab and stored and "\\" not in stored and "/" not in stored and place is not None \
                 and lp.long_path(root / LONG_PATHS / stored).is_file():
+            if lp.is_link(root / LONG_PATHS / stored):
+                if links is not None and root / LONG_PATHS / stored not in links:
+                    links.append(root / LONG_PATHS / stored)
+                continue
             out[place] = root / LONG_PATHS / stored
     return out
 
@@ -430,12 +431,13 @@ def copy_save_folder(save_folder: Path, now: datetime | None = None, suffix: str
     """
     if not lp.long_path(save_folder).is_dir():
         raise BackupError(f"The save folder does not exist: {save_folder}")
-    relatives = files_to_back_up(save_folder)
+    links: list[Path] = []
+    relatives = files_to_back_up(save_folder, links)
     if not relatives:
         raise BackupError(f"There is nothing to back up in {save_folder}.")
     when = now or datetime.now()
     staging = _new_backup_folder(save_folder, when, suffix)
-    result = BackupResult(save_folder, staging)
+    result = BackupResult(save_folder, staging, links=links)
     try:
         long_names: list[tuple[str, Path]] = []
         stored_at: dict[Path, Path] = {}     # each file's place in the backup (backup_contents)
@@ -898,7 +900,7 @@ def list_backups(save_folder: Path) -> list[BackupInfo]:
     found: list[tuple[datetime, int, BackupInfo]] = []
     for entry in lp.iterdir(backups):
         parsed = _parse_backup_name(entry.name)
-        if parsed is None or not lp.long_path(entry).is_dir() or _is_link(entry):
+        if parsed is None or not lp.long_path(entry).is_dir() or lp.is_link(entry):
             continue
         when, sequence, label = parsed
         contents = backup_contents(entry)       # a long file kept under a short name: at its own place
@@ -929,6 +931,9 @@ class RestorePlan:
     remove: list[Path] = field(default_factory=list)
     unchanged: list[Path] = field(default_factory=list)
     sources: dict[Path, Path] = field(default_factory=dict)   # each file's place in the backup (backup_contents)
+    # Links in the backup or the save folder (never followed), and a link in the save folder in the way of a file of
+    # the backup (that file is left out: it would be written into the place the link names).
+    links: list[Path] = field(default_factory=list)
 
     @property
     def changes(self) -> int:
@@ -976,7 +981,7 @@ def _require_backup_of(save_folder: Path, backup: Path) -> None:
         lp.resolve_path(backup).parent != backups
         or _parse_backup_name(backup.name) is None
         or not lp.long_path(backup).is_dir()
-        or _is_link(backup)
+        or lp.is_link(backup)
     ):
         raise RestoreRefused(f"{backup} is not one of this save folder's backups.")
 
@@ -993,10 +998,17 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
     matches the backup, so a backup just restored reads as already matching.
     """
     _require_backup_of(save_folder, backup)
-    contents = backup_contents(backup)            # a long file kept under a short name: at its own place
+    plan = RestorePlan(save_folder, backup, slot)
+    contents = backup_contents(backup, plan.links)    # a long file kept under a short name: at its own place
     in_backup = set(contents)
-    in_folder = set(files_to_back_up(save_folder))
-    plan = RestorePlan(save_folder, backup, slot, sources=contents)
+    in_folder = set(files_to_back_up(save_folder, plan.links))
+    plan.sources = contents
+    for relative in sorted(in_backup - in_folder, key=lambda p: str(p).casefold()):
+        link = lp.link_on_the_way(save_folder, relative)
+        if link is not None:
+            in_backup.discard(relative)
+            if link not in plan.links:
+                plan.links.append(link)
     for relative in sorted(in_backup | in_folder, key=lambda p: str(p).casefold()):
         owner = file_slot(relative)
         if owner == "engine log":
@@ -1214,10 +1226,8 @@ def delete_backup(save_folder: Path, backup: Path) -> None:
     last: OSError | None = None
     for _attempt in range(DELETE_ATTEMPTS):
         try:
-            if sys.version_info >= (3, 12):
-                shutil.rmtree(lp.long_path(doomed), onexc=retry_writable)
-            else:                                         # onexc is new in 3.12; the README promises 3.9
-                shutil.rmtree(lp.long_path(doomed), onerror=retry_writable)
+            # A link inside goes as a link (never anything in the place it names: vf2_long_paths.remove_tree).
+            lp.remove_tree(doomed, onexc=retry_writable)
             return
         except FileNotFoundError:
             return
