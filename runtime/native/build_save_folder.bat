@@ -17,6 +17,6 @@ if "%VF2_VCVARS32%"=="" (
 )
 call "%VF2_VCVARS32%" >nul || exit /b 1
 if exist "%OUTDIR%\VF2 Save Folder.dll" del /q "%OUTDIR%\VF2 Save Folder.dll"
-cl /nologo /LD /O2 /MT "%ROOT%\native\vvfp_save_folder\vvfp_save_folder.c" /Fo"%OUTDIR%\vvfp_save_folder.obj" /link /Brepro "/DEF:%ROOT%\native\vvfp_save_folder\vvfp_save_folder.def" "/OUT:%OUTDIR%\VF2 Save Folder.dll" /RELEASE kernel32.lib || exit /b 1
+cl /nologo /LD /O2 /MT /W4 /WX "%ROOT%\native\vvfp_save_folder\vvfp_save_folder.c" /Fo"%OUTDIR%\vvfp_save_folder.obj" /link /Brepro "/DEF:%ROOT%\native\vvfp_save_folder\vvfp_save_folder.def" "/OUT:%OUTDIR%\VF2 Save Folder.dll" /RELEASE kernel32.lib || exit /b 1
 if not exist "%OUTDIR%\VF2 Save Folder.dll" exit /b 1
 exit /b 0

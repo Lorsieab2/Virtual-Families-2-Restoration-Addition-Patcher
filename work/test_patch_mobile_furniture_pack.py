@@ -12045,7 +12045,8 @@ class OlderPregnancyPatchTests(unittest.TestCase):
             "return state->ChanceOfPregnancy(motherAge, fatherAge, fatherFertility);",
             source,
         )
-        self.assertIn("bool succeeded = villager->Impregnate(", source)
+        # One pregnancy per house: Impregnate only while nobody is expecting.
+        self.assertIn("bool succeeded = !VF2SomeoneExpecting() && villager->Impregnate(", source)
         # Spent only by a cheat build; elsewhere the armed bits stay saved.
         self.assertIn("if (succeeded && kVF2CheatUpgradesBuilt) {", source)
         self.assertIn("VF2PersistentCheatAndPurchaseMask() &= ~0xFCu;", source)

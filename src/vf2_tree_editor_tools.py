@@ -21,7 +21,6 @@ from __future__ import annotations
 import ctypes
 import json
 import math
-import shutil
 import struct
 import tempfile
 import tkinter as tk
@@ -33,6 +32,7 @@ from tkinter import filedialog, font as tkfont, messagebox, ttk
 import scroll_both
 import vf2_family_tree as ft
 import vf2_gdiplus
+import vf2_long_paths as lp
 from vf2_scrollbars import (fill_or_keep_width, horizontal_bar, open_page_window, scroll_sideways, shifted,
                             window_page)
 
@@ -138,6 +138,16 @@ def clipboard_files_and_picture() -> tuple[list[Path], bytes | None]:
     finally:
         user32.CloseClipboard()
     return files, picture
+
+
+def keep_pasted_picture(folder: Path, picture: bytes, when: datetime) -> Path:
+    """A pasted picture kept as "Pasted <date and time>.png" in ``folder`` (the save's own "Data\\Family Tree\\
+    Pictures", made when missing), through vf2_long_paths: a save folder past MAX_PATH keeps it too. The ordinary path
+    is given back; OSError when it cannot be kept."""
+    path = Path(folder) / f"Pasted {when:%Y-%m-%d %H-%M-%S-%f}.png"
+    lp.long_path(folder).mkdir(parents=True, exist_ok=True)
+    lp.long_path(path).write_bytes(picture)
+    return path
 
 
 class ScrollingTab(ttk.Frame):
@@ -441,7 +451,7 @@ class CanvasTools:
         return labels
 
     def _tools_close(self) -> None:
-        shutil.rmtree(self.sticker_dir, ignore_errors=True)
+        lp.remove_tree(self.sticker_dir, ignore_errors=True)
 
     def _state(self) -> str:
         return json.dumps(self.edits.to_data(), sort_keys=True)
@@ -1068,9 +1078,7 @@ class CanvasTools:
         if picture is not None:
             folder = ft.Edits.path(self.folder, self.game, self.slot).parent / "Pictures"
             try:
-                folder.mkdir(parents=True, exist_ok=True)
-                path = folder / f"Pasted {datetime.now():%Y-%m-%d %H-%M-%S-%f}.png"
-                path.write_bytes(picture)
+                path = keep_pasted_picture(folder, picture, datetime.now())
             except OSError as exc:
                 messagebox.showerror("Family Tree Maker", f"The picture could not be kept: {exc}", parent=self)
                 return "break"
