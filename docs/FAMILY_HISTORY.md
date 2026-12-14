@@ -276,6 +276,7 @@ stands.
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
   `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`) and `the earlier family's Last Names
   file`, joined with `, ` and a last ` and `; it is left out when nothing was kept.
+- **Never through a link:** when `Save <N>` or its patcher folder is a junction or symbolic link, nothing is deleted.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
