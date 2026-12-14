@@ -21,7 +21,7 @@ holders in the logs)".
 | The family member who already had the name keeps it until Repair Saves & Logs makes them "I" (in the save and every log, backed up first) | the Repair row |
 | A name already ending in a numeral is left as it is; so is a numbered name longer than the 18 bytes a name keeps | NnNext; NumberBorn |
 | The save's own setting: "auto<TAB>off" in its file keeps every baby's name (no file, or no such line: on) | NnAutoOn; `vf2_number_names.read_auto` |
-| Repair Saves & Logs' "Number family members who share a name automatically" tick is that setting: on, the Number duplicate names row is held ticked while there is something to number; off, a tick the setting made is taken back and the player's stays; kept when Repair is pressed (refused while the game runs; the numbers the file keeps are kept) | `vf2_tools_gui.auto_number_tick`, `_show_repair_checklist`; `vf2_log_tools.save_number_auto` |
+| Repair Saves & Logs' "Number family members who share a name automatically" tick is that setting: on, the Number duplicate names row is held ticked while there is something to number; off, a tick the setting made is taken back and the player's stays; kept when Repair is pressed, after the save folder's backup even when it is the only change (refused while the game runs; the numbers the file keeps are kept) | `vf2_tools_gui.auto_number_tick`, `_show_repair_checklist`; `vf2_log_tools.save_number_auto`, `back_up` |
 
 ## The file
 
@@ -51,8 +51,11 @@ and the array is found from the baby itself (its slot field); a baby outside the
   own setting, and the DLL that names a baby, the Last Names DLL, asks it.
 * **The per-save tick is the Virtual Villagers patcher's** ("Number villagers who share a name automatically" in
   Repair Saves & Logs, here "Number family members..."): the same file line, the same hold of the Number duplicate
-  names row (auto_number_tick, ported), kept after the repairs. The one difference: here pressing Repair with only the
-  tick changed keeps it (the Virtual Villagers window keeps it only along with a repair).
+  names row (auto_number_tick, ported), kept after the repairs. As there, Repair with only the tick changed is a
+  Repair all the same (the main PC, 2026-12-13: Virtual Families matches the Virtual Villagers patcher here): the
+  save folder is backed up first, then the setting is kept, and the report and the Run Log give both. Still as before:
+  Repair with nothing ticked and the tick unchanged asks to tick something (the Virtual Villagers Repair makes a
+  backup and reports nothing to change).
 * **Numbered at the conception**, where Virtual Families 2 names its babies (CVillager::Impregnate's AddOffspring
   calls), not at the delivery.
 * **The save not known yet** (no slot): only the living count and nothing is written; the Virtual Villagers DLL also
@@ -70,4 +73,5 @@ and the array is found from the baby itself (its slot field); a baby outside the
   (VF2_B200_CORE_EXE) as well, the REAL Last Names test DLL on the REAL executable in unicorn with vf2numbers_b200.dll
   stood in for.
 * `tests/test_number_and_cut_names.py`: the file, the numbers never given twice, the Repair row writing it, the
-  per-save tick (auto_number_tick, save_number_auto, the checklist holding the row and keeping the setting).
+  per-save tick (auto_number_tick, save_number_auto, the checklist holding the row and keeping the setting, and Repair with only the tick changed backing the save
+  folder up first).

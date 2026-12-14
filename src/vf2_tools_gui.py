@@ -1930,14 +1930,22 @@ class ToolsTabMixin:
                 messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair.", parent=window)
                 return
             if not ids:
-                kept = keep_auto()
-                if kept is None:
+                # Only the setting changed: a Repair as the Virtual Villagers patcher's (its Repair runs whatever is
+                # ticked): the save folder backed up first, then the setting kept, and both reported.
+                try:
+                    backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                 lambda: vf2_log_tools.back_up(folder))
+                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
                     self._regrab(window)
+                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
+                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
                     return
-                self._append_log(f"Repair Saves & Logs: {kept}\n")
-                self.status_var.set(f"Repair Saves & Logs: {kept}")
+                kept = keep_auto()
+                report = "\n".join(([kept] if kept else []) + [f"Backup: {backup.backup_folder}"])
+                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: 0 repair(s) done.")
+                self._append_log(f"Repair Saves & Logs: {report}\n")
                 close()
-                messagebox.showinfo("Repair Saves & Logs", kept, parent=parent)
+                messagebox.showinfo("Repair Saves & Logs", report, parent=parent)
                 return
             try:
                 done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
