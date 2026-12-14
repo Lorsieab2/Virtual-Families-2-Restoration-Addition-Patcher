@@ -1805,14 +1805,15 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.assertEqual(self.ticked(), {"cheat_upgrades"})
 
     def test_enable_all_main_patches_never_ticks_cheat_upgrades(self):
-        # Change Sex and Gender Presentation is under Main Patches (the owner, 2026-12-13, #29) and still needs
-        # Cheat Upgrades, an Optional row: Enable All Main Patches leaves it off, with a Run Log line, rather than
-        # turning a cheat on; with Cheat Upgrades ticked it ticks it. Ticking the row itself still ticks Cheat Upgrades.
+        # A Main row that needs an Optional row: Change Sex and Gender Presentation's shape when the owner put it
+        # under Main Patches (2026-12-13, #29), before #28 made it need only Fix Vanilla Game Bugs. Enable All Main
+        # Patches leaves such a row off, with a Run Log line, rather than turning a cheat on; with Cheat Upgrades
+        # ticked it ticks it. Ticking the row itself still ticks Cheat Upgrades.
         exporter_rows = {row["id"]: row for row in self.rows}
         self.assertEqual(exporter_rows["change_sex_and_gender"]["category"], "main")
         self.assertEqual(exporter_rows["cheat_upgrades"]["category"], "optional")
         before = self.app.setting_prerequisites.get("change_sex_and_gender", frozenset())
-        # the real bundle's shape: its records require core_executable and cheat_upgrades (looks_asset_patches)
+        # its records' shape before #28: core_executable and cheat_upgrades
         self.app.setting_prerequisites["change_sex_and_gender"] = frozenset({"core_executable", "cheat_upgrades"})
         try:
             main = set(gui.setting_ids_for_category(self.app.settings, "main"))

@@ -2336,6 +2336,42 @@ def scenario_the_father_from_the_log_after_his_looks_changed(w: HistoryWorld):
     assert w.last() == ("Birth 1", birth_lines(f"Baby {baby}", baby % 2))
 
 
+def scenario_appearance_changed_is_written_at_the_next_save(w: HistoryWorld):
+    """The owner (#13): an "Appearance changed" record is written when the game next saves, as the Virtual Villagers
+    patcher's (its Parentage Export holds it until the save: the game keeps the new look in the save only then, so the
+    log never runs ahead of the save). It is made at the change (the looks as they were then) and written, in order,
+    by the slot's next save, dated then and numbered as written. A save of another slot leaves it waiting; every other
+    record is written at once, as before; Start Over drops a waiting one with the rest of the slot's history."""
+    founded(w)
+    e = w.e
+    looks = e.dll_export("B200History_AppearanceChanged")
+    e.call(looks, (1, 3, 4, 9, 4, MALE, MALE, _c(w, "Change Appearance")))
+    e.call(e.dll_export("B200History_PresentationChanged"), (0, 0, 1, _c(w, "Gender presentation on")))
+    w.random_event(0x900, choice=0)                           # written at once
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")], "nothing before the save"
+    assert w.headings()[-1] == "Random Event 1"
+    w.set_clock(13)
+    w.save(2)                                                 # another slot's save: still waiting
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")]
+    w.set_clock(14)
+    assert w.save() == 1
+    rec = w.records()
+    assert [h for h, _ in rec][-2:] == ["Appearance changed 1", "Appearance changed 2"]
+    assert rec[-2][1] == ["  Name: Ben", "  Old head: 3", "  Old body: 4", "  New head: 9", "  New body: 4",
+                          "  Old sex: Male", "  New sex: Male", "  How: Change Appearance", "  Generation: 1"]
+    assert "  Old gender presentation: Own look" in rec[-1][1] and "  Name: Ana" in rec[-1][1]
+    assert "[2026-10-25 14:00:00] Appearance changed 1" in w.lines()
+    w.set_clock(15)
+    w.save()
+    assert len([h for h in w.headings() if h.startswith("Appearance changed")]) == 2, "never twice"
+    e.call(looks, (1, 9, 4, 3, 4, MALE, MALE, _c(w, "Change Appearance")))
+    w.start_over()                                            # the earlier family's history, and its waiting record
+    w.set_active(0, 0)                                        # the game's Init emptied the house; its save
+    w.set_active(1, 0)
+    w.save()
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")]
+
+
 def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
     """Last Names and More Events read the log: every name it holds, a child's parent, a person's spouse; and the father
     of a conception while it is under way (none outside one)."""
@@ -2665,6 +2701,7 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
+       scenario_appearance_changed_is_written_at_the_next_save,
        scenario_the_log_is_read_for_the_other_companions,
        scenario_pick_an_event_names_the_event_it_fired, scenario_purchases_that_did_not_happen_are_logged,
        scenario_staff_last_name_is_logged,
