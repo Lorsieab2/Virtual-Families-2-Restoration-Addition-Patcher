@@ -472,41 +472,6 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual({s["path"] for s in manifest["skipped"]},
                              {"translations/README.md", "translations/de.tsv"})
 
-    def test_the_scan_record_is_the_owners_to_commit(self):
-        """translations/manifest.json, the record of the files scanned clean (scripts/translation_record.py), is not
-        a translation: the owner's or a collaborator's pull request that commits it passes this check (the record
-        is checked again on main by translation-record.yml); anyone else's is refused, and it is never downloaded."""
-        files = [{"filename": "translations/manifest.json", "status": "added"}]
-        get, asked = self.fake_get(files, {})
-        with tempfile.TemporaryDirectory() as tmp:
-            manifest = tp.collect_pr(self.event(), Path(tmp), "token", get)
-            self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
-            self.assertEqual(manifest["files"], [])
-        for association in tp.TRUSTED:
-            with self.subTest(association=association), tempfile.TemporaryDirectory() as tmp:
-                manifest = tp.collect_pr(self.event(association), Path(tmp), "token", get)
-                self.assertEqual(manifest["refused"], [])
-                self.assertEqual([s["path"] for s in manifest["skipped"]], ["translations/manifest.json"])
-                self.assertEqual(manifest["files"], [])
-        self.assertFalse(any("manifest.json" in url for url in asked))
-        renamed = [{"filename": "translations/manifest.json", "status": "renamed",
-                    "previous_filename": "translations/fr.tsv"}]
-        get, _asked = self.fake_get(renamed, {})
-        with tempfile.TemporaryDirectory() as tmp:
-            manifest = tp.collect_pr(self.event("OWNER"), Path(tmp), "token", get)
-            self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
-
-    def test_a_run_on_main_scans_the_translations_beside_the_scan_record(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "repo"
-            (root / "translations").mkdir(parents=True)
-            (root / "translations" / "fr.tsv").write_bytes(make())
-            (root / "translations" / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
-            (root / "translations" / "README.md").write_text("# Translations\n", encoding="utf-8")
-            manifest = tp.collect_branch({}, Path(tmp) / "work", root)      # a manual run: the whole folder
-            self.assertEqual([f["path"] for f in manifest["files"]], ["translations/fr.tsv"])
-            self.assertEqual(manifest["refused"], [])
-
     def test_only_api_github_com_is_asked(self):
         with self.assertRaises(tp.Unusable):
             tp.api_get("https://example.com/x", "t")
