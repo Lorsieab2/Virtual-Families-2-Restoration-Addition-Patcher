@@ -4,8 +4,13 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
+import sys
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hd_art_zips  # noqa: E402
 
 
 def sha256_file(path: Path) -> str:
@@ -163,7 +168,18 @@ def validate_executable_inventory(source_dir: Path, files: list[Path]) -> None:
         raise ValueError(f"Manifest references missing executable payload: {missing_payloads[0]}")
 
 
+# The README at the top of the bundle (export_offline_patch_bundle.write_bundle_runner_files).
+README_PATTERN = re.compile(r"^README-[^/]*-PATCHER\.txt$")
+# The release manifest's list of the HD art zips (offline_vf2_patcher.HD_ART_DOWNLOADS_KEY).
+HD_ART_DOWNLOADS = "hd_art_downloads"
+
+
 def package(source_dir: Path, archive: Path, compresslevel: int = 9) -> int:
+    """The bundle as one ZIP, under the size gate (work/hd_art_zips.py; the owner's release rule): HD Graphics' art
+    (hd_art/<k>x beside manifest.json) ships inside, unless it would take the ZIP to the gate; then the largest scale
+    moves out into a zip of its own beside it (in parts when it is over the gate by itself), the next too if need be,
+    manifest.json lists those zips (hd_art_downloads: each one's size and SHA-256, and each file's, for the patcher's
+    ready check) and the README says to download them. Any zip at or over the gate is refused (ValueError)."""
     source_dir = source_dir.resolve()
     archive = archive.resolve()
     if not source_dir.is_dir():
@@ -171,17 +187,50 @@ def package(source_dir: Path, archive: Path, compresslevel: int = 9) -> int:
     archive.parent.mkdir(parents=True, exist_ok=True)
     files = sorted(path for path in source_dir.rglob("*") if path.is_file())
     validate_executable_inventory(source_dir, files)
-    with zipfile.ZipFile(
-        archive,
-        "w",
-        compression=zipfile.ZIP_DEFLATED,
-        compresslevel=compresslevel,
-        allowZip64=True,
-    ) as output:
-        for path in files:
-            relative = path.relative_to(source_dir).as_posix()
-            output.write(path, f"{source_dir.name}/{relative}")
-    return len(files)
+    base = manifest_dir(source_dir)
+    prefix = f"{source_dir.name}/" + (f"{base.relative_to(source_dir).as_posix()}/" if base != source_dir else "")
+    art = {path.relative_to(base).as_posix(): path for path in files
+           if base in path.parents and hd_art_zips.scale_of(path.relative_to(base).as_posix()) is not None}
+    others = [path for path in files if path not in art.values()]
+    hd_art_zips.clear(archive.parent, archive.stem)
+    archive.unlink(missing_ok=True)          # an earlier build's, never left looking like this one
+    plan = hd_art_zips.plan({f"{source_dir.name}/{path.relative_to(source_dir).as_posix()}": path.stat().st_size
+                             for path in others},
+                            {rel: path.stat().st_size for rel, path in art.items()}, archive.stem, "vf2", prefix)
+    records = hd_art_zips.write(plan, art, archive.parent) if plan["zips"] else []
+    changed: dict[Path, bytes] = {}
+    if records:
+        manifest = load_manifest(source_dir)
+        manifest[HD_ART_DOWNLOADS] = records
+        changed[base / "manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+        folder = f'"{base.name}", the folder that holds manifest.json'
+        for path in others:
+            if path.parent == source_dir and README_PATTERN.match(path.name):
+                text = path.read_bytes().decode("utf-8").rstrip("\r\n")
+                changed[path] = (text + "\n\n" + hd_art_zips.notes(records, folder) + "\n").replace(
+                    "\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    inside = {art[rel] for rel in plan["inside"]}
+    try:
+        with zipfile.ZipFile(
+            archive,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=compresslevel,
+            allowZip64=True,
+        ) as output:
+            for path in files:
+                if path in art.values() and path not in inside:
+                    continue                                   # in an HD art zip
+                relative = path.relative_to(source_dir).as_posix()
+                if path in changed:
+                    output.writestr(f"{source_dir.name}/{relative}", changed[path])
+                else:
+                    output.write(path, f"{source_dir.name}/{relative}")
+        hd_art_zips.check_size(archive)
+    except hd_art_zips.HdArtZipError:
+        archive.unlink(missing_ok=True)
+        raise
+    return len(files) - len(art) + len(inside)
 
 
 def main():

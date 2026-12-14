@@ -7,8 +7,12 @@ import hashlib
 import json
 import re
 import stat
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hd_art_zips  # noqa: E402
 
 
 TARGET_SHA256 = "1582d9e84e1c32f51475be17335c5137c592cebf809748d401ccef99a32b73c3"
@@ -774,13 +778,16 @@ def _verify_post_patch_targets(
         )
 
 
-def _verify_runner_members(names: set[str], root: str, export_summary: dict, files_prefix: str = "") -> set[str]:
+def _verify_runner_members(names: set[str], root: str, export_summary: dict, files_prefix: str = "",
+                           elsewhere: frozenset[str] = frozenset()) -> set[str]:
     """Every runner and the transparency log must actually be in the archive.
 
     runner_files is the exporter's own list; checking the list without the
     members let an archive missing offline_vf2_patcher_gui.py -- the file
     Launch_GUI.bat runs -- pass the gate. Its paths are relative to the ZIP
     root, so with PATCHER_FILES_FOLDER the scripts are listed inside it.
+    `elsewhere`: HD art the release ships in zips of its own (_verify_hd_art),
+    checked there instead.
     """
     runner_value = export_summary.get("runner_files")
     if not isinstance(runner_value, list) or any(not isinstance(item, str) for item in runner_value):
@@ -797,11 +804,29 @@ def _verify_runner_members(names: set[str], root: str, export_summary: dict, fil
     absent = sorted(
         relative
         for relative in runner_files | {transparency}
-        if _member_name(root, relative, "runner file") not in names
+        if _member_name(root, relative, "runner file") not in names and relative not in elsewhere
     )
     if absent:
         _fail(f"runner/transparency files listed by the manifest are missing from ZIP: {absent}")
     return runner_files
+
+
+def _verify_hd_art(zip_path: Path, root: str, base: str, manifest: dict) -> tuple[dict, frozenset[str]]:
+    """The smoke check of HD Graphics' art (work/hd_art_zips.py): every zip under the size gate, this one included;
+    each HD art zip the manifest lists (hd_art_downloads) beside this one, with its size and SHA-256 and each file's;
+    each zip's files part of its scale's listing.json; and the HD art zips and this one together that listing's files
+    exactly, none twice. Returns ({scale: {"inside", "zips"}}, the HD art zips' files as ZIP-root runner paths)."""
+    records = manifest.get("hd_art_downloads", [])
+    if not isinstance(records, list) or any(not isinstance(r, dict) or not isinstance(r.get("files"), dict)
+                                            or not isinstance(r.get("name"), str) for r in records):
+        _fail("manifest hd_art_downloads must be a list of zip records")
+    try:
+        summary = hd_art_zips.verify(zip_path, base + "/", records, zip_path.parent)
+    except (hd_art_zips.HdArtZipError, KeyError, TypeError) as exc:
+        _fail(f"HD art: {exc}")
+    folder = base[len(root) + 1:] + "/" if base != root else ""
+    elsewhere = frozenset(folder + rel for record in records for rel in record["files"])
+    return {str(scale): row for scale, row in summary.items()}, elsewhere
 
 
 def _verify_zip_inventory(zipped: zipfile.ZipFile, zip_path: Path) -> tuple[str, set[str]]:
@@ -1102,7 +1127,8 @@ def verify_archive(
         export_summary = manifest.get("export_summary")
         if not isinstance(export_summary, dict):
             _fail("manifest export_summary must be an object")
-        runner_files = _verify_runner_members(names, root, export_summary, files_prefix)
+        hd_art, hd_art_elsewhere = _verify_hd_art(path, root, base, manifest)
+        runner_files = _verify_runner_members(names, root, export_summary, files_prefix, hd_art_elsewhere)
         apply_runners = sorted(name for name in runner_files if APPLY_RUNNER_PATTERN.match(name))
         if len(apply_runners) != 1:
             _fail(
@@ -1123,6 +1149,7 @@ def verify_archive(
             "sound_restores": restore_count,
             "sound_removals": remove_count,
             "sound_routes": len(route_records),
+            "hd_art": hd_art,
         }
 
 
