@@ -319,9 +319,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2details_b200.dll) and is not yet tested in a running game.
 
    Details Screen Upgrades (on by default; needs Fix Vanilla Game Bugs): the
-   Details screen's Upgrade Me! button opens an Upgrades window for the family
-   member shown, as in the Virtual Villagers patcher: Grant Youth (35 years
-   younger, never under 5), Grant Running, Set Age to 18 and Change
+   Details screen's Upgrade Me! button opens the Villager Upgrades window for
+   the family member shown, as in the Virtual Villagers patcher: Grant Youth
+   (35 years younger, never under 5), Grant Running, Set Age to 18 and Change
    Appearance. Each asks first and is paid only when OK changes something;
    after each row the window opens again, and the last row opens the game's
    own Upgrade Me! page. Change Appearance shows the head and body in the

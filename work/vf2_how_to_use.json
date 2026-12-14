@@ -152,7 +152,7 @@
         "Keeps a Family History log for each family: one dated record for each marriage, remarriage, divorce, conception, birth, death, rename and Random Event.",
         "Each person is written with name, age, sex, head and body. Twins and triplets are marked, each death names its cause, and each marriage names the current spouse and any earlier one.",
         "Random Events are marked Email Event or Popup Event, with the choice. Children who join or leave home, each new generation, a new family, Start Over and Evict Family are noted too.",
-        "Once a game day, a Daily changes record lists anyone whose health went up or down, or who fell sick or got well, on their own.",
+        "Once a game day, a Daily changes record lists anyone whose health went up or down, or who fell sick or got well, on their own. A change of looks is written at the next save, when the game keeps it.",
         "A family you already have gets its past filled in once from its Family Tree, marked \"backfilled, no date\".",
         "The log is a text file in your save folder: Virtual Families 2 Patcher\\Save N\\Logs\\Family History.",
         "It is on by default: Enable/Disable Patches installs it. Unticking it and rebuilding turns it off; written logs are kept.",
@@ -189,13 +189,12 @@
       "title": "Change Sex and Gender Presentation",
       "setting": true,
       "guide": [
-        "Adds Change sex... and Gender presentation: use the other sex's look to the Story / Cheat Upgrades page and to Change Appearance (the Details screen's Upgrade Me!).",
+        "Adds Change sex... and Gender presentation: use the other sex's look to Change Appearance (the Details screen's Upgrade Me!) and, with Cheat Upgrades, to the Story / Cheat Upgrades page.",
         "Change sex asks Yes / No first, then changes the sex the game keeps at once (not by OK or Cancel); press it again to change it back. They are drawn with the other sex's hairstyles and outfits.",
         "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
         "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
         "Each change, and gender presentation on or off, is written to the Family History log; the Family Tree keeps them one person.",
-        "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first.",
-        "It is under Main Patches. Enable All Main Patches leaves it off while Cheat Upgrades is off (that button never turns on a cheat) and says so in the Run Log; tick it yourself to turn both on."
+        "Needs Fix Vanilla Game Bugs, not Cheat Upgrades. It is under Main Patches. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first."
       ]
     },
     "original_looks": {
@@ -204,11 +203,11 @@
       "setting": true,
       "guide": [
         "Keeps each family member's original look (sex, head and body) from the first time the patcher sees them.",
-        "Reset to original on the Story / Cheat Upgrades page puts them back to it, turns gender presentation off and changes the sex back if needed. It asks Yes / No first.",
+        "Reset to original on the Story / Cheat Upgrades page (with Cheat Upgrades) puts them back to it, turns gender presentation off and changes the sex back if needed. It asks Yes / No first.",
         "Change Appearance has Reset to original too: it asks Yes / No only to change the sex back (done at once); OK keeps the rest, as any change there.",
         "A look the game itself gives them (an outfit) counts as their own and is kept.",
         "The originals are kept in a small file beside your saves; the save file itself is not changed.",
-        "Needs Cheat Upgrades. On by default. Not yet tested in a running game."
+        "Needs Fix Vanilla Game Bugs, not Cheat Upgrades (Change Appearance needs Details Screen Upgrades). On by default. Not yet tested in a running game."
       ]
     },
     "expanded_flea_market": {
@@ -676,7 +675,7 @@
       "title": "Details Screen Upgrades",
       "setting": true,
       "guide": [
-        "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, like the one in our other patchers. After each row it opens again.",
+        "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, like the one in our other patchers. After each row it opens again.",
         "Grant Youth (35 years younger, never under 5), Grant Running, Set Age to 18 and Change Appearance ask first and are paid only when OK changes something. The last row opens the game's own page.",
         "Choose Time Skip Amount (with Time Controls on) moves the whole family forward 1 to 72 years, one Time Warp at a time, for the Time Warp's price. It is the same as Time Controls' button.",
         "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young, Old or Random; only the pictures change, never the age.",
