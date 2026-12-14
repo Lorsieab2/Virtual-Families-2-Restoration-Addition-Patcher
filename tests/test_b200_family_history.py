@@ -876,6 +876,7 @@ def event_two_of_one_sex_keep_the_carrier_as_the_mother(w):
 
 
 def event_a_partner_the_call_does_not_pass_is_not_used(w):
+    """Not the call the note was told for: the father is found as for any conception."""
     scen = _scen()
     scen.founded(w)
     _ben_looks(w)
@@ -883,8 +884,55 @@ def event_a_partner_the_call_does_not_pass_is_not_used(w):
     _note(w, partner=2)                                        # Dan told, but the call passes Ana's looks
     assert w.impregnate(1, 0, (99,)) == 1
     lines = w.records()[-1][1]
-    assert "  Father: (unknown)" in lines
-    assert lines[-1] == "  Note: Carried by Ben, who is male (named as the Mother; (unknown) is named as the Father)"
+    assert "  Father: Ana" in lines and "  Father: Dan" not in lines
+    assert lines[-1] == "  Note: Carried by Ben, who is male (named as the Mother; Ana is named as the Father)"
+
+
+def _last_names_on(w):
+    """Last Names (vf2lastnames_b200.dll) stood in for: as the game's Impregnate makes each baby, it asks this DLL for
+    the conception's father (B200History_ConceivingFather), whose last name it gives the baby in the save. Returns
+    the household slots it was told, one for each baby made."""
+    told = []
+    s32 = _scen().s32
+    seam_impregnate = w.seam_impregnate
+
+    def with_last_names(mother, father):
+        seam_impregnate(mother, father)
+        imp = w.p("v_impregnate")
+        for off in (0x14D, 0x219):
+            at = w.call_target(imp + off)
+            spawn = w.seam_fns[at]
+
+            def asked(emu, spawn=spawn):
+                out = spawn(emu)
+                w.nested(lambda: told.append(s32(w.e.call(w.e.dll_export("B200History_ConceivingFather"), (mother,)))))
+                return out
+            w.seam_fns[at] = asked
+    w.seam_impregnate = with_last_names
+    return told
+
+
+def event_a_told_partner_whose_call_never_came_is_forgotten(w):
+    """A partner told (Dan, slot 2) for an event's Impregnate that never came: the game's own conception that follows
+    (Ana and Ben, other looks) is not the one told for. Its record and Last Names get Ben as the father, as before
+    (Last Names gives the babies his last name in the save), and none of the note's lines."""
+    scen = _scen()
+    scen.founded(w)
+    w.set_villager(2, "Dan", scen.MALE, age=540, head=9, body=10)
+    told = _last_names_on(w)
+    _note(w, partner=2, carries=1, how="The Stork")
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert w.records()[-1] == ("Conception 1", scen.conception_lines(1))
+    assert told and all(father == 1 for father in told), told
+
+
+def event_a_long_how_is_cut_at_a_character(w):
+    """The "How" text is kept to 127 bytes, cut before a character that does not fit whole (never inside one)."""
+    scen = _scen()
+    scen.founded(w)
+    _note(w, partner=1, how="a" * 126 + "\u00e9z")             # the e-acute's two bytes are bytes 127 and 128
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert "  How: " + "a" * 126 in w.records()[-1][1]
 
 
 def event_the_note_is_for_one_conception_only(w):
@@ -898,7 +946,8 @@ def event_the_note_is_for_one_conception_only(w):
 
 
 EVENT_SCENARIOS = [event_a_man_carries, event_the_partner_carries, event_two_of_one_sex_keep_the_carrier_as_the_mother,
-                   event_a_partner_the_call_does_not_pass_is_not_used, event_the_note_is_for_one_conception_only]
+                   event_a_partner_the_call_does_not_pass_is_not_used, event_the_note_is_for_one_conception_only,
+                   event_a_told_partner_whose_call_never_came_is_forgotten, event_a_long_how_is_cut_at_a_character]
 
 
 @pytest.mark.parametrize("delta", DELTAS, ids=["at_link_address", "relocated"])

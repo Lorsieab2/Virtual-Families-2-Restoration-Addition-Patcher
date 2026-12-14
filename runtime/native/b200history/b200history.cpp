@@ -2391,13 +2391,16 @@ static int gConceiving, gConceivingMother = -1, gConceivingFather = -1;   // B20
 static bool __fastcall ImpregnateHook(void *mother, void *, int one, const char *father, int head, int body, int flag) {
     unsigned char *dad = 0;
     if (gConceptionPartner >= 0) {
-        // An event's couple pregnancy: the partner it told, when the call passes the partner's head and body.
+        // An event's couple pregnancy: the partner it told, when the call passes the partner's head and body. Any
+        // other call is not the conception it was told for (the event's own call never came): the note is forgotten
+        // and the father found as for any conception, so a stale partner never reaches the record or Last Names.
         unsigned char *p = Villager(gConceptionPartner);
         if (p != mother && Active(p) && I32(p, HIST_VILLAGER_HEAD) == head && I32(p, HIST_VILLAGER_BODY) == body)
             dad = p;
-    } else {
-        dad = FindFather((const unsigned char *)mother, head, body);
+        else
+            ForgetConceptionNote();
     }
+    if (!dad) dad = FindFather((const unsigned char *)mother, head, body);
     gConceivingMother = SlotOf(mother);
     gConceivingFather = SlotOf(dad);
     ++gConceiving;
@@ -3519,13 +3522,16 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LoggedSpouse(const char
 // the carry roll gave the babies to the couple's partner instead of the villager the event named. LOGS ONLY: it
 // stores these three for the next Impregnate call and nothing else, so it can never make anybody pregnant. The
 // Conception names the partner as its Father (whatever the partner's sex) and says who carries; the babies' Birth
-// records name the parents by their sex. A partner out of range, or not the villager whose head and body the call
-// passes, is not used. Forgotten after that call and at a load.
+// records name the parents by their sex. A partner out of range is not used; a call that does not pass the partner's
+// head and body is not the one told for: the whole note is forgotten and that conception is logged as any other.
+// `how` is cut to 127 bytes at a character's start. Forgotten after that call and at a load.
 extern "C" __declspec(dllexport) void __cdecl B200History_ConceptionNote(const char *how, int partner, int partnerCarries) {
     ForgetConceptionNote();
     if (how) {
         unsigned n = 0;
         while (how[n] && n + 1 < sizeof(gConceptionHow)) ++n;
+        if (how[n])                        // cut short: at a character's first byte, never inside a character
+            while (n && ((unsigned char)how[n] & 0xC0) == 0x80) --n;
         Copy(gConceptionHow, how, n);
         gConceptionHow[n] = 0;
     }

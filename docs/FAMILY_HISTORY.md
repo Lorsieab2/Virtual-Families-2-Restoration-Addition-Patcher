@@ -304,9 +304,10 @@ stands.
 - **An event's couple pregnancy** (Conception, Birth; owner items #8 and #9, in the log only): the coming Custom
   Events pregnancy effect calls `B200History_ConceptionNote(how, partner, partnerCarries)` just before its Impregnate
   call, with the carrier in ecx. For that conception only, the Conception's Father (and `B200History_ConceivingFather`,
-  for Last Names) is the partner, used only when the call passes the partner's head and body; `how` adds a `How:`
-  line. It stores these for the next call and nothing else: it can never make anybody pregnant. The Conception gets
-  the Virtual Villagers patcher's notes (carried_note), word for word: `Note: Carried by <him>, who is male (named as
+  for Last Names) is the partner, used only when the call passes the partner's head and body (any other call is not
+  the one it was told for: the whole note is forgotten and that conception is logged as any other); `how` adds a
+  `How:` line. It stores these for the next call and nothing else: it can never make anybody pregnant. The
+  Conception gets the Virtual Villagers patcher's notes (carried_note), word for word: `Note: Carried by <him>, who is male (named as
   the Mother; <partner> is named as the Father)`; `Note: The partner carries (<carrier> carries the babies instead of
   <named>; <carrier> is named as the Mother)`, plus `Note: <carrier>, who carries, is male` when he is. Any conception
   of a man (the game's Impregnate has no sex check) gets the first note. The Birth names the parents by their sex
