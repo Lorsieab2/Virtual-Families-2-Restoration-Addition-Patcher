@@ -9,7 +9,8 @@ put any of it back from there. No new backup is made (the owner: the Recycle Bin
 
 What goes (Move Player Slot's list, vf2_move_slot.slot_files, so the two never disagree)
     * The slot's save "Virtual Families 2<N>.ldw" and the game's previous save "<N+20>", their Up to 28 Children
-      and outfit pictures sidecars (and the ones a DLL set aside), the Names file, and everything in
+      and outfit pictures sidecars and the others (and the ones a DLL set aside), the Time Skip file (Choose Time
+      Skip Amount's paid time skip under way), the Names file, and everything in
       "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree Maker's tree file, edits,
       page and report).
     * In every whole-folder backup in "Backups": only that slot's files, found the same way inside the backup (its
