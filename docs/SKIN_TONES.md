@@ -185,7 +185,7 @@ Free.
 | Revive's revived person | their kept tone (`B200Skin_ToneGive` right after the same spawn) | `SpawnHook`, then Revive |
 | Anyone else in the house with no entry yet (an executable without the spawn site; a person from before the patch) | random | `Newcomer` |
 | A baby | rolled once at the conception (Impregnate makes the babies' records hidden in theGameState +25AB0h): with Random inheritance, its chance of any of the eleven; else, on ranks, 95% `(father + mother) / 2 + rand(3) - 1` held to 1..11, 5% any of the eleven; a parent with no tone counts as the other | `BabiesMade` -> `Newborn`, from the two conception calls |
-| A baby of an event's conception (the Custom Events pregnancy effect, owner items #8 and #9: a couple's babies made through the game's Impregnate itself, not the two conception calls) | the baby rule from BOTH partners' tones, given right after the effect's Impregnate (two women's baby inherits from both; nothing depends on sex) | `B200Skin_EventConception` -> `BabiesMade` |
+| A baby of an event's conception (the Custom Events pregnancy effect, owner items #8 and #9: a couple's babies made through the game's Impregnate itself, not the two conception calls) | the baby rule from BOTH partners' tones, given right after the effect's Impregnate (two women's baby inherits from both; nothing depends on sex) | `B200Skin_EventConceptionBegin` (the outcome), then `B200Skin_EventConception` -> `BabiesMade` |
 | Twins and triplets | by the birth's one Twins and triplets outcome: the first baby's tone for the others (Same), each its own baby rule (Each inherits), or every baby, the first too, any of the eleven (Each random) | `BabiesMade` -> `Newborn` / `ExtraBaby` (outcome rolled in `Conceive`, kept in the file by `MarkTwins`) |
 | A copy the game makes of someone (Next Generation's adult heir) | theirs | `Newcomer` |
 | The visiting Maid (slot 23h), Gardener (24h) and the other temporary workers (1Eh..22h) | random (Preferred 4 in 5), rolled from the visit's own record (slot, sex, whole name), so the same visit keeps it after a save and load and a new visit rolls again; never in the family, the tree or the file | `WorkerToneOf`; visits counted by `StaffStub` -> `StaffMade`, on SpawnTempWorkersDoing's `CVillager::Init` call |
@@ -318,7 +318,8 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 
 ## For an event's conception (the Custom Events pregnancy effect, owner items #8 and #9)
 
-    int B200Skin_EventConception(int motherSlot, int partnerSlot); // right after the effect's Impregnate: the babies toned
+    int B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot); // just BEFORE the effect's Impregnate: the outcome
+    int B200Skin_EventConception(int motherSlot, int partnerSlot);      // right AFTER it (whatever its result): the babies toned
 
 The effect makes the couple's babies through the game's Impregnate itself (the executable's
 `VF2ImpregnateAndClearForce`), not through theMainScene's or the plans' conception call that this DLL retargets, so
@@ -332,7 +333,22 @@ live in the DLL's memory and go into the save's Skin Tones file at the next save
 `babies` and `twinBirths` in `B200Skin_Status`. Nothing else: it makes nobody pregnant, calls no Impregnate and writes
 no game memory.
 
-It returns the number of babies toned. It returns 0, writing nothing, when:
+The two halves are the ones the retargeted calls do themselves (`Conceive`). The Begin rolls the conception's Twins
+and triplets outcome before the game's Impregnate runs. While Impregnate runs, `B200Skin_ConceptionTwins` answers that
+outcome for the carrier, so the Family History DLL's Conception record gets its "Twins and triplets skin tone" line,
+as at any conception. The after-call then uses that same outcome for the babies, never a second roll, so the
+Conception's line and the Birth records' (`B200Skin_TwinsOutcome`) always agree.
+
+The Begin writes nothing but the DLL's own note of the announcement. It returns the outcome (1..3), or 0 with nothing
+announced when Skin Tones is off, the save's file is shut, the carrier is not in the house or already expecting, or
+the partner is not valid. The announcement is forgotten:
+- by the after-call, whether the conception happened or not;
+- by the next conception through a retargeted call;
+- by the next Begin;
+- at a load.
+An after-call without a Begin, or for another carrier or partner than announced, rolls its own outcome.
+
+The after-call returns the number of babies toned. It returns 0, writing nothing, when:
 - Skin Tones is off or the save's file is shut;
 - the carrier is not in the house expecting;
 - the partner is the carrier, or not in the house;
@@ -340,9 +356,8 @@ It returns the number of babies toned. It returns 0, writing nothing, when:
 - her babies already have their tones (a conception through a retargeted call, or a second call). This is told by the
   last toned conception's mother, her pregnancy stamp (+6B18h, her age unit at that conception) and each baby's entry.
 
-The Conception record's "Twins and triplets skin tone" line comes from `B200Skin_ConceptionTwins` during Impregnate,
-so an event's conception has none. Its Birth records still name the outcome (`B200Skin_TwinsOutcome`). Emulated:
-tests/test_b200_skin_tones.py (two women's baby, twins, an unknown partner, never twice, refusals).
+Emulated: tests/test_b200_skin_tones.py (two women's baby, twins, an unknown partner, never twice, refusals; the
+Begin's outcome in the Conception and the Birth, and a Begin without a conception leaving nothing behind).
 
 ## Evidence
 

@@ -1199,23 +1199,32 @@ def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
 
 # ---- an event's conception (owner items #8 and #9): B200Skin_EventConception
 def test_the_event_conception_export_only_tones_babies():
-    """Without the game. The export makes nobody pregnant and writes nothing in the game: it calls no Impregnate (the
-    DLL's only call of one is the retargeted conception call's, passing on the game caller's own arguments), writes no
-    game memory, and gives tones only through BabiesMade (Bind and MarkTwins: the DLL's own entries)."""
+    """Without the game. The two exports make nobody pregnant and write nothing in the game: they call no Impregnate
+    (the DLL's only call of one is the retargeted conception call's, passing on the game caller's own arguments), write
+    no game memory, and give tones only through BabiesMade (Bind and MarkTwins: the DLL's own entries). The Begin only
+    rolls and notes the outcome, which the after-call uses instead of a second roll."""
     src = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
-    body = src[src.index("B200Skin_EventConception(int motherSlot, int partnerSlot) {"):]
-    body = body[:body.index("\n}\n")]
-    assert "Impregnate" not in body and "CallNext" not in body and "W32" not in body and "memcpy" not in body
-    assert "VirtualProtect" not in body and "Bind(" not in body
-    assert "return BabiesMade(mother, partner, TwinsOutcome());" in body
+
+    def function(start):
+        body = src[src.index(start):]
+        return body[:body.index("\n}\n")]
+    begin = function("B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot) {")
+    body = function("B200Skin_EventConception(int motherSlot, int partnerSlot) {")
+    for b in (begin, body):
+        assert "Impregnate" not in b and "CallNext" not in b and "W32" not in b and "memcpy" not in b
+        assert "VirtualProtect" not in b and "Bind(" not in b
+    assert "BabiesMade" not in begin and "PendingOutcome = TwinsOutcome();" in begin
+    assert "return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());" in body
+    assert body.index("ForgetPending();") < body.index("return 0;")      # forgotten on every way out
     assert src.count("(ImpregnateFn)CallNext[k])(mother, one, father, head, body, flag)") == 1
     assert len(re.findall(r"\(ImpregnateFn\)", src)) == 1
 
 
-def event_conception(w, mother, partner, babies):
+def event_conception(w, mother, partner, babies, during=None):
     """The Custom Events pregnancy effect's conception: the game's Impregnate made the babies' records, hidden in the
     reserved slots, and the carrier expecting (as the world's conception seam does), WITHOUT the two conception calls
-    this DLL retargets; then the effect's call of B200Skin_EventConception."""
+    this DLL retargets; then the effect's call of B200Skin_EventConception. `during`: called as the game's Impregnate
+    finishes (where the Family History DLL writes the Conception record)."""
     for k, slot in enumerate(babies):
         w.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1, body=2)
     w.reserve_babies(*babies)
@@ -1223,12 +1232,18 @@ def event_conception(w, mother, partner, babies):
     w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
     w.e.w32(m + S.VILLAGER_PREGNANT, w.stamp)
     w.e.w32(m + S.VILLAGER_CARRIED, len(babies))
+    if during:
+        during()
     return event_note(w, mother, partner)
 
 
-def event_note(w, mother, partner):
-    v = w.e.call(w.e.dll_export("B200Skin_EventConception"), (mother & 0xFFFFFFFF, partner & 0xFFFFFFFF))
+def event_note(w, mother, partner, export="B200Skin_EventConception"):
+    v = w.e.call(w.e.dll_export(export), (mother & 0xFFFFFFFF, partner & 0xFFFFFFFF))
     return struct.unpack("<i", struct.pack("<I", v))[0]
+
+
+def event_begin(w, mother, partner):
+    return event_note(w, mother, partner, "B200Skin_EventConceptionBegin")
 
 
 def two_women(built, tones, **kw):
@@ -1300,6 +1315,56 @@ def test_the_export_refuses_what_is_not_a_conception(built):
         assert event_note(w, mother, partner) == 0, (mother, partner)
     assert w.status()["babies"] == 0
     assert event_note(w, 1, 2) == 1                         # the same conception, asked rightly
+
+
+def test_event_twins_name_the_begins_outcome_in_the_conception_and_the_birth(built):
+    """The Begin, just before the effect's Impregnate, rolls the outcome: B200Skin_ConceptionTwins answers it for the
+    carrier while the game's Impregnate runs (the Family History DLL's Conception record writes its "Twins and triplets
+    skin tone" line from that answer), and the after-call uses that same outcome for the babies (the Birth records'
+    B200Skin_TwinsOutcome) -- never a second roll. Each outcome as likely: a second roll would differ 2 times in 3."""
+    w = two_women(built, (10, 2, 6), twins=b"34 33 33\n")
+    seen = set()
+    for k in range(24):
+        slots = [10 + 2 * (k % 3), 11 + 2 * (k % 3)]
+        outcome = event_begin(w, 1, 2)
+        assert outcome in (1, 2, 3)
+        asked = []
+        assert event_conception(w, 1, 2, slots, during=lambda: asked.append(w.twins_now(1))) == 2
+        assert asked == [outcome]                                   # the Conception record's line
+        assert [w.twins_outcome(s) for s in slots] == [outcome, outcome]   # the Birth records' lines
+        assert w.twins_now(1) == 0                                  # forgotten after the conception
+        if outcome == 1:
+            assert w.tone_of(slots[0]) & 0xFF == w.tone_of(slots[1]) & 0xFF
+        seen.add(outcome)
+        w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)             # born: she may conceive again
+    assert seen == {1, 2, 3} and w.status()["twinBirths"] == 24
+
+
+def test_a_begin_without_a_conception_leaves_nothing_behind(built):
+    """A Begin and then a conception that failed (the game's Impregnate made no babies): the after-call writes nothing
+    and forgets the announcement; so does the next conception through a retargeted call, a load, and the next Begin.
+    A Begin for a carrier already expecting, or with a partner not valid, announces nothing."""
+    w = two_women(built, (10, 2, 6), twins=b"0 0 100\n")
+    assert event_begin(w, 1, 2) == 3 and w.twins_now(1) == 3
+    assert event_note(w, 1, 2) == 0                                 # Impregnate failed: Eve is not expecting
+    assert w.twins_now(1) == 0 and w.status()["babies"] == 0 and w.status()["twinBirths"] == 0
+    assert event_begin(w, 1, 2) == 3
+    w.conceive(1, 0, [10])                                          # the game's own conception, a retargeted call
+    assert w.twins_now(1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    w.reserve_babies()
+    assert event_begin(w, 1, 2) == 3
+    assert w.load(1) == 1 and w.twins_now(1) == 0                   # a load
+    assert event_begin(w, 1, 2) == 3 and event_begin(w, 2, 1) == 3  # the next Begin replaces it
+    assert w.twins_now(1) == 0 and w.twins_now(2) == 3
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 900)
+    assert event_begin(w, 2, 1) == 0 and w.twins_now(2) == 0        # already expecting
+    for mother, partner in ((1, 1), (1, 30), (1, 25), (40, 2)):
+        assert event_begin(w, mother, partner) == 0, (mother, partner)
+    babies = w.status()["babies"]
+    assert event_begin(w, 1, 2) == 3
+    assert event_conception(w, 1, 0, [12, 13]) == 2                 # another partner than announced: its own roll
+    assert w.status()["babies"] == babies + 2 and w.twins_now(1) == 0
 
 
 def test_reset_to_birth_tone_and_the_tone_names(built):

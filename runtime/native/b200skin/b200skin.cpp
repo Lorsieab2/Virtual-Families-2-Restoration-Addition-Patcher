@@ -570,11 +570,21 @@ static unsigned char BabyOutcome[SKIN_HOUSEHOLD_SLOTS];
 // was given, so B200Skin_EventConception never tones the same babies twice. Forgotten with the entries.
 static int LastMother = -1, LastStamp, LastBabyCount;
 static int LastBaby[3], LastBabyEntry[3];
+// An event's conception announced by B200Skin_EventConceptionBegin, just before the effect's Impregnate: the carrier's
+// slot (-1: none announced), the partner's, and the Twins and triplets outcome rolled for it. Forgotten by
+// B200Skin_EventConception (whether the conception happened or not), by the next conception through a retargeted call,
+// by the next Begin, and with the entries (a load).
+static int PendingMother = -1, PendingPartner = -1, PendingOutcome;
+static void ForgetPending() {
+    PendingMother = PendingPartner = -1;
+    PendingOutcome = 0;
+}
 
 static void ClearEntries() {
     EntryCount = 0;
     LastMother = -1;
     LastBabyCount = 0;
+    ForgetPending();
     for (unsigned s = 0; s < SKIN_HOUSEHOLD_SLOTS; ++s) { SlotEntry[s] = 0; Spawned[s] = false; BabyOutcome[s] = 0; }
     B200Skin_Status.entries = 0;
 }
@@ -2574,6 +2584,7 @@ static bool AlreadyToned(int motherSlot, const int *babies, int n) {
 
 typedef bool (__thiscall *ImpregnateFn)(void *villager, int one, const char *father, int head, int body, int flag);
 static bool Conceive(int k, void *mother, int one, const char *father, int head, int body, int flag) {
+    ForgetPending();                                // an event's announcement never outlives the next conception
     int f = Suspended ? 0 : KnownTone(FatherOf((const unsigned char *)mother, head, body));
     const int outcome = TwinsOutcome();             // rolled before the game makes the babies, for its log record
     ConceivingMother = SlotOf(mother);
@@ -3010,9 +3021,11 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
 // random.
 // The outcome rolled for the conception under way of the mother in `motherSlot` (asked while the game's Impregnate
 // runs, for the Conception record); 0 when no conception of hers is under way or Skin Tones is not installed.
+// An event's conception (B200Skin_EventConceptionBegin) answers the same way while it is announced.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ConceptionTwins(int motherSlot) {
-    if (!B200Skin_Status.installed || Suspended || motherSlot < 0 || motherSlot != ConceivingMother) return 0;
-    return ConceivingOutcome;
+    if (!B200Skin_Status.installed || Suspended || motherSlot < 0) return 0;
+    if (motherSlot == ConceivingMother) return ConceivingOutcome;
+    return motherSlot == PendingMother ? PendingOutcome : 0;
 }
 // The outcome that gave the twin or triplet in household slot `slot` their tone (for the Birth record): this
 // session's, else the one kept in the file with them since the conception (MarkTwins); 0 for a single birth or anyone
@@ -3027,12 +3040,35 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TwinsOutcome(int slot) {
 // ================================================================ an event's conception (owner items #8 and #9)
 // The Custom Events pregnancy effect makes a couple's babies through the game's Impregnate itself, not through the two
 // conception calls this DLL retargets (theMainScene's try-for-a-baby and the plans'), so their babies would get no
-// tone at the conception: each would be a newcomer when first drawn (a random tone). The effect calls this right after
-// a successful Impregnate: `motherSlot` the partner who carries, `partnerSlot` the other partner (-1: none known). The
+// tone at the conception: each would be a newcomer when first drawn (a random tone). It calls two exports, as the
+// retargeted calls do the two halves themselves (Conceive):
+//
+// B200Skin_EventConceptionBegin, just BEFORE its Impregnate: rolls the conception's Twins and triplets outcome now, so
+// the Family History DLL's Conception record, written while the game's Impregnate runs, names it (B200Skin_ConceptionTwins
+// answers it for the carrier, as for a conception through a retargeted call). Writes nothing but this DLL's own note
+// of the announcement (Pending*). Returns the outcome (1..3); 0 (nothing announced) when Skin Tones is not installed,
+// the save's file is shut, the carrier is not in the house or already expecting, or the partner is not valid.
+static bool PartnerOk(int motherSlot, int partnerSlot) {
+    return partnerSlot == -1 || (partnerSlot != motherSlot && Exists(partnerSlot) && Villager(partnerSlot)[SKIN_VILLAGER_ACTIVE]);
+}
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot) {
+    ForgetPending();
+    if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || I32(mother, SKIN_VILLAGER_PREGNANT) || !PartnerOk(motherSlot, partnerSlot)) return 0;
+    PendingMother = motherSlot;
+    PendingPartner = partnerSlot;
+    PendingOutcome = TwinsOutcome();
+    return PendingOutcome;
+}
+
+// B200Skin_EventConception, right AFTER its Impregnate, whether it succeeded or not (it forgets the announcement
+// either way): `motherSlot` the partner who carries, `partnerSlot` the other partner (-1: none known). The
 // babies of that conception (in the reserved slots, hidden until the birth) are given their tones NOW, by the baby rule
-// from BOTH partners' tones (Inherit on ranks, Random Inheritance, the Twins and triplets outcome rolled as at any
-// conception; nothing depends on sex, so two women's baby inherits from both). This DLL makes nobody pregnant: it only
-// reads the conception the game already made.
+// from BOTH partners' tones (Inherit on ranks, Random Inheritance, and the Twins and triplets outcome: the one the Begin
+// for the same carrier and partner rolled, never a second roll; without a Begin, one rolled now). Nothing depends on
+// sex, so two women's baby inherits from both. This DLL makes nobody pregnant: it only reads the conception the game
+// already made.
 // What it writes: each baby's entry (the tone, and the same tone as the birth tone), the Twins and triplets mark of a
 // multiple birth's babies (MarkTwins), all in this DLL's memory, saved in the save's Skin Tones file at the next save as
 // every baby's; and the babies and twinBirths counts in B200Skin_Status. Nothing else.
@@ -3041,16 +3077,17 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TwinsOutcome(int slot) {
 // in the reserved slots, or her babies were already given their tones (a conception through a retargeted call, or a
 // second call).
 extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int motherSlot, int partnerSlot) {
+    const bool announced = PendingMother >= 0 && PendingMother == motherSlot && PendingPartner == partnerSlot;
+    const int outcome = PendingOutcome;
+    ForgetPending();
     if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
     const unsigned char *mother = Villager(motherSlot);
-    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT)) return 0;
-    if (partnerSlot != -1 && (partnerSlot == motherSlot || !Exists(partnerSlot) || !Villager(partnerSlot)[SKIN_VILLAGER_ACTIVE]))
-        return 0;
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT) || !PartnerOk(motherSlot, partnerSlot)) return 0;
     int babies[3];
     const int n = ConceptionBabies(motherSlot, babies);
     if (!n || AlreadyToned(motherSlot, babies, n)) return 0;
     const int partner = partnerSlot == -1 ? 0 : KnownTone(Person(partnerSlot));
-    return BabiesMade(mother, partner, TwinsOutcome());
+    return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());
 }
 
 // ... and to give them back to the villager it revived (in `slot`), as they were. Nothing is logged. Returns 1 when
