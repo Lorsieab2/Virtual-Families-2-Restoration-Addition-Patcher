@@ -209,7 +209,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    as a normal pickup adds one (a copy the Collection already has is sold,
    as usual). The others run over and bend down for it; that is only for
    show, so a child who is interrupted keeps the copy. The item stays until
-   the child you dropped picks it up. Nobody gets two of one item, adults never get one, and fossils still need the Rock Hound
+   the child you dropped picks it up. A child dropped when no other child
+   is there gets one the same way, at once. Nobody gets two of one item, adults never get one, and fossils still need the Rock Hound
    Certificate. A Family History log gets a record of each drop.
 
    Custom Events (on by default): adds Custom Events to the store's Special
