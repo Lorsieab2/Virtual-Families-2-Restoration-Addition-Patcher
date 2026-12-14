@@ -126,7 +126,8 @@ whose name changes, through `vf2_tree_last_names.give_everyone` (Repair Saves & 
   villager record that name them by name and looks (the game's own "Joey" stand-in for every born child's father is
   left alone);
 - every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`); the Children, Revive and Skin
-  Tones files follow; the Original Looks and Gender Presentation files follow;
+  Tones files follow; the Original Looks, Gender Presentation and Head Look files follow, and so do the Sex Changes
+  file's lines (each only when its new name is certain);
 - every Family History record of them: a line naming them with their sex, head and body (one step in, or beside the
   name in a record about them alone), and a line that names them by name alone (`Current spouse of`, `Earlier
   spouse`, `Family members`) only when nobody else the family knows has that name; the earlier name of a `Renamed`
