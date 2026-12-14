@@ -1963,6 +1963,33 @@ The release-only tests are listed in `scripts/release_only.py`; plain `pytest` s
 in the checkout, the measured timings, and running the matrix build and the other release steps in parallel
 (`work/build_matrix_parallel.ps1`, `work/release_parallel.ps1`) are in `docs/parallel-tests.md`.
 
+### Live checks: everything outside Documents\LDW
+
+Every live check runs through `tools/vf2_live_check.py` (the owner, Q65: "VF live tests keep everything outside
+Documents\LDW (Documents redirected to a scratch folder)"). It copies the patched game folder into
+`<scratch>\Game` (the source is only read), picks `<scratch>\Documents` as that copy's Custom Save Folder (its
+`Virtual Families 2 Patcher Files\VF2 Save Folder.txt`), and runs the copy with TEMP and TMP at `<scratch>\Temp`.
+The save folder companion then answers every Documents lookup of the game's process with `<scratch>\Documents`, so
+the saves, `ldwLog.txt` and every companion's files land in `<scratch>\Documents\LDW\<exe name>`. A per-process
+USERPROFILE override is not used: the game resolves Documents from the user's shell folders, so the harness could not
+prove it.
+
+```powershell
+python tools\vf2_live_check.py --game <patched game folder> --scratch <scratch folder> --plan
+python tools\vf2_live_check.py --game <patched game folder> --scratch <scratch folder> [--companion "runtime\build\VF2 Save Folder.dll"]
+```
+
+`--plan` prints every path it would write and the launch, and writes nothing. A playtest build
+(`work/build_playtest.ps1`) has no patcher step and so no companion: pass the built one with `--companion`
+(`runtime\native\build_save_folder.bat`); it is copied into the scratch copy only. The harness asks Windows where the
+real Documents is at run time and **refuses** (exit 2, nothing copied or launched) when it cannot prove the redirect:
+no Documents found, a scratch folder that is or overlaps Documents or the game folder (or holds files it did not
+make), a save root the companion could not use, an executable without the Custom Save Folder loader (built before
+it), or no companion. While the game runs it **stops it at once** (exit 3) if the companion is not loaded within
+`--proof-seconds`, if the companion logs (it logs only when it cannot redirect), or if the real `Documents\LDW`
+changes; after the run it compares the real `Documents\LDW\<exe name>` with its state before (read only).
+`tests/test_live_check.py` checks all of it without launching the game.
+
 Three suites exist in both `work/` and `tests/`, and a test asserts the two
 copies stay identical -- `tests/` differs only in importing the shipped `src/`
 copy rather than `work/`. Editing one and not the other fails with "has drifted
