@@ -4816,6 +4816,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             return
         if hasattr(self.app, "_append_log"):
             self.app._append_log(f"Number Duplicate Names (Family Tree Maker): {log_tools.describe(done)}\n")
+        if hasattr(self.app, "_log_history_links"):
+            self.app._log_history_links("Number Duplicate Names (Family Tree Maker)", self.folder, [self.slot])
         try:                                    # the tree's edits follow the new names (re-keyed on disk)
             self.edits = ft.Edits.load(ft.Edits.path(self.folder, self.game, self.slot))
         except (OSError, ValueError):
