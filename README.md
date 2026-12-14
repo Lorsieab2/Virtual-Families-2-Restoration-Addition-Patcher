@@ -1159,7 +1159,7 @@ release bundle, like almost everything else)
   (`tests/test_b200_red_ball.py`).
 - **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
   B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
-  **Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
