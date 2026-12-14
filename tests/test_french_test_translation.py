@@ -43,6 +43,7 @@ def test_the_file_is_named_and_credited_as_a_test(parsed):
 
 def test_it_reads_with_no_error_and_no_untranslated_line(parsed):
     rows = parsed.rows
+    assert not [r.key for r in rows if ts.is_window_key(r.key)]        # no window line (see the next test)
     assert len(rows) >= 4000
     assert not [p for p in parsed.problems if p.severity == "error"]
     assert all(r.translation for r in rows), [r.key for r in rows if not r.translation][:5]
@@ -69,10 +70,14 @@ def test_french_typography_everywhere(parsed):
 
 
 def test_it_covers_the_template_and_fits_every_room(parsed):
+    """Every line of the template, but the patcher's own windows' (patch/window.*, vf2_window_text): the test file
+    stays well under the 2 MB a shared translation may be (scripts/validate_translation.py), as the Virtual Families 1
+    patcher's does, and a window line left out shows its English."""
     exe = Path(VANILLA)
     if not exe.is_file():
         pytest.skip("VF2_VANILLA_EXE is not set to the original Virtual Families 2.exe")
-    entries = ts.entries_for(exe.read_bytes())
+    entries = [e for e in ts.entries_for(exe.read_bytes()) if not ts.is_window_key(e.key)]
+    assert len(entries) < len(ts.entries_for(exe.read_bytes())) and FR.stat().st_size < 2 * 1024 * 1024
     report = tf.validate(parsed, entries)
     assert report.total == len(entries) and report.translated == len(entries)
     assert not report.errors and not report.warnings and not report.unknown

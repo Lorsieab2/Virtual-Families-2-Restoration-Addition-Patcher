@@ -1,0 +1,37 @@
+{
+ "comment": "Written by runtime/tools/vf2_window_strings.py from the patcher's window modules and patch list; do not edit.",
+ "strings": [
+  {
+   "name": "gui.app_name",
+   "english": "Virtual Families 2 Restoration/Addition Patcher",
+   "room": 141,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.tab_patches",
+   "english": "Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.tab_tools",
+   "english": "Tools",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.tab_upscaling",
+   "english": "Upscaling",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  }
+ ]
+}

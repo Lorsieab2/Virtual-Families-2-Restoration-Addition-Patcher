@@ -32,13 +32,15 @@ import vf2_skin_tones
 import vf2_picture_preview
 import vf2_custom_events
 import vf2_more_events
+import vf2_window_text
 import scroll_both
 from vf2_scrollbars import fit_window, idle_until_destroyed, scroll_page_wheel, scrolling_page, window_page
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
+from vf2_window_text import T, W   # the window's words, in the translation chosen in the Translations window
 
-APP_DISPLAY_NAME = "Virtual Families 2 Restoration/Addition Patcher"
+APP_DISPLAY_NAME = W("gui.app_name", "Virtual Families 2 Restoration/Addition Patcher")
 PATCHER_RELEASES_URL = "https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/"
 PATCHER_ICON_PNG = "patcher_icon.png"
 PATCHER_ICON_ICO = "patcher_icon.ico"
@@ -1328,7 +1330,7 @@ class VF2PatcherGUI(ToolsTabMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         install_window_behaviour(root)
-        self.root.title(APP_DISPLAY_NAME)
+        self.root.title(T(APP_DISPLAY_NAME))
         self.root.geometry("920x720")
         self.root.minsize(760, 560)
 
@@ -1548,9 +1550,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         tools_tab, self._tools_page_canvas, _set_least = scrolling_page(tools_holder, padding=14)
         picture_holder = ttk.Frame(self.notebook)
         picture_tab, self._picture_page_canvas, _set_picture_least = scrolling_page(picture_holder, padding=14)
-        self.notebook.add(patches_holder, text="Patches")
-        self.notebook.add(picture_holder, text="Upscaling")
-        self.notebook.add(tools_holder, text="Tools")
+        self.notebook.add(patches_holder, text=T("gui.tab_patches", "Patches"))
+        self.notebook.add(picture_holder, text=T("gui.tab_upscaling", "Upscaling"))
+        self.notebook.add(tools_holder, text=T("gui.tab_tools", "Tools"))
         self.patches_tab = patches_tab
         self.picture_tab = picture_tab
         self.picture_holder = picture_holder
@@ -3180,7 +3182,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         the Upscaling preview's game words follow at once, redrawn now when the tab has been shown (else when it is
         first chosen), and the log says so once. The picture kit keeps the scene it drew for a folder
         (PreviewPane._cache, read by its worker): a new dict makes the next draw run the scene again in the new language
-        (a draw still running keeps the old dict, so nothing is pulled from under it)."""
+        (a draw still running keeps the old dict, so nothing is pulled from under it). The patcher's own words
+        (vf2_window_text) are read again: a window opened from now on is in the new language, the main window the next
+        time the patcher opens."""
+        vf2_window_text.reload()
         self._log_picture_preview_words()
         pane = getattr(self, "picture_preview", None)
         if pane is None:
@@ -4012,6 +4017,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     root = tk.Tk()
+    vf2_window_text.load_chosen()       # the chosen translation of the windows' words, before any window is built
     app = VF2PatcherGUI(root)
     if argv:
         app.manifest_var.set(argv[0])

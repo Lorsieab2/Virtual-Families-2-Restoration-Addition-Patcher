@@ -462,10 +462,11 @@ class GameLine:
         return not self.why
 
 
-def _only_lines(text: str, ids: frozenset) -> str:
-    """The file's text with only its header, its information rows and the rows of the game lines `ids`: the same
-    file to vf2_translation_format for those lines (every check it makes on a row is of that row, or of rows with
-    the same key), read in milliseconds instead of seconds."""
+def _only_lines(text: str, ids: frozenset = frozenset(), prefix: str = "") -> str:
+    """The file's text with only its header, its information rows and the rows of the lines `ids` (base keys), or
+    whose key starts with `prefix` (the patcher's own windows' "patch/window.", vf2_window_text): the same file to
+    vf2_translation_format for those lines (every check it makes on a row is of that row, or of rows with the same
+    key), read in milliseconds instead of seconds."""
     if text.startswith("\ufeff"):
         text = text[1:]
     keep, header = [], False
@@ -477,7 +478,7 @@ def _only_lines(text: str, ids: frozenset) -> str:
             header = True
             continue
         key = line.split("\t", 1)[0].strip().strip('"').strip()
-        if key.startswith(("@", "\uFF20")) or tfmt.base_key(key) in ids:
+        if key.startswith(("@", "\uFF20")) or tfmt.base_key(key) in ids or (prefix and key.startswith(prefix)):
             keep.append(line)
     return "\n".join(keep) + "\n"
 

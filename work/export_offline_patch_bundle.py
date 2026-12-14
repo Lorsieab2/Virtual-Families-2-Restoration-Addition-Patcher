@@ -85,6 +85,8 @@ GUI_TOOL_FILES = (
     "vf2_translations.py",  # Translations: the files, the choice, sharing
     "vf2_translations_github.py",  # Translations: Download from GitHub
     "vf2_translations_window.py",  # Translations: the window and the editor
+    "vf2_window_text.py",   # the patcher's own windows' words, in the translation chosen in the Translations window
+    "vf2_window_strings.json",  # their lines (runtime/tools/vf2_window_strings.py): the template's patch/window.*
     # The Family Tree Maker (the Tools tab's link): the family, the log and tree file readers, the picture, the
     # editor, and the owner's backgrounds and logos beside them (FAMILY_TREE_ASSETS).
     "vf2_genealogy.py",

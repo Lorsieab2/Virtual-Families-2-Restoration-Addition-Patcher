@@ -758,7 +758,8 @@ def test_every_line_the_patches_add_translates_to_other_words_the_game_looks_up(
     entries = ts.entries_for(exe_bytes)
     table = {int(tf.split_key(e.key)[1]): e for e in entries if e.key.startswith("strings/")}
     patch_ids = sorted(i for i in table if i > original_to or i in changed)
-    literals = [e for e in entries if e.key.startswith("patch/")]
+    # the patcher's own windows' lines (patch/window.*) are the patcher's, never the game's: left out here
+    literals = [e for e in entries if e.key.startswith("patch/") and not ts.is_window_key(e.key)]
     assert CAPTION_ID in patch_ids and SPOILED_ID in patch_ids and len(patch_ids) >= 1400 and len(literals) >= 20
     chosen = [table[i] for i in patch_ids] + literals
     f = tf.new_file("vf2", chosen, "Français", "fr", "(TEST)")
