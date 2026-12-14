@@ -119,6 +119,32 @@ def slot_files(folder: Path, slot: int) -> list[Path]:
     return sorted(unique.values(), key=lambda p: str(p).casefold())
 
 
+def slot_of_relative(relative: Path, slot: int) -> bool:
+    """Whether a file at ``relative`` in a save folder is slot ``slot``'s by its path alone, by slot_files' rule
+    (a backup's long file kept under a short name in its Long Paths folder, vf2_save_backup.long_places). The
+    Virtual Villagers patcher's src/vv_move_slot.py slot_of_relative."""
+    relative = Path(relative)
+    parts = relative.parts
+    if not parts:
+        return False
+    if parts[0].casefold() == cs.PATCHER_FOLDER.casefold():               # Virtual Families 2 Patcher\Save <N>\...
+        return len(parts) >= 3 and parts[1].casefold() == f"save {slot}"
+    here = Path()
+    numbers = (slot, slot + OFFSET)
+    own = {str(cs.save_path(here, n)).casefold() for n in numbers}
+    own |= {str(cs.sidecar_path(here, kind, n)).casefold() for kind in cs.SIDECAR_FOLDERS for n in numbers}
+    own.add(str(vf2_names.names_path(here, slot)).casefold())
+    if str(relative).casefold() in own:
+        return True
+    # A sidecar a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers).
+    if len(parts) == 3 and parts[0].casefold() == cs.DATA_FOLDER.casefold() \
+            and parts[1].casefold() in {kind.casefold() for kind in cs.SIDECAR_FOLDERS}:
+        name = parts[2].casefold()
+        return name.endswith(".dat") and any(
+            name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers)
+    return False
+
+
 def moved_relative(relative: Path, source: int, target: int) -> Path:
     """Where the slot's file ``relative`` (inside the save folder) goes in the target slot."""
     parts = relative.parts

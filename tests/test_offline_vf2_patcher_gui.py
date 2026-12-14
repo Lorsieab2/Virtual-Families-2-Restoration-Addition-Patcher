@@ -1804,6 +1804,49 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.root.update()
         self.assertEqual(self.ticked(), {"cheat_upgrades"})
 
+    def test_enable_all_main_patches_never_ticks_cheat_upgrades(self):
+        # Change Sex and Gender Presentation is under Main Patches (the owner, 2026-12-13, #29) and still needs
+        # Cheat Upgrades, an Optional row: Enable All Main Patches leaves it off, with a Run Log line, rather than
+        # turning a cheat on; with Cheat Upgrades ticked it ticks it. Ticking the row itself still ticks Cheat Upgrades.
+        exporter_rows = {row["id"]: row for row in self.rows}
+        self.assertEqual(exporter_rows["change_sex_and_gender"]["category"], "main")
+        self.assertEqual(exporter_rows["cheat_upgrades"]["category"], "optional")
+        before = self.app.setting_prerequisites.get("change_sex_and_gender", frozenset())
+        # the real bundle's shape: its records require core_executable and cheat_upgrades (looks_asset_patches)
+        self.app.setting_prerequisites["change_sex_and_gender"] = frozenset({"core_executable", "cheat_upgrades"})
+        try:
+            main = set(gui.setting_ids_for_category(self.app.settings, "main"))
+            self.assertIn("change_sex_and_gender", main)
+            self.app.clear_all_settings()
+            self.app.log_text.configure(state="normal")
+            self.app.log_text.delete("1.0", "end")
+            self.app.select_category_settings("main")
+            self.root.update()
+            self.assertNotIn("cheat_upgrades", self.ticked())
+            self.assertNotIn("change_sex_and_gender", self.ticked())
+            self.assertEqual(self.ticked(), main - {"change_sex_and_gender"})
+            self.assertIn("Enable All Main Patches: left Change Sex and Gender Presentation off; it needs Cheat "
+                          "Upgrades (Optional Patches), which this button does not tick.",
+                          self.app.log_text.get("1.0", "end"))
+            self.app.setting_vars["cheat_upgrades"].set(True)
+            self.root.update()
+            self.app.select_category_settings("main")
+            self.root.update()
+            self.assertIn("change_sex_and_gender", self.ticked())
+            # Enable all Optional Content is unchanged: it ticks what its rows need, from any section.
+            self.app.clear_all_settings()
+            self.app.select_category_settings("optional")
+            self.root.update()
+            self.assertTrue({"no_ai_icons", "cheat_upgrades", "core_executable"} <= self.ticked())
+            # The row's own tick ticks what it needs.
+            self.app.clear_all_settings()
+            self.app.setting_vars["change_sex_and_gender"].set(True)
+            self.root.update()
+            self.assertTrue({"change_sex_and_gender", "cheat_upgrades"} <= self.ticked())
+        finally:
+            self.app.setting_prerequisites["change_sex_and_gender"] = before
+            self.app.clear_all_settings()
+
     def test_the_selection_window_searches_ticks_and_unticks(self):
         self.app.clear_all_settings()
         self.app.open_patch_selection_settings()

@@ -256,15 +256,21 @@ def test_back_up_restore_and_delete_a_backup_past_max_path(deep, monkeypatch):
     result = sb.back_up_save_folder(deep, processes=tc.NoGame(), now=WHEN)
     backup = result.backup_folder
     assert backup.parent == deep / sb.BACKUPS_FOLDER and PREFIX not in str(backup)    # the ordinary form
-    assert result.file_count == len(before) and set(tree(backup)) == set(before)
+    # Every file's place in the backup is past 259 characters: each is kept under a short name in its Long Paths
+    # folder (the Virtual Villagers patcher's rule; tests/test_backup_long_places.py), at its own place for the list
+    # and the restore.
+    contents = sb.backup_contents(backup)
+    assert result.file_count == len(before) and {p.as_posix() for p in contents} == set(before)
+    assert {path.parent.name for path in contents.values()} == {sb.LONG_PATHS}
     assert [info.path for info in sb.list_backups(deep)] == [backup]
     # Restore one slot: the save changed since is put back from the backup.
     L(deep / SAVE[2]).write_bytes(b"changed since")
     restored = sb.restore_backup(deep, backup, slot=2, processes=tc.NoGame(), now=LATER)
     assert Path(SAVE[2]) in restored.plan.replace
-    assert L(deep / SAVE[2]).read_bytes() == tree(backup)[SAVE[2]]
+    assert L(deep / SAVE[2]).read_bytes() == L(contents[Path(SAVE[2])]).read_bytes()
     safety = restored.before_restore.backup_folder
-    assert L(safety / SAVE[2]).read_bytes() == b"changed since" and PREFIX not in str(safety)
+    assert L(sb.backup_contents(safety)[Path(SAVE[2])]).read_bytes() == b"changed since"
+    assert PREFIX not in str(safety)
     sb.delete_backup(deep, backup)
     assert not L(backup).exists() and [info.path for info in sb.list_backups(deep)] == [safety]
 
@@ -428,7 +434,8 @@ def test_the_repair_backup_past_max_path(deep, monkeypatch):
     assert L(deep / SAVE[1]).read_bytes() != data
     backups = sb.list_backups(deep)
     assert len(backups) == 1 and backups[0].before_repair
-    assert L(backups[0].path / SAVE[1]).is_file() and PREFIX not in str(backups[0].path)
+    assert L(sb.backup_contents(backups[0].path)[Path(SAVE[1])]).is_file()
+    assert PREFIX not in str(backups[0].path)
     assert "reset_values" not in {fix.id for fix in lt.check(deep, 1).repairs}
 
 
