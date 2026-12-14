@@ -995,7 +995,7 @@ class WorkflowTests(unittest.TestCase):
     def test_never_checks_out_or_runs_the_pull_request(self):
         self.assertEqual(re.findall(r"\bref: (.+)", self.body), ["${{ github.event.repository.default_branch }}"])
         self.assertNotRegex(self.body, r"head\.ref|head_ref|head\.sha|refs/pull|merge_commit_sha|base\.sha")
-        self.assertEqual(self.body.count("actions/checkout@v4"), 1)
+        self.assertEqual(len(re.findall(r"actions/checkout@[0-9a-f]{40} # v4\.", self.body)), 1)
         self.assertEqual(self.body.count("persist-credentials: false"), 1)
         self.assertNotRegex(self.body, r"\b(pip install|npm|make)\b")
         runs = re.findall(r"(?m)^\s+run: (.*)$", self.body)
@@ -1036,7 +1036,8 @@ class WorkflowTests(unittest.TestCase):
                      "VALIDATE: ${{ steps.validate.outcome }}"):
             self.assertIn(line, result)
         keep = steps[index["Keep the result"]]
-        for line in ("if: always()", "uses: actions/upload-artifact@v4", "name: translation-check-result",
+        self.assertRegex(keep, r"uses: actions/upload-artifact@[0-9a-f]{40} # v4\.")
+        for line in ("if: always()", "name: translation-check-result",
                      "path: ${{ runner.temp }}/translations/result/result.json", "if-no-files-found: error"):
             self.assertIn(line, keep)
         fetch = steps[index["Fetch the changed"]]
