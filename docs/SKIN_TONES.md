@@ -320,6 +320,7 @@ a newcomer (a random tone). A revived member drawn under the current spouse need
 
     int B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot); // just BEFORE the effect's Impregnate: the outcome
     int B200Skin_EventConception(int motherSlot, int partnerSlot);      // right AFTER it (whatever its result): the babies toned
+    int B200Skin_EventTonesRefused(int motherSlot);                     // while it runs: why the babies will not be toned
 
 The effect makes the couple's babies through the game's Impregnate itself (the executable's
 `VF2ImpregnateAndClearForce`), not through theMainScene's or the plans' conception call that this DLL retargets, so
@@ -358,7 +359,12 @@ The after-call returns the number of babies toned. It returns 0, writing nothing
   record names its mother, so they are hers only while nobody else in the house is expecting;
 - any baby waiting already has an entry (its tone from a conception through a retargeted call, a second call, or
   the save's Skin Tones file before a load).
-The last three are written to vf2skin.log.
+The last three are written to vf2skin.log, and the player sees them too (the owner: everything is logged). While the
+game's Impregnate runs, the Family History DLL asks `B200Skin_EventTonesRefused(motherSlot)` for the Conception
+record, as it asks `B200Skin_ConceptionTwins`: 1 the carrier was already expecting at the Begin, 2 someone else is
+expecting, 3 a baby waiting already has its tone, 0 nothing refused (or no event's conception announced for her). The
+record then says why under its Babies line, for example `Babies' skin tones: Their own, given when first shown, not
+from their parents (someone else in the house is expecting too)`, and names no Twins and triplets outcome.
 
 Emulated: tests/test_b200_skin_tones.py (two women's baby, twins, an unknown partner, never twice, refusals; the
 Begin's outcome in the Conception and the Birth, and a Begin without a conception leaving nothing behind).

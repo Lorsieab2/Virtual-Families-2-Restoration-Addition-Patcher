@@ -92,8 +92,11 @@ def test_names_agree_everywhere():
     # a member's tone when it is already loaded (the Birth record's "Skin tone:" line, 2026-12-04)
     assert 'LoadLibraryW(L"vf2skin' not in history and 'LoadLibraryA("vf2skin' not in history
     # (the third: the Twins and triplets outcome, B200Skin_ConceptionTwins / B200Skin_TwinsOutcome, 2026-12-08)
-    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 3 and "B200History_ToneChanged" in history
+    # (the fourth: why an event's babies get no tones from their parents, B200Skin_EventTonesRefused, for the
+    # Conception record's "Babies' skin tones" line; the owner: everything is logged)
+    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 4 and "B200History_ToneChanged" in history
     assert '"B200Skin_ConceptionTwins"' in history and '"B200Skin_TwinsOutcome"' in history
+    assert '"B200Skin_EventTonesRefused"' in history and "B200Skin_EventTonesRefused(int motherSlot) {" in cpp
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('SKIN_TONES_FLAG_SECTION = ".vf2skin"', 'SKIN_TONES_DLL_NAME = "vf2skin_b200.dll"',
                    'SKIN_TONES_INI_NAME = "vf2skin.ini"', 'GetProcAddress(module, "B200Skin_Startup")',
@@ -1415,6 +1418,42 @@ def test_a_carrier_already_expecting_at_the_begin_keeps_her_babies_as_they_are(b
     assert event_begin(w, 1, 2) == 0
     assert event_note(w, 1, 2) == 0
     assert w.status()["babies"] == 0
+
+
+def tones_refused(w, mother):
+    return w.e.call(w.e.dll_export("B200Skin_EventTonesRefused"), (mother,))
+
+
+def test_the_family_history_is_told_why_before_the_after_call(built):
+    """The owner: everything is logged. While the game's Impregnate runs (where the Family History DLL writes the
+    Conception record), B200Skin_EventTonesRefused tells why the after-call will give the event's babies no tones from
+    their parents (1 the carrier was already expecting at the Begin, 2 someone else is expecting too, 3 a baby waiting
+    already has an entry), so the record says so; then no Twins and triplets outcome is named for it. 0 otherwise, and
+    once the after-call has forgotten the announcement."""
+    w = two_women(built, (10, 2, 6))
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 900)                   # Ivy is expecting
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    seen = []
+    during = lambda: seen.append((tones_refused(w, 1), w.twins_now(1)))   # noqa: E731
+    assert event_conception(w, 1, 0, [10], during=during) == 0
+    assert seen == [(2, 0)] and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) == 0                                    # Eve is still expecting
+    seen.clear()
+    assert event_conception(w, 1, 0, [11], during=during) == 0
+    assert seen == [(1, 0)] and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    w.conceive(2, 0, [12])                                              # Ivy's baby, given its tone
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 960)                   # Eve expecting; the baby waiting has a tone
+    assert tones_refused(w, 1) == 3 and w.twins_now(1) == 0
+    assert event_note(w, 1, 0) == 0 and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    seen.clear()
+    assert event_conception(w, 1, 0, [13], during=during) == 1          # toned from both: nothing to tell
+    assert seen[0][0] == 0 and tones_refused(w, 1) == 0
 
 
 def test_reset_to_birth_tone_and_the_tone_names(built):

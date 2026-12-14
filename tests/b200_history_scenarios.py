@@ -2260,6 +2260,7 @@ def _skin_tones(w: HistoryWorld, tones: dict):
     w.e.dyn_procs["B200Skin_ToneOf"] = lambda emu: (numbers.get(emu.arg(0), 0) | (9 << 8) if emu.arg(0) in numbers
                                                     else 0xFFFFFFFF, 0)
     w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = lambda emu: (0, 0)   # no event's conception refused
 
 
 def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
@@ -2292,6 +2293,38 @@ def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
     w.impregnate(0, 1, (99,))
     w.deliver(0)
     assert asked == [] and not any("Twins and triplets" in x for _, ls in w.records()[-2:] for x in ls)
+
+
+def scenario_skin_tones_event_babies_not_from_their_parents(w: HistoryWorld):
+    """The owner: everything is logged. When Skin Tones will give an event's babies no tones from their parents
+    (B200Skin_EventTonesRefused, asked for the mother while the game's Impregnate runs), the Conception record says
+    why, in plain words, under its Babies line; with nothing refused, no such line."""
+    founded(w)
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    why = {"code": 2}
+    asked = []
+
+    def refused(emu):
+        asked.append(emu.arg(0))
+        return why["code"], 0
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = refused
+    words = {1: "Their own, given when first shown, not from their parents (the mother was already expecting when "
+                "the event began)",
+             2: "Their own, given when first shown, not from their parents (someone else in the house is expecting "
+                "too)",
+             3: "Not from their parents (a baby already had a skin tone and keeps it; any other gets its own when "
+                "first shown)"}
+    for code in (2, 1, 3):
+        why["code"] = code
+        assert w.impregnate(0, 1, (99,)) == 1
+        lines = w.records()[-1][1]
+        assert lines[lines.index("  Babies Nursing: 1") + 1] == "  Babies' skin tones: " + words[code], lines
+        w.deliver(0)
+        assert not any("Babies' skin tones" in x for x in w.records()[-1][1]), "the Birth names none"
+    assert asked == [0, 0, 0]
+    why["code"] = 0
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert not any("Babies' skin tones" in x for x in w.records()[-1][1])
 
 
 def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
@@ -2712,7 +2745,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records,
+       scenario_skin_tones_event_babies_not_from_their_parents, scenario_child_dies,
        scenario_a_mother_who_dies_expecting_loses_the_babies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,

@@ -2596,6 +2596,35 @@ static bool HerBabies(int motherSlot) {
     return true;
 }
 
+// Why the after-call of an event's conception gives the babies waiting no tones from their parents (each then gets
+// its own when first shown, or keeps the one it has): 0 nothing refused; EVENT_TONES_EXPECTING the carrier was already
+// expecting at the Begin, EVENT_TONES_NOT_HERS someone else in the house is expecting too, EVENT_TONES_KEPT a baby
+// waiting already has an entry (its slot in *baby).
+enum { EVENT_TONES_EXPECTING = 1, EVENT_TONES_NOT_HERS = 2, EVENT_TONES_KEPT = 3 };
+static int EventRefusal(int motherSlot, bool wasExpecting, const int *babies, int n, int *baby) {
+    if (wasExpecting) return EVENT_TONES_EXPECTING;
+    if (!HerBabies(motherSlot)) return EVENT_TONES_NOT_HERS;
+    for (int i = 0; i < n; ++i)
+        if (SlotPerson(babies[i])) {
+            if (baby) *baby = babies[i];
+            return EVENT_TONES_KEPT;
+        }
+    return 0;
+}
+
+// The refusal the after-call of the event's conception announced for `motherSlot` (the Begin) will make, as it would
+// find it now that the game's Impregnate has made her babies; 0 when no event's conception is announced for her, she
+// is not expecting, no baby waits, or nothing is refused.
+static int PendingRefusal(int motherSlot) {
+    if (!B200Skin_Status.installed || Suspended || motherSlot < 0 || motherSlot != PendingMother || !Exists(motherSlot))
+        return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT)) return 0;
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
+    return n ? EventRefusal(motherSlot, PendingExpecting, babies, n, 0) : 0;
+}
+
 typedef bool (__thiscall *ImpregnateFn)(void *villager, int one, const char *father, int head, int body, int flag);
 static bool Conceive(int k, void *mother, int one, const char *father, int head, int body, int flag) {
     ForgetPending();                                // an event's announcement never outlives the next conception
@@ -3035,11 +3064,12 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
 // random.
 // The outcome rolled for the conception under way of the mother in `motherSlot` (asked while the game's Impregnate
 // runs, for the Conception record); 0 when no conception of hers is under way or Skin Tones is not installed.
-// An event's conception (B200Skin_EventConceptionBegin) answers the same way while it is announced.
+// An event's conception (B200Skin_EventConceptionBegin) answers the same way while it is announced, unless its
+// after-call will give the babies no tones from their parents (B200Skin_EventTonesRefused): then no outcome is used.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ConceptionTwins(int motherSlot) {
     if (!B200Skin_Status.installed || Suspended || motherSlot < 0) return 0;
     if (motherSlot == ConceivingMother) return ConceivingOutcome;
-    return motherSlot == PendingMother ? PendingOutcome : 0;
+    return motherSlot == PendingMother && !PendingRefusal(motherSlot) ? PendingOutcome : 0;
 }
 // The outcome that gave the twin or triplet in household slot `slot` their tone (for the Birth record): this
 // session's, else the one kept in the file with them since the conception (MarkTwins); 0 for a single birth or anyone
@@ -3109,23 +3139,32 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int mother
     int babies[3];
     const int n = ConceptionBabies(motherSlot, babies);
     if (!n) return 0;
-    if (wasExpecting) {
+    int baby = -1;
+    switch (EventRefusal(motherSlot, wasExpecting, babies, n, &baby)) {
+    case EVENT_TONES_EXPECTING:
         Log("an event's conception: slot %u was already expecting at its Begin; her babies are left as they are",
             (unsigned)motherSlot);
         return 0;
-    }
-    if (!HerBabies(motherSlot)) {
+    case EVENT_TONES_NOT_HERS:
         Log("an event's conception: the babies waiting are not shown to be slot %u's (someone else is expecting); "
             "none is toned", (unsigned)motherSlot);
         return 0;
+    case EVENT_TONES_KEPT:
+        Log("an event's conception: the baby in slot %u already has its tone; none is toned", (unsigned)baby);
+        return 0;
     }
-    for (int i = 0; i < n; ++i)
-        if (SlotPerson(babies[i])) {
-            Log("an event's conception: the baby in slot %u already has its tone; none is toned", (unsigned)babies[i]);
-            return 0;
-        }
     const int partner = partnerSlot == -1 ? 0 : KnownTone(Person(partnerSlot));
     return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());
+}
+
+// For the Family History DLL's Conception record (asked while the game's Impregnate runs, as B200Skin_ConceptionTwins
+// is; the owner: everything is logged): why the after-call of the event's conception announced for the mother in
+// `motherSlot` will give her babies no tones from their parents, so the record says so where the player reads it.
+// 1 she was already expecting at the Begin, 2 someone else in the house is expecting too, 3 a baby waiting already
+// has its tone; 0 when no event's conception is announced for her or nothing is refused. The log is English by
+// design, so the words live in the Family History DLL. Reads only.
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventTonesRefused(int motherSlot) {
+    return PendingRefusal(motherSlot);
 }
 
 // ... and to give them back to the villager it revived (in `slot`), as they were. Nothing is logged. Returns 1 when
