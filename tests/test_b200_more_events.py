@@ -370,6 +370,7 @@ static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0
 static int gEffects[32][3], gEffectCount, gDone, gChoice;
 // the woman has a career and the girl and the boy are hers; nobody is married (no spouse at home)
 static int gCareer[3] = { 0, 3, 0 }, gMarried[3] = { 0, 0, 0 }, gChildOf[3][3] = { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 1, 0 } };
+static int gSpouse[3] = { -1, -1, -1 };   // each one's spouse at home (ME_Q_SPOUSE): nobody's
 static int gWatch, gSaw;   // the trip's words for a baby: a line that has the person talk
 static const wchar_t *const kTalk[] = { L"is still telling", L"wished they could stay", L"are we there yet" };
 static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
@@ -388,6 +389,7 @@ static int __cdecl TestQuery(int what, int slot) {
     case ME_Q_MONEY: return gMoney;
     case ME_Q_CAREER: return Index(slot) >= 0 ? gCareer[Index(slot)] : -1;
     case ME_Q_MARRIED: return Index(slot) >= 0 ? gMarried[Index(slot)] : 0;
+    case ME_Q_SPOUSE: return Index(slot) >= 0 ? gSpouse[Index(slot)] : -1;
     case ME_Q_CHILD_OF: return Index(slot & 0xFF) >= 0 && Index(slot >> 8) >= 0 ? gChildOf[Index(slot & 0xFF)][Index(slot >> 8)] : 0;
     }
     return 0;
@@ -459,6 +461,33 @@ static void Bio(unsigned char *v, const char *name, int head, int body, const ch
     strcpy_s((char *)b + 0x10, 0x19, name); *(int *)(b + 0x2C) = head; *(int *)(b + 0x30) = body;
     strcpy_s((char *)b + 0x34, 0x1A, father); strcpy_s((char *)b + 0x4E, 0x1A, mother);
     *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
+}
+// plan step 5: the slots event `m` may pick with these needs and words, over many draws ("-": nobody)
+static void Fits(const char *label, MeInfo &m, unsigned needs, CePage *page) {
+    m.needs = needs;
+    m.page = page;
+    unsigned seen = 0;
+    for (int r = 0; r < 300; ++r) { int p = MeCanHappen(m); if (p >= 0 && p < 32) seen |= 1u << p; }
+    printf(" %s=", label);
+    if (!seen) printf("-");
+    for (int s = 0, first = 1; s < 32; ++s)
+        if ((seen >> s) & 1u) { printf(first ? "%d" : ",%d", s); first = 0; }
+}
+static char gWhole[1300];   // the Names file's whole name of the stored "Bea" (the Family History DLL, stood in)
+static int __cdecl TestLogName(const char *stored, char *out, int cap) {
+    const char *w = strcmp(stored, "Bea") == 0 ? gWhole : stored;
+    int n = (int)strlen(w);
+    if (n >= cap) return 0;
+    memcpy(out, w, (size_t)n + 1);
+    return n;
+}
+static FARPROC TestHistory(const char *name) {
+    return strcmp(name, "B200History_LogName") == 0 ? (FARPROC)&TestLogName : 0;
+}
+static void PrintFill(const wchar_t *text, int person) {
+    wchar_t *filled = MeFill(text, person);
+    printf("F|"); Put(filled ? filled : L"(none)"); printf("\n");
+    free(filled);
 }
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
@@ -737,6 +766,58 @@ int wmain(int argc, wchar_t **argv) {
         printf(" %d", MeFactFromGame(ME_Q_CAREER, 5));
         *(int *)(v[1] + 0x1BB48) = 5; *(int *)(v[1] + 0x6A54) = 31 * 20;
         printf(" %d\n", MeFactFromGame(ME_Q_CAREER, 5));
+        return 0;
+    }
+    if (!wcscmp(what, L"couples")) {              // plan step 5: single, a same-sex spouse at home and {spouse}
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (8), slot 5 Ann (30), slot 9 Bea (40)
+        gAges[2] = 40 * 20; gGender[2] = 1;               // Ann and Bea: two women (the recorded sex, +0x6A58)
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        gMeFact = MeFactFromGame;                         // the DLL's own reading: the Family Tree's couple record
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bea", 9, 2, "", "", 0, 0);
+        static unsigned char tree[0x6C8 * 2];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 1;
+        unsigned char *rec = tree + 0x6C8 - 0x6C0;
+        rec[0] = 1;                                       // Ann and Bea, the recorded couple (UpdateParents wrote it)
+        rec[0x04 + 0x1A] = 1; *(int *)(rec + 0x04 + 0x28) = 5;
+        rec[0xDC + 0x1A] = 1; *(int *)(rec + 0xDC + 0x28) = 9;
+        static wchar_t plainText[] = L"{name} takes a walk.", namedText[] = L"{name} and {spouse} take a walk.";
+        static CePage plain = { plainText, 0, 0 }, named = { namedText, 0, 0 };
+        static MeInfo m;
+        m.title = L"Test"; m.kind = 2; m.ageLow = -1; m.ageHigh = -1;
+        const unsigned single = 1u << ME_NEED_SINGLE, same = 1u << ME_NEED_SAME_SEX_SPOUSE, spouse = 1u << ME_NEED_SPOUSE;
+        printf("couple");
+        Fits("same", m, same, &plain); Fits("single", m, single, &plain); Fits("spouse", m, spouse, &named);
+        gGender[2] = 0;                                   // Bea's recorded sex male: a man and a woman
+        printf("\nmixed"); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &named);
+        gGender[2] = 1;
+        gCount = 2;                                       // Bea not at home (no longer a family member)
+        printf("\naway"); Fits("same", m, same, &plain); Fits("single", m, single, &plain);
+        Fits("named", m, spouse, &named);
+        gCount = 3;
+        rec[0x04 + 0x1A] = 0; rec[0xDC + 0x1A] = 0;       // nobody recorded married: two single adults, a child
+        printf("\nunmarried"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        rec[0x04 + 0x1A] = 1; rec[0xDC + 0x1A] = 1;
+        gEveryEventCanHappen = true;                      // never skips who the event is about
+        printf("\nevery"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        Fits("spouse", m, spouse, &plain); Fits("named", m, spouse, &named);
+        gGender[2] = 0; Fits("mixed", m, same, &plain); gGender[2] = 1;
+        gCount = 2; Fits("away", m, spouse, &named); gCount = 3;
+        gEveryEventCanHappen = false;
+        printf("\n");
+        PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        PrintFill(L"{spouse} smiles at {name}.", 9);
+        PrintFill(L"{name} and {spouse}", 3);             // no spouse: "someone", as {name} with nobody
+        strcpy_s(gWhole, sizeof(gWhole), "Beatrix ");
+        for (int k = 0; k < 110; ++k) strcat_s(gWhole, sizeof(gWhole), "Alexandra-");
+        strcat_s(gWhole, sizeof(gWhole), "Rose");
+        gMeHistory = TestHistory;                         // Bea's whole name, from the Names file
+        PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        gMeHistory = MeHistoryExport;
         return 0;
     }
     if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
@@ -1200,7 +1281,7 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
     assert "case 9:" in query and "case 10:" not in query and "VF2MoreEvents" + "ChildOf" not in gen_text()
     src = DLL.replace("\r\n", "\n")
-    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF"):
+    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF", "ME_Q_SPOUSE"):
         assert f"gHost->query({what}" not in src and f"gMeFact({what}" in src
     assert "static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;" in src
     # the Family Tree's address: only Last Names' proven FAMILY_TREE pins, each found once, all the same address
@@ -1279,6 +1360,112 @@ def test_the_dll_reads_the_job_the_spouse_and_the_children_itself(harness):
         "adopted 0 1 1 0 1 0",    # no names: only the Family Tree (six, or Up to 28 Children's); a dead parent no more
         "career 0 1 2 3 -1 -1",   # CareerType's own bands; nothing read for a villager that is not the member it says
     ]
+
+
+# ---------------------------------------------------------------- plan step 5: couples and {spouse}
+EVENT = """Event: Test
+Id: P99
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+{needs}Text: (Name) and (Spouse) take a walk.
+Choice: Go
+Outcome: 1
+Result: They enjoy it. (no effect)
+"""
+
+
+def _parsed(needs: str):
+    return me.checked(ce.parse(EVENT.format(needs=needs), "More Events", more=me.MoreSyntax))[0]
+
+
+def test_the_new_needs_and_the_spouse_placeholder():
+    assert me.NEEDS["single"] == 10 and me.NEEDS["a same-sex spouse at home"] == 11
+    assert me.PLACEHOLDERS["(Spouse)"] == "{spouse}"
+    assert me.with_placeholders("(Name) and (Spouse) renew their vows.") == "{name} and {spouse} renew their vows."
+    words = {n: me.describe(_parsed(f"Needs: {n}\n"), "VF2") for n in me.NEEDS}   # a missing word: KeyError
+    assert "needs no spouse (an adult)" in words["single"]
+    assert "needs their same-sex spouse at home" in words["a same-sex spouse at home"]
+
+
+def test_an_event_that_names_the_spouse_needs_one_at_home():
+    bare = _parsed("")
+    assert not bare.ok and any("(Spouse)" in p for p in bare.problems)
+    for need in ("a spouse at home", "a same-sex spouse at home"):
+        ev = _parsed(f"Needs: {need}\n")
+        assert ev.ok and me.uses_spouse(ev)
+    with pytest.raises(AssertionError):
+        me.check_spouse_needs(bare)                       # the native table refuses one without
+
+
+def test_the_need_bits_are_the_same_in_python_and_the_dll():
+    src = DLL.replace("\r\n", "\n")
+    first = src.split("enum { ME_NEED_TV = 1, ", 1)[1].split("};", 1)[0]
+    names = ["TV"] + [n.strip().removeprefix("ME_NEED_") for n in first.split("//")[0].split(",") if n.strip()]
+    bits = {name: k + 1 for k, name in enumerate(names)}
+    bits.update({k: int(v) for k, v in re.findall(r"ME_NEED_(\w+) = (\d+)", src) if k != "TV"})
+    assert bits == {"TV": me.NEEDS["tv"], "NIGHT": me.NEEDS["night"], "TWO_PEOPLE": me.NEEDS["two people"],
+                    "RAIN_OR_STORM": me.NEEDS["rain or storm"], "SNOW": me.NEEDS["snow"],
+                    "NORMAL_OR_SUNNY": me.NEEDS["normal or sunny"], "CHILD": me.NEEDS["their child 5+"],
+                    "JOB": me.NEEDS["a job"], "SPOUSE": me.NEEDS["a spouse at home"], "SINGLE": me.NEEDS["single"],
+                    "SAME_SEX_SPOUSE": me.NEEDS["a same-sex spouse at home"]}
+
+
+def test_every_random_event_can_happen_never_skips_the_couple_needs():
+    src = DLL.replace("\r\n", "\n")
+    hold = func(src, "static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n, bool every) {")
+    skip = hold.index("if (every) return true;")
+    for check in ("MeNeeds(m, ME_NEED_SINGLE) && !MeSingle(person)",
+                  "MeNeeds(m, ME_NEED_SAME_SEX_SPOUSE) && !MeSameSexSpouse(person)",
+                  "MeNeeds(m, ME_NEED_SPOUSE) && MeUsesSpouse(m) && MeSpouse(person) < 0"):
+        assert hold.index(check) < skip, check
+    assert skip < hold.index("MeNeeds(m, ME_NEED_JOB)")
+    can = func(src, "static int MeCanHappen(const MeInfo &m) {")
+    assert "MePersonNeedsHold(m, people[i], people, n, every)" in can
+    # the recorded sex of both (ME_Q_GENDER: +0x6A58), never the gender presentation
+    same = func(src, "static bool MeSameSexSpouse(int person) {")
+    assert "gHost->query(ME_Q_GENDER, person), theirs = gHost->query(ME_Q_GENDER, s)" in same
+    assert "return mine >= 0 && mine == theirs;" in same
+    assert "gHost->query(ME_Q_AGE, person) >= 380 && MeSpouse(person) < 0" in func(src, "static bool MeSingle(")
+    # the spouse: the Family Tree's couple record (a same-sex marriage is in it), never the executable's fallback pair
+    assert "if (what == ME_Q_SPOUSE) return MeVillager(slot) ? MeSpouseAtHome(slot) : -1;" in src
+    assert "VF2MarriagePair(" not in src
+    # the generator writes the same-sex couple into that record: Accept's finalization through UpdateParents
+    gen = gen_text()
+    assert "patch_marriage_finalization_for_same_sex(manifest)\n" in gen
+    assert "CFamilyTree::UpdateParents" in func(gen, "def patch_marriage_finalization_for_same_sex(manifest):")
+    # {spouse}: filled only when the words have it, by the whole name
+    fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert 'L"{spouse}"' in fill and 'if (wcsstr(text, L"{spouse}")) MeSpouseName(' in fill
+    assert 'MeHistory("B200History_LogName")' in func(src, "static void MeSpouseName(")
+
+
+SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
+
+
+def test_an_event_about_a_same_sex_couple_at_home_needs_one():
+    """The words taken for granted (VF1 test_more_events.TAKEN_FOR_GRANTED, the shared text): "two moms", "two dads"
+    and "vows" in an event's title, text or choices are about the family's own same-sex couple."""
+    assert "a same-sex spouse at home" in me.NEEDS
+    for ev in me.all_events():
+        page = ev.pages[0]
+        words = " ".join([ev.title, page.text] + [c.label for c in page.choices])
+        assert bool(SAME_SEX_WORDS.search(words)) == ("a same-sex spouse at home" in ev.more.needs), ev.more.id
+
+
+def test_couples_and_the_spouse_name_in_the_dll(harness):
+    out = run(harness, "couples").splitlines()
+    assert out[0] == "couple same=5,9 single=- spouse=5,9"   # Ann and Bea, two women at home; Cy is a child
+    assert out[1] == "mixed same=- spouse=5,9"                # a man and a woman: not a same-sex couple
+    assert out[2] == "away same=- single=5 named=-"           # Bea gone: Ann is single, and has no one to name
+    assert out[3] == "unmarried single=5,9 same=-"
+    # Every Random Event Can Happen skips "a spouse at home" only for an event that does not name the spouse
+    assert out[4] == "every single=- same=5,9 spouse=3,5,9 named=5,9 mixed=- away=-"
+    assert out[5] == "F|Ann and Bea renew their vows."
+    assert out[6] == "F|Ann smiles at Bea."
+    assert out[7] == "F|Cy and someone"
+    whole = "Beatrix " + "Alexandra-" * 110 + "Rose"
+    assert out[8] == f"F|Ann and {whole} renew their vows."
 
 
 def test_work_news_needs_a_job():

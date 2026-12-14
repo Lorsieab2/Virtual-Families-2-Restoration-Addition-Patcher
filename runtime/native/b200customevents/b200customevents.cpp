@@ -1649,11 +1649,13 @@ static const wchar_t *MeTitle(int i) { return MeIsMixer(i) ? gMixers[i - ME_COUN
 
 // The executable's version 2 query (VF2CustomEventsQuery): what the game is now. ME_Q_MONEY: the family's money in
 // whole dollars (More Events 2's trips are offered only where the family can pay).
-// ME_Q_CAREER, ME_Q_MARRIED and ME_Q_CHILD_OF are not the executable's: this DLL reads them itself (MeFact, below).
+// ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF and ME_Q_SPOUSE are not the executable's: this DLL reads them itself
+// (MeFact, below).
 enum { ME_Q_AGE = 1, ME_Q_GENDER, ME_Q_TV, ME_Q_NIGHT, ME_Q_WEATHER, ME_Q_WEEDS, ME_Q_TRASH, ME_Q_TRAY_FREE, ME_Q_MONEY,
-       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF };
+       ME_Q_CAREER, ME_Q_MARRIED, ME_Q_CHILD_OF, ME_Q_SPOUSE };
 enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM, ME_NEED_SNOW, ME_NEED_NORMAL_OR_SUNNY,
        ME_NEED_CHILD, ME_NEED_JOB, ME_NEED_SPOUSE };   // 7..9: the person's own (what the event's words take for granted)
+enum { ME_NEED_SINGLE = 10, ME_NEED_SAME_SEX_SPOUSE = 11 };   // who the event is about: never skipped
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 // The replacement chance in 100 (ReadMoreEvents reads it): 0 never replaces, 100 always tries.
@@ -1661,7 +1663,8 @@ static int gMeReplacePercent = ME_REPLACE_DEFAULT;
 
 // Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
 // Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
-// the TV needs one); a package still needs a free tray slot.
+// the TV needs one) and who the event is about: "single", "a same-sex spouse at home", and "a spouse at home" for an
+// event that names the spouse ({spouse}); a package still needs a free tray slot.
 static bool MeEveryEventCanHappen(const wchar_t *ini) {
     return GetPrivateProfileIntW(L"MoreEvents", L"EveryEventCanHappen", 0, ini) == 1;
 }
@@ -1830,10 +1833,12 @@ static int MeParentSlot(const unsigned char *rec, int place) {
 // marriage: the executable's same-sex fallback pair (VF2MarriagePair) also pairs an open or abandoned proposal.
 // The Family History DLL (vf2history_b200.dll), when it is loaded: what its log says about the family, for a
 // question the Family Tree can no longer answer (its records keep one couple and six children per generation).
-static FARPROC MeHistory(const char *name) {
+static FARPROC MeHistoryExport(const char *name) {
     HMODULE history = GetModuleHandleW(L"vf2history_b200.dll");
     return history ? GetProcAddress(history, name) : 0;
 }
+static FARPROC (*gMeHistory)(const char *name) = MeHistoryExport;   // the tests' harness stands in for the DLL
+static FARPROC MeHistory(const char *name) { return gMeHistory(name); }
 static const unsigned char *MeVillager(int slot);
 
 // The log's spouse of `slot` (its last "Current spouse of" line, a recorded marriage too) when that one is at home:
@@ -1936,6 +1941,7 @@ static bool MeChildOf(int child, int parent) {
 
 // ME_Q_CAREER: CVillagerSkills::CareerType (villager +0x6B8C: -1 none 0; up to 0x25 1; up to 0x5E 2; else 3).
 // ME_Q_MARRIED: 1 for one of the recorded couple with the other at home. ME_Q_CHILD_OF (slot = child | parent << 8).
+// ME_Q_SPOUSE: that spouse's slot (MeSpouseAtHome), -1 none.
 static int __cdecl MeFactFromGame(int what, int slot) {
     if (what == ME_Q_CAREER) {
         const unsigned char *v = MeVillager(slot);
@@ -1944,6 +1950,7 @@ static int __cdecl MeFactFromGame(int what, int slot) {
         return c == -1 ? 0 : c <= 0x25 ? 1 : c <= 0x5E ? 2 : 3;
     }
     if (what == ME_Q_MARRIED) return MeVillager(slot) && MeSpouseAtHome(slot) >= 0 ? 1 : 0;
+    if (what == ME_Q_SPOUSE) return MeVillager(slot) ? MeSpouseAtHome(slot) : -1;
     if (what == ME_Q_CHILD_OF) return MeChildOf(slot & 0xFF, slot >> 8) ? 1 : 0;
     return 0;
 }
@@ -1964,8 +1971,50 @@ static bool MeHasOwnChild(int person, const int *people, int n) {
     return false;
 }
 
-// What the event's words take for granted about the person (src/vf2_more_events.py NEEDS 7..9).
-static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n) {
+// The spouse at home MeSpouseAtHome finds: the Family Tree's couple record, which holds a same-sex marriage too (the
+// executable's Accept finalization writes it through CFamilyTree::UpdateParents once its same-sex pair is resolved:
+// patch_marriage_finalization_for_same_sex), else the Family History log's "Current spouse of". Never the
+// executable's same-sex fallback pair, which also pairs a proposal never accepted. -1: none at home.
+static int MeSpouse(int person) {
+    if (person < 0 || !MeCanQuery()) return -1;
+    int s = gMeFact(ME_Q_SPOUSE, person);
+    return s >= 0 && s != person ? s : -1;
+}
+
+// "single": an adult (19 or more) with no current spouse. Never someone married, so a crush is never an affair.
+static bool MeSingle(int person) { return gHost->query(ME_Q_AGE, person) >= 380 && MeSpouse(person) < 0; }
+
+// "a same-sex spouse at home": the spouse is at home and both RECORDED sex fields (+0x6A58, ME_Q_GENDER: the sex the
+// pronouns follow) are the same; never the gender presentation (vf2gender_b200.dll's look).
+static bool MeSameSexSpouse(int person) {
+    int s = MeSpouse(person);
+    if (s < 0) return false;
+    int mine = gHost->query(ME_Q_GENDER, person), theirs = gHost->query(ME_Q_GENDER, s);
+    return mine >= 0 && mine == theirs;
+}
+
+// The event names the person's spouse: {spouse} in its text, a choice or a result.
+static bool MeUsesSpouse(const MeInfo &m) {
+    const CePage &p = m.page[0];
+    if (p.text && wcsstr(p.text, L"{spouse}")) return true;
+    for (int c = 0; c < p.choiceCount; ++c) {
+        if (p.choices[c].label && wcsstr(p.choices[c].label, L"{spouse}")) return true;
+        for (int o = 0; o < p.choices[c].outcomeCount; ++o) {
+            const wchar_t *result = p.choices[c].outcomes[o].result;
+            if (result && wcsstr(result, L"{spouse}")) return true;
+        }
+    }
+    return false;
+}
+
+// What the event is about and its words take for granted about the person (src/vf2_more_events.py NEEDS 7..11).
+// With Every Random Event Can Happen (`every`) only who the event is about is kept: "single", "a same-sex spouse at
+// home", and "a spouse at home" when the event names the spouse ({spouse} always has someone to name).
+static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n, bool every) {
+    if (MeNeeds(m, ME_NEED_SINGLE) && !MeSingle(person)) return false;
+    if (MeNeeds(m, ME_NEED_SAME_SEX_SPOUSE) && !MeSameSexSpouse(person)) return false;
+    if (MeNeeds(m, ME_NEED_SPOUSE) && MeUsesSpouse(m) && MeSpouse(person) < 0) return false;
+    if (every) return true;
     if (MeNeeds(m, ME_NEED_JOB) && gMeFact(ME_Q_CAREER, person) <= 0) return false;
     if (MeNeeds(m, ME_NEED_SPOUSE) && gMeFact(ME_Q_MARRIED, person) != 1) return false;
     if (MeNeeds(m, ME_NEED_CHILD) && !MeHasOwnChild(person, people, n)) return false;
@@ -1977,7 +2026,8 @@ static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, in
 // for granted (drawn among them).
 // Pick an Event's override (the area 1 spec, 2026-12-11, VV's VvfpMoreIslandEventsPickInfoOverride): while it is set,
 // only the time of day and the weather are skipped. Everything the event's code needs stays: the Content Filters, a TV,
-// the money it may take, a free tray spot, two people when it needs two, and a family member of its Who: ages.
+// the money it may take, a free tray spot, two people when it needs two, and a family member of its Who: ages and
+// Needs: (with Every Random Event Can Happen, still who the event is about: MePersonNeedsHold).
 static bool gMeOverride;
 
 static int MeCanHappen(const MeInfo &m) {
@@ -2005,8 +2055,8 @@ static int MeCanHappen(const MeInfo &m) {
     int fit[30], k = 0;
     for (int i = 0; i < n; ++i) {
         int age = gHost->query(ME_Q_AGE, people[i]);
-        if (every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh) &&
-                      MePersonNeedsHold(m, people[i], people, n))) fit[k++] = people[i];
+        if ((every || ((m.ageLow < 0 || age >= m.ageLow) && (m.ageHigh < 0 || age < m.ageHigh))) &&
+            MePersonNeedsHold(m, people[i], people, n, every)) fit[k++] = people[i];
     }
     return k ? fit[CeRandom((unsigned)k)] : -1;
 }
@@ -2043,16 +2093,37 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
     }
 }
 
+// {spouse}: the person's spouse at home (MeSpouse) by the whole name the Names file keeps (the Family History DLL's
+// B200History_LogName, as MeLoggedSpouseAtHome reads names), else the name the save holds; with Last Names on, the
+// part before the last name, as {name}. Empty with no spouse at home.
+static void MeSpouseName(int person, wchar_t *out, int cap) {
+    out[0] = 0;
+    int s = MeSpouse(person);
+    const char *stored = s >= 0 && gHost->name ? gHost->name(s) : 0;
+    if (!stored) return;
+    typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
+    LogNameFn whole = (LogNameFn)MeHistory("B200History_LogName");
+    static char bytes[4096];
+    int n = whole ? whole(stored, bytes, (int)sizeof(bytes)) : 0;
+    if (n > 0 && n < (int)sizeof(bytes)) MeStoredText(bytes, n, out, cap);
+    else PersonName(s, out, cap);
+    wchar_t *space = wcsrchr(out, L' ');
+    if (MeLastNamesOn() && space && space[1] && space > out) *space = 0;
+}
+
 // The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the
 // caller frees.
 static wchar_t *MeFill(const wchar_t *text, int person) {
     wchar_t name[64], family[64];
+    static wchar_t spouse[1300];   // a whole name: up to the name boxes' 1,200 bytes
     MeNames(person, name, family, 64);
+    spouse[0] = 0;
+    if (wcsstr(text, L"{spouse}")) MeSpouseName(person, spouse, (int)(sizeof(spouse) / sizeof(spouse[0])));
     bool she = MeCanQuery() && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
-    const wchar_t *keys[] = { L"{name}", L"{family}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}", L"{Him}",
-                              L"{himself}" };
+    const wchar_t *keys[] = { L"{name}", L"{family}", L"{spouse}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}",
+                              L"{Him}", L"{himself}" };
     const wchar_t *words[] = {
-        name[0] ? name : TRW(L"someone"), family,
+        name[0] ? name : TRW(L"someone"), family, spouse[0] ? spouse : TRW(L"someone"),
         she ? TRW(L"she") : TRW(L"he"), she ? TRW(L"She") : TRW(L"He"),
         she ? TRW(L"her") : TRW(L"his"), she ? TRW(L"Her") : TRW(L"His"),
         she ? TRW(L"her") : TRW(L"him"), she ? TRW(L"Her") : TRW(L"Him"),
