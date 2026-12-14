@@ -15,6 +15,7 @@
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 //     appearance <slot>         Change Appearance's Buy: the price question (RESULT 1: the chooser opens)
 //     gender fail               Change Sex's file cannot be written   orig <sex> <head> <body>   Original Looks knows it
+//     all <keys>                Change Appearance for All, by its controls (B200Upgrades_TestAll's keys)
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -152,6 +153,7 @@ typedef const wchar_t *(__cdecl *SkipLabelFn)();
 typedef int (__cdecl *SkipFn)();
 typedef int (__cdecl *AppearanceFn)(int);
 typedef const char *(__cdecl *IconsFn)();
+typedef int (__cdecl *AllFn)(const char *);
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
@@ -212,8 +214,9 @@ int main(int argc, char **argv) {
     AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
     IconsFn icons = (IconsFn)GetProcAddress(dll, "B200Upgrades_TestIcons");
     AppearanceFn buyAll = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyAll");
+    AllFn all = (AllFn)GetProcAddress(dll, "B200Upgrades_TestAll");
     if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons ||
-        !buyAll) {
+        !buyAll || !all) {
         printf("NO EXPORTS\n");
         return 5;
     }
@@ -266,6 +269,8 @@ int main(int argc, char **argv) {
             printf("ICONS %s\n", icons());
         } else if (!strcmp(c, "buyall") && i + 1 < argc) {              // a whole-family row (1010, 1011)
             printf("RESULT %d\n", buyAll(atoi(argv[++i])));
+        } else if (!strcmp(c, "all") && i + 1 < argc) {                 // Change Appearance for All
+            printf("RESULT %d\n", all(argv[++i]));
         } else if (!strcmp(c, "appearance") && i + 1 < argc) {
             printf("RESULT %d\n", appearance(atoi(argv[++i])));
         } else if (!strcmp(c, "gender") && i + 1 < argc) {

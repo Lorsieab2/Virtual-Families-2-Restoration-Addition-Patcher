@@ -60,6 +60,7 @@ is stock and required.
 | Upgrade Me! (the store) | - | The game's own Upgrade Me! page, exactly as before. |
 | Grant Running to All Family Members | $1,000,000 | For the whole family (the owner, 2026-12-13: VV2's Tech screen row, ApplyVV2RunningToAll): every living family member's Running dislike is removed; the like goes in their first empty Likes place unless they like running already or the places are full. Paid once, when anyone changed (a dislike alone counts, as VV2). Result: VV2's four counts ("Granted Running to N family members.", ...). |
 | All Family Members are Exactly 18 | $1,000,000 | For the whole family (VV2's ApplyVV2AgeToAll): every living family member's age becomes 360 age units, as Set Age to 18 writes it. Paid once, when anyone changed. Result: "Set N family members to Age 18." and the skipped count. |
+| Change Appearance for All | $450,000 | For the whole family (the owner, 2026-12-13: VV2's Tech screen row and its dialog 214, without masks): for men and for women a Body and a Head cycler ("No change" first) and a Head look row (Leave as is, Auto, Young, Old, Random); the family-wide Heads (Off, Random (by sex), All Black / Brown / Red / Ginger / Blonde / Other Hair, Change Appearance's hair groups) and Bodies (Off, Random (by sex)), which gray the cyclers they replace; the Skin tone list; Undo changes; Reset to original (Original Looks' look, the Auto head look, the birth tone; asked first, applied on OK). VV's price question first. OK: nothing chosen or nobody matching says so (nothing paid); VV2's head genetics warning when a head changes; paid once, only when someone's head, body or head look changed (a skin tone alone is free); not enough money keeps the window open. Written only through the existing looks writers (as Change Appearance: the record's head and body with B200OrigLook_PatcherChange, the Family Tree, B200Revive_HeirLookChanged and B200LastNames_LookChanged; B200HeadLook_Set; B200Skin_ToneGive / ToneReset); no file of its own. A head look that cannot be kept puts the others back and nothing is changed or paid. Result: "Change Appearance for All applied to N family members." |
 
 Every row asks VV's question first ("Do you want to buy %s for %s? Press OK to confirm, or Cancel."; Change
 Appearance too, before its chooser opens, as VV's ConfirmVV2Upgrade) and shows VV's result ("%s completed.", "Not enough money.", ...). The price is paid only on OK, and only when something
@@ -141,6 +142,12 @@ written.
   changed", "All Family Members are Exactly 18 (Upgrades)"), and the purchase one more "Cheat" record for no one
   (Paid, Family members changed, Running granted / dislikes removed, Money before -> after); Cancel, not enough money
   and nothing to change are "Purchase cancelled" / "Purchase refused" records.
+- Change Appearance for All: each family member changed has one record of their own (an "Appearance changed"
+  record, How: "Change Appearance for All", plus "; Head look: Auto -> Old" when it changed; a head look alone: a
+  "Cheat" record, "Head look: Auto -> Old"; a skin tone: Skin Tones' own record, as Change Appearance), and the
+  purchase one more "Cheat" record for no one (Paid, Family members changed, Money before -> after). Cancel (on the
+  price question, the head genetics warning or in the window), not enough money, nothing chosen, nobody matching and a
+  head look that could not be kept are "Purchase cancelled" / "Purchase refused" records.
 
 ## Decisions needed (owner)
 

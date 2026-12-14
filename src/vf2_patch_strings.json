@@ -15880,6 +15880,42 @@
    "is_format": true
   },
   {
+   "name": "upgrades.a_skin_tone_alone_is_free_the_head_look",
+   "english": "A skin tone alone is free. The head look and the skin tone need Head Look and Skin Tones.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 267 letters",
+   "max_length": 267,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_black_hair",
+   "english": "All Black Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_blonde_hair",
+   "english": "All Blonde Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_brown_hair",
+   "english": "All Brown Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.all_family_members_are_exactly_18",
    "english": "All Family Members are Exactly 18",
    "wide": true,
@@ -15889,8 +15925,35 @@
    "is_format": null
   },
   {
+   "name": "upgrades.all_other_hair_styles",
+   "english": "All Other Hair / Styles",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_red_ginger_hair",
+   "english": "All Red / Ginger Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.auto_old_from_45",
    "english": "Auto (old from 45)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.body",
+   "english": "Body",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -15932,6 +15995,24 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.change_appearance_for_all",
+   "english": "Change Appearance for All",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.change_appearance_for_all_applied_to_s",
+   "english": "Change Appearance for All applied to %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 120 letters; the %s places are filled with the words shown",
+   "max_length": 120,
+   "is_format": true
   },
   {
    "name": "upgrades.change_appearance_s",
@@ -15976,6 +16057,33 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 177 letters",
    "max_length": 177,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.family_wide_bodies",
+   "english": "Family-wide Bodies",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.family_wide_heads",
+   "english": "Family-wide Heads",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.female_family_members",
+   "english": "Female Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -16033,8 +16141,26 @@
    "is_format": true
   },
   {
+   "name": "upgrades.head",
+   "english": "Head",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.head_look",
    "english": "Head look",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.head_look_2",
+   "english": "Head look:",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -16069,6 +16195,24 @@
    "is_format": null
   },
   {
+   "name": "upgrades.leave_as_is",
+   "english": "Leave as is",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.male_family_members",
+   "english": "Male Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.needs_the_time_controls_patch",
    "english": "Needs the Time Controls patch.",
    "wide": true,
@@ -16078,12 +16222,39 @@
    "is_format": null
   },
   {
+   "name": "upgrades.no_appearance_options_were_selected_no_m",
+   "english": "No appearance options were selected. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.no_change",
+   "english": "No change",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.no_changes_were_needed_no_money_has_been",
    "english": "No changes were needed. No money has been deducted.",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 153 letters",
    "max_length": 153,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.no_family_members_matched_the_selected_a",
+   "english": "No family members matched the selected appearance options. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 258 letters",
+   "max_length": 258,
    "is_format": null
   },
   {
@@ -16103,6 +16274,33 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.off_use_body_selectors_at_left",
+   "english": "Off (use Body selectors at left)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.off_use_head_selectors_at_left",
+   "english": "Off (use Head selectors at left)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.ok_charges_s_cancel_changes_nothing",
+   "english": "OK charges %s. Cancel changes nothing.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
+   "max_length": 114,
+   "is_format": true
   },
   {
    "name": "upgrades.ok_pays_s_when_the_head_body_or_head_loo",
@@ -16159,6 +16357,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.random_by_sex",
+   "english": "Random (by sex)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.random_head",
    "english": "Random head",
    "wide": true,
@@ -16183,6 +16390,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 102 letters; the %s places are filled with the words shown",
    "max_length": 102,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.reset_s_to_their_original_look_head_body",
+   "english": "Reset %s to their original look (head, body, the Auto head look and the birth skin tone) when you press OK? The other choices here are applied over it.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 453 letters; the %s places are filled with the words shown",
+   "max_length": 453,
    "is_format": true
   },
   {
@@ -16294,6 +16510,33 @@
    "is_format": null
   },
   {
+   "name": "upgrades.the_head_looks_could_not_be_kept_the_pat",
+   "english": "The head looks could not be kept: the patcher's file for this save could not be written. Nothing was changed and no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 420 letters",
+   "max_length": 420,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.the_original_look_of_s_is_not_known_they",
+   "english": "The original look of %s is not known; they keep theirs.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 165 letters; the %s places are filled with the words shown",
+   "max_length": 165,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.the_skin_tones_were_changed_a_skin_tone",
+   "english": "The skin tones were changed. A skin tone alone is free: no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 249 letters",
+   "max_length": 249,
+   "is_format": null
+  },
+  {
    "name": "upgrades.the_whole_family_moves_forward_1_to_72_y",
    "english": "The whole family moves forward 1 to 72 years, one Time Warp at a time.",
    "wide": true,
@@ -16399,6 +16642,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 180 letters",
    "max_length": 180,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.warning_this_will_change_the_head_geneti",
+   "english": "Warning: This will change the head genetics of every family member of the selected sex, affecting their descendants.\n\nProceed?",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 378 letters",
+   "max_length": 378,
    "is_format": null
   },
   {

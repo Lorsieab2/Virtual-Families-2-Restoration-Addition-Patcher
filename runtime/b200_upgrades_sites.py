@@ -161,6 +161,8 @@ COST_APPEARANCE = 5_000
 # The whole family's rows (the owner, 2026-12-13): VV2's Tech screen "Grant Running to All Villagers" and "All Villagers
 # are Exactly 18", 1,000,000 tech points each (vv2_origins_icons.rc:79-97), in dollars.
 COST_ALL = 1_000_000
+# VV2's Tech screen "Change Appearance for All" (the owner, 2026-12-13): 450,000 tech points, in dollars.
+COST_APPEARANCE_ALL = 450_000
 YOUTH_UNITS = 700                       # Grant Youth: 35 years younger ...
 YOUTH_FLOOR_UNITS = 100                 # ... but never under 5 years
 AGE_18_UNITS = 360

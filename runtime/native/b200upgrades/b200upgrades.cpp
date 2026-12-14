@@ -586,6 +586,10 @@ static const wchar_t *AllLogName(int row) {
     return row == ROW_AGE18_ALL ? LogLine(L"All Family Members are Exactly 18") : LogLine(L"Grant Running to All Family Members");
 }
 static int AllPrice(int) { return Priced(UP_COST_ALL); }
+// Change Appearance for All (its window is after the Change Appearance chooser's): VV2's Tech screen row, $450,000.
+enum { ROW_APPEARANCE_ALL = 1014 };
+static const wchar_t *AllAppearanceName() { return TRW(L"Change Appearance for All"); }
+static int AllAppearancePrice() { return Priced(UP_COST_APPEARANCE_ALL); }
 static bool AllChanges(const AllCounts &n) { return n.changed > 0 || n.dislikes > 0; }
 
 // One pass over the household (VV2's loop): what the row would change (apply false), or the change (apply true: each
@@ -1218,9 +1222,10 @@ enum { ICON_YOUTH = 106, ICON_RUNNING = 108, ICON_CHECK = 109 };
 static const int kRowIcons[] = { ICON_YOUTH, ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
 static const int kBadgeRows = 3;                         // VV2's dialog 212: no badge on Change Appearance
 // The whole family's rows: VV2's Tech screen pictures and badges (vv2_origins_icons.rc:79-97: 108 and 106, each with
-// the checkmark badge 109).
-static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL };
-static const int kAllIcons[] = { ICON_RUNNING, ICON_YOUTH };
+// the checkmark badge 109; Change Appearance for All: 106, no badge).
+static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL, ROW_APPEARANCE_ALL };
+static const int kAllIcons[] = { ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
+static const int kAllCount = 3, kAllBadgeRows = 2;
 
 // A row's picture, as the dialog manager draws VV's ICON statement: the icon resource at the system's icon size (the
 // static control takes that size). Not in this build (built without b200upgrades.rc): no picture.
@@ -1252,7 +1257,7 @@ static void TestIconsSeen(HWND dlg) {
                      : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
         at += wsprintfA(at, "%s%d:%d:%c", i ? " " : "", kRowIcons[i], shown ? 1 : 0, b);
     }
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < kAllCount; ++i) {
         HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kAllIcons[i]), IMAGE_ICON, 0, 0,
                                        LR_DEFAULTSIZE | LR_SHARED);
         HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
@@ -1276,7 +1281,7 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SetIcon(dlg, kRows[i] + ID_UP_CHECK, ICON_CHECK);        // the first three rows only (none: nothing set)
             ShowWindow(GetDlgItem(dlg, kRows[i] + ID_UP_CHECK), RowChecked(kRows[i]) ? SW_SHOW : SW_HIDE);
         }
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < kAllCount; ++i) {
             SetIcon(dlg, kAllRows[i] + ID_UP_ICON, kAllIcons[i]);
             SetIcon(dlg, kAllRows[i] + ID_UP_CHECK, ICON_CHECK);
             ShowWindow(GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK), RowChecked(kAllRows[i]) ? SW_SHOW : SW_HIDE);
@@ -1306,8 +1311,8 @@ static int ShowUpgrades(HWND owner) {
     const int skipPrice = TimeSkipPrice();
     wchar_t skipLabel[160];
     TimeSkipLabel(skipLabel, 160, skipPrice);
-    t.Begin(TRW(L"Villager Upgrades"), 310, 316);
-    wchar_t price[4][32], allPrice[2][32];
+    t.Begin(TRW(L"Villager Upgrades"), 310, 348);
+    wchar_t price[4][32], allPrice[3][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
@@ -1326,22 +1331,23 @@ static int ShowUpgrades(HWND owner) {
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 139, 55, 18, ROW_STORE, TRW(L"Open"));
     // the whole family's rows: VV2's Tech screen rows (their picture and badge as there), then Choose Time Skip Amount
     t.Item(STATIC, SS_LEFT, 10, 170, 290, 10, -1, TRW(L"For the whole family:"));
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < kAllCount; ++i) {
         int y = 186 + 32 * i;
-        PutDollars(allPrice[i], AllPrice(kAllRows[i]));
+        PutDollars(allPrice[i], i == 2 ? AllAppearancePrice() : AllPrice(kAllRows[i]));
         t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kAllRows[i] + ID_UP_ICON, L"");
-        t.Item(STATIC, SS_ICON, 22, y + 10, 12, 12, kAllRows[i] + ID_UP_CHECK, L"");
-        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, AllName(kAllRows[i]));
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 2 ? AllAppearanceName() : AllName(kAllRows[i]));
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, allPrice[i]);
         t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kAllRows[i], TRW(L"Buy"));
     }
+    for (int i = 0; i < kAllBadgeRows; ++i)              // VV2's badges (none on Change Appearance for All)
+        t.Item(STATIC, SS_ICON, 22, 196 + 32 * i, 12, 12, kAllRows[i] + ID_UP_CHECK, L"");
     // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 250, 255, 16, ROW_TIME_SKIP, skipLabel);
-    t.Item(STATIC, SS_LEFT, 40, 268, 255, 9, ID_UP_SKIP_NOTE,
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 282, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 300, 255, 9, ID_UP_SKIP_NOTE,
            skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
                           : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 282, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 302, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 314, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 334, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
     return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
@@ -1683,6 +1689,489 @@ static void ShowChooser(HWND owner, int slot) {
     if (gdi) Gdiplus::GdiplusShutdown(c.gdiplus);
 }
 
+// ---------------------------------------------------------------- Change Appearance for All (VV2's dialog 214)
+// The owner (2026-12-13): VV2's Tech screen row "Change Appearance for All", for the whole family, $450,000, through
+// the looks writers Change Appearance already uses (the record's head and body with Original Looks' patcher change, the
+// Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file) and no file of its own. VV2's window
+// (vv2_origins_icons.rc:280-373, vv2_origins_icons.c:3204-3760) without its masks (Virtual Families 2 has none): for
+// men and for women a Body and a Head cycler, each with VV2's "No change" before the first; the family-wide Heads (Off,
+// Random, All Black / Brown / Red / Ginger / Blonde / Other hair) and Bodies (Off, Random) that gray the cyclers they
+// replace; the Head look rows (Leave as is, Auto, Young, Old, Random); the Skin tone list (a skin tone alone is free,
+// VV's SKIN_TONE_FOR_ALL_FREE); Undo changes and Reset to original. VV's price question first, as every row here; OK
+// pays once and only when someone's head, body or head look changed. Each family member changed has one record of
+// their own ("Appearance changed", or a "Cheat" record for a head look alone; a skin tone is Skin Tones' own record),
+// and the purchase one more.
+enum { ALL_NONE = -1, ALL_HEADS_RANDOM = 1, ALL_HEADS_HAIR = 2, ALL_LOOK_RANDOM = 3 };
+// The hair groups: Change Appearance's Head by hair color groups (the game's 50 heads of each sex sorted by the hair in
+// bigheads00.png: men column 0, women column 3), Black, Brown, Red / Ginger, Blonde, Other.
+enum { ALL_HAIRS = 5, ALL_HAIR_MAX = 16 };
+static const unsigned char kAllHair[2][ALL_HAIRS][ALL_HAIR_MAX] = {
+    {   // men
+        { 0, 1, 2, 4, 5, 6, 7, 8, 9 },
+        { 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25 },
+        { 18, 31, 32, 33, 34, 35, 36, 37 },
+        { 26, 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45 },
+        { 3, 30, 46, 47, 48, 49 },
+    },
+    {   // women
+        { 0, 1, 2, 4, 5, 6, 7 },
+        { 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26 },
+        { 17, 18, 22, 31, 32, 33, 34, 35, 36, 37 },
+        { 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 },
+        { 3, 30, 48, 49 },
+    },
+};
+static const unsigned char kAllHairN[2][ALL_HAIRS] = { { 9, 15, 8, 12, 6 }, { 7, 16, 10, 13, 4 } };
+
+struct AllPick {
+    int body[2], head[2];        // [0] men, [1] women (the sex drawn); ALL_NONE: No change
+    int headMode, bodyMode;      // 0 Off; heads ALL_HEADS_RANDOM or ALL_HEADS_HAIR + the color; bodies 1 Random
+    int look[2];                 // ALL_NONE Leave as is, LOOK_AUTO / YOUNG / OLD, ALL_LOOK_RANDOM
+    int tone;                    // 0 Leave as is, else the tone for everyone (1..10, 15 Default/Base Game)
+    bool reset;                  // Reset to original: each one's original look, the Auto head look, the birth tone
+};
+struct AllPlan { int slot, head, body, look, tone, oldHead, oldBody, oldLook, oldTone, sex; };
+
+// The dice: the shipped build's own (xorshift from the clock); the test build counts 0, 1, 2, ...
+static unsigned gAllRoll;
+static unsigned AllRoll(unsigned n) {
+    if (!n) return 0;
+#ifdef B200UPGRADES_TEST
+    return gAllRoll++ % n;
+#else
+    if (!gAllRoll) gAllRoll = GetTickCount() | 1u;
+    gAllRoll ^= gAllRoll << 13;
+    gAllRoll ^= gAllRoll >> 17;
+    gAllRoll ^= gAllRoll << 5;
+    return gAllRoll % n;
+#endif
+}
+
+static bool AllChosen(const AllPick &p) {        // anything at all chosen (a skin tone too)
+    return p.body[0] >= 0 || p.body[1] >= 0 || p.head[0] >= 0 || p.head[1] >= 0 || p.headMode || p.bodyMode ||
+           p.look[0] != ALL_NONE || p.look[1] != ALL_NONE || p.tone || p.reset;
+}
+static bool AllLooksChanged(const AllPlan &m) {
+    return m.head != m.oldHead || m.body != m.oldBody || m.look != m.oldLook;
+}
+
+// Every living family member's new look, worked out before anything is written (VV2's vv2_caf_build_plan: Reset to
+// original first, then the cyclers, then the family-wide Heads and Bodies; then the head look and the skin tone).
+static int AllPlanFamily(const AllPick &p, AllPlan *out, int cap) {
+    int n = 0;
+    OrigGetFn orig = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS && n < cap; ++slot) {
+        unsigned char *v = Villager(slot);
+        if (!Living(v)) continue;
+        const Look was = Current(slot);
+        if (was.head < 0 || was.head >= UP_HEAD_COUNT || !BodyValid(was.body)) continue;   // a record that looks wrong
+        AllPlan &m = out[n++];
+        const int s = (was.presentation == 1 ? 1 - was.sex : was.sex) == 1 ? 1 : 0;      // the sex drawn
+        m.slot = slot;
+        m.sex = was.sex;
+        m.head = m.oldHead = was.head;
+        m.body = m.oldBody = was.body;
+        m.look = m.oldLook = was.headLook;
+        m.tone = m.oldTone = was.tone > 0 ? was.tone : 0;
+        int os = 0, oh = 0, ob = 0;
+        if (p.reset && orig && orig(slot, &os, &oh, &ob) == 1 && oh >= 0 && oh < UP_HEAD_COUNT && BodyValid(ob)) {
+            m.head = oh;
+            m.body = ob;
+            if (m.look >= 0) m.look = LOOK_AUTO;
+            const int birth = BirthTone(slot);
+            if (m.tone > 0 && birth > 0) m.tone = birth;
+        }
+        if (p.head[s] >= 0) m.head = p.head[s];
+        if (p.body[s] >= 0) m.body = p.body[s];
+        if (p.headMode == ALL_HEADS_RANDOM) {
+            m.head = (int)AllRoll(UP_HEAD_COUNT);
+        } else if (p.headMode >= ALL_HEADS_HAIR && p.headMode < ALL_HEADS_HAIR + ALL_HAIRS) {
+            const int c = p.headMode - ALL_HEADS_HAIR;
+            m.head = kAllHair[s][c][AllRoll(kAllHairN[s][c])];
+        }
+        if (p.bodyMode) m.body = (int)AllRoll(UP_BODY_COUNT);
+        if (m.look >= 0 && p.look[s] == ALL_LOOK_RANDOM)
+            m.look = m.look == LOOK_YOUNG ? LOOK_OLD : m.look == LOOK_OLD ? LOOK_YOUNG
+                   : (AllRoll(2) ? LOOK_OLD : LOOK_YOUNG);
+        else if (m.look >= 0 && p.look[s] >= LOOK_AUTO && p.look[s] <= LOOK_OLD)
+            m.look = p.look[s];
+        if (m.tone > 0 && p.tone) m.tone = p.tone;
+    }
+    return n;
+}
+
+static void LogAllAppearanceNotBought(int what, const char *how) {
+    if (HistPurchaseFn bought = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase"))
+        bought(what, LogLine("Change Appearance for All"), "", -1, "", AllAppearancePrice(), 0, how);
+}
+
+// OK: the plan, the money, VV2's head genetics warning, then the head looks (the only writes that can fail: one that
+// fails puts the others back and nothing is changed or paid), the heads and bodies, the skin tones, one charge and the
+// records. RES_SUCCESS, RES_NO_CHANGE (said), RES_INSUFFICIENT (said; the window stays open), RES_CANCELLED (the
+// warning's Cancel; the window stays open) or RES_BAD_RECORD (a head look could not be kept; said).
+static int CommitAll(HWND owner, const AllPick &p) {
+    const wchar_t *title = AllAppearanceName();
+    if (!AllChosen(p)) {                         // VV2's words, in money
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("no appearance options were selected"));
+        BoxTitled(owner, title, TRW(L"No appearance options were selected. No money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_NO_CHANGE;
+    }
+    static AllPlan plan[LOOKS_HOUSEHOLD_SLOTS];
+    const int n = AllPlanFamily(p, plan, (int)LOOKS_HOUSEHOLD_SLOTS);
+    int others = 0, tones = 0;
+    bool heads = false;
+    for (int k = 0; k < n; ++k) {
+        if (AllLooksChanged(plan[k])) ++others;
+        if (plan[k].tone != plan[k].oldTone) ++tones;
+        if (plan[k].head != plan[k].oldHead) heads = true;
+    }
+    if (others + tones == 0) {
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("no family member to change"));
+        BoxTitled(owner, title,
+                  TRW(L"No family members matched the selected appearance options. No money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_NO_CHANGE;
+    }
+    const int price = others ? AllAppearancePrice() : 0;
+    if (others && Balance() < (double)price) {
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("not enough money"));
+        BoxTitled(owner, title, TRW(L"Not enough money."), MB_OK | MB_ICONINFORMATION);
+        return RES_INSUFFICIENT;
+    }
+    if (heads && BoxTitled(owner, title, TRW(L"Warning: This will change the head genetics of every family member of "
+                                             L"the selected sex, affecting their descendants.\n\nProceed?"),
+                           MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
+        LogAllAppearanceNotBought(PURCHASE_CANCELLED, LogLine("Cancel on the head genetics warning"));
+        return RES_CANCELLED;
+    }
+    SlotIntFn setLook = (SlotIntFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Set");
+    for (int k = 0; k < n; ++k) {
+        if (plan[k].look == plan[k].oldLook || (setLook && setLook(plan[k].slot, plan[k].look) == 1)) continue;
+        for (int j = 0; j < k; ++j)
+            if (plan[j].look != plan[j].oldLook && setLook) setLook(plan[j].slot, plan[j].oldLook);
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("the head looks could not be kept"));
+        BoxTitled(owner, title, TRW(L"The head looks could not be kept: the patcher's file for this save could not be "
+                                    L"written. Nothing was changed and no money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_BAD_RECORD;
+    }
+    const double before = Balance();
+    if (others) Pay(price);
+    HistLookFn changed = (HistLookFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged");
+    HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat");
+    for (int k = 0; k < n; ++k) {
+        const AllPlan &m = plan[k];
+        unsigned char *v = Villager(m.slot);
+        if (AllLooksChanged(m)) {
+            char how[160];
+            lstrcpynA(how, LogLine("Change Appearance for All"), 160);
+            if (m.look != m.oldLook) {
+                lstrcatA(how, LogLine("; Head look: "));
+                lstrcatA(how, LookWord(m.oldLook));
+                lstrcatA(how, LogLine(" -> "));
+                lstrcatA(how, LookWord(m.look));
+            }
+            if (m.head != m.oldHead || m.body != m.oldBody) {
+                if (SlotFn announce = (SlotFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_PatcherChange"))
+                    announce(m.slot);
+                *P32(v, LOOKS_VILLAGER_HEAD) = m.head;
+                *P32(v, LOOKS_VILLAGER_BODY) = m.body;
+                SyncTree(m.slot, v, m.head, m.body);
+                if (ReviveLookFn revive = (ReviveLookFn)Export(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
+                    revive(m.slot, m.oldHead, m.oldBody);
+                if (LastLookFn last = (LastLookFn)Export(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
+                    last(v, m.oldHead, m.oldBody);
+                if (changed) changed(m.slot, m.oldHead, m.oldBody, m.head, m.body, m.sex, m.sex, how);
+            } else if (cheat) {                  // the head look alone: its own record
+                wchar_t line[96];
+                MultiByteToWideChar(CP_UTF8, 0, how + lstrlenA(LogLine("Change Appearance for All; ")), -1, line, 96);
+                cheat(m.slot, LogLine(L"Change Appearance for All"), line);
+            }
+        }
+        if (m.tone != m.oldTone) {               // as Change Appearance: Skin Tones' file and its own record
+            const int birth = BirthTone(m.slot);
+            SlotFn reset = (SlotFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneReset");
+            ToneGiveFn give = (ToneGiveFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneGive");
+            if (m.tone == birth && reset) {
+                reset(m.slot);
+            } else if (give && give(m.slot, m.tone, birth) == 1) {
+                if (HistToneFn logTone = (HistToneFn)Export(L"vf2history_b200.dll", "B200History_ToneChanged"))
+                    logTone(m.slot, m.oldTone, m.tone, 0);
+            }
+        }
+    }
+    wchar_t text[300];
+    if (others) {
+        ++B200Upgrades_Status.bought;
+        if (cheat) {
+            wchar_t detail[400], line[160], a[32], b[32], c[16];
+            PutDollars(a, (long long)before);
+            PutDollars(b, (long long)Balance());
+            PaidLine(detail, 400, price);
+            PutInt(c, others);
+            const wchar_t *count = c;
+            FormatW(line, 160, LogLine(L"\nFamily members changed: %s"), &count, 1);
+            lstrcatW(detail, line);
+            const wchar_t *ab[2] = { a, b };
+            FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+            lstrcatW(detail, line);
+            cheat(-1, LogLine(L"Change Appearance for All"), detail);
+        }
+        wchar_t who[64];
+        Members(who, others);
+        const wchar_t *arg = who;
+        FormatW(text, 300, TRW(L"Change Appearance for All applied to %s."), &arg, 1);
+    } else {
+        lstrcpynW(text, TRW(L"The skin tones were changed. A skin tone alone is free: no money has been deducted."),
+                  300);
+    }
+    BoxTitled(owner, title, text, MB_OK | MB_ICONINFORMATION);
+    return RES_SUCCESS;
+}
+
+// The row's Buy: VV's price question first (as Change Appearance asks it); true when the window opens. Cancel is
+// logged "Purchase cancelled".
+static bool AllAppearanceAsked(HWND owner) {
+    wchar_t dollars[32], text[512];
+    PutDollars(dollars, AllAppearancePrice());
+    const wchar_t *args[2] = { AllAppearanceName(), dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) return true;
+    LogAllAppearanceNotBought(PURCHASE_CANCELLED, LogLine("Cancel on the price question"));
+    return false;
+}
+
+enum { ID_ALL_PREVIEW = 3201,                    // + sex * 3 + part (0 body, 1 head), VV2's ids
+       ID_ALL_PREV = 3211, ID_ALL_NEXT = 3221,   // + sex * 3 + part
+       ID_ALL_HEADS = 3250, ID_ALL_BODIES = 3260, // + the mode
+       ID_ALL_LOOK = 3520,                       // + sex * 10 + 0 Leave as is, 1 Auto, 2 Young, 3 Old, 4 Random
+       ID_ALL_UNDO = 3500, ID_ALL_RESET = 3501, ID_ALL_TONE_LABEL = 3508, ID_ALL_TONE = 3509, ID_ALL_PRICE = 3510 };
+
+struct AllChooser {
+    AllPick pick;
+    bool lookOffered, toneOffered, origOffered;
+    Gdiplus::Bitmap *bodies, *young;
+};
+
+// A family-wide group (VV2's caf_set_group): its radio checked; any but Off grays the cyclers it replaces and clears
+// them.
+static void AllSetMode(HWND dlg, AllChooser &c, int part, int mode) {
+    const int first = part ? ID_ALL_HEADS : ID_ALL_BODIES, count = part ? ALL_HEADS_HAIR + ALL_HAIRS : 2;
+    CheckRadioButton(dlg, first, first + count - 1, first + mode);
+    (part ? c.pick.headMode : c.pick.bodyMode) = mode;
+    for (int s = 0; s < 2; ++s) {
+        EnableWindow(GetDlgItem(dlg, ID_ALL_PREV + s * 3 + part), mode == 0);
+        EnableWindow(GetDlgItem(dlg, ID_ALL_NEXT + s * 3 + part), mode == 0);
+        if (mode) (part ? c.pick.head : c.pick.body)[s] = ALL_NONE;
+        InvalidateRect(GetDlgItem(dlg, ID_ALL_PREVIEW + s * 3 + part), 0, FALSE);
+    }
+}
+
+// Every control to its start: the window opening, and Undo changes (VV2's caf_start).
+static void AllStart(HWND dlg, AllChooser &c) {
+    c.pick.body[0] = c.pick.body[1] = c.pick.head[0] = c.pick.head[1] = ALL_NONE;
+    c.pick.look[0] = c.pick.look[1] = ALL_NONE;
+    c.pick.tone = 0;
+    c.pick.reset = false;
+    AllSetMode(dlg, c, 1, 0);
+    AllSetMode(dlg, c, 0, 0);
+    for (int s = 0; s < 2; ++s)
+        CheckRadioButton(dlg, ID_ALL_LOOK + s * 10, ID_ALL_LOOK + s * 10 + 4, ID_ALL_LOOK + s * 10);
+    SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_SETCURSEL, 0, 0);
+}
+
+// Reset to original (VV's vvfp_ax_reset_all_ask): how many originals are known; nothing is written before OK.
+static void AllAskReset(HWND dlg, AllChooser &c) {
+    OrigGetFn orig = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
+    int known = 0, unknown = 0;
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS; ++slot) {
+        if (!Living(Villager(slot))) continue;
+        int s = 0, h = 0, b = 0;
+        if (orig && orig(slot, &s, &h, &b) == 1) ++known; else ++unknown;
+    }
+    const wchar_t *title = AllAppearanceName();
+    if (!known) {
+        BoxTitled(dlg, title, TRW(L"Original look not known. Nothing was changed."), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    wchar_t text[600], who[64], more[300];
+    Members(who, known);
+    const wchar_t *arg = who;
+    FormatW(text, 600, TRW(L"Reset %s to their original look (head, body, the Auto head look and the birth skin tone) "
+                           L"when you press OK? The other choices here are applied over it."), &arg, 1);
+    if (unknown) {
+        Members(who, unknown);
+        FormatW(more, 300, TRW(L"The original look of %s is not known; they keep theirs."), &arg, 1);
+        lstrcatW(text, L"\n\n");
+        lstrcatW(text, more);
+    }
+    if (BoxTitled(dlg, title, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) c.pick.reset = true;
+}
+
+static INT_PTR CALLBACK AllChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    AllChooser *c = (AllChooser *)GetWindowLongPtrW(dlg, DWLP_USER);
+    switch (msg) {
+    case WM_INITDIALOG: {
+        c = (AllChooser *)lp;
+        SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)c);
+        HWND tone = GetDlgItem(dlg, ID_ALL_TONE);
+        int row = (int)SendMessageW(tone, CB_ADDSTRING, 0, (LPARAM)TRW(L"Leave as is"));
+        SendMessageW(tone, CB_SETITEMDATA, row, 0);
+        ToneNameFn toneName = (ToneNameFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneName");
+        for (int i = 0; c->toneOffered && toneName && i < (int)(sizeof(kTones) / sizeof(kTones[0])); ++i) {
+            wchar_t w[64];                       // the Change Appearance chooser's list
+            const char *n = toneName(kTones[i]);
+            if (!n || MultiByteToWideChar(CP_UTF8, 0, n, -1, w, 64) <= 0) PutInt(w, kTones[i]);
+            row = (int)SendMessageW(tone, CB_ADDSTRING, 0, (LPARAM)w);
+            SendMessageW(tone, CB_SETITEMDATA, row, kTones[i]);
+        }
+        EnableWindow(tone, c->toneOffered && toneName);   // grayed out, as in Change Appearance, never hidden
+        EnableWindow(GetDlgItem(dlg, ID_ALL_TONE_LABEL), c->toneOffered && toneName);
+        for (int s = 0; s < 2; ++s)
+            for (int k = 0; k <= 4; ++k) EnableWindow(GetDlgItem(dlg, ID_ALL_LOOK + s * 10 + k), c->lookOffered);
+        EnableWindow(GetDlgItem(dlg, ID_ALL_RESET), c->origOffered);
+        wchar_t dollars[32], text[200];
+        PutDollars(dollars, AllAppearancePrice());
+        const wchar_t *arg = dollars;
+        FormatW(text, 200, TRW(L"OK charges %s. Cancel changes nothing."), &arg, 1);
+        SetDlgItemTextW(dlg, ID_ALL_PRICE, text);
+        AllStart(dlg, *c);
+        SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
+        return TRUE;
+    }
+    case WM_DRAWITEM: {
+        const DRAWITEMSTRUCT *di = (const DRAWITEMSTRUCT *)lp;
+        const int id = (int)wp - ID_ALL_PREVIEW, s = id / 3, part = id % 3;
+        if (!c || id < 0 || s > 1 || part > 1) return FALSE;
+        const int pickNow = part ? c->pick.head[s] : c->pick.body[s];
+        if (pickNow < 0) {                       // VV2's "No change"
+            FillRect(di->hDC, &di->rcItem, (HBRUSH)GetStockObject(WHITE_BRUSH));
+            RECT box = di->rcItem;
+            SetBkMode(di->hDC, TRANSPARENT);
+            HGDIOBJ font = SelectObject(di->hDC, (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
+            DrawTextW(di->hDC, TRW(L"No change"), -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(di->hDC, font);
+        } else if (part) {                       // bigheads00: 6 columns (0-2 male, 3-5 female), one row per head
+            DrawCell(di->hDC, di->rcItem, c->young, 6, UP_HEAD_COUNT, s ? 3 : 0, pickNow);
+        } else {                                 // highrez_bodies_final2: 2 columns (male, female), one row per body
+            DrawCell(di->hDC, di->rcItem, c->bodies, 2, UP_BODY_COUNT, s, pickNow);
+        }
+        FrameRect(di->hDC, &di->rcItem, (HBRUSH)GetStockObject(GRAY_BRUSH));
+        return TRUE;
+    }
+    case WM_COMMAND: {
+        if (!c) return FALSE;
+        const int id = LOWORD(wp);
+        if ((id >= ID_ALL_PREV && id < ID_ALL_PREV + 6) || (id >= ID_ALL_NEXT && id < ID_ALL_NEXT + 6)) {
+            const int k = id >= ID_ALL_NEXT ? id - ID_ALL_NEXT : id - ID_ALL_PREV, s = k / 3, part = k % 3;
+            if (part > 1) return TRUE;
+            int &v = (part ? c->pick.head : c->pick.body)[s];
+            const int count = part ? UP_HEAD_COUNT : UP_BODY_COUNT;
+            v += id >= ID_ALL_NEXT ? 1 : -1;     // VV2's caf_cycle: No change, then 0 .. 49
+            if (v < ALL_NONE) v = count - 1;
+            if (v >= count) v = ALL_NONE;
+            InvalidateRect(GetDlgItem(dlg, ID_ALL_PREVIEW + k), 0, FALSE);
+        } else if (id >= ID_ALL_HEADS && id < ID_ALL_HEADS + ALL_HEADS_HAIR + ALL_HAIRS) {
+            AllSetMode(dlg, *c, 1, id - ID_ALL_HEADS);
+        } else if (id >= ID_ALL_BODIES && id < ID_ALL_BODIES + 2) {
+            AllSetMode(dlg, *c, 0, id - ID_ALL_BODIES);
+        } else if (id >= ID_ALL_LOOK && id < ID_ALL_LOOK + 15 && (id - ID_ALL_LOOK) % 10 <= 4) {
+            const int s = (id - ID_ALL_LOOK) / 10, k = (id - ID_ALL_LOOK) % 10;
+            c->pick.look[s] = k == 0 ? ALL_NONE : k == 4 ? ALL_LOOK_RANDOM : k - 1;
+        } else if (id == ID_ALL_TONE && HIWORD(wp) == CBN_SELCHANGE) {
+            const int sel = (int)SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_GETCURSEL, 0, 0);
+            c->pick.tone = sel < 0 ? 0 : (int)SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_GETITEMDATA, sel, 0);
+        } else if (id == ID_ALL_UNDO) {
+            AllStart(dlg, *c);
+        } else if (id == ID_ALL_RESET) {
+            AllAskReset(dlg, *c);
+        } else if (id == IDOK) {
+            const int r = CommitAll(dlg, c->pick);
+            if (r != RES_INSUFFICIENT && r != RES_CANCELLED) EndDialog(dlg, IDOK);
+        } else if (id == IDCANCEL) {
+            LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                      LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+            EndDialog(dlg, IDCANCEL);
+        }
+        return TRUE;
+    }
+    case WM_CLOSE:
+        LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                  LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+        EndDialog(dlg, IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// VV2's dialog 214, without the masks: the men's and the women's cyclers (each with its Head look row), the family-wide
+// Heads and Bodies and the Skin tone list on the right, the price, then Undo changes / Reset to original / OK / Cancel.
+static void ShowAllChooser(HWND owner) {
+    static AllChooser c;
+    c.pick = AllPick();
+    c.lookOffered = Export(L"vf2headlook_b200.dll", "B200HeadLook_Set") != 0;
+    c.toneOffered = Export(L"vf2skin_b200.dll", "B200Skin_ToneGive") != 0 &&
+                    Export(L"vf2skin_b200.dll", "B200Skin_ToneOf") != 0;
+    c.origOffered = Export(L"vf2origlook_b200.dll", "B200OrigLook_Get") != 0;
+    c.bodies = c.young = 0;
+    Gdiplus::GdiplusStartupInput input;
+    ULONG_PTR token = 0;
+    const bool gdi = Gdiplus::GdiplusStartup(&token, &input, 0) == Gdiplus::Ok;
+    if (gdi) {
+        c.bodies = LoadPicture(L"Images\\highrez_bodies_final2.png");
+        c.young = LoadPicture(L"Images\\bigheads00.png");
+    }
+    static Template t;
+    t.Begin(TRW(L"Change Appearance for All"), 486, 304);
+    for (int s = 0; s < 2; ++s) {
+        int y = 4 + s * 132;
+        t.Item(BUTTON, BS_GROUPBOX, 6, y, 296, 128, -1,
+               s ? TRW(L"Female Family Members") : TRW(L"Male Family Members"));
+        for (int part = 0; part < 2; ++part) {
+            int x = 22 + part * 140;
+            t.Item(STATIC, SS_CENTER, x, y + 12, 70, 9, -1, part ? TRW(L"Head") : TRW(L"Body"));
+            t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, x - 14, y + 46, 12, 20, ID_ALL_PREV + s * 3 + part, L"<");
+            t.Item(STATIC, SS_OWNERDRAW, x, y + 22, 70, 74, ID_ALL_PREVIEW + s * 3 + part, L"");
+            t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, x + 72, y + 46, 12, 20, ID_ALL_NEXT + s * 3 + part, L">");
+        }
+        t.Item(STATIC, SS_LEFT, 12, y + 100, 120, 9, -1, TRW(L"Head look:"));
+        for (int k = 0; k < 5; ++k)
+            t.Item(BUTTON, BS_AUTORADIOBUTTON | (k ? 0 : WS_GROUP | WS_TABSTOP),
+                   k == 0 ? 12 : k == 1 ? 78 : k == 2 ? 172 : k == 3 ? 212 : 248, y + 112,
+                   k == 0 ? 64 : k == 1 ? 92 : k == 2 ? 38 : k == 3 ? 34 : 50, 10, ID_ALL_LOOK + s * 10 + k,
+                   k == 0 ? TRW(L"Leave as is") : k == 1 ? TRW(L"Auto (old from 45)") : k == 2 ? TRW(L"Young")
+                   : k == 3 ? TRW(L"Old") : TRW(L"Random"));
+    }
+    t.Item(BUTTON, BS_GROUPBOX, 310, 4, 170, 100, -1, TRW(L"Family-wide Heads"));
+    for (int k = 0; k < ALL_HEADS_HAIR + ALL_HAIRS; ++k)
+        t.Item(BUTTON, BS_AUTORADIOBUTTON | (k ? 0 : WS_GROUP | WS_TABSTOP), 318, 16 + k * 12, 156, 10,
+               ID_ALL_HEADS + k,
+               k == 0 ? TRW(L"Off (use Head selectors at left)") : k == 1 ? TRW(L"Random (by sex)")
+               : k == 2 ? TRW(L"All Black Hair") : k == 3 ? TRW(L"All Brown Hair")
+               : k == 4 ? TRW(L"All Red / Ginger Hair") : k == 5 ? TRW(L"All Blonde Hair")
+               : TRW(L"All Other Hair / Styles"));
+    t.Item(BUTTON, BS_GROUPBOX, 310, 108, 170, 40, -1, TRW(L"Family-wide Bodies"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 318, 120, 156, 10, ID_ALL_BODIES,
+           TRW(L"Off (use Body selectors at left)"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 318, 132, 156, 10, ID_ALL_BODIES + 1, TRW(L"Random (by sex)"));
+    t.Item(STATIC, SS_LEFT, 312, 158, 40, 9, ID_ALL_TONE_LABEL, TRW(L"Skin tone:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 354, 156, 126, 160, ID_ALL_TONE, L"");
+    t.Item(STATIC, SS_LEFT, 312, 176, 168, 60, -1,
+           TRW(L"A skin tone alone is free. The head look and the skin tone need Head Look and Skin Tones."));
+    t.Item(STATIC, SS_CENTER, 6, 268, 474, 9, ID_ALL_PRICE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 8, 282, 92, 16, ID_ALL_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 104, 282, 92, 16, ID_ALL_RESET, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 282, 50, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 430, 282, 50, 16, IDCANCEL, TRW(L"Cancel"));
+    DialogBoxIndirectParamW(gModule, t.Get(), owner, AllChooserProc, (LPARAM)&c);
+    delete c.bodies;
+    delete c.young;
+    c.bodies = c.young = 0;
+    if (gdi) Gdiplus::GdiplusShutdown(token);
+}
+
 // ---------------------------------------------------------------- the Upgrade Me! button
 // 1: the game opens its own Upgrade Me! page (the store), as before; 0: the Details screen stays.
 static int __cdecl OnUpgradeMe(unsigned char *villager) {
@@ -1705,6 +2194,8 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
             BuyRow(owner, slot, row);
         } else if (row == ROW_RUNNING_ALL || row == ROW_AGE18_ALL) {
             BuyAll(owner, row);                          // the whole family
+        } else if (row == ROW_APPEARANCE_ALL) {
+            if (AllAppearanceAsked(owner)) ShowAllChooser(owner);   // VV's price question, then VV2's window 214
         } else {
             return 0;                                    // Cancel, Esc or the window's X
         }
@@ -1831,6 +2322,54 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int 
 // The chooser, by its buttons: h / H next / previous head, b / B body, s Change sex..., p gender presentation,
 // a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), r Reset to original,
 // u Undo changes, o OK (the chooser stays open unless OK closes it), c Cancel. The result of the last OK, or -1.
+// Change Appearance for All, by its controls (the dice count 0, 1, 2, ... from the start): q the price question
+// (RESULT 1: the window opens); Hm<n> / Hf<n> the men's / women's head n (- No change), Bm<n> / Bf<n> the bodies;
+// X Heads Random, C<k> Heads All of hair color k (0 Black .. 4 Other), O Heads Off, Y Bodies Random, N Bodies Off;
+// Lm<k> / Lf<k> the head look (0 Leave as is, 1 Auto, 2 Young, 3 Old, 4 Random); T<n> the skin tone; Z Reset to
+// original; u Undo changes; o OK; c Cancel. The result of the last OK (or q), or -1.
+static int TestNumber(const char *&k) {
+    int sign = 1, n = 0;
+    if (k[1] == '-') { sign = -1; ++k; }
+    while (k[1] >= '0' && k[1] <= '9') n = n * 10 + (*++k - '0');
+    return sign * n;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAll(const char *keys) {
+    AllPick p = AllPick();
+    p.body[0] = p.body[1] = p.head[0] = p.head[1] = p.look[0] = p.look[1] = ALL_NONE;
+    gAllRoll = 0;
+    int result = -1;
+    for (const char *k = keys; *k; ++k) {
+        switch (*k) {
+        case 'q': result = AllAppearanceAsked(0) ? 1 : 0; break;
+        case 'H': case 'B': case 'L': {
+            const char what = *k;
+            const int s = *++k == 'f' ? 1 : 0;
+            const int n = TestNumber(k);
+            if (what == 'H') p.head[s] = n < 0 ? ALL_NONE : n;
+            else if (what == 'B') p.body[s] = n < 0 ? ALL_NONE : n;
+            else p.look[s] = n == 0 ? ALL_NONE : n == 4 ? ALL_LOOK_RANDOM : n - 1;
+            break;
+        }
+        case 'X': p.headMode = ALL_HEADS_RANDOM; p.head[0] = p.head[1] = ALL_NONE; break;
+        case 'C': p.headMode = ALL_HEADS_HAIR + TestNumber(k); p.head[0] = p.head[1] = ALL_NONE; break;
+        case 'O': p.headMode = 0; break;
+        case 'Y': p.bodyMode = 1; p.body[0] = p.body[1] = ALL_NONE; break;
+        case 'N': p.bodyMode = 0; break;
+        case 'T': p.tone = TestNumber(k); break;
+        case 'Z': p.reset = true; break;
+        case 'u':
+            p = AllPick();
+            p.body[0] = p.body[1] = p.head[0] = p.head[1] = p.look[0] = p.look[1] = ALL_NONE;
+            break;
+        case 'o': result = CommitAll(0, p); break;
+        case 'c':
+            LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                      LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+            return RES_CANCELLED;
+        }
+    }
+    return result;
+}
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, const char *keys) {
     if (!Living(Villager(slot))) return RES_INVALID;
     Picker p;

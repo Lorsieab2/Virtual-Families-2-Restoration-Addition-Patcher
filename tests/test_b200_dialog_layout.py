@@ -533,6 +533,8 @@ def dialogs() -> dict:
                    "ID_CA_HEAD_TEXT": [("Head %s (old)", ("999",))],
                    "ID_CA_PRICE_NOTE": [("OK pays %s when the head, body or head look changes. The sex, gender "
                                          "presentation and skin tone are free. Cancel changes nothing.", (PRICE,))]})
+    build("change-appearance-for-all", up_src, "static void ShowAllChooser(HWND owner)",
+          runtime={"ID_ALL_PRICE": [("OK charges %s. Cancel changes nothing.", (PRICE,))]})
     counter = lambda limit: [("%d / %s characters - too long", (str(limit + 1), f"{limit:,}"))]
     build("custom-event-popup", ce_src, "static Template &CustomEventPopupTemplate()",
           runtime={f"ID_CE_CHOICE1 + {k}": [("W" * 30, ())] for k in range(4)},
@@ -612,10 +614,10 @@ NAMES = sorted(DIALOGS)
 def test_every_dialog_is_found():
     """Each Win32 dialog the DLLs and Pick an Event build is read, with all its controls."""
     counts = {name: len(DIALOGS[name][2]) for name in NAMES}
-    assert counts == {"change-appearance": 26, "custom-event-editor": 20, "custom-event-popup": 6,
-                      "custom-event-text": 2, "custom-events": 9,
+    assert counts == {"change-appearance": 26, "change-appearance-for-all": 49, "custom-event-editor": 20,
+                      "custom-event-popup": 6, "custom-event-text": 2, "custom-events": 9,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
-                      "custom-events-writer": 14, "details-upgrades": 37, "owned-upgrades": 23, "pick-an-event": 6,
+                      "custom-events-writer": 14, "details-upgrades": 41, "owned-upgrades": 23, "pick-an-event": 6,
                       "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 6}, counts
     for name in NAMES:
         _, size, items, runtime, _ = DIALOGS[name]

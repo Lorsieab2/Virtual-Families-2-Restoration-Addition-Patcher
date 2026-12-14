@@ -1152,7 +1152,16 @@ release bundle, like almost everything else)
   "For the whole family:" (the owner, 2026-12-13: VV's Tech screen rows) come **Grant Running to All Family Members**
   ($1,000,000: VV2's ApplyVV2RunningToAll, every living family member's Running dislike removed and the like given
   where a like place is free) and **All Family Members are Exactly 18** ($1,000,000: VV2's ApplyVV2AgeToAll), paid
-  once and only when someone changed, with VV2's result words, then Choose Time Skip Amount. Each row asks first and is paid
+  once and only when someone changed, with VV2's result words, and **Change Appearance for All** ($450,000: VV2's
+  dialog 214 without its masks: for men and for women a Body and a Head cycler, each with "No change" first, and a
+  Head look row (Leave as is / Auto / Young / Old / Random); the family-wide Heads (Off / Random / All Black / Brown /
+  Red / Ginger / Blonde / Other Hair, by Change Appearance's hair groups) and Bodies (Off / Random); the Skin tone list;
+  Undo changes and Reset to original. VV's price question first; OK plans every living family member's look, warns
+  once about head genetics and pays once, only when someone's head, body or head look changed; a skin tone alone is
+  free. It writes only through the looks writers Change Appearance uses (the record with Original Looks' patcher
+  change, the Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file), no file of its own; one
+  Family History record for each family member changed and one for the purchase), then Choose Time Skip
+  Amount. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound

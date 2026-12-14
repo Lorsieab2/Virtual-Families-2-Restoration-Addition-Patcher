@@ -338,9 +338,9 @@ def test_each_row_shows_vvs_picture_and_a_hidden_checkmark(harness):
     linked in): Grant Youth, Set Age to 18 and Change Appearance show VV's 106, Grant Running 108; the first three
     rows carry VV's checkmark badge (109), hidden, as VV hides it on every Villager Upgrades row; Change Appearance has
     none (VV2's dialog 212). The whole family's rows: VV2's Tech screen pictures, 108 and 106, each with its hidden
-    badge."""
+    badge; Change Appearance for All 106, with no badge (as VV2's Tech screen)."""
     out = [x for x in harness("", "icons") if x.startswith("ICONS ")]
-    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h"], out
+    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h 106:1:-"], out
 
 
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
@@ -589,12 +589,125 @@ def test_the_whole_familys_rows_are_vvs_running_and_age_to_all(harness):
 
 def test_the_upgrades_window_has_the_whole_familys_rows():
     code = _c(SOURCE)
-    assert "static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL };" in code
+    assert "static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL, ROW_APPEARANCE_ALL };" in code
     assert "enum { ROW_RUNNING_ALL = 1010, ROW_AGE18_ALL = 1011 };" in code
     assert 'TRW(L"For the whole family:")' in SOURCE
     assert "BuyAll(owner, row);" in code
     assert "static int AllPrice(int) { return Priced(UP_COST_ALL); }" in code
     assert S.COST_ALL == 1_000_000
+
+
+# Three living family members for Change Appearance for All: Ann (slot 0, a man, head 3, body 4, Head Look's
+# stand-in), Beth (slot 1, a woman, head 8, body 2), Carl (slot 2, a man, head 0, body 0); slot 3 is not in the
+# household.
+ALL_FAMILY = ["set", "1", "active", "1", "set", "1", "health", "100", "set", "1", "age", "360", "set", "1", "sex", "1",
+              "set", "1", "head", "8", "set", "1", "body", "2",
+              "set", "2", "active", "1", "set", "2", "health", "100", "set", "2", "age", "100", "set", "2", "head", "0",
+              "set", "2", "body", "0", "set", "3", "age", "200"]
+LOOK_DUMPS = ["dump", "0", "dump", "1", "dump", "2", "dump", "3"]
+
+
+def _looks(lines):
+    out = {}
+    for x in lines:
+        if x.startswith("DUMP"):
+            d = x.split()
+            out[int(d[2])] = (int(d[14]), int(d[16]))
+    return out
+
+
+def test_change_appearance_for_all_is_vv2s_window_paid_once_when_someone_changed(harness):
+    """The owner (2026-12-13): VV2's "Change Appearance for All" (dialog 214, without masks), $450,000, through the
+    looks writers Change Appearance already uses (no file of its own): VV's price question first; OK plans every living
+    family member's look (Reset to original, the cyclers, the family-wide Heads by hair color or Random, Random bodies,
+    the head look, the skin tone), then VV2's head genetics warning, then pays once and only when someone's head, body
+    or head look changed; one record for each family member changed and one for the purchase; a head look that cannot
+    be kept puts the others back and nothing is paid; everything not bought is logged."""
+    # VV's price question; Cancel is logged
+    out = harness("n", "money", "500000", "all", "q")
+    assert results(out) == [0]
+    assert out[0] == ("BOX [Villager Upgrades] Do you want to buy Change Appearance for All for $450,000?|"
+                      "Press OK to confirm, or Cancel. -> Cancel")
+    assert out[1].startswith("LOG Purchase cancelled item Change Appearance for All ")
+    assert out[1].endswith("price 450000 back 0 how Cancel on the price question")
+    assert results(harness("y", "money", "500000", "all", "q")) == [1]
+    # nothing chosen, and nobody matching: VV2's words, refused and logged, nothing paid
+    out = harness("y", "money", "500000", "all", "o", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+    assert "BOX [Change Appearance for All] No appearance options were selected. No money has been deducted." in out
+    assert any(x.endswith("how no appearance options were selected") for x in out)
+    out = harness("y", "money", "500000", "all", "Hm3o", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+    assert ("BOX [Change Appearance for All] No family members matched the selected appearance options. No money has "
+            "been deducted.") in out
+    # All Black Hair: every man and woman a black-haired head of their own sex (the dice count 0, 1, 2), once paid
+    out = harness("y", "money", "500000", *ALL_FAMILY, "all", "C0o", *LOOK_DUMPS)
+    assert results(out) == [OK]
+    assert _looks(out) == {0: (0, 4), 1: (1, 2), 2: (2, 0), 3: (0, 0)}
+    assert [x for x in out if x.startswith(("BOX", "SPEND", "LOG"))] == [
+        "BOX [Change Appearance for All] Warning: This will change the head genetics of every family member of the "
+        "selected sex, affecting their descendants.||Proceed? -> OK",
+        "SPEND -450000 flag 0",
+        "LOG Appearance slot 0 head 3->0 body 4->4 sex 0->0 how Change Appearance for All",
+        "LOG Appearance slot 1 head 8->1 body 2->2 sex 1->1 how Change Appearance for All",
+        "LOG Appearance slot 2 head 0->2 body 0->0 sex 0->0 how Change Appearance for All",
+        "LOG Cheat slot -1 what Change Appearance for All detail Paid: $450,000|Family members changed: 3|"
+        "Money: $500,000 -> $50,000",
+        "BOX [Change Appearance for All] Change Appearance for All applied to 3 family members."]
+    # the women's body cycler only: the men keep theirs; no head changes, so no warning
+    out = harness("y", "money", "500000", *ALL_FAMILY, "all", "Bf5o", *LOOK_DUMPS)
+    assert results(out) == [OK] and _looks(out) == {0: (3, 4), 1: (8, 5), 2: (0, 0), 3: (0, 0)}
+    assert not any("Warning" in x for x in out)
+    assert sum(x.startswith("LOG Appearance ") for x in out) == 1
+    # Reset to original (Original Looks knows Ann's) and Random bodies; slot 3 untouched
+    out = harness("y", "money", "500000", "orig", "0", "10", "11", *ALL_FAMILY, "all", "ZYo", *LOOK_DUMPS)
+    assert results(out) == [OK] and _looks(out) == {0: (10, 0), 1: (8, 1), 2: (0, 2), 3: (0, 0)}
+    # the head look alone (Head Look's file through B200HeadLook_Set): paid, its own "Cheat" record
+    out = harness("y", "money", "500000", "all", "Lm3o", "dump", "0")
+    assert results(out) == [OK] and dump(out)["money"] == 50000
+    assert "HEADLOOK slot 0 look 2" in out
+    assert "LOG Cheat slot 0 what Change Appearance for All detail Head look: Auto -> Old" in out
+    # a head look that cannot be kept: nothing changed or paid, refused and logged
+    out = harness("y", "money", "500000", "headlook", "fail", *ALL_FAMILY, "all", "Lm3Bf5o", *LOOK_DUMPS)
+    assert results(out) == [BAD_RECORD] and _looks(out)[1] == (8, 2) and dump(out)["spends"] == 0
+    assert any(x.endswith("how the head looks could not be kept") for x in out)
+    # not enough money, and Cancel on the warning: nothing changed or paid, each logged; the window stays open
+    out = harness("y", "money", "449999", *ALL_FAMILY, "all", "Bf5o", *LOOK_DUMPS)
+    assert results(out) == [INSUFFICIENT] and _looks(out)[1] == (8, 2)
+    assert "BOX [Change Appearance for All] Not enough money." in out
+    assert any(x.endswith("how not enough money") for x in out)
+    out = harness("n", "money", "500000", "all", "Hm7o", "dump", "0")
+    assert results(out) == [CANCELLED] and dump(out)["head"] == 3 and dump(out)["spends"] == 0
+    assert any(x.endswith("how Cancel on the head genetics warning") for x in out)
+    # Cancel in the window
+    out = harness("", "all", "Hm7c")
+    assert results(out) == [CANCELLED]
+    assert out[0].endswith("how Cancel, Esc or the window's X in the Change Appearance for All window")
+    # Undo changes: nothing chosen
+    assert results(harness("y", "money", "500000", "all", "Hm7uo")) == [NO_CHANGE]
+    # free with Free and Guaranteed Cheats
+    out = harness("y", "money", "0", "prices", "100", "1", "all", "Bm9o", "dump", "0")
+    assert results(out) == [OK] and dump(out)["body"] == 9 and dump(out)["money"] == 0
+
+
+def test_change_appearance_for_all_uses_only_the_existing_looks_writers():
+    """No file of its own: the heads and bodies as Change Appearance writes them (Original Looks' patcher change, the
+    Family Tree, Revive's heir, Last Names, the Family History record), Head Look's B200HeadLook_Set and Skin Tones'
+    B200Skin_ToneGive / B200Skin_ToneReset; the hair groups are Change Appearance's Head by hair color groups."""
+    code = _c(SOURCE)
+    body = SOURCE[SOURCE.index("static int CommitAll(HWND owner, const AllPick &p) {"):]
+    body = body[:body.index("\n}\n")]
+    for want in ('"B200OrigLook_PatcherChange"', "SyncTree(m.slot, v, m.head, m.body);", '"B200Revive_HeirLookChanged"',
+                 '"B200LastNames_LookChanged"', '"B200History_AppearanceChanged"', '"B200HeadLook_Set"',
+                 '"B200Skin_ToneGive"', '"B200Skin_ToneReset"'):
+        assert want in body, want
+    for never in ("CreateFile", "WriteFile", "fopen", "_wfopen"):
+        assert never not in body, never
+    assert "Pay(price);" in body and body.count("Pay(") == 1
+    assert S.COST_APPEARANCE_ALL == 450_000
+    assert "static int AllAppearancePrice() { return Priced(UP_COST_APPEARANCE_ALL); }" in code
+    assert "if (AllAppearanceAsked(owner)) ShowAllChooser(owner);" in code
+    assert "scroll_both_attach(dlg);" in code[code.index("static INT_PTR CALLBACK AllChooserProc("):]
 
 
 def test_change_appearance_pays_only_on_ok_and_cancel_reverts(harness):
