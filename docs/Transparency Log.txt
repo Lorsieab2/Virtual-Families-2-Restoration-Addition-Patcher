@@ -774,6 +774,12 @@ Family History log (companion DLL, after B203; not live tested)
   a matrix rebuild. With the setting off the DLL is never loaded.
 - Rename Family (Tools tab) adds a "Family Renamed <n>" record (Old name, New
   name) to a slot that already has a log; it never starts one.
+- "Appearance changed" (owner #13): held in the DLL's memory and written at the
+  slot's next save (the Save vtable slot, before the Daily changes record), as
+  the Virtual Villagers patcher's Parentage Export holds it, so the log never
+  runs ahead of the save. Start Over and a new family drop the slot's waiting
+  records with its history; a game closed without saving writes none. No new
+  file.
 - Static and emulated evidence only. No live test.
 
 Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live tested)

@@ -259,7 +259,10 @@ Changelog
   their cause, children who join or leave home, each new generation, renames,
   a new family, Start Over, Evict Family and every Random Event (Email Event or
   Popup Event). The save file itself is not changed. Rename Family adds a
-  Family Renamed record to a slot that already has a log.
+  Family Renamed record to a slot that already has a log. An "Appearance
+  changed" record (a change of looks) is written at the slot's next save, not
+  at the change, as the Virtual Villagers Fun Patcher's: the log never runs
+  ahead of the save.
   Installs vf2history_b200.dll in the Virtual Families 2 Patcher Files folder
   only while the setting is on; it needs executables built with its loader.
 
