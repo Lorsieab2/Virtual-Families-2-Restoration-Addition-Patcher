@@ -302,7 +302,7 @@ def test_the_exports(built_dll):
     pefile = pytest.importorskip("pefile")
     names = {s.name.decode() for s in pefile.PE(str(built_dll)).DIRECTORY_ENTRY_EXPORT.symbols if s.name}
     assert names == {"B200SharpPicture_Startup", "B200SharpPicture_Installed", "B200SharpPicture_Rect",
-                     "B200SharpPicture_HdInstalled"}
+                     "B200SharpPicture_HdInstalled", "VvfpHdOffscreen"}   # VV's, undecorated (H11)
 
 
 # ---- the patcher --------------------------------------------------------------------------------------------------------
