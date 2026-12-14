@@ -1256,14 +1256,20 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
 //     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
 //     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames).
+//   * the files the looks DLLs and the Statistics DLL set aside, never deleted by them: a store they could not read,
+//     "Data\<Kind>\<Kind> - Save <N>.other-<k>.dat" (looks_common.h RenameAside; Original Looks, Gender
+//     Presentation, Head Look), and the statistics of an earlier family or a damaged state,
+//     "Statistics\Family Statistics.previous-family-<stamp>-<k>.dat" (and .txt) and
+//     "Statistics\Family Statistics.unreadable-<stamp>-<k>.dat" (family_stats.h FsMoveAside), each matched by its
+//     folder of the slot folder and its whole name only (AsideLooks, AsideStatistics); the live files go.
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
-// `deeper`: a Backups folder further down was; `earlier`: the earlier family's Last Names file was kept; `root`: the
-// slot folder's path length, set by the outermost DeleteTree; `refused`: nothing was wiped, the slot folder or a
-// folder above it being a link, WipeFolder).
-static struct { unsigned removed, pictures, failed, backups, deeper, earlier, root, refused; } Wiped;
+// `deeper`: a Backups folder further down was; `earlier`: the earlier family's Last Names file was kept; `looks`,
+// `stats`: the set-aside looks and statistics files kept; `root`: the slot folder's path length, set by the outermost
+// DeleteTree; `refused`: nothing was wiped, the slot folder or a folder above it being a link, WipeFolder).
+static struct { unsigned removed, pictures, failed, backups, deeper, earlier, looks, stats, root, refused; } Wiped;
 
 static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
@@ -1289,6 +1295,61 @@ static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
     return SameNameIgnoringCase(name + h + 1, tail);
 }
 
+// Whether `s` begins with `head`, any case.
+static bool HeadIgnoringCase(const char *s, const char *head) {
+    for (; *head; ++s, ++head)
+        if (Lower(*s) != Lower(*head)) return false;
+    return true;
+}
+
+// The length of the decimal number `s` begins with, as RenameAside and FsMoveAside write one (no leading zero but
+// "0" itself), at most `most` digits; 0 when there is none.
+static unsigned NumberAt(const char *s, unsigned most) {
+    unsigned n = 0;
+    while (s[n] >= '0' && s[n] <= '9') ++n;
+    return n == 0 || n > most || (n > 1 && s[0] == '0') ? 0 : n;
+}
+
+// A looks store RenameAside set aside: `name` in the folder `path` (`len` characters) is
+// "<slot folder>\Data\<Kind>\<Kind> - Save <1-5>.other-<1-999>.dat", any case.
+static bool AsideLooks(const char *path, unsigned len, const char *name) {
+    static const char *const kinds[] = { "Original Looks", "Gender Presentation", "Head Look" };
+    static const char data[] = "\\Data\\";
+    const unsigned d = sizeof(data) - 1;
+    if (len <= Wiped.root + d || !HeadIgnoringCase(path + Wiped.root, data)) return false;
+    for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); ++k) {
+        const unsigned n = Length(kinds[k]);
+        if (len != Wiped.root + d + n || !SameNameIgnoringCase(path + Wiped.root + d, kinds[k])) continue;
+        if (!HeadIgnoringCase(name, kinds[k]) || !HeadIgnoringCase(name + n, " - Save ")) return false;
+        const char *s = name + n + 8;
+        if (*s < '1' || *s > '5' || !HeadIgnoringCase(s + 1, ".other-")) return false;
+        s += 8;
+        const unsigned m = NumberAt(s, 3);
+        return m && *s != '0' && SameNameIgnoringCase(s + m, ".dat");
+    }
+    return false;
+}
+
+// A statistics file FsMoveAside set aside: `name` in the folder `path` (`len` characters) is
+// "<slot folder>\Statistics\Family Statistics.previous-family-<stamp>-<0-999>.dat" (or .txt) or
+// "...\Family Statistics.unreadable-<stamp>-<0-999>.dat", any case.
+static bool AsideStatistics(const char *path, unsigned len, const char *name) {
+    static const char folder[] = "\\Statistics", head[] = "Family Statistics.";
+    if (len != Wiped.root + sizeof(folder) - 1 || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    if (!HeadIgnoringCase(name, head)) return false;
+    const char *s = name + sizeof(head) - 1;
+    const bool unreadable = HeadIgnoringCase(s, "unreadable-");
+    if (unreadable) s += 11;
+    else if (HeadIgnoringCase(s, "previous-family-")) s += 16;
+    else return false;
+    unsigned m = NumberAt(s, 20);                      // the stamp, GetTickCount64
+    if (!m || s[m] != '-') return false;
+    s += m + 1;
+    m = NumberAt(s, 3);
+    if (!m) return false;
+    return SameNameIgnoringCase(s + m, ".dat") || (!unreadable && SameNameIgnoringCase(s + m, ".txt"));
+}
+
 static void DeleteTree(char *path, unsigned len, unsigned cap) {
     if (len + 4 >= cap) return;
     if (!Wiped.root) Wiped.root = len;
@@ -1309,6 +1370,8 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
         if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
+        if (!dir && AsideLooks(path, len, name)) { ++Wiped.looks; continue; }
+        if (!dir && AsideStatistics(path, len, name)) { ++Wiped.stats; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) continue;
         path[len] = '\\';
@@ -1911,21 +1974,36 @@ static void WipeSlot(int slot) {
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
 // the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
-// picture) when any, and "the earlier family's Last Names file" when it was there, joined with ", " and a last
-// " and ", left out when nothing was kept; and
+// picture) when any, "the earlier family's Last Names file" when it was there, and "<k> set-aside looks files" and
+// "<k> set-aside statistics files" when any, joined with ", " and a last " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (in use or read-only)" when any could not be deleted, or "  Not removed: everything (...)"
 // when the wipe was refused (WipeFolder: a link).
+// The separator before the next of `parts` things the Kept line names (`said` of them named so far).
+static void KeptNext(Text &t, unsigned &said, unsigned parts) {
+    if (said) t.S(said + 1 == parts ? " and " : ", ");
+    ++said;
+}
+
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.looks || Wiped.stats) {
+        const unsigned parts = (Wiped.backups || Wiped.deeper ? 1u : 0u) + (Wiped.pictures ? 1u : 0u) +
+                               (Wiped.earlier ? 1u : 0u) + (Wiped.looks ? 1u : 0u) + (Wiped.stats ? 1u : 0u);
+        unsigned said = 0;
         t.S("  Kept: ");
+        if (Wiped.backups || Wiped.deeper) KeptNext(t, said, parts);
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier ? ", " : " and ");
+        if (Wiped.pictures) KeptNext(t, said, parts);
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
-        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(" and ");
+        if (Wiped.earlier) KeptNext(t, said, parts);
         if (Wiped.earlier) t.S("the earlier family's Last Names file");
+        if (Wiped.looks) KeptNext(t, said, parts);
+        if (Wiped.looks) t.U(Wiped.looks).S(Wiped.looks == 1 ? " set-aside looks file" : " set-aside looks files");
+        if (Wiped.stats) KeptNext(t, said, parts);
+        if (Wiped.stats) t.U(Wiped.stats).S(Wiped.stats == 1 ? " set-aside statistics file" :
+                                                               " set-aside statistics files");
         t.NL();
     }
     if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
