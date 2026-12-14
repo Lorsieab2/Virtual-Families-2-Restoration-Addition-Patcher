@@ -86,6 +86,11 @@ VV's dialog 218, without what Virtual Families 2 does not have (masks, hair-colo
   the masks are never changed). The Holiday bodies are shown untoned.
 - **Head look**: Auto (old from 45), Young, Old (below), and VV's **Random** (id 3505, as VV's
   `VVFP_AX_RANDOM_LOOK`): Young or Old, the other one when it is already one of them.
+- **Head by hair color** (the owner, 2026-12-13: VV's buttons, ids 3510-3514, VV's words "Black", "Brown",
+  "Red / Ginger", "Blonde", "Other" under "Head by hair color:"): a head of that hair for the sex the pictures show,
+  `rows[roll % n]` and once more when that is the head now (VV's `vvfp_ax_pick_from`). The groups (`kHair`) were
+  sorted by eye from the game's own 50 heads of each sex (bigheads00.png, men column 0, women column 3); every head
+  is in exactly one group. Not live tested; the owner may move a head between groups.
 - Random head, Random body. (Before VV parity area 4, 2026-12-12, id 3505 was a "Random" that rolled the head and
   body together; VV's 3505 is the head look's Random, and no help text promised the other, so it was replaced.)
 - **Gender presentation** and **Change sex...** through Change Sex and Gender Presentation

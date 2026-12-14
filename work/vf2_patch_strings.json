@@ -15889,6 +15889,24 @@
    "is_format": null
   },
   {
+   "name": "upgrades.black",
+   "english": "Black",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.blonde",
+   "english": "Blonde",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.body_s",
    "english": "Body %s",
    "wide": true,
@@ -15905,6 +15923,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "upgrades.brown",
+   "english": "Brown",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "upgrades.buy",
@@ -15976,6 +16003,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 156 letters",
    "max_length": 156,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.head_by_hair_color",
+   "english": "Head by hair color:",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -16087,6 +16123,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.other",
+   "english": "Other",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.press_esc_to_exit_this_menu",
    "english": "Press ESC to exit this menu.",
    "wide": true,
@@ -16116,6 +16161,15 @@
   {
    "name": "upgrades.randomize",
    "english": "Randomize",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.red_ginger",
+   "english": "Red / Ginger",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",

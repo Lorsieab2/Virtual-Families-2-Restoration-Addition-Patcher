@@ -1144,7 +1144,8 @@ release bundle, like almost everything else)
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
-  Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
+  Original Looks; VV's **Head by hair color** buttons, Black, Brown, Red / Ginger, Blonde and Other, pick a head
+  with that hair), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
   time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
   (the store)**, the game's own page as before. The first four rows have VV's picture beside them and VV's checkmark
   badge, which VV shows only on an owned doubler, so it stays hidden here: the icons are VV's own, byte for byte

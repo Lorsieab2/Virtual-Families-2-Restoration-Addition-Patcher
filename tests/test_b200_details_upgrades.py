@@ -501,6 +501,40 @@ def test_grant_running_sets_the_running_like(harness):
     assert results(out) == [BAD_RECORD] and dump(out)["spends"] == 0          # a record that is not right: untouched
 
 
+def test_head_by_hair_color_groups_every_head_once():
+    """The owner (2026-12-13): VV's Head by hair colour buttons. Every head of each sex is in exactly one of VV's five
+    groups; the buttons are VV's ids (3510-3514) and words, in American spelling."""
+    m = re.search(r"static const unsigned char kHair\[2\]\[HAIRS\]\[HAIR_MAX\] = \{(.*?)\n\};", SOURCE, re.S)
+    sexes = re.findall(r"\{   // (?:men|women)\n(.*?)\n    \}", m.group(1), re.S)
+    assert len(sexes) == 2
+    counts = re.search(r"kHairN\[2\]\[HAIRS\] = \{ \{ ([\d, ]+) \}, \{ ([\d, ]+) \} \};", SOURCE)
+    for s, body in enumerate(sexes):
+        groups = [[int(v) for v in g.split(",")] for g in re.findall(r"\{ ([\d, ]+) \},", body)]
+        assert len(groups) == 5
+        heads = sorted(h for g in groups for h in g)
+        assert heads == list(range(50)), (s, heads)
+        assert [len(g) for g in groups] == [int(v) for v in counts.group(s + 1).split(",")]
+        assert max(len(g) for g in groups) <= 16
+    assert ("ID_CA_HAIR_BLACK = 3510,\n       ID_CA_HAIR_BROWN = 3511, ID_CA_HAIR_RED = 3512, ID_CA_HAIR_BLONDE = 3513, "
+            "ID_CA_HAIR_OTHER = 3514,") in SOURCE
+    for words in ("Head by hair color:", "Black", "Brown", "Red / Ginger", "Blonde", "Other"):
+        assert f'TRW(L"{words}")' in SOURCE, words
+    assert "c->pick.Hair(id - ID_CA_HAIR_BLACK, roll, roll / 7 + 1);" in SOURCE
+
+
+def test_head_by_hair_color_picks_a_head_of_that_color(harness):
+    """A press picks a head of the group for the sex the pictures show, once more when that is the head now (VV's
+    vvfp_ax_pick_from); Cancel leaves it, OK keeps it (paid as any head change)."""
+    out = harness("y", "money", "5000", "chooser", "0", "1o", "dump", "0")        # Ann (male) head 3: Black's first, 0
+    assert results(out) == [OK] and dump(out)["head"] == 0 and dump(out)["spends"] == 1
+    out = harness("y", "money", "5000", "set", "0", "head", "10", "chooser", "0", "2o", "dump", "0")   # Brown: 10 now
+    assert results(out) == [OK] and dump(out)["head"] == 11
+    out = harness("", "money", "5000", "chooser", "0", "4c", "dump", "0")        # Cancel: unchanged
+    assert results(out) == [CANCELLED] and dump(out)["head"] == 3 and dump(out)["spends"] == 0
+    out = harness("y", "money", "5000", "set", "0", "sex", "1", "chooser", "0", "3o", "dump", "0")     # women's Red
+    assert results(out) == [OK] and dump(out)["head"] == 17
+
+
 def test_change_appearance_pays_only_on_ok_and_cancel_reverts(harness):
     out = harness("", "money", "5000", "chooser", "0", "hhbbc", "dump", "0")
     assert results(out) == [CANCELLED]

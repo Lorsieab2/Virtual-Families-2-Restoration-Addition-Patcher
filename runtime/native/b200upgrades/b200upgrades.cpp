@@ -786,11 +786,50 @@ static bool AppearanceAsked(HWND owner, int slot) {
 }
 
 // The chooser's state: what is picked (nothing is written until OK) and what Undo goes back to.
+// ---- Head by hair color
+// The Virtual Villagers patcher's "Head by hair colour" buttons (the owner, 2026-12-13): Black, Brown, Red / Ginger,
+// Blonde, Other (VV's appearance_extras.h VVFP_AX_HAIR_FIRST 3510..3514; vv2_origins_icons.rc:297-302,
+// vv2_origins_icons.c:3225-3261). Each picks a head of the drawn sex whose hair is that color, another one than now when
+// the group holds another (VV's vvfp_ax_pick_from). The groups: the game's 50 heads of each sex (bigheads00.png, men
+// column 0, women column 3) sorted by the hair in the game's own pictures, as VV sorted its heads ("adjust an index if
+// any head is miscategorised"). Black-and-white, purple, cyan, multicolored, bald and the mohawk are Other.
+enum { HAIR_BLACK, HAIR_BROWN, HAIR_RED, HAIR_BLONDE, HAIR_OTHER, HAIRS, HAIR_MAX = 16 };
+static const unsigned char kHair[2][HAIRS][HAIR_MAX] = {
+    {   // men
+        { 0, 1, 2, 4, 5, 6, 7, 8, 9 },                                           // Black
+        { 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25 },          // Brown
+        { 18, 31, 32, 33, 34, 35, 36, 37 },                                      // Red / Ginger
+        { 26, 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45 },                      // Blonde
+        { 3, 30, 46, 47, 48, 49 },                                               // Other
+    },
+    {   // women
+        { 0, 1, 2, 4, 5, 6, 7 },                                                 // Black
+        { 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26 },        // Brown
+        { 17, 18, 22, 31, 32, 33, 34, 35, 36, 37 },                              // Red / Ginger
+        { 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 },                  // Blonde
+        { 3, 30, 48, 49 },                                                       // Other
+    },
+};
+static const unsigned char kHairN[2][HAIRS] = { { 9, 15, 8, 12, 6 }, { 7, 16, 10, 13, 4 } };
+
+// A head of `color` for `sex` (0 men, 1 women): rows[roll % n], once more when that is the head now (VV's
+// vvfp_ax_pick_from).
+static int HairHead(int sex, int color, int now, unsigned roll, unsigned again) {
+    if (color < 0 || color >= HAIRS) return now;
+    const int s = sex == 1 ? 1 : 0;
+    const int n = kHairN[s][color];
+    int v = kHair[s][color][roll % (unsigned)n];
+    if (v == now && n > 1) v = kHair[s][color][again % (unsigned)n];
+    return v;
+}
+
 struct Picker {
     int slot;
     Look start, now;
     void Begin(int s) { slot = s; start = now = Current(s); }
     void Head(int step) { now.head = StepHead(now.head, step); }
+    // Head by hair color: a head of that color for the sex the pictures show.
+    void Hair(int color, unsigned roll, unsigned again) { now.head = HairHead(DrawnSex(), color, now.head, roll, again); }
     void Body(int step) { now.body = StepBody(now.body, step, DrawnSex()); }
     void Undo() { now = start; }
     // Change sex was made (at once, by its own DLL): the window shows the new sex, and Undo changes keeps it.
@@ -1136,7 +1175,9 @@ static int ShowUpgrades(HWND owner) {
 enum { ID_CA_BODY = 3101, ID_CA_HEAD = 3102, ID_CA_BODY_PREV = 3103, ID_CA_BODY_NEXT = 3104, ID_CA_HEAD_PREV = 3105,
        ID_CA_HEAD_NEXT = 3106, ID_CA_BODY_TEXT = 3110, ID_CA_HEAD_TEXT = 3111, ID_CA_UNDO = 3500, ID_CA_ORIGINAL = 3501,
        ID_CA_RANDOM_HEAD = 3502, ID_CA_RANDOM_BODY = 3503, ID_CA_RANDOM = 3505, ID_CA_SEX = 3506,
-       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_BIRTH_TONE = 3515,
+       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_HAIR_BLACK = 3510,
+       ID_CA_HAIR_BROWN = 3511, ID_CA_HAIR_RED = 3512, ID_CA_HAIR_BLONDE = 3513, ID_CA_HAIR_OTHER = 3514,
+       ID_CA_BIRTH_TONE = 3515,
        ID_CA_LOOK_AUTO = 3520, ID_CA_LOOK_YOUNG = 3521, ID_CA_LOOK_OLD = 3522, ID_CA_PRICE_NOTE = 3530 };
 static const int kTones[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15 };
 static const wchar_t kYoungHeads[] = L"bigheads00.png", kOldHeads[] = L"bigheads10.png",
@@ -1384,6 +1425,11 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_CA_RANDOM_HEAD: c->pick.Head(1 + (int)(GetTickCount() % (UP_HEAD_COUNT - 1))); break;
         case ID_CA_RANDOM_BODY: c->pick.Body(1 + (int)(GetTickCount() % (UP_BODY_COUNT - 1))); break;
         case ID_CA_RANDOM: c->pick.RandomLook(GetTickCount()); break;
+        case ID_CA_HAIR_BLACK: case ID_CA_HAIR_BROWN: case ID_CA_HAIR_RED: case ID_CA_HAIR_BLONDE: case ID_CA_HAIR_OTHER: {
+            const unsigned roll = GetTickCount();
+            c->pick.Hair(id - ID_CA_HAIR_BLACK, roll, roll / 7 + 1);
+            break;
+        }
         case ID_CA_UNDO: c->pick.Undo(); break;
         case ID_CA_ORIGINAL: ResetToOriginal(dlg, c->pick); break;
         case ID_CA_SEX: ChangeSexNow(dlg, c->pick); break;
@@ -1431,7 +1477,7 @@ static void ShowChooser(HWND owner, int slot) {
     NameW(Villager(slot), name, 128);
     const wchar_t *who = name;
     FormatW(caption, 256, TRW(L"Change Appearance: %s"), &who, 1);
-    t.Begin(caption, 330, 306);
+    t.Begin(caption, 330, 334);
     t.Item(STATIC, SS_CENTER, 50, 8, 100, 9, ID_CA_BODY_TEXT, L"");
     t.Item(STATIC, SS_OWNERDRAW, 65, 20, 70, 118, ID_CA_BODY, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 45, 72, 16, 16, ID_CA_BODY_PREV, L"<");
@@ -1447,21 +1493,28 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(BUTTON, BS_AUTORADIOBUTTON, 194, 151, 50, 10, ID_CA_LOOK_OLD, TRW(L"Old"));
     // VV's Random (Young or Old), in the Head look group as in VV (its control id, 3505)
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 248, 149, 58, 13, ID_CA_RANDOM, TRW(L"Random"));
-    t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 28, -1, TRW(L"Randomize"));
+    t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 56, -1, TRW(L"Randomize"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 183, 80, 13, ID_CA_RANDOM_HEAD, TRW(L"Random head"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 114, 183, 80, 13, ID_CA_RANDOM_BODY, TRW(L"Random body"));
-    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 206, 290, 10, ID_CA_PRESENTATION,
+    // VV's Head by hair colour row (vv2_origins_icons.rc:297-302: its ids 3510-3514), its words on a line of their own
+    t.Item(STATIC, SS_LEFT, 26, 200, 280, 9, -1, TRW(L"Head by hair color:"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 211, 52, 13, ID_CA_HAIR_BLACK, TRW(L"Black"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 82, 211, 52, 13, ID_CA_HAIR_BROWN, TRW(L"Brown"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 138, 211, 60, 13, ID_CA_HAIR_RED, TRW(L"Red / Ginger"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 202, 211, 52, 13, ID_CA_HAIR_BLONDE, TRW(L"Blonde"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 258, 211, 48, 13, ID_CA_HAIR_OTHER, TRW(L"Other"));
+    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 234, 290, 10, ID_CA_PRESENTATION,
            TRW(L"Gender presentation: use the other sex's look"));
-    t.Item(STATIC, SS_LEFT, 20, 223, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
-    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 221, 110, 160, ID_CA_TONE, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 220, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
-    t.Item(STATIC, SS_CENTER, 16, 240, 298, 18, ID_CA_PRICE_NOTE, L"");
+    t.Item(STATIC, SS_LEFT, 20, 251, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 249, 110, 160, ID_CA_TONE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 248, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
+    t.Item(STATIC, SS_CENTER, 16, 268, 298, 18, ID_CA_PRICE_NOTE, L"");
     // the row's three buttons share the window's width, so a longer translation ("Annuler les changements") fits
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 264, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 264, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 284, 54, 16, IDOK, TRW(L"OK"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 284, 54, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 292, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 292, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 292, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 312, 54, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 312, 54, 16, IDCANCEL, TRW(L"Cancel"));
     DialogBoxIndirectParamW(gModule, t.Get(), owner, ChooserProc, (LPARAM)&c);
     DropToned(c.tonedHead);
     DropToned(c.tonedBody);
@@ -1612,7 +1665,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int 
     return AppearanceAsked(0, slot) ? 1 : 0;
 }
 // The chooser, by its buttons: h / H next / previous head, b / B body, s Change sex..., p gender presentation,
-// a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), r Reset to original,
+// a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), 1-5 Head by hair color
+// (Black, Brown, Red / Ginger, Blonde, Other; the group's first head, its second when that is the head now), r Reset to original,
 // u Undo changes, o OK (the chooser stays open unless OK closes it), c Cancel. The result of the last OK, or -1.
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, const char *keys) {
     if (!Living(Villager(slot))) return RES_INVALID;
@@ -1630,6 +1684,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, 
         case 'y': p.HeadLook(LOOK_YOUNG); break;
         case 'O': p.HeadLook(LOOK_OLD); break;
         case 'R': p.RandomLook(0); break;
+        case '1': case '2': case '3': case '4': case '5': p.Hair(*k - '1', 0, 1); break;   // Head by hair color
         case 'r': ResetToOriginal(0, p); break;
         case 'u': p.Undo(); break;
         case 'o': return CommitLook(0, slot, p.now);    // OK closes the chooser, whatever it did

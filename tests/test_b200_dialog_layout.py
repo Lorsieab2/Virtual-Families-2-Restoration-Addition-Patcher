@@ -612,7 +612,7 @@ NAMES = sorted(DIALOGS)
 def test_every_dialog_is_found():
     """Each Win32 dialog the DLLs and Pick an Event build is read, with all its controls."""
     counts = {name: len(DIALOGS[name][2]) for name in NAMES}
-    assert counts == {"change-appearance": 26, "custom-event-editor": 20, "custom-event-popup": 6,
+    assert counts == {"change-appearance": 32, "custom-event-editor": 20, "custom-event-popup": 6,
                       "custom-event-text": 2, "custom-events": 9,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
                       "custom-events-writer": 14, "details-upgrades": 26, "owned-upgrades": 23, "pick-an-event": 6,
