@@ -152,7 +152,7 @@
         "Keeps a Family History log for each family: one dated record for each marriage, remarriage, divorce, conception, birth, death, rename and Random Event.",
         "Each person is written with name, age, sex, head and body. Twins and triplets are marked, each death names its cause, and each marriage names the current spouse and any earlier one.",
         "Random Events are marked Email Event or Popup Event, with the choice. Children who join or leave home, each new generation, a new family, Start Over and Evict Family are noted too.",
-        "Once a game day, a Daily changes record lists anyone whose health went up or down, or who fell sick or got well, on their own.",
+        "Once a game day, a Daily changes record lists anyone whose health went up or down, or who fell sick or got well, on their own. A change of looks is written at the next save, when the game keeps it.",
         "A family you already have gets its past filled in once from its Family Tree, marked \"backfilled, no date\".",
         "The log is a text file in your save folder: Virtual Families 2 Patcher\\Save N\\Logs\\Family History.",
         "It is on by default: Enable/Disable Patches installs it. Unticking it and rebuilding turns it off; written logs are kept.",

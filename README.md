@@ -1329,7 +1329,9 @@ release bundle, like almost everything else)
   box, a new family, Start Over and Evict Family, and every Random Event as `Email Event: <subject>` or
   `Popup Event: <title>`, the text its dialog shows, with the choice made; and once a game day a `Daily changes`
   record for each family member whose health or sickness changed on its own (the Virtual Villagers Fun
-  Patcher's; a time skip is one record). Rename Family (Tools tab) adds a
+  Patcher's; a time skip is one record). A change of looks (an `Appearance changed` record: Change Appearance, a
+  skin tone, gender presentation, Change sex, Reset to original) is written at the family's next save, as the
+  Virtual Villagers Fun Patcher writes it, so the log never runs ahead of the save. Rename Family (Tools tab) adds a
   `Family Renamed` record to a slot
   that has a log. Virtual Families 2 has no family surname, so each file is headed with the player name the save holds. An
   existing family's past is filled in once from its Family Tree, marked "backfilled, no date". No other
