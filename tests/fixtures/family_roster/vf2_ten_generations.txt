@@ -1,1303 +1,233 @@
 Virtual Families 2 Family Roster
 Family: Lorsieab2 (Save 4)
 Written: 2026-12-14 09:30:00
-Family members: 93 (30 living)
+Family members at home: 30
 
 Family member 1
-  Name: Jessiana
-  Generation: I
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 10
-  Body: 7
-  Skin tone: Ebony
-  Career: Lens Crafter
-  Likes: running
-  Spouse: Crimson
-    Head: 24
-    Body: 9
-  Revived: no
-
-Family member 2
-  Name: Crimson
-  Generation: I
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 24
-  Body: 9
-  Career: Watch Fixer
-  Likes: pinball
-  Dislikes: swimming
-  Spouse: Jessiana
-    Head: 10
-    Body: 7
-  Revived: no
-
-Family member 3
   Name: Gipsi
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 6
   Body: 33
   Career: Master Sustainability Consultant
   Revived: no
 
-Family member 4
+Family member 2
   Name: Ice
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 37
   Body: 11
   Career: Master QA Engineer
   Revived: no
 
-Family member 5
+Family member 3
   Name: Giga
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 20
   Body: 0
   Career: Master Silverware Polisher
   Revived: no
 
-Family member 6
+Family member 4
   Name: Marania
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 38
   Body: 31
   Career: Master Film Processor
   Revived: no
 
-Family member 7
+Family member 5
   Name: Camino
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 49
   Body: 48
   Career: Master Candle Maker
   Revived: no
 
-Family member 8
+Family member 6
   Name: Vesta
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 7
   Body: 42
   Career: Master Pickler
   Revived: no
 
-Family member 9
+Family member 7
   Name: Sophina
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 1
   Body: 14
   Career: Master Dress Maker
   Revived: no
 
-Family member 10
+Family member 8
   Name: Aurora
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 49
   Body: 10
   Career: Master Artist
   Revived: no
 
-Family member 11
+Family member 9
   Name: Fargetto
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 48
   Body: 40
   Career: Master Cupcake Designer
   Revived: no
 
-Family member 12
+Family member 10
   Name: Brunono
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 11
   Body: 24
   Career: Master Screenplay Writer
   Revived: no
 
-Family member 13
+Family member 11
   Name: Katania
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 3
   Body: 18
   Career: Master Mustard Bottler
   Revived: no
 
-Family member 14
+Family member 12
   Name: Droid
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 34
   Body: 19
   Career: Master Watch Fixer
   Revived: no
 
-Family member 15
+Family member 13
   Name: Sam
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 40
   Body: 43
   Career: Master Ketchup Bottler
   Revived: no
 
-Family member 16
+Family member 14
   Name: Trishie
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 39
   Body: 9
   Career: Master Personal Cook
   Revived: no
 
-Family member 17
+Family member 15
   Name: Gemma
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 16
   Body: 3
   Career: Master Spice Mixer
   Revived: no
 
-Family member 18
+Family member 16
   Name: Paulozo
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 25
   Body: 39
   Career: Master Sauce Designer
   Revived: no
 
-Family member 19
+Family member 17
   Name: Galatia
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 48
   Body: 10
   Career: Master Board Game Designer
   Revived: no
 
-Family member 20
+Family member 18
   Name: Soonette
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 11
   Body: 14
   Career: Master Comic Collector
   Revived: no
 
-Family member 21
+Family member 19
   Name: Rosetta
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 30
   Body: 45
   Career: Master Recipe Inventor
   Revived: no
 
-Family member 22
+Family member 20
   Name: Astro
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 15
   Body: 38
   Career: Master Picture Framer
   Revived: no
 
-Family member 23
+Family member 21
   Name: Bingory
   Generation: I
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 23
   Body: 36
   Career: Master Denture Maker
   Revived: no
 
-Family member 24
+Family member 22
   Name: Sonoma
   Generation: I
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 27
   Body: 35
   Career: Master Programmer
   Revived: no
 
-Family member 25
-  Name: Brunory
-  Generation: II
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 8
-  Body: 32
-  Skin tone: Porcelain
-  Dislikes: red
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 26
-  Name: Brenina
-  Generation: II
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 31
-  Body: 41
-  Career: Publicist
-  Dislikes: rocks
-  Spouse: Logino
-    Head: 36
-    Body: 47
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 27
-  Name: Mafalda
-  Generation: II
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 39
-  Body: 6
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 28
-  Name: Logino
-  Generation: II
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 30
-  Body: 26
-  Dislikes: wind
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 29
-  Name: Seven
-  Generation: II
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 38
-  Body: 30
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 30
-  Name: Sophetta
-  Generation: II
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 45
-  Body: 5
-  Likes: sunlight
-  Dislikes: makeup
-  Parents:
-    Father: Crimson
-      Head: 24
-      Body: 9
-    Mother: Jessiana
-      Head: 10
-      Body: 7
-  Revived: no
-
-Family member 31
-  Name: Logino
-  Generation: II
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 36
-  Body: 47
-  Career: Screenplay Writer
-  Likes: jumping
-  Spouse: Brenina
-    Head: 31
-    Body: 41
-  Revived: no
-
-Family member 32
-  Name: Balory
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 20
-  Body: 41
-  Dislikes: cars
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 33
-  Name: Marcone
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 31
-  Body: 10
-  Likes: water exercising
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 34
-  Name: Pennette
-  Generation: III
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 38
-  Body: 41
-  Career: Caterer
-  Likes: roses
-  Spouse: Harry
-    Head: 27
-    Body: 37
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 35
-  Name: Pierur
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 35
-  Body: 30
-  Likes: laundry
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 36
-  Name: Akino
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 31
-  Body: 46
-  Dislikes: flossing
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 37
-  Name: Uolle
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 12
-  Body: 36
-  Likes: strolling
-  Dislikes: bread, spiders
-  Parents:
-    Father: Logino
-      Head: 36
-      Body: 47
-    Mother: Brenina
-      Head: 31
-      Body: 41
-  Revived: no
-
-Family member 38
-  Name: Harry
-  Generation: III
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 27
-  Body: 37
-  Career: History Tutor
-  Likes: heights
-  Dislikes: dreaming
-  Spouse: Pennette
-    Head: 38
-    Body: 41
-  Revived: no
-
-Family member 39
-  Name: Lex
-  Generation: IV
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 2
-  Body: 27
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 40
-  Name: Hacker
-  Generation: IV
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 11
-  Body: 3
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 41
-  Name: Lux
-  Generation: IV
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 6
-  Body: 37
-  Dislikes: ants
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 42
-  Name: Pixel
-  Generation: IV
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 27
-  Body: 39
-  Likes: green, stories
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 43
-  Name: Bengu
-  Generation: IV
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 34
-  Body: 45
-  Career: Music Critic
-  Dislikes: chicken, Internet
-  Spouse: Margania
-    Head: 16
-    Body: 37
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 44
-  Name: Marcolo
-  Generation: IV
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 34
-  Body: 45
-  Dislikes: chicken, Internet
-  Parents:
-    Father: Harry
-      Head: 27
-      Body: 37
-    Mother: Pennette
-      Head: 38
-      Body: 41
-  Revived: no
-
-Family member 45
-  Name: Margania
-  Generation: IV
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 16
-  Body: 37
-  Career: QA Engineer
-  Likes: heights
-  Dislikes: roses, grass
-  Spouse: Bengu
-    Head: 34
-    Body: 45
-  Revived: no
-
-Family member 46
-  Name: Zest
-  Generation: V
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 31
-  Body: 32
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 47
-  Name: Franie
-  Generation: V
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 31
-  Body: 32
-  Career: Graphic Designer
-  Spouse: Pop
-    Head: 44
-    Body: 10
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 48
-  Name: Liliana
-  Generation: V
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 26
-  Body: 2
-  Likes: meat
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 49
-  Name: Francone
-  Generation: V
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 42
-  Body: 27
-  Likes: vegetables, shaving
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 50
-  Name: Kikhi
-  Generation: V
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 2
-  Body: 13
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 51
-  Name: Balozo
-  Generation: V
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 2
-  Body: 13
-  Parents:
-    Father: Bengu
-      Head: 34
-      Body: 45
-    Mother: Margania
-      Head: 16
-      Body: 37
-  Revived: no
-
-Family member 52
-  Name: Pop
-  Generation: V
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 44
-  Body: 10
-  Career: Blogger
-  Likes: milk
-  Dislikes: airplanes
-  Spouse: Franie
-    Head: 31
-    Body: 32
-  Revived: no
-
-Family member 53
-  Name: Akila
-  Generation: VI
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 37
-  Body: 27
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 54
-  Name: Decibel
-  Generation: VI
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 19
-  Body: 4
-  Likes: music
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 55
-  Name: Luciana
-  Generation: VI
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 11
-  Body: 8
-  Career: Nut Processor
-  Dislikes: sweets, cooking
-  Spouse: Brunory
-    Head: 6
-    Body: 23
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 56
-  Name: Saphette
-  Generation: VI
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 34
-  Body: 15
-  Likes: dirt
-  Dislikes: Internet
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 57
-  Name: Dur
-  Generation: VI
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 29
-  Body: 23
-  Likes: jokes
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 58
-  Name: Emma
-  Generation: VI
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 45
-  Body: 5
-  Likes: peanut butter
-  Parents:
-    Father: Pop
-      Head: 44
-      Body: 10
-    Mother: Franie
-      Head: 31
-      Body: 32
-  Revived: no
-
-Family member 59
-  Name: Brunory
-  Generation: VI
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 6
-  Body: 23
-  Career: Doughnut Decorator
-  Likes: outdoors
-  Spouse: Luciana
-    Head: 11
-    Body: 8
-  Revived: no
-
-Family member 60
-  Name: Beta
-  Generation: VII
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 48
-  Body: 25
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 61
-  Name: Marcor
-  Generation: VII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 49
-  Body: 32
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 62
-  Name: Marella
-  Generation: VII
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 48
-  Body: 37
-  Career: Architect
-  Dislikes: coffee
-  Spouse: Vulcano
-    Head: 25
-    Body: 14
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 63
-  Name: Logur
-  Generation: VII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 15
-  Body: 1
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 64
-  Name: Maresse
-  Generation: VII
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 17
-  Body: 45
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 65
-  Name: Aipad
-  Generation: VII
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 8
-  Body: 43
-  Parents:
-    Father: Brunory
-      Head: 6
-      Body: 23
-    Mother: Luciana
-      Head: 11
-      Body: 8
-  Revived: no
-
-Family member 66
-  Name: Vulcano
-  Generation: VII
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 25
-  Body: 14
-  Career: Toaster Repairer
-  Likes: fish, sitting
-  Dislikes: dusting
-  Spouse: Marella
-    Head: 48
-    Body: 37
-  Revived: no
-
-Family member 67
-  Name: Orbit
-  Generation: VIII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 13
-  Body: 26
-  Likes: dancing
-  Dislikes: shaving
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 68
-  Name: Siberia
-  Generation: VIII
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 44
-  Body: 23
-  Likes: rocks
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 69
-  Name: Pierolo
-  Generation: VIII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 3
-  Body: 3
-  Dislikes: babies
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 70
-  Name: Brunor
-  Generation: VIII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 1
-  Body: 27
-  Likes: rice, makeup
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 71
-  Name: Francozo
-  Generation: VIII
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 1
-  Body: 27
-  Career: Eyeglass Repairer
-  Likes: rice, makeup
-  Spouse: Montana
-    Head: 16
-    Body: 11
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 72
-  Name: Spot
-  Generation: VIII
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 1
-  Body: 27
-  Likes: rice, makeup
-  Parents:
-    Father: Vulcano
-      Head: 25
-      Body: 14
-    Mother: Marella
-      Head: 48
-      Body: 37
-  Revived: no
-
-Family member 73
-  Name: Montana
-  Generation: VIII
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 16
-  Body: 11
-  Career: BBQ Sauce Creator
-  Dislikes: the dark
-  Spouse: Francozo
-    Head: 1
-    Body: 27
-  Revived: no
-
-Family member 74
-  Name: Veronica
-  Generation: IX
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 44
-  Body: 46
-  Likes: holidays
-  Dislikes: trains
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 75
-  Name: Trishia
-  Generation: IX
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 44
-  Body: 46
-  Likes: holidays
-  Dislikes: trains
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 76
-  Name: Cyber
-  Generation: IX
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 39
-  Body: 19
-  Likes: gardening
-  Dislikes: fish, peanut butter
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 77
-  Name: Stepholo
-  Generation: IX
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 49
-  Body: 0
-  Likes: ants
-  Dislikes: bread
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 78
-  Name: Geometry
-  Generation: IX
-  Age: unknown
-  Sex: Female
-  Alive: no (died)
-  Head: 3
-  Body: 3
-  Career: Fruit Examiner
-  Likes: brushing teeth
-  Spouse: Nero
-    Head: 25
-    Body: 45
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 79
-  Name: Trishella
-  Generation: IX
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 36
-  Body: 32
-  Likes: resting
-  Dislikes: pinball
-  Parents:
-    Father: Francozo
-      Head: 1
-      Body: 27
-    Mother: Montana
-      Head: 16
-      Body: 11
-  Revived: no
-
-Family member 80
-  Name: Nero
-  Generation: IX
-  Age: unknown
-  Sex: Male
-  Alive: no (died)
-  Head: 25
-  Body: 45
-  Career: Pen Designer
-  Spouse: Geometry
-    Head: 3
-    Body: 3
-  Revived: no
-
-Family member 81
+Family member 23
   Name: Jessie
   Generation: X
   Age: 18
   Sex: Female
-  Alive: yes
   Head: 48
   Body: 49
   Career: Master Shoe Repairer
@@ -1314,101 +244,11 @@ Family member 81
       Body: 3
   Revived: no
 
-Family member 82
-  Name: Cocoa
-  Generation: X
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 47
-  Body: 33
-  Parents:
-    Father: Nero
-      Head: 25
-      Body: 45
-    Mother: Geometry
-      Head: 3
-      Body: 3
-  Revived: no
-
-Family member 83
-  Name: Droopy
-  Generation: X
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 10
-  Body: 4
-  Likes: crab meat
-  Parents:
-    Father: Nero
-      Head: 25
-      Body: 45
-    Mother: Geometry
-      Head: 3
-      Body: 3
-  Revived: no
-
-Family member 84
-  Name: Lucky
-  Generation: X
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 15
-  Body: 17
-  Likes: computers
-  Parents:
-    Father: Nero
-      Head: 25
-      Body: 45
-    Mother: Geometry
-      Head: 3
-      Body: 3
-  Revived: no
-
-Family member 85
-  Name: Franila
-  Generation: X
-  Age: unknown
-  Sex: Female
-  Alive: no (no longer in the house)
-  Head: 12
-  Body: 24
-  Parents:
-    Father: Nero
-      Head: 25
-      Body: 45
-    Mother: Geometry
-      Head: 3
-      Body: 3
-  Revived: no
-
-Family member 86
-  Name: Lucky
-  Generation: X
-  Age: unknown
-  Sex: Male
-  Alive: no (no longer in the house)
-  Head: 39
-  Body: 13
-  Likes: running, green
-  Dislikes: rocks
-  Parents:
-    Father: Nero
-      Head: 25
-      Body: 45
-    Mother: Geometry
-      Head: 3
-      Body: 3
-  Revived: no
-
-Family member 87
+Family member 24
   Name: Marcino
   Generation: X
   Age: 18
   Sex: Male
-  Alive: yes
   Head: 38
   Body: 28
   Career: Master Food Photographer
@@ -1417,12 +257,11 @@ Family member 87
     Body: 49
   Revived: yes
 
-Family member 88
+Family member 25
   Name: Doc
   Generation: XI
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 6
   Body: 29
   Career: Master Board Game Designer
@@ -1435,12 +274,11 @@ Family member 88
       Body: 49
   Revived: no
 
-Family member 89
+Family member 26
   Name: Marcetto
   Generation: XI
   Age: 0
   Sex: Male
-  Alive: yes
   Head: 25
   Body: 18
   Career: Master Mail-order Baker
@@ -1453,12 +291,11 @@ Family member 89
       Body: 49
   Revived: no
 
-Family member 90
+Family member 27
   Name: Prisma
   Generation: XI
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 32
   Body: 21
   Career: Master Jewelry Cleaner
@@ -1471,12 +308,11 @@ Family member 90
       Body: 49
   Revived: no
 
-Family member 91
+Family member 28
   Name: Purple
   Generation: XI
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 32
   Body: 21
   Career: Master Puzzle Maker
@@ -1489,12 +325,11 @@ Family member 91
       Body: 49
   Revived: no
 
-Family member 92
+Family member 29
   Name: Saphiana
   Generation: XI
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 6
   Body: 33
   Career: Master Math Tutor
@@ -1508,12 +343,11 @@ Family member 92
       Body: 49
   Revived: no
 
-Family member 93
+Family member 30
   Name: Star
   Generation: XI
   Age: 0
   Sex: Female
-  Alive: yes
   Head: 0
   Body: 47
   Career: Master Book Reviewer

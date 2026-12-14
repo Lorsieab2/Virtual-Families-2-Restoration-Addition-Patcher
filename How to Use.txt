@@ -522,14 +522,17 @@ session saves in Documents and tells you once; the Save Folder window shows
 the last problem. A OneDrive folder works, but cloud syncing can lock a save
 file for a moment while it uploads.
 Write Family Roster (on the Tools tab, beside Save Folder, and in the Family
-Tree Maker's Tools menu) writes one text file listing every family member of
-the save you pick, the living and the dead: name, generation, age, sex, head
-and body, skin tone, career, likes and dislikes, spouse, parents (with their
-head and body) and whether they were revived. It is <save folder>\Virtual
-Families 2 Patcher\Save <N>\Logs\Family Roster\Family Roster.txt; more than
-256 people go on in Family Roster 2.txt and so on. Writing again replaces it.
-The save is only read, so the game may be running. Start Over clears the
-slot's logs, this roster too: write it again for the new family.
+Tree Maker's Tools menu) writes one text file listing the family members
+living at home in the save you pick: only the living, as the Virtual Villagers
+roster. The dead, those who left home or the house and babies not yet born
+stay in the logs and on the family tree. Each has a name, generation, age,
+sex, head and body, skin tone, career, likes and dislikes, spouse, parents
+(with their head and body) and whether they were revived. It is <save
+folder>\Virtual Families 2 Patcher\Save <N>\Logs\Family Roster\Family
+Roster.txt; more than 256 people go on in Family Roster 2.txt and so on.
+Writing again replaces it. The save is only read, so the game may be running.
+Start Over clears the slot's logs, this roster too: write it again for the new
+family.
 Game Text opens Picture Studio on its Text tab: write anything in the game's
 own four fonts and save it as a PNG picture. Type or paste any text (Clear
 empties it), pick the font, Align, the color and Opacity, and add accents or

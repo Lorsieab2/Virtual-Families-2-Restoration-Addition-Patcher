@@ -201,12 +201,14 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   `tests/test_save_folder_companion.py`.
 - **Write Family Roster...** (Tools tab, beside Save Folder...; also the Family Tree Maker's Tools > Write Family
   Roster; the owner's #40, the Virtual Villagers patcher's Village Population roster, as the Virtual Families 1
-  patcher's) - writes, only when asked, one text file listing every family member of the chosen save:
+  patcher's) - writes, only when asked, one text file listing the family members living at home in the chosen save:
   `Virtual Families 2 Patcher\Save <N>\Logs\Family Roster\Family Roster.txt` (UTF-8, Windows line ends; more than
   256 people go on in `Family Roster 2.txt` and so on, and higher-numbered files a larger family left are deleted).
-  Each block: name, generation, age, sex, alive (or died / no longer in the house) with the cause of death, left
-  home, head and body, skin tone, career, expecting, likes and dislikes, each spouse and both parents with their head
-  and body, and revived (the Family History log's `Revived` record, or the older `Arrived` one). The Virtual
+  Only the living, as the Virtual Villagers roster (its `living_villager`): the dead, those who left home (college,
+  Boarding School, The Talent Scout) or the house (Divorce Spouse) and babies not yet born are left out; they stay in
+  the logs and on the family tree. Each block: name, generation, age, sex, head and body, skin tone, career,
+  expecting, likes and dislikes, each spouse and both parents with their head and body, and revived (the Family
+  History log's `Revived` record, or the older `Arrived` one). The Virtual
   Villagers fields Virtual Families 2 has no counterpart for (custom title, special villager, mask, faction, the
   father of a carried child, skills) are left out. Every file is written to a `.tmp`, flushed and moved over the old
   one, so a failed write leaves the old roster as it was; the save and the other logs are only read; each write is
