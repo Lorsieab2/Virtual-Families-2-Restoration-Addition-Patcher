@@ -21,6 +21,27 @@ parent 1 or parent 2 of the current generation answers 1; nobody else's answer c
 no-career villager of 380+ at home). The Family History DLL takes the father from the game's own Impregnate, so its
 Conception and Birth records name them.
 
+**One pregnancy per house** (B213). The game keeps ONE list of reserved baby places (theGameState +25AB0h..+25AB8h),
+`CVillager::Impregnate` overwrites it without looking, and the game's own checks before a try look at the couple only.
+A late wife brought back WITH HER CAREER is the first woman `GetMatriarch` finds when her place is before the current
+wife's, so before B213 she could become pregnant while the current wife was expecting, and the first baby never
+arrived. The two calls that start a pregnancy now ask `VF2SomeoneExpecting` (generated code in every variant, not
+gated by the Revive setting, so a revival made before Revive was turned off is covered too): anybody active and alive
+in the house with the pregnancy field (+6B18h) set.
+
+* `CVillagerPlans::ProcessCurrentPlan`'s Impregnate call goes to `VF2ImpregnateAndClearForce` (Cheat Upgrades' wrapper,
+  every variant). While someone is expecting it answers false without calling Impregnate. The step then takes its
+  own exit for a failed Impregnate, the same one as for no mother: nothing happens, and the one-shot pregnancy cheats
+  stay armed.
+* `theMainScene::TryToMakeBaby`'s entry trampoline calls `VF2SkipTryToMakeBaby` (it was
+  `VF2SkipSameSexTryToMakeBaby`): the same-sex / six-child rule, or someone expecting. It leaves before
+  ChanceOfPregnancy / Impregnate. The private-time label still reads the same-sex rule alone.
+
+A mother who died expecting does not count: her babies are lost (the delivery runs for the living only), and, as in
+the game, the house can have a baby again. Once the baby is born, a revived wife can have a baby as before. The guard
+is not in `VF2ReviveParentCareerType`: GetMatriarch has many callers (retail 0x498D40 has 23, the delivery block among
+them), and none of them may lose the mother while someone is expecting. Tests: tests/test_pregnancy_any_carrier.py.
+
 ## The pieces
 
 | Piece | Where | What |
@@ -118,6 +139,9 @@ Fixed (the end-to-end check, 2026-11-27):
    `Family role: Family member (shown under the current spouse in the Family Tree)`.
 4a. A revived spouse at 20 with no career and their partner can have a baby; the Family History log names them as a
    parent.
+4b. One pregnancy per house: the current wife expecting, the late wife revived (with her career, in a place before
+   the current wife's): drops and private time for the husband and the late wife start no pregnancy until the
+   baby is born; the current wife's baby is born as hers; then the late wife can conceive.
 5. Save, quit, reload: the revived person is there; the snapshot list no longer offers them.
 6. The Family History log (if on) gets a `Revived` record (Virtual Families 1's layout: Name, Age, Sex, Head, Body, Age at death, `How: Revive a Family Member`, Returned as, Family role, Generation; before 2026-12-03 an `Arrived` record with `How: Revived (Revive a Family Member)`, which every reader still reads as a revival).
 7. Not offered: someone alive, away at college / Boarding School / Talent Scout, divorced, or of an earlier
