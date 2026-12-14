@@ -16,8 +16,9 @@
 // draws that read the sex (b200_looks_sites.py: DrawVillager, DrawDetailVillager, the Random Event picture) are
 // spliced to read the DRAWN sex: the other value while the flag is on. Everything else reads the field as before.
 //
-// Loaded by the Story / Cheat Upgrades DLL while vf2gender.ini says [Patches] ChangeSexAndGender=1. Files and people:
-// looks_common.h.
+// Started by vf2outfits_b200.dll (Fix Vanilla Game Bugs) when this file is beside it, so Change Appearance offers it
+// without Cheat Upgrades (the owner, 2026-12-13, #28); also loaded by the Story / Cheat Upgrades DLL while vf2gender.ini
+// says [Patches] ChangeSexAndGender=1. B200Gender_Startup installs once. Files and people: looks_common.h.
 
 #include "../b200looks/looks_common.h"
 

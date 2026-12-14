@@ -242,7 +242,7 @@ def test_the_translations_template_lists_its_texts():
     import json
     rows = json.loads((ROOT / "src" / "vf2_patch_strings.json").read_text(encoding="utf-8"))["literals"]
     english = {r["english"] for r in rows}
-    for text in ("Grant Youth (-35 years, min age 5)", "Not enough money.", "Upgrades for %s"):
+    for text in ("Grant Youth (-35 years, min age 5)", "Not enough money.", "Villager Upgrades"):
         assert text in english, text
     assert {r["english"] for r in ps.marked_texts()} <= english
 
@@ -409,7 +409,7 @@ def test_set_age_to_18_and_its_log_line(harness):
     out = harness("y", "money", "60000", "set", "0", "age", "1300", "buy", "0", str(AGE18), "dump", "0")
     assert results(out) == [OK] and dump(out)["age"] == 360
     assert "LOG Values slot 0 how Set Age to 18 (Upgrades) old 65 100 80 70 60 new 18 100 80 70 60" in out
-    assert "BOX [Upgrades] Set Age to 18 completed." in out
+    assert "BOX [Villager Upgrades] Set Age to 18 completed." in out
 
 
 def test_grant_youth_rules(harness):
@@ -546,7 +546,7 @@ def test_change_appearance_asks_the_price_first(harness):
     is the purchase)."""
     out = harness("y", "money", "5000", "appearance", "0", "dump", "0")
     assert results(out) == [1] and dump(out)["spends"] == 0 and not any(x.startswith("LOG") for x in out)
-    assert boxes(out) == ["BOX [Upgrades] Do you want to buy Change Appearance for $5,000?|Press OK to confirm, or "
+    assert boxes(out) == ["BOX [Villager Upgrades] Do you want to buy Change Appearance for $5,000?|Press OK to confirm, or "
                           "Cancel. -> OK"]
     out = harness("n", "money", "5000", "appearance", "0", "dump", "0")
     assert results(out) == [0] and dump(out)["spends"] == 0
@@ -587,7 +587,7 @@ def test_change_sex_asks_yes_no_and_is_done_at_once(harness):
 def test_reset_to_original_uses_vvs_words_and_asks_before_the_sex(harness):
     # not known: VV's words, nothing changed
     out = harness("", "chooser", "0", "ro", "dump", "0")
-    assert "BOX [Upgrades] Original look not known. Nothing was changed." in out
+    assert "BOX [Villager Upgrades] Original look not known. Nothing was changed." in out
     assert results(out) == [NO_CHANGE] and dump(out)["head"] == 3
     # known, the same sex: no question; OK keeps it like any change (the genetics warning, the price)
     out = harness("y", "money", "5000", "orig", "0", "10", "11", "chooser", "0", "ro", "dump", "0")
@@ -596,7 +596,7 @@ def test_reset_to_original_uses_vvs_words_and_asks_before_the_sex(harness):
     # known, the other sex: asked first; No changes nothing at all
     out = harness("n", "money", "5000", "orig", "1", "10", "11", "chooser", "0", "ro", "dump", "0")
     box, unchanged = boxes(out)                 # the question, then OK's own "unchanged" notice
-    assert unchanged == "BOX [Upgrades] The appearance is unchanged. No money has been deducted."
+    assert unchanged == "BOX [Villager Upgrades] The appearance is unchanged. No money has been deducted."
     assert box.startswith("BOX [Reset to original] Reset Ann to their original look?||Their original sex is female, "
                           "so the sex is changed back at once.")
     assert results(out) == [NO_CHANGE] and (dump(out)["head"], dump(out)["sex"]) == (3, 0)
@@ -640,7 +640,7 @@ def test_the_chooser_matches_vv():
     # the price question before the chooser, then back to the Upgrades window after every row (VV's detail loop)
     on = code[code.index("static int __cdecl OnUpgradeMe("):]
     on = on[:on.index("\n}\n")]
-    assert "for (;;) {" in on and "const int row = ShowUpgrades(owner, slot);" in on
+    assert "for (;;) {" in on and "const int row = ShowUpgrades(owner);" in on
     assert "if (AppearanceAsked(owner, slot)) ShowChooser(owner, slot);" in on
     assert "if (!Living(Villager(slot))) return 0;" in on
 
@@ -814,3 +814,23 @@ def test_head_look_keeps_follows_and_draws(tmp_path):
                        "headlook: ok")
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data"
     assert sorted(p.name for p in data.iterdir()) == ["Head Look"]
+
+
+def test_a_row_that_would_change_nothing_stays_clickable_with_vvs_words():
+    """The owner (2026-12-13, upgrade-menu batch A #18): rows that would change nothing stay clickable, as VV's
+    (data/upgrade_menu_parity_contract.json: VV2's and VV4's Details rows "remain visible and clickable; checkmarks are
+    informational and no-op outcomes remain action-specific"). No Buy button is ever grayed; a click on a row that would
+    change nothing says so in VV's words (vv2_origins_icons.c ShowVV2UpgradeResult: "This villager is already full of
+    youth. No tech points have been deducted.", with money for tech points and family member for villager) and charges
+    nothing. Only the time skip, when it cannot run, is grayed (VV: unavailable rows are disabled)."""
+    src = SOURCE.replace("\r\n", "\n")
+    proc = src.split("static INT_PTR CALLBACK UpgradesProc(", 1)[1].split("\n}\n", 1)[0]
+    build = src.split("static int ShowUpgrades(", 1)[1].split("\n}\n", 1)[0]
+    assert re.findall(r"EnableWindow\(GetDlgItem\(dlg, (\w+)\)", proc) == ["ROW_TIME_SKIP"]
+    assert "WS_DISABLED" not in build and "ShowWindow" not in proc
+    assert "t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L\"Buy\"));" in build
+    for words in ("This family member is already full of youth. No money has been deducted.",
+                  "This family member already likes Running. No money has been deducted.",
+                  "No changes were needed. No money has been deducted.",
+                  "The appearance is unchanged. No money has been deducted."):
+        assert f'TRW(L"{words}")' in src

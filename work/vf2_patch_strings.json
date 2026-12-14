@@ -16267,22 +16267,13 @@
    "is_format": null
   },
   {
-   "name": "upgrades.upgrades",
-   "english": "Upgrades",
+   "name": "upgrades.villager_upgrades",
+   "english": "Villager Upgrades",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
-  },
-  {
-   "name": "upgrades.upgrades_for_s",
-   "english": "Upgrades for %s",
-   "wide": true,
-   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
-   "max_length": 80,
-   "is_format": true
   },
   {
    "name": "upgrades.warning_this_will_change_the_family_memb",
