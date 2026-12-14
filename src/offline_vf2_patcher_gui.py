@@ -117,10 +117,10 @@ SELECT_ALL_OFF_SETTING_IDS = (frozenset(difficulty_sliders.SETTING_IDS) - SELECT
 # always has: Owner's Defaults or the player's own tick turns them on.
 CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {
     difficulty_sliders.NEVER_FAILS_SETTING_ID}
-# Enable All Main Patches ticks the Main Patches only: a Main row that needs an unticked row of another section (Change
-# Sex and Gender Presentation needs Cheat Upgrades, an Optional row; the owner, 2026-12-13, #29: the row is under Main
-# Patches) is left off, with a Run Log line, so the button never turns a cheat on. Ticking the row itself still ticks
-# what it needs.
+# Enable All Main Patches ticks the Main Patches only: a Main row that needs an unticked row of another section (as
+# Change Sex and Gender Presentation needed Cheat Upgrades, an Optional row, when the owner put it under Main Patches,
+# 2026-12-13, #29; since #28 it needs only Fix Vanilla Game Bugs) is left off, with a Run Log line, so the button
+# never turns a cheat on. Ticking the row itself still ticks what it needs.
 CATEGORY_SELECT_LEFT_OFF_LOG = ("Enable All Main Patches: left {label} off; it needs {needs} ({section}), which this "
                                 "button does not tick. Tick {label} itself to turn both on.")
 SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "

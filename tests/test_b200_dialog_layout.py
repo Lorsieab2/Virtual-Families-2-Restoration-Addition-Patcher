@@ -522,9 +522,8 @@ def dialogs() -> dict:
     build("owned-upgrades", story_src, "static Template &OwnedUpgradesTemplate()",
           given={"kOwnedCount": len(names)},
           runtime={f"ID_OU_FIRST + {i}": [(n, ())] for i, n in enumerate(names)})
-    build("details-upgrades", up_src, "static int ShowUpgrades(HWND owner, int slot)",
-          given={"price": [PRICE] * 4, "caption": "Upgrades for Bartholomew Fitzgerald-Montgomery", "skipLabel": "",
-                 "skipPrice": 0},
+    build("details-upgrades", up_src, "static int ShowUpgrades(HWND owner)",
+          given={"price": [PRICE] * 4, "skipLabel": "", "skipPrice": 0},
           runtime={"ROW_TIME_SKIP": skip + [("Choose Time Skip Amount...", ())],
                    "ID_UP_SKIP_NOTE": [("Needs the Time Controls patch.", ()),
                                        ("The whole family moves forward 1 to 72 years, one Time Warp at a time.", ())]})

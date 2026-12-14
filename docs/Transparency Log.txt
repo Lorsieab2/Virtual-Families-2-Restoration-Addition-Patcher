@@ -782,6 +782,12 @@ Family History log (companion DLL, after B203; not live tested)
   a matrix rebuild. With the setting off the DLL is never loaded.
 - Rename Family (Tools tab) adds a "Family Renamed <n>" record (Old name, New
   name) to a slot that already has a log; it never starts one.
+- "Appearance changed" (owner #13): held in the DLL's memory and written at the
+  slot's next save (the Save vtable slot, before the Daily changes record), as
+  the Virtual Villagers patcher's Parentage Export holds it, so the log never
+  runs ahead of the save. Start Over and a new family drop the slot's waiting
+  records with its history; a game closed without saving writes none. No new
+  file.
 - Static and emulated evidence only. No live test.
 
 Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live tested)
@@ -4532,8 +4538,7 @@ Change Sex and Gender Presentation, Original Looks (B212 (PREVIEW); after B211; 
   outside files unless necessary").
 - Rows: change_sex_and_gender ("Change Sex and Gender Presentation",
   off; Select All and Owner's Defaults tick it; Optional until the owner's
-  answer of 2026-12-13, #29, put it under Main Patches, where Enable All
-  Main Patches leaves it off while Cheat Upgrades is off) and original_looks
+  answer of 2026-12-13, #29, put it under Main Patches) and original_looks
   ("Original Looks", Optional, on). Each record requires core_executable,
   cheat_upgrades and its own setting: vf2gender_b200.dll + vf2gender.ini
   ([Patches] ChangeSexAndGender=1), vf2origlook_b200.dll + vf2origlook.ini
@@ -4542,6 +4547,16 @@ Change Sex and Gender Presentation, Original Looks (B212 (PREVIEW); after B211; 
   B200Story_Startup loads each from its own folder while its ini says so.
   So both work only in executables with Cheat Upgrades built (the page is
   there too).
+- Without Cheat Upgrades (the owner's answer of 2026-12-13, #28): each
+  record now requires core_executable, fix_vanilla_game_bugs and its own
+  setting, and is staged when the build has the Outfit Pictures loader
+  (OutfitPictures contract). vf2outfits_b200.dll's B200Outfits_Startup
+  starts vf2origlook_b200.dll, then vf2gender_b200.dll (StartFixCompanion,
+  after vf2upgrades_b200.dll), so Change Appearance (Details Screen
+  Upgrades) has Change sex..., Gender presentation and Reset to original
+  without the cheats. The Story DLL still loads both while Cheat Upgrades is
+  on; each startup installs once. The inis stay for the Story DLL. Needs
+  vf2outfits_b200.dll rebuilt.
 - Sites (runtime/b200_looks_sites.py, proved by
   runtime/tools/gen_b200_looks_sites.py on the B209 core and all 32 B211
   matrix executables; header runtime/native/b200looks/b200looks_sites.h):
@@ -5476,6 +5491,10 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
   (dialog 218, ShowVV2AppearanceChooser): the same rows, prices (in dollars),
   questions and results; Grant Full Mastery and the head look, masks and
   hair-color buttons are left out (docs/DETAILS_UPGRADES.md, decisions).
+- The title (the owner, 2026-12-13): the window is "Villager Upgrades", as
+  VV's dialog 212 and Virtual Families 1's, and so is every message box it
+  shows (they were "Upgrades for <name>" and "Upgrades"). The translation
+  template's two old lines are one: "Villager Upgrades".
 - The change (vf2upgrades_b200.dll only; no executable, save or game data
   change): vf2outfits_b200.dll starts it. It finds theVillagerScene::
   HandleMouse by its bytes (the whole function, the object file's
