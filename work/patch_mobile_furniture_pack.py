@@ -381,6 +381,8 @@ SAME_SEX_MARRIAGE_FLAG_SECTION = ".vf2same"
 SAME_SEX_MARRIAGE_FLAG_SYMBOL = "_gVF2SameSexMarriage"
 ROMANTIC_SPOUSE_DROP_HELPER_SYMBOL = "@VF2ClassifyRomanticSpouseDrop@12"
 SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipSameSexTryToMakeBaby"
+# TryToMakeBaby's entry trampoline: the same-sex / six-child rule, and one pregnancy per house.
+TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipTryToMakeBaby"
 ADOPTION_CHOOSER_HELPER_SYMBOL = "_VF2AdoptRandomChildChoice"
 
 MARRIAGE_EMAIL_ITEM_ID = 0x132
@@ -19138,6 +19140,29 @@ static CVillager *VF2VillagerByIndex(int index) {
     );
 }
 
+// One pregnancy per house. theGameState keeps ONE list of reserved baby
+// places (+25AB0h..+25AB8h) and CVillager::Impregnate overwrites it without
+// looking, so a second pregnancy while someone is expecting hides the first
+// baby for good. The game's own checks before a try look at the couple only,
+// and the mother is GetMatriarch: with Revive, a late wife brought back with
+// her career can be the first woman it finds while the current wife is
+// expecting. True while anybody living in the house is expecting (the
+// state's +24h, villager +6B18h, the age at conception). A mother who died
+// expecting keeps that field, but her babies are lost (the delivery runs for
+// the living only) and, as in the game, the house can have a baby again.
+// Not inlined: VF2ImpregnateAndClearForce must still call Impregnate within
+// its first 40h bytes (b200skin's Reaches rule).
+static __declspec(noinline) bool VF2SomeoneExpecting() {
+    for (int index = 0; index < 30; ++index) {
+        const unsigned char *raw = (const unsigned char *)VF2VillagerByIndex(index);
+        if (raw[0x1BB84] != 0 && *(const int *)(raw + 0x6B00) > 0 &&
+            *(const int *)(raw + 0x6B18) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Declared locally: this translation unit does not include the mobile-event
 // header where these live. Same layout and same mangled names, so the linker
 // resolves them to the one implementation.
@@ -19732,6 +19757,14 @@ extern "C" bool __cdecl VF2ForceSuccessfulPregnancyArmed() {
 extern "C" bool __cdecl VF2SkipSameSexTryToMakeBaby() {
     return VF2IsSameSexMarriage() ||
         VF2IsBehaviorSixChildPrivateTimeMarriage();
+}
+
+// TryToMakeBaby's entry trampoline: true leaves before ChanceOfPregnancy /
+// Impregnate, so nothing happens. The same-sex / six-child rule above (which
+// the private-time label also reads), and while anybody in the house is
+// expecting (VF2SomeoneExpecting). The label is not changed by the second.
+extern "C" bool __cdecl VF2SkipTryToMakeBaby() {
+    return VF2SomeoneExpecting() || VF2SkipSameSexTryToMakeBaby();
 }
 
 // CBehavior::GoInHouse -- behaviour 358's action -- splits the two halves of
@@ -20930,6 +20963,11 @@ extern "C" void __cdecl VF2ApplyForcedBirthCount(
     *(int *)((unsigned char *)mother + 0x6B1C) = requested;
 }
 
+// CVillagerPlans::ProcessCurrentPlan's Impregnate call (the try-for-a-baby
+// step). While anybody in the house is expecting (VF2SomeoneExpecting),
+// Impregnate is not called and the answer is false: the step takes its own
+// exit for a failed Impregnate, the one it takes when there is no mother, so
+// nothing happens; the one-shot pregnancy cheats stay armed.
 extern "C" bool __fastcall VF2ImpregnateAndClearForce(
     CVillager *villager,
     void *,
@@ -20939,7 +20977,7 @@ extern "C" bool __fastcall VF2ImpregnateAndClearForce(
     int fatherBody,
     bool adopted
 ) {
-    bool succeeded = villager->Impregnate(
+    bool succeeded = !VF2SomeoneExpecting() && villager->Impregnate(
         count, name, motherBody, fatherBody, adopted
     );
     if (succeeded && kVF2CheatUpgradesBuilt) {
@@ -30364,11 +30402,11 @@ def patch_same_sex_pregnancy_guard(manifest):
     if bytes(obj.buf[try_sec.raw_ptr + try_hook:
                      try_sec.raw_ptr + try_hook + len(expected_try_prefix)]) != expected_try_prefix:
         raise RuntimeError("TryToMakeBaby entry anchor drifted")
-    try_helper = obj.append_undefined_symbol(SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL)
+    try_helper = obj.append_undefined_symbol(TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL)
     try_cave = try_sec.raw_size
     try_trampoline = bytearray(
         expected_try_prefix      # execute the native frame setup first
-        + b"\xE8\0\0\0\0"        # call VF2SkipSameSexTryToMakeBaby
+        + b"\xE8\0\0\0\0"        # call VF2SkipTryToMakeBaby
         b"\x84\xC0"              # eligible pair?
         b"\x74\x02"              # no -> continue into the native body
         b"\xC9\xC3"              # yes -> leave; return without pregnancy
@@ -30394,10 +30432,11 @@ def patch_same_sex_pregnancy_guard(manifest):
     manifest["SameSexPregnancyGuard"] = {
         "status": "installed",
         "function": "?TryToMakeBaby@theMainScene@@IAEXXZ",
-        "helper": SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL,
+        "helper": TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL,
         "gate": "always -- installed with the same-sex embrace hook, not with "
                 "the optional Behavior Patches",
-        # The helper is VF2IsSameSexMarriage() || VF2IsBehaviorSixChildPrivate
+        # The helper is VF2SomeoneExpecting() || VF2SkipSameSexTryToMakeBaby(),
+        # the latter VF2IsSameSexMarriage() || VF2IsBehaviorSixChildPrivate
         # TimeMarriage(), and the second operand returns false outright when
         # Behavior Patches is off. Claiming the six-child half unconditionally
         # contradicted the disabled BehaviorPatchesGate entry, which says that
@@ -30409,6 +30448,7 @@ def patch_same_sex_pregnancy_guard(manifest):
                 if ENABLE_BEHAVIOR_PATCHES
                 else ""
             )
+            + ", or while anybody in the house is expecting (one pregnancy per house)"
         ),
         "six_child_effect": (
             "included" if ENABLE_BEHAVIOR_PATCHES else
