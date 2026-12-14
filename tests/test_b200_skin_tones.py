@@ -1224,12 +1224,13 @@ def event_conception(w, mother, partner, babies, during=None):
     """The Custom Events pregnancy effect's conception: the game's Impregnate made the babies' records, hidden in the
     reserved slots, and the carrier expecting (as the world's conception seam does), WITHOUT the two conception calls
     this DLL retargets; then the effect's call of B200Skin_EventConception. `during`: called as the game's Impregnate
-    finishes (where the Family History DLL writes the Conception record)."""
+    finishes (where the Family History DLL writes the Conception record). Each conception's babies are new people
+    (their own names), as the game's are."""
+    w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
     for k, slot in enumerate(babies):
-        w.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1, body=2)
+        w.set_villager(slot, f"Baby{w.stamp}x{k}", k % 2, active=0, age=0, head=1, body=2)
     w.reserve_babies(*babies)
     m = w.villager(mother)
-    w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
     w.e.w32(m + S.VILLAGER_PREGNANT, w.stamp)
     w.e.w32(m + S.VILLAGER_CARRIED, len(babies))
     if during:
@@ -1361,10 +1362,59 @@ def test_a_begin_without_a_conception_leaves_nothing_behind(built):
     assert event_begin(w, 2, 1) == 0 and w.twins_now(2) == 0        # already expecting
     for mother, partner in ((1, 1), (1, 30), (1, 25), (40, 2)):
         assert event_begin(w, mother, partner) == 0, (mother, partner)
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)                 # Ivy's babies born: Eve the one expecting
     babies = w.status()["babies"]
     assert event_begin(w, 1, 2) == 3
     assert event_conception(w, 1, 0, [12, 13]) == 2                 # another partner than announced: its own roll
     assert w.status()["babies"] == babies + 2 and w.twins_now(1) == 0
+
+
+def test_babies_of_another_mother_are_never_toned_from_this_one(built):
+    """The reserved slots hold one pregnancy's babies and nothing in a baby's record names its mother. Ivy (slot 2)
+    carries the twins waiting there and Eve (slot 1) is expecting too: Eve's after-call cannot show they are hers, so
+    nothing is written (logged), and Ivy's babies are never toned from Eve's and Adam's tones. Ivy's own after-call,
+    once she is the one expecting, tones them."""
+    w = two_women(built, (10, 2, 6))
+    for k, slot in enumerate((10, 11)):
+        w.set_villager(slot, f"Ivys{k}", k % 2, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10, 11)
+    for mother, stamp in ((2, 900), (1, 930)):
+        w.e.w32(w.villager(mother) + S.VILLAGER_PREGNANT, stamp)
+        w.e.w32(w.villager(mother) + S.VILLAGER_CARRIED, 2)
+    assert event_note(w, 1, 0) == 0
+    assert w.status()["babies"] == 0 and w.status()["twinBirths"] == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    assert event_note(w, 2, 1) == 2 and w.status()["babies"] == 2
+
+
+def test_babies_toned_before_a_load_are_never_toned_again(built):
+    """After a save and a load (this session knows nothing of the conception), the after-call of an Impregnate the game
+    refused finds the babies already in the save's Skin Tones file: nothing is written and the saved tones stay."""
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10, 11]) == 2
+    before = (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11))
+    assert w.save() == 1 and w.load(1) == 1
+    assert (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11)) == before
+    babies = w.status()["babies"]
+    for _ in range(5):
+        assert event_begin(w, 1, 2) == 0                    # already expecting: nothing announced
+        assert event_note(w, 1, 2) == 0
+        assert event_note(w, 1, 2) == 0                     # nor without a Begin
+    assert (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11)) == before
+    assert w.status()["babies"] == babies
+
+
+def test_a_carrier_already_expecting_at_the_begin_keeps_her_babies_as_they_are(built):
+    """Eve was already expecting when the effect's Begin came (its Impregnate makes no babies of its own), and her
+    babies have no tone yet (Skin Tones had none for them): the after-call writes nothing (logged)."""
+    w = two_women(built, (10, 2, 6))
+    w.set_villager(10, "Eves0", 0, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10)
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 900)
+    w.e.w32(w.villager(1) + S.VILLAGER_CARRIED, 1)
+    assert event_begin(w, 1, 2) == 0
+    assert event_note(w, 1, 2) == 0
+    assert w.status()["babies"] == 0
 
 
 def test_reset_to_birth_tone_and_the_tone_names(built):

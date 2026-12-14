@@ -352,9 +352,13 @@ The after-call returns the number of babies toned. It returns 0, writing nothing
 - Skin Tones is off or the save's file is shut;
 - the carrier is not in the house expecting;
 - the partner is the carrier, or not in the house;
-- no baby of hers waits in the reserved slots;
-- her babies already have their tones (a conception through a retargeted call, or a second call). This is told by the
-  last toned conception's mother, her pregnancy stamp (+6B18h, her age unit at that conception) and each baby's entry.
+- no baby waits in the reserved slots;
+- the carrier was already expecting at the Begin (her babies are not this conception's);
+- the babies waiting are not shown to be hers: the game keeps one pregnancy's babies there and nothing in a baby's
+  record names its mother, so they are hers only while nobody else in the house is expecting;
+- any baby waiting already has an entry (its tone from a conception through a retargeted call, a second call, or
+  the save's Skin Tones file before a load).
+The last three are written to vf2skin.log.
 
 Emulated: tests/test_b200_skin_tones.py (two women's baby, twins, an unknown partner, never twice, refusals; the
 Begin's outcome in the Conception and the Birth, and a Begin without a conception leaving nothing behind).

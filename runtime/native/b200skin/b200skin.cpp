@@ -565,25 +565,21 @@ static bool Spawned[SKIN_HOUSEHOLD_SLOTS];
 // The Twins and triplets outcome that gave the baby in this slot its tone this session (0: none, or a single birth),
 // for the Family History DLL's Birth record (B200Skin_TwinsOutcome).
 static unsigned char BabyOutcome[SKIN_HOUSEHOLD_SLOTS];
-// The last conception whose babies were given their tones (BabiesMade): the mother's slot, her pregnancy stamp (+6B18h,
-// her age unit at that conception, so a later conception of hers never matches it), each baby's slot and the entry it
-// was given, so B200Skin_EventConception never tones the same babies twice. Forgotten with the entries.
-static int LastMother = -1, LastStamp, LastBabyCount;
-static int LastBaby[3], LastBabyEntry[3];
 // An event's conception announced by B200Skin_EventConceptionBegin, just before the effect's Impregnate: the carrier's
-// slot (-1: none announced), the partner's, and the Twins and triplets outcome rolled for it. Forgotten by
-// B200Skin_EventConception (whether the conception happened or not), by the next conception through a retargeted call,
-// by the next Begin, and with the entries (a load).
+// slot (-1: none announced), the partner's, and the Twins and triplets outcome rolled for it; or, when the carrier was
+// already expecting at the Begin (PendingExpecting; nothing announced), her slot, so the after-call leaves her babies
+// alone. Forgotten by B200Skin_EventConception (whether the conception happened or not), by the next conception
+// through a retargeted call, by the next Begin, and with the entries (a load).
 static int PendingMother = -1, PendingPartner = -1, PendingOutcome;
+static bool PendingExpecting;
 static void ForgetPending() {
     PendingMother = PendingPartner = -1;
     PendingOutcome = 0;
+    PendingExpecting = false;
 }
 
 static void ClearEntries() {
     EntryCount = 0;
-    LastMother = -1;
-    LastBabyCount = 0;
     ForgetPending();
     for (unsigned s = 0; s < SKIN_HOUSEHOLD_SLOTS; ++s) { SlotEntry[s] = 0; Spawned[s] = false; BabyOutcome[s] = 0; }
     B200Skin_Status.entries = 0;
@@ -2570,9 +2566,6 @@ static int BabiesMade(const unsigned char *mother, int father, int outcome) {
     int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
     int babies[3];
     const int n = ConceptionBabies(motherSlot, babies);
-    LastMother = motherSlot;
-    LastStamp = I32(mother, SKIN_VILLAGER_PREGNANT);
-    LastBabyCount = n;
     int first = 0;
     for (int i = 0; i < n; ++i) {
         // the first baby by the baby rule, the others by the birth's one outcome; Each random: every baby of twins or
@@ -2580,8 +2573,6 @@ static int BabiesMade(const unsigned char *mother, int father, int outcome) {
         int tone = i == 0 && !(n > 1 && outcome == TWINS_RANDOM) ? Newborn(father, m) : ExtraBaby(outcome, first, father, m);
         if (i == 0) first = tone;
         Entry *e = Bind(babies[i], tone, tone, 0);
-        LastBaby[i] = babies[i];
-        LastBabyEntry[i] = e ? (int)(e - Entries) : -1;
         if (n > 1) {
             BabyOutcome[babies[i]] = (unsigned char)outcome;
             if (e) MarkTwins(*e, outcome);     // kept in the file: the birth is logged with it after a load too
@@ -2592,13 +2583,15 @@ static int BabiesMade(const unsigned char *mother, int father, int outcome) {
     return n;
 }
 
-// The babies in `babies` are the ones BabiesMade last gave their tones, each still holding the entry it was given.
-static bool AlreadyToned(int motherSlot, const int *babies, int n) {
-    if (motherSlot != LastMother || n != LastBabyCount || I32(Villager(motherSlot), SKIN_VILLAGER_PREGNANT) != LastStamp)
-        return false;
-    for (int i = 0; i < n; ++i) {
-        const Entry *e = SlotPerson(babies[i]);
-        if (babies[i] != LastBaby[i] || !e || (int)(e - Entries) != LastBabyEntry[i]) return false;
+// Whether the babies waiting in the reserved slots are `motherSlot`'s: the game keeps the babies of one pregnancy
+// there and nothing in a baby's record names its mother, so they are hers only while nobody else in the house (alive)
+// is expecting too.
+static bool HerBabies(int motherSlot) {
+    for (int s = 0; s < (int)SKIN_HOUSEHOLD_SLOTS; ++s) {
+        const unsigned char *v = Villager(s);
+        if (s != motherSlot && v && v[SKIN_VILLAGER_ACTIVE] && I32(v, SKIN_VILLAGER_HEALTH) > 0 &&
+            I32(v, SKIN_VILLAGER_PREGNANT))
+            return false;
     }
     return true;
 }
@@ -3076,7 +3069,12 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConceptionBegin(int m
     ForgetPending();
     if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
     const unsigned char *mother = Villager(motherSlot);
-    if (!mother[SKIN_VILLAGER_ACTIVE] || I32(mother, SKIN_VILLAGER_PREGNANT) || !PartnerOk(motherSlot, partnerSlot)) return 0;
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !PartnerOk(motherSlot, partnerSlot)) return 0;
+    if (I32(mother, SKIN_VILLAGER_PREGNANT)) {          // already expecting: her babies are not this conception's
+        PendingMother = motherSlot;
+        PendingExpecting = true;
+        return 0;
+    }
     PendingMother = motherSlot;
     PendingPartner = partnerSlot;
     PendingOutcome = TwinsOutcome();
@@ -3094,11 +3092,15 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConceptionBegin(int m
 // multiple birth's babies (MarkTwins), all in this DLL's memory, saved in the save's Skin Tones file at the next save as
 // every baby's; and the babies and twinBirths counts in B200Skin_Status. Nothing else.
 // Returns the babies given their tones; 0 (nothing written) when Skin Tones is not installed, the save's file is shut,
-// the mother is not in the house expecting, the partner is the mother or not in the house, no baby of hers is waiting
-// in the reserved slots, or her babies were already given their tones (a conception through a retargeted call, or a
-// second call).
+// the mother is not in the house expecting, the partner is the mother or not in the house, no baby is waiting in the
+// reserved slots, she was already expecting at the Begin (the effect's Impregnate made no babies of its own), the
+// babies waiting are not shown to be hers (someone else in the house is expecting too), or any of them already has
+// an entry (given their tones by a conception through a retargeted call, a second call, or kept in the save's Skin
+// Tones file from before a load). The last three are logged.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int motherSlot, int partnerSlot) {
-    const bool announced = PendingMother >= 0 && PendingMother == motherSlot && PendingPartner == partnerSlot;
+    const bool told = PendingMother >= 0 && PendingMother == motherSlot;
+    const bool wasExpecting = told && PendingExpecting;
+    const bool announced = told && !PendingExpecting && PendingPartner == partnerSlot;
     const int outcome = PendingOutcome;
     ForgetPending();
     if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
@@ -3106,7 +3108,22 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int mother
     if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT) || !PartnerOk(motherSlot, partnerSlot)) return 0;
     int babies[3];
     const int n = ConceptionBabies(motherSlot, babies);
-    if (!n || AlreadyToned(motherSlot, babies, n)) return 0;
+    if (!n) return 0;
+    if (wasExpecting) {
+        Log("an event's conception: slot %u was already expecting at its Begin; her babies are left as they are",
+            (unsigned)motherSlot);
+        return 0;
+    }
+    if (!HerBabies(motherSlot)) {
+        Log("an event's conception: the babies waiting are not shown to be slot %u's (someone else is expecting); "
+            "none is toned", (unsigned)motherSlot);
+        return 0;
+    }
+    for (int i = 0; i < n; ++i)
+        if (SlotPerson(babies[i])) {
+            Log("an event's conception: the baby in slot %u already has its tone; none is toned", (unsigned)babies[i]);
+            return 0;
+        }
     const int partner = partnerSlot == -1 ? 0 : KnownTone(Person(partnerSlot));
     return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());
 }
