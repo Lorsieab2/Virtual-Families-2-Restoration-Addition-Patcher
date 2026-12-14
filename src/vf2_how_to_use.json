@@ -194,7 +194,8 @@
         "The name, skills, career, marriage and parents stay. A pregnant family member stays pregnant. Babies follow the game's own rule: one female and one male.",
         "Gender presentation only changes how they are drawn; the sex the game keeps stays as it is.",
         "Each change, and gender presentation on or off, is written to the Family History log; the Family Tree keeps them one person.",
-        "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first."
+        "Needs Cheat Upgrades. Off by default and in Select All; Owner's Defaults ticks it. Not yet tested in a running game, so back up your saves first.",
+        "It is under Main Patches. Enable All Main Patches leaves it off while Cheat Upgrades is off (that button never turns on a cheat) and says so in the Run Log; tick it yourself to turn both on."
       ]
     },
     "original_looks": {
