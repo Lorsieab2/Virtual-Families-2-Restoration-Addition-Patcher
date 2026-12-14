@@ -2481,14 +2481,42 @@ static void __fastcall EvictHook(void *tree, void *) {
     NextEvict(tree);
 }
 
-// Start Over: the slot's folder is the next family's alone (Backups and pictures kept: WipeSlot), and its log holds
-// only the Start Over record, dated now, saying what was removed and kept, until the slot's next family opens a new
-// log with it (PendingStartOver). The game saves the emptied family at once: after this Init call the stub calls
-// 0x49AB50, which is Save(0) and Save(current slot) through theGameState's vtable slot 14 (+38h), so the record never
-// sits over a family that is still played.
+// Start Over's set-aside of the family's Last Names record (vf2lastnames_b200.dll, docs/LAST_NAMES.md), by the rule a
+// new family in a used slot follows (b200lastnames.cpp SetAsideRecord, at the new family's StartFamilyTree call):
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved over "... - Save <N> (earlier
+// family).dat" beside it, replacing an older one there; with no record, nothing is moved and an older one stays as it
+// is. Never deleted: the wipe that follows keeps the "(earlier family)" file (EarlierLastNames), and the new family's
+// StartFamilyTree then finds no record to move. A path that does not fit is left alone.
+static void SetAsideLastNames(const char *root, int slot) {
+    char path[MAX_PATH + 160], aside[MAX_PATH + 192];
+    Text p, a;
+    p.Init(path, sizeof(path));
+    p.S(root).S("\\Data\\Last Names\\Virtual Families 2 Last Names - Save ").U((unsigned)slot);
+    a.Init(aside, sizeof(aside));
+    a.S(path).S(" (earlier family).dat");
+    p.S(".dat");
+    if (slot < 1 || slot > 5 || p.n + 1 >= p.cap || a.n + 1 >= a.cap) return;
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+    MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+
+static void SetAsideLastNamesOf(int slot) {
+    char root[MAX_PATH + 64];
+    Text t;
+    t.Init(root, sizeof(root));
+    if (SlotRoot(slot, t)) SetAsideLastNames(root, slot);
+}
+
+// Start Over: the family's Last Names record is set aside as the "(earlier family)" one first (SetAsideLastNamesOf,
+// as a new family's is), then the slot's folder is the next family's alone (Backups, pictures and that file kept:
+// WipeSlot), and its log holds only the Start Over record, dated now, saying what was removed and kept, until the
+// slot's next family opens a new log with it (PendingStartOver). The game saves the emptied family at once: after
+// this Init call the stub calls 0x49AB50, which is Save(0) and Save(current slot) through theGameState's vtable slot
+// 14 (+38h), so the record never sits over a family that is still played.
 static void __fastcall StartOverHook(void *state, void *) {
     int slot = CurrentSlot();
     if (slot) {
+        SetAsideLastNamesOf(slot);
         WipeSlot(slot);
         Text t;
         if (Begin(t)) {

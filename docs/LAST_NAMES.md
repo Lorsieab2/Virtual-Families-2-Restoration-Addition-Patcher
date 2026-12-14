@@ -72,8 +72,10 @@ goes with Back Up / Restore Saves, Copy Player Slot (the file name says the targ
 Delete, and the Family History DLL's new-family / Start Over wipe of that folder removes it with the old family's
 log (as the Virtual Villagers patcher's record goes with Start Over).
 That wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
-record's `Kept:` line says so. On Start Over the wipe comes first, so the family that was started over leaves no new
-`(earlier family)` file: an earlier one stays.
+record's `Kept:` line says so. Start Over sets the record aside first, by the same rule (b200history.cpp
+StartOverHook, SetAsideLastNames: the record replaces an older `(earlier family)` file; with no record an older one
+stays as it is), so after Start Over the `(earlier family)` file is the family that was started over, as after a new
+family in a used slot; the new family's StartFamilyTree call then finds no record to move.
 
 ## The Last Names window (Tools tab)
 

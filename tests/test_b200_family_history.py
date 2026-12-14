@@ -409,6 +409,115 @@ def test_the_earlier_last_names_file_is_kept_whatever_its_case(tmp_path):
     assert kept.read_bytes() == b"earlier"
 
 
+LIVE_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat"
+
+
+def _start_over_harness(build: Path) -> Path:
+    """Start Over's file work, compiled from b200history.cpp into a small harness (VF2_VCVARS32), in StartOverHook's
+    order: `start_over_harness.exe <slot folder> <slot>` sets the slot's Last Names record aside (SetAsideLastNames)
+    and then wipes the folder (the real DeleteTree), and prints the record's lines (WipedLines)."""
+    vcvars = os.environ.get("VF2_VCVARS32")
+    if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
+    build.mkdir(parents=True, exist_ok=True)
+    (build / "start_over_harness.cpp").write_text(
+        '#include "b200history.cpp"\n'
+        "#include <stdio.h>\n"
+        "int main(int argc, char **argv) {\n"
+        "    if (argc != 3) return 2;\n"
+        "    char path[MAX_PATH + 64], lines[1024];\n"
+        "    lstrcpynA(path, argv[1], MAX_PATH);\n"
+        "    SetAsideLastNames(path, argv[2][0] - '0');\n"
+        "    Zero(&Wiped, sizeof(Wiped));\n"
+        "    DeleteTree(path, Length(path), sizeof(path));\n"
+        "    Text t;\n"
+        "    t.Init(lines, sizeof(lines));\n"
+        "    WipedLines(t);\n"
+        '    printf("%s", lines);\n'
+        "    return 0;\n"
+        "}\n", encoding="ascii")
+    include = RUNTIME / "native" / "b200unicode"
+    (build / "build.bat").write_text(
+        "@echo off\r\n"
+        f'call "{vcvars}" >nul || exit /b 1\r\n'
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200HISTORY_TEST /I "{SRC}" /I "{include}" start_over_harness.cpp '
+        "/Festart_over_harness.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    r = subprocess.run(["cmd.exe", "/c", str(build / "build.bat")], cwd=build, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return build / "start_over_harness.exe"
+
+
+def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_source():
+    """Start Over moves the family's Last Names record aside before the wipe, by b200lastnames' new-family rule
+    (SetAsideRecord: the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no record, nothing
+    moved), so the family that was started over is the "(earlier family)" one, as after a new family in a used slot."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    rule = names[names.index("static void SetAsideRecord("):]
+    rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
+    assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
+    assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in rule
+    hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
+    assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
+    mine = text[text.index("static void SetAsideLastNames("):text.index("static void __fastcall StartOverHook(")]
+    assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in mine
+    assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in mine
+    assert '"\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save "' in mine
+    assert '" (earlier family).dat"' in mine
+
+
+def test_start_over_keeps_the_family_it_started_over_as_the_earlier_family(tmp_path):
+    """Start Over in Save 3: the family's Last Names record becomes the "(earlier family)" file byte for byte (an
+    older one there is replaced, as a new family replaces it), its logs go, and the record's Kept: line names it. A
+    second Start Over does the same with the next family's record."""
+    harness = _start_over_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    older = b"rule\tfather\r\nused\tAbbott\r\n"
+    started_over = bytes(range(256)) + b"\r\nrule\tmother\r\nused\tBaker\r\n"
+    logs = ["Logs/Family History/Family History 1.txt", "Logs/Family History/Family History 2.txt",
+            "Statistics/Family Statistics.txt"]
+    for name in logs:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    (slot / LIVE_LAST_NAMES).parent.mkdir(parents=True, exist_ok=True)
+    (slot / EARLIER_LAST_NAMES).write_bytes(older)
+    (slot / LIVE_LAST_NAMES).write_bytes(started_over)
+    r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == [REMOVED.format("3 files"), "  Kept: the earlier family's Last Names file"], r.stdout
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == started_over
+    assert not (slot / LIVE_LAST_NAMES).exists()
+    assert all(not (slot / name).exists() for name in logs)
+    # the next family plays, and is started over too: its record replaces the earlier one
+    next_family = b"rule\trandom\r\nused\tCarter\r\n"
+    (slot / LIVE_LAST_NAMES).write_bytes(next_family)
+    (slot / logs[0]).parent.mkdir(parents=True, exist_ok=True)
+    (slot / logs[0]).write_bytes(b"x")
+    r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier family's Last Names file"], r.stdout
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == next_family
+    assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == [Path(EARLIER_LAST_NAMES).name]
+
+
+def test_start_over_with_no_last_names_record_keeps_the_earlier_one_as_it_is(tmp_path):
+    """No record (Last Names off, or nothing written yet): nothing is moved, as a new family moves nothing; an older
+    "(earlier family)" file stays byte for byte, and another slot's record is never touched."""
+    harness = _start_over_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    (slot / EARLIER_LAST_NAMES).parent.mkdir(parents=True)
+    (slot / EARLIER_LAST_NAMES).write_bytes(b"older")
+    other = tmp_path / "Virtual Families 2 Patcher" / "Save 4" / "Data" / "Last Names"
+    other.mkdir(parents=True)
+    (other / "Virtual Families 2 Last Names - Save 4.dat").write_bytes(b"save 4")
+    r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"older"
+    assert (other / "Virtual Families 2 Last Names - Save 4.dat").read_bytes() == b"save 4"
+    assert not (other / "Virtual Families 2 Last Names - Save 4 (earlier family).dat").exists()
+    assert _lines(r.stdout) == [REMOVED.format("0 files"), "  Kept: the earlier family's Last Names file"], r.stdout
+
+
 # ===================================================================== with the core exe
 def test_every_site_is_proved_against_the_b200_executable():
     G.validate(core_exe_bytes())
