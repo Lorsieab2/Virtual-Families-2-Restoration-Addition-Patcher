@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The public translations/ folder: its guide (translations/README.md), the format validator
 (scripts/validate_translation.py, src/vf2_translation_format.py), the VirusTotal scan
-(scripts/virustotal_scan.py, with VirusTotal mocked), the file collector
-(scripts/translation_pr_files.py, with the GitHub API mocked), the record and its stage
-(scripts/translation_record.py) and the workflows that run them (.github/workflows/translations.yml,
-translation-record.yml)."""
+(scripts/virustotal_scan.py, with VirusTotal mocked), the pull request check
+(scripts/translation_pr_files.py, with the GitHub API mocked), the record (scripts/translation_record.py)
+and the workflows that run them (.github/workflows/translations.yml, translation-record.yml; the comment
+workflow is in tests/test_translation_pr_comment.py)."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -27,6 +28,7 @@ import vf2_translation_format as tf  # noqa: E402
 import validate_translation as vt  # noqa: E402
 import virustotal_scan as vs  # noqa: E402
 import translation_pr_files as tp  # noqa: E402
+import translation_pr_comment as tpc  # noqa: E402
 import translation_record as rec  # noqa: E402
 
 try:
@@ -176,6 +178,10 @@ class ValidatorTests(unittest.TestCase):
             self.assertIn("not the file VirusTotal scanned", (work / "validate-comment.md").read_text(encoding="utf-8"))
             self.assertTrue(vt.run(work, {hashlib.sha256(data).hexdigest()}))
             self.assertEqual((work / "validate-result.txt").read_text(encoding="utf-8"), "passed")
+            # The pull request check has no VirusTotal key: it passes None, and the scan happens after the merge.
+            self.assertTrue(vt.run(work, None))
+            self.assertIn("translation-record", (work / "validate-comment.md").read_text(encoding="utf-8"))
+            self.assertNotIn("accept-translation", (work / "validate-comment.md").read_text(encoding="utf-8"))
 
 
 # ------------------------------------------------------------------------------------------ names, overwrites
@@ -430,53 +436,255 @@ class VirusTotalTests(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------ the collector
 class CollectorTests(unittest.TestCase):
+    """scripts/translation_pr_files.py fetch-pr: the pull request's files read by blob SHA, as data, at the event's
+    head only (GitHub mocked)."""
+    REPO = "Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher"
+    HEAD = "a" * 40
+
     def event(self, association="NONE"):
         return {"pull_request": {"number": 7, "author_association": association,
-                                 "head": {"sha": "a" * 40, "repo": {"full_name": "someone/fork"}}},
-                "repository": {"full_name": "Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher"}}
+                                 "head": {"sha": self.HEAD, "repo": {"full_name": "someone/fork"}}},
+                "repository": {"full_name": self.REPO}}
 
-    def fake_get(self, files, contents):
-        asked = []
+    @staticmethod
+    def blob_sha(data: bytes) -> str:
+        return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
-        def get(url, token, accept="", limit=None):
+    def listing(self, contents, status="added"):
+        return [{"filename": path, "status": status, "sha": self.blob_sha(data)} for path, data in contents.items()]
+
+    def fake_get(self, files, contents, heads=()):
+        """GitHub's API, read-only: the head (asked before and after), the changed files and their blobs."""
+        asked, heads = [], list(heads)
+        blobs = {self.blob_sha(data): data for data in contents.values()}
+
+        def get(url, token, accept="application/vnd.github+json", limit=None):
             asked.append(url)
+            self.assertTrue(url.startswith(f"{tp.API}/repos/{self.REPO}/"), url)     # never the fork's own API
+            if url == f"{tp.API}/repos/{self.REPO}/pulls/7":
+                return json.dumps({"head": {"sha": heads.pop(0) if heads else self.HEAD}}).encode("utf-8")
             if "/pulls/7/files" in url:
-                return json.dumps(files).encode("utf-8")
-            for path, data in contents.items():
-                if url.startswith(f"{tp.API}/repos/someone/fork/contents/{path}?ref={'a' * 40}"):
-                    return data[:limit + 1] if limit else data
+                return json.dumps(files if "page=1" in url else []).encode("utf-8")
+            sha = url.rsplit("/git/blobs/", 1)[-1]
+            if sha in blobs:
+                data = blobs[sha]
+                reply = json.dumps({"sha": sha, "size": len(data), "encoding": "base64",
+                                    "content": base64.encodebytes(data).decode()}).encode("utf-8")
+                return reply[:limit + 1] if limit else reply
             raise AssertionError(url)
         return get, asked
 
+    @staticmethod
+    def blobs_read(asked):
+        return [url for url in asked if "/git/blobs/" in url]
+
+    def collect(self, files, contents=None, association="NONE", heads=()):
+        get, asked = self.fake_get(files, contents or {}, heads)
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = tp.collect_pr(self.event(association), Path(tmp), "token", get)
+            stored = {f["path"]: (Path(tmp) / f["local"]).read_bytes() for f in manifest["files"]}
+        return manifest, asked, stored
+
     def test_pr_files_are_fetched_as_data_and_others_refused(self):
         good = make()
-        files = [{"filename": "translations/fr.tsv", "status": "added"},
-                 {"filename": "translations/evil.exe", "status": "added"},
-                 {"filename": "translations/README.md", "status": "modified"},
-                 {"filename": "translations/de.tsv", "status": "removed"},
-                 {"filename": "translations/big.tsv", "status": "added"},
-                 {"filename": "src/other.py", "status": "modified"}]
-        get, asked = self.fake_get(files, {"translations/fr.tsv": good,
-                                           "translations/big.tsv": b"a" * (vt.MAX_BYTES + 10)})
-        with tempfile.TemporaryDirectory() as tmp:
-            manifest = tp.collect_pr(self.event(), Path(tmp), "token", get)
-            self.assertEqual([f["path"] for f in manifest["files"]], ["translations/fr.tsv"])
-            self.assertEqual(manifest["files"][0]["local"], "files/000.tsv")
-            self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(good).hexdigest())
-            refused = {r["path"] for r in manifest["refused"]}
-            self.assertEqual(refused, {"translations/evil.exe", "translations/README.md", "translations/de.tsv",
-                                       "translations/big.tsv"})
-            self.assertFalse(any("evil.exe" in url for url in asked))    # never downloaded
-        with tempfile.TemporaryDirectory() as tmp:
-            manifest = tp.collect_pr(self.event("OWNER"), Path(tmp), "token", get)
-            self.assertEqual({s["path"] for s in manifest["skipped"]},
-                             {"translations/README.md", "translations/de.tsv"})
+        contents = {"translations/fr.tsv": good, "translations/evil.exe": b"MZ",
+                    "translations/big.tsv": b"a" * (vt.MAX_BYTES + 10)}
+        files = self.listing(contents) + [{"filename": "translations/README.md", "status": "modified", "sha": "c" * 40},
+                                          {"filename": "translations/de.tsv", "status": "removed", "sha": "d" * 40}]
+        manifest, asked, stored = self.collect(files, contents)
+        self.assertEqual([f["path"] for f in manifest["files"]], ["translations/fr.tsv"])
+        self.assertEqual(manifest["files"][0]["local"], "files/000.tsv")
+        self.assertEqual(manifest["files"][0]["sha256"], hashlib.sha256(good).hexdigest())
+        self.assertEqual(stored, {"translations/fr.tsv": good})
+        refused = {r["path"] for r in manifest["refused"]}
+        self.assertEqual(refused, {"translations/evil.exe", "translations/README.md", "translations/de.tsv",
+                                   "translations/big.tsv"})
+        self.assertEqual(len(self.blobs_read(asked)), 2)               # fr.tsv and big.tsv: evil.exe never
+        self.assertIn("larger than 2 MB", " ".join(r["reason"] for r in manifest["refused"]))
+        manifest, asked, _stored = self.collect(files, contents, "OWNER")
+        self.assertEqual({s["path"] for s in manifest["skipped"]}, {"translations/README.md", "translations/de.tsv"})
+        self.assertEqual(manifest["removed"], ["translations/de.tsv"])
+
+    def test_a_pull_request_that_changes_anything_else_is_refused_without_echoing_it(self):
+        contents = {"translations/fr.tsv": make()}
+        files = self.listing(contents) + [{"filename": "src/vf2_patcher.py", "status": "modified", "sha": "c" * 40}]
+        for association in ("NONE", "OWNER"):
+            with self.subTest(association=association):
+                manifest, asked, _stored = self.collect(files, contents, association)
+                self.assertEqual([r["path"] for r in manifest["refused"]], [tp.OUTSIDE])
+                self.assertNotIn("vf2_patcher", json.dumps(manifest))
+                self.assertEqual(len(self.blobs_read(asked)), 1)
+
+    def test_the_head_must_be_the_events_before_and_after_reading(self):
+        contents = {"translations/fr.tsv": make()}
+        for heads in (["b" * 40], [self.HEAD, "b" * 40]):
+            with self.subTest(heads=heads):
+                with self.assertRaises(tp.HeadMoved):
+                    self.collect(self.listing(contents), contents, heads=heads)
+
+    def test_the_event_must_be_usable(self):
+        good = self.event()
+        bad = []
+        for change in ({"number": "7"}, {"number": True}, {"number": 7.0}, {"number": 0},
+                       {"head": {"sha": "x"}}, {"head": {"sha": self.HEAD + "\n"}}, {"head": self.HEAD}):
+            event = json.loads(json.dumps(good))
+            event["pull_request"].update(change)
+            bad.append(event)
+        event = json.loads(json.dumps(good))
+        event["repository"]["full_name"] = "a/b; rm"
+        bad += [event, {}, {"pull_request": None}, []]
+        for event in bad:
+            with self.subTest(event=event):
+                with self.assertRaises(tp.Unusable):
+                    tp.collect_pr(event, Path("."), "token", lambda *a, **k: self.fail("GitHub was asked"))
+
+    # translations/manifest.json, the record of the files scanned clean (scripts/translation_record.py), is not a
+    # translation. Only the event's own author_association, exactly OWNER, MEMBER or COLLABORATOR, lets a pull
+    # request commit it (the record is checked again on main by translation-record.yml); it is never downloaded.
+    RECORD_ADDED = [{"filename": "translations/manifest.json", "status": "added", "sha": "e" * 40}]
+
+    def collect_record(self, files, association):
+        manifest, asked, _stored = self.collect(files, {}, association)
+        self.assertEqual(manifest["files"], [])
+        self.assertEqual(self.blobs_read(asked), [])                     # never downloaded
+        return manifest
+
+    def test_the_owner_member_or_collaborator_may_commit_the_scan_record(self):
+        for association in ("OWNER", "MEMBER", "COLLABORATOR"):
+            with self.subTest(association=association):
+                manifest = self.collect_record(self.RECORD_ADDED, association)
+                self.assertEqual(manifest["refused"], [])
+                self.assertEqual([s["path"] for s in manifest["skipped"]], ["translations/manifest.json"])
+
+    def test_anyone_elses_scan_record_is_refused(self):
+        for association in ("CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE", "owner",
+                            " OWNER", "OWNER ", "", None, ["OWNER"], "missing"):
+            with self.subTest(association=repr(association)):
+                get, asked = self.fake_get(self.RECORD_ADDED, {})
+                event = self.event(association)
+                if association == "missing":
+                    del event["pull_request"]["author_association"]
+                with tempfile.TemporaryDirectory() as tmp:
+                    manifest = tp.collect_pr(event, Path(tmp), "token", get)
+                self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
+                self.assertEqual(manifest["skipped"], [])
+                self.assertEqual(self.blobs_read(asked), [])
+
+    def test_a_rename_onto_the_scan_record_is_refused_whoever_does_it(self):
+        renamed = [{"filename": "translations/manifest.json", "status": "renamed", "sha": "e" * 40,
+                    "previous_filename": "translations/fr.tsv"}]
+        for association in ("OWNER", "MEMBER", "COLLABORATOR", "NONE"):
+            with self.subTest(association=association):
+                manifest = self.collect_record(renamed, association)
+                self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
+                self.assertEqual(manifest["skipped"], [])
+
+    def test_the_owners_readme_and_removals_follow_the_same_exact_rule(self):
+        files = [{"filename": "translations/README.md", "status": "modified", "sha": "c" * 40},
+                 {"filename": "translations/de.tsv", "status": "removed", "sha": "d" * 40}]
+        for association in ("owner", " OWNER", None, ["OWNER"]):
+            with self.subTest(association=repr(association)):
+                manifest, asked, _stored = self.collect(files, {}, association)
+                self.assertEqual({r["path"] for r in manifest["refused"]},
+                                 {"translations/README.md", "translations/de.tsv"})
+                self.assertEqual(manifest["skipped"], [])
+
+    def test_the_collector_keeps_a_renamed_files_old_path_and_refuses_a_bad_one(self):
+        """Codex (the Virtual Villagers Fun Patcher's #1029): a rename also takes the old path away, so the old path
+        must be a translation file too; it is pull request text, so a bad one is never echoed."""
+        data = make()
+        files = [{"filename": "translations/fr-ana.tsv", "status": "renamed", "sha": self.blob_sha(data),
+                  "previous_filename": "translations/fr.tsv"},
+                 {"filename": "translations/de.tsv", "status": "renamed", "sha": self.blob_sha(data),
+                  "previous_filename": "src/vf2_patcher.py"},
+                 {"filename": "translations/it.tsv", "status": "renamed", "sha": self.blob_sha(data),
+                  "previous_filename": "translations/README.md"}]
+        listed, asked, _stored = self.collect(files, {"translations/fr-ana.tsv": data}, "OWNER")
+        self.assertEqual([(f["path"], f["previous"]) for f in listed["files"]],
+                         [("translations/fr-ana.tsv", "translations/fr.tsv")])
+        self.assertEqual([r["path"] for r in listed["refused"]], ["translations/de.tsv", "translations/it.tsv"])
+        for refused in listed["refused"]:
+            self.assertIn("renamed from a file that is not", refused["reason"])
+        self.assertNotIn("vf2_patcher", json.dumps(listed))                 # the bad old path is never echoed
+        self.assertEqual(len(self.blobs_read(asked)), 1)
+        # Only the owner removes translation files, and a rename removes the old one.
+        listed, _asked, _stored = self.collect(files[:1], {"translations/fr-ana.tsv": data}, "NONE")
+        self.assertEqual(listed["files"], [])
+        self.assertIn("only the owner removes translation files", listed["refused"][0]["reason"])
 
     def test_only_api_github_com_is_asked(self):
         with self.assertRaises(tp.Unusable):
             tp.api_get("https://example.com/x", "t")
         with self.assertRaises(tp.Unusable):
             tp.api_get("http://api.github.com/x", "t")
+
+
+class CheckCommandTests(unittest.TestCase):
+    """The four commands as translations.yml runs them, GitHub mocked (no secrets, nothing written to GitHub)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="vf2-check-", dir=os.environ.get("TEMP") or None))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.work = self.tmp / "work"
+        self.collector = CollectorTests()
+        self.event = self.collector.event()
+        (self.tmp / "event.json").write_text(json.dumps(self.event), encoding="utf-8")
+        self.saved = dict(os.environ)
+        self.addCleanup(self.restore)
+        os.environ.update(WORK=str(self.work), GITHUB_EVENT_PATH=str(self.tmp / "event.json"), GH_TOKEN="token")
+        for name in ("GITHUB_STEP_SUMMARY", "VT_API_KEY", "SCANNED"):
+            os.environ.pop(name, None)
+
+    def restore(self):
+        os.environ.clear()
+        os.environ.update(self.saved)
+
+    def run_all(self, contents, files=None, heads=()):
+        get, _asked = self.collector.fake_get(files or self.collector.listing(contents), contents, heads)
+        codes = [tp.main(["fetch-pr"], get=get)]
+        if codes[0] == 0:
+            codes.append(tp.main(["shape"]))
+            if codes[1] == 0:
+                codes.append(tp.main(["validate"]))
+        outcomes = [{0: "success", 1: "failure"}.get(code, "failure") for code in codes] + ["skipped"] * (3 - len(codes))
+        os.environ.update(FETCH=outcomes[0], SHAPE=outcomes[1], VALIDATE=outcomes[2])
+        self.assertEqual(tp.main(["result"]), 0)
+        return codes, tpc.read_result(self.work / "result" / "result.json", CollectorTests.HEAD)
+
+    # translations/de.tsv: the default branch has no German file, so nobody's file is replaced (fr.tsv is there).
+    def test_a_good_file_passes_without_a_virustotal_key(self):
+        codes, result = self.run_all({"translations/de.tsv": make(code="de", language="Deutsch")})
+        self.assertEqual(codes, [0, 0, 0])
+        self.assertEqual((result["pr"], tpc.template_for(result)), (7, "passed"))
+        self.assertIn("### File check", result["report"])
+        self.assertIn("### Translation check: passed", result["report"])
+        self.assertIn("translation-record", result["report"])
+
+    def test_a_bad_shape_stops_before_the_validator(self):
+        codes, result = self.run_all({"translations/fr.exe": b"MZ"})
+        self.assertEqual(codes, [0, 1])
+        self.assertEqual(tpc.template_for(result), "shape")
+        self.assertFalse((self.work / "validate-comment.md").exists())
+
+    def test_an_email_is_refused_and_never_repeated(self):
+        data = make(translations=("Jouer avec a.b@example.com", GOOD[1], GOOD[2]), code="de", language="Deutsch")
+        codes, result = self.run_all({"translations/de.tsv": data})
+        self.assertEqual(codes, [0, 0, 1])
+        self.assertEqual(tpc.template_for(result), "validate")
+        self.assertNotIn("a.b@example.com", result["report"])
+
+    def test_a_moved_head_is_a_failed_fetch(self):
+        codes, result = self.run_all({"translations/fr.tsv": make()}, heads=["b" * 40])
+        self.assertEqual(codes, [1])
+        self.assertEqual(tpc.template_for(result), "fetch")
+        self.assertFalse((self.work / "manifest.json").exists())
+
+    def test_unusable_input_is_exit_2(self):
+        self.assertEqual(tp.main(["shape"]), 2)                     # nothing fetched
+        self.assertEqual(tp.main(["nothing"]), 2)
+        (self.tmp / "event.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(tp.main(["result"]), 2)
+        self.assertFalse((self.work / "result" / "result.json").exists())
 
 
 # ------------------------------------------------------------------------------------------ the guide
@@ -507,6 +715,13 @@ class ReadmeTests(unittest.TestCase):
                       "@translator", "Never put an email address in it", "accept-translation", "<language code>.tsv"):
             self.assertIn(words, self.text)
 
+    def test_the_owner_accepts_by_merging(self):
+        flat = " ".join(self.text.split())
+        self.assertIn("The **accept-translation** label does nothing on a pull request", flat)
+        self.assertIn("the owner accepts a translation by merging it", flat)
+        self.assertIn("translations-comment.yml", flat)
+        self.assertIn("accepts `manifest.json` only from the owner and collaborators", flat)
+
     def test_virustotal_is_disclosed(self):
         self.assertRegex(self.text, r"sent to VirusTotal")
         self.assertIn("VirusTotal's\npartners", self.text)
@@ -525,57 +740,59 @@ class ReadmeTests(unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------ the workflow
 class WorkflowTests(unittest.TestCase):
+    """translations.yml: the plain pull_request event, read-only, no secrets (the Virtual Villagers Fun Patcher's
+    #1034). tests/test_translation_pr_comment.py checks translations-comment.yml, which comments the result."""
+
     def setUp(self):
         self.text = WORKFLOW.read_text(encoding="utf-8")
+        self.body = self._without_comments(WORKFLOW)
+
+    @staticmethod
+    def _without_comments(path: Path) -> str:
+        text = path.read_text(encoding="utf-8")
+        return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
     def test_triggers(self):
-        self.assertRegex(self.text, r"(?m)^  pull_request_target:\n    types: \[opened, synchronize, reopened, labeled\]"
-                                    r"\n    paths: \[\"translations/\*\*\"\]")
-        self.assertRegex(self.text, r"(?m)^  push:\n    branches: \[main\]\n    paths: \[\"translations/\*\*\"\]")
-        self.assertNotRegex(self.text, r"(?m)^  pull_request:")
+        self.assertRegex(self.body, r"(?m)^on:\n  pull_request:\n    types: \[opened, synchronize, reopened\]"
+                                    r"\n    paths: \[\"translations/\*\*\"\]\n\n")
+        self.assertNotIn("pull_request_target", self.body)
+        self.assertNotRegex(self.body, r"(?m)^  (push|workflow_dispatch|issues|workflow_run):")
+        self.assertNotIn("labeled", self.body)                        # no label path: merging accepts
 
-    def test_minimal_permissions(self):
-        top = re.search(r"(?m)^permissions:\n((?:  .*\n)+)", self.text).group(1)
-        self.assertEqual(top.split(), ["contents:", "read", "pull-requests:", "write", "issues:", "write"])
-        # Nothing writes contents: the workflow pushes and merges nothing (the branch ruleset refuses the
-        # workflow's own pushes). The owner-label accept job checks the owner and comments.
-        self.assertNotRegex(self.text, r"contents:\s*write")
-        accept = self.text[self.text.index("  accept:"):]
-        self.assertIn("github.event.sender.login == github.repository_owner", accept)
-        self.assertIn("github.event.pull_request.base.ref == github.event.repository.default_branch", accept)
-        permissions = re.search(r"    permissions:\n((?:      .*\n)+)", accept).group(1)
-        self.assertEqual(dict(line.strip().split(": ") for line in permissions.splitlines()),
-                         {"contents": "read", "pull-requests": "write", "issues": "write"})
+    def test_read_only_permissions_and_no_secrets(self):
+        top = re.search(r"(?m)^permissions:\n((?:  .*\n)+)", self.body + "\n").group(1)
+        self.assertEqual(top.split(), ["contents:", "read", "pull-requests:", "read"])
+        self.assertEqual(len(re.findall(r"(?m)^\s*permissions:", self.body)), 1)   # no job widens them
+        self.assertNotRegex(self.body, r":\s*write\b")
+        self.assertNotIn("secrets.", self.body)
+        self.assertNotIn("VT_API_KEY", self.body)
+        for forbidden in ("gh pr", "gh api", "gh issue", "git push", "git commit", "git config", "gh workflow run",
+                          "accept-translation"):
+            self.assertNotIn(forbidden, self.body)
 
-    def test_a_newer_event_cancels_the_older_run_of_the_same_pull_request(self):
-        # A stale run must not scan, check or merge after the pull request moved on (the owner's
-        # Codex review of the VV patcher's translation workflow, P1).
-        self.assertRegex(self.text, r"(?m)^concurrency:\n  group: translations-\$\{\{ github\.event\.pull_request\.number "
-                                    r"\|\| github\.run_id \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == "
-                                    r"'pull_request_target' \}\}\n")
-        # pushes to main and manual runs are never in a pull request's group, so they are never cancelled
-        self.assertNotIn("cancel-in-progress: true", self.text)
-        # the accept job names the commit that fired this run, and fails when the head moved since
-        self.assertIn("HEAD_SHA: ${{ github.event.pull_request.head.sha }}", self.text)
-        self.assertIn('if [ "$now" != "$HEAD_SHA" ]; then', self.text)
-        self.assertNotIn("gh pr merge", self.text)
+    def test_a_run_waits_for_the_older_run_of_the_same_pull_request(self):
+        # Each run's result names the commit it read (the event's head; the script fails when the pull request
+        # moved), and the comment workflow comments it only while it is the pull request's head.
+        self.assertRegex(self.body, r"(?m)^concurrency:\n  group: translations-\$\{\{ github\.event\.pull_request\.number "
+                                    r"\}\}\n  cancel-in-progress: false\n")
+        self.assertNotIn("gh pr merge", self.body)
 
     def test_never_checks_out_or_runs_the_pull_request(self):
-        self.assertNotIn("ref:", self.text)
-        self.assertNotRegex(self.text, r"head\.ref|head_ref|refs/pull|merge_commit_sha")
-        self.assertEqual(self.text.count("actions/checkout@v4"), 3)
-        self.assertEqual(self.text.count("persist-credentials: false"), 3)
-        self.assertNotRegex(self.text, r"\b(pip install|npm|make)\b")
-        for line in re.findall(r"(?m)^\s+run: (.*)$", self.text):
-            if line.startswith("python"):
-                self.assertTrue(line.startswith("python -I scripts/"), line)
+        self.assertEqual(re.findall(r"\bref: (.+)", self.body), ["${{ github.event.repository.default_branch }}"])
+        self.assertNotRegex(self.body, r"head\.ref|head_ref|head\.sha|refs/pull|merge_commit_sha|base\.sha")
+        self.assertEqual(self.body.count("actions/checkout@v4"), 1)
+        self.assertEqual(self.body.count("persist-credentials: false"), 1)
+        self.assertNotRegex(self.body, r"\b(pip install|npm|make)\b")
+        runs = re.findall(r"(?m)^\s+run: (.*)$", self.body)
+        self.assertEqual(runs, [f"python -I scripts/translation_pr_files.py {command}"
+                                for command in ("fetch-pr", "shape", "validate", "result")])
 
     def test_no_pr_text_in_a_shell(self):
         # Expressions in run: blocks are pasted into the script before the shell sees it; only
         # env: may carry them. Find every ${{ }} and check it is not inside a run block.
         in_run = False
         run_indent = 0
-        for line in self.text.splitlines():
+        for line in self.body.splitlines():
             stripped = line.lstrip()
             indent = len(line) - len(stripped)
             if in_run and stripped and indent <= run_indent:
@@ -586,99 +803,59 @@ class WorkflowTests(unittest.TestCase):
                 continue
             if in_run:
                 self.assertNotIn("${{", line, line)
-        for field in ("title", "body", "head.ref", "head.label", "user.login", "label.description"):
-            self.assertNotIn("pull_request." + field, self.text.replace("pull_request.head.sha", ""))
+        for field in ("title", "body", "head", "user.login", "label", "author_association"):
+            self.assertNotIn("pull_request." + field, self.body)
 
-    def test_scan_runs_first_and_validate_needs_it(self):
-        jobs = re.findall(r"(?m)^  ([a-z]+):\n", self.text.split("\njobs:\n", 1)[1])
-        self.assertEqual(jobs[:2], ["scan", "validate"])
-        validate = self.text[self.text.index("  validate:"):self.text.index("  refuse:")]
-        self.assertIn("needs: scan", validate)
-        self.assertIn("SCANNED: ${{ needs.scan.outputs.hashes }}", validate)
-        for job in ("  refuse:", "  accept:"):
-            block = self.text[self.text.index(job):]
-            self.assertIn("needs: [scan, validate]", block.split("\n  ", 2)[1] + block)
-        refuse = self.text[self.text.index("  refuse:"):self.text.index("  accept:")]
-        self.assertIn("--remove-label accept-translation", refuse)
+    def test_the_shape_runs_first_and_the_result_is_always_kept(self):
+        steps = self.body.split("\n      - ")
+        names = [s.split("\n", 1)[0] for s in steps]
+        index = {key: next(i for i, n in enumerate(names) if key in n) for key in
+                 ("Fetch the changed", "Check each file's shape", "Validate with", "Write the result",
+                  "Keep the result")}
+        self.assertEqual(list(index.values()), sorted(index.values()))
+        for key in ("Fetch the changed", "Check each file's shape", "Validate with"):
+            self.assertNotIn("if:", steps[index[key]])              # each runs only when the one before passed
+        result = steps[index["Write the result"]]
+        self.assertIn("if: always()", result)
+        for line in ("FETCH: ${{ steps.fetch.outcome }}", "SHAPE: ${{ steps.shape.outcome }}",
+                     "VALIDATE: ${{ steps.validate.outcome }}"):
+            self.assertIn(line, result)
+        keep = steps[index["Keep the result"]]
+        for line in ("if: always()", "uses: actions/upload-artifact@v4", "name: translation-check-result",
+                     "path: ${{ runner.temp }}/translations/result/result.json", "if-no-files-found: error"):
+            self.assertIn(line, keep)
+        fetch = steps[index["Fetch the changed"]]
+        self.assertIn("GH_TOKEN: ${{ github.token }}", fetch)
+        self.assertEqual(self.body.count("GH_TOKEN"), 1)
 
-    def test_secret_handling(self):
-        # the scan, and the accept job's rescan for the manifest
-        self.assertEqual(self.text.count("secrets.VT_API_KEY"), 2)
-        for name in ("- name: Scan every file with VirusTotal", "- name: Scan again and regenerate the manifest"):
-            scan_step = self.text[self.text.index(name):]
-            scan_step = scan_step[:scan_step.index("\n      - ")]
-            self.assertIn("VT_API_KEY: ${{ secrets.VT_API_KEY }}", scan_step)
-        self.assertNotRegex(self.text, r"echo .*VT_API_KEY|VT_API_KEY.*>>")
+    def test_no_email_in_the_workflow(self):
         self.assertNotRegex(self.text, r"user\.email|@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
+
+    def test_actions_match_the_record_workflow(self):
+        record_yml = (ROOT / ".github" / "workflows" / "translation-record.yml").read_text(encoding="utf-8")
+        for action in ("actions/checkout", "actions/setup-python", "actions/upload-artifact"):
+            self.assertEqual(re.search(re.escape(action) + r"@(\S+)", self.body).group(1),
+                             re.search(re.escape(action) + r"@(\S+)", record_yml).group(1))
 
     def test_yaml_structure(self):
         if yaml is None:
             self.skipTest("PyYAML is not installed; the text checks above cover the workflow")
         doc = yaml.safe_load(self.text)
-        triggers = doc.get("on", doc.get(True))
-        self.assertEqual(set(triggers), {"pull_request_target", "push", "workflow_dispatch"})
-        self.assertEqual(doc["permissions"], {"contents": "read", "pull-requests": "write", "issues": "write"})
-        jobs = doc["jobs"]
-        self.assertEqual(jobs["validate"]["needs"], "scan")
-        self.assertNotIn("permissions", jobs["scan"])
-        self.assertNotIn("permissions", jobs["validate"])
-        for name, job in jobs.items():
-            for step in job["steps"]:
-                if "uses" in step and step["uses"].startswith("actions/checkout"):
-                    self.assertNotIn("ref", step.get("with", {}), name)
-                if "run" in step:
-                    self.assertNotIn("${{", step["run"], name)
-        scan_env = [s.get("env", {}) for s in jobs["scan"]["steps"]]
-        self.assertIn({"VT_API_KEY": "${{ secrets.VT_API_KEY }}"}, scan_env)
-        self.assertEqual(jobs["accept"]["permissions"], {"contents": "read", "pull-requests": "write", "issues": "write"})
-        for step in jobs["accept"]["steps"]:
-            uses = step.get("uses", "")
-            if uses.startswith("actions/checkout"):
-                self.assertEqual(step["with"], {"persist-credentials": False, "fetch-depth": 0})
-            if uses.startswith("actions/upload-artifact"):
-                self.assertEqual(step["with"], {"name": "translation-manifest", "path": "translations/manifest.json",
-                                                "if-no-files-found": "error", "retention-days": 30})
-
-    @staticmethod
-    def _without_comments(path: Path) -> str:
-        text = path.read_text(encoding="utf-8")
-        return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-
-    def test_the_accept_job_pushes_nothing_and_keeps_a_download(self):
-        """The Virtual Villagers Fun Patcher's #1029: the branch ruleset covers every branch (creation, update,
-        deletion, pull request) and github-actions is not in its bypass list, so the bots push nothing, merge
-        nothing and open nothing: they comment and keep what the maintainer needs as a run download."""
-        body = self._without_comments(WORKFLOW)
-        for forbidden in ("git push", "git commit", "git config", "gh pr merge", "gh pr create", "gh workflow run"):
-            self.assertNotIn(forbidden, body)
-        self.assertNotRegex(body, r"contents:\s*write")
-        self.assertRegex(body, r"uses: actions/upload-artifact@")
-        # Every checkout keeps no credentials.
-        self.assertEqual(len(re.findall(r"uses: actions/checkout@", body)), body.count("persist-credentials: false"))
-        record_yml = (ROOT / ".github" / "workflows" / "translation-record.yml").read_text(encoding="utf-8")
-        self.assertEqual(re.search(r"actions/upload-artifact@(\S+)", body).group(1),
-                         re.search(r"actions/upload-artifact@(\S+)", record_yml).group(1))
-
-    def test_the_label_on_a_pull_request_comments_and_keeps_the_manifest(self):
-        body = self._without_comments(WORKFLOW)
-        accept = body[body.index("\n  accept:\n"):]
-        self.assertIn("name: translation-manifest", accept)
-        self.assertIn("path: translations/manifest.json", accept)
-        self.assertIn("retention-days: 30", accept)
-        self.assertIn('run: python -I scripts/translation_record.py stage "$RUNNER_TEMP/translations"', accept)
-        self.assertIn("SCANNED: ${{ needs.scan.outputs.hashes }}", accept)
-        self.assertLess(accept.index("translation_pr_files.py"), accept.index("translation_record.py stage"))
-        self.assertLess(accept.index("translation_record.py stage"), accept.index("run: python -I scripts/translation_record.py\n"))
-        self.assertLess(accept.index('"$now" != "$HEAD_SHA"'), accept.index("uses: actions/upload-artifact@"))
-        self.assertIn("needs.scan.result == 'success'", accept)
-        self.assertIn("needs.validate.result == 'success'", accept)
-        self.assertIn("a maintainer can merge this pull request", accept)
-        self.assertIn("translation-record will flag the manifest as out of date", accept)
-        self.assertIn("RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}", accept)
-        self.assertIn("gh pr comment", accept)
-        report = accept[accept.index("- name: Report a pull request that changed or a run that stopped"):]
-        self.assertIn("if: failure()", report)
-        self.assertIn("--remove-label accept-translation", report)
+        self.assertEqual(doc["name"], "Translations")
+        self.assertEqual(doc.get("on", doc.get(True)), {"pull_request": {"types": ["opened", "synchronize", "reopened"],
+                                                                         "paths": ["translations/**"]}})
+        self.assertEqual(doc["permissions"], {"contents": "read", "pull-requests": "read"})
+        self.assertEqual(list(doc["jobs"]), ["check"])
+        job = doc["jobs"]["check"]
+        self.assertNotIn("permissions", job)
+        self.assertEqual([s.get("id") for s in job["steps"] if s.get("id")], ["fetch", "shape", "validate"])
+        for step in job["steps"]:
+            if step.get("uses", "").startswith("actions/checkout"):
+                self.assertEqual(step["with"], {"ref": "${{ github.event.repository.default_branch }}",
+                                                "persist-credentials": False})
+            self.assertNotIn("${{", step.get("run", ""))
+            for value in list((step.get("env") or {}).values()) + list((step.get("with") or {}).values()):
+                self.assertNotIn("secrets.", str(value))
 
 
 # ------------------------------------------------------------------------------------------ the record
@@ -740,8 +917,8 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(manifest["files"]["fr.tsv"]["changed"], "2026-11-03T08:00:00Z")
 
     def test_a_manifest_regenerated_before_the_merge_is_current_after_it(self):
-        """The accept job pushes nothing: it regenerates the manifest with the checked file not yet committed
-        (dated by the scan), and the maintainer commits that manifest after merging.  translation-record then
+        """A manifest regenerated before the merge (in a clone with the checked file in place, not yet committed:
+        dated by the scan) is what the maintainer commits after merging.  translation-record then
         regenerates it on main, where the file has a commit date; the same bytes keep the date they were recorded
         with, so the committed manifest is current and the check passes (the Virtual Villagers Fun Patcher's
         #1029)."""
@@ -783,124 +960,27 @@ class RecordTests(unittest.TestCase):
         self.assertIn("not scanned", problems[0])
         self.assertIn(vs.MISSING_KEY, problems[0])
 
+    def test_the_record_leaves_the_guide_and_itself_alone(self):
+        # translation-record.yml on main: README.md and manifest.json are not translations (the record a pull
+        # request from the owner may commit, scripts/translation_pr_files.py); every .tsv beside them is recorded.
+        (self.folder / "fr.tsv").write_bytes(make())
+        (self.folder / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+        (self.folder / "README.md").write_text("# Translations\n", encoding="utf-8")
+        scanner = RecordScanner()
+        manifest, problems = rec.record(self.root, scanner=scanner, now=self.now, last_change=lambda r, root: "")
+        self.assertEqual((sorted(manifest["files"]), problems), (["fr.tsv"], []))
+        self.assertEqual(scanner.paths, ["translations/fr.tsv"])
+
+    def test_there_is_no_stage_command_any_more(self):
+        # It put a pull request's files in place for the label's accept job, which is gone: the pull request
+        # check is read-only (the Virtual Villagers Fun Patcher's #1034) and the owner accepts by merging.
+        self.assertFalse(hasattr(rec, "stage"))
+        self.assertEqual(rec.main(["stage", "x"]), 2)
+
     def test_the_record_never_runs_a_file(self):
         text = (ROOT / "scripts" / "translation_record.py").read_text(encoding="utf-8")
         for call in ("exec(", "eval(", "os.system", "shell=True", "importlib", "pickle", "__import__"):
             self.assertNotIn(call, text)
-
-
-class StageTests(unittest.TestCase):
-    """translations.yml's accept job: the checked files put in the default branch's checkout, as data, only so the
-    record can regenerate the manifest; nothing outside translations/<code>.tsv is ever written (the Virtual
-    Villagers Fun Patcher's StageTests, its #1029)."""
-
-    def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="vf2-stage-", dir=os.environ.get("TEMP") or None))
-        self.addCleanup(shutil.rmtree, self.root, True)
-        self.data = make()
-        self.local = self.root / "work" / "files" / "000.tsv"
-        self.local.parent.mkdir(parents=True)
-        self.local.write_bytes(self.data)
-
-    def test_checked_files_are_written_and_removed_ones_deleted(self):
-        old = self.root / "translations" / "de.tsv"
-        old.parent.mkdir(parents=True)
-        old.write_bytes(b"old")
-        staged = rec.stage([{"path": "translations/fr.tsv", "status": "added", "local": str(self.local)},
-                            {"path": "translations/de.tsv", "status": "removed", "local": ""}], self.root)
-        self.assertEqual(staged, ["translations/fr.tsv", "translations/de.tsv"])
-        self.assertEqual((self.root / "translations" / "fr.tsv").read_bytes(), self.data)
-        self.assertFalse(old.exists())
-
-    def test_a_renamed_file_loses_its_old_path(self):
-        """Codex (the Virtual Villagers Fun Patcher's #1029): a rename deletes the old path in the staged folder, as
-        the merge will, so the manifest made from it lists only the new path; an old path that is not a
-        translation file refuses the whole stage."""
-        old = self.root / "translations" / "fr.tsv"
-        old.parent.mkdir(parents=True)
-        old.write_bytes(b"old")
-        staged = rec.stage([{"path": "translations/fr-ana.tsv", "status": "renamed", "local": str(self.local),
-                             "previous": "translations/fr.tsv"}], self.root)
-        self.assertEqual(staged, ["translations/fr.tsv", "translations/fr-ana.tsv"])
-        self.assertFalse(old.exists())
-        self.assertEqual((self.root / "translations" / "fr-ana.tsv").read_bytes(), self.data)
-        with self.assertRaises(ValueError):
-            rec.stage([{"path": "translations/de.tsv", "status": "renamed", "local": str(self.local),
-                        "previous": "translations/manifest.json"}], self.root)
-        self.assertFalse((self.root / "translations" / "de.tsv").exists())
-
-    def test_any_other_path_refuses_the_whole_stage_before_a_file_is_written(self):
-        for bad in ("translations/manifest.json", "translations/README.md", "translations/../x.tsv",
-                    ".github/workflows/x.yml", "translations/sub/fr.tsv", "translations/fr.txt", "../fr.tsv"):
-            with self.subTest(path=bad):
-                with self.assertRaises(ValueError):
-                    rec.stage([{"path": "translations/fr.tsv", "status": "added", "local": str(self.local)},
-                               {"path": bad, "status": "removed", "local": ""}], self.root)
-                self.assertFalse((self.root / "translations").exists())
-        with self.assertRaises(ValueError):
-            rec.stage([{"path": "translations/fr.tsv", "status": "added", "local": "",
-                        "error": "larger than 2 MB"}], self.root)
-        with self.assertRaises(ValueError):
-            rec.stage([{"path": "translations/fr.tsv", "status": "refused", "local": ""}], self.root)
-        self.assertFalse((self.root / "translations").exists())
-
-    def event(self, association):
-        return {"pull_request": {"number": 7, "author_association": association,
-                                 "head": {"sha": "a" * 40, "repo": {"full_name": "someone/fork"}}},
-                "repository": {"full_name": "Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher"}}
-
-    def collect(self, files, association="OWNER", work="pr"):
-        def get(url, token, accept="", limit=None):
-            if "/pulls/7/files" in url:
-                return json.dumps(files).encode("utf-8")
-            if url.startswith(f"{tp.API}/repos/someone/fork/contents/translations/"):
-                return self.data
-            raise AssertionError(url)
-        folder = self.root / work
-        folder.mkdir()
-        listed = tp.collect_pr(self.event(association), folder, "token", get)
-        (folder / "manifest.json").write_text(json.dumps(listed, indent=1), encoding="utf-8")
-        return folder, listed
-
-    def test_the_collector_keeps_a_renamed_files_old_path_and_refuses_a_bad_one(self):
-        files = [{"filename": "translations/fr-ana.tsv", "status": "renamed", "previous_filename": "translations/fr.tsv"},
-                 {"filename": "translations/de.tsv", "status": "renamed", "previous_filename": "src/vf2_patcher.py"}]
-        work, listed = self.collect(files)
-        self.assertEqual([(f["path"], f["previous"]) for f in listed["files"]],
-                         [("translations/fr-ana.tsv", "translations/fr.tsv")])
-        self.assertEqual([r["path"] for r in listed["refused"]], ["translations/de.tsv"])
-        self.assertIn("renamed from a file that is not", listed["refused"][0]["reason"])
-        self.assertNotIn("vf2_patcher", json.dumps(listed))                 # the bad old path is never echoed
-        scanned = {hashlib.sha256(self.data).hexdigest()}
-        with self.assertRaises(ValueError):
-            rec.stage(rec.staged_entries(work, scanned), self.root)
-        self.assertFalse((self.root / "translations").exists())
-        # Only the owner removes translation files, and a rename removes the old one.
-        _work, listed = self.collect(files[:1], association="NONE", work="stranger")
-        self.assertEqual(listed["files"], [])
-        self.assertIn("only the owner removes translation files", listed["refused"][0]["reason"])
-
-    def test_the_work_folder_is_staged_only_with_the_scanned_bytes(self):
-        old = self.root / "translations" / "de.tsv"
-        old.parent.mkdir(parents=True)
-        old.write_bytes(b"old")
-        files = [{"filename": "translations/fr.tsv", "status": "added"},
-                 {"filename": "translations/de.tsv", "status": "removed"},
-                 {"filename": "translations/README.md", "status": "modified"}]
-        work, listed = self.collect(files)
-        self.assertEqual(listed["removed"], ["translations/de.tsv"])
-        with self.assertRaises(ValueError):                                 # not the scanned bytes
-            rec.stage(rec.staged_entries(work, {"0" * 64}), self.root)
-        self.assertTrue(old.exists())
-        self.assertFalse((self.root / "translations" / "fr.tsv").exists())
-        staged = rec.stage(rec.staged_entries(work, {hashlib.sha256(self.data).hexdigest()}), self.root)
-        self.assertEqual(staged, ["translations/fr.tsv", "translations/de.tsv"])
-        self.assertEqual((self.root / "translations" / "fr.tsv").read_bytes(), self.data)
-        self.assertFalse(old.exists())
-        # A push's work folder is never staged.
-        (work / "manifest.json").write_text(json.dumps(dict(listed, mode="branch")), encoding="utf-8")
-        with self.assertRaises(ValueError):
-            rec.staged_entries(work, {hashlib.sha256(self.data).hexdigest()})
 
 
 class RecordWorkflowTests(unittest.TestCase):
@@ -939,13 +1019,16 @@ class RecordWorkflowTests(unittest.TestCase):
         self.assertNotRegex(self.text, r"echo .*VT_API_KEY|VT_API_KEY.*>>")
         self.assertNotRegex(self.text, r"user\.email|@users\.noreply|@[a-z0-9-]+\.(com|org|net)")
 
-    def test_the_accept_job_starts_no_record_and_merges_nothing(self):
-        # translations.yml's accept job merges nothing now (the Virtual Villagers Fun Patcher's #1029): the
-        # maintainer's merge is an ordinary push to main, which starts this workflow itself.
-        text = WORKFLOW.read_text(encoding="utf-8")
-        accept = text[text.index("  accept:"):]
-        self.assertNotIn("gh workflow run", accept)
+    def test_the_pull_request_check_starts_no_record_and_merges_nothing(self):
+        # translations.yml has no accept job and no push trigger any more (the Virtual Villagers Fun Patcher's
+        # #1034): the maintainer's merge is an ordinary push to main, which starts this workflow, the only one that
+        # scans with VirusTotal.
+        text = "\n".join(line for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
+                         if not line.lstrip().startswith("#"))
+        self.assertNotIn("\n  accept:\n", text)
+        self.assertNotIn("gh workflow run", text)
         self.assertNotIn("actions: write", text)
+        self.assertNotIn("VT_API_KEY", text)
         self.assertRegex(self.text, r"(?m)^  push:\n    branches: \[main\]\n    paths:\n      - 'translations/\*\*'\n")
 
     def test_yaml_structure(self):

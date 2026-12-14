@@ -2,14 +2,17 @@
 
     python -I scripts/validate_translation.py <work folder>
 
-Run by .github/workflows/translations.yml after scripts/translation_pr_files.py has fetched the
-changed files into <work folder> (manifest.json beside them) and scripts/virustotal_scan.py has
-scanned them. Nothing in a submitted file is ever executed: it is read as bytes and parsed as text
-by src/vf2_translation_format.py, the base branch's own copy.
+Run by .github/workflows/translations.yml (scripts/translation_pr_files.py validate, which calls run without
+SCANNED: a pull request's checks get no secrets, so VirusTotal scans the files after the merge, in
+translation-record.yml) after scripts/translation_pr_files.py fetch-pr has fetched the changed files into
+<work folder> (manifest.json beside them). A maintainer can also run it on that folder after scanning it with
+scripts/virustotal_scan.py and their own key; this command line then needs SCANNED. Nothing in a submitted file is
+ever executed: it is read as bytes and parsed as text by src/vf2_translation_format.py, the default branch's own
+copy.
 
 A file passes when
   * it is a UTF-8 "<language code>.tsv" directly in translations/, at most 2 MB (pre_check);
-  * it is the very file VirusTotal scanned (its SHA-256 is in the SCANNED environment variable);
+  * when scanned hashes are given, it is the very file VirusTotal scanned (its SHA-256 is in SCANNED);
   * it reads as format 1 for Virtual Families 2, with no error on any line: keys, placeholders,
     gender and plural choices, escapes -- and no email address anywhere (the line is named);
   * its @code row matches its file name, it names its language, translates at least one line,
@@ -157,9 +160,11 @@ def check_file(path: str, data: bytes, existing: bytes | None = None,
     return not problems, "\n".join(lines)
 
 
-def run(work: Path, scanned: set[str], root: Path = ROOT) -> bool:
-    """Check the manifest's files. For a pull request, `root` is the base branch's checkout: a file
-    already there is what the submission would replace."""
+def run(work: Path, scanned: set[str] | None, root: Path = ROOT) -> bool:
+    """Check the manifest's files. For a pull request, `root` is the default branch's checkout: a file
+    already there is what the submission would replace. `scanned`: the SHA-256s VirusTotal passed, every
+    file must be one of them; None for the pull request check, which has no key (the files are scanned
+    after the merge)."""
     manifest = json.loads((work / "manifest.json").read_text(encoding="utf-8"))
     folder = root / FOLDER
     names = {p.name for p in folder.glob("*.tsv")} if folder.is_dir() else set()
@@ -173,7 +178,7 @@ def run(work: Path, scanned: set[str], root: Path = ROOT) -> bool:
         path = str(item["path"])
         data = (work / item["local"]).read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        if digest not in scanned:
+        if scanned is not None and digest not in scanned:
             passed = False
             sections.append(f"**{path}**: refused\n\n```\nThis is not the file VirusTotal scanned; nothing is "
                             "accepted unscanned.\n```")
@@ -186,8 +191,8 @@ def run(work: Path, scanned: set[str], root: Path = ROOT) -> bool:
     if not sections:
         sections.append("No translation file to check.")
     head = ("### Translation check: passed\n\nEvery file reads as a Virtual Families 2 translation (format 1). "
-            "The owner accepts it by merging it (the `accept-translation` label scans and checks the files again "
-            "first)."
+            "The owner accepts it by merging it; after the merge, translation-record scans it with VirusTotal, and "
+            "Download from GitHub... offers it only once it is recorded clean."
             if passed else
             "### Translation check: refused\n\nPlease fix the lines named below and push again (or upload the "
             "fixed file to this pull request). " + tfmt.EMAIL_MESSAGE)

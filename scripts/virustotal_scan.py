@@ -3,8 +3,11 @@
     python -I scripts/virustotal_scan.py <work folder>
 
 The owner's rule: "PLEASE RUN EVERY SINGLE USER-SUBMITTED FILE THROUGH VIRUSTOTAL AND REJECT
-ANYTHING THAT IS FLAGGED." Run by .github/workflows/translations.yml after
-scripts/translation_pr_files.py has fetched the files into <work folder> (manifest.json beside them).
+ANYTHING THAT IS FLAGGED." .github/workflows/translation-record.yml scans every translation on main
+with it (scripts/translation_record.py: the record of the files scanned clean, translations/manifest.json). A pull
+request's check (.github/workflows/translations.yml) gets no secrets, so it scans nothing: a maintainer can run this
+command line on the <work folder> scripts/translation_pr_files.py fetch-pr wrote (manifest.json beside the files),
+with their own key, to scan a pull request's files before merging it.
 
 For each file (already pre-checked: a UTF-8 "<code>.tsv" in translations/, at most 2 MB):
   1. look its SHA-256 up: GET https://www.virustotal.com/api/v3/files/{sha256};
