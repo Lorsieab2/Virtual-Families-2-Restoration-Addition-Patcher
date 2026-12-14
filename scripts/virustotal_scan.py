@@ -16,7 +16,9 @@ For each file (already pre-checked: a UTF-8 "<code>.tsv" in translations/, at mo
   3. if ANY engine says "malicious" or "suspicious" the file is FLAGGED and the check fails,
      naming the engines.
 If VirusTotal cannot be reached, times out, refuses the key, or there is no key, the file is
-NOT SCANNED and the check fails too: nothing ever passes by default.
+NOT SCANNED and the check fails too: nothing ever passes by default. VirusTotal.lookup is step 1 alone
+(nothing uploaded; a file VirusTotal does not know is not scanned): scripts/translation_record.py checks the
+files it already lists clean with it.
 
 Requests are spaced to respect the free API's limit of 4 a minute (one every 15 seconds), and a
 "429 Too Many Requests" reply waits a minute and tries again. Only www.virustotal.com is ever asked.
@@ -51,6 +53,11 @@ POLL_LIMIT = 15 * 60.0        # overall time for one file's upload and analysis
 BAD = ("malicious", "suspicious")
 MISSING_KEY = ("The VirusTotal key is missing: the repository secret VT_API_KEY is not set, so no file "
                "could be scanned. The owner adds it under Settings > Secrets and variables > Actions.")
+
+
+def _shown(name) -> str:
+    """A file name as a report shows it: printable, on one line, no backticks, at most 120 letters, in backticks."""
+    return "`" + "".join(c for c in str(name) if c.isprintable() and c not in "`\r\n")[:120] + "`"
 
 
 class NotScanned(Exception):
@@ -170,6 +177,24 @@ class VirusTotal:
         except NotScanned as why:
             return Result(path, digest, "not scanned", detail=self._redact(str(why)))
 
+    def lookup(self, path: str, digest: str) -> Result:
+        """VirusTotal's verdict on a file it already knows, by its SHA-256 alone: GET /files/{sha256}, nothing
+        uploaded. A file VirusTotal does not know (404), no answer or any error is "not scanned"."""
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            return Result(path, str(digest), "not scanned", detail="the recorded SHA-256 is not one")
+        try:
+            status, payload = self.request("GET", f"/files/{digest}")
+        except NotScanned as why:
+            return Result(path, digest, "not scanned", detail=self._redact(str(why)))
+        attributes = (payload.get("data") or {}).get("attributes") or {}
+        if status == 200 and (attributes.get("last_analysis_results") or attributes.get("last_analysis_stats")):
+            return self._verdict(path, digest, attributes, "last_analysis_results", "last_analysis_stats")
+        if status == 404:
+            return Result(path, digest, "not scanned", detail="VirusTotal does not know this file (no scan of it)")
+        if status in (401, 403):
+            return Result(path, digest, "not scanned", detail="VirusTotal refused the key (VT_API_KEY)")
+        return Result(path, digest, "not scanned", detail=f"VirusTotal answered {status} to the lookup")
+
     def _upload(self, path: str, data: bytes) -> str:
         boundary = "vf2-" + uuid.uuid4().hex
         body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"translation.tsv\"\r\n"
@@ -202,14 +227,16 @@ def comment(results: list[Result], refused: list[dict], key_missing: bool) -> st
     if key_missing:
         lines += [MISSING_KEY, ""]
     for item in refused:
-        lines.append(f"- **{item.get('path', '?')}**: refused before scanning: {item.get('reason', '')}")
+        reason = " ".join(str(item.get("reason", "")).splitlines()).replace("`", "'")[:2000]
+        lines.append(f"- **{_shown(item.get('path', '?'))}**: refused before scanning: {reason}")
     for r in results:
         if r.status == "clean":
-            lines.append(f"- **{r.path}**: clean (no engine reports it as malicious or suspicious)")
+            lines.append(f"- **{_shown(r.path)}**: clean (no engine reports it as malicious or suspicious)")
         elif r.status == "flagged":
-            lines.append(f"- **{r.path}**: FLAGGED by " + ", ".join(r.engines) + ". It is rejected.")
+            lines.append(f"- **{_shown(r.path)}**: FLAGGED by " + ", ".join(r.engines) + ". It is rejected.")
         else:
-            lines.append(f"- **{r.path}**: not scanned: {r.detail}. It cannot be accepted until it is scanned.")
+            lines.append(f"- **{_shown(r.path)}**: not scanned: {r.detail}. It cannot be accepted until it is "
+                         "scanned.")
     if not results and not refused and not key_missing:
         lines.append("No translation file to scan.")
     lines += ["", "Files shared here are sent to VirusTotal, where VirusTotal's partners can see them."]
@@ -255,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         print("::error::" + MISSING_KEY)
     clean, results = run(work, key)
     for r in results:
-        print(f"{r.path}: {r.status}" + (": " + ", ".join(r.engines) if r.engines else "")
+        print(f"{_shown(r.path)}: {r.status}" + (": " + ", ".join(r.engines) if r.engines else "")
               + (f": {r.detail}" if r.detail and r.detail != MISSING_KEY else ""))
     output = os.environ.get("GITHUB_OUTPUT")
     if output:

@@ -11,7 +11,8 @@ ever executed: it is read as bytes and parsed as text by src/vf2_translation_for
 copy.
 
 A file passes when
-  * it is a UTF-8 "<language code>.tsv" directly in translations/, at most 2 MB (pre_check);
+  * it is a UTF-8 "<language code>.tsv" directly in translations/, at most 2 MB, the whole path matched (a
+    trailing newline is not) and not a name Windows keeps for a device such as con.tsv or nul.tsv (pre_check);
   * when scanned hashes are given, it is the very file VirusTotal scanned (its SHA-256 is in SCANNED);
   * it reads as format 1 for Virtual Families 2, with no error on any line: keys, placeholders,
     gender and plural choices, escapes -- and no email address anywhere (the line is named);
@@ -19,7 +20,8 @@ A file passes when
     and its credit name (@translator) is plain text with no email address.
 
 Writes <work>/validate-comment.md (the report for the pull request) and <work>/validate-result.txt
-("passed" or "refused"). Exit code 0 when every file passes, 1 when any is refused, 2 when the work
+("passed" or "refused"). A file name (pull request text) is shown only through shown(): printable, on one line,
+without backticks, at most 120 letters. Exit code 0 when every file passes, 1 when any is refused, 2 when the work
 folder is unusable.
 """
 
@@ -41,32 +43,59 @@ MAX_BYTES = 2 * 1024 * 1024
 FOLDER = "translations"
 README = "translations/README.md"
 # "<code>.tsv", or "<code>-<credit slug>.tsv" when the language already has a file (the stem is
-# matched against the file's own @code in check_file).
-PATH_RE = re.compile(r"^translations/([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)\.tsv$")
+# matched against the file's own @code in check_file). The whole path: always fullmatch.
+PATH_RE = re.compile(r"translations/([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)\.tsv")
+# The names Windows keeps for devices (ntpath.isreserved, Python 3.13+), whatever the extension or case.
+RESERVED_STEMS = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                           | {f"{device}{n}" for device in ("COM", "LPT") for n in "123456789\u00b9\u00b2\u00b3"})
+RESERVED_CHARACTERS = frozenset('"*:<>?|/\\' + "".join(chr(n) for n in range(32)))
 STEM_MAX = 80
 CREDIT_MAX = 60
 CREDIT_BAD = "<>[]`|\\"
+
+
+def shown(name) -> str:
+    """A file name as a report, the log or the step summary shows it (it is pull request text): printable, on one
+    line, no backticks, at most 120 letters, in backticks (the Virtual Families 1 check's show())."""
+    return "`" + "".join(c for c in str(name) if c.isprintable() and c not in "`\r\n")[:120] + "`"
+
+
+def reserved_name(name: str) -> bool:
+    """os.path.isreserved's rule for one file name on Windows (ntpath.isreserved, Python 3.13+), written out so a
+    Linux runner applies it too: a name ending in a dot or a space, holding a character Windows refuses, or whose
+    part before the first dot (trailing spaces dropped) is a device name, in any case ("con.tsv", "NUL", "com1.x.tsv";
+    not "aux-x.tsv" or "com0.tsv")."""
+    if name[-1:] in (".", " "):
+        return name not in (".", "..")
+    if RESERVED_CHARACTERS.intersection(name):
+        return True
+    return name.partition(".")[0].rstrip(" ").upper() in RESERVED_STEMS
 
 
 def pre_check(path: str, data: bytes | None = None, size: int | None = None) -> str:
     """Why a changed file may not be in a translation pull request, or "" when it may.
 
     Only UTF-8 "<code>.tsv" files directly in translations/, at most 2 MB, are allowed: that
-    rules out programs, archives, scripts and every other kind of file before anything else."""
-    match = PATH_RE.match(path or "")
+    rules out programs, archives, scripts and every other kind of file before anything else. The whole path must
+    match (fullmatch), and no name Windows keeps for a device (con.tsv, nul.tsv...) is one."""
+    match = PATH_RE.fullmatch(path or "")
     if not match or len(match.group(1)) > STEM_MAX:
-        return (f"{path}: only translation files named \"<language code>.tsv\" (for example fr.tsv) directly in "
-                "the translations/ folder can be shared")
+        return (f"{shown(path)}: only translation files named \"<language code>.tsv\" (for example fr.tsv) directly "
+                "in the translations/ folder can be shared")
+    if reserved_name(path.rsplit("/", 1)[-1]):
+        return (f"{shown(path)}: Windows keeps that name for a device (CON, PRN, AUX, NUL, COM1-9, LPT1-9), so it "
+                "cannot be a file")
     size = len(data) if data is not None else size
     if size is not None and size > MAX_BYTES:
-        return f"{path}: the file is larger than 2 MB; a translation is much smaller"
+        return f"{shown(path)}: the file is larger than 2 MB; a translation is much smaller"
     if data is not None:
         if b"\x00" in data:
-            return f"{path}: the file is not text (save it as UTF-8 text)"
+            return f"{shown(path)}: the file is not text (save it as UTF-8 text)"
         try:
             (data[3:] if data.startswith(b"\xef\xbb\xbf") else data).decode("utf-8")
         except UnicodeDecodeError as exc:
-            return f"{path}: the file is not UTF-8 text (byte {exc.start} could not be read); save it as UTF-8"
+            return (f"{shown(path)}: the file is not UTF-8 text (byte {exc.start} could not be read); save it as "
+                    "UTF-8")
     return ""
 
 
@@ -114,7 +143,7 @@ def overwrite_problem(path: str, data: bytes, existing: bytes | None, names: set
     if not old or old.casefold() == new.casefold():
         return ""
     parsed = tfmt.parse_bytes(data)
-    code = parsed.value("@code").strip() or PATH_RE.match(path).group(1)
+    code = parsed.value("@code").strip() or PATH_RE.fullmatch(path).group(1)
     try:
         suggestion = tfmt.shared_file_name(code, new, names)
     except ValueError:
@@ -130,7 +159,7 @@ def check_file(path: str, data: bytes, existing: bytes | None = None,
     why = pre_check(path, data)
     if why:
         return False, why
-    stem = PATH_RE.match(path).group(1)
+    stem = PATH_RE.fullmatch(path).group(1)
     parsed = tfmt.parse_bytes(data, tfmt.GAME)
     report = tfmt.validate(parsed)
     problems: list[str] = []
@@ -151,7 +180,7 @@ def check_file(path: str, data: bytes, existing: bytes | None = None,
         if report.translated == 0:
             problems.append("File: error: no line is translated yet")
     problems.extend(str(p) for p in report.errors if str(p) not in problems)
-    lines = [f"**{path}**: " + ("passed" if not problems else "refused")]
+    lines = [f"**{shown(path)}**: " + ("passed" if not problems else "refused")]
     lines.append("")
     lines.append("```")
     body = "\n".join(problems + ([""] if problems else []) + [report.summary()])
@@ -173,18 +202,19 @@ def run(work: Path, scanned: set[str] | None, root: Path = ROOT) -> bool:
     passed = True
     for item in manifest.get("refused", []):
         passed = False
-        sections.append(f"**{item.get('path', '?')}**: refused\n\n```\n{str(item.get('reason', ''))[:2000]}\n```")
+        reason = " ".join(str(item.get("reason", "")).splitlines()).replace("```", "'''")[:2000]
+        sections.append(f"**{shown(item.get('path', '?'))}**: refused\n\n```\n{reason}\n```")
     for item in manifest.get("files", []):
         path = str(item["path"])
         data = (work / item["local"]).read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         if scanned is not None and digest not in scanned:
             passed = False
-            sections.append(f"**{path}**: refused\n\n```\nThis is not the file VirusTotal scanned; nothing is "
+            sections.append(f"**{shown(path)}**: refused\n\n```\nThis is not the file VirusTotal scanned; nothing is "
                             "accepted unscanned.\n```")
             continue
         base = root / path
-        existing = base.read_bytes() if pull_request and PATH_RE.match(path) and base.is_file() else None
+        existing = base.read_bytes() if pull_request and PATH_RE.fullmatch(path) and base.is_file() else None
         ok, text = check_file(path, data, existing, names)
         passed = passed and ok
         sections.append(text)

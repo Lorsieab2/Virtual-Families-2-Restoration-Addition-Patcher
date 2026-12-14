@@ -30,11 +30,18 @@ The file rules. The repository's owner and collaborators (the event's author_ass
 "MEMBER" or "COLLABORATOR": any other, missing or oddly written value, lowercase, padded or not a string, is not)
 may also edit translations/README.md and remove or rename translation files, and commit translations/manifest.json
 (the record of the files scanned clean, which scripts/translation_record.py writes and translation-record.yml
-checks on main): it is skipped, never downloaded; anyone else's, and a rename onto it whoever makes it, is refused.
+checks on main); anyone else's, and a rename onto it whoever makes it, is refused. The owner's record is downloaded
+(as data, by blob SHA) and checked against translations/ as it is after the merge (the default branch's checkout
+with the pull request's changes; record_problems): every entry names a translation file that is there, with that
+file's SHA-256, the verdict "clean", a scan date and an engine count, and no entry is for a file this pull request
+adds, changes or renames (it has no scan yet: translation-record.yml scans it on main after the merge). A pull
+request has no VirusTotal key, so it cannot see whether VirusTotal really scanned a file already on main; that is
+translation-record.yml's part: after the merge it looks every recorded hash up on VirusTotal again, and an entry
+VirusTotal does not know or flags is left out (the run fails, and the export refuses to ship it).
 A renamed file keeps its old path ("previous"); an old path that is not a translation file name is refused, and
 never echoed. A pull request that also changes anything outside translations/ is refused: a translation pull
 request may change only translation files (and translation_pr_comment.py shows no result at all for one that does
-not).
+not). A file name reaches a report, the log or the step summary only through validate_translation.shown().
 
 $WORK/manifest.json: {"mode": "pr", "head_sha", "files": [{path, local, sha256, size, previous?}],
 "refused": [{path, reason}], "skipped": [{path, reason}], "removed": [path]} ("removed": the translation files the
@@ -177,14 +184,67 @@ def _event_fields(event: dict) -> tuple[int, str, str, bool]:
     return number, sha, repo, isinstance(association, str) and association in TRUSTED
 
 
-def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
+def _default_branch_files(root: Path) -> dict[str, bytes]:
+    """translations/*.tsv in the default branch's checkout, by name (a link is never read)."""
+    folder = Path(root) / vt.FOLDER
+    files: dict[str, bytes] = {}
+    for file in sorted(folder.glob("*.tsv")) if folder.is_dir() else []:
+        if not file.is_symlink() and file.is_file():
+            with open(file, "rb") as handle:
+                files[file.name] = handle.read(vt.MAX_BYTES + 1)
+    return files
+
+
+def record_problems(data: bytes, after: dict[str, bytes], touched: set[str]) -> list[str]:
+    """Why the owner's changed translations/manifest.json cannot be merged, or []. `after`: translations/*.tsv by
+    name as they are after the merge; `touched`: the names the pull request adds, changes, removes or renames.
+    Every entry must name a translation file that is there, with its SHA-256, "clean", a scan date and an engine
+    count; an entry for a file the pull request touches has no scan yet (translation-record.yml scans it on main
+    after the merge, and looks every recorded hash up on VirusTotal again)."""
+    try:
+        record = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return ["it is not JSON"]
+    files = record.get("files") if isinstance(record, dict) else None
+    if not isinstance(files, dict):
+        return ['it has no "files" object (the record scripts/translation_record.py writes)']
+    problems: list[str] = []
+    for name, entry in files.items():
+        label = f"its entry {vt.shown(name)}"
+        if vt.pre_check(f"{vt.FOLDER}/{name}"):
+            problems.append(f"{label} is not a translations/<language code>.tsv file name")
+            continue
+        entry = entry if isinstance(entry, dict) else {}
+        digest, engines = entry.get("sha256"), entry.get("engines")
+        if entry.get("verdict") != "clean":
+            problems.append(f'{label} is not recorded "clean" (the record lists clean files only)')
+        elif not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            problems.append(f"{label} has no SHA-256")
+        elif not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip() or \
+                type(engines) is not int or engines <= 0:
+            problems.append(f"{label} has no scan date or engine count, as a VirusTotal scan writes them")
+        elif name not in after:
+            problems.append(f"{label} names a file that is not in translations/ after the merge")
+        elif name in touched:
+            problems.append(f"{label} is for a file this pull request adds, changes or renames: it has no scan yet "
+                            "(translation-record.yml scans it on main after the merge)")
+        elif hashlib.sha256(after[name]).hexdigest() != digest:
+            problems.append(f"{label} does not have that file's SHA-256")
+    return problems
+
+
+def collect_pr(event: dict, work: Path, token: str, get=api_get, root: Path = ROOT) -> dict:
     """The work folder's manifest for a pull request (written by main): every changed file's path checked before
-    anything is downloaded. HeadMoved when the pull request is not at the event's head before or after."""
+    anything is downloaded. HeadMoved when the pull request is not at the event's head before or after. `root`: the
+    default branch's checkout, against which the owner's changed record is checked."""
     number, sha, repo, trusted = _event_fields(event)
     if head_now(repo, number, token, get) != sha:
         raise HeadMoved("the pull request is not at the commit this run's event names; the newer commit's own run "
                         "checks it")
     manifest: dict = {"mode": "pr", "head_sha": sha, "files": [], "refused": [], "skipped": [], "removed": []}
+    after = _default_branch_files(root)           # translations/*.tsv after the merge, by name
+    touched: set[str] = set()
+    record_data: bytes | None = None
     for item in changed_pr_files(repo, number, token, get):
         path = item.get("filename")
         path = path if isinstance(path, str) else ""
@@ -192,6 +252,10 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
         status = status if isinstance(status, str) else ""
         old = item.get("previous_filename")
         old = old if isinstance(old, str) else ""
+        for changed in (path, old):
+            if changed.startswith(vt.FOLDER + "/"):
+                touched.add(changed[len(vt.FOLDER) + 1:])
+                after.pop(changed[len(vt.FOLDER) + 1:], None)
         if not path.startswith(vt.FOLDER + "/"):
             # A translation pull request changes translations/ only: merging it must never bring code or workflow
             # changes along. The path is not echoed (translation_pr_comment.py shows no result for it at all).
@@ -201,13 +265,13 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
             continue
         if status == "renamed" and not old.startswith(vt.FOLDER + "/"):
             # Brought in from outside the folder: the old path is pull request text, and it is not echoed.
-            manifest["refused"].append({"path": path, "reason": f"{path}: renamed from a file that is not a "
+            manifest["refused"].append({"path": path, "reason": f"{vt.shown(path)}: renamed from a file that is not a "
                                                                 "translations/<language code>.tsv file"})
             continue
         if status == "removed":
             if trusted:
                 manifest["skipped"].append({"path": path, "reason": "removed by the owner"})
-                if vt.PATH_RE.match(path):
+                if vt.PATH_RE.fullmatch(path):
                     manifest["removed"].append(path)
             else:
                 manifest["refused"].append({"path": path, "reason": "only the owner removes translation files"})
@@ -216,13 +280,18 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
             manifest["skipped"].append({"path": path, "reason": "the folder's guide, edited by the owner"})
             continue
         if path == RECORD:
-            # Only the event's own author_association, exactly one of TRUSTED, and never a rename onto it.
+            # Only the event's own author_association, exactly one of TRUSTED, and never a rename onto it. The
+            # owner's record is read as data and checked below, once every change is known (record_problems).
             if not old and trusted:
-                manifest["skipped"].append({"path": RECORD, "reason": "the record of the files scanned clean, "
-                                                                      "committed by the owner"})
+                try:
+                    record_data, why = blob_at(repo, item.get("sha"), token, get)
+                except (urllib.error.URLError, OSError, Unusable) as exc:
+                    record_data, why = None, f"it could not be fetched ({type(exc).__name__})"
+                if record_data is None:
+                    manifest["refused"].append({"path": RECORD, "reason": f"{vt.shown(RECORD)}: {why}"})
             else:
-                manifest["refused"].append({"path": RECORD, "reason": f"{RECORD}: only the owner commits the "
-                                                                      "record of the files scanned clean"})
+                manifest["refused"].append({"path": RECORD, "reason": f"{vt.shown(RECORD)}: only the owner commits "
+                                                                      "the record of the files scanned clean"})
             continue
         previous = ""
         if status == "renamed":
@@ -231,12 +300,13 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
             # is not.
             previous = old
             if vt.pre_check(previous, size=None):
-                manifest["refused"].append({"path": path, "reason": f"{path}: renamed from a file that is not a "
-                                                                    "translations/<language code>.tsv file"})
+                manifest["refused"].append({"path": path, "reason": f"{vt.shown(path)}: renamed from a file that is "
+                                                                    "not a translations/<language code>.tsv file"})
                 continue
             if not trusted:
-                manifest["refused"].append({"path": path, "reason": f"{path}: renamed from another translation file; "
-                                                                    "only the owner removes translation files"})
+                manifest["refused"].append({"path": path, "reason": f"{vt.shown(path)}: renamed from another "
+                                                                    "translation file; only the owner removes "
+                                                                    "translation files"})
                 continue
         why = vt.pre_check(path, size=None)
         if why:
@@ -247,15 +317,24 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
         except (urllib.error.URLError, OSError, Unusable) as exc:
             data, why = None, f"it could not be fetched ({type(exc).__name__})"
         if data is None:
-            manifest["refused"].append({"path": path, "reason": f"{path}: {why}"})
+            manifest["refused"].append({"path": path, "reason": f"{vt.shown(path)}: {why}"})
             continue
         why = vt.pre_check(path, data)
         if why:
             manifest["refused"].append({"path": path, "reason": why})
             continue
         _store(work, path, data, manifest)
+        after[path[len(vt.FOLDER) + 1:]] = data
         if previous:
             manifest["files"][-1]["previous"] = previous
+    if record_data is not None:
+        problems = record_problems(record_data, after, touched)
+        for problem in problems:
+            manifest["refused"].append({"path": RECORD, "reason": f"{vt.shown(RECORD)}: {problem}"})
+        if not problems:
+            manifest["skipped"].append({"path": RECORD, "reason": "the record of the files scanned clean, committed "
+                                                                  "by the owner: every entry is a file there, with "
+                                                                  "its SHA-256"})
     if head_now(repo, number, token, get) != sha:
         raise HeadMoved("the pull request got a new commit while its files were being read; that commit's own run "
                         "checks it")
@@ -267,11 +346,12 @@ def shape(work: Path) -> tuple[bool, str]:
     manifest = json.loads((Path(work) / "manifest.json").read_text(encoding="utf-8"))
     if not isinstance(manifest, dict) or manifest.get("mode") != "pr":
         raise Unusable("the work folder does not hold a pull request's files")
-    problems = [f"{item.get('path', '?')}: {item.get('reason', '')}" for item in manifest.get("refused", [])]
+    problems = [f"{vt.shown(item.get('path', '?'))}: " + " ".join(str(item.get("reason", "")).splitlines())
+                for item in manifest.get("refused", [])]
     for item in manifest.get("files", []):
         local = str(item.get("local", ""))
         if not re.fullmatch(r"files/\d{3,}\.tsv", local):
-            problems.append(f"{item.get('path', '?')}: its contents were not fetched")
+            problems.append(f"{vt.shown(item.get('path', '?'))}: its contents were not fetched")
             continue
         why = vt.pre_check(str(item.get("path", "")), (Path(work) / local).read_bytes())
         if why:
