@@ -814,3 +814,23 @@ def test_head_look_keeps_follows_and_draws(tmp_path):
                        "headlook: ok")
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data"
     assert sorted(p.name for p in data.iterdir()) == ["Head Look"]
+
+
+def test_a_row_that_would_change_nothing_stays_clickable_with_vvs_words():
+    """The owner (2026-12-13, upgrade-menu batch A #18): rows that would change nothing stay clickable, as VV's
+    (data/upgrade_menu_parity_contract.json: VV2's and VV4's Details rows "remain visible and clickable; checkmarks are
+    informational and no-op outcomes remain action-specific"). No Buy button is ever grayed; a click on a row that would
+    change nothing says so in VV's words (vv2_origins_icons.c ShowVV2UpgradeResult: "This villager is already full of
+    youth. No tech points have been deducted.", with money for tech points and family member for villager) and charges
+    nothing. Only the time skip, when it cannot run, is grayed (VV: unavailable rows are disabled)."""
+    src = SOURCE.replace("\r\n", "\n")
+    proc = src.split("static INT_PTR CALLBACK UpgradesProc(", 1)[1].split("\n}\n", 1)[0]
+    build = src.split("static int ShowUpgrades(", 1)[1].split("\n}\n", 1)[0]
+    assert re.findall(r"EnableWindow\(GetDlgItem\(dlg, (\w+)\)", proc) == ["ROW_TIME_SKIP"]
+    assert "WS_DISABLED" not in build and "ShowWindow" not in proc
+    assert "t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L\"Buy\"));" in build
+    for words in ("This family member is already full of youth. No money has been deducted.",
+                  "This family member already likes Running. No money has been deducted.",
+                  "No changes were needed. No money has been deducted.",
+                  "The appearance is unchanged. No money has been deducted."):
+        assert f'TRW(L"{words}")' in src
