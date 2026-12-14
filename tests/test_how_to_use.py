@@ -47,9 +47,12 @@ class GuideContentTests(unittest.TestCase):
                 self.assertIsNone(TECHNICAL.search(guides.guide(key).text))
 
     def test_guides_use_families_not_villagers(self):
+        # One name keeps the word: the Details screen's "Villager Upgrades" window, which the owner named as the
+        # other patchers' (owner answer #20). Everywhere else a guide says family member, never villager.
         for key in guides.keys():
             with self.subTest(key=key):
-                self.assertNotRegex(guides.guide(key).text, r"(?i)villag")
+                text = guides.guide(key).text.replace("Villager Upgrades", "")
+                self.assertNotRegex(text, r"(?i)villag")
 
     def test_the_new_tools_are_covered(self):
         for key in ("back_up_saves", "restore_saves", "rename_family", "how_to_use", "check_updates", "restore_backup",

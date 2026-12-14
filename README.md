@@ -112,7 +112,11 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   another speed, one that cannot be read, and the previous saves `<N+20>` are copied exactly as they are. A
   backup's Children and Outfits files that matched a family save are re-keyed to its paused copy (as Copy Player
   Slot re-keys a copy's), so a restored backup keeps every extra child, those who left home or died included,
-  and its outfit pictures; one that did not match is copied exactly as it is. Back up before Start Over: with the
+  and its outfit pictures; one that did not match is copied exactly as it is. A file whose place in the backup
+  would be 260 characters or more (a deep save folder) is kept under a short name in the backup's
+  `Long Paths (Fun Patcher)` folder, its own place named in `Long Paths Index.txt` (the Virtual Villagers Fun
+  Patcher's rule); Restore Saves puts it back at its own place, and every tool that reads a backup finds it there.
+  Back up before Start Over: with the
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
@@ -671,6 +675,22 @@ verified against the shipped `manifest.json`.
   - **A pickup takes only the item under the drop** (after B212; the owner, 2026-12-07, the Virtual Villagers 5 patcher's "mushroom pixel fix" for every game): a family member dropped on a yard collectible claims the first unclaimed one within 30 pixels (`CCollectableItem::GetNearbyCollectable`, distance squared below 0x384) and bends down for it, and only then does the pickup's `CCollectableItem::Carry` remove an item: the nearest of the same kind to the same feet point, searched up to 0xF4240 (1,000 pixels). So when the item under the drop was gone by then (it had just vanished, or someone else took it), another one of the same kind up to 1,000 pixels away vanished instead. Now Carry's bound (the `mov eax, 0F4240h` at +0x08, stock exe 0x41457B) is 0x384 while the `.vf2bugs` byte is 1: only an item within the drop's own reach can go, and a normal pickup is unchanged (its item was claimed within that reach, from the same point). The game's own autonomous pickups (`CCollectableItem::Find`) take only messes, which Carry never removes. `tests/test_exact_pickups.py` runs the real `Carry` (stock and patched object) under emulation: a twin within 1,000 pixels is taken by the stock code and survives the patched one, and a single pickup removes the same slot both ways. Needs the executables rebuilt; **not yet tested in a running game.**
 - **Full Names on the Details Screen** (on; needs Fix Vanilla Game Bugs; after B210; Virtual Families 1's patcher and the Virtual Villagers patcher fix the same bug): just opening a family member's Details screen could cut their name for good. Its name box ([scene+130h], made for 21 spaces of the window's Segoe32Bold: 147 pixels) is filled with the member's name (theVillagerScene::Activate, UpdateSelection), its draw (ldwTextControlImpl::Draw) deletes bytes from the end of an editable box's own text until it fits, and the screen copies the box back into the member when it closes and before another member is picked (GetText(local, 13h): 18 bytes, then CFamilyTree::ChangeName and strncpy 19h). So "Bartholomew Christopher" (275 pixels) lost its end and any name longer than 18 bytes was cut to 18. `vf2details_b200.dll` (`runtime/native/b200details`; its pins `runtime/b200_details_sites.py`, proved by `runtime/tools/gen_b200_details_sites.py` and resolved on all 32 B207 matrix executables) retargets those four calls: the box is made 228 pixels wide (the name plate of `VD_BG_2.jpg`, x 47..286), and, with no Unicode setting installed, its draw draws the whole name (centered as before when it fits, else from the box's left edge past its right edge, never with "..."; owner, 2026-12-07: "put the whole name in the details screen. i dont care if it overflows visually"), a fill puts the typing limit back to 18 bytes, and the copy back gives "" while the box holds the name it was given (the game then skips both copies). With a Unicode setting on, the Unicode text DLL already keeps the whole name (it hooks the box draw first); the box is made wider and the Unicode DLL is told it is the Details box (`B200Unicode_DrawWholeName`), so it draws the name whole too. The same DLL also retargets the Family Tree screen's three name draws (CFamilyTreeScene::DrawFamily: both parents' DrawString, each child's DrawStringCentered; owner, 2026-12-08: the last name on a new line below the first name): the first word and the rest of the name are drawn on two lines with the game's own draw, half a line (Segoe24Bold, 19 pixels) above and below where the one line was, so a child's second line stays above the next row's portrait; a short form is drawn as its whole name (`B200Unicode_WholeName`); a name with no space stays one line. `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) starts it like the two SDL fixes; the patcher ships it only with both settings on. `tests/test_b200_details_names.py` runs the game's own scene and text box code with the real DLL. **Not live tested yet.**
 - **Add visible mobile version purchases** - Brokerage Account, Food Club, Health Plan, and Lucky Rock rows under Special Upgrades.
+- **Change Sex and Gender Presentation** (`change_sex_and_gender`, a Main patch since the owner's answer of 2026-12-13, as in Virtual Families 1's
+  patcher; **off by default** and in Select All, Owner's Defaults ticks it, as in the Virtual Villagers patcher, **needs Fix Vanilla Game Bugs** and, since the owner's answer of 2026-12-13, no Cheat Upgrades; **DLL only: no executable byte, no matrix rebuild for it**) -
+  the Virtual Villagers patcher's Change sex and Gender presentation in Change Appearance (the Details screen's Upgrade
+  Me!, with Details Screen Upgrades) and, with Cheat Upgrades, on the Story / Cheat Upgrades page. Change sex
+  (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
+  (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
+  family member stays pregnant; babies follow the game's own rule (it reads the field; no gate added or removed). The
+  birth sex and the presentation flag are kept in `Virtual Families 2 Patcher\Save N\Data\Gender Presentation\Gender
+  Presentation - Save N.dat`, each change in `...\Data\Sex Changes\Sex Changes - Save N.txt`, and an "Appearance
+  changed" record (How: Change sex) with the Family History log on; Up to 28 Children follows through
+  `VvfpFamilyMemberSexChanged`, Skin Tones through its own `B200Skin_ToneOf` / `B200Skin_ToneGive`. Gender
+  presentation splices the three draws that read the sex (DrawVillager, DrawDetailVillager, the Random Event
+  picture) to read the drawn sex. `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
+  proved on the B209 core and all 32 B211 matrix executables by `runtime/tools/gen_b200_looks_sites.py`);
+  `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) starts it, and `vf2story_b200.dll` loads it too while Cheat Upgrades
+  is on (switch `vf2gender.ini`); its startup installs once. **Not live tested.**
 
 ### Optional patches
 
@@ -1139,7 +1159,7 @@ release bundle, like almost everything else)
   (`tests/test_b200_red_ball.py`).
 - **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
   B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
-  **Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
@@ -1309,7 +1329,9 @@ release bundle, like almost everything else)
   box, a new family, Start Over and Evict Family, and every Random Event as `Email Event: <subject>` or
   `Popup Event: <title>`, the text its dialog shows, with the choice made; and once a game day a `Daily changes`
   record for each family member whose health or sickness changed on its own (the Virtual Villagers Fun
-  Patcher's; a time skip is one record). Rename Family (Tools tab) adds a
+  Patcher's; a time skip is one record). A change of looks (an `Appearance changed` record: Change Appearance, a
+  skin tone, gender presentation, Change sex, Reset to original) is written at the family's next save, as the
+  Virtual Villagers Fun Patcher writes it, so the log never runs ahead of the save. Rename Family (Tools tab) adds a
   `Family Renamed` record to a slot
   that has a log. Virtual Families 2 has no family surname, so each file is headed with the player name the save holds. An
   existing family's past is filled in once from its Family Tree, marked "backfilled, no date". No other
@@ -1374,27 +1396,15 @@ release bundle, like almost everything else)
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
 
-- **Change Sex and Gender Presentation** (`change_sex_and_gender`, an Optional patch, **off by default** and in Select
-  All, Owner's Defaults ticks it, as in the Virtual Villagers patcher, **needs Cheat Upgrades**; **DLL only: no executable byte, no matrix rebuild for it**) -
-  the Virtual Villagers patcher's Change sex and Gender presentation on the Story / Cheat Upgrades page. Change sex
-  (Yes / No, No the default) writes the sex field (`CVillager +6A58h`) and the current generation's own peep entries
-  (valid, slot, name); the head and body numbers, name, skills, career, marriage and parent records stay; a pregnant
-  family member stays pregnant; babies follow the game's own rule (it reads the field; no gate added or removed). The
-  birth sex and the presentation flag are kept in `Virtual Families 2 Patcher\Save N\Data\Gender Presentation\Gender
-  Presentation - Save N.dat`, each change in `...\Data\Sex Changes\Sex Changes - Save N.txt`, and an "Appearance
-  changed" record (How: Change sex) with the Family History log on; Up to 28 Children follows through
-  `VvfpFamilyMemberSexChanged`, Skin Tones through its own `B200Skin_ToneOf` / `B200Skin_ToneGive`. Gender
-  presentation splices the three draws that read the sex (DrawVillager, DrawDetailVillager, the Random Event
-  picture) to read the drawn sex. `vf2gender_b200.dll` holds no game address (5 pins, `runtime/b200_looks_sites.py`,
-  proved on the B209 core and all 32 B211 matrix executables by `runtime/tools/gen_b200_looks_sites.py`);
-  `vf2story_b200.dll` loads it (switch `vf2gender.ini`). **Not live tested.**
-
-- **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Cheat Upgrades**; DLL only) -
+- **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Fix Vanilla Game Bugs** and, since
+  the owner's answer of 2026-12-13, no Cheat Upgrades; DLL only) -
   keeps each family member's first-seen sex, head and body in `...\Data\Original Looks\Original Looks - Save N.dat`
-  (a look the game itself gives is folded in; the patcher's own changes are not) for the Story / Cheat Upgrades page's
-  "Reset to original": the original head and body, gender presentation off and the sex back through Change sex, then
+  (a look the game itself gives is folded in; the patcher's own changes are not) for "Reset to original" in Change
+  Appearance (Details Screen Upgrades) and, with Cheat Upgrades, on the Story / Cheat Upgrades page: the original head
+  and body, gender presentation off and the sex back through Change sex, then
   Skin Tones' `B200Skin_ToneReset` when it has it; one "Appearance changed" record (How: Reset to original).
-  `vf2origlook_b200.dll`, loaded by `vf2story_b200.dll` (switch `vf2origlook.ini`). **Not live tested.**
+  `vf2origlook_b200.dll`, started by `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) and loaded by `vf2story_b200.dll`
+  too while Cheat Upgrades is on (switch `vf2origlook.ini`). **Not live tested.**
 
 **Asset and UI mods**
 
