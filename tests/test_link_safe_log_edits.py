@@ -251,6 +251,24 @@ def test_the_reconciliation_report_is_never_written_through_a_junction(family, o
     assert rc.export(rc.reconcile(family, 1)).is_file(), "with no link it is written as before"
 
 
+def test_a_single_linked_log_file_is_named_as_skipped_not_the_whole_log(save, monkeypatch):
+    import vf2_tools_gui as tools_gui
+    first, second, third = add_history(save, 1, 2, 3)
+    real = lp.is_link
+    monkeypatch.setattr(lp, "is_link", lambda path: Path(path) == second or real(path))
+    lines: list[str] = []
+
+    class Window(tools_gui.ToolsTabMixin):
+        def _append_log(self, text):
+            lines.append(text)
+
+    Window()._log_history_links("Last Names", save, [1])
+    assert lines == [f"Last Names: Family History 2.txt of Save 1 was skipped: {lp.shown_path(second)} is a link (a "
+                     "junction or a symbolic link) to another place, and a log is never edited through a link. The "
+                     "log's other files were handled; a new record is never added while one of its files is a link "
+                     "(it would be numbered without the records behind the link).\n"]
+
+
 def test_each_skipped_log_gets_a_run_log_line(save, outside, junction):
     import vf2_tools_gui as tools_gui
     link = junction(fh.history_folder(save, 1), outside)
