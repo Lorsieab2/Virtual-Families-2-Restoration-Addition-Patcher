@@ -95,7 +95,9 @@ the house is still expecting:
 
 `test_a_second_pregnancy_in_the_house_hides_the_first_baby_for_good` shows this on retail (and on B200). It documents
 today's game behavior: the corruption the guard must prevent. **Any new way to start a pregnancy must require that
-nobody in the house is expecting (every +0x6B18 is 0) and that all three reserved places are -1.**
+nobody living in the house is expecting (+0x6B18 is 0).** The reserved places alone are not the test: a mother who
+died expecting leaves them set for good (only the delivery, which runs for the living, clears them), and a guard on
+them would stop every later baby in the house (laptop2/fix-revive-second-pregnancy).
 
 ### Can an existing path start a second pregnancy today?
 
@@ -120,17 +122,19 @@ Checked for every path that reaches Impregnate:
   comes after Ana's, the Matriarch is Ana again, already expecting, and Impregnate runs on her a second time.) This
   is a save-corrupting bug in today's code.
   - `test_retail_the_step_chooses_a_second_woman_while_another_expects` runs the game's own step on that house.
-  - `test_no_second_pregnancy_while_someone_in_the_house_is_expecting` is marked xfail (strict) until the fix.
 
-  The fix is its own PR, in the exe build: the conception step does nothing while anybody in the house is expecting.
-  On B200 the step (ProcessCurrentPlan case 73, around 0x4B8570) must be pinned on the main PC to run this test there.
+  **Fixed** in its own PR (laptop2/fix-revive-second-pregnancy, B213), in the exe build. On B200, TryToMakeBaby has
+  its own Impregnate call (runtime/b200_skin_sites.py ms_conceive), so it is a second route, not only a refusal
+  before the step. Both routes now ask VF2SomeoneExpecting: ProcessCurrentPlan's Impregnate wrapper answers false,
+  and TryToMakeBaby's entry trampoline leaves. The tests are in tests/test_pregnancy_any_carrier.py. This branch
+  carries the same file, so it merges cleanly after that PR. The guard's emulated tests need VF2_REVIVE_EXE.
 
 ## What the main PC must run on B200
 
 1. `VF2_B200_CORE_EXE=<core exe> python -m pytest tests/test_pregnancy_any_carrier.py`: every B200 case must pass.
    Note what `test_b200_accessors_for_a_same_sex_couple` gets: null, or the other spouse.
-2. Pin the conception step (ProcessCurrentPlan case 73) on B200, and run the second-woman step test and the xfail
-   guard test there.
+2. The one-pregnancy guard's tests (laptop2/fix-revive-second-pregnancy) run with VF2_REVIVE_EXE, an executable
+   built from that branch.
 3. Pin DrawDetailVillagerParents and the Impregnate store sites on B200. Confirm live that a man carrying shows as the
    Mother, then prove the swap live before effect 21 allows a man carrying.
 4. Live: a man carrying walks and works as usual, the delivery happens at term, and the baby appears. Also check the

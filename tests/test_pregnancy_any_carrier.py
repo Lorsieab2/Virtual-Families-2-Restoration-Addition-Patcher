@@ -17,6 +17,10 @@ with no patcher DLL, and only read:
   the baby that CVillager::Init does (0x495F3A..0x495F94), run on the arguments Impregnate gave SpawnPeepFull.
 
 Every retail finding must be proved again on B200 (the main PC): the B200 tests skip without VF2_B200_CORE_EXE.
+
+One pregnancy per house (the last tests): with Revive, a revived wife could become pregnant while another woman in the
+house was already expecting, and the first baby never arrived. The fix is generated code of the executable build; its
+source is checked here, and the tests that run it need an executable built from this branch (VF2_REVIVE_EXE).
 """
 from __future__ import annotations
 
@@ -344,6 +348,11 @@ def b200_world_class():
         def carry(self, carrier, partner, rolls=(99,)):
             """B200's real CVillager::Impregnate, entered at its first instruction: ecx = the carrier, the partner's
             head and body, "Joey" (what both of the game's callers pass)."""
+            return self.call_impregnate(self.s("V_IMPREGNATE"), carrier, partner, rolls)
+
+        def call_impregnate(self, function, carrier, partner, rolls=(99,)):
+            """`function` (Impregnate, or a wrapper with its arguments: fastcall, edx unused) with Impregnate's
+            stand-ins ready; returns its answer (al)."""
             e = self.e
             self.seam_impregnate(carrier, partner)
             imp = self.p("v_impregnate")
@@ -355,8 +364,8 @@ def b200_world_class():
             name = e.alloc(32)
             e.write(name, b"Joey\0")
             pv = self.villager(partner)
-            return e.call(self.s("V_IMPREGNATE"), (1, name, e.r32(pv + S.VILLAGER_HEAD), e.r32(pv + S.VILLAGER_BODY),
-                                                   0), ecx=self.villager(carrier)) & 0xFF
+            return e.call(function, (1, name, e.r32(pv + S.VILLAGER_HEAD), e.r32(pv + S.VILLAGER_BODY), 0),
+                          ecx=self.villager(carrier), edx=0) & 0xFF
 
         def _spawn(self, pop):
             def fn(emu):
@@ -578,7 +587,54 @@ def test_a_second_pregnancy_in_the_house_hides_the_first_baby_for_good(kind):
         assert w.find_empty_slot() == anas, "... and its place is handed out again"
 
 
-# ===================================================================== the gap: a second woman with a career
+# ===================================================================== one pregnancy per house
+# With Revive, a revived wife could become pregnant while another woman in the house was already expecting, and the
+# first baby never arrived. Fixed in the executable build (work/patch_mobile_furniture_pack.py): VF2SomeoneExpecting,
+# asked by the two calls that start a pregnancy, ProcessCurrentPlan's Impregnate (VF2ImpregnateAndClearForce) and
+# theMainScene::TryToMakeBaby's entry trampoline (VF2SkipTryToMakeBaby).
+GEN = ROOT / "work" / "patch_mobile_furniture_pack.py"
+
+
+def generated_function(name):
+    """The body of one generated C++ function, from its signature to the first line that is a lone `}`."""
+    source = GEN.read_text(encoding="utf-8")
+    start = source.index(name)
+    end = source.index("\n}\n", start)
+    return source[start:end + 2]
+
+
+def test_the_guard_reads_the_proved_villager_fields():
+    """VF2SomeoneExpecting: every household villager (the manager's array: offset, stride and count as proved for the
+    Family History DLL) that is active, alive and has the pregnancy field set. Not inlined, so the Impregnate wrapper
+    keeps its call of Impregnate near its start."""
+    body = generated_function("static __declspec(noinline) bool VF2SomeoneExpecting()")
+    by_index = generated_function("static CVillager *VF2VillagerByIndex(int index)")
+    assert f"{S.VILLAGER_ARRAY_OFFSET:#X}".replace("0X", "0x") in by_index
+    assert f"index * {S.VILLAGER_STRIDE:#X}".replace("0X", "0x") in by_index
+    assert "index < 30" in body and "VF2VillagerByIndex(index)" in body
+    for field, test in ((S.VILLAGER_ACTIVE, "raw[0x1BB84] != 0"), (S.VILLAGER_HEALTH, "(raw + 0x6B00) > 0"),
+                        (S.VILLAGER_PREGNANT, "(raw + 0x6B18) != 0")):
+        assert f"{field:#X}".replace("0X", "0x") in test and test in body, test
+    assert "0x1BB88" not in body, "left home or not, an expecting villager counts"
+
+
+def test_both_calls_that_start_a_pregnancy_ask_the_guard():
+    """ProcessCurrentPlan's Impregnate call goes to VF2ImpregnateAndClearForce, which calls Impregnate only when nobody
+    is expecting (else false: the step's own failed-Impregnate exit, the no-mother one). TryToMakeBaby's entry
+    trampoline calls VF2SkipTryToMakeBaby, which also leaves while anybody is expecting. The private-time label keeps
+    reading the same-sex rule alone."""
+    wrapper = generated_function('extern "C" bool __fastcall VF2ImpregnateAndClearForce(')
+    assert "bool succeeded = !VF2SomeoneExpecting() && villager->Impregnate(" in wrapper
+    skip = generated_function('extern "C" bool __cdecl VF2SkipTryToMakeBaby()')
+    assert "return VF2SomeoneExpecting() || VF2SkipSameSexTryToMakeBaby();" in skip
+    same_sex = generated_function('extern "C" bool __cdecl VF2SkipSameSexTryToMakeBaby()')
+    assert "VF2SomeoneExpecting" not in same_sex
+    source = GEN.read_text(encoding="utf-8")
+    assert 'TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipTryToMakeBaby"' in source
+    assert "try_helper = obj.append_undefined_symbol(TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL)" in source
+    assert "if (!VF2SkipSameSexTryToMakeBaby()) return;" in source          # the label
+
+
 def second_wife_house():
     """The house Revive a Family Member (B200) makes when a spouse who died childless comes back after the partner
     remarried: Ben (slot 0) married to Ana (slot 4), who is expecting; Cat, revived WITH HER CAREER (docs/revive.md),
@@ -596,28 +652,150 @@ def second_wife_house():
 
 
 def test_retail_the_step_chooses_a_second_woman_while_another_expects():
-    """The setup of the gap below, as the game's own code runs it: the conception step (ProcessCurrentPlan,
-    0x49F5A1) takes the mother from GetMatriarch: the first woman at home with a career, so Cat, although Ana is
-    expecting; the step goes on to its Impregnate call (0x49F620) with no check of the house. The checks before the
-    step (the drop pairing, StartEmbrace's refusals, TryToMakeBaby's same-sex skip) look at the couple only."""
+    """Why the guard is needed, in the unpatched game's own code: the conception step (ProcessCurrentPlan, 0x49F5A1)
+    takes the mother from GetMatriarch: the first woman at home with a career, so Cat, although Ana is expecting; the
+    step goes on to its Impregnate call (0x49F620) with no check of the house. The checks before the step (the drop
+    pairing, StartEmbrace's refusals, TryToMakeBaby's same-sex skip) look at the couple only. Impregnate has this one
+    caller in retail; the patched build answers false there (VF2ImpregnateAndClearForce): the step's exit for a failed
+    Impregnate is its no-mother exit (0x49F627 -> 0x49F946, as 0x49F5C3 / 0x49F5CB)."""
     w, cat, _anas = second_wife_house()
     plan = w.e.alloc(0x80)
     stop = w.run(Retail.STEP, Retail.CONCEPTION_CALL[0] + 0x19, ebx=plan, ebp=w.villager(cat))
     assert stop == Retail.CONCEPTION_CALL[0] + 0x19, hex(stop)      # at `call Impregnate`, not given up
     assert w.e.reg(UC_X86_REG_ECX) == w.villager(cat), "the step's mother is Cat"
     assert w.conceived_at(4) != 0, "while Ana is expecting"
+    assert w.e.read(Retail.CONCEPTION_CALL[0] + 0x1E, 4) == bytes.fromhex("84C00F84"), "test al, al; je"
+    assert Retail.CONCEPTION_CALL[0] + 0x20 + 6 + s32(w.e.r32(Retail.CONCEPTION_CALL[0] + 0x22)) \
+        == Retail.STEP_GIVES_UP
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="today's code: with a second woman with a career at home (Revive), the conception step can "
-                          "start a second pregnancy while another is expecting; nothing checks the house (fix PR)")
+# ---------------------------------------------------------------- the build from this branch (the main PC)
+PLAN_CONCEIVE = bytes.fromhex("0F84CC0000006A00FFB3846A00008BCFFFB3806A0000680C1650006A01E842D9FEFF84C00F8495000000")
+PLAN_CONCEIVE_WILD = {2, 3, 4, 5, 23, 24, 25, 26, 30, 31, 32, 33, 38, 39, 40, 41}   # jcc, "Joey", call, jcc
+PLAN_CONCEIVE_CALL = 0x1D                    # runtime/b200_skin_sites.py vp_conceive
+TRY_TRAMPOLINE = bytes.fromhex("558BEC83EC08535689 4DFC E800000000 84C07402C9C3E9".replace(" ", ""))
+TRY_TRAMPOLINE_WILD = {12, 13, 14, 15}
+
+
+def guard_exe():
+    path = os.environ.get("VF2_REVIVE_EXE")
+    if not path or not Path(path).is_file():
+        pytest.skip("VF2_REVIVE_EXE is not set to an executable built from this branch")
+    return path
+
+
+def find_once(exe, pattern, wild):
+    import gen_b200_history_sites as G
+    hits = G.find_all(exe.executable(), pattern, bytes(1 if k in wild else 0 for k in range(len(pattern))))
+    assert len(hits) == 1, [hex(h) for h in hits]
+    return hits[0]
+
+
+class GuardHouse:
+    """The built executable alone (B200World), with the two generated entry points of the guard found in it: the
+    Impregnate wrapper ProcessCurrentPlan calls (vp_conceive +1Dh, the call b200skin also follows) and the helper of
+    TryToMakeBaby's entry trampoline (the generator's 27-byte cave)."""
+
+    def __init__(self):
+        import gen_b200_history_sites as G
+        path = guard_exe()
+        self.w = w = b200_world_class()(path)
+        self.exe = exe = G.Exe(Path(path).read_bytes())
+        self.impregnate = w.s("V_IMPREGNATE")
+        self.plan_impregnate = G.call_target(exe, find_once(exe, PLAN_CONCEIVE, PLAN_CONCEIVE_WILD)
+                                             + PLAN_CONCEIVE_CALL)
+        self.skip_try = G.call_target(exe, find_once(exe, TRY_TRAMPOLINE, TRY_TRAMPOLINE_WILD) + 11)
+
+    def house(self, expecting=True):
+        """Ben (slot 0) married to Ana (slot 1); Ana conceives (B200's real Impregnate) unless `expecting` is False;
+        then Cat, revived with her career, lives in slot 3. Returns Ana's baby's place or -1."""
+        w = self.w
+        w.couple("Ben", MALE, "Ana", FEMALE)
+        anas = -1
+        if expecting:
+            assert w.carry(1, 0) == 1
+            anas = w.reserved()[0]
+            assert anas >= 0 and w.reserved() == (anas, -1, -1) and w.active(anas) == 0
+        w.set_villager(3, "Cat", FEMALE, age=520, head=5, body=6)
+        w.e.w32(w.villager(3) + CAREER, 3)
+        return anas
+
+    def try_plan(self, mother=3, father=0):
+        """ProcessCurrentPlan's Impregnate call as the step makes it, with the mother GetMatriarch gave it."""
+        return self.w.call_impregnate(self.plan_impregnate, mother, father)
+
+    def skip_try_to_make_baby(self):
+        return self.w.e.call(self.skip_try, ()) & 0xFF
+
+
+def test_b200_the_plan_wrapper_still_reaches_impregnate_for_b200skin():
+    """b200skin follows ProcessCurrentPlan's Impregnate call into a wrapper only when the wrapper calls Impregnate
+    within its first 40h bytes, before any ret (runtime/tools/gen_b200_skin_sites.py reaches)."""
+    import gen_b200_skin_sites as K
+    g = GuardHouse()
+    assert g.plan_impregnate != g.impregnate, "ProcessCurrentPlan's call goes to the generated wrapper"
+    assert K.reaches(g.exe, g.plan_impregnate, g.impregnate)
+
+
 def test_no_second_pregnancy_while_someone_in_the_house_is_expecting():
-    """THE GUARD A LATER PR ADDS (in the exe build, before ChanceOfPregnancy / Impregnate): no conception step while
-    anybody in the house is expecting. Today Impregnate runs for Cat and overwrites the reserved list that held Ana's
-    baby (test_a_second_pregnancy_in_the_house_hides_the_first_baby_for_good)."""
-    w, cat, anas = second_wife_house()
-    plan = w.e.alloc(0x80)
-    w.rolls = [99, 99]
-    w.run(Retail.STEP, Retail.CONCEPTION_CALL[1], ebx=plan, ebp=w.villager(cat))
-    assert w.conceived_at(cat) == 0, "a second woman conceived while Ana expects"
-    assert w.reserved()[0] == anas, "Ana's baby lost its reserved place"
+    """The revived late wife is not made pregnant while the current wife is expecting: the wrapper answers false
+    without calling Impregnate (the step then takes its no-mother exit), Cat's pregnancy field stays 0 and the reserved
+    list still holds Ana's baby. TryToMakeBaby leaves at its entry."""
+    g = GuardHouse()
+    anas = g.house()
+    w = g.w
+    assert g.try_plan() == 0
+    assert w.conceived_at(3) == 0, "a second woman conceived while Ana expects"
+    assert w.reserved() == (anas, -1, -1), "Ana's baby lost its reserved place"
+    assert g.skip_try_to_make_baby() == 1
+
+
+def test_the_expecting_wife_is_left_untouched():
+    """Ana's pregnancy, her baby's place and her delivery are as before the try: the delivery shows HER baby and clears
+    the list."""
+    g = GuardHouse()
+    anas = g.house()
+    w = g.w
+    before = (w.conceived_at(1), w.carried(1))
+    assert g.try_plan() == 0 and g.skip_try_to_make_baby() == 1
+    assert (w.conceived_at(1), w.carried(1)) == before and before[0] != 0 and before[1] == 1
+    assert w.reserved() == (anas, -1, -1) and w.active(anas) == 0
+    assert w.children() == [anas]
+    w.deliver_all()
+    assert w.active(anas) == 1, "Ana's baby is born"
+    assert w.conceived_at(1) == 0 and w.reserved() == (-1, -1, -1) and w.conceived_at(3) == 0
+
+
+def test_with_nobody_expecting_the_revived_wife_can_still_conceive():
+    """Revive's revived wife can have a baby when nobody is expecting (docs/revive.md): the wrapper calls Impregnate
+    as before, and TryToMakeBaby is not skipped for an opposite-sex couple."""
+    g = GuardHouse()
+    g.house(expecting=False)
+    w = g.w
+    assert g.skip_try_to_make_baby() == 0
+    assert g.try_plan() == 1
+    baby = w.reserved()[0]
+    assert w.conceived_at(3) != 0 and baby >= 0 and w.reserved() == (baby, -1, -1)
+
+
+def test_after_the_delivery_the_house_can_have_a_baby_again():
+    g = GuardHouse()
+    anas = g.house()
+    w = g.w
+    assert g.try_plan() == 0
+    w.deliver_all()
+    assert w.active(anas) == 1
+    assert g.skip_try_to_make_baby() == 0 and g.try_plan() == 1 and w.conceived_at(3) != 0
+
+
+def test_a_mother_who_died_expecting_does_not_stop_the_house_for_good():
+    """A mother who dies expecting keeps her pregnancy field and the reserved list (only the delivery, which runs for
+    the living, clears them): her babies are lost, in the game as before. Only the living count, so the house can have
+    a baby again; a guard on the list alone would stop every later baby in the house."""
+    g = GuardHouse()
+    anas = g.house()
+    w = g.w
+    w.e.w32(w.villager(1) + S.VILLAGER_HEALTH, 0)
+    w.set_active(1, 0)
+    assert w.conceived_at(1) != 0 and w.reserved() == (anas, -1, -1)
+    assert g.skip_try_to_make_baby() == 0 and g.try_plan() == 1 and w.conceived_at(3) != 0
