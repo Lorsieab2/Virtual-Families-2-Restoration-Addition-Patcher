@@ -423,8 +423,8 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
     updated = renamed_save(data, stored, whole)
     if updated != data:
         out.changes.append(rename.FileChange(save_file, data, updated))
-    # Original Looks / Gender presentation files (vf2_looks_files) follow the renames: entries, founder key, and the
-    # renamed dead's slot -1 entries (by their kept look)
+    # Original Looks / Gender Presentation / Head Look files (vf2_looks_files) follow the renames: entries, founder key,
+    # and the renamed dead's slot -1 entries (by their kept look); and the Sex Changes file's lines
     import vf2_looks_files
     departed = {key: vf2_looks_files.stored_bytes(short) for key, short in stored.items()}
     for path, before, after in vf2_looks_files.carry_renames(folder, slot, data, updated, departed, whole):

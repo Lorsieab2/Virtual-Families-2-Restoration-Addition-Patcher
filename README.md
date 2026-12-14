@@ -152,7 +152,10 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`), and
   `Virtual Families 2 Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
   not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
-  when a family window shows the slot; the Run Log says it was left out). The new name is written where Rename Family writes it, in the copied
+  when a family window shows the slot; the Run Log says it was left out). Not copied either: Choose Time Skip
+  Amount's time skip under way (`Virtual Families 2 Patcher Data\Time Skip\<save file>.dat`), which goes on in the
+  source slot while the copy starts with none, so it is never lived or paid for twice (one the DLL cannot read is
+  left out too); the message and the Run Log name each file left out. The new name is written where Rename Family writes it, in the copied
   save and the slot menu, and the settings file marks the slot in use. Each Children and Outfits sidecar is
   re-keyed to the copied save's FNV-1a hash and size (one for another save is copied unchanged, a damaged one is
   not copied), the log's `Family: <name> (Save <N>)` lines say the new save number and a `Family Renamed` record
@@ -164,6 +167,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   every file through a temporary file, reads everything back and puts the folder back as it was if anything fails.
   No other slot is touched. No live test.
   Its **Move** choice (`src/vf2_move_slot.py`) moves the family itself to another slot, every file of its slot
+  (the Time Skip file too, so a time skip under way goes on there; Delete sends it to the Recycle Bin with the slot)
   renamed for the target (but the reconciliation report, which goes to the Recycle Bin after the move and is
   logged), and the newest Family
   History file gets one `Family Moved` record (`Moved from: Save
@@ -909,7 +913,10 @@ release bundle, like almost everything else)
   **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
   `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
   recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
-  Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
+  Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does (and is never an
+  error). Every other one must be listed clean in `translations/manifest.json` with exactly its SHA-256: a flagged,
+  unscanned or since-changed file refuses the whole export before anything is written, naming every such file (as the
+  Virtual Villagers Fun Patcher's release), and so does a missing or unreadable manifest.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
   on by default until then); new after B209, **needs the
@@ -1184,7 +1191,8 @@ release bundle, like almost everything else)
   or another screen such as the store is shown: each step waits until the game has run, clear of all that,
   for about a second. It costs the store's Time Warp price once, on the first step (free with Free and
   Guaranteed Cheats); money spent before the first step stops it with a message and no charge. It survives a
-  quit: every save writes the paid skip under way to `Virtual Families 2 Patcher Data\Time Skip\<save>.dat`,
+  quit: every save writes the paid skip under way to `Virtual Families 2 Patcher Data\Time Skip\<save>.dat`
+  (Move and Delete Player Slot take it with the slot; Copy Player Slot leaves it out and says so),
   and loading the same family goes on with the rest without paying again (another family drops it). A closing
   "Time Skip" notice says how many years have passed; the Family History log has a "Time Skip" record when it
   starts and ends, and every step's "Time Warp" record says "Changed by: Choose Time Skip Amount (years X to Y
