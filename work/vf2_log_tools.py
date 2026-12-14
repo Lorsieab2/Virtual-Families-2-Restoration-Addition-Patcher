@@ -1678,6 +1678,12 @@ def _undo(done: list[Change]) -> list[str]:
     return problems
 
 
+def _link_in_the_way(folder: Path, changes: list[Change]) -> Path | None:
+    """The first link on the way to a file the changes write or move to (vf2_long_paths.link_in_the_way): the save,
+    its sidecars, the Names and Last Names files and the tree file belong together, so none is written through one."""
+    return lp.link_in_the_way(folder, [p for c in changes for p in (c.path, c.moved_to) if p is not None])
+
+
 def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessController | None = None,
            now: datetime | None = None, number_order: str = "appearance") -> RepairResult:
     """Do the repairs ``chosen_ids`` (their ids) for one slot: the game closed, the folder backed up first, every file
@@ -1691,6 +1697,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
     planned = [r for r in check(folder, slot, number_order).repairs if r.id in chosen]
     if not planned:
         raise LogToolError("There is nothing to repair. Nothing was changed.")
+    link = _link_in_the_way(folder, [change for fix in planned for change in fix.changes])
+    if link is not None:
+        raise LogToolError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
@@ -1707,6 +1716,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
         applied: list[Repair] = []
         for fix in _ordered(planned, additions, folder, slot, number_order):
             applied.append(fix)
+            link = _link_in_the_way(folder, fix.changes)     # a repair planned again after the one before it
+            if link is not None:
+                raise LogToolError(save_backup.link_refusal(link))
             for change in fix.changes:
                 now_bytes = _read(change.path)
                 if now_bytes != change.original:

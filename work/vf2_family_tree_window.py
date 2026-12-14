@@ -3053,6 +3053,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                           "remembers, are kept.)"):
             return
         tree = self._tree_file()
+        if self._link_refused([tree, ft.Edits.path(self.folder, self.game, self.slot)]):
+            return
         try:
             data = vf2_tree_memory.read_tree_file(tree) if tree is not None else {}
             if data.pop("edits", None) is not None:
@@ -5911,6 +5913,15 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         folder = self._trees_folder()
         return vf2_tree_memory.tree_file(self.folder, self.slot) if folder else None
 
+    def _link_refused(self, paths: list[Path | None]) -> bool:
+        """True (and the player told) when a link is on the way to the tree file or the edits file: neither is written
+        or deleted through one (vf2_long_paths.link_in_the_way), so they never part."""
+        link = lp.link_in_the_way(self.folder, [p for p in paths if p is not None])
+        if link is None:
+            return False
+        messagebox.showerror("Family Tree Maker", save_backup.link_refusal(link), parent=self)
+        return True
+
     def _save_tree(self) -> bool:
         """The tree saved to be worked on later (the owner: "Save to Save Folder - should save the
         family tree as an editable file"): its tree file, and the edits file the tool opens it from."""
@@ -5918,6 +5929,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         if path is None:
             messagebox.showerror("Family Tree Maker", f"The folder {ft.data_folder(self.folder, self.slot)} could not be made.",
                                  parent=self)
+            return False
+        if self._link_refused([path, ft.Edits.path(self.folder, self.game, self.slot)]):
             return False
         try:
             data = vf2_tree_memory.read_tree_file(path)       # the members it remembers are kept
