@@ -2093,7 +2093,9 @@ static void OnDivorce(const unsigned char *spouseVillager) {
 }
 
 // ---- a family member who joined the family from outside (VV's "Arrived")
-static void OnArrived(const unsigned char *v, const char *how) {
+// `a`, `b`: the child's parents in the house (Story / Cheat Upgrades' Spawn child in house, B200History_Arrived), each
+// a "Mother" or "Father" line by their own sex as Virtual Families 1's record writes them; 0 for none (an adopted child).
+static void OnArrived(const unsigned char *v, const char *how, const Person *a = 0, const Person *b = 0) {
     int slot = CurrentSlot();
     if (!slot || !v) return;
     Person c;
@@ -2104,6 +2106,16 @@ static void OnArrived(const unsigned char *v, const char *how) {
     ToneLine(t, "  ", c);
     LastNameLine(t, "  ", c);
     Field(t, "  ", "How", how);
+    if (a && a->slot >= 0) {
+        t.S("  Parents:").NL();
+        const Person *both[2] = { a, b };
+        for (int k = 0; k < 2; ++k) {
+            const Person *q = both[k];
+            if (!q || q->slot < 0 || (k == 1 && q->slot == a->slot)) continue;   // one parent stands for both
+            t.S("    ").S(q->sex == 1 ? "Mother" : "Father").S(": ").Whole(q->name, HIST_VILLAGER_NAME_LEN).NL();
+            t.S("      Head: ").I(q->head).NL().S("      Body: ").I(q->body).NL();
+        }
+    }
     Field(t, "  ", "Family role", RoleText(TreeRole(c)));
     Generation(t, Generations());
     Write(slot, "Arrived", Body);
@@ -2829,6 +2841,26 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
 // back at the very age it died at, so name, sex and age alone would call it the same death).
 extern "C" __declspec(dllexport) void __cdecl B200History_Revived(int slot) {
     if (slot >= 0 && slot < (int)HIST_HOUSEHOLD_SLOTS) DeathLogged[slot].valid = 0;
+}
+
+// ---- for the executable's Story / Cheat Upgrades (Add children; the Virtual Families 1 Fun Patcher's Family page):
+// a child it put in the house, in household slot `slot`, after the Family Tree took them (AddOffspring). Virtual
+// Families 1's "Arrived" record: `how` 1 Spawn child in house, the couple's own child ("How: Spawn Child", then
+// "Parents:" with `a` and `b`, the parents' household slots: one parent in the house stands for both); 2 Spawn
+// outside child in house, an adopted child with no parents ("How: Adopted (Adopt Outside Child)"). Nothing else.
+static const unsigned char *AtHome(int slot);
+extern "C" __declspec(dllexport) void __cdecl B200History_Arrived(int slot, int how, int a, int b) {
+    if (!B200History_Status.installed || gInLoad || (how != 1 && how != 2)) return;   // the sites are found
+    const unsigned char *v = AtHome(slot);
+    if (!v) return;
+    if (how == 2) { OnArrived(v, "Adopted (Adopt Outside Child)"); return; }
+    const unsigned char *va = AtHome(a), *vb = AtHome(b);
+    if (!va) va = vb;
+    if (!vb) vb = va;
+    Person pa, pb;
+    Capture(va, pa);
+    Capture(vb, pb);
+    OnArrived(v, "Spawn Child", va ? &pa : 0, vb ? &pb : 0);
 }
 
 // A gender presentation in the log, in the Virtual Villagers patcher's words (native/shared/look_change_log.h): 1 the

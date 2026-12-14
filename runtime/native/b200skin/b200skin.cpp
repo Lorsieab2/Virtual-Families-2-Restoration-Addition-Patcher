@@ -3003,6 +3003,25 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneGive(int slot, int ton
     return Bind(slot, tone, birth ? birth : tone, 0) != 0;
 }
 
+// ================================================================ for the executable's Story / Cheat Upgrades
+// Add children's Spawn child in house (the Virtual Families 1 Fun Patcher's Family page): the couple's own child it
+// just made in household slot `slot` (the twelve-argument SpawnSpecificPeep, which no hook here sees) gets a tone now
+// as a baby of theirs would: the baby rule (Newborn: the Virtual Villagers patcher's inheritance, or Random
+// inheritance's share) from the parents in household slots `a` and `b` (one parent in the house stands for both, as
+// Inherit treats a parent with no tone). The child then keeps it through the name it is given and its last name, as a
+// random new person keeps theirs (Spawned). Nothing is logged here (the child's Arrived record names the tone).
+// Returns the tone given (1..10 or 15); 0 when Skin Tones is not installed (or this save's file is shut) or the slot
+// holds nobody. The sidecar file is written as before, at the game's next save.
+extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneInherit(int slot, int a, int b) {
+    if (!B200Skin_Status.installed || Suspended || !Exists(slot)) return 0;
+    const int father = a >= 0 && a != slot ? KnownTone(Person(a)) : 0;
+    const int mother = b >= 0 && b != slot ? KnownTone(Person(b)) : 0;
+    const int tone = Newborn(father, mother);
+    if (!Bind(slot, tone, tone, 0)) return 0;
+    Spawned[slot] = true;
+    return tone;
+}
+
 // ================================================================ Reset to birth tone (Change Appearance's "Reset to
 // Original", which asks for this by GetProcAddress, as the Virtual Villagers patcher's VvfpSkinToneReset)
 // The family member in household slot `slot` gets their birth tone back (the tone they were born with or first given:

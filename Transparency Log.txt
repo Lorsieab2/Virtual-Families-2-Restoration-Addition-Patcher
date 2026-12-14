@@ -1153,5 +1153,19 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
 
+- Next release (Add children on the Story / Cheat Upgrades page; part of
+  Cheat Upgrades, off by default; the owner's item #12, 2026-12-13): the
+  Virtual Families 1 patcher's Add children (age 2-13) area, with its
+  words and its refusals. Spawn child in house (male / female) makes the
+  couple's own child, with their look and skin tone; Spawn outside child
+  in house (male / female) makes an adopted child from outside, as the
+  game's own Little Visitor event's "Adopt" choice does (its achievement
+  progress too). The child goes straight into the house and the Family
+  Tree, free, with no event, e-mail or popup. The name is optional (a long
+  name keeps its short form with Render Unicode). Family Members Have Last
+  Names gives the last name and the Family History log writes an
+  "Arrived" record. Needs the executables rebuilt; tested with its own
+  tests; never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

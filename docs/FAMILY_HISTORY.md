@@ -214,7 +214,11 @@ for everything"), one record per action and none when nothing changed:
   writes a Values record (`B200History_Values`: age, health, happiness, energy, fed, before and after), as the Story
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
-  Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+  Account takes to be owned. The Story page's **Add children** writes Virtual Families 1's `Arrived <n>` record for
+  each child it puts in the house (the executable's VF2StorySpawnChild, through `B200History_Arrived`): `How: Spawn
+  Child` with `Parents:` (each `Father` or `Mother` by their own sex, with `Head` and `Body`; one parent in the house
+  is listed once), or `How: Adopted (Adopt Outside Child)` with no parents. Without vf2history_b200.dll, or with one
+  that lacks these exports, nothing is written.
 - **Change Sex and Gender Presentation** and **Original Looks** (vf2gender_b200.dll, vf2origlook_b200.dll) add an
   `Appearance changed <n>` record, the Virtual Villagers patcher's: `Name`, `Old head`, `Old body`, `New head`,
   `New body`, `Old sex`, `New sex`, then -- when the gender presentation changed -- Virtual Villagers'

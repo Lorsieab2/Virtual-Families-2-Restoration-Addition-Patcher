@@ -2159,6 +2159,40 @@ def scenario_cheats_and_exact_values_are_logged(w: HistoryWorld):
     assert [h for h in w.headings() if h.startswith("Values")] == ["Values changed 1"], "nothing changed: no record"
 
 
+def scenario_add_children_writes_vf1s_arrived_record(w: HistoryWorld):
+    """Story / Cheat Upgrades' Add children (the owner's item #12): the executable's VF2StorySpawnChild calls
+    B200History_Arrived after the Family Tree took the child. Virtual Families 1's "Arrived" record: Spawn child in house
+    is "How: Spawn Child" with "Parents:" (each by their own sex; one parent in the house is listed once), Spawn outside
+    child in house is "How: Adopted (Adopt Outside Child)" with none. Nobody in the slot, or another kind: nothing."""
+    founded(w)
+    arrived = w.e.dll_export("B200History_Arrived")
+    e = w.e
+
+    def child(slot, name, sex, age, place):
+        w.set_villager(slot, name, sex, age=age)
+        w.write_peep(place, name, sex, slot)
+        e.w32(w.record() + S.RECORD_CHILD_COUNT, place - 1)
+
+    child(4, "Zoe", FEMALE, 100, 2)
+    e.call(arrived, (4, 1, 0, 1))
+    child(5, "Max", MALE, 60, 3)
+    e.call(arrived, (5, 1, 1, 1))                                  # Ben alone stands for both parents
+    child(6, "Kim", MALE, 260, 4)
+    e.call(arrived, (6, 2, 0xFFFFFFFF, 0xFFFFFFFF))
+    e.call(arrived, (7, 1, 0, 1))                                  # nobody in slot 7: no record
+    e.call(arrived, (6, 3, 0, 1))                                  # no such kind: no record
+    parent = lambda label, name: [f"    {label}: {name}", "      Head: 3", "      Body: 4"]
+    assert w.records()[-3:] == [
+        ("Arrived 1", self_lines("Zoe", 5, FEMALE, "Age at arrival") + ["  How: Spawn Child", "  Parents:"]
+         + parent("Mother", "Ana") + parent("Father", "Ben") + ["  Family role: Child", "  Generation: 1"]),
+        ("Arrived 2", self_lines("Max", 3, MALE, "Age at arrival") + ["  How: Spawn Child", "  Parents:"]
+         + parent("Father", "Ben") + ["  Family role: Child", "  Generation: 1"]),
+        ("Arrived 3", self_lines("Kim", 13, MALE, "Age at arrival") + ["  How: Adopted (Adopt Outside Child)",
+                                                                       "  Family role: Child", "  Generation: 1"]),
+    ]
+    assert [h for h in w.headings() if h.startswith("Arrived")] == ["Arrived 1", "Arrived 2", "Arrived 3"]
+
+
 def scenario_a_time_warp_is_logged(w: HistoryWorld):
     founded(w)
     warp = w.e.dll_export("B200History_TimeWarp")
@@ -2660,7 +2694,8 @@ DAILY = [scenario_daily_changes_one_record_a_game_day, scenario_daily_changes_si
          scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0]
 
 
-ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+ALL = [scenario_cheats_and_exact_values_are_logged, scenario_add_children_writes_vf1s_arrived_record,
+       scenario_a_time_warp_is_logged,
        scenario_time_warp_and_time_skip_say_what_changed_them,
        scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,

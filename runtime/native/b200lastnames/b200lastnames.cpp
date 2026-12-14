@@ -738,10 +738,14 @@ static void OnArrival(unsigned char *villager) {
 }
 
 // An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple
-// who adopt it stand in for the parents it has none of in the family.
-static void OnAdopted(unsigned char *villager) {
+// who adopt it stand in for the parents it has none of in the family. Not `adopted`: the couple's own child that Story
+// / Cheat Upgrades' Spawn child in house made (B200LastNames_Spawned), by the same rules as a baby of theirs, from its
+// parents in the house only (household slots `a` and `b`: one parent stands for both), with no family name when the
+// rules give none (a birth gets none then either).
+static void FromTheCouple(unsigned char *villager, bool adopted, int a = -1, int b = -1) {
     if (!villager) return;
-    ++B200LastNames_Status.arrivals;
+    if (adopted) ++B200LastNames_Status.arrivals;
+    else ++B200LastNames_Status.births;
     unsigned char *field = villager + LN_VILLAGER_NAME;
     unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
     if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
@@ -754,6 +758,7 @@ static void OnAdopted(unsigned char *villager) {
     for (unsigned k = 0; rec && k < 2; ++k) {
         unsigned char *p = Peep(rec, k);
         if (!PeepValid(p)) continue;
+        if (!adopted && I32(p, LN_PEEP_SLOT) != a && I32(p, LN_PEEP_SLOT) != b) continue;   // not in the house
         bool female = I32(p, LN_PEEP_GENDER) != 0;
         if (female && !mother) mother = p;
         else if (!female && !father) father = p;
@@ -786,13 +791,14 @@ static void OnAdopted(unsigned char *villager) {
     // None by the rule: the family's name, the founder's (generation 1's first parent), else the current head's.
     unsigned char *founders = RecordOf(1);
     unsigned char *heads[2] = { founders ? Peep(founders, 0) : 0, rec ? Peep(rec, 0) : 0 };
-    for (unsigned k = 0; k < 2 && !last.n; ++k)
+    for (unsigned k = 0; adopted && k < 2 && !last.n; ++k)
         if (heads[k] && PeepValid(heads[k])) {
             LastOf(Rec, heads[k], Len((const char *)heads[k], LN_VILLAGER_NAME_LEN - 1), last);
             from = kFromFamily;
         }
     if (last.n && Fits(field, n, last)) Give(villager, last, slot, from);
 }
+static void OnAdopted(unsigned char *villager) { FromTheCouple(villager, true); }
 
 static void OnBirth(unsigned char *mother, unsigned char *baby) {
     if (!mother || !baby) return;
@@ -1173,6 +1179,18 @@ extern "C" __declspec(dllexport) int __cdecl B200LastNames_LookChanged(const uns
 }
 
 // Called once by the executable's loader, before the game loop starts.
+// ---- for the executable's Story / Cheat Upgrades (Add children; the Virtual Families 1 Fun Patcher's Family page): the
+// child it just made in the house, before CFamilyTree::AddOffspring copies the name into the Family Tree. `adopted` 1:
+// Spawn outside child in house, an adopted child (the family's last name, as The Little Visitor's); 0: Spawn child in
+// house, the couple's own child (the parents' rules, as a baby of theirs), its parents in household slots `a` and `b`
+// (one parent in the house: the same slot twice). Returns 1 when a last name was given.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_Spawned(void *villager, int adopted, int a, int b) {
+    if (!B200LastNames_Status.installed || !villager) return 0;
+    const unsigned before = B200LastNames_Status.given;
+    FromTheCouple((unsigned char *)villager, adopted != 0, a, b);
+    return B200LastNames_Status.given != before ? 1 : 0;
+}
+
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     static bool started = false;
     if (started) return;

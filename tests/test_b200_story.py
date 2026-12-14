@@ -443,7 +443,7 @@ static int Owned() {
     VF2StoryHost v3 = v2; v3.version = 3;
     CHECK(B200Story_Startup(&v1) == 1 && !OwnedAvailable(), "a version 1 host: the button is greyed out");
     CHECK(B200Story_Startup(&broken) == 0, "a version 2 host without setOwned is accepted");
-    CHECK(B200Story_Startup(&v3) == 0, "a version 3 host is accepted");
+    CHECK(B200Story_Startup(&v3) == 0, "a version 3 host without spawnChild is accepted");
     CHECK(B200Story_Startup(&v2) == 1 && OwnedAvailable(), "a version 2 host: the window is not available");
     // the list: the ten Home Renovations, then the store's and the Special Upgrades' one-time upgrades
     static const int kWant[] = { 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA,
@@ -511,6 +511,80 @@ static int Owned() {
     return gFail ? 1 : 0;
 }
 
+// Add children (the owner's item #12) against a stand-in host: grayed out with a version 2 host, each button's call,
+// the age box read as Virtual Families 1 reads it, every refusal in Virtual Families 1's words, the typed name's stored
+// form (no Unicode Text DLL here: cut to the 24-byte field in whole characters).
+static int gSpawnCalls, gSpawnArgs[3], gSpawnAnswer;
+static char gSpawnName[64];
+static int __cdecl FakeSpawn(int outside, int gender, int ageUnits, const char *name) {
+    ++gSpawnCalls; gSpawnArgs[0] = outside; gSpawnArgs[1] = gender; gSpawnArgs[2] = ageUnits;
+    strncpy(gSpawnName, name ? name : "(null)", 63);
+    return gSpawnAnswer;
+}
+static int Spawn() {
+    VF2StoryHost v2 = { 2, FakePeople, FakeName, FakeValue, FakeSet, FakeRowPrice, FakeMoney, FakeSetting,
+                        FakeOwned, FakeSetOwned };
+    VF2StoryHost v3 = v2; v3.version = 3; v3.spawnChild = FakeSpawn;
+    VF2StoryHost v4 = v3; v4.version = 4;
+    CHECK(B200Story_Startup(&v4) == 0, "a version 4 host is accepted");
+    CHECK(B200Story_Startup(&v2) == 1 && !ChildrenAvailable(), "a version 2 host: Add children is not grayed out");
+    CHECK(SpawnFromPage(0, ID_ST_CHILD_BOY, L"5", L"") == -1 && gSpawnCalls == 0, "a version 2 host was called");
+    CHECK(B200Story_Startup(&v3) == 1 && ChildrenAvailable(), "a version 3 host: Add children is grayed out");
+    const struct { int id, outside, gender; } kButtons[] = {
+        { ID_ST_CHILD_BOY, 0, 0 }, { ID_ST_CHILD_GIRL, 0, 1 }, { ID_ST_ADOPT_BOY, 1, 0 }, { ID_ST_ADOPT_GIRL, 1, 1 } };
+    for (const auto &b : kButtons) {
+        gSpawnCalls = 0; gBoxes = 0; gSpawnAnswer = SPAWN_DONE;
+        CHECK(SpawnFromPage(0, b.id, L"5", L"") == SPAWN_DONE && gSpawnCalls == 1 && gSpawnArgs[0] == b.outside
+              && gSpawnArgs[1] == b.gender && gSpawnArgs[2] == 100 && !strcmp(gSpawnName, ""),
+              "button %d: (%d, %d, %d, '%s')", b.id, gSpawnArgs[0], gSpawnArgs[1], gSpawnArgs[2], gSpawnName);
+        CHECK(gBoxes == 0, "a child put in the house says something (Virtual Families 1 says nothing)");
+    }
+    const struct { const wchar_t *box; int units; } kAges[] = {
+        { L"", 0 }, { L"abc", 0 }, { L"2", 40 }, { L"13", 260 }, { L"14", 280 }, { L"1", 20 }, { L"0013", 260 } };
+    for (const auto &a : kAges) {
+        SpawnFromPage(0, ID_ST_CHILD_BOY, a.box, L"");
+        CHECK(gSpawnArgs[2] == a.units, "age box '%ls': %d units, not %d", a.box, gSpawnArgs[2], a.units);
+    }
+    SpawnFromPage(0, ID_ST_CHILD_BOY, L"9999999", L"");
+    CHECK(gSpawnArgs[2] > 260, "a long age is not kept out of range");
+    const struct { int reason; const wchar_t *text; } kRefusals[] = {
+        { SPAWN_NO_FAMILY, L"There is no family yet." },
+        { SPAWN_FULL_SIX, L"This family already has six children." },
+        { SPAWN_FULL_28, L"This family has no room for another child (28 at most)." },
+        { SPAWN_AGE, L"Enter an age from 2 to 13." },
+        { SPAWN_NO_PARENT, L"A child needs at least one parent in the house." },
+        { SPAWN_HOUSE_FULL, L"The house is full." },
+        { 99, L"The house is full." },
+    };
+    for (const auto &r : kRefusals) {
+        gSpawnAnswer = r.reason; gBoxes = 0;
+        CHECK(SpawnFromPage(0, ID_ST_ADOPT_GIRL, L"5", L"") == r.reason && gBoxes == 1 && !wcscmp(gBoxText, r.text),
+              "reason %d: '%ls'", r.reason, gBoxText);
+    }
+    gSpawnAnswer = SPAWN_DONE;
+    // the typed name: its stored form (Windows-1252 bytes where they read back the same, else UTF-8), cut to the
+    // 24-byte field in whole characters; spaces around it dropped; blank keeps the game's own name
+    char out[32];
+    const struct { const wchar_t *typed; const char *stored; } kNames[] = {
+        { L"", "" }, { L"   ", "" }, { L"  Zo\x00eb  ", "Zo\xeb" },
+        { L"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAAAA" },
+        { L"\x4e2d\x6587", "\xe4\xb8\xad\xe6\x96\x87" },
+        { L"\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d",
+          "\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad"
+          "\xe4\xb8\xad" },
+        { L"Ann \xD83D\xDE00", "Ann \xf0\x9f\x98\x80" },
+        { L"Bo\tb", "Bob" },
+    };
+    for (const auto &n : kNames) {
+        int k = ChildName(n.typed, out);
+        CHECK(k == (int)strlen(n.stored) && !strcmp(out, n.stored), "name '%ls': '%s' (%d bytes)", n.typed, out, k);
+    }
+    SpawnFromPage(0, ID_ST_CHILD_GIRL, L"5", L"Zo\x00eb");
+    CHECK(!strcmp(gSpawnName, "Zo\xeb"), "the typed name is not handed over: '%s'", gSpawnName);
+    printf("spawn: %d buttons\n", (int)(sizeof kButtons / sizeof kButtons[0]));
+    return gFail ? 1 : 0;
+}
+
 // The page's controls: inside the window, and no two (but the group boxes) on top of each other.
 static int Layout(const DLGTEMPLATE *page) {
     const BYTE *p = (const BYTE *)page;
@@ -556,6 +630,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "layout")) return Layout(StoryTemplate().Get());
     if (!strcmp(mode, "owned_layout")) return Layout(OwnedUpgradesTemplate().Get());
     if (!strcmp(mode, "owned")) return Owned();
+    if (!strcmp(mode, "spawn")) return Spawn();
     return 2;
 }
 '''
@@ -582,6 +657,37 @@ def dll_harness(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("story_dll")
     return _build(tmp, DLL_HARNESS.replace("@SOURCE@", DLL_SOURCE.as_posix()), "harness",
                   "/DB200STORY_TEST /D_CRT_SECURE_NO_WARNINGS")
+
+
+def test_add_children_calls_the_host_and_says_vf1s_refusals(dll_harness):
+    """Add children (the owner's item #12, 2026-12-13): Virtual Families 1's four buttons through the version 3 host's
+    spawnChild (grayed out with an older executable), the age box as Virtual Families 1 reads it, its refusals in its
+    words, the typed name's stored form cut to the 24-byte field."""
+    r = subprocess.run([str(dll_harness), "spawn"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "spawn: 4 buttons" in r.stdout, r.stdout + r.stderr
+
+
+def test_add_children_is_vf1s_area_and_words():
+    text = joined(DLL)
+    for words in ("Add children (age 2-13)", "Name (optional):", "Age 2-13:", "Spawn child in house (male)",
+                  "Spawn child in house (female)", "Spawn outside child in house (male)",
+                  "Spawn outside child in house (female)"):
+        assert f'TRW(L"{words}")' in text, words
+    proc = function(DLL, "static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {")
+    assert 'SetDlgItemTextW(dlg, ID_ST_CHILDAGE, L"5");' in proc
+    assert "SendDlgItemMessageW(dlg, ID_ST_CHILDNAME, EM_LIMITTEXT, kNameBoxBytes, 0);" in proc
+    assert "for (int child : kChildIds) EnableWindow(GetDlgItem(dlg, child), ChildrenAvailable());" in proc
+    assert '"B200Unicode_StoreName"' in DLL
+    # the executable's side: every check and every call, and the struct's version 3
+    spawn = function(block(), "static int __cdecl VF2StorySpawnChild(int outside, int gender, int ageUnits, "
+                              "const char *name) {")
+    order = ["FamilyTree.GetCurrentFamily()", "FamilyTree.EmptyOffspringSlots()", "ageUnits < 2 * 20",
+             "if (a < 0) return 5;", "if (slot < 0) return 6;", '"B200LastNames_Spawned"', "FamilyTree.AddOffspring(child)",
+             "Achievement.IncrementProgress((EAchievement)0x0C, 1);", '"B200Skin_ToneInherit"', '"B200History_Arrived"']
+    assert [spawn.index(o) for o in order] == sorted(spawn.index(o) for o in order)
+    assert "VillagerManager.SpawnSpecificPeep(1, sex, ageUnits);" in spawn
+    assert "SaveCurrentGame" not in spawn and "Money" not in spawn       # free; the page's closing saves
+    assert "    3, VF2CustomEventsPeople," in block() and "VF2StorySetOwned, VF2StorySpawnChild," in block()
 
 
 def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):
@@ -647,7 +753,7 @@ struct CVillagerState {
 };
 enum ECareerType { eCareerNone = 0 };
 struct CVillagerSkills { int career; ECareerType CareerType() { return career < 0 ? eCareerNone : (ECareerType)1; } };
-struct CVillager { unsigned char raw[0x6C00]; };
+struct CVillager { unsigned char raw[0x1BB88]; };   // the bio at +0x6A54, the active flag at +0x1BB84
 static CVillager gVillagers[30];
 static bool gExists[30];
 static CVillagerState *VF2ResidentState(CVillager &v) { return reinterpret_cast<CVillagerState *>(v.raw + 0x6AF4); }
@@ -670,6 +776,83 @@ static const char *__cdecl VF2CustomEventsName(int slot) {
     return v ? reinterpret_cast<const char *>(v->raw) + 0x6A54 + 0x10 : 0;
 }
 static int VF2CustomEventsClamp(int value, int low, int high) { return value < low ? low : value > high ? high : value; }
+// Add children (host version 3): the game's calls VF2StorySpawnChild makes, stood in. The Family Tree's record (its
+// parents' places at +0x04 and +0xDC: valid +0x1A, household slot +0x28), its room, and its AddOffspring's answer.
+enum EGender { eGenderMale = 0, eGenderFemale = 1 };
+enum EAchievement { eAchievementNone = 0 };
+static int gProgress[0x20];
+struct CAchievement { void IncrementProgress(EAchievement a, int n) { gProgress[a] += n; } };
+static CAchievement Achievement;
+extern "C" volatile unsigned char gVF2UpTo28Children = 0;
+static unsigned char gRecord[0x200];
+static bool gHasFamily, gTreeTakes = true;
+static int gRoom = 6, gOffspring, gOffspringSlot = -1;
+struct CFamilyTree {
+    struct SFamilyRecord;
+    SFamilyRecord *GetCurrentFamily() { return gHasFamily ? (SFamilyRecord *)gRecord : 0; }
+    int EmptyOffspringSlots() { return gRoom; }
+    bool AddOffspring(CVillager const &v) {
+        ++gOffspring; gOffspringSlot = (int)(&v - gVillagers);
+        return gTreeTakes;
+    }
+};
+static CFamilyTree FamilyTree;
+// the twelve-argument call's arguments as they came, and the three-argument call's; a new child in the first free slot
+static int gFull[9], gShort[3], gFullCalls, gShortCalls; static const char *gFullNames[2]; static bool gHouseFull;
+static int gX, gY; static bool gAdopted;
+static int NewChild(int gender, int age) {
+    if (gHouseFull) return -1;
+    for (int s = 0; s < kVF2ResidentSlotCount; ++s) {
+        if (gExists[s]) continue;
+        memset(gVillagers[s].raw, 0, sizeof gVillagers[s].raw);
+        gExists[s] = true;
+        gVillagers[s].raw[0x1BB84] = 1;
+        *reinterpret_cast<int *>(gVillagers[s].raw + 0x6B00) = 100;
+        *reinterpret_cast<int *>(gVillagers[s].raw + 0x6A54) = age;
+        *reinterpret_cast<int *>(gVillagers[s].raw + 0x6A54 + 4) = gender;
+        strcpy(reinterpret_cast<char *>(gVillagers[s].raw) + 0x6A54 + 0x10, "Random");
+        return s;
+    }
+    return -1;
+}
+struct CVillagerManager {
+    CVillager &GetVillager(int id) { return gVillagers[id]; }
+    int const SpawnSpecificPeep(int seed, EGender gender, int age) {
+        ++gShortCalls; gShort[0] = seed; gShort[1] = gender; gShort[2] = age;
+        return NewChild(gender, age);
+    }
+    int const SpawnSpecificPeep(int seed, EGender gender, int age, const char *fatherName, const char *motherName,
+                                int fatherBody, int fatherHead, int motherBody, int motherHead, int x, int y,
+                                bool adopted) {
+        ++gFullCalls;
+        gFull[0] = seed; gFull[1] = gender; gFull[2] = age; gFullNames[0] = fatherName; gFullNames[1] = motherName;
+        gFull[3] = fatherBody; gFull[4] = fatherHead; gFull[5] = motherBody; gFull[6] = motherHead;
+        gX = x; gY = y; gAdopted = adopted;
+        return NewChild(gender, age);
+    }
+};
+static CVillagerManager VillagerManager;
+// the companions' exports (vf2lastnames_b200.dll, vf2skin_b200.dll, vf2history_b200.dll), when loaded
+static bool gCompanions = true;
+static int gLastNameCalls, gLastName[4], gLastNameAt, gSkinCalls, gSkin[3], gArrivedCalls, gArrived[4];
+static char gNameAtLastName[32];
+static int __cdecl LastNamesSpawned(void *v, int adopted, int a, int b) {
+    ++gLastNameCalls; gLastName[0] = (int)((CVillager *)v - gVillagers); gLastName[1] = adopted; gLastName[2] = a;
+    gLastName[3] = b; gLastNameAt = gOffspring;
+    strcpy(gNameAtLastName, reinterpret_cast<const char *>(v) + 0x6A54 + 0x10);
+    return 1;
+}
+static int __cdecl SkinInherit(int slot, int a, int b) {
+    ++gSkinCalls; gSkin[0] = slot; gSkin[1] = a; gSkin[2] = b; return 3;
+}
+static void __cdecl HistoryArrived(int slot, int how, int a, int b) {
+    ++gArrivedCalls; gArrived[0] = slot; gArrived[1] = how; gArrived[2] = a; gArrived[3] = b;
+}
+static unsigned short gAskedModule[64];
+static void *__stdcall GetModuleHandleW_(const unsigned short *name) {
+    int n = 0; while ((gAskedModule[n] = name[n]) != 0 && n < 62) ++n;
+    return gCompanions ? (void *)0x6000 : 0;
+}
 struct CMoney { double balance; void Adjust(float a, bool) { balance += a; } };
 static CMoney Money = { 0 };
 static int gSpends;
@@ -718,6 +901,9 @@ static int __cdecl Show() { return gShowAnswer; }
 static void *__stdcall GetProcAddress_(void *, const char *name) {
     if (!strcmp(name, "B200Story_Startup")) return (void *)Startup;
     if (!strcmp(name, "B200Story_Show")) return (void *)Show;
+    if (!strcmp(name, "B200LastNames_Spawned")) return (void *)LastNamesSpawned;
+    if (!strcmp(name, "B200Skin_ToneInherit")) return (void *)SkinInherit;
+    if (!strcmp(name, "B200History_Arrived")) return (void *)HistoryArrived;
     return 0;
 }
 // Owned Upgrades: the store's calls the host's setOwned makes (the later helper block's, stood in)
@@ -742,6 +928,7 @@ extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int item) { gRemoved = item; gStoc
 #define GetModuleFileNameW GetModuleFileNameW_
 #define LoadLibraryW LoadLibraryW_
 #define GetProcAddress GetProcAddress_
+#define GetModuleHandleW GetModuleHandleW_
 '''
 
 EXE_MAIN = r'''
@@ -846,7 +1033,7 @@ int main() {
     int savesBefore = theGameState::Get()->saves;
     for (int i = 0; i < 0x200; ++i) gStock[i] = -1;
     for (int item : { 0xE4, 0x158, 0x115, 0x118 }) gStock[item] = 0;
-    CHECK(h.version == 2 && h.owned == VF2StoryOwned && h.setOwned == VF2StorySetOwned);
+    CHECK(h.version == 3 && h.owned == VF2StoryOwned && h.setOwned == VF2StorySetOwned);
     CHECK(h.owned(0x117) == 0 && h.setOwned(0x117, 1) == 1 && gApplied == 5 && gRate > 0.1001f);   // 1% to 11%
     // the Family History (the owner, 2026-12-06): the five purchases quiet, then one record for the change
     CHECK(gQuietApplied == 5 && !gQuiet && gRecords == 1 && gRecordItem == 0x117 && gRecordWas == 0 && gRecordNow == 1);
@@ -861,6 +1048,76 @@ int main() {
     CHECK(h.setOwned(0x115, 0) == 0 && gRemoved == 0xE4 && gRecords == 6);  // already off: nothing, no record
     CHECK(h.setOwned(0x300, 1) == -1 && h.owned(0x300) == -1 && gTaken == 0x158);   // not in this executable
     CHECK(theGameState::Get()->saves == savesBefore + 6);                            // one save a change (six)
+    // Add children (host version 3, the owner's item #12): Virtual Families 1's checks in its order, then the child
+    CHECK(h.spawnChild == VF2StorySpawnChild);
+    for (int s = 0; s < 30; ++s) gExists[s] = false;
+    gExists[0] = gExists[3] = true;                                        // the couple: slot 0 a man, slot 3 a woman
+    *Field(0, 0x6B00) = 50; *Field(3, 0x6B00) = 50;
+    *Field(0, 0x6A54 + 4) = 0; *Field(3, 0x6A54 + 4) = 1;
+    *Field(0, 0x6A54 + 0x2C) = 3; *Field(0, 0x6A54 + 0x30) = 4;            // his head and body
+    *Field(3, 0x6A54 + 0x2C) = 7; *Field(3, 0x6A54 + 0x30) = 8;            // hers
+    *Field(3, 0x6A54 + 0x0C) = 0x1234;                                     // her name seed
+    strcpy(reinterpret_cast<char *>(gVillagers[3].raw) + 0x6A54 + 0x10, "Ann");
+    gRecord[0x04 + 0x1A] = 1; *reinterpret_cast<int *>(gRecord + 0x04 + 0x28) = 0;
+    gRecord[0xDC + 0x1A] = 1; *reinterpret_cast<int *>(gRecord + 0xDC + 0x28) = 3;
+    int savesNow = theGameState::Get()->saves;
+    CHECK(h.spawnChild(0, 0, 100, "") == 1 && gFullCalls == 0 && gShortCalls == 0);         // no family yet
+    gHasFamily = true; gRoom = 0;
+    CHECK(h.spawnChild(0, 0, 100, "") == 2 && h.spawnChild(1, 0, 100, "") == 2);           // six children
+    gVF2UpTo28Children = 1;
+    CHECK(h.spawnChild(0, 0, 100, "") == 3 && h.spawnChild(1, 1, 100, "") == 3);           // 28 children
+    gVF2UpTo28Children = 0; gRoom = 2;
+    CHECK(h.spawnChild(0, 0, 39, "") == 4 && h.spawnChild(1, 0, 261, "") == 4 && h.spawnChild(0, 0, 0, "") == 4);
+    *reinterpret_cast<int *>(gRecord + 0x04 + 0x28) = -1;                 // he has died (the tree's -1) ...
+    *Field(3, 0x6B00) = 0;                                                 // ... and she is at health 0
+    CHECK(h.spawnChild(0, 1, 100, "") == 5 && gFullCalls == 0);            // no parent in the house
+    gHouseFull = true;
+    CHECK(h.spawnChild(1, 1, 100, "") == 6 && gShortCalls == 1);           // an outside child needs no parent
+    gHouseFull = false;
+    CHECK(gOffspring == 0 && gLastNameCalls == 0 && gArrivedCalls == 0 && gSkinCalls == 0);
+    // the couple's own child, a girl of 5 named Zoe: the twelve-argument call as Impregnate makes it
+    *reinterpret_cast<int *>(gRecord + 0x04 + 0x28) = 0; *Field(3, 0x6B00) = 50;
+    CHECK(h.spawnChild(0, 1, 100, "Zoe") == 0);
+    int child = gOffspringSlot;
+    CHECK(gFullCalls == 1 && child == 1 && gOffspring == 1 && gExists[1]);
+    CHECK(gFull[0] == 0x1234 && gFull[1] == 1 && gFull[2] == 100 && gFull[3] == 4 && gFull[4] == 3 && gFull[5] == 8
+          && gFull[6] == 7 && gX == 0 && gY == 0 && !gAdopted);
+    CHECK(gFullNames[0] == reinterpret_cast<char *>(gVillagers[0].raw) + 0x6A54 + 0x10
+          && gFullNames[1] == reinterpret_cast<char *>(gVillagers[3].raw) + 0x6A54 + 0x10);
+    CHECK(!strcmp(reinterpret_cast<char *>(gVillagers[1].raw) + 0x6A54 + 0x10, "Zoe"));
+    CHECK(gLastNameCalls == 1 && gLastName[0] == 1 && gLastName[1] == 0 && gLastName[2] == 0 && gLastName[3] == 3
+          && gLastNameAt == 0 && !strcmp(gNameAtLastName, "Zoe"));      // before AddOffspring, the name already in
+    CHECK(gSkinCalls == 1 && gSkin[0] == 1 && gSkin[1] == 0 && gSkin[2] == 3);
+    CHECK(gArrivedCalls == 1 && gArrived[0] == 1 && gArrived[1] == 1 && gArrived[2] == 0 && gArrived[3] == 3);
+    CHECK(gProgress[0x0C] == 0 && gProgress[0x0D] == 0);                   // not an adoption
+    // the parents in the other order (the record's first place hers): he is still the father
+    *reinterpret_cast<int *>(gRecord + 0x04 + 0x28) = 3; *reinterpret_cast<int *>(gRecord + 0xDC + 0x28) = 0;
+    CHECK(h.spawnChild(0, 0, 260, "") == 0 && gFull[0] == 0x1234 && gFull[3] == 4 && gFull[4] == 3 && gFull[5] == 8
+          && gFull[6] == 7 && gSkin[1] == 0 && gSkin[2] == 3 && gArrived[2] == 0 && gArrived[3] == 3);
+    CHECK(!strcmp(reinterpret_cast<char *>(gVillagers[2].raw) + 0x6A54 + 0x10, "Random"));   // no name: the game's
+    // one parent in the house stands for both (her place empty)
+    gRecord[0x04 + 0x1A] = 0;
+    CHECK(h.spawnChild(0, 0, 40, "") == 0 && gFull[0] == 0 && gFull[3] == 4 && gFull[5] == 4 && gFull[4] == 3
+          && gFull[6] == 3 && gSkin[1] == 0 && gSkin[2] == 0 && gLastName[2] == 0 && gLastName[3] == 0);
+    gRecord[0x04 + 0x1A] = 1;
+    // an outside child, adopted: the three-argument call (seed 1), no parents, the achievements' progress
+    CHECK(h.spawnChild(1, 0, 13 * 20, "A twenty-four byte name!!") == 0);
+    child = gOffspringSlot;
+    CHECK(gShortCalls == 2 && gShort[0] == 1 && gShort[1] == 0 && gShort[2] == 260 && gFullCalls == 3);
+    CHECK(!strcmp(reinterpret_cast<char *>(gVillagers[child].raw) + 0x6A54 + 0x10, "A twenty-four byte name!"));
+    CHECK(gLastName[0] == child && gLastName[1] == 1 && gLastName[2] == -1 && gLastName[3] == -1);
+    CHECK(gSkinCalls == 3 && gArrived[0] == child && gArrived[1] == 2 && gArrived[2] == -1 && gArrived[3] == -1);
+    CHECK(gProgress[0x0C] == 1 && gProgress[0x0D] == 1);
+    // the Family Tree refuses: the spawn undone, as VF2AdoptRandomChildChoice undoes it; nothing logged or counted
+    gTreeTakes = false;
+    int arrivedBefore = gArrivedCalls;
+    CHECK(h.spawnChild(1, 1, 100, "") == 2);
+    CHECK(gVillagers[gOffspringSlot].raw[0x1BB84] == 0 && gArrivedCalls == arrivedBefore && gProgress[0x0C] == 1);
+    gTreeTakes = true;
+    // without the companions loaded: the child all the same, nothing asked of them
+    gCompanions = false; gLastNameCalls = gSkinCalls = gArrivedCalls = 0;
+    CHECK(h.spawnChild(0, 0, 100, "") == 0 && gLastNameCalls == 0 && gSkinCalls == 0 && gArrivedCalls == 0);
+    CHECK(theGameState::Get()->saves == savesNow);                         // the page's closing saves, not each child
     printf("== %d failure(s) ==\n", failures);
     return failures;
 }

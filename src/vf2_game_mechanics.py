@@ -2759,6 +2759,13 @@ def _store_lines() -> list[Fact]:
                      "remove one), the renovation styles and the services.", C,
            "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
            "(generator source)", sub=True))
+    add(_f(UPGRADES, "With Cheat Upgrades, the Story / Cheat Upgrades row's page, Add children (age 2-13): Spawn child "
+                     "in house (male / female) makes the couple's own child as a birth makes one (their names, heads "
+                     "and bodies; one parent at home stands for both) and Spawn outside child in house (male / female) "
+                     "an adopted child as The Little Visitor's Adopt choice does (achievement progress 0x0C and 0x0D). "
+                     "Either goes straight into the Family Tree, free, with no event; an age outside 2-13, no family, "
+                     "no room (six, or 28 with Up to 28 Children), no parent at home or no free slot is refused.", C,
+           "runtime/native/b200story/b200story.cpp SpawnFromPage; VF2StorySpawnChild (generator source)", sub=True))
 
     # ------------------------------------------------------------------ Services
     add(_f(SERVICES, "Services act on the family member selected when the store was opened. The children's list has "

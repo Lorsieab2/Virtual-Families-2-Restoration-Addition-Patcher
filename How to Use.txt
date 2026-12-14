@@ -112,6 +112,11 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Its Owned Upgrades... button ticks every one-time upgrade the family
      owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
      change the ticks and Apply: it asks first, and turning one on is free.
+     Its Add children (age 2-13) area puts a child straight into the
+     house and the Family Tree, free, with no event or popup: Spawn child
+     in house (male or female) is the couple's own child, with their look
+     and skin tone; Spawn outside child in house (male or female) is an
+     adopted child from outside. The name is optional; the age starts at 5.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat

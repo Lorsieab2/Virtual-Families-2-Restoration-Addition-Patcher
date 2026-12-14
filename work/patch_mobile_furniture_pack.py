@@ -23136,6 +23136,7 @@ struct VF2StoryHost {
     int (__cdecl *setting)(int which);
     int (__cdecl *owned)(int item);
     int (__cdecl *setOwned)(int item, int on);
+    int (__cdecl *spawnChild)(int outside, int gender, int ageUnits, const char *name);
 };
 
 // One value of a member at home (the DLL's STORY_FIELD_*): 0 age units (CVillager +0x6A54, 20 a year: Set Age to 18's
@@ -23265,9 +23266,100 @@ static int __cdecl VF2StorySetOwned(int item, int on) {
     return now;
 }
 
+// Add children (host version 3; the Virtual Families 1 Fun Patcher's Family page, the owner's item #12, 2026-12-13): a
+// child put straight into the house, free, with no event, e-mail or popup. Every check is made here, in Virtual
+// Families 1's order (the DLL's SPAWN_*): 1 no family yet, 2 / 3 no room for another child (six; 28 with Up to 28
+// Children, whose DLL answers EmptyOffspringSlots), 4 an age outside 2-13 years, 5 (the couple's own child) no parent
+// in the house, 6 the house is full (no villager slot).
+//   outside 0, Spawn child in house: the couple's own child, made by the game's twelve-argument
+//     CVillagerManager::SpawnSpecificPeep as CVillager::Impregnate makes a baby, its arguments in the order Impregnate
+//     pushes them (whatever the declaration's names say): the mother's name seed (her bio +0x0C), gender, age, the
+//     father's and the mother's names, the father's body and head, the mother's body and head, x, y (0, 0, as the
+//     three-argument call passes) and not adopted. The look is inherited; one parent in the house stands for both
+//     (a same-sex couple: the first parent stands as the father). The skin tone is the parents'
+//     (vf2skin_b200.dll's B200Skin_ToneInherit: the twelve-argument call is not the one its hook sees).
+//   outside 1, Spawn outside child in house: the three-argument SpawnSpecificPeep (seed 1), as the Little Visitor's
+//     and Adoption Services' adopted child (a random look and tone), and its two achievements' progress (0x0C, 0x0D).
+// A typed name (the DLL gives its stored form, at most 24 bytes) replaces the game's random one. Then the last name
+// (vf2lastnames_b200.dll's B200LastNames_Spawned: the parents' rule, or the family's last name for an adopted child)
+// before the Family Tree copies the name, AddOffspring (undone, as VF2AdoptRandomChildChoice undoes a spawn, when the
+// tree refuses), and Family History's "Arrived" record (vf2history_b200.dll's B200History_Arrived). Each companion is
+// asked for only when its DLL is loaded. The page's closing saves the game (VF2PurchaseStory).
+static void *VF2StoryCompanion(const unsigned short *dll, const char *name) {
+    void *module = GetModuleHandleW(dll);
+    return module ? GetProcAddress(module, name) : 0;
+}
+
+static int __cdecl VF2StorySpawnChild(int outside, int gender, int ageUnits, const char *name) {
+    static const unsigned short kLastNames[] = {'v','f','2','l','a','s','t','n','a','m','e','s','_','b','2','0','0',
+                                                '.','d','l','l',0};
+    static const unsigned short kSkin[] = {'v','f','2','s','k','i','n','_','b','2','0','0','.','d','l','l',0};
+    static const unsigned short kHistory[] = {'v','f','2','h','i','s','t','o','r','y','_','b','2','0','0','.','d','l',
+                                              'l',0};
+    unsigned char *record = (unsigned char *)FamilyTree.GetCurrentFamily();
+    if (!record) return 1;
+    const int full = gVF2UpTo28Children == 1 ? 3 : 2;
+    if (FamilyTree.EmptyOffspringSlots() <= 0) return full;
+    if (ageUnits < 2 * 20 || ageUnits > 13 * 20) return 4;
+    EGender sex = gender == 1 ? eGenderFemale : eGenderMale;
+    int a = -1, b = -1;                                              // the parents in the house (the record's order)
+    if (!outside) {
+        for (int k = 0; k < 2; ++k) {
+            const unsigned char *peep = record + (k == 0 ? 0x04 : 0xDC);
+            int slot = peep[0x1A] ? *(const int *)(peep + 0x28) : -1;
+            if (slot >= 0 && VF2CustomEventsMember(slot)) (k == 0 ? a : b) = slot;
+        }
+        if (a < 0) a = b;
+        if (b < 0) b = a;
+        if (a < 0) return 5;
+    }
+    int father = a, mother = b;
+    int slot;
+    if (outside) {
+        slot = VillagerManager.SpawnSpecificPeep(1, sex, ageUnits);    // (seed, gender, age), as Adoption Services
+    } else {
+        const unsigned char *fa = (const unsigned char *)VF2CustomEventsMember(a) + 0x6A54;
+        const unsigned char *fb = (const unsigned char *)VF2CustomEventsMember(b) + 0x6A54;
+        if (*(const int *)(fa + 4) == 1 && *(const int *)(fb + 4) == 0) {   // the father is the man
+            const unsigned char *swap = fa; fa = fb; fb = swap;
+            father = b; mother = a;
+        }
+        slot = VillagerManager.SpawnSpecificPeep(*(const int *)(fb + 0x0C), sex, ageUnits, (const char *)(fa + 0x10),
+                                                 (const char *)(fb + 0x10), *(const int *)(fa + 0x30),
+                                                 *(const int *)(fa + 0x2C), *(const int *)(fb + 0x30),
+                                                 *(const int *)(fb + 0x2C), 0, 0, false);
+    }
+    if (slot < 0) return 6;
+    CVillager &child = VillagerManager.GetVillager(slot);
+    unsigned char *bio = (unsigned char *)&child + 0x6A54;
+    if (name && name[0]) {
+        strncpy((char *)bio + 0x10, name, 24);
+        bio[0x10 + 24] = 0;
+    }
+    typedef int (__cdecl *VF2LastNamesSpawnedFn)(void *, int, int, int);
+    VF2LastNamesSpawnedFn lastName = (VF2LastNamesSpawnedFn)VF2StoryCompanion(kLastNames, "B200LastNames_Spawned");
+    if (lastName) lastName(&child, outside ? 1 : 0, father, mother);
+    if (!FamilyTree.AddOffspring(child)) {
+        ((unsigned char *)&child)[0x1BB84] = 0;                       // as VF2AdoptRandomChildChoice undoes a spawn
+        return full;
+    }
+    if (outside) {
+        Achievement.IncrementProgress((EAchievement)0x0C, 1);         // as the Little Visitor's "Adopt" choice
+        Achievement.IncrementProgress((EAchievement)0x0D, 1);
+    } else {
+        typedef int (__cdecl *VF2SkinInheritFn)(int, int, int);
+        VF2SkinInheritFn inherit = (VF2SkinInheritFn)VF2StoryCompanion(kSkin, "B200Skin_ToneInherit");
+        if (inherit) inherit(slot, father, mother);
+    }
+    typedef void (__cdecl *VF2HistoryArrivedFn)(int, int, int, int);
+    VF2HistoryArrivedFn arrived = (VF2HistoryArrivedFn)VF2StoryCompanion(kHistory, "B200History_Arrived");
+    if (arrived) arrived(slot, outside ? 2 : 1, father, mother);
+    return 0;
+}
+
 static VF2StoryHost gVF2StoryHost = {
-    2, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
-    VF2StorySetting, VF2StoryOwned, VF2StorySetOwned,
+    3, VF2CustomEventsPeople, VF2CustomEventsName, VF2StoryValue, VF2StorySet, VF2StoryRowPrice, VF2StoryMoney,
+    VF2StorySetting, VF2StoryOwned, VF2StorySetOwned, VF2StorySpawnChild,
 };
 
 static void VF2LoadStoryDll() {

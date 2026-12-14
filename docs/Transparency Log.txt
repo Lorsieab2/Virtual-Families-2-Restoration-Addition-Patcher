@@ -5563,3 +5563,60 @@ After B212: Choose Time Skip Amount in Time Controls
     DoModal is the only one with the flag 1. Read only; nothing is
     written to the game. Seven new emulated scenarios run the real
     DoModal, event manager and aging code.
+
+After B212: Add children (Story / Cheat Upgrades)
+-------------------------------------------------
+- The owner's item #12 (2026-12-13): the Virtual Families 1 Fun Patcher's
+  "Spawn child in house" and "Spawn outside child in house" (its Family page,
+  native/vf1fun/family.inc SpawnChild and AdoptOutsideChild), on Virtual
+  Families 2's Story / Cheat Upgrades page (part of Cheat Upgrades, off by
+  default). Its group "Add children (age 2-13)", "Name (optional):",
+  "Age 2-13:" (5 to start), the four buttons and the five refusals are Virtual
+  Families 1's words. Free, as in Virtual Families 1; no event, e-mail or
+  popup; a child put in the house shows in the page's list with no message.
+- The executable does every check and the work (VF2StoryHost version 3,
+  spawnChild), in Virtual Families 1's order: no family yet; no room for
+  another child (CFamilyTree::EmptyOffspringSlots, which Up to 28 Children
+  answers: "six children", or "28 at most" with Up to 28 Children); an age
+  outside 2-13; no parent in the house (the couple's child only); no
+  villager slot ("The house is full.").
+- Spawn child in house: the game's twelve-argument
+  CVillagerManager::SpawnSpecificPeep, with its arguments in the order
+  CVillager::Impregnate pushes them (read from the original executable: the
+  mother's name seed, gender, age, the father's and the mother's names, the
+  father's body and head, the mother's body and head, x, y, not adopted).
+  The parents are the current Family Tree record's two places, alive and at
+  home; one parent alone stands for both (Virtual Families 1 does the same).
+  The skin tone comes from vf2skin_b200.dll's new B200Skin_ToneInherit (the
+  baby rule, Random inheritance's share included), the last name from
+  vf2lastnames_b200.dll's new B200LastNames_Spawned (the parents' rule, as a
+  baby of theirs), before the Family Tree copies the name.
+- Spawn outside child in house: the three-argument SpawnSpecificPeep with
+  seed 1, as the Little Visitor's "Adopt" choice and Adoption Services; the
+  game's random look and Skin Tones' random tone (its existing hook); the
+  family's last name (B200LastNames_Spawned, adopted); achievement progress
+  0x0C and 0x0D, as the Little Visitor.
+- Either way: a typed name replaces the game's random one; AddOffspring
+  puts the child in the Family Tree (undone when the tree refuses, as the
+  Adoption Services choice undoes it); vf2history_b200.dll's new
+  B200History_Arrived writes Virtual Families 1's "Arrived" record ("How:
+  Spawn Child" with "Parents:", each "Father" or "Mother" with head and
+  body, or "How: Adopted (Adopt Outside Child)"). The game is saved when
+  the page closes, as before.
+- The Name box takes up to 1,200 bytes (the one name limit). With Render
+  Unicode (either setting) a longer name keeps a short form in the 24-byte
+  name field and the whole name in the family's Names file, through
+  vf2unicode_b200.dll's new B200Unicode_StoreName (what its own name boxes
+  do); without it, the name is cut to 24 bytes in whole characters.
+- Differences from Virtual Families 1: Virtual Families 2's six-child limit
+  is the stock one unless Up to 28 Children is on; the parents are the
+  current record's (Virtual Families 2 has no founder/spouse slots); the
+  skin tone and last name come from their own companion DLLs; with an
+  older executable (host version 2) the area is grayed out.
+- No sidecar file and no sidecar writer changes; no new pin; nothing is
+  written to game code. Changes: the generator (the Story block), and the
+  source of vf2story_b200.dll, vf2history_b200.dll, vf2lastnames_b200.dll,
+  vf2skin_b200.dll and vf2unicode_b200.dll. Tests: tests/test_b200_story.py
+  (the page against a stand-in host; the executable's C++ against stand-ins
+  of the game). Needs the executables and these DLLs rebuilt; not live
+  tested.

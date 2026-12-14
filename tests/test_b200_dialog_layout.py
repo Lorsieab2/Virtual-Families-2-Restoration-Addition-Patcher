@@ -617,7 +617,7 @@ def test_every_dialog_is_found():
                       "custom-event-text": 2, "custom-events": 9,
                       "custom-events-answer": 11, "custom-events-effect": 13, "custom-events-outcome": 13,
                       "custom-events-writer": 14, "details-upgrades": 19, "owned-upgrades": 23, "pick-an-event": 6,
-                      "story-cheat-upgrades": 26, "time-controls": 11, "time-skip-amount": 6}, counts
+                      "story-cheat-upgrades": 35, "time-controls": 11, "time-skip-amount": 6}, counts
     for name in NAMES:
         _, size, items, runtime, _ = DIALOGS[name]
         assert all(isinstance(v, int) for v in size), name

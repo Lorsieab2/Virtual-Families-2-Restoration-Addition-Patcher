@@ -14539,12 +14539,39 @@
    "is_format": null
   },
   {
+   "name": "story.a_child_needs_at_least_one_parent_in_the",
+   "english": "A child needs at least one parent in the house.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 141 letters",
+   "max_length": 141,
+   "is_format": null
+  },
+  {
    "name": "story.a_health_of_0_is_how_the_game_marks_some",
    "english": "A health of 0 is how the game marks someone who has died. Setting it may make this family member die, or the game may behave unpredictably. Set health to 0 anyway?",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 489 letters",
    "max_length": 489,
+   "is_format": null
+  },
+  {
+   "name": "story.add_children_age_2_13",
+   "english": "Add children (age 2-13)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.age_2_13",
+   "english": "Age 2-13:",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -14725,6 +14752,15 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 99 letters",
    "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "story.enter_an_age_from_2_to_13",
+   "english": "Enter an age from 2 to 13.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -14937,6 +14973,15 @@
   {
    "name": "story.male_2",
    "english": "male",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.name_optional",
+   "english": "Name (optional):",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
@@ -15214,6 +15259,42 @@
    "is_format": null
   },
   {
+   "name": "story.spawn_child_in_house_female",
+   "english": "Spawn child in house (female)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 87 letters",
+   "max_length": 87,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_child_in_house_male",
+   "english": "Spawn child in house (male)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_outside_child_in_house_female",
+   "english": "Spawn outside child in house (female)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_outside_child_in_house_male",
+   "english": "Spawn outside child in house (male)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
+   "is_format": null
+  },
+  {
    "name": "story.store_and_special_upgrades",
    "english": "Store and Special Upgrades",
    "wide": true,
@@ -15277,6 +15358,15 @@
    "is_format": null
   },
   {
+   "name": "story.the_house_is_full",
+   "english": "The house is full.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.the_look_could_not_be_kept_the_patcher_s",
    "english": "The look could not be kept: the patcher's file for this save could not be written. Nothing was changed.",
    "wide": true,
@@ -15293,6 +15383,15 @@
    "note": "a dialog's text, at most 300 letters; the %s places are filled with the words shown",
    "max_length": 300,
    "is_format": true
+  },
+  {
+   "name": "story.there_is_no_family_yet",
+   "english": "There is no family yet.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "story.these_stay_as_they_are_the_name_the_head",
@@ -15338,6 +15437,24 @@
    "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
    "max_length": 114,
    "is_format": true
+  },
+  {
+   "name": "story.this_family_already_has_six_children",
+   "english": "This family already has six children.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
+   "is_format": null
+  },
+  {
+   "name": "story.this_family_has_no_room_for_another_chil",
+   "english": "This family has no room for another child (28 at most).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 165 letters",
+   "max_length": 165,
+   "is_format": null
   },
   {
    "name": "story.ticked_means_your_family_owns_it_apply_a",

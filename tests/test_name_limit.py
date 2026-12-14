@@ -158,6 +158,8 @@ def test_one_limit_in_one_place():
     assert '#include "b200name_limit.h"' in (NATIVE / "b200unicode.cpp").read_text(encoding="utf-8")
     assert '#include "b200name_limit.h"' in (ROOT / "runtime" / "native" / "b200history" / "b200history.cpp").read_text(
         encoding="utf-8")
+    assert '#include "../b200unicode/b200name_limit.h"' in (ROOT / "runtime" / "native" / "b200story" /
+                                                            "b200story.cpp").read_text(encoding="utf-8")
     for path in (ROOT / "src").glob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"\bNAME_LETTERS\b", text), path.name
@@ -680,6 +682,35 @@ def test_names_that_start_alike_are_unique(world):
         if short != whole:
             taken.setdefault(short, whole)
     assert [(x.short, x.full) for x in w.names_file(1)] == list(taken.items())
+
+
+def test_a_name_typed_in_a_companion_window_gets_a_name_boxs_short_form(world):
+    """B200Unicode_StoreName (Story / Cheat Upgrades' Add children, the owner's item #12): a name typed in another
+    companion's Windows dialog gets the short form a name box gives for the 24-byte member name field, and its whole
+    name goes into the slot's Names file, as a name box's GetText records it; a name that fits comes back as it is
+    and records nothing; no name, or a field this DLL does not know, gives 0 (the caller then cuts the name itself)."""
+    w, _fonts = world
+    e = w.e
+    w.forget()
+    w.fs.clear()
+    store = e.dll_export("B200Unicode_StoreName")
+
+    def stored(text):
+        raw = T.encode(text)
+        src = e.alloc(len(raw) + 1)
+        e.write(src, raw + b"\0")
+        return src, len(raw)
+
+    whole = "Maximilianus Fitzgerald the Second"
+    src, n = stored(whole)
+    out = e.alloc(0x40, fill=0xCD)
+    short = T.encode(N.short_form(whole, 24, {}))
+    assert e.call(store, (src, n, 24, out)) == len(short) and e.read(out, len(short) + 1) == short + b"\0"
+    assert [(x.short, x.full) for x in w.names_file(1)] == [(N.short_form(whole, 24, {}), whole)]
+    src, n = stored("Zo\u00eb")
+    assert e.call(store, (src, n, 24, out)) == n and e.read(out, n + 1) == T.encode("Zo\u00eb") + b"\0"
+    assert len(w.names_file(1)) == 1, "a name that fits records nothing"
+    assert e.call(store, (src, 0, 24, out)) == 0 and e.call(store, (src, n, 40, out)) == 0
 
 
 def test_a_short_form_opens_as_the_whole_name_and_survives_a_restart(world):

@@ -595,6 +595,40 @@ def test_a_spouse_arrives_with_a_name_from_the_pool_and_an_adopted_child_takes_t
     assert fam.name(typed) == "Hal Smith"
 
 
+def test_story_add_children_gives_the_born_or_the_adopted_last_name(built):
+    """Story / Cheat Upgrades' Add children (the owner's item #12): the executable asks B200LastNames_Spawned before
+    AddOffspring copies the name into the tree (its own call, which no hook here sees). Spawn child in house (adopted
+    0): the parents' rule, as a baby of theirs, from the parents in the house only (one alone stands for both), and no
+    family name when the rule gives none; Spawn outside child in house (adopted 1): the family's last name, as an
+    adopted child's. A typed name with a space keeps it as it is."""
+    w, sites = _installed(built)
+    e = w.e
+    spawned = w.x("B200LastNames_Spawned")
+    fam = Family(w, sites)
+    fam.peep(0, "Ann Bo", 1, 3, 4, 0)
+    fam.peep(1, "Bob Lee", 0, 7, 8, 1)
+    kid = fam.villager("Cid", 0, 5, 6, 2)
+    assert e.call(spawned, [kid, 0, 0, 1]) == 1 and fam.name(kid) == "Cid Lee"        # From the father
+    solo = fam.villager("Dee", 1, 5, 6, 3)
+    assert e.call(spawned, [solo, 0, 0, 0]) == 1 and fam.name(solo) == "Dee Bo"       # Ann alone: hers
+    his = fam.villager("Eli", 0, 5, 6, 4)
+    assert e.call(spawned, [his, 0, 1, 1]) == 1 and fam.name(his) == "Eli Lee"        # Bob alone: his
+    adoptee = fam.villager("Gus", 0, 9, 9, 5)
+    assert e.call(spawned, [adoptee, 1, 0xFFFFFFFF, 0xFFFFFFFF]) == 1 and fam.name(adoptee) == "Gus Lee"
+    typed = fam.villager("Hal Smith", 0, 9, 8, 6)
+    assert e.call(spawned, [typed, 1, 0xFFFFFFFF, 0xFFFFFFFF]) == 0 and fam.name(typed) == "Hal Smith"
+    # From the father, and he has none: an adopted child takes the founder's, a child of theirs none (as a birth)
+    none = Family(w, sites)
+    none.peep(0, "Ann Bo", 1, 3, 4, 0)
+    none.peep(1, "Bob", 0, 7, 8, 1)
+    born = none.villager("Ivy", 1, 9, 9, 7)
+    assert e.call(spawned, [born, 0, 0, 1]) == 0 and none.name(born) == "Ivy"
+    taken = none.villager("Jo", 1, 9, 9, 8)
+    assert e.call(spawned, [taken, 1, 0xFFFFFFFF, 0xFFFFFFFF]) == 1 and none.name(taken) == "Jo Bo"
+    src = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    assert "if (!B200LastNames_Status.installed || !villager) return 0;" in src
+
+
 def test_an_adopted_child_whose_rule_gives_none_takes_the_founders_last_name(built):
     w, sites = _installed(built)
     e = w.e
