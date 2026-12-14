@@ -259,6 +259,10 @@ class ToolsTabMixin:
         save_folder_row.grid(row=5, column=0, sticky="w", pady=(6, 0))
         self._link(save_folder_row, "Save Folder...", self.save_folder).pack(side="left")
         self._help_button(save_folder_row, "save_folder").pack(side="left", padx=(3, 0))
+        # Write Family Roster... (the Virtual Villagers patcher's Village Population roster, the owner's #40) beside it,
+        # as in the Virtual Families 1 patcher: the rows above are full.
+        self._link(save_folder_row, "Write Family Roster...", self.write_family_roster).pack(side="left", padx=(18, 0))
+        self._help_button(save_folder_row, "family_roster").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
         check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
@@ -1634,6 +1638,137 @@ class ToolsTabMixin:
                 self._repair_logs(dialog, where, info)
             else:
                 self._check_logs(dialog, where, info)
+
+        def choose(index: int) -> None:          # a click on a family (the tests)
+            slot_list.selection_clear(0, "end")
+            slot_list.selection_set(index)
+            refresh()
+
+        go_button.configure(command=start)
+        folder_box.bind("<<ComboboxSelected>>", load_slots)
+        slot_list.bind("<<ListboxSelect>>", refresh)
+        frame.columnconfigure(1, weight=1)
+        folder_box.current(0)
+        load_slots()
+        dialog._vf2_folder_box = folder_box  # type: ignore[attr-defined]
+        dialog._vf2_folder_var = folder_var  # type: ignore[attr-defined]   # kept: a dropped StringVar empties its box
+        dialog._vf2_slot_list = slot_list  # type: ignore[attr-defined]
+        dialog._vf2_problem_var = problem_var  # type: ignore[attr-defined]
+        dialog._vf2_go_button = go_button  # type: ignore[attr-defined]
+        dialog._vf2_start = start  # type: ignore[attr-defined]
+        dialog._vf2_choose = choose  # type: ignore[attr-defined]
+        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        self._hold(dialog)
+        return dialog
+
+    # -- Write Family Roster ----------------------------------------------------
+    #
+    # The Virtual Villagers patcher's Village Population roster (vf2_family_roster), written when asked: the same picker
+    # as Check Saves & Logs, then one file for the chosen family in Save <N>\Logs\Family Roster.
+
+    def write_family_roster(self) -> tk.Toplevel | None:
+        """Write Family Roster: pick a save folder and a family, then write its roster (the save is only read)."""
+        title = "Write Family Roster"
+        folders = self._tool_save_folders(title)
+        if folders is None:
+            return None
+        folders = [folder for folder in folders
+                   if any(_has_save(folder, s) for s in vf2_rename_family.read_slots(folder))]
+        if not folders:
+            messagebox.showinfo(
+                title,
+                f"No {TOOLS_GAME_TITLE} family saves were found in your Documents\\LDW folder.\n\n"
+                "The game makes a family's save the first time it saves that family.")
+            return None
+        return self._show_roster_dialog(folders)
+
+    def _show_roster_dialog(self, folders: list[Path]) -> tk.Toplevel:
+        import vf2_family_roster
+        title = "Write Family Roster"
+        dialog, frame = self._scrolling_dialog(title)
+        ttk.Label(frame, text="Writes one text file listing every family member of the chosen save: name, age, sex, "
+                              "head and body, parents, spouse, career, skin tone, whether they are alive and whether "
+                              "they were revived. It goes in <save folder>\\Virtual Families 2 Patcher\\Save <N>\\Logs"
+                              "\\Family Roster, replacing the one written before. The save is only read, so the game "
+                              "may be running.",
+                  wraplength=560, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        folder_var = tk.StringVar()
+        problem_var = tk.StringVar()
+        state: dict = {"slots": []}
+        ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
+        folder_box = ttk.Combobox(frame, textvariable=folder_var, values=[folder.name for folder in folders],
+                                  state="readonly", width=48)
+        folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
+        ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        go_button = ttk.Button(buttons, text="Write Family Roster")
+        go_button.pack(side="left")
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+
+        def folder() -> Path | None:
+            index = folder_box.current()
+            return folders[index] if 0 <= index < len(folders) else None
+
+        def chosen():
+            picked = slot_list.curselection()
+            info = state["slots"][picked[0]] if picked else None
+            where = folder()
+            return info if info is not None and where is not None and _has_save(where, info) else None
+
+        def refresh(*_args) -> None:
+            problem = None
+            if folder() is None:
+                problem = "No save folder was found for this game."
+            elif chosen() is None:
+                problem = "Choose a family."
+            problem_var.set(problem or "")
+            go_button.configure(state="normal" if problem is None else "disabled")
+
+        def load_slots(*_args) -> None:
+            slot_list.delete(0, "end")
+            state["slots"] = []
+            where = folder()
+            if where is not None:
+                state["slots"] = vf2_rename_family.read_slots(where)
+                for info in state["slots"]:
+                    slot_list.insert("end", info.label)
+                # the first family with a save the game can load, else the first with any save
+                saved = [n for n, info in enumerate(state["slots"]) if _has_save(where, info)]
+                first = next((n for n in saved if state["slots"][n].problem is None), None)
+                if first is None and saved:
+                    first = saved[0]
+                if first is not None:
+                    slot_list.selection_set(first)
+            refresh()
+
+        def start() -> None:
+            info, where = chosen(), folder()
+            if info is None or where is None:
+                return
+            try:
+                written = self._run_with_wait("Writing the family roster…\n\nThe save is only read.",
+                                              lambda: vf2_family_roster.write_roster(where, info.slot))
+            except (vf2_family_roster.gen.GenealogyError, OSError) as exc:
+                self._regrab(dialog)
+                words = (f"Write Family Roster: {_who(info)} (Save {info.slot}): the roster was not written. "
+                         f"{lp.shown_path(exc)}")
+                self.status_var.set(words.splitlines()[0])
+                self._append_log(f"ERROR: {words}\n")
+                messagebox.showerror(title, words, parent=dialog)
+                return
+            self._regrab(dialog)
+            members = "family member" if written.people == 1 else "family members"
+            self.status_var.set(f"Write Family Roster: {_who(info)} (Save {info.slot}): {written.people} {members} "
+                                "written.")
+            self._append_log(vf2_family_roster.describe(written) + "\n")
+            paths = "\n".join(lp.shown_path(p) for p in written.paths)
+            messagebox.showinfo(title, f"The family roster of {_who(info)} (Save {info.slot}) lists {written.people} "
+                                       f"{members}.\n\n{paths}", parent=dialog)
 
         def choose(index: int) -> None:          # a click on a family (the tests)
             slot_list.selection_clear(0, "end")

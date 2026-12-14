@@ -138,6 +138,7 @@ REQUIRED_RUNNERS = {
     "vf2_family_tree.py",
     "vf2_family_tree_window.py",
     "vf2_member_info.py",
+    "vf2_family_roster.py",       # Write Family Roster (the Tools tab and the Family Tree Maker's Tools menu)
     "vf2_relationships.py",
     "vf2_line_colours.py",
     "vf2_tree_editor_tools.py",
