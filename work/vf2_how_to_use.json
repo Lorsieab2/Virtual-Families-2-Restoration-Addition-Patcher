@@ -713,8 +713,9 @@
       "title": "Allow Same-Sex Marriage",
       "setting": true,
       "guide": [
-        "Lets a family member marry someone of the same sex. Turn it on in the game with the store's Enable Same-Sex Marriage row (a Cheat Upgrades row).",
-        "The marriage proposal is the game's own: only the candidate's sex changes.",
+        "Lets a family member marry someone of the same sex. Choose it in the game with the store's Marriage Candidates row (a Cheat Upgrades row).",
+        "Marriage candidates: Opposite sex (the default), Same sex, or Either (the same or the opposite sex, 50% each, rolled for every candidate). Each purchase moves on to the next.",
+        "The marriage proposal is the game's own: only the candidate's sex changes. Each save keeps its own choice; a save where the old toggle was on reads as Same sex.",
         "Same-sex spouses have private romantic time as any couple does, never become pregnant, and never refuse or argue over it.",
         "A same-sex marriage that already exists is kept even without Cheat Upgrades; new ones need it. On by default."
       ]
@@ -828,7 +829,7 @@
       "setting": true,
       "guide": [
         "Adds cheat rows to the store's Special Upgrades: money, food, achievements, collections, store prices, house malfunctions, trash, weeds and the sock pile.",
-        "Family rows too: Force Marriage Email, Enable Same-Sex Marriage, Divorce Spouse, Allow Reroll of Marriage Candidates and the next babies' sex and number.",
+        "Family rows too: Force Marriage Email, Marriage Candidates, Divorce Spouse, Allow Reroll of Marriage Candidates and the next babies' sex and number.",
         "Health, happiness, energy and Fed bars to full, and Clear All Illnesses. On a family member's Details screen: Set Age to 18 and Add Running Like.",
         "Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership also need Free and Guaranteed Cheats.",
         "Its free Story / Cheat Upgrades row has Owned Upgrades...: tick or untick a one-time upgrade (renovations, Anti-spam, Maid...) and Apply. It asks first; turning one on is free.",

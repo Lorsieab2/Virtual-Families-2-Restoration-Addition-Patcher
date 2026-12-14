@@ -654,7 +654,7 @@ SETTINGS = [
     {
         "id": "same_sex_marriage",
         "label": "Allow Same-Sex Marriage",
-        "description": "Optional patch: installs same-sex marriage support. When the in-game Enable Same-Sex Marriage Special Upgrade is enabled, only the spawned marriage candidate's gender field is flipped; the native proposal scene remains intact. Same-sex spouses retain the native private-romantic-time sequence, never become pregnant, and do not take refusal or argument outcomes.",
+        "description": "Optional patch: installs same-sex marriage support. When the in-game Marriage Candidates Special Upgrade is Same sex (always) or Either (50% for each candidate), only the spawned marriage candidate's gender field is flipped; the native proposal scene remains intact. Same-sex spouses retain the native private-romantic-time sequence, never become pregnant, and do not take refusal or argument outcomes.",
         "default": True,
         "category": "optional",
     },

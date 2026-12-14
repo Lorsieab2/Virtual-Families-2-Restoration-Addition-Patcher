@@ -1153,5 +1153,22 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
 
+- Next release (Marriage candidates; owner item #11, as the Virtual Families
+  1 patcher's Family page): the Cheat Upgrades row Enable Same-Sex Marriage
+  is now Marriage Candidates, with three choices: Opposite sex (the
+  default), Same sex, or Either (each new candidate is the same sex or the
+  opposite sex, 50% each, rolled again for every candidate, so again on
+  Reject with Allow Reroll). Each purchase moves on to the next choice,
+  saves the game, shows a message naming the choice and writes a Cheat
+  record ("Marriage candidates: Opposite sex -> Same sex"). A same-sex
+  couple from Either has the same private romantic time as any same-sex
+  couple. The choice is the same saved byte as before (0 Opposite sex, 1
+  Same sex, 2 Either), so a save where the old toggle was on reads as Same
+  sex; an executable built before this change reads Either as Same sex and
+  nothing breaks. The candidate's sex is still decided in the dating
+  scene's own code (its trampoline now asks the patcher's helper for Same
+  sex or Either). Needs the executables rebuilt; tested with its own tests;
+  never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

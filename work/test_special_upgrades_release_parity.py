@@ -206,7 +206,7 @@ class SpecialUpgradesReleaseParityTests(unittest.TestCase):
         same_sex = rows[0x14C]
         reroll = rows[0x152]
         self.assertEqual(force_email["name"], "Force Marriage Email")
-        self.assertEqual(same_sex["name"], "Enable Same-Sex Marriage")
+        self.assertEqual(same_sex["name"], "Marriage Candidates")
         marriage_strings = {
             (row["item_id"], row["role"]): row["text"]
             for row in self.manifest["theStringManager"]["strings"]
@@ -218,7 +218,8 @@ class SpecialUpgradesReleaseParityTests(unittest.TestCase):
         )
         self.assertEqual(
             marriage_strings[("0x14c", "long")],
-            "Enables same-sex marriage candidates. Buy again to disable this toggle.",
+            "Opposite sex, Same sex or Either (50% each). Each purchase moves on to the next choice, and a message "
+            "says which one is now chosen.",
         )
         self.assertEqual(same_sex["icon_file"], "cheat_marriage_email.png")
         self.assertEqual(reroll["name"], "Allow Reroll of Marriage Candidates")
@@ -621,14 +622,16 @@ class SpecialUpgradesReleaseParityTests(unittest.TestCase):
         self.assertIn("VF2QueueMarriageProposal();", marriage)
         self.assertNotIn("kVF2CheatMarriageProposalActive", marriage)
         same_sex_toggle = self._case_block(self.helper[apply_start:], 0x14C)
-        self.assertIn("VF2SameSexMarriageToggleActive()", same_sex_toggle)
+        # Marriage Candidates (owner item #11): one step a purchase, Opposite sex -> Same sex -> Either, saved and shown.
         # Persists at InventoryManager + 0x14C + 0x2A3 instead of a
         # free-standing custom PE section that native
         # SaveCurrentGame()/Load() never restore.
         self.assertIn(
-            "*VF2CheatToggleActiveByte(0x14C) = VF2SameSexMarriageToggleActive() ? 0 : 1;",
+            "*VF2CheatToggleActiveByte(0x14C) = VF2NextMarriageCandidates(*VF2CheatToggleActiveByte(0x14C));",
             same_sex_toggle,
         )
+        self.assertIn("SaveCurrentGame();", same_sex_toggle)
+        self.assertIn("VF2MarriageCandidatesMessage();", same_sex_toggle)
         self.assertNotIn("InventoryManager.TakeOne((EInventoryItem)itemId);", same_sex_toggle)
         self.assertNotIn("InventoryManager.ReturnOne((EInventoryItem)itemId);", same_sex_toggle)
         same_sex = self._function_block(

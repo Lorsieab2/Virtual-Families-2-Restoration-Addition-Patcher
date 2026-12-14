@@ -9115,10 +9115,12 @@ class OutfitStoreMappingTests(unittest.TestCase):
             rows[0x132]["description"],
             "Queues a normal base-game marriage proposal with native candidate rules.",
         )
-        self.assertEqual(rows[0x14C]["name"], "Enable Same-Sex Marriage")
+        # Marriage Candidates (owner item #11): Opposite sex, Same sex or Either, one step a purchase
+        self.assertEqual(rows[0x14C]["name"], "Marriage Candidates")
         self.assertEqual(
             rows[0x14C]["description"],
-            "Enables same-sex marriage candidates. Buy again to disable this toggle.",
+            "Opposite sex, Same sex or Either (50% each). Each purchase moves on to the next choice, and a message "
+            "says which one is now chosen.",
         )
         self.assertEqual(rows[0x132]["price"], 0)
         self.assertEqual(rows[0x14C]["price"], patcher.SAME_SEX_MARRIAGE_CATALOG_PRICE)
@@ -9323,7 +9325,7 @@ class OutfitStoreMappingTests(unittest.TestCase):
         self.assertIn("VF2QueueMarriageProposal();", source)
         self.assertIn("case 0x14C:", source)
         self.assertIn(
-            "*VF2CheatToggleActiveByte(0x14C) = VF2SameSexMarriageToggleActive() ? 0 : 1;",
+            "*VF2CheatToggleActiveByte(0x14C) = VF2NextMarriageCandidates(*VF2CheatToggleActiveByte(0x14C));",
             source,
         )
         self.assertIn("state->EmailMessageInQueue(eEmailMessageMarriageProposal)", source)

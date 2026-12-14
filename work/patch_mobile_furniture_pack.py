@@ -381,6 +381,11 @@ SAME_SEX_MARRIAGE_FLAG_SECTION = ".vf2same"
 SAME_SEX_MARRIAGE_FLAG_SYMBOL = "_gVF2SameSexMarriage"
 ROMANTIC_SPOUSE_DROP_HELPER_SYMBOL = "@VF2ClassifyRomanticSpouseDrop@12"
 SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipSameSexTryToMakeBaby"
+# Marriage candidates (owner item #11): the store row's byte is 0 Opposite sex, 1 Same sex, 2 Either. The candidate
+# gender trampoline (patch_same_sex_marriage) asks this helper, for a byte other than 0, whether the new candidate is
+# the head's own sex: always for Same sex, a 50/50 roll of the game's GetRandom(2) for Either.
+MARRIAGE_CANDIDATE_SAME_SEX_HELPER_SYMBOL = "_VF2MarriageCandidateSameSex"
+MARRIAGE_CANDIDATE_CHOICES = ("Opposite sex", "Same sex", "Either")
 ADOPTION_CHOOSER_HELPER_SYMBOL = "_VF2AdoptRandomChildChoice"
 
 MARRIAGE_EMAIL_ITEM_ID = 0x132
@@ -2633,8 +2638,9 @@ CHEAT_UPGRADE_ITEMS = [
     },
     {
         "item_id": SAME_SEX_MARRIAGE_ITEM_ID,
-        "name": "Enable Same-Sex Marriage",
-        "description": "Enables same-sex marriage candidates. Buy again to disable this toggle.",
+        "name": "Marriage Candidates",
+        "description": "Opposite sex, Same sex or Either (50% each). Each purchase moves on to the next choice, "
+                       "and a message says which one is now chosen.",
         "price": SAME_SEX_MARRIAGE_CATALOG_PRICE,
     },
     {
@@ -7490,7 +7496,15 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. No money has been "
      "deducted."),
     ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
-) + PICK_NEEDS_SENTENCES
+) + PICK_NEEDS_SENTENCES + (
+    # Marriage candidates (owner item #11; VF2MarriageCandidatesMessage): the message each purchase of the store row
+    # shows, naming the choice now made. Last, so no earlier row's id moves.
+    ("eString_MarriageCandidatesOpposite", "Marriage candidates: Opposite sex"),
+    ("eString_MarriageCandidatesSame", "Marriage candidates: Same sex"),
+    ("eString_MarriageCandidatesEither", "Marriage candidates: Either (the same or the opposite sex, 50% each)"),
+)
+MARRIAGE_CANDIDATES_MESSAGE_KEYS = ("eString_MarriageCandidatesOpposite", "eString_MarriageCandidatesSame",
+                                    "eString_MarriageCandidatesEither")
 
 
 def patch_text_string_id(key):
@@ -13988,6 +14002,17 @@ extern "C" bool __cdecl VF2SameSexMarriageToggleActive() {{
     // patch_marriage_candidate_reroll).
     return *VF2CheatToggleActiveByte({SAME_SEX_MARRIAGE_ITEM_ID:#x}) != 0;
 }}
+
+// Marriage candidates (owner item #11): the store row's byte is 0 Opposite sex (the game's own candidate), 1 Same sex,
+// 2 Either. patch_same_sex_marriage's candidate-gender trampoline calls this only when the byte is not 0 (and only in
+// a Cheat Upgrades executable): 1 when this candidate is the head's own sex. Either is one roll of the game's own
+// GetRandom(2) for each candidate, so Reject with Allow Reroll (a new candidate) rolls again. Any other byte is Same
+// sex, as an older executable reads every byte but 0 (and so reads Either as Same sex).
+extern "C" int __cdecl VF2MarriageCandidateSameSex() {{
+    unsigned char choice = *VF2CheatToggleActiveByte({SAME_SEX_MARRIAGE_ITEM_ID:#x});
+    if (choice == 2) return ldwGameState::GetRandom(2) == 0 ? 1 : 0;
+    return choice != 0 ? 1 : 0;
+}}
 static const bool kVF2EnableB150CheatUpgrades = {"true" if ENABLE_CHEAT_UPGRADES else "false"};
 static const int kVF2SameSexMarriageCatalogPrice = {next(item["price"] for item in CHEAT_UPGRADE_ITEMS if item["item_id"] == SAME_SEX_MARRIAGE_ITEM_ID)};
 static const int kVF2MarriageCandidateRerollCatalogPrice = {MARRIAGE_CANDIDATE_REROLL_CATALOG_PRICE};
@@ -14478,6 +14503,8 @@ extern "C" void __cdecl VF2PurchasePickEvent();
 extern "C" void __cdecl VF2PurchaseCustomEvent();
 // Story / Cheat Upgrades (vf2_special_upgrade_effects.cpp): the free row's page.
 extern "C" void __cdecl VF2PurchaseStory();
+// A store row's own apply (vf2_special_upgrade_effects.cpp): Marriage Candidates' next step, below.
+extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId);
 
 extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     // The Revive row rides the first helper every purchase calls: handled here, the stock purchase never runs.
@@ -14503,8 +14530,10 @@ extern "C" bool __cdecl VF2RemoveOwnedUpgrade(int itemId) {{
     if (!VF2B150UpgradeIsActive(itemId)) return false;
     unsigned char* gameState = (unsigned char*)theGameState::Get();
     if (itemId == {SAME_SEX_MARRIAGE_ITEM_ID:#x}) {{
-        *VF2CheatToggleActiveByte(itemId) = 0;
-        if (gameState) theGameState::Get()->SaveCurrentGame();
+        // Marriage candidates (owner item #11) cycles Opposite sex -> Same sex -> Either -> Opposite sex. Same sex
+        // and Either are "active", so buying the row again lands here: the row's own apply takes the next step, saves,
+        // writes its Cheat record and shows its message, exactly as a purchase from Opposite sex does.
+        VF2ApplyVisibleSpecialUpgrade(itemId);
         return true;
     }}
     if (itemId == {MARRIAGE_CANDIDATE_REROLL_ITEM_ID:#x}) {{
@@ -23773,7 +23802,8 @@ static void VF2ToggleStockOwnership(int cheatItemId);
 // writes none here: the Family History DLL's own Divorce record covers it. The Prices row reads the price of $100.00
 // in the store (every price cheat and the Prices slider), so "100% -> 200%" is what the family pays.
 enum { kVF2CheatLogNone, kVF2CheatLogMoney, kVF2CheatLogFood, kVF2CheatLogOwned, kVF2CheatLogOn, kVF2CheatLogRate,
-       kVF2CheatLogCollected, kVF2CheatLogPrices, kVF2CheatLogSocks, kVF2CheatLogArmed, kVF2CheatLogBar };
+       kVF2CheatLogCollected, kVF2CheatLogPrices, kVF2CheatLogSocks, kVF2CheatLogArmed, kVF2CheatLogBar,
+       kVF2CheatLogCandidates };
 
 struct VF2CheatLogState {
     int kind;
@@ -23817,7 +23847,7 @@ static const VF2CheatLogKindRow kVF2CheatLogKinds[] = {
     {0x158, kVF2CheatLogOwned}, {0x159, kVF2CheatLogOwned},
     {0x11B, kVF2CheatLogMoney}, {0x11D, kVF2CheatLogMoney}, {0x11E, kVF2CheatLogMoney}, {0x11F, kVF2CheatLogMoney},
     {0x11C, kVF2CheatLogFood}, {0x120, kVF2CheatLogFood}, {0x121, kVF2CheatLogFood}, {0x122, kVF2CheatLogFood},
-    {0x123, kVF2CheatLogOn}, {0x14C, kVF2CheatLogOn}, {0x152, kVF2CheatLogOn},
+    {0x123, kVF2CheatLogOn}, {0x14C, kVF2CheatLogCandidates}, {0x152, kVF2CheatLogOn},
     {0x126, kVF2CheatLogCollected}, {0x127, kVF2CheatLogCollected},
     {0x128, kVF2CheatLogPrices}, {0x129, kVF2CheatLogPrices}, {0x12A, kVF2CheatLogPrices}, {0x12C, kVF2CheatLogPrices},
     {0x133, kVF2CheatLogSocks}, {0x134, kVF2CheatLogSocks},
@@ -23847,8 +23877,10 @@ static void VF2CheatLogRead(int itemId, VF2CheatLogState &out) {
         return;
     case kVF2CheatLogOn:
         if (itemId == 0x123) out.value = VF2UnlockEverythingInStoreSaved() ? 1 : 0;
-        else if (itemId == 0x14C) out.value = VF2SameSexMarriageToggleActive() ? 1 : 0;
         else out.value = *VF2CheatToggleActiveByte(itemId) != 0 ? 1 : 0;
+        return;
+    case kVF2CheatLogCandidates:                       // Marriage Candidates: 0 Opposite sex, 1 Same sex, 2 Either
+        out.value = *VF2CheatToggleActiveByte(itemId);
         return;
     case kVF2CheatLogCollected: {
         int pages = kVF2IncludeHolidayOrnamentCollection ? 6 : 5;
@@ -23892,6 +23924,7 @@ static void VF2CheatLogValue(VF2HistoryText &t, int kind, long long value) {
     case kVF2CheatLogRate: t.I(value).W(L"%"); return;
     case kVF2CheatLogPrices: t.I(value / 100).W(L"%"); return;
     case kVF2CheatLogArmed: VF2CheatLogArmedNames(t, value); return;
+    case kVF2CheatLogCandidates: t.W(value == 0 ? L"Opposite sex" : value == 2 ? L"Either" : L"Same sex"); return;
     default: t.I(value); return;
     }
 }
@@ -23922,9 +23955,9 @@ static void VF2CheatLogWrite(int itemId, const VF2CheatLogState &before, int slo
         t.W(L"Likes: running added");
     } else if (before.kind != kVF2CheatLogNone) {
         if (before.value == after.value) return;
-        static const wchar_t *const labels[11] = {
+        static const wchar_t *const labels[12] = {
             L"", L"Money", L"Food", L"Owned", L"Setting", L"Bank interest rate", L"Collected items", L"Store prices",
-            L"Sock pile", L"Armed", L"",
+            L"Sock pile", L"Armed", L"", L"Marriage candidates",
         };
         t.W(labels[before.kind]).W(L": ");
         VF2CheatLogValue(t, before.kind, before.value);
@@ -23946,6 +23979,26 @@ static void VF2CheatLogReadValues(int slot, int out[5]) {
     out[2] = state[0x38 / 4];
     out[3] = state[0x34 / 4];
     out[4] = 100 - state[0x40 / 4];
+}
+
+// Marriage Candidates (owner item #11): the row's persisted byte is 0 Opposite sex, 1 Same sex, 2 Either, and each
+// purchase moves on to the next. A byte at any other value (an older executable reads every byte but 0 as on) counts
+// as Same sex and moves on to Either.
+static unsigned char VF2NextMarriageCandidates(unsigned char now) {
+    if (now == 0) return 1;
+    if (now == 2) return 0;
+    return 2;
+}
+
+// The message a purchase of Marriage Candidates shows: the choice now made, a string-table record of its own
+// (PATCH_TEXT_ROWS, so a translation reaches it) with the game's own OK, in the store, as Revive's messages are shown.
+static void VF2MarriageCandidatesMessage() {
+    static const int ids[3] = { __VF2_MARRIAGE_CANDIDATES_OPPOSITE_STRING_ID__, __VF2_MARRIAGE_CANDIDATES_SAME_STRING_ID__,
+                                __VF2_MARRIAGE_CANDIDATES_EITHER_STRING_ID__ };
+    unsigned char now = *VF2CheatToggleActiveByte(0x14C);
+    void *scene = VF2ReviveStoreScene();
+    if (!scene || now > 2) return;
+    VF2ReviveMessage(scene, theStringManager::Get()->GetString((StringId)ids[now]));
 }
 
 extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
@@ -24117,8 +24170,11 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         VF2QueueMarriageProposal();
         break;
     case 0x14C:
-        *VF2CheatToggleActiveByte(0x14C) = VF2SameSexMarriageToggleActive() ? 0 : 1;
+        // Marriage Candidates (owner item #11): one step a purchase, Opposite sex -> Same sex -> Either -> Opposite
+        // sex, saved at once; the message names the choice now made (the Cheat record says old -> new, below).
+        *VF2CheatToggleActiveByte(0x14C) = VF2NextMarriageCandidates(*VF2CheatToggleActiveByte(0x14C));
         theGameState::Get()->SaveCurrentGame();
+        VF2MarriageCandidatesMessage();
         break;
     case 0x152:
         *VF2CheatToggleActiveByte(0x152) =
@@ -24252,6 +24308,10 @@ extern "C" void __cdecl VF2ApplyVisibleSpecialUpgrade(int itemId) {
         "__VF2_REVIVE_RELATIVE_PATH__",
         TIME_CONTROLS_PATCHER_FOLDER + "\\\\" + REVIVE_DLL_NAME,
     )
+    for placeholder, key in (("__VF2_MARRIAGE_CANDIDATES_OPPOSITE_STRING_ID__", MARRIAGE_CANDIDATES_MESSAGE_KEYS[0]),
+                             ("__VF2_MARRIAGE_CANDIDATES_SAME_STRING_ID__", MARRIAGE_CANDIDATES_MESSAGE_KEYS[1]),
+                             ("__VF2_MARRIAGE_CANDIDATES_EITHER_STRING_ID__", MARRIAGE_CANDIDATES_MESSAGE_KEYS[2])):
+        special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace(placeholder, hex(patch_text_string_id(key)))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_REVIVE_ITEM_ID__", hex(REVIVE_ITEM_ID))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_REVIVE_PRICE__", str(REVIVE_PRICE))
     special_upgrade_helper_cpp = special_upgrade_helper_cpp.replace("__VF2_PICK_EVENT_ITEM_ID__", hex(PICK_EVENT_ITEM_ID))
@@ -29830,8 +29890,58 @@ def patch_ldwscene_setactive_null_guard(manifest):
     }
 
 
+def marriage_candidate_gender_trampoline(cheat_upgrades=True):
+    """The candidate-gender trampoline patch_same_sex_marriage puts in place of GeneratePeepCandidate's `cmp edi,1;
+    setne al` (+0x7D): (bytes, fixups). EDI holds the head's gender (0 male, 1 female), and AL / EAX the candidate's.
+
+    Marriage candidates (owner item #11) is the store row's persisted byte at InventoryManager+0x14C+0x2A3:
+      0  Opposite sex  the exact stock computation (setne al: the opposite of the head), with no call;
+      1  Same sex      _VF2MarriageCandidateSameSex answers 1: the candidate is the head's own gender (edi & 1);
+      2  Either        the helper rolls the game's GetRandom(2): 1 the head's own gender, 0 the stock opposite.
+    EAX, ECX and EDX are pushed before the helper's call and popped after it, so the Opposite sex answer leaves every
+    register exactly as the stock computation does. An older executable's trampoline (only "byte not 0") reads 2 as
+    Same sex. Without Cheat Upgrades the first jump is two NOPs: the stock computation always runs, whatever the
+    saved byte.
+
+    fixups: "flag" the DIR32 address of the byte, "helper" the REL32 of the call, "rejoin_stock" / "rejoin_same" the
+    rel32 of the two jumps back to the native code (each relative to the end of its own 4 bytes)."""
+    code = bytearray(
+        b"\x80\x3D\0\0\0\0\x00"  # 0:  cmp byte ptr [InventoryManager+0x14C+0x2A3],0
+        b"\x75\x00"                # 7:  jne asked (offset 20)
+        # 9: Opposite sex: exact replica of the overwritten native computation
+        b"\x83\xFF\x01"            # 9:  cmp edi,1
+        b"\x0F\x95\xC0"            # 12: setne al   (al = adult is not female)
+        b"\xE9\0\0\0\0"          # 15: jmp rejoin
+        # 20: Same sex or Either: ask the helper (EAX, ECX and EDX as they were before the call, whatever it answers)
+        b"\x50"                    # 20: push eax
+        b"\x51"                    # 21: push ecx
+        b"\x52"                    # 22: push edx
+        b"\xE8\0\0\0\0"          # 23: call _VF2MarriageCandidateSameSex
+        b"\x85\xC0"                # 28: test eax,eax
+        b"\x5A"                    # 30: pop edx      (a pop leaves the flags as they are)
+        b"\x59"                    # 31: pop ecx
+        b"\x58"                    # 32: pop eax
+        b"\x74\x00"                # 33: jz 9 (the opposite sex, exactly as the game makes it)
+        # 35: the head's own gender (edi, already scanned by the native code above; reused, not rescanned)
+        b"\x8B\xC7"                # 35: mov eax,edi
+        b"\x83\xE0\x01"            # 37: and eax,1
+        b"\xE9\0\0\0\0"          # 40: jmp rejoin
+    )
+    if len(code) != 45:
+        raise AssertionError("Marriage candidate gender trampoline size drifted")
+    struct.pack_into("<b", code, 8, 20 - 9)       # jne asked
+    struct.pack_into("<b", code, 34, 9 - 35)      # jz opposite
+    if not cheat_upgrades:
+        code[7:9] = b"\x90\x90"
+    return code, {"flag": 2, "rejoin_stock": 16, "helper": 24, "rejoin_same": 41}
+
+
 def patch_same_sex_marriage(manifest):
-    """Set the marriage candidate's gender to match the current adult's.
+    """Set the marriage candidate's gender by the store row's Marriage Candidates choice (owner item #11): Opposite
+    sex, Same sex, or Either (50% each). The trampoline is marriage_candidate_gender_trampoline's.
+
+    Before owner item #11 the row was a toggle ("Enable Same-Sex Marriage") and this docstring said: set the marriage
+    candidate's gender to match the current adult's.
 
     Deliberately narrow: this patches exactly one native decision point --
     the candidate-gender computation inside GeneratePeepCandidate -- and
@@ -29885,36 +29995,20 @@ def patch_same_sex_marriage(manifest):
     # toggle survives a process relaunch/save reload instead of silently
     # resetting to 0.
     inventory_manager_symbol = dating.append_undefined_symbol(INVENTORY_MANAGER_SYMBOL)
+    choice_helper_symbol = dating.append_undefined_symbol(MARRIAGE_CANDIDATE_SAME_SEX_HELPER_SYMBOL)
     same_sex_flag_addend = SAME_SEX_MARRIAGE_ITEM_ID + CHEAT_TOGGLE_PERSISTED_BYTE_OFFSET
     gender_cave = generate_sec.raw_size
     rejoin = gender_hook + len(expected_gender_decision)
-    gender_trampoline = bytearray(
-        b"\x80\x3D\0\0\0\0\x00"  # cmp byte ptr [InventoryManager+0x14C+0x2A3],0
-        b"\x75\x00"                # nonzero (enabled) -> same-gender path
-        # disabled: exact replica of the overwritten native computation
-        b"\x83\xFF\x01"            # cmp edi,1
-        b"\x0F\x95\xC0"            # setne al   (al = adult is not female)
-        b"\xE9\0\0\0\0"          # -> rejoin
-        # enabled: candidate gender = adult gender (edi, already scanned by
-        # the native code above; reused, not rescanned)
-        b"\x8B\xC7"                # mov eax,edi
-        b"\x83\xE0\x01"            # and eax,1
-        b"\xE9\0\0\0\0"          # -> rejoin
-    )
-    if len(gender_trampoline) != 30:
-        raise AssertionError("Same-sex candidate gender trampoline size drifted")
-    struct.pack_into("<b", gender_trampoline, 8, 20 - 9)  # jne enabled (offset 20)
-    # As for the reroll hook: without Cheat Upgrades the saved byte is
-    # ignored. The conditional jump to the same-gender path becomes two
-    # NOPs, so the exact stock computation always runs.
-    if not ENABLE_CHEAT_UPGRADES:
-        gender_trampoline[7:9] = b"\x90\x90"
-    struct.pack_into("<i", gender_trampoline, 16, rejoin - (gender_cave + 20))
-    struct.pack_into("<i", gender_trampoline, 26, rejoin - (gender_cave + 30))
-    struct.pack_into("<I", gender_trampoline, 2, same_sex_flag_addend)
+    gender_trampoline, fixups = marriage_candidate_gender_trampoline(ENABLE_CHEAT_UPGRADES)
+    struct.pack_into("<i", gender_trampoline, fixups["rejoin_stock"], rejoin - (gender_cave + fixups["rejoin_stock"] + 4))
+    struct.pack_into("<i", gender_trampoline, fixups["rejoin_same"], rejoin - (gender_cave + fixups["rejoin_same"] + 4))
+    struct.pack_into("<I", gender_trampoline, fixups["flag"], same_sex_flag_addend)
     dating.insert_section_bytes(generate_sec.index, gender_cave, bytes(gender_trampoline))
     dating.append_relocation(
-        generate_sec.index, gender_cave + 2, inventory_manager_symbol, IMAGE_REL_I386_DIR32
+        generate_sec.index, gender_cave + fixups["flag"], inventory_manager_symbol, IMAGE_REL_I386_DIR32
+    )
+    dating.append_relocation(
+        generate_sec.index, gender_cave + fixups["helper"], choice_helper_symbol, IMAGE_REL_I386_REL32
     )
     generate = dating.symbol(generate_name)
     generate_sec = dating.section(generate.section)
@@ -29926,6 +30020,12 @@ def patch_same_sex_marriage(manifest):
 
     manifest["SameSexMarriage"] = {
         "status": "candidate gender-decision hook installed; no other native handler touched",
+        "choices": {
+            "0": "Opposite sex: the stock computation (the default)",
+            "1": "Same sex: the head's own gender",
+            "2": "Either: _VF2MarriageCandidateSameSex rolls GetRandom(2), 50% each",
+            "older_executable": "reads any byte but 0, so 2 too, as Same sex",
+        },
         "offline_patcher_setting": "same_sex_marriage",
         "category": "optional",
         "default": False,
@@ -29954,7 +30054,9 @@ def patch_same_sex_marriage(manifest):
             "status": "native gender-decision computation replaced, gated by the flag",
             "scan": "reuses the native adult-gender read already in EDI at this point (CVillager+0x6A58); no separate scan is added",
             "disabled": "stock computation: setne al (candidate gender = opposite of the current adult)",
-            "enabled": "candidate gender = current adult gender (direct copy of the scanned value, masked to bit 0)",
+            "enabled": "candidate gender = current adult gender (direct copy of the scanned value, masked to bit 0) "
+                       "when _VF2MarriageCandidateSameSex answers 1 (always for Same sex, 50% for Either); "
+                       "otherwise the stock computation",
             "hook_offset": "+0x7D in clean DatingScene.obj (6-byte cmp+setne span only)",
             "rejoin": "immediately after the replaced span, before the native spawn call that consumes this value; every later step (spawn, naming, appearance, proposal controls) is stock",
         },

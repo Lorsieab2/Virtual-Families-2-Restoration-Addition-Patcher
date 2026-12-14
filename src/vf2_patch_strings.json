@@ -7174,13 +7174,13 @@
   {
    "id": 3851,
    "key": "eString_CheatUpgrade14CShortDesc",
-   "english": "Enable Same-Sex Marriage",
+   "english": "Marriage Candidates",
    "source": "Cheat Upgrades"
   },
   {
    "id": 3852,
    "key": "eString_CheatUpgrade14CLongDesc",
-   "english": "Enables same-sex marriage candidates. Buy again to disable this toggle.",
+   "english": "Opposite sex, Same sex or Either (50% each). Each purchase moves on to the next choice, and a message says which one is now chosen.",
    "source": "Cheat Upgrades"
   },
   {
@@ -9036,6 +9036,24 @@
    "key": "eString_PickNeedsStory",
    "english": "it needs the family to be as the event's story describes",
    "source": "Pick an Event"
+  },
+  {
+   "id": 4162,
+   "key": "eString_MarriageCandidatesOpposite",
+   "english": "Marriage candidates: Opposite sex",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4163,
+   "key": "eString_MarriageCandidatesSame",
+   "english": "Marriage candidates: Same sex",
+   "source": "Cheat Upgrades"
+  },
+  {
+   "id": 4164,
+   "key": "eString_MarriageCandidatesEither",
+   "english": "Marriage candidates: Either (the same or the opposite sex, 50% each)",
+   "source": "Cheat Upgrades"
   }
  ],
  "literals": [

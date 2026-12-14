@@ -618,10 +618,11 @@ described both as simply absent:
 
 - **Allow Same-Sex Marriage** **works, and always has.** It is not a packaged
   asset but compiled code, built into every patched executable and installed
-  with the rest of the executable patch. Its on/off state is a byte saved with
+  with the rest of the executable patch. Its choice is a byte saved with
   your game (inside the inventory record), not a section of the executable,
-  so it survives a relaunch. You turn it on in game with the **Enable Same-Sex
-  Marriage** Special Upgrade, which exists only when **Cheat Upgrades** is
+  so it survives a relaunch. You choose it in game with the **Marriage
+  Candidates** Special Upgrade (Opposite sex, Same sex or Either; it replaced
+  the Enable Same-Sex Marriage toggle), which exists only when **Cheat Upgrades** is
   ticked (see
   [Cheat Upgrades in detail](#cheat-upgrades-in-detail)), which is why it needs
   no checkbox of its own. **Corrected 2026-09-24:** this README previously
@@ -731,7 +732,7 @@ zero until you enable the setting -- note the SETTINGS themselves ship enabled i
 release bundle, like almost everything else)
 
 - **Allow Older Pregnancies** (`.vf2preg`) - normal fertility below 50, then a chance that tapers from 10% at 50 to a 0.1% floor at 69+; Next Generation also unlocks at 60 with a surviving child.
-- **Allow Same-Sex Marriage** (no settings row; see [What's included](#whats-included)) - flips only the spawned candidate's gender field when the in-game **Enable Same-Sex Marriage** Special Upgrade is on; same-sex spouses keep native private romantic time and never become pregnant. **Corrected 2026-09-29:** listed here before as a `.vf2same` one-byte runtime flag. It is not one -- its state is a byte saved with the game, turned on and off by the Cheat Upgrades row.
+- **Allow Same-Sex Marriage** (no settings row; see [What's included](#whats-included)) - flips only the spawned candidate's gender field when the in-game **Marriage Candidates** Special Upgrade is Same sex (always) or Either (50% each); same-sex spouses keep native private romantic time and never become pregnant. **Corrected 2026-09-29:** listed here before as a `.vf2same` one-byte runtime flag. It is not one -- its state is a byte saved with the game, turned on and off by the Cheat Upgrades row.
 - **Older Villager Mortality Curve** (`.vf2mort`) - replaces only the annual old-age death roll with a calibrated curve that accelerates past effective age 110. Active food groups still subtract 0-4 effective years. No hard maximum age.
 - **Store Scroll Bar** (`.vf2scrl`) (on) - adds a scroll bar to the store.
 - **All 36 Flea Market goods** (`.vf2flea`, an Optional patch; on by default in B204-B205, **off by
@@ -1428,7 +1429,7 @@ and Behavior Patches does change several stock likelihoods; see
 **Corrected 2026-09-29:** this paragraph used to say "Every optional feature
 is absent when its setting is off", which is untrue of the store rows. As of the audit date above the owner has confirmed
 in play: every added-furniture drop route, the Home Gym's caption variation,
-the Cheat Upgrades (including Same-Sex Marriage and Reroll of Marriage
+the Cheat Upgrades (including Same-Sex Marriage, now Marriage Candidates, and Reroll of Marriage
 Candidates) and the room renovations. The **Picnic Table meal prop** and B196's
 **raised ping-pong frequency** are confirmed in play as well, so of the
 features this audit examined nothing is left awaiting in-game confirmation. `docs/REQUEST_LEDGER.md`
@@ -1523,7 +1524,7 @@ The Dryer lint fire remains a legitimate native random malfunction and requires 
 | Row | Effect |
 | --- | --- |
 | Force Marriage Email | Queues a normal base-game marriage proposal with native candidate rules. |
-| Enable Same-Sex Marriage | Toggle. Enables same-sex marriage candidates. The feature is built into every patched executable; this row (and so Cheat Upgrades) is what turns it on. |
+| Marriage Candidates | Opposite sex (the default), Same sex or Either. Each purchase moves on to the next choice (Opposite sex, then Same sex, then Either, then Opposite sex again), saves the game, shows a message naming the choice and writes a Cheat record ("Marriage candidates: Opposite sex -> Same sex"). With Either, each new candidate is the same sex as the family member or the opposite sex, 50% each, rolled again for every candidate (so again on Reject with Allow Reroll). A same-sex couple from Either has the same private romantic time as any same-sex couple. Each save keeps its own choice. It replaced the Enable Same-Sex Marriage toggle: a save where that was on reads as Same sex. An executable built before this change reads Either as Same sex, and nothing breaks. The feature is built into every patched executable; this row (and so Cheat Upgrades) is what turns it on. |
 | Allow Reroll of Marriage Candidates | Toggle. Lets Reject generate a new candidate until Accept is clicked. |
 | Divorce Spouse | One-shot action. **WARNING: permanently removes the spouse from the Family Tree and House.** |
 
@@ -1584,8 +1585,8 @@ the wrong question, so those rows are answered from live game state instead:
 - The three price multipliers and Reset Price Multiplier. These are mutually
   exclusive, so at most one multiplier ticks, and Reset ticks when none is in
   force.
-- Enable Same-Sex Marriage and Allow Reroll Of Marriage Candidates, both plain
-  toggles.
+- Marriage Candidates (checked while it is Same sex or Either) and Allow Reroll
+  Of Marriage Candidates (a plain toggle).
 - Force Successful Pregnancy, Next Babies Male/Female, and Next Pregnancy
   Singleton/Twins/Triplets, read from the armed-cheat mask.
 - Anti-Spam Software and Rockhound Certificate ownership, read from the game's
@@ -1600,7 +1601,7 @@ the locks, and buying a different multiplier still switches to it.
 Unlock Everything In The Store is saved with the village and re-applied when
 the save is loaded; it used to reset silently on every relaunch. Cheat state
 saved with a village -- the store unlock, the armed pregnancy rows, and the
-Same-Sex Marriage and Reroll toggles -- is acted on only by an executable built
+Marriage Candidates choice and the Reroll toggle -- is acted on only by an executable built
 with Cheat Upgrades. An executable without them keeps the base-game store locks,
 pregnancies, marriage candidates and Reject button, and the saved state comes
 back when you return to a Cheat Upgrades executable. A same-sex marriage that

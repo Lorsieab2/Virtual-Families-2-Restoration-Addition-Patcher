@@ -162,9 +162,12 @@ def test_the_dialogs_words_are_string_table_records():
     keys = [k for k, _t in G.PATCH_TEXT_ROWS]
     # the new rows come last, so no earlier row's id moves (the translations and the B212 tables keep theirs): B213's
     # override rows, then the needs sentences, after the four of the Windows dialog
-    added = [k for k, _t in G.PATCH_TEXT_ROWS[keys.index("eString_PickEventNotPossibleSuffix"):]]
-    assert keys[-len(added) - 4:-len(added)] == ["eString_PickEventCancel", "eString_PickEventPopupNote",
-                                                 "eString_PickEventEmailNote", "eString_PickEventRefundNote"]
+    # (Marriage Candidates' three messages, owner item #11, came after all of them)
+    added = [k for k, _t in G.PATCH_TEXT_ROWS[keys.index("eString_PickEventNotPossibleSuffix"):
+                                              keys.index("eString_MarriageCandidatesOpposite")]]
+    start = keys.index("eString_PickEventNotPossibleSuffix")
+    assert keys[start - 4:start] == ["eString_PickEventCancel", "eString_PickEventPopupNote",
+                                     "eString_PickEventEmailNote", "eString_PickEventRefundNote"]
     assert added[-len(G.PICK_NEEDS_KEYS):] == G.PICK_NEEDS_KEYS
     # the area 1 spec's exact words (the Virtual Families 1 patcher uses the same)
     for key, words in (("eString_PickEventNotPossibleSuffix", " - not possible right now"),

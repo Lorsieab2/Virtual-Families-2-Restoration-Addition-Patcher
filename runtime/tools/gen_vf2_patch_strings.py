@@ -182,6 +182,7 @@ SOURCES = (
     (r"^eString_Revive", "Revive"), (r"^eString_PickEvent|^eString_PickNeeds", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"^eString_Story", "Story / Cheat Upgrades"),
     (r"^eString_SetAge18", "Cheat Upgrades"),
+    (r"^eString_MarriageCandidates", "Cheat Upgrades"),     # Marriage Candidates' messages (owner item #11)
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",
      "Holiday Ornaments and furniture"),
 )

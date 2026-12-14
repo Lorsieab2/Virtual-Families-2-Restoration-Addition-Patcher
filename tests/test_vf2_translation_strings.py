@@ -48,11 +48,11 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1041
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1044
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1497
+    assert len(data["table"]) == 1500
     by_id = {r["id"]: r for r in data["table"]}
     # Story / Cheat Upgrades (after B211): its Special Upgrades row's two lines, the newest records
     assert [(by_id[i]["key"], by_id[i]["source"]) for i in (0x100F, 0x1010)] == [
@@ -78,6 +78,13 @@ def test_the_patch_data_is_well_formed():
         (k, "Revive") for k in ("eString_ReviveTitle", "eString_ReviveDescription", "eString_ReviveQuestion",
                                 "eString_ReviveAge", "eString_ReviveButton", "eString_ReviveNextButton",
                                 "eString_ReviveNone", "eString_ReviveNoRoom", "eString_ReviveDone")]
+    # Marriage Candidates (owner item #11): the message each purchase shows, the newest records
+    assert [(by_id[i]["key"], by_id[i]["english"], by_id[i]["source"]) for i in (0x1042, 0x1043, 0x1044)] == [
+        ("eString_MarriageCandidatesOpposite", "Marriage candidates: Opposite sex", "Cheat Upgrades"),
+        ("eString_MarriageCandidatesSame", "Marriage candidates: Same sex", "Cheat Upgrades"),
+        ("eString_MarriageCandidatesEither", "Marriage candidates: Either (the same or the opposite sex, 50% each)",
+         "Cheat Upgrades")]
+    assert (by_id[3851]["english"], by_id[3852]["source"]) == ("Marriage Candidates", "Cheat Upgrades")
     # Pick an Event (after B210): its row and its boxes, chained after Revive's ("Next" is Revive's)
     assert [(by_id[i]["key"], by_id[i]["source"]) for i in range(0x1004, 0x100C)] == [
         (k, "Pick an Event") for k in ("eString_PickEventTitle", "eString_PickEventDescription",
@@ -321,8 +328,9 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # the in-game event popup (#611): its writable title and words rows 0x1014 and 0x1015 (never translated, so they are
     # not in vf2_patch_strings.json); Pick an Event's Windows dialog (after B212): its Cancel and notes 0x1014..0x1017,
     # the popup's rows then 0x1018 and 0x1019; Pick an Event's override, questions and needs sentences (area 1, after
-    # B212): 0x1018..0x1041, the popup's rows then 0x1042 and 0x1043
-    assert len(table) >= 3557 and max(table) <= 0x1043
+    # B212): 0x1018..0x1041, the popup's rows then 0x1042 and 0x1043; Marriage Candidates' three messages (owner item
+    # #11): 0x1042..0x1044, the popup's rows then 0x1045 and 0x1046
+    assert len(table) >= 3557 and max(table) <= 0x1046
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 

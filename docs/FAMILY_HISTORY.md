@@ -209,8 +209,8 @@ for everything"), one record per action and none when nothing changed:
 
 - **Cheat Upgrades** (the executable's VF2ApplyVisibleSpecialUpgrade, through `B200History_Cheat`): a `Cheat <n>`
   record per store row clicked: the row's name, the family member it acted on (Add Running Like) and the value it
-  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned", the bars of
-  everyone at home whose bar changed). Divorce Spouse writes the `Divorce` record above instead. **Set Age to 18**
+  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned",
+  "Marriage candidates: Opposite sex -> Same sex", the bars of everyone at home whose bar changed). Divorce Spouse writes the `Divorce` record above instead. **Set Age to 18**
   writes a Values record (`B200History_Values`: age, health, happiness, energy, fed, before and after), as the Story
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
@@ -302,7 +302,7 @@ stands.
   is never the earlier spouse; nothing guessed).
 
 Same-sex marriages: Virtual Families 2 has none, but the patcher's **Allow Same-Sex Marriage** (the Cheat
-Upgrades row Enable Same-Sex Marriage) marries a same-sex couple through the same accepted-marriage call of
+Upgrades row Marriage Candidates, at Same sex or Either) marries a same-sex couple through the same accepted-marriage call of
 `CFamilyTree::UpdateParents` (its only caller in every matrix variant, B200 to B203, the all-enabled one
 included). Every record names each person with their own sex; there is no husband or wife word. Emulated:
 two women marry, divorce and one remarries.

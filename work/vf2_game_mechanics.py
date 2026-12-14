@@ -2135,8 +2135,8 @@ CHEAT_ITEMS = (
                      'progress."'),
     ("Force Marriage Email", "the dating e-mail is sent now, with the game's own rules for the date (nothing while it "
                              "cannot be sent)"),
-    ("Enable Same-Sex Marriage", "a switch, saved with the game: dates of the same sex become possible; bought again it "
-                                 "is off"),
+    ("Marriage Candidates", "a choice, saved with the game: Opposite sex (the default), Same sex, or Either (each date "
+                            "the same sex or the opposite sex, 50% each); each purchase moves on to the next"),
     ("Divorce Spouse", 'its description: "WARNING: Permanently removes spouse from the Family Tree and House!"'),
     ("Allow Reroll of Marriage Candidates", "a switch, saved with the game: No on a date brings a new date, until "
                                             "Yes; bought again it is off"),
