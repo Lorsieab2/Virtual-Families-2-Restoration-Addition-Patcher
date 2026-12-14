@@ -1536,9 +1536,9 @@ def describe_mixer(m: Mixer) -> str:
             f"for the person, money +${WORK_MONEY[0]} to +${WORK_MONEY[1]}; “got a raise” also promotes the person "
             f"(someone with a career) 1 time in {PROMOTE_ONE_IN}")
 
-# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them, each name by the whole name
-# the Names file keeps: WholeName, as VV shows names). (Spouse) is the person's spouse at home (MeSpouseName); only in
-# an event that needs one.
+# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them with the names the save
+# holds, which the Unicode DLL draws whole, as VV does). (Spouse) is the person's spouse at home (MeSpouseName); only
+# in an event that needs one.
 PLACEHOLDERS = {
     "(Name)": "{name}", "(Family)": "{family}", "(Spouse)": "{spouse}",
     "(he/she)": "{he}", "(He/She)": "{He}", "(his/her)": "{his}", "(His/Her)": "{His}",

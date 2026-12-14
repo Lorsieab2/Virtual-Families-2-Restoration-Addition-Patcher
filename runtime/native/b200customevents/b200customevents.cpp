@@ -549,13 +549,15 @@ static const wchar_t *PersonName(int slot, wchar_t *out, int cap) {
 static wchar_t *MeFill(const wchar_t *text, int person);
 static bool gMeFill;   // the popup being shown is a More Event's: all its placeholders, and "\n" as a line break
 enum { CE_WHOLE_NAME = 1300 };   // room for a whole name: up to the name boxes' 1,200 bytes
-static const wchar_t *WholeName(int slot, wchar_t *out, int cap);
 
-// "{name}" becomes the person's whole name (WholeName; or "someone" with nobody at home); a new string the caller
-// frees.
+// "{name}" becomes the person's name as the save holds it (or "someone" with nobody at home); a new string the caller
+// frees. A longer name is held as its short form, which the Unicode DLL draws as the whole name from the Names file
+// (b200names.inc Expand), as the Virtual Villagers patcher does (VVFP-ref origin/main
+// native/vvfp_story_upgrades/story_graph.inc fills the stored name; native/vvfp_unicode_text/long_names.inc draws it
+// whole): the text never holds the whole name too, so it is never shown twice.
 static wchar_t *CeWithName(const wchar_t *text, int person) {
-    static wchar_t whole[CE_WHOLE_NAME];
-    const wchar_t *who = person >= 0 ? WholeName(person, whole, CE_WHOLE_NAME) : TRW(L"someone");
+    static wchar_t name[CE_WHOLE_NAME];
+    const wchar_t *who = person >= 0 ? PersonName(person, name, CE_WHOLE_NAME) : TRW(L"someone");
     if (!who) who = L"";
     size_t n = wcslen(text), w = wcslen(who), count = 0;
     for (const wchar_t *p = wcsstr(text, L"{name}"); p; p = wcsstr(p + 6, L"{name}")) ++count;
@@ -2076,28 +2078,11 @@ static void MeStoredText(const char *stored, int n, wchar_t *out, int cap) {   /
     out[w > 0 ? w : 0] = 0;
 }
 
-// A family member's whole name, as the Virtual Villagers patcher shows a villager's in its events (VVFP-ref origin/main
-// native/vvfp_unicode_text/long_names.inc: each short form the game draws becomes its whole name from the save's Long
-// Names file): the whole name the Names file keeps (the Family History DLL's B200History_LogName, as the log and
-// MeLoggedSpouseAtHome read names), else the name the save holds (PersonName).
-static const wchar_t *WholeName(int slot, wchar_t *out, int cap) {
-    out[0] = 0;
-    const char *stored = gHost && gHost->name ? gHost->name(slot) : 0;
-    if (!stored) return out;
-    typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
-    LogNameFn whole = (LogNameFn)MeHistory("B200History_LogName");
-    static char bytes[4096];
-    int n = whole ? whole(stored, bytes, (int)sizeof(bytes)) : 0;
-    if (n > 0 && n < (int)sizeof(bytes)) MeStoredText(bytes, n, out, cap);
-    else PersonName(slot, out, cap);
-    return out;
-}
-
-// {name}: the person's whole name (WholeName); with Last Names on, the part before the last name. {family}: with Last
-// Names on, the person's last name (the part after the name's last space); else the family's name, the save's player
-// name.
+// {name}: the person's name as the save holds it (drawn whole by the Unicode DLL, as CeWithName's); with Last Names
+// on, the part before the last name. {family}: with Last Names on, the person's last name (the part after the name's
+// last space); else the family's name, the save's player name.
 static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
-    WholeName(person, name, cap);
+    PersonName(person, name, cap);
     family[0] = 0;
     wchar_t *space = wcsrchr(name, L' ');
     if (MeLastNamesOn() && space && space[1] && space > name) {
@@ -2113,13 +2098,13 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
     }
 }
 
-// {spouse}: the person's spouse at home (MeSpouse) by the whole name (WholeName), as {name}; with Last Names on, the
-// part before the last name, as {name}. Empty with no spouse at home.
+// {spouse}: the person's spouse at home (MeSpouse) by the name the save holds, as {name} (drawn whole by the Unicode
+// DLL); with Last Names on, the part before the last name, as {name}. Empty with no spouse at home.
 static void MeSpouseName(int person, wchar_t *out, int cap) {
     out[0] = 0;
     int s = MeSpouse(person);
     if (s < 0) return;
-    WholeName(s, out, cap);
+    PersonName(s, out, cap);
     wchar_t *space = wcsrchr(out, L' ');
     if (MeLastNamesOn() && space && space[1] && space > out) *space = 0;
 }
@@ -2127,7 +2112,7 @@ static void MeSpouseName(int person, wchar_t *out, int cap) {
 // The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the
 // caller frees.
 static wchar_t *MeFill(const wchar_t *text, int person) {
-    static wchar_t name[CE_WHOLE_NAME], family[CE_WHOLE_NAME], spouse[CE_WHOLE_NAME];   // whole names
+    static wchar_t name[CE_WHOLE_NAME], family[CE_WHOLE_NAME], spouse[CE_WHOLE_NAME];   // room for whole names
     MeNames(person, name, family, CE_WHOLE_NAME);
     spouse[0] = 0;
     if (wcsstr(text, L"{spouse}")) MeSpouseName(person, spouse, CE_WHOLE_NAME);

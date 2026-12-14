@@ -817,13 +817,13 @@ int wmain(int argc, wchar_t **argv) {
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
         PrintFill(L"{spouse} smiles at {name}.", 9);
         PrintFill(L"{name} and {spouse}", 3);             // no spouse: "someone", as {name} with nobody
-        PrintNamed(L"{name} gains 5 happiness.", 9);      // Custom Events' {name}: no Names file, the stored name
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // Custom Events' {name}: the stored name
         strcpy_s(gWhole, sizeof(gWhole), "Beatrix ");
         for (int k = 0; k < 110; ++k) strcat_s(gWhole, sizeof(gWhole), "Alexandra-");
         strcat_s(gWhole, sizeof(gWhole), "Rose");
-        gMeHistory = TestHistory;                         // Bea's whole name, from the Names file
+        gMeHistory = TestHistory;                         // Bea's whole name in the Names file: never put in the text
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
-        PrintFill(L"{spouse} smiles at {name}.", 9);      // {name} too: the whole name, as VV shows it
+        PrintFill(L"{spouse} smiles at {name}.", 9);      // the stored names (the draw step shows them whole)
         PrintNamed(L"{name} gains 5 happiness.", 9);      // and Custom Events' {name}
         gMeHistory = MeHistoryExport;
         return 0;
@@ -1445,7 +1445,7 @@ def test_every_random_event_can_happen_never_skips_the_couple_needs():
     # {spouse}: filled only when the words have it, by the whole name
     fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
     assert 'L"{spouse}"' in fill and 'if (wcsstr(text, L"{spouse}")) MeSpouseName(' in fill
-    assert "WholeName(s, out, cap);" in func(src, "static void MeSpouseName(")   # the Names file's (WholeName)
+    assert "PersonName(s, out, cap);" in func(src, "static void MeSpouseName(")   # the stored name, as {name}
 
 
 SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
@@ -1472,27 +1472,43 @@ def test_couples_and_the_spouse_name_in_the_dll(harness):
     assert out[5] == "F|Ann and Bea renew their vows."
     assert out[6] == "F|Ann smiles at Bea."
     assert out[7] == "F|Cy and someone"
-    assert out[8] == "C|Bea gains 5 happiness."              # no Names file: the name the save holds
-    whole = "Beatrix " + "Alexandra-" * 110 + "Rose"
-    assert out[9] == f"F|Ann and {whole} renew their vows."  # Ann has no Names entry: her stored name
-    # {name} is the whole name too (VV: story_graph.inc fills the stored short form and the Unicode companion draws
-    # it as the whole name from its Long Names file, long_names.inc), in More Events and in Custom Events
-    assert out[10] == f"F|Ann smiles at {whole}."
-    assert out[11] == f"C|{whole} gains 5 happiness."
-    assert len(out) == 12
+    assert out[8] == "C|Bea gains 5 happiness."              # Custom Events' {name}: the name the save holds
+    # With a whole name in the Names file the text still holds the stored name, once per placeholder: the Unicode DLL
+    # draws each short form as its whole name (b200names.inc Expand), as VV does (story_graph.inc fills the stored
+    # short form; long_names.inc / text_hooks.inc draw it whole). Never the whole name too, so never twice.
+    assert out[9] == "F|Ann and Bea renew their vows."
+    assert out[10] == "F|Ann smiles at Bea."
+    assert out[11] == "C|Bea gains 5 happiness."
+    assert len(out) == 12 and not any("Beatrix" in line for line in out)
 
 
-def test_name_is_the_whole_name_the_names_file_keeps():
-    """{name} as VV fills a villager's name: the whole name from the Names file (the Family History DLL's
-    B200History_LogName, as {spouse} and the log read it), else the name the save holds; room for a whole name (the
-    name boxes' 1,200 bytes) wherever it is filled."""
+UNICODE_DLL = ROOT / "runtime" / "native" / "b200unicode"
+
+
+def test_name_and_spouse_are_the_stored_names_the_unicode_dll_draws_whole():
+    """VV's way: {name} and {spouse} put in the name the save holds (a short form for a longer name), and the Unicode
+    DLL draws and measures each short form as its whole name from the Names file. The text never holds the whole name
+    as well, so it is drawn once, never twice; the buffers keep room for a whole name (the name boxes' 1,200 bytes)."""
     src = DLL.replace("\r\n", "\n")
-    whole = func(src, "static const wchar_t *WholeName(int slot, wchar_t *out, int cap) {")
-    assert 'MeHistory("B200History_LogName")' in whole and "PersonName(slot, out, cap);" in whole
-    assert "WholeName(person, name, cap);" in func(src, "static void MeNames(")
-    assert "WholeName(s, out, cap);" in func(src, "static void MeSpouseName(")
-    assert "WholeName(person, whole," in func(src, "static wchar_t *CeWithName(")
+    assert "WholeName" not in src
+    names, spouse = func(src, "static void MeNames("), func(src, "static void MeSpouseName(")
+    named = func(src, "static wchar_t *CeWithName(")
     fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert "PersonName(person, name, cap);" in names and "PersonName(s, out, cap);" in spouse
+    assert "PersonName(person, name, CE_WHOLE_NAME)" in named
+    for body in (names, spouse, named, fill):
+        assert "LogName" not in body and "MeHistory(" not in body
+    # the draw step: DrawString, GetWidth and DrawStringJustified expand short forms (b200unicode.cpp) ...
+    uni = (UNICODE_DLL / "b200unicode.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
+    for hook in ("static void __fastcall UniDrawString(", "static int __fastcall UniGetWidth(",
+                 "static int __fastcall UniDrawJustified("):
+        assert "Expand(" in func(uni, hook), hook
+    # ... and only a short form: a text with no "..." is drawn as it is (a whole name is never expanded again), and the
+    # short form's start is taken out before its whole name goes in (never both)
+    expand = func((UNICODE_DLL / "b200names.inc").read_text(encoding="utf-8").replace("\r\n", "\n"),
+                  "static const unsigned char *Expand(")
+    assert "if (!mark) return 0;" in expand
+    assert expand.index("o -= bestLen - 3;") < expand.index("for (unsigned j = 0; j < wc; ++j) ocps[o++] = wcps[j];")
     assert "[64]" not in fill and "MeNames(person, name, family, CE_WHOLE_NAME)" in fill
     assert "[64]" not in func(src, "static wchar_t *CeWithName(") and "[128]" not in func(src, "static wchar_t *CeWithName(")
     assert re.search(r"enum \{ CE_WHOLE_NAME = 1300 \};", src)

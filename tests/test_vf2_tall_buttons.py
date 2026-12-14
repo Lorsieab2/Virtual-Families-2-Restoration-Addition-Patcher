@@ -23,7 +23,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
-VCVARS = os.environ.get("VF2_VCVARS32", r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat")
+VCVARS = os.environ.get("VF2_VCVARS32")   # nothing is compiled unless it is set (Visual Studio may be updating)
 PURE_START = "// ---- Tall buttons: the pure part"
 PURE_END = "// ---- end of the pure tall-button part"
 
