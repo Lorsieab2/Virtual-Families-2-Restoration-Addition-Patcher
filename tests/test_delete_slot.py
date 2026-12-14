@@ -304,5 +304,29 @@ class ConfirmationTests(Base):
         self.assertIn("the Revive snapshots, the skin tones,", text)
 
 
+class TimeSkipTests(Base):
+    def test_the_time_skip_files_go_to_the_recycle_bin_with_the_slot(self):
+        """b200time's Time Skip files of N and N+20, in the save folder and in a whole-folder backup, go to the
+        Recycle Bin as the sidecars do; another slot's stays."""
+        ours = [Path(f"{tc.TIME_SKIP}/Virtual Families 21.ldw.dat"), Path(f"{tc.TIME_SKIP}/Virtual Families 221.ldw.dat")]
+        for relative in ours:
+            self.put(str(relative), tc.time_skip_file())
+        other = self.put(f"{tc.TIME_SKIP}/Virtual Families 22.ldw.dat", tc.time_skip_file(5, 1))
+        backup = sb.copy_save_folder(self.folder, tc.datetime(2026, 11, 1, 9, 0, 0)).backup_folder
+        inside = {relative: path for relative, path in sb.backup_contents(backup).items()}
+        plan = ds.plan_delete(self.folder, 1)
+        listed = set(plan.files)
+        self.assertTrue({self.folder / p for p in ours} <= listed and {inside[p] for p in ours} <= listed)
+        self.assertNotIn(other, listed)
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for relative in ours:
+            self.assertFalse((self.folder / relative).exists())
+            self.assertFalse(inside[relative].exists())
+            self.assertIn(self.folder / relative, fake.files)
+        self.assertEqual(other.read_bytes(), tc.time_skip_file(5, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
