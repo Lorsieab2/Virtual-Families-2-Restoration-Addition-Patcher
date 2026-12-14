@@ -42,7 +42,6 @@ put into (or back in) a modded game folder: the save is only read.
 from __future__ import annotations
 
 import contextlib
-import os
 from dataclasses import dataclass
 from pathlib import Path
 import tkinter as tk
@@ -50,6 +49,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_genealogy as gen
 import vf2_game_pictures as gp
+import vf2_long_paths as lp
 import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
@@ -813,7 +813,7 @@ def _files_under(folder: Path, sub: str) -> list[str]:
     root = Path(folder).joinpath(*sub.split("/"))
     out = []
     if root.is_dir():
-        for dirpath, _dirs, names in os.walk(root):
+        for dirpath, _dirs, names in lp.walk(root):                # never into a link (a junction loops)
             for name in names:
                 out.append((Path(dirpath) / name).relative_to(folder).as_posix())
     return sorted(out, key=str.casefold)

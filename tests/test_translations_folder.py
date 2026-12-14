@@ -472,6 +472,59 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual({s["path"] for s in manifest["skipped"]},
                              {"translations/README.md", "translations/de.tsv"})
 
+    # translations/manifest.json, the record of the files scanned clean (scripts/translation_record.py), is not a
+    # translation. Only the event's own author_association, exactly OWNER, MEMBER or COLLABORATOR, lets a pull
+    # request commit it (the record is checked again on main by translation-record.yml); it is never downloaded.
+    RECORD_ADDED = [{"filename": "translations/manifest.json", "status": "added"}]
+
+    def collect_record(self, files, event):
+        get, asked = self.fake_get(files, {})
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = tp.collect_pr(event, Path(tmp), "token", get)
+        self.assertEqual(manifest["files"], [])
+        self.assertFalse(any("manifest.json" in url for url in asked))      # never downloaded
+        return manifest
+
+    def test_the_owner_member_or_collaborator_may_commit_the_scan_record(self):
+        for association in ("OWNER", "MEMBER", "COLLABORATOR"):
+            with self.subTest(association=association):
+                manifest = self.collect_record(self.RECORD_ADDED, self.event(association))
+                self.assertEqual(manifest["refused"], [])
+                self.assertEqual([s["path"] for s in manifest["skipped"]], ["translations/manifest.json"])
+
+    def test_anyone_elses_scan_record_is_refused(self):
+        events = [(repr(value), self.event(value)) for value in
+                  ("CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE", "owner", " OWNER",
+                   "OWNER ", "", None, ["OWNER"])]
+        missing = self.event()
+        del missing["pull_request"]["author_association"]
+        events.append(("missing", missing))
+        for label, event in events:
+            with self.subTest(association=label):
+                manifest = self.collect_record(self.RECORD_ADDED, event)
+                self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
+                self.assertEqual(manifest["skipped"], [])
+
+    def test_a_rename_onto_the_scan_record_is_refused_whoever_does_it(self):
+        renamed = [{"filename": "translations/manifest.json", "status": "renamed",
+                    "previous_filename": "translations/fr.tsv"}]
+        for association in ("OWNER", "MEMBER", "COLLABORATOR", "NONE"):
+            with self.subTest(association=association):
+                manifest = self.collect_record(renamed, self.event(association))
+                self.assertEqual([r["path"] for r in manifest["refused"]], ["translations/manifest.json"])
+                self.assertEqual(manifest["skipped"], [])
+
+    def test_a_run_on_main_scans_the_translations_beside_the_scan_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / "translations").mkdir(parents=True)
+            (root / "translations" / "fr.tsv").write_bytes(make())
+            (root / "translations" / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+            (root / "translations" / "README.md").write_text("# Translations\n", encoding="utf-8")
+            manifest = tp.collect_branch({}, Path(tmp) / "work", root)      # a manual run: the whole folder
+            self.assertEqual([f["path"] for f in manifest["files"]], ["translations/fr.tsv"])
+            self.assertEqual(manifest["refused"], [])
+
     def test_only_api_github_com_is_asked(self):
         with self.assertRaises(tp.Unusable):
             tp.api_get("https://example.com/x", "t")
