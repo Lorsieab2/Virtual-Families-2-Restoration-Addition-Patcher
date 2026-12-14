@@ -25,12 +25,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+import vf2_long_paths as lp
 import vf2_picture_image as pi
 from picture_kit import studio as kit_studio  # Picture Studio's Upscaled Art 4x
 
@@ -324,7 +324,7 @@ class GameFiles:
             found: dict[str, Path] = {}
             root = self.images
             if root is not None and root.is_dir():
-                for dirpath, _dirs, names in os.walk(root):
+                for dirpath, _dirs, names in lp.walk(root):        # never into a link (a junction loops)
                     for f in names:
                         path = Path(dirpath) / f
                         found[path.relative_to(root).as_posix().lower()] = path

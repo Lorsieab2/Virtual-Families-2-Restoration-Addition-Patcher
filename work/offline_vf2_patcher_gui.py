@@ -117,6 +117,12 @@ SELECT_ALL_OFF_SETTING_IDS = (frozenset(difficulty_sliders.SETTING_IDS) - SELECT
 # always has: Owner's Defaults or the player's own tick turns them on.
 CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {
     difficulty_sliders.NEVER_FAILS_SETTING_ID}
+# Enable All Main Patches ticks the Main Patches only: a Main row that needs an unticked row of another section (as
+# Change Sex and Gender Presentation needed Cheat Upgrades, an Optional row, when the owner put it under Main Patches,
+# 2026-12-13, #29; since #28 it needs only Fix Vanilla Game Bugs) is left off, with a Run Log line, so the button
+# never turns a cheat on. Ticking the row itself still ticks what it needs.
+CATEGORY_SELECT_LEFT_OFF_LOG = ("Enable All Main Patches: left {label} off; it needs {needs} ({section}), which this "
+                                "button does not tick. Tick {label} itself to turn both on.")
 SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
                             "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
                             "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
@@ -3447,14 +3453,37 @@ class VF2PatcherGUI(ToolsTabMixin):
         return window
 
     def select_category_settings(self, category: str) -> None:
+        ticked = {setting_id for setting_id, var in self.setting_vars.items() if var.get()}
+        left_off: list[tuple[str, list[str]]] = []
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
                 if setting_id in CATEGORY_SELECT_OFF_SETTING_IDS:
                     continue        # the Difficulty Sliders: Owner's Defaults or the player's own tick
                 var = self.setting_vars.get(setting_id)
                 if var is not None and not self.settings[setting_id].blocked:
+                    outside = self._other_section_needs(setting_id, category, ticked)
+                    if outside:
+                        left_off.append((setting_id, outside))
+                        continue    # Enable All Main Patches never ticks a row of another section
                     var.set(True)
                     self._tick_prerequisites(setting_id)
+        section = {key: label for key, label, _color in SETTING_CATEGORIES}
+        for setting_id, outside in left_off:
+            needs = [self.settings[other] for other in outside]
+            self._append_log(CATEGORY_SELECT_LEFT_OFF_LOG.format(
+                label=self.settings[setting_id].label, needs=" and ".join(other.label for other in needs),
+                section=" and ".join(dict.fromkeys(section.get((other.category or "main").lower(), "Other Patches")
+                                                   for other in needs))) + "\n")
+
+    def _other_section_needs(self, setting_id: str, category: str, ticked: set[str]) -> list[str]:
+        """For Enable All Main Patches: the unticked rows outside the Main Patches that `setting_id` needs (none for
+        the other sections' buttons, which tick what their rows need, as they always have)."""
+        if category.lower() != "main":
+            return []
+        prerequisites = getattr(self, "setting_prerequisites", {}).get(setting_id, frozenset())
+        return sorted(other for other in prerequisites
+                      if other in self.settings and other not in ticked
+                      and (self.settings[other].category or "main").lower() != "main")
 
     @contextlib.contextmanager
     def _bulk_setting_change(self):

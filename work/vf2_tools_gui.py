@@ -133,6 +133,12 @@ ALL_GENERATIONS = "All generations"      # the Last Names window's By generation
 class ToolsTabMixin:
     """Everything the Tools tab does.  ``self`` is the VF2PatcherGUI window."""
 
+    def _log_links(self, tool: str, links) -> None:
+        """A Run Log line for each link (a junction or a symbolic link) a tool met and left alone."""
+        for path in links:
+            self._append_log(f"{tool}: skipped {lp.shown_path(path)}: it is a link (a junction or a symbolic link) "
+                             "to another place, which is never followed, copied, moved or deleted through.\n")
+
     def _init_tools(self) -> None:
         self.help_keys: set[str] = set()
         self._help_windows: dict[str, tk.Toplevel] = {}
@@ -759,8 +765,10 @@ class ToolsTabMixin:
 
     @staticmethod
     def _backup_families(info) -> dict[int, str]:
-        """Each slot the backup holds, with the family's name in the backup's own save."""
-        names = {slot.slot: slot.name for slot in vf2_rename_family.read_slots(Path(info.path))}
+        """Each slot the backup holds, with the family's name in the backup's own save (a long one in its Long Paths
+        folder, vf2_save_backup.long_places)."""
+        names = {slot.slot: slot.name for slot in vf2_rename_family.read_slots(
+            Path(info.path), vf2_save_backup.long_places(Path(info.path)))}
         return {slot: vf2_rename_family.shown(names.get(slot)) for slot in info.slots}
 
     def _show_restore_window(self, folders: list[Path]) -> tk.Toplevel:
@@ -1220,6 +1228,7 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
+            self._log_links(title, result.links)
             if result.recycled:
                 self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report "
                                  f"({len(result.recycled)} file(s) in Logs\\Reconciliation) was sent to the Recycle "
@@ -1254,6 +1263,7 @@ class ToolsTabMixin:
             if result is None:
                 self.status_var.set("Delete Player Slot: nothing was deleted.")
                 return
+            self._log_links(title, result.links)
             notes = ("\n\n" + "\n".join(result.notes)) if result.notes else ""
             kept = f" {len(result.pictures)} picture(s) were kept." if result.pictures else ""
             if result.problem is None:
@@ -1307,6 +1317,7 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Copy Player Slot: {result.old_name} (Save {result.source}) copied to Save "
                                 f"{result.target} as {result.new_name}.")
+            self._log_links("Copy Player Slot", result.links)
             lines = [f"\"{result.old_name}\" (Save {result.source}) is copied to Save {result.target} as "
                      f"\"{result.new_name}\" ({where.name}).",
                      f"{len(result.files)} file(s) written and read back; the settings file lists the new family."]
@@ -1888,6 +1899,7 @@ class ToolsTabMixin:
             # Every change in the Run Log too (the Family History log has its records): each repair and what it
             # changed, and the backup made first.
             self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
+            self._log_links("Repair Saves & Logs", done.backup.links)
             close()
             messagebox.showinfo("Repair Saves & Logs", vf2_log_tools.describe(done), parent=parent)
 

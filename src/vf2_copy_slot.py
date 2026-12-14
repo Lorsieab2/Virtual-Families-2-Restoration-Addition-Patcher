@@ -292,7 +292,8 @@ def sidecar_describes(kind: str, data: bytes, save: bytes) -> bool:
     return sidecar is not None and sidecar.save_size == len(save) and sidecar.save_hash == fnv1a64(save)
 
 
-def sidecar_rekeys(folder: Path, slot: int, saves) -> list[tuple[Path, str, bytes, bytes]]:
+def sidecar_rekeys(folder: Path, slot: int, saves,
+                   places: dict[Path, Path] | None = None) -> list[tuple[Path, str, bytes, bytes]]:
     """The sidecars of ``slot`` to re-key after a tool rewrote some of its saves: (path, kind, bytes now, re-keyed).
 
     ``saves`` is (bytes before, bytes after) for each save the tool rewrote. b200kids and b200outfits take a sidecar
@@ -301,12 +302,14 @@ def sidecar_rekeys(folder: Path, slot: int, saves) -> list[tuple[Path, str, byte
     DLLs also read the N+20 file for save N) that described one of those saves BEFORE the change is re-keyed to it,
     exactly as a copy's sidecar is (rekeyed: the hash, the size and the checksum, nothing else), and checked again.
     One that is damaged, describes none of them, or whose save did not change is left out. Nothing is written here.
+    ``places``: where a file is when it is not at its own place in ``folder`` (a backup's long file kept under a
+    short name in its Long Paths folder, vf2_save_backup.backup_contents).
     """
     saves = list(saves)
     out: list[tuple[Path, str, bytes, bytes]] = []
     for kind in SIDECAR_FOLDERS:
         for number in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            path = sidecar_path(folder, kind, number)
+            path = (places or {}).get(sidecar_path(Path(), kind, number), sidecar_path(folder, kind, number))
             try:
                 data = lp.long_path(path).read_bytes()
             except OSError:
@@ -447,6 +450,7 @@ class CopyPlan:
     replaced: bytes | None = None   # the target's own save as it was read, when a family is replaced
     stored_name: str = ""           # the name as the copy's save stores it: new_name, or its short form (vf2_names)
     aside_folder: Path | None = None    # Backups\Replaced by copy <date>, where the target's files go
+    links: list[Path] = field(default_factory=list)     # links met: never entered, copied or moved through
 
 
 _UNSAFE = re.compile(r'[\\/:*?"<>|]')
@@ -495,11 +499,47 @@ def aside_folder(folder: Path, when: datetime, target: int, old_name: str, kind:
     return candidate
 
 
-def leftovers(folder: Path, target: int, replace: bool = False) -> list[Path]:
+def _linked(folder: Path, path: Path, links: list[Path] | None) -> bool:
+    """Whether a link (a junction or a symbolic link: vf2_long_paths.is_link) is on the way from ``folder`` to
+    ``path`` (that path included); the link is added to ``links`` (once) when given."""
+    link = lp.link_on_the_way(folder, Path(path).relative_to(folder))
+    if link is not None and links is not None and link not in links:
+        links.append(link)
+    return link is not None
+
+
+def refuse_links_in_the_way(folder: Path, paths, set_aside=(), error: type[Exception] | None = None) -> None:
+    """Refuse (``error``, CopyError by default; nothing changed) when a file a tool would write, move or set aside
+    (``paths``, each under ``folder``) lies behind a link (a junction or a symbolic link): it would land in, or be
+    taken from, the place the link names. A link that is one of ``set_aside``, or inside one (moved aside with it,
+    as the link), is not in the way of what is written after it."""
+    aside = [[part.casefold() for part in Path(p).parts] for p in set_aside]
+    for path in paths:
+        link = lp.link_on_the_way(folder, Path(path).parent.relative_to(folder))
+        parts = [part.casefold() for part in link.parts] if link is not None else []
+        if link is not None and not any(parts[:len(place)] == place for place in aside):
+            raise (error or CopyError)(
+                f"{link} is a link (a junction or a symbolic link) to another place. Nothing is ever written, moved "
+                "or deleted through a link, so nothing was changed.")
+
+
+def merged_links(*lists: list[Path]) -> list[Path]:
+    """Every link once (by its path, without case), in the order met."""
+    seen: set[str] = set()
+    out: list[Path] = []
+    for path in (p for links in lists for p in links):
+        if str(path).casefold() not in seen:
+            seen.add(str(path).casefold())
+            out.append(Path(path))
+    return out
+
+
+def leftovers(folder: Path, target: int, replace: bool = False, links: list[Path] | None = None) -> list[Path]:
     """The target slot's own files, which the copy would otherwise write over or leave attached to it: the save
     (only when a family is replaced), the previous save, the sidecars (and the ones a DLL set aside) and the
     patcher's folder for the slot. In an empty slot they are what a deleted family left (the game's delete removes
-    only the save itself)."""
+    only the save itself). A linked folder is never listed (each link met is added to ``links`` when given); a link
+    among them is set aside as the link, never the place it names."""
     previous = target + reader.PREVIOUS_SAVE_OFFSET
     found = [save_path(folder, target)] if replace else []
     found.append(save_path(folder, previous))
@@ -507,13 +547,13 @@ def leftovers(folder: Path, target: int, replace: bool = False) -> list[Path]:
         for number in (target, previous):
             found.append(sidecar_path(folder, kind, number))
             where = folder / DATA_FOLDER / kind
-            if lp.long_path(where).is_dir():
+            if not _linked(folder, where, links) and lp.long_path(where).is_dir():
                 prefix = (reader.save_file_name(number) + ".unreadable-").casefold()
                 found += sorted(p for p in lp.iterdir(where)
                                 if lp.long_path(p).is_file() and p.name.casefold().startswith(prefix) and p.suffix.casefold() == ".dat")
     found.append(names.names_path(folder, target))      # the whole names of the family that was there
     found.append(slot_root(folder, target))
-    return [path for path in found if lp.long_path(path).exists()]
+    return [path for path in found if os.path.lexists(lp.long_path(path))]
 
 
 _SAVE_WORD = r"(?<![0-9])Save {n}(?![0-9])"
@@ -531,22 +571,26 @@ def regenerated(inner: Path) -> bool:
     return len(parts) > len(REGENERATED) and parts[:len(REGENERATED)] == tuple(p.casefold() for p in REGENERATED)
 
 
-def _patcher_files(root: Path) -> list[Path]:
-    """Every file under the slot's patcher folder, relative, except the Family Tree Maker's pictures (Family Tree)."""
+def _patcher_files(root: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under the slot's patcher folder, relative, except the Family Tree Maker's pictures (Family Tree).
+    A link (a junction or a symbolic link), ``root`` itself or its parent folder too, is never entered or listed;
+    each one met is added to ``links`` when given."""
     found: list[Path] = []
 
     def walk(folder: Path, relative: Path) -> None:
         for entry in sorted(lp.iterdir(folder), key=lambda item: item.name.casefold()):
-            if relative == Path() and lp.long_path(entry).is_dir() and entry.name.casefold() == EXPORTS_FOLDER.casefold():
+            if lp.is_link(entry):
+                if links is not None:
+                    links.append(entry)
                 continue
-            if save_backup._is_link(entry):
+            if relative == Path() and lp.long_path(entry).is_dir() and entry.name.casefold() == EXPORTS_FOLDER.casefold():
                 continue
             if lp.long_path(entry).is_dir():
                 walk(entry, relative / entry.name)
             elif lp.long_path(entry).is_file():
                 found.append(relative / entry.name)
 
-    if lp.long_path(root).is_dir():
+    if not _linked(root.parent.parent, root, links) and lp.long_path(root).is_dir():
         walk(root, Path())
     return found
 
@@ -573,7 +617,7 @@ def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
     root = slot_root(folder, source)
     out = slot_root(folder, target)
     history: list[NewFile] = []
-    for relative in _patcher_files(root):
+    for relative in _patcher_files(root, plan.links):
         if regenerated(relative):
             plan.skipped.append((root / relative, REGENERATED_WHY))
             continue
@@ -622,7 +666,7 @@ def _plan_sidecars(plan: CopyPlan, saves: dict[int, tuple[bytes, bytes]]) -> Non
         what = SIDECAR_WHAT[kind]
         for number, copy_number in ((source, target), (source + offset, target + offset)):
             path = sidecar_path(folder, kind, number)
-            if not lp.long_path(path).is_file():
+            if _linked(folder, path, plan.links) or not lp.long_path(path).is_file():
                 continue
             data = lp.long_path(path).read_bytes()
             sidecar = read_sidecar(kind, data)
@@ -683,7 +727,7 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
     copy = rename._with_name(data, at, rename.NAME_FIELD, stored)
     saves = {source: (data, copy)}
     previous = save_path(folder, source + reader.PREVIOUS_SAVE_OFFSET)
-    if lp.long_path(previous).is_file():
+    if not _linked(folder, previous, plan.links) and lp.long_path(previous).is_file():
         older = lp.long_path(previous).read_bytes()
         older_at = rename._name_offset(older)
         older_copy = older
@@ -709,10 +753,13 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
     replacing = not slot_is_empty(folder, target)
     if replacing:
         plan.replaced = lp.long_path(save_path(folder, target)).read_bytes()
-    found = leftovers(folder, target, replace=replacing)
+    found = leftovers(folder, target, replace=replacing, links=plan.links)
     if found:
         plan.aside_folder = aside_folder(folder, when, target, target_family_name(folder, target))
         plan.set_aside = [(path, plan.aside_folder / path.relative_to(folder)) for path in found]
+    # Nothing set aside, nor written, through a link (a "Save <N>" that is a link is set aside whole, as the link).
+    refuse_links_in_the_way(folder, found)
+    refuse_links_in_the_way(folder, [entry.path for entry in plan.files], found)
     written = [entry.path for entry in plan.files]
     if len({str(path).casefold() for path in written}) != len(written):
         raise CopyError("Two of the files to copy would have the same name; nothing was changed.")
@@ -776,6 +823,7 @@ class CopyResult:
     skipped: list[tuple[Path, str]] = field(default_factory=list)
     aside_folder: Path | None = None     # Backups\Replaced by copy <date> - Save <N> - <old name>, when made
     replaced: bool = False               # a family was replaced
+    links: list[Path] = field(default_factory=list)     # links met (the backup's too): skipped, never followed
 
 
 def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -> None:
@@ -931,4 +979,5 @@ def copy_slot(
             f"The copy failed ({exc}); everything was put back as it was. A backup is in {backup.backup_folder}."
         ) from exc
     return CopyResult(folder, source, target, rename.shown(plan.old_name), new_name, backup, plan.files,
-                      plan.set_aside, plan.notes, plan.skipped, plan.aside_folder, plan.replaced is not None)
+                      plan.set_aside, plan.notes, plan.skipped, plan.aside_folder, plan.replaced is not None,
+                      merged_links(plan.links, backup.links))

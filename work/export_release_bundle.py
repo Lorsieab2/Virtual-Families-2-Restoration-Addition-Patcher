@@ -125,8 +125,9 @@ def main() -> int:
     parser.add_argument("--story-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2story_b200.dll"),
                         help="Built vf2story_b200.dll (build_b200story.bat) shipped behind the cheat_upgrades setting")
-    # Change Sex and Gender Presentation / Original Looks: the Story / Cheat Upgrades DLL loads them (no executable
-    # byte of their own; build_b200gender.bat, build_b200origlook.bat).
+    # Change Sex and Gender Presentation / Original Looks: vf2outfits_b200.dll (Fix Vanilla Game Bugs) starts them and
+    # the Story / Cheat Upgrades DLL loads them too (no executable byte of their own; build_b200gender.bat,
+    # build_b200origlook.bat).
     parser.add_argument("--gender-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2gender_b200.dll"),
                         help="Built vf2gender_b200.dll (build_b200gender.bat) shipped behind the "

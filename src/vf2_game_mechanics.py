@@ -965,8 +965,8 @@ def facts() -> list[Fact]:
                       "spouses start themselves sets 20 minutes of real time.",
            C, "theMainScene::TryToMakeBaby 0x4A23C0: ChanceOfPregnancy, Impregnate, wait = now + product x 0x708; "
               "ProcessCurrentPlan+0xA45 writes now + 0x4B0"))
-    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, on the Story / Cheat Upgrades "
-                      "page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
+    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, in Change Appearance or on the "
+                      "Story / Cheat Upgrades page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
                       "a couple gets a baby only when one of them is female and the other male. A pregnant family "
                       "member who changes sex stays pregnant, and the baby is born as before: the birth reads the "
                       "mother's own pregnancy fields, never her sex. Gender presentation changes only how someone is "
