@@ -461,6 +461,42 @@ def test_a_rename_carries_the_original_looks_and_gender_presentation_files(folde
                                             f"P 1 {paulolo} 0 1\r\nP -1 {elsa} 0 0\r\n").encode("ascii")
 
 
+def test_a_rename_carries_the_head_look_and_sex_changes_files(folder):
+    """Head Look (vf2headlook_b200.dll) keys each person by slot and stored name as Original Looks does, and the Sex
+    Changes file (vf2gender_b200.dll) names each person by stored name: a rename carries both, written and listed
+    with the rename's other files."""
+    import vf2_looks_files as LF
+    import vf2_sex_changes as SC
+    elsa, paulolo, lee = b"Elsa".hex().upper(), b"Paulolo".hex().upper(), b"Elsa Lee".hex().upper()
+    head = LF.path(folder, 1, "Head Look")
+    head.parent.mkdir(parents=True, exist_ok=True)
+    head.write_bytes(f"VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: {elsa}\r\nP 0 {elsa} 2\r\nP 1 {paulolo} 0\r\n"
+                     f"P -1 {elsa} 1\r\n".encode("ascii"))
+    sex = SC.path(folder, 1)
+    sex.parent.mkdir(parents=True, exist_ok=True)
+    sex.write_bytes(b"M\tF\tElsa\r\nF\tM\tPaulolo\r\n")
+    result = give(folder, {ELSA: "Lee"})
+    assert head.read_bytes() == (f"VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: {lee}\r\nP 0 {lee} 2\r\nP 1 {paulolo} 0\r\n"
+                                 f"P -1 {elsa} 1\r\n").encode("ascii")
+    assert sex.read_bytes() == b"M\tF\tElsa Lee\r\nF\tM\tPaulolo\r\n"
+    assert SC.changed_names(folder, 1) == {"Elsa Lee", "Paulolo"}
+    assert {head, sex} <= set(result.changed)
+
+
+def test_a_sex_changes_line_follows_only_a_certain_new_name():
+    """A Sex Changes line names a stored name, no slot: it takes the new name only when every rename of that name
+    agrees and nobody living still has the old one; any other line, and every other byte, stays."""
+    import vf2_looks_files as LF
+    people = {(0, b"Ann"): b"Ann Lee", (1, b"Ann"): b"Ann Bo", (2, b"Bob"): b"Bob Lee", (3, b"Cy"): b"Cy Lee"}
+    raw = b"M\tF\tAnn\r\nF\tM\tBob\r\nM\tF\tCy\r\nM\tF\tDee\r\nnot a line\r\nF\tM\tBob"
+    assert LF.carry_sex_changes(raw, people, still_named={b"Cy"}) == \
+        b"M\tF\tAnn\r\nF\tM\tBob Lee\r\nM\tF\tCy\r\nM\tF\tDee\r\nnot a line\r\nF\tM\tBob Lee"
+    departed = {("Dee Ray", 1, 2, "Female"): b"Dee Ray"}
+    assert LF.carry_sex_changes(b"M\tF\tDee\r\n", {}, set(), departed, whole=lambda s: s + " Ray") == \
+        b"M\tF\tDee Ray\r\n"
+    assert LF.carry_sex_changes(raw, {}, set()) == raw
+
+
 def test_two_members_who_look_the_same_cannot_have_their_own_rule(folder):
     fam = L.read_family(folder, 1)
     twin = next(m for m in fam.members if m.key[0] == "Pierur")

@@ -21,7 +21,6 @@ from __future__ import annotations
 import ctypes
 import json
 import math
-import shutil
 import struct
 import tempfile
 import tkinter as tk
@@ -452,7 +451,7 @@ class CanvasTools:
         return labels
 
     def _tools_close(self) -> None:
-        shutil.rmtree(self.sticker_dir, ignore_errors=True)
+        lp.remove_tree(self.sticker_dir, ignore_errors=True)
 
     def _state(self) -> str:
         return json.dumps(self.edits.to_data(), sort_keys=True)
