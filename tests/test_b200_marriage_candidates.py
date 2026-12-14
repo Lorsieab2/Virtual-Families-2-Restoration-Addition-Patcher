@@ -53,22 +53,56 @@ def test_the_row_names_the_three_choices():
 
 
 def test_the_messages_are_records_after_every_earlier_one():
-    rows = dict(G.PATCH_TEXT_ROWS)
-    keys = [k for k, _t in G.PATCH_TEXT_ROWS]
-    assert keys[-3:] == list(G.MARRIAGE_CANDIDATES_MESSAGE_KEYS)
+    rows = dict(G.LATE_PATCH_TEXT_ROWS)
+    assert [k for k, _t in G.LATE_PATCH_TEXT_ROWS] == list(G.MARRIAGE_CANDIDATES_MESSAGE_KEYS)
+    assert not set(G.MARRIAGE_CANDIDATES_MESSAGE_KEYS) & {k for k, _t in G.PATCH_TEXT_ROWS}
     assert [rows[k] for k in G.MARRIAGE_CANDIDATES_MESSAGE_KEYS] == [
         "Marriage candidates: Opposite sex", "Marriage candidates: Same sex",
         "Marriage candidates: Either (the same or the opposite sex, 50% each)"]
+    # the next ids after the highest one, the event popup's second writable row (0x1043)
     ids = [G.patch_text_string_id(k) for k in G.MARRIAGE_CANDIDATES_MESSAGE_KEYS]
-    assert ids == [0x1042, 0x1043, 0x1044]
-    # the in-game event popup's writable rows stay chained right after the last record
-    assert G.event_popup_slot_string_id(0) == 0x1045
+    assert ids == [0x1044, 0x1045, 0x1046]
     gen = gen_text()
     for placeholder, key in zip(("__VF2_MARRIAGE_CANDIDATES_OPPOSITE_STRING_ID__",
                                  "__VF2_MARRIAGE_CANDIDATES_SAME_STRING_ID__",
                                  "__VF2_MARRIAGE_CANDIDATES_EITHER_STRING_ID__"), G.MARRIAGE_CANDIDATES_MESSAGE_KEYS):
         assert f'("{placeholder}", MARRIAGE_CANDIDATES_MESSAGE_KEYS[' in gen
         assert gen.count(placeholder) == 2                     # used once, filled once
+    # patch_string_manager writes them after the popup's rows, each checked against every id already used
+    manager = gen[gen.index("    # The records added after the popup's rows (LATE_PATCH_TEXT_ROWS)"):]
+    assert "for key, text in LATE_PATCH_TEXT_ROWS:" in manager[:600]
+    assert 'raise RuntimeError(f"Late patch text row id {string_id:#x} is already used")' in manager[:600]
+
+
+# What origin/main (1f80c061) had, read from it: PATCH_TEXT_ROWS' 79 (id, key, text), 0xFF3..0x1041; the event popup's
+# two writable rows, 0x1042 and 0x1043; and vf2_patch_strings.json's table, 1497 (id, key, English).
+MAIN_PATCH_TEXT_ROWS_SHA256 = "1352bb2914916ef9545724d76177c86f2f3b10942e88fd4bd3f53f75f5f07d44"
+MAIN_TABLE_SHA256 = "3b0d3b3a1b8f3eb333bc4dfde70fcd7574e76584afc9e04ccd8f098d181ee51c"
+# the only words that changed, in the same records: the store row's own name and description (3851, 3852)
+MAIN_ROW_WORDS = {3851: "Enable Same-Sex Marriage",
+                  3852: "Enables same-sex marriage candidates. Buy again to disable this toggle."}
+
+
+def test_every_id_that_existed_keeps_its_id_and_text():
+    """The main PC (owner item #11): a translation is keyed by its id, so no record that existed may move. The new
+    records only add ids after the highest."""
+    import hashlib
+    import json
+    rows = [(G.patch_text_string_id(k), k, t) for k, t in G.PATCH_TEXT_ROWS]
+    assert len(rows) == 79 and rows[0][0] == 0xFF3 and rows[-1][0] == 0x1041
+    text = "\n".join(f"{i}\t{k}\t{t}" for i, k, t in rows)
+    assert hashlib.sha256(text.encode()).hexdigest() == MAIN_PATCH_TEXT_ROWS_SHA256
+    assert [G.event_popup_slot_string_id(i) for i in range(len(G.EVENT_POPUP_SLOT_ROWS))] == [0x1042, 0x1043]
+    for path in (ROOT / "src" / "vf2_patch_strings.json", ROOT / "work" / "vf2_patch_strings.json"):
+        table = json.loads(path.read_text(encoding="utf-8"))["table"]
+        new = {G.patch_text_string_id(k) for k in G.MARRIAGE_CANDIDATES_MESSAGE_KEYS}
+        old = sorted((r for r in table if r["id"] not in new), key=lambda r: r["id"])
+        assert len(old) == 1497 and all(r["id"] < min(new) for r in old)
+        words = {r["id"]: r["english"] for r in old}
+        assert (words[3851], words[3852]) == (
+            "Marriage Candidates", next(i["description"] for i in G.CHEAT_UPGRADE_ITEMS if i["item_id"] == 0x14C))
+        text = "\n".join(f'{r["id"]}\t{r["key"]}\t{MAIN_ROW_WORDS.get(r["id"], r["english"])}' for r in old)
+        assert hashlib.sha256(text.encode()).hexdigest() == MAIN_TABLE_SHA256, path
 
 
 def test_a_purchase_steps_saves_shows_and_logs():

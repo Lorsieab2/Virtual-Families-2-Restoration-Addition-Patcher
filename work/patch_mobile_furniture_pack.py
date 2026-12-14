@@ -7496,9 +7496,14 @@ PATCH_TEXT_ROWS = (
     ("eString_PickEventCannotFree", "That event can't happen right now, so nothing happened. No money has been "
      "deducted."),
     ("eString_PickEventNoMoney", "This costs {price}, and your family has {money}."),
-) + PICK_NEEDS_SENTENCES + (
+) + PICK_NEEDS_SENTENCES
+
+# Records added after the event popup's two writable rows (EVENT_POPUP_SLOT_ROWS, chained right after PATCH_TEXT_ROWS):
+# each new one takes the next id after the highest, so no record that exists already, the popup's rows included, ever
+# moves (a translation is keyed by its id). Append here, never to PATCH_TEXT_ROWS.
+LATE_PATCH_TEXT_ROWS = (
     # Marriage candidates (owner item #11; VF2MarriageCandidatesMessage): the message each purchase of the store row
-    # shows, naming the choice now made. Last, so no earlier row's id moves.
+    # shows, naming the choice now made.
     ("eString_MarriageCandidatesOpposite", "Marriage candidates: Opposite sex"),
     ("eString_MarriageCandidatesSame", "Marriage candidates: Same sex"),
     ("eString_MarriageCandidatesEither", "Marriage candidates: Either (the same or the opposite sex, 50% each)"),
@@ -7508,6 +7513,9 @@ MARRIAGE_CANDIDATES_MESSAGE_KEYS = ("eString_MarriageCandidatesOpposite", "eStri
 
 
 def patch_text_string_id(key):
+    late = [row_key for row_key, _text in LATE_PATCH_TEXT_ROWS]
+    if key in late:
+        return event_popup_slot_string_id(len(EVENT_POPUP_SLOT_ROWS) - 1) + 1 + late.index(key)
     keys = [row_key for row_key, _text in PATCH_TEXT_ROWS]
     return head_string_ids_for_entry(HEAD_STORE_ENTRY_COUNT - 1)[1] + 1 + keys.index(key)
 
@@ -23991,7 +23999,8 @@ static unsigned char VF2NextMarriageCandidates(unsigned char now) {
 }
 
 // The message a purchase of Marriage Candidates shows: the choice now made, a string-table record of its own
-// (PATCH_TEXT_ROWS, so a translation reaches it) with the game's own OK, in the store, as Revive's messages are shown.
+// (LATE_PATCH_TEXT_ROWS, so a translation reaches it) with the game's own OK, in the store, as Revive's messages are
+// shown.
 static void VF2MarriageCandidatesMessage() {
     static const int ids[3] = { __VF2_MARRIAGE_CANDIDATES_OPPOSITE_STRING_ID__, __VF2_MARRIAGE_CANDIDATES_SAME_STRING_ID__,
                                 __VF2_MARRIAGE_CANDIDATES_EITHER_STRING_ID__ };
@@ -25348,6 +25357,24 @@ def patch_string_manager(manifest):
             "source": "in-game event popup slot (written at run time; never translated)",
             "key": key,
             "text": " ",
+        })
+
+    # The records added after the popup's rows (LATE_PATCH_TEXT_ROWS): each the next id after the highest.
+    for key, text in LATE_PATCH_TEXT_ROWS:
+        string_id = patch_text_string_id(key)
+        if string_id in used_ids or string_id < ORIG_STRING_ONE_PAST_MAX:
+            raise RuntimeError(f"Late patch text row id {string_id:#x} is already used")
+        used_ids.add(string_id)
+        key_sym = f"_vf2patchtextstr_key_{string_id:X}"
+        text_sym = f"_vf2patchtextstr_text_{string_id:X}"
+        helper_lines.append(f'const char {key_sym[1:]}[] = "{c_string(key)}";')
+        helper_lines.append(f'const char {text_sym[1:]}[] = "{c_string(text)}";')
+        new_rows.append((string_id, key_sym, text_sym))
+        string_manifest.append({
+            "pc_string_id": hex(string_id),
+            "source": "patch text, after the event popup's rows",
+            "key": key,
+            "text": text,
         })
 
     payload = b"".join(struct.pack("<IIII", string_id, 0, 0, 0) for string_id, _key, _text in new_rows)
