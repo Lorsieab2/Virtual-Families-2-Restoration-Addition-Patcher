@@ -52,6 +52,9 @@ FIT_PENDING = frozenset(layout.WINDOWS) - {
     # the main window, the Patches and Upscaling tabs and their windows (groups A and B)
     "main-patches", "main-picture", "apply-complete", "patch-selection-settings", "difficulty-sliders",
     "skin-tone-settings", "more-events-settings",
+    # the Custom Events window's frame is group A's; its report (Custom Events' own words, group K) is empty for the
+    # test's game, which has no custom events
+    "custom-events",
     *(f"settings-{setting_id}" for setting_id in layout._sliders.SETTING_IDS)}
 
 
