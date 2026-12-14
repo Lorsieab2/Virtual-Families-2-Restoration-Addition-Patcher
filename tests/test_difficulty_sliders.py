@@ -220,6 +220,12 @@ def test_every_hook_symbol_is_defined_by_the_hooks():
     assert '#pragma section(".vf2sldr", read, write)' in text
     assert "gVF2SliderTenths[11] = {10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10}" in text
     assert "__VF2_SLIDER" not in text
+    # the Doublers' words: their own section, found by vf2upgrades_b200.dll by its name and magic
+    assert '#pragma section(".vf2dbl", read, write)' in text
+    assert "gVF2Doublers[4] = {0x4c424456u, 0x1u, 0x0u, 0x0u}" in text and "__VF2_DOUBLERS" not in text
+    assert ds.HOOK_SYMBOLS["food_source"] == "@VF2DoublerFoodSourceAdjust@12"
+    assert (ds.DOUBLERS_SECTION, ds.DOUBLERS_MAGIC, ds.DOUBLER_MONEY_BIT, ds.DOUBLER_FOOD_BIT) == (
+        ".vf2dbl", 0x4C424456, 1, 2)
 
 
 # ===================================================================== the generator's sites
@@ -246,6 +252,9 @@ def test_the_generator_retargets_calls_and_writes_no_code_byte():
                                         "salary", "skill_success", "collectibles", "events", "events", "events"])
         assert len(contract["advance_career_calls"]) == 9
         assert len(contract["update_interest_calls"]) == 28 and len(contract["bank_window_calls"]) == 2
+        # the Food Doubler: the grocery bag's one CFoodStore::Adjust call (push edi; mov ecx, FoodStore; call;
+        # cmp dword ptr [...]), as in the vanilla executable at 0x442BF6
+        assert len(manifest["Doublers"]["food"]) == 1 and manifest["Doublers"]["section"] == ".vf2dbl"
         assert contract["runtime_words"]["source_section"] == ".vf2sldr"
         assert [row["owners_default_tenths"] for row in contract["sliders"]] == [s.owners_default for s in ds.SLIDERS]
         changed_relocs = 0
@@ -265,7 +274,7 @@ def test_the_generator_retargets_calls_and_writes_no_code_byte():
                     if a[1] != b[1]:
                         changed_relocs += 1
                         assert new_obj.symbol_by_index[b[1]].name in ds.HOOK_SYMBOLS.values()
-        assert changed_relocs == 12 + 9 + 28 + 2
+        assert changed_relocs == 12 + 9 + 28 + 2 + 1             # and the Food Doubler's grocery bag
 
 
 def test_the_generator_runs_the_sliders_before_the_goal_wrappers():
@@ -644,6 +653,17 @@ int main(void) {
     }
     gVF2SliderTenths[0] = 20; if (VF2SliderScalePrice(123) != 246) { printf("PRICE_2X\n"); return 1; }
     gVF2SliderTenths[4] = 5; VF2SliderSalaryAdjust(&money, 0, 12.0f, true); if (g_money_adjust != 6.0f) { printf("PAY\n"); return 1; }
+    /* the Doublers (.vf2dbl word 2): the Money Doubler doubles a payment after the slider, never a loss; the Food
+       Doubler the grocery bag's food before the Food Gained slider; a new family owns neither */
+    if (gVF2Doublers[0] != 0x4C424456u || gVF2Doublers[1] != 1u || gVF2Doublers[2] != 0u) { printf("DBL_WORDS\n"); return 1; }
+    gVF2Doublers[2] = 1u; VF2SliderSalaryAdjust(&money, 0, 12.0f, true); if (g_money_adjust != 12.0f) { printf("DBL_PAY\n"); return 1; }
+    VF2SliderSalaryAdjust(&money, 0, -4.0f, true); if (g_money_adjust != -2.0f) { printf("DBL_LOSS\n"); return 1; }
+    VF2DoublerFoodSourceAdjust(&store, 0, 150); if (g_food_adjust != 150) { printf("DBL_FOOD_OFF\n"); return 1; }
+    gVF2Doublers[2] = 2u; VF2SliderSalaryAdjust(&money, 0, 12.0f, true); if (g_money_adjust != 6.0f) { printf("DBL_PAY_OFF\n"); return 1; }
+    VF2DoublerFoodSourceAdjust(&store, 0, 150); if (g_food_adjust != 300) { printf("DBL_FOOD\n"); return 1; }
+    VF2DoublerFoodSourceAdjust(&store, 0, 0x40000000); if (g_food_adjust != 0x7FFFFFFF) { printf("DBL_CAP\n"); return 1; }
+    VF2DoublerFoodSourceAdjust(&store, 0, -3); if (g_food_adjust != -3) { printf("DBL_FOOD_LOSS\n"); return 1; }
+    gVF2Doublers[2] = 3u; VF2DoublersNewVillage(); if (gVF2Doublers[2] != 0u) { printf("DBL_NEW\n"); return 1; }
     gVF2SliderTenths[5] = 1;
     money.bankingInterest = 0.1f; VF2SliderUpdateInterest(&money, 0);       /* untouched 10%: paid at 1% */
     if (g_rate_seen != 0.01f || money.bankingInterest != 0.1f) { printf("RATE_1PCT\n"); return 1; }

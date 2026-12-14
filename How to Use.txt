@@ -325,6 +325,12 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    own Upgrade Me! page. For the whole family, Grant Running to All Family
    Members and All Family Members are Exactly 18 ($1,000,000 each) change
    every living family member, paid once and only if someone changed.
+   The Money Doubler doubles every salary payment and the Food Doubler the
+   food of each grocery bag ($500,000 each, with the Virtual Villagers
+   pictures and the checkmark while owned); owned, the row says Remove,
+   which takes it away at once with no refund. They are kept in a small file
+   beside each save, which Copy, Move and Delete Player Slot and the backups
+   carry; a new family or Start Over owns neither.
    Change Appearance for All ($450,000) picks a head and an outfit for the
    men and for the women, or every head by hair color or at random, random
    outfits, the head look and the skin tone, for every living family

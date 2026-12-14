@@ -5517,6 +5517,31 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
   refused. The Upgrade Me! (the store) row moved up, under the family
   member's rows. Tests: test_b200_details_upgrades.py (the harness's
   "buyall"). Not live tested.
+- The Money Doubler and the Food Doubler (the owner, 2026-12-13: VV's
+  Tech and Food Point Doublers, $500,000 each, VV's words and behavior):
+  two rows with VV's pictures 104 and 105 (byte for byte,
+  data/origins_icons_source.json) and VV's checkmark while owned; owned,
+  the button says Remove, which takes it away at once with no refund.
+  The Money Doubler doubles every salary payment (VF2SliderSalaryAdjust,
+  after the 4 Salary Payouts slider); the Food Doubler each grocery bag's
+  food (the generator retargets the grocery bag's one CFoodStore::Adjust
+  call, bytes 57 B9 <FoodStore> E8 .. 81 3D, vanilla 0x442BF6, to
+  VF2DoublerFoodSourceAdjust, and stops unless exactly one is found).
+  Never a purchase, cheat, event, the Food Club or a loss. The owned bits
+  are in the executable's new .vf2dbl section; theGameState::Init (a new
+  family, Start Over) clears them. vf2upgrades_b200.dll keeps them per
+  save in Virtual Families 2 Patcher Data\Doublers\<save>.dat (48 bytes,
+  checksummed, tied to the save; b200slots' rules: theGameState's Load
+  and Save vtable slots chained, the file rotated with the save to slot +
+  20, none written while nothing is owned; new pins gs_ctor, gs_load,
+  gs_save). Copy, Move, Rename and Delete Player Slot, Game Speed and Back
+  Up / Restore Saves carry it (src/vf2_copy_slot.py SIDECAR_FOLDERS).
+  Logged: a Cheat record for each purchase or removal; Cancel, not enough
+  money and an executable without the Doublers as Purchase cancelled /
+  refused. Tests: test_b200_details_upgrades.py (buydoubler, save, load,
+  a new family), test_difficulty_sliders.py (the compiled hooks),
+  test_sidecar_rekey.py, test_copy_slot.py, test_move_slot.py,
+  test_delete_slot.py, test_b200_origins_icons.py. Not live tested.
 - Change Appearance for All (the owner, 2026-12-13: VV2's Tech screen
   row, $450,000, picture 106, no badge): a third row under "For the
   whole family:" opens VV2's dialog 214 without its masks (for men and

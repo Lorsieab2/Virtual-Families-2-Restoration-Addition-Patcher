@@ -55,6 +55,18 @@ def check() -> None:
         if cp[j] != 0xE9 or j + 1 not in S.CALC_PRICE.wild \
                 or j + 5 + int.from_bytes(cp[j + 1:j + 5], "little", signed=True) != S.PRICE_STUB:
             raise SiteError(f"calc_price: +{j:#x} is not a jmp to the stub")
+    gc = S.GS_CTOR.bytes
+    if gc[S.GS_VTABLE_FIELD - 2:S.GS_VTABLE_FIELD] != b"\xC7\x06" or S.GS_VTABLE_FIELD not in S.GS_CTOR.wild:
+        raise SiteError("gs_ctor: +3Ah is not the imm32 of mov dword ptr [esi], imm32 (the vtable)")
+    if gc[S.GS_CTOR_LOAD_CALL] != 0xE8 or S.GS_CTOR_LOAD_CALL + 1 not in S.GS_CTOR.wild:
+        raise SiteError("gs_ctor: +0BFh is not a call rel32 (Load(0))")
+    if gc[S.GS_CTOR_LOAD_CALL - 2:S.GS_CTOR_LOAD_CALL] != b"\x8B\xCE" or gc[S.GS_CTOR_LOAD_CALL - 4:S.GS_CTOR_LOAD_CALL - 2] != b"\x6A\x00":
+        raise SiteError("gs_ctor: Load is not called as push 0; mov ecx, esi")
+    for p in (S.GS_LOAD, S.GS_SAVE):
+        if not {0, 1} <= set(p.wild):
+            raise SiteError(f"{p.name}: its first 5 bytes (Up to 28 Children's entry jmp) are not wildcards")
+    if S.DOUBLERS_FILE_SIZE != 36 + 4 + 8 or len(S.DOUBLERS_MAGIC) != 8 or len(S.DOUBLERS_SECTION) > 8:
+        raise SiteError("the Doublers file or section does not have its layout")
     for p in S.PINS:
         for off in p.wild:
             if off + 4 > len(p.bytes):
@@ -111,6 +123,24 @@ def render_header() -> str:
         f"#define UP_COST_AGE_18 {S.COST_AGE_18}",
         f"#define UP_COST_APPEARANCE {S.COST_APPEARANCE}",
         f"#define UP_COST_ALL {S.COST_ALL}",
+        f"#define UP_COST_DOUBLER {S.COST_DOUBLER}",
+        f"#define UP_GS_VTABLE_FIELD 0x{S.GS_VTABLE_FIELD:X}",
+        f"#define UP_GS_CTOR_LOAD_CALL 0x{S.GS_CTOR_LOAD_CALL:X}",
+        f"#define UP_GS_LOAD_VSLOT 0x{S.GS_LOAD_VSLOT:X}",
+        f"#define UP_GS_SAVE_VSLOT 0x{S.GS_SAVE_VSLOT:X}",
+        f"#define UP_LDW_PATH_VSLOT 0x{S.LDW_PATH_VSLOT:X}",
+        f"#define UP_SAVE_BACKUP_OFFSET 0x{S.SAVE_BACKUP_OFFSET:X}",
+        f'#define UP_DOUBLERS_FOLDER "{S.DOUBLERS_FOLDER}"',
+        f'#define UP_DOUBLERS_MAGIC "{S.DOUBLERS_MAGIC.decode("ascii")}"',
+        f"#define UP_DOUBLERS_FILE_VERSION {S.DOUBLERS_FILE_VERSION}",
+        f"#define UP_DOUBLERS_FILE_SIZE {S.DOUBLERS_FILE_SIZE}",
+        "#define UP_DOUBLERS_SECTION_NAME { " + ", ".join(f"'{c}'" for c in S.DOUBLERS_SECTION.ljust(8, chr(0)))
+        .replace("'\x00'", "0") + " }",
+        f"#define UP_DOUBLERS_SECTION_MAGIC 0x{S.DOUBLERS_SECTION_MAGIC:08X}u",
+        f"#define UP_DOUBLERS_SECTION_VERSION {S.DOUBLERS_SECTION_VERSION}",
+        f"#define UP_DOUBLERS_BITS_WORD {S.DOUBLERS_BITS_WORD}",
+        f"#define UP_DOUBLER_MONEY_BIT {S.DOUBLER_MONEY_BIT}",
+        f"#define UP_DOUBLER_FOOD_BIT {S.DOUBLER_FOOD_BIT}",
         f"#define UP_COST_APPEARANCE_ALL {S.COST_APPEARANCE_ALL}",
         f"#define UP_YOUTH_UNITS {S.YOUTH_UNITS}",
         f"#define UP_YOUTH_FLOOR_UNITS {S.YOUTH_FLOOR_UNITS}",
@@ -201,6 +231,11 @@ def resolve(exe: Path) -> dict[str, int | None]:
     if wrapper != found[S.MONEY_SPEND_WRAPPER.name]:
         raise SiteError(f"{exe.name}: the purchase's money call goes to {wrapper:#x}, not the money wrapper")
     hm = found[S.HANDLE_MOUSE.name]
+    ctor = found[S.GS_CTOR.name]
+    vtable = struct.unpack("<I", at(ctor + S.GS_VTABLE_FIELD, 4))[0]
+    load = ctor + S.GS_CTOR_LOAD_CALL + 5 + struct.unpack("<i", at(ctor + S.GS_CTOR_LOAD_CALL + 1, 4))[0]
+    if load != found[S.GS_LOAD.name]:
+        raise SiteError(f"{exe.name}: theGameState's constructor calls {load:#x}, not the pinned Load")
     multiplier = None
     cp = found.get(S.CALC_PRICE.name)
     if cp is not None:
@@ -210,7 +245,7 @@ def resolve(exe: Path) -> dict[str, int | None]:
         multiplier = cp + S.PRICE_CALL + 5 + struct.unpack("<i", at(cp + S.PRICE_CALL + 1, 4))[0]
         at(multiplier, 1)                                # inside a code section
     return {"handle_mouse": hm, "sound_call": hm + S.SOUND_CALL, "money": money, "money_spend": wrapper,
-            "price_multiplier": multiplier}
+            "price_multiplier": multiplier, "gs_vtable": vtable, "gs_load": load, "gs_save": found[S.GS_SAVE.name]}
 
 
 def main() -> int:

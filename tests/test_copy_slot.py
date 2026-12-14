@@ -224,6 +224,25 @@ class CopyTests(Base):
         self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
         self.assertEqual(after[Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat")], data)
 
+    def test_the_doublers_file_goes_with_the_copy_and_names_the_copied_save(self):
+        """The Money and Food Doublers file (vf2upgrades_b200.dll, per save) is copied as the other per-save files:
+        the copy's own, rekeyed to the copied save (its name changed), its bits as they were."""
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_sidecar_rekey import doublers_sidecar
+        save, previous = self.save.read_bytes(), self.previous.read_bytes()
+        self.put(f"{DATA}/Doublers/Virtual Families 21.ldw.dat", doublers_sidecar(save, 1))
+        self.put(f"{DATA}/Doublers/Virtual Families 221.ldw.dat", doublers_sidecar(previous, 3))
+        before = self.snapshot()
+        self.copy()
+        after = self.snapshot()
+        for number, old in ((4, 1), (24, 21)):
+            side = after[Path(DATA, "Doublers", f"Virtual Families 2{number}.ldw.dat")]
+            copied = after[Path(f"Virtual Families 2{number}.ldw")]
+            self.assertEqual(cs.read_sidecar("Doublers", side), cs.Sidecar(cs.fnv1a64(copied), len(copied)))
+            self.assertEqual(side[36:-8], before[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")][36:-8])
+            self.assertEqual(after[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")],
+                             before[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")])   # the source's
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")

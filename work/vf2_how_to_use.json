@@ -677,10 +677,10 @@
         "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, like the one in our other patchers, with their pictures. After each row it opens again.",
         "Grant Youth ($50,000; -35 years, not under 5, nor a grown-up under 18), Grant Running ($40,000), Set Age to 18 ($50,000) and Change Appearance ($5,000) ask first, paid only if OK changes anything.",
         "For the whole family: Grant Running to All Family Members and All Family Members are Exactly 18 ($1,000,000 each) and Change Appearance for All ($450,000), paid only if someone changes.",
+        "Change Appearance for All: heads by hair color or random, outfits, head look, skin tone (alone free). The Money and Food Doublers ($500,000 each) double pay and grocery food; Remove: no refund.",
         "Choose Time Skip Amount (with Time Controls on) moves the whole family forward 1 to 72 years, a Time Warp at a time, at its price. The last row opens the game's page.",
         "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young, Old or Random; only the pictures change, never the age.",
-        "It also has Random head, Random body, Undo changes, Reset to original, the skin tone, and Gender presentation and Change sex... (with Change Sex and Gender Presentation); those last three are free.",
-        "Change Appearance for All: heads by hair color or random, outfits, head look, skin tone (alone free). Prices follow the Prices slider and price cheats; free with Free and Guaranteed Cheats.",
+        "Also: Random head and body, Undo changes, Reset to original, skin tone, Gender presentation and Change sex... (free). Prices follow the Prices slider and cheats; free with Free and Guaranteed Cheats.",
         "Every change goes to the Family History log; head looks are kept beside your saves. Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
       ]
     },

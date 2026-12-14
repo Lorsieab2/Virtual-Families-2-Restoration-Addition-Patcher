@@ -20087,11 +20087,13 @@ static void VF2CheckMaximumResourceAchievements() {
 // copies all 12 bytes of every record from the save, so a loaded village
 // still gets exactly its own values; Reset Achievements calls Reset
 // directly and keeps its own save/restore of these dwords.
+extern "C" void __cdecl VF2DoublersNewVillage();
 extern "C" void __fastcall VF2ResetAchievementsForNewVillage(
     CAchievement *achievement,
     void *
 ) {
     achievement->Reset();
+    VF2DoublersNewVillage();   // the Money and Food Doublers: a new family owns neither (src/vf2_difficulty_sliders.py)
     unsigned char *record = (unsigned char *)achievement + 0xA8 * 12;
     *(unsigned int *)(record + 0x00) = 0;
     *(unsigned int *)(record + 0x08) = 0;
@@ -49199,6 +49201,15 @@ ADVANCE_CAREER_FORMULA = bytes.fromhex(
 )
 ADVANCE_CAREER_SYMBOL = "?AdvanceCareer@CVillagerSkills@@QAEXAAVCVillager@@_N1@Z"
 ADVANCE_CAREER_MINIMUM_CALLS = 9
+# The Food Doubler's food source (the owner, 2026-12-13): the grocery bag's CFoodStore::Adjust, the item handler's
+# `push edi (150, or 250 for an organic bag); mov ecx, offset FoodStore; call CFoodStore::Adjust; cmp dword ptr
+# [FoodStore food], 1000` (the stock executable's 0x442BF0 in the vanilla 1.0 build: the only Adjust call of the game
+# with push edi before it). Searched in every object, as the function's name is not pinned here: exactly one such call,
+# or the build stops.
+DOUBLER_FOOD_CALLEE = "?Adjust@CFoodStore@@QAEXH@Z"
+DOUBLER_FOOD_BEFORE = b"\x57\xB9\x00\x00\x00\x00"
+DOUBLER_FOOD_AFTER = b"\x81\x3D"
+DOUBLER_FOOD_EXPECTED = 1
 # Every call of these goes to its slider hook (the hook calls the real function through /alternatename): the career
 # bar, and the bank's interest rate while the game pays it and while the Bank window shows it.
 DIFFICULTY_SLIDER_ALL_CALLS = (
@@ -49271,6 +49282,48 @@ def patch_difficulty_sliders(manifest):
         if len(calls) < minimum:
             raise RuntimeError(f"Difficulty Sliders: expected at least {minimum} calls of {native}, found {len(calls)}")
     career_calls = all_calls["career_progress"]
+
+    # The Food Doubler: the grocery bag's food goes to its hook (which doubles it while the Food Doubler is owned).
+    food_sites = []
+    for path in sorted(PATCHED.glob("*.obj")):
+        obj = CoffObject(path)
+        target = obj.symbol_by_name.get(DOUBLER_FOOD_CALLEE)
+        if target is None:
+            continue
+        matches = []
+        for section in obj.sections:
+            for index in range(section.nreloc):
+                vaddr, symbol_index, rtype = struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
+                if symbol_index != target.index or rtype != IMAGE_REL_I386_REL32:
+                    continue
+                raw = section.raw_ptr + vaddr
+                if obj.buf[raw - 1] != 0xE8:
+                    continue
+                if bytes(obj.buf[raw - 1 - len(DOUBLER_FOOD_BEFORE):raw - 1]) != DOUBLER_FOOD_BEFORE:
+                    continue
+                if bytes(obj.buf[raw + 4:raw + 4 + len(DOUBLER_FOOD_AFTER)]) != DOUBLER_FOOD_AFTER:
+                    continue
+                matches.append((section.index, vaddr))
+        if not matches:
+            continue
+        helper = obj.append_undefined_symbol(hooks["food_source"])
+        for section_index, vaddr in matches:
+            obj.retarget_relocation(section_index, vaddr, helper, IMAGE_REL_I386_REL32)
+            food_sites.append({"object": path.name, "section": section_index, "offset": hex(vaddr),
+                               "native": DOUBLER_FOOD_CALLEE, "hook": hooks["food_source"]})
+        obj.write(path)
+    if len(food_sites) != DOUBLER_FOOD_EXPECTED:
+        raise RuntimeError(f"Doublers: expected {DOUBLER_FOOD_EXPECTED} grocery CFoodStore::Adjust call, found "
+                           f"{len(food_sites)}: {food_sites}")
+    manifest["Doublers"] = {
+        "status": "dormant: vf2upgrades_b200.dll writes the owned bits from the save's Doublers file",
+        "section": difficulty_sliders.DOUBLERS_SECTION,
+        "symbol": difficulty_sliders.DOUBLERS_SYMBOL,
+        "words": [hex(w) for w in difficulty_sliders.DOUBLERS_WORDS],
+        "money": "VF2SliderSalaryAdjust doubles a payment while bit 0 is set (the salary sites above)",
+        "food": food_sites,
+        "new_village": "VF2ResetAchievementsForNewVillage (theGameState::Init) clears the bits",
+    }
 
     manifest["DifficultySliders"] = {
         "status": "dormant hooks installed in every executable; the patcher writes each ticked slider's word",

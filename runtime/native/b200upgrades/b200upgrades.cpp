@@ -23,6 +23,14 @@
 //   Grant Running to All Family Members  $1,000,000  VV2's ApplyVV2RunningToAll (vv2_origins_icons.c:540-593)
 //   All Family Members are Exactly 18    $1,000,000  VV2's ApplyVV2AgeToAll (vv2_origins_icons.c:632-677)
 //   Choose Time Skip Amount              Time Controls' own purchase (vf2time_b200.dll)
+//   Money Doubler                        $500,000   VV's Tech Point Doubler, in money: every salary payment and the pay
+//                                                   for each job done doubled
+//   Food Doubler                         $500,000   VV's Food Point Doubler: the food of every grocery bag doubled
+// The two Doublers (the owner, 2026-12-13) are owned by the family, kept per save in a file beside it (the Scrollable
+// Item Slots file's rules: "the Doublers file" below), and an owned one's button reads Remove: it is taken away at once,
+// with no question and no refund, as VV's. The doubling itself is in the executable (src/vf2_difficulty_sliders.py:
+// the salary hook and the grocery bag's food hook read the .vf2dbl section's bits, which this DLL writes and
+// theGameState::Init clears for a new family or Start Over).
 // The price is paid only when the player says OK and something changes, the way the store pays
 // (CScrollingStoreScene::HandlePurchaseItem's money call). Every change goes to the Family History log.
 // Each row has VV's picture beside it and VV's checkmark badge on the picture (the owner, 2026-12-13): the Virtual
@@ -71,8 +79,14 @@ struct UpStatus {
     unsigned installed;     // the Upgrade Me! call retargeted
     unsigned opened;        // times the Upgrades window opened
     unsigned bought;        // rows that changed something
+    unsigned doublers;      // 1: the executable's .vf2dbl words were found (the Doublers can be bought)
+    unsigned chained;       // 1: theGameState's Load and Save are chained (the Doublers file is read and written)
+    unsigned lastLoad;      // the Doublers file at the last load: 0 none, 1 this save's, 2 the backup's, 4 no file,
+                            // 5 a damaged or foreign file moved aside, 6 file shut (in use), 7 one that could not be moved
+    unsigned lastSave;      // 0 none, 1 written, 2 nothing owned (no file), 3 the write failed, 4 a file was shut or
+                            // could not be moved aside: nothing written
 };
-extern "C" __declspec(dllexport) volatile UpStatus B200Upgrades_Status = { UP_STATUS_MAGIC, 1u, 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) volatile UpStatus B200Upgrades_Status = { UP_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---------------------------------------------------------------- the game in the live image
 static unsigned gUpPin[UP_PIN_COUNT];
@@ -88,6 +102,10 @@ static unsigned gPlay, gStoreResume, gClickTail;         // CSound::Play; Handle
 typedef int (__cdecl *PriceFn)(int price);
 static PriceFn gPriceMultiplier;                         // VF2ApplyPriceMultiplier (from CalcPrice's stub)
 static bool gFreeCheats;
+static unsigned gGsVtable;                               // theGameState's vtable (gs_ctor +3Ah)
+// The Money Doubler and the Food Doubler: the executable's .vf2dbl words ("VDBL", 1, the bits, spare), or 0 in an
+// executable built before them (the two rows then refuse, and say why).
+static volatile unsigned *gDoublers;
 
 // Free and Guaranteed Cheats: the running executable's own 1-byte ".vf2free" section holds 1 (Time Controls' test).
 // No such section, an empty one, or any other byte: not free.
@@ -105,6 +123,25 @@ static bool FreeAndGuaranteedCheats() {
         return size >= 1 && exe[s[i].VirtualAddress] == 1;
     }
     return false;
+}
+
+// The running executable's .vf2dbl section, when it is the Doublers' (at least four words, "VDBL" and version 1).
+static volatile unsigned *FindDoublers() {
+    unsigned char *exe = (unsigned char *)GetModuleHandleW(0);
+    if (!exe) return 0;
+    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
+    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
+    static const char kName[IMAGE_SIZEOF_SHORT_NAME] = UP_DOUBLERS_SECTION_NAME;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        unsigned k = 0;
+        while (k < IMAGE_SIZEOF_SHORT_NAME && s[i].Name[k] == (BYTE)kName[k]) ++k;
+        if (k != IMAGE_SIZEOF_SHORT_NAME) continue;
+        unsigned size = s[i].Misc.VirtualSize ? s[i].Misc.VirtualSize : s[i].SizeOfRawData;
+        if (size < 16 || !(s[i].Characteristics & IMAGE_SCN_MEM_WRITE)) return 0;
+        volatile unsigned *words = (volatile unsigned *)(exe + s[i].VirtualAddress);
+        return words[0] == UP_DOUBLERS_SECTION_MAGIC && words[1] == UP_DOUBLERS_SECTION_VERSION ? words : 0;
+    }
+    return 0;
 }
 
 static bool Match(const unsigned char *at, unsigned len, const unsigned char *bytes, const unsigned char *mask,
@@ -193,6 +230,14 @@ static bool Resolve() {
     gClickTail = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_CLICK_TAIL;
     gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);
     gFreeCheats = FreeAndGuaranteedCheats();
+    // theGameState: its vtable, and the constructor's Load(0) is the pinned Load (the Doublers file's two hooks)
+    const unsigned ctor = gUpPin[UP_PIN_GS_CTOR];
+    gGsVtable = *(const unsigned *)(ctor + UP_GS_VTABLE_FIELD);
+    if (*(const unsigned char *)(ctor + UP_GS_CTOR_LOAD_CALL) != 0xE8
+        || ctor + UP_GS_CTOR_LOAD_CALL + 5 + *(const unsigned *)(ctor + UP_GS_CTOR_LOAD_CALL + 1) != gUpPin[UP_PIN_GS_LOAD]
+        || !InExe(gGsVtable)) return false;
+    gDoublers = FindDoublers();
+    B200Upgrades_Status.doublers = gDoublers ? 1u : 0u;
     return gTreeBase && gManagerBase;
 }
 
@@ -767,6 +812,396 @@ static int BuyRow(HWND owner, int slot, int row) {
     return result;
 }
 
+// ---------------------------------------------------------------- the Money Doubler and the Food Doubler
+// The owner (2026-12-13): the Virtual Villagers patcher's Tech Point Doubler and Food Point Doubler, in money, $500,000
+// each (VV2's 500,000 tech points), with VV's words and behavior (vv2_origins_icons.c ShowVV2UpgradeResult and its Tech
+// menu): not owned, VV's price question, then "Not enough money." or the purchase and "<row> completed."; owned, the
+// button reads Remove and the Doubler is taken away at once, with no question and no refund ("<row> was removed. No
+// refund was issued."). VV's scope (the owner, 2026-11-17): money only from work (the salary and each job's pay), food
+// only from a food source (a grocery bag): purchases, cheats, the Food Club and events are never doubled. The family
+// owns them: the bits are the executable's (.vf2dbl), kept per save in the Doublers file below; Family History records
+// each purchase and removal ("Money Doubler: off -> on").
+enum { ROW_MONEY_DOUBLER = 1012, ROW_FOOD_DOUBLER = 1013 };
+static unsigned DoublerBit(int row) { return row == ROW_FOOD_DOUBLER ? UP_DOUBLER_FOOD_BIT : UP_DOUBLER_MONEY_BIT; }
+static unsigned DoublerBits() { return gDoublers ? gDoublers[UP_DOUBLERS_BITS_WORD] : 0u; }
+static bool DoublerOwned(int row) { return (DoublerBits() & DoublerBit(row)) != 0; }
+static void SetDoublerBits(unsigned bits) {
+    if (gDoublers) gDoublers[UP_DOUBLERS_BITS_WORD] = bits & (UP_DOUBLER_MONEY_BIT | UP_DOUBLER_FOOD_BIT);
+}
+static const wchar_t *DoublerName(int row) {
+    return row == ROW_FOOD_DOUBLER ? TRW(L"Food Doubler") : TRW(L"Money Doubler");
+}
+static const wchar_t *DoublerLogName(int row) {
+    return row == ROW_FOOD_DOUBLER ? LogLine(L"Food Doubler") : LogLine(L"Money Doubler");
+}
+static int DoublerPrice(int) { return Priced(UP_COST_DOUBLER); }
+
+static void LogDoublerNotBought(int what, int row, const char *how) {
+    HistPurchaseFn logged = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase");
+    if (!logged) return;
+    logged(what, row == ROW_FOOD_DOUBLER ? LogLine("Food Doubler") : LogLine("Money Doubler"), 0, -1, 0,
+           DoublerPrice(row), 0, how);
+}
+
+// A Doubler's row, from start to finish. Returns RES_SUCCESS (bought, or removed), RES_CANCELLED, RES_INSUFFICIENT or
+// RES_INVALID (the executable has no Doublers).
+static int BuyDoubler(HWND owner, int row) {
+    if (!gDoublers) {
+        LogDoublerNotBought(PURCHASE_REFUSED, row, LogLine("the game has no Doublers: apply the patches again"));
+        Box(owner, TRW(L"The Doublers need the game patched again with this patcher. Nothing was bought and no money "
+                       L"has been deducted."), MB_OK | MB_ICONINFORMATION);
+        return RES_INVALID;
+    }
+    const wchar_t *name = DoublerName(row);
+    HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat");
+    wchar_t text[512], detail[400], line[160];
+    const wchar_t *logName = DoublerLogName(row);
+    if (DoublerOwned(row)) {                             // VV's Remove: at once, no question, no refund
+        SetDoublerBits(DoublerBits() & ~DoublerBit(row));
+        if (cheat) {
+            FormatW(detail, 400, LogLine(L"Removed: %s"), &logName, 1);
+            FormatW(line, 160, LogLine(L"\n%s: on -> off"), &logName, 1);
+            lstrcatW(detail, line);
+            cheat(-1, logName, detail);
+        }
+        FormatW(text, 512, TRW(L"%s was removed. No refund was issued."), &name, 1);
+        Box(owner, text, MB_OK | MB_ICONINFORMATION);
+        return RES_SUCCESS;
+    }
+    const int price = DoublerPrice(row);
+    wchar_t dollars[32];
+    PutDollars(dollars, price);
+    const wchar_t *args[2] = { name, dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) {
+        LogDoublerNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the price question"));
+        return RES_CANCELLED;
+    }
+    if (Balance() < (double)price) {
+        LogDoublerNotBought(PURCHASE_REFUSED, row, LogLine("not enough money"));
+        Box(owner, TRW(L"Not enough money."), MB_OK | MB_ICONINFORMATION);
+        return RES_INSUFFICIENT;
+    }
+    const double before = Balance();
+    Pay(price);
+    SetDoublerBits(DoublerBits() | DoublerBit(row));
+    ++B200Upgrades_Status.bought;
+    if (cheat) {
+        wchar_t a[32], b[32];
+        PutDollars(a, (long long)before);
+        PutDollars(b, (long long)Balance());
+        PaidLine(detail, 400, price);
+        const wchar_t *ab[2] = { a, b };
+        FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+        lstrcatW(detail, line);
+        FormatW(line, 160, LogLine(L"\n%s: off -> on"), &logName, 1);
+        lstrcatW(detail, line);
+        cheat(-1, logName, detail);
+    }
+    FormatW(text, 512, TRW(L"%s completed."), &name, 1);
+    Box(owner, text, MB_OK | MB_ICONINFORMATION);
+    return RES_SUCCESS;
+}
+
+// ---- the Doublers file
+// "<save folder>\Virtual Families 2 Patcher Data\Doublers\<save file>.dat", beside each save that owns a Doubler, never
+// in the save (it still loads in the unpatched game, which doubles nothing). Little-endian, 48 bytes:
+//   0  "VF2DBLRS"          8  version (1)       12 "VF2B200\0"        20 file size (48)
+//   24 save file FNV-1a 64 (8)                 32 save file size     36 the bits (bit 0 Money, bit 1 Food)
+//   40 the FNV-1a 64 of every byte before it (8).
+// Written after theGameState::Save (a temp file, then a replace); read after a load. The Scrollable Item Slots and
+// Furniture Layering files' rules: the game's own backup of the previous save (slot + 20) gets the previous file; a
+// damaged or foreign file is moved aside ("<name>.unreadable-N.dat"), never deleted; a file another program holds is
+// never replaced or moved; a save with no file (an old save, a new family) owns no Doubler. Copy, Move and Delete Player
+// Slot and Back Up Saves carry it (src/vf2_copy_slot.py SIDECAR_FOLDERS).
+typedef bool (__thiscall *GameStateSlotFn)(void *state, int slot);
+typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
+static GameStateSlotFn gNextLoad, gNextSave;
+
+static const unsigned long long kFnvBasis = 0xCBF29CE484222325ull;
+static const unsigned long long kFnvPrime = 0x100000001B3ull;
+static unsigned long long Fnv(unsigned long long h, const unsigned char *p, unsigned n) {
+    for (unsigned i = 0; i < n; ++i) { h ^= p[i]; h *= kFnvPrime; }
+    return h;
+}
+static void Put32(unsigned char *p, unsigned v) {
+    p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
+}
+static unsigned Get32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24); }
+static unsigned LengthA(const char *s) { unsigned n = 0; while (s[n]) ++n; return n; }
+static void CopyA(char *dst, const char *src, unsigned n) { for (unsigned i = 0; i < n; ++i) dst[i] = src[i]; }
+
+enum { FILE_MISSING = 0, FILE_OK = 1, FILE_DAMAGED = -1, FILE_SHUT = -2, FILE_FOREIGN = -3 };
+struct DoublersFile { unsigned long long saveHash; unsigned saveSize, bits; };
+static const unsigned kSidecarPathCap = MAX_PATH + 64;
+static unsigned char gHashBuffer[0x10000];
+
+static bool Transient(DWORD e) { return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED; }
+static HANDLE OpenForRead(const char *path, DWORD *error) {
+    for (unsigned k = 0;; ++k) {
+        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
+        DWORD e = GetLastError();
+        if (!Transient(e) || k + 1 >= 5) { *error = e; return h; }   // about a second in all
+        Sleep(250);
+    }
+}
+static int OpenFailure(DWORD e) { return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? FILE_MISSING : FILE_SHUT; }
+
+static int HashFile(const char *path, unsigned long long *hash, unsigned *size) {
+    DWORD error = 0;
+    HANDLE h = OpenForRead(path, &error);
+    if (h == INVALID_HANDLE_VALUE) return OpenFailure(error);
+    unsigned long long v = kFnvBasis;
+    unsigned total = 0;
+    int r = FILE_OK;
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(h, gHashBuffer, sizeof(gHashBuffer), &got, 0)) { r = FILE_SHUT; break; }
+        if (!got) break;
+        v = Fnv(v, gHashBuffer, got);
+        total += got;
+    }
+    CloseHandle(h);
+    *hash = v;
+    *size = total;
+    return r;
+}
+
+// The Doublers file of the save the game uses for `slot`; `folder` (optional) receives the Doublers folder.
+static bool DoublersPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder) {
+    if (!state) return false;
+    void **vtable = *(void ***)state;
+    const char *save = ((MakePathFn)vtable[UP_LDW_PATH_VSLOT / 4])(state, slot);
+    if (!save) return false;
+    unsigned n = LengthA(save);
+    if (n == 0 || n + 1 >= MAX_PATH) return false;
+    if (saveOut) CopyA(saveOut, save, n + 1);
+    unsigned cut = n;
+    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
+    if (cut == 0 || cut == n) return false;
+    static const char middle[] = "Virtual Families 2 Patcher Data\\" UP_DOUBLERS_FOLDER "\\";
+    unsigned m = sizeof(middle) - 1;
+    if (n + m + 5 >= cap) return false;
+    CopyA(out, save, cut);
+    CopyA(out + cut, middle, m);
+    if (folder) {
+        CopyA(folder, out, cut + m - 1);
+        folder[cut + m - 1] = 0;
+    }
+    CopyA(out + cut + m, save + cut, n - cut);
+    CopyA(out + cut + m + (n - cut), ".dat", 5);
+    return true;
+}
+
+static void EnsureFolders(const char *doublers) {
+    char path[MAX_PATH];
+    unsigned n = LengthA(doublers);
+    if (n + 1 >= MAX_PATH) return;
+    CopyA(path, doublers, n + 1);
+    unsigned cut = n;
+    while (cut > 0 && path[cut - 1] != '\\') --cut;
+    if (cut > 1) {
+        path[cut - 1] = 0;
+        CreateDirectoryA(path, 0);       // the Patcher Data folder (an existing one is fine)
+        path[cut - 1] = '\\';
+    }
+    CreateDirectoryA(path, 0);
+}
+
+// FILE_OK (read and valid), FILE_MISSING, FILE_DAMAGED (opened, failed validation) or FILE_SHUT.
+static int ReadDoublers(const char *path, DoublersFile *out) {
+    DWORD error = 0;
+    HANDLE h = OpenForRead(path, &error);
+    if (h == INVALID_HANDLE_VALUE) return OpenFailure(error);
+    unsigned char buf[UP_DOUBLERS_FILE_SIZE + 1];
+    DWORD got = 0;
+    BOOL ok = ReadFile(h, buf, sizeof(buf), &got, 0);
+    CloseHandle(h);
+    if (!ok) return FILE_SHUT;
+    if (got != UP_DOUBLERS_FILE_SIZE) return FILE_DAMAGED;
+    static const char magic[] = UP_DOUBLERS_MAGIC;
+    static const unsigned char tag[8] = { 'V', 'F', '2', 'B', '2', '0', '0', 0 };
+    for (unsigned k = 0; k < 8; ++k) if (buf[k] != (unsigned char)magic[k] || buf[12 + k] != tag[k]) return FILE_DAMAGED;
+    if (Get32(buf + 8) != UP_DOUBLERS_FILE_VERSION || Get32(buf + 20) != UP_DOUBLERS_FILE_SIZE) return FILE_DAMAGED;
+    unsigned long long sum = Fnv(kFnvBasis, buf, UP_DOUBLERS_FILE_SIZE - 8);
+    if (Get32(buf + 40) != (unsigned)sum || Get32(buf + 44) != (unsigned)(sum >> 32)) return FILE_DAMAGED;
+    unsigned bits = Get32(buf + 36);
+    if (bits & ~(unsigned)(UP_DOUBLER_MONEY_BIT | UP_DOUBLER_FOOD_BIT)) return FILE_DAMAGED;
+    out->saveHash = Get32(buf + 24) | ((unsigned long long)Get32(buf + 28) << 32);
+    out->saveSize = Get32(buf + 32);
+    out->bits = bits;
+    return FILE_OK;
+}
+
+static bool WriteDoublers(const char *path, const char *folder, unsigned long long saveHash, unsigned saveSize,
+                          unsigned bits) {
+    unsigned char buf[UP_DOUBLERS_FILE_SIZE];
+    static const char magic[] = UP_DOUBLERS_MAGIC;
+    for (unsigned k = 0; k < sizeof(buf); ++k) buf[k] = 0;
+    CopyA((char *)buf, magic, 8);
+    Put32(buf + 8, UP_DOUBLERS_FILE_VERSION);
+    CopyA((char *)buf + 12, "VF2B200\0", 8);
+    Put32(buf + 20, UP_DOUBLERS_FILE_SIZE);
+    Put32(buf + 24, (unsigned)saveHash);
+    Put32(buf + 28, (unsigned)(saveHash >> 32));
+    Put32(buf + 32, saveSize);
+    Put32(buf + 36, bits);
+    unsigned long long sum = Fnv(kFnvBasis, buf, UP_DOUBLERS_FILE_SIZE - 8);
+    Put32(buf + 40, (unsigned)sum);
+    Put32(buf + 44, (unsigned)(sum >> 32));
+    EnsureFolders(folder);
+    char temp[kSidecarPathCap + 8];
+    unsigned n = LengthA(path);
+    if (n + 5 > sizeof(temp)) return false;
+    CopyA(temp, path, n);
+    CopyA(temp + n, ".tmp", 5);
+    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    BOOL ok = WriteFile(h, buf, UP_DOUBLERS_FILE_SIZE, &written, 0) && written == UP_DOUBLERS_FILE_SIZE;
+    if (ok) ok = FlushFileBuffers(h);
+    CloseHandle(h);
+    if (!ok) { DeleteFileA(temp); return false; }
+    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    return true;
+}
+
+// A damaged or foreign file is kept, renamed beside itself: "<name>.unreadable-N.dat". False leaves it where it was.
+static bool MoveAside(const char *path) {
+    char aside[kSidecarPathCap + 32];
+    unsigned n = LengthA(path);
+    if (n < 4 || n + 17 > sizeof(aside)) return false;
+    CopyA(aside, path, n - 4);
+    for (unsigned k = 1; k < 1000; ++k) {
+        unsigned m = n - 4;
+        static const char mid[] = ".unreadable-";
+        CopyA(aside + m, mid, sizeof(mid) - 1);
+        m += sizeof(mid) - 1;
+        char digits[4];
+        unsigned d = 0, v = k;
+        do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
+        while (d) aside[m++] = digits[--d];
+        CopyA(aside + m, ".dat", 5);
+        if (MoveFileExA(path, aside, 0)) return true;
+        if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) return false;
+    }
+    return false;
+}
+
+static int Describes(const DoublersFile &file, const char *save) {
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    int h = HashFile(save, &hash, &size);
+    if (h == FILE_SHUT) return FILE_SHUT;
+    return h == FILE_OK && file.saveHash == hash && file.saveSize == size ? FILE_OK : FILE_FOREIGN;
+}
+static int Classify(const char *path, const char *save, DoublersFile *out) {
+    int r = ReadDoublers(path, out);
+    return r == FILE_OK ? Describes(*out, save) : r;
+}
+
+// A load found this slot's file shut: it is unread, and no save replaces or moves it until it is read.
+static int gShutSlot = -1;
+
+// After a family's load: the bits are the save's own (its file, or the backup's file when the save is the backup's
+// save, else none). A file that describes another save is not used: it is moved aside at the next save.
+static void AfterLoad(void *state, int slot) {
+    char path[kSidecarPathCap], save[MAX_PATH], backup[kSidecarPathCap], backupSave[MAX_PATH];
+    gShutSlot = -1;
+    B200Upgrades_Status.lastLoad = 4;
+    if (!DoublersPath(state, slot, path, sizeof(path), save, 0)) return;
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    bool hashed = HashFile(save, &hash, &size) == FILE_OK;
+    DoublersFile file = { 0, 0, 0 };
+    int r = ReadDoublers(path, &file);
+    if (r == FILE_SHUT) {
+        gShutSlot = slot;
+        B200Upgrades_Status.lastLoad = 6;
+    } else if (r == FILE_DAMAGED) {
+        B200Upgrades_Status.lastLoad = MoveAside(path) ? 5 : 7;
+    }
+    if (r == FILE_OK && hashed && file.saveHash == hash && file.saveSize == size) {
+        SetDoublerBits(file.bits);
+        B200Upgrades_Status.lastLoad = 1;
+        return;
+    }
+    DoublersFile older = { 0, 0, 0 };
+    if (hashed && DoublersPath(state, slot + (int)UP_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0)
+        && ReadDoublers(backup, &older) == FILE_OK && older.saveHash == hash && older.saveSize == size) {
+        SetDoublerBits(older.bits);
+        if (r != FILE_SHUT) B200Upgrades_Status.lastLoad = 2;
+    }
+}
+
+static bool __fastcall DoublersLoadHook(void *state, void *, int slot) {
+    if (slot <= 0) return gNextLoad(state, slot);       // the settings file
+    SetDoublerBits(0);                                   // whatever the load makes, the bits held now are not its
+    bool loaded = gNextLoad(state, slot);
+    if (loaded) AfterLoad(state, slot);
+    return loaded;
+}
+
+// Before the game's own save rotates its files (the save at slot + 20 removed, this slot's save renamed to it), the
+// two files are rotated with them. False: none may be written.
+static bool RotateDoublers(int slot, const char *path, const char *save, const char *backup, const char *backupSave) {
+    DoublersFile mineFile = { 0, 0, 0 }, oldFile = { 0, 0, 0 };
+    int mine = Classify(path, save, &mineFile);
+    bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
+    if (gShutSlot == slot && mine != FILE_SHUT) gShutSlot = -1;
+    if (mine == FILE_SHUT || gShutSlot == slot) return false;
+    int old = Classify(backup, backupSave, &oldFile);
+    bool clear = old == FILE_MISSING;
+    if (old == FILE_OK) clear = DeleteFileA(backup) != 0;       // its save is the one the game removes now
+    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
+    if (mine == FILE_OK) {
+        if (clear) MoveFileExA(path, backup, 0);
+    } else if (backups) {
+        DeleteFileA(path);                                       // validated, and its save is removed now
+    } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
+        if (!MoveAside(path)) return false;
+    }
+    return true;
+}
+
+static bool __fastcall DoublersSaveHook(void *state, void *, int slot) {
+    if (slot <= 0) return gNextSave(state, slot);        // the settings file
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], backup[kSidecarPathCap], backupSave[MAX_PATH];
+    bool named = DoublersPath(state, slot, path, sizeof(path), save, folder)
+        && DoublersPath(state, slot + (int)UP_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
+    bool writable = named && RotateDoublers(slot, path, save, backup, backupSave);
+    bool saved = gNextSave(state, slot);
+    if (!saved || !named) return saved;
+    if (!writable) { B200Upgrades_Status.lastSave = 4; return saved; }
+    const unsigned bits = DoublerBits();
+    if (!bits) { B200Upgrades_Status.lastSave = 2; return saved; }   // no file: owns no Doubler
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    B200Upgrades_Status.lastSave = HashFile(save, &hash, &size) == FILE_OK
+        && WriteDoublers(path, folder, hash, size, bits) ? 1u : 3u;
+    return saved;
+}
+
+// A vtable slot holds the stock function, or a handler outside the executable (another companion DLL's): either is
+// chained to. Both or neither.
+static bool ChainGameState() {
+    if (!gGsVtable) return false;
+    const unsigned loadSlot = gGsVtable + UP_GS_LOAD_VSLOT, saveSlot = gGsVtable + UP_GS_SAVE_VSLOT;
+    const unsigned load = *(const unsigned *)loadSlot, save = *(const unsigned *)saveSlot;
+    if (!(load == gUpPin[UP_PIN_GS_LOAD] || (load && !InExe(load)))) return false;
+    if (!(save == gUpPin[UP_PIN_GS_SAVE] || (save && !InExe(save)))) return false;
+    gNextLoad = (GameStateSlotFn)load;
+    gNextSave = (GameStateSlotFn)save;
+    DWORD old = 0;
+    if (!VirtualProtect((void *)loadSlot, 8, PAGE_READWRITE, &old)) return false;
+    *(volatile unsigned *)loadSlot = (unsigned)&DoublersLoadHook;
+    *(volatile unsigned *)saveSlot = (unsigned)&DoublersSaveHook;
+    DWORD ignored = 0;
+    VirtualProtect((void *)loadSlot, 8, old, &ignored);
+    return true;
+}
+
 // ---------------------------------------------------------------- Change Appearance: the choice
 // presentation / tone / headLook -1: not available (its DLL is not loaded)
 struct Look { int sex, head, body, presentation, tone, headLook; };
@@ -1226,6 +1661,11 @@ static const int kBadgeRows = 3;                         // VV2's dialog 212: no
 static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL, ROW_APPEARANCE_ALL };
 static const int kAllIcons[] = { ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
 static const int kAllCount = 3, kAllBadgeRows = 2;
+// The Doublers: VV's pictures (vv2_origins_icons.rc:62-69: 104 the Tech Point Doubler, 105 the Food Point Doubler),
+// and VV's checkmark badge on the picture while the family owns it (vv2_origins_icons.c:345-350).
+enum { ICON_MONEY_DOUBLER = 104, ICON_FOOD_DOUBLER = 105 };
+static const int kDoublerRows[] = { ROW_MONEY_DOUBLER, ROW_FOOD_DOUBLER };
+static const int kDoublerIcons[] = { ICON_MONEY_DOUBLER, ICON_FOOD_DOUBLER };
 
 // A row's picture, as the dialog manager draws VV's ICON statement: the icon resource at the system's icon size (the
 // static control takes that size). Not in this build (built without b200upgrades.rc): no picture.
@@ -1235,8 +1675,10 @@ static void SetIcon(HWND dlg, int id, int resource) {
 }
 
 // Whether a row shows VV's checkmark badge: VV shows it only on an owned Tech or Food Point Doubler (vv2_origins_icons.c:
-// 345-350), so no row of this window ever shows it.
-static bool RowChecked(int) { return false; }
+// 345-350), so here only on an owned Money or Food Doubler.
+static bool RowChecked(int row) {
+    return (row == ROW_MONEY_DOUBLER || row == ROW_FOOD_DOUBLER) && DoublerOwned(row);
+}
 
 #ifdef B200UPGRADES_TEST
 // The test's look at the window as it opens (B200Upgrades_TestIcons): each row's picture and badge, then it closes.
@@ -1269,6 +1711,20 @@ static void TestIconsSeen(HWND dlg) {
                      : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
         at += wsprintfA(at, " %d:%d:%c", kAllIcons[i], shown ? 1 : 0, b);
     }
+    for (int i = 0; i < 2; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kDoublerIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kDoublerRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kDoublerRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        wchar_t button[32];
+        GetDlgItemTextW(dlg, kDoublerRows[i], button, 32);
+        at += wsprintfA(at, " %d:%d:%c:%S", kDoublerIcons[i], shown ? 1 : 0, b, button);
+    }
 }
 #endif
 
@@ -1286,6 +1742,12 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SetIcon(dlg, kAllRows[i] + ID_UP_CHECK, ICON_CHECK);
             ShowWindow(GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK), RowChecked(kAllRows[i]) ? SW_SHOW : SW_HIDE);
         }
+        for (int i = 0; i < 2; ++i) {                    // the Doublers: the badge and Remove while owned
+            SetIcon(dlg, kDoublerRows[i] + ID_UP_ICON, kDoublerIcons[i]);
+            SetIcon(dlg, kDoublerRows[i] + ID_UP_CHECK, ICON_CHECK);
+            ShowWindow(GetDlgItem(dlg, kDoublerRows[i] + ID_UP_CHECK), RowChecked(kDoublerRows[i]) ? SW_SHOW : SW_HIDE);
+            SetDlgItemTextW(dlg, kDoublerRows[i], DoublerOwned(kDoublerRows[i]) ? TRW(L"Remove") : TRW(L"Buy"));
+        }
 #ifdef B200UPGRADES_TEST
         if (gTestIcons) { TestIconsSeen(dlg); EndDialog(dlg, IDCANCEL); return TRUE; }
 #endif
@@ -1300,6 +1762,8 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             if (id == row) { EndDialog(dlg, id); return TRUE; }
         for (int row : kAllRows)
             if (id == row) { EndDialog(dlg, id); return TRUE; }
+        for (int row : kDoublerRows)
+            if (id == row) { EndDialog(dlg, id); return TRUE; }
     }
     if (msg == WM_CLOSE) { EndDialog(dlg, IDCANCEL); return TRUE; }
     return FALSE;
@@ -1311,8 +1775,8 @@ static int ShowUpgrades(HWND owner) {
     const int skipPrice = TimeSkipPrice();
     wchar_t skipLabel[160];
     TimeSkipLabel(skipLabel, 160, skipPrice);
-    t.Begin(TRW(L"Villager Upgrades"), 310, 348);
-    wchar_t price[4][32], allPrice[3][32];
+    t.Begin(TRW(L"Villager Upgrades"), 310, 412);
+    wchar_t price[4][32], allPrice[3][32], doublerPrice[2][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
@@ -1341,13 +1805,23 @@ static int ShowUpgrades(HWND owner) {
     }
     for (int i = 0; i < kAllBadgeRows; ++i)              // VV2's badges (none on Change Appearance for All)
         t.Item(STATIC, SS_ICON, 22, 196 + 32 * i, 12, 12, kAllRows[i] + ID_UP_CHECK, L"");
+    // the Doublers (VV's Tech menu rows, in money): their picture, the badge while owned, Buy or Remove
+    for (int i = 0; i < 2; ++i) {
+        int y = 282 + 32 * i;
+        PutDollars(doublerPrice[i], DoublerPrice(kDoublerRows[i]));
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kDoublerRows[i] + ID_UP_ICON, L"");
+        t.Item(STATIC, SS_ICON, 22, y + 10, 12, 12, kDoublerRows[i] + ID_UP_CHECK, L"");
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, DoublerName(kDoublerRows[i]));
+        t.Item(STATIC, SS_LEFT, 40, y + 12, 195, 9, -1, doublerPrice[i]);
+        t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kDoublerRows[i], TRW(L"Buy"));
+    }
     // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 282, 255, 16, ROW_TIME_SKIP, skipLabel);
-    t.Item(STATIC, SS_LEFT, 40, 300, 255, 9, ID_UP_SKIP_NOTE,
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 346, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 364, 255, 9, ID_UP_SKIP_NOTE,
            skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
                           : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 314, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 334, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 378, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 398, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
     return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
@@ -2196,6 +2670,8 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
             BuyAll(owner, row);                          // the whole family
         } else if (row == ROW_APPEARANCE_ALL) {
             if (AllAppearanceAsked(owner)) ShowAllChooser(owner);   // VV's price question, then VV2's window 214
+        } else if (row == ROW_MONEY_DOUBLER || row == ROW_FOOD_DOUBLER) {
+            BuyDoubler(owner, row);                      // bought, or removed at once
         } else {
             return 0;                                    // Cancel, Esc or the window's X
         }
@@ -2271,6 +2747,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_Startup() {
     B200Upgrades_Status.requested = 1;
     if (!Resolve() || !Install()) return 0;
     B200Upgrades_Status.installed = 1;
+    // the Doublers file: only with the executable's Doublers (an older executable has nothing to keep)
+    if (gDoublers && ChainGameState()) B200Upgrades_Status.chained = 1;
     StartHeadLook();
     return 1;
 }
@@ -2314,6 +2792,23 @@ extern "C" __declspec(dllexport) const char *__cdecl B200Upgrades_TestIcons() {
     ShowUpgrades(0);
     gTestIcons = false;
     return gTestIconsSeen;
+}
+// The Doublers: the executable's words (0: an executable without them), a row (1012 Money, 1013 Food), the bits now.
+extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestDoublers(unsigned *words) {
+    gDoublers = words;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuyDoubler(int row) { return BuyDoubler(0, row); }
+// The Doublers file around the game's own Load and Save (the harness's theGameState: its vtable's MakePath, and the
+// two functions the hooks pass on to).
+extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestChain(void *load, void *save) {
+    gNextLoad = (GameStateSlotFn)load;
+    gNextSave = (GameStateSlotFn)save;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestLoad(void *state, int slot) {
+    return DoublersLoadHook(state, 0, slot) ? 1 : 0;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestSave(void *state, int slot) {
+    return DoublersSaveHook(state, 0, slot) ? 1 : 0;
 }
 // Change Appearance's Buy in the Upgrades window: 1 when the chooser would open (after the price question).
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int slot) {

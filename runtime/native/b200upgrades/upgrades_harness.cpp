@@ -15,6 +15,12 @@
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 //     appearance <slot>         Change Appearance's Buy: the price question (RESULT 1: the chooser opens)
 //     gender fail               Change Sex's file cannot be written   orig <sex> <head> <body>   Original Looks knows it
+//     doublers <0|1>            the executable's .vf2dbl words (0: an executable without the Doublers)
+//     buydoubler <row>          1012 the Money Doubler, 1013 the Food Doubler (bought, or removed when owned)
+//     bits / setbits <n>        the .vf2dbl bits now / as theGameState::Init (0) or a test sets them
+//     folder <path>             the save folder of the stand-in theGameState (MakePath: <path>\Virtual Families 2<N>.ldw)
+//     save <slot> / load <slot> the game's Save / Load through the DLL's hooks (Save rotates N to N + 20 and writes a
+//                               new save; Load succeeds when the save is there)
 //     all <keys>                Change Appearance for All, by its controls (B200Upgrades_TestAll's keys)
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
@@ -139,6 +145,44 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Get(int slot, int *sex
     return 1;
 }
 
+// ---- theGameState's stand-in for the Doublers file: its vtable's MakePath (+0Ch), and the Load and Save the DLL's
+// hooks pass on to. A save's bytes: "SAVE <slot> #<count> <clock>" and 64 more, so each save is a new file.
+static char SaveFolder[MAX_PATH] = ".";
+static char PathOut[MAX_PATH + 64];
+static unsigned SaveCount;
+static const char *__fastcall MakePath(void *, void *, int slot) {
+    sprintf_s(PathOut, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    return PathOut;
+}
+static bool __fastcall GameLoad(void *, void *, int slot) {
+    char path[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    bool there = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+    printf("GAME load %d %s\n", slot, there ? "ok" : "missing");
+    return there;
+}
+static bool __fastcall GameSave(void *, void *, int slot) {
+    char path[MAX_PATH + 64], backup[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    sprintf_s(backup, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot + 20);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {       // ldwGameState::Save: the previous save -> N + 20
+        DeleteFileA(backup);
+        MoveFileA(path, backup);
+    }
+    FILE *f = 0;
+    if (fopen_s(&f, path, "wb") || !f) return false;
+    LARGE_INTEGER now;                                              // each run's saves differ from the last run's
+    QueryPerformanceCounter(&now);
+    fprintf(f, "SAVE %d #%u %lld ", slot, ++SaveCount, (long long)now.QuadPart);
+    for (int i = 0; i < 64; ++i) fputc(i, f);
+    fclose(f);
+    printf("GAME save %d\n", slot);
+    return true;
+}
+static void *StateVtable[16] = { 0, 0, 0, (void *)&MakePath };
+static void *State[1] = { (void *)StateVtable };
+static unsigned DoublerWords[4] = { 0x4C424456u, 1u, 0u, 0u };
+
 // ---- the store's price multiplier stand-in: "prices <percent> <free>"
 static int PricePercent = 100;
 static int __cdecl Multiplier(int price) { return (int)(((long long)price * PricePercent + 50) / 100); }
@@ -153,6 +197,9 @@ typedef const wchar_t *(__cdecl *SkipLabelFn)();
 typedef int (__cdecl *SkipFn)();
 typedef int (__cdecl *AppearanceFn)(int);
 typedef const char *(__cdecl *IconsFn)();
+typedef void (__cdecl *WordsFn)(unsigned *);
+typedef void (__cdecl *ChainFn)(void *, void *);
+typedef int (__cdecl *StateSlotFn)(void *, int);
 typedef int (__cdecl *AllFn)(const char *);
 
 static unsigned Field(const char *name) {
@@ -214,13 +261,20 @@ int main(int argc, char **argv) {
     AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
     IconsFn icons = (IconsFn)GetProcAddress(dll, "B200Upgrades_TestIcons");
     AppearanceFn buyAll = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyAll");
+    WordsFn doublers = (WordsFn)GetProcAddress(dll, "B200Upgrades_TestDoublers");
+    AppearanceFn buyDoubler = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyDoubler");
+    ChainFn chain = (ChainFn)GetProcAddress(dll, "B200Upgrades_TestChain");
+    StateSlotFn load = (StateSlotFn)GetProcAddress(dll, "B200Upgrades_TestLoad");
+    StateSlotFn save = (StateSlotFn)GetProcAddress(dll, "B200Upgrades_TestSave");
     AllFn all = (AllFn)GetProcAddress(dll, "B200Upgrades_TestAll");
     if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons ||
-        !buyAll || !all) {
+        !buyAll || !doublers || !buyDoubler || !chain || !load || !save || !all) {
         printf("NO EXPORTS\n");
         return 5;
     }
     setup(Villagers, (unsigned char *)Money, (void *)&Spend, (void *)&TestBox);
+    doublers(DoublerWords);
+    chain((void *)&GameLoad, (void *)&GameSave);
 
     for (int i = 2; i < argc; ++i) {
         const char *c = argv[i];
@@ -280,6 +334,20 @@ int main(int argc, char **argv) {
             OrigHead = atoi(argv[i + 2]);
             OrigBody = atoi(argv[i + 3]);
             i += 3;
+        } else if (!strcmp(c, "doublers") && i + 1 < argc) {           // 0: an executable without the Doublers
+            doublers(atoi(argv[++i]) ? DoublerWords : 0);
+        } else if (!strcmp(c, "buydoubler") && i + 1 < argc) {
+            printf("RESULT %d\n", buyDoubler(atoi(argv[++i])));
+        } else if (!strcmp(c, "bits")) {
+            printf("BITS %u\n", DoublerWords[2]);
+        } else if (!strcmp(c, "setbits") && i + 1 < argc) {
+            DoublerWords[2] = (unsigned)atoi(argv[++i]);
+        } else if (!strcmp(c, "folder") && i + 1 < argc) {
+            strcpy_s(SaveFolder, argv[++i]);
+        } else if (!strcmp(c, "save") && i + 1 < argc) {
+            printf("SAVED %d\n", save(State, atoi(argv[++i])));
+        } else if (!strcmp(c, "load") && i + 1 < argc) {
+            printf("LOADED %d\n", load(State, atoi(argv[++i])));
         } else if (!strcmp(c, "dump") && i + 1 < argc) {
             Dump(atoi(argv[++i]));
         } else {

@@ -87,7 +87,8 @@ def test_the_dll_holds_no_game_address_and_writes_one_call():
     assert not found, found
     for word in ("VirtualAlloc", "HeapAlloc", "WriteProcessMemory"):
         assert word not in code, word
-    assert code.count("VirtualProtect(") == 2                  # the call's 5 bytes, then the old protection back
+    assert code.count("VirtualProtect(") == 4                  # the call's 5 bytes, then the old protection back,
+    #                                                            and the Doublers' two theGameState vtable slots
     assert "*(volatile unsigned *)(site + 1) =" in code        # its displacement, nothing else
     assert "if (!InExe(gPlay)) return false;" in code          # a call another DLL already took is left alone
 
@@ -338,9 +339,10 @@ def test_each_row_shows_vvs_picture_and_a_hidden_checkmark(harness):
     linked in): Grant Youth, Set Age to 18 and Change Appearance show VV's 106, Grant Running 108; the first three
     rows carry VV's checkmark badge (109), hidden, as VV hides it on every Villager Upgrades row; Change Appearance has
     none (VV2's dialog 212). The whole family's rows: VV2's Tech screen pictures, 108 and 106, each with its hidden
-    badge; Change Appearance for All 106, with no badge (as VV2's Tech screen)."""
+    badge; Change Appearance for All 106, with no badge (as VV2's Tech screen). The Doublers: VV's Tech and Food Point
+    Doublers' pictures (104, 105), the badge hidden and Buy."""
     out = [x for x in harness("", "icons") if x.startswith("ICONS ")]
-    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h 106:1:-"], out
+    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h 106:1:- 104:1:h:Buy 105:1:h:Buy"], out
 
 
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
@@ -585,6 +587,109 @@ def test_the_whole_familys_rows_are_vvs_running_and_age_to_all(harness):
     # the prices follow the store and Free and Guaranteed Cheats
     out = harness("y", "money", "0", "prices", "100", "1", "buyall", "1011", "dump", "0")
     assert results(out) == [OK] and dump(out)["age"] == 360 and dump(out)["money"] == 0
+
+
+MONEY_DOUBLER, FOOD_DOUBLER = "1012", "1013"
+
+
+def _bits(lines):
+    return [int(x.split()[1]) for x in lines if x.startswith("BITS")]
+
+
+def test_the_doublers_are_vvs_buy_and_remove(harness):
+    """The owner (2026-12-13): VV's Tech and Food Point Doublers as the Money and Food Doublers, $500,000 each: VV2's
+    question, "%s completed."; owned, the row says Remove and shows the checkmark; Remove takes it away at once with
+    no refund (VV2's words); Cancel and not enough money change and pay nothing; each one logged."""
+    assert S.COST_DOUBLER == 500_000
+    out = harness("y", "money", "600000", "buydoubler", MONEY_DOUBLER, "bits", "icons", "dump", "0")
+    assert results(out) == [OK] and _bits(out) == [S.DOUBLER_MONEY_BIT] and dump(out)["money"] == 100000
+    assert [x for x in out if x.startswith("BOX")] == [
+        "BOX [Villager Upgrades] Do you want to buy Money Doubler for $500,000?|Press OK to confirm, or Cancel. -> OK",
+        "BOX [Villager Upgrades] Money Doubler completed."]
+    assert [x for x in out if x.startswith("LOG")] == [
+        "LOG Cheat slot -1 what Money Doubler detail Paid: $500,000|Money: $600,000 -> $100,000|"
+        "Money Doubler: off -> on"]
+    assert [x for x in out if x.startswith("ICONS ")] == [
+        "ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h 106:1:- 104:1:s:Remove 105:1:h:Buy"]
+    # owned: Remove, at once and without a refund; the other Doubler stays
+    out = harness("y", "money", "0", "setbits", "3", "buydoubler", FOOD_DOUBLER, "bits", "icons", "dump", "0")
+    assert results(out) == [OK] and _bits(out) == [S.DOUBLER_MONEY_BIT] and dump(out)["spends"] == 0
+    assert [x for x in out if x.startswith("BOX")] == [
+        "BOX [Villager Upgrades] Food Doubler was removed. No refund was issued."]
+    assert [x for x in out if x.startswith("LOG")] == [
+        "LOG Cheat slot -1 what Food Doubler detail Removed: Food Doubler|Food Doubler: on -> off"]
+    assert [x for x in out if x.startswith("ICONS ")] == [
+        "ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h 106:1:- 104:1:s:Remove 105:1:h:Buy"]
+    # Cancel, not enough money, and an executable without the Doublers: nothing bought or paid, each logged
+    out = harness("n", "money", "500000", "buydoubler", FOOD_DOUBLER, "bits", "dump", "0")
+    assert results(out) == [CANCELLED] and _bits(out) == [0] and dump(out)["spends"] == 0
+    assert any(x == "LOG Purchase cancelled item Food Doubler event  kind -1 detail  price 500000 back 0 how Cancel on "
+               "the price question" for x in out)
+    out = harness("y", "money", "499999", "buydoubler", MONEY_DOUBLER, "bits", "dump", "0")
+    assert results(out) == [INSUFFICIENT] and _bits(out) == [0] and dump(out)["spends"] == 0
+    assert "BOX [Villager Upgrades] Not enough money." in out and any(x.endswith("how not enough money") for x in out)
+    out = harness("y", "doublers", "0", "money", "500000", "buydoubler", MONEY_DOUBLER, "dump", "0")
+    assert results(out) == [INVALID] and dump(out)["spends"] == 0
+    assert [x for x in out if x.startswith("BOX")] == [
+        "BOX [Villager Upgrades] The Doublers need the game patched again with this patcher. Nothing was bought and "
+        "no money has been deducted."]
+    # the prices follow the store and Free and Guaranteed Cheats
+    out = harness("y", "money", "0", "prices", "100", "1", "buydoubler", FOOD_DOUBLER, "bits")
+    assert results(out) == [OK] and _bits(out) == [S.DOUBLER_FOOD_BIT]
+
+
+def _doublers_file(folder, number):
+    return folder / "Virtual Families 2 Patcher Data" / S.DOUBLERS_FOLDER / f"Virtual Families 2{number}.ldw.dat"
+
+
+def test_the_doublers_file_follows_the_save_its_backup_and_a_new_family(harness, tmp_path):
+    """The Doublers file (b200slots-style, Virtual Families 2 Patcher Data\\Doublers\\<save>.dat): written beside each
+    save the game makes while a Doubler is owned, moved with the save to its backup (N + 20) as the game rotates it,
+    read back on load (this save's file, else the backup's when it matches); a new family (theGameState::Init clears
+    the bits) writes none, so the old family's Doublers stay with the old family's backup only."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import vf2_copy_slot as cs
+    folder = str(tmp_path)
+    out = harness("y", "folder", folder, "money", "500000", "buydoubler", FOOD_DOUBLER, "save", "1", "bits")
+    assert _bits(out) == [S.DOUBLER_FOOD_BIT] and "SAVED 1" in out
+    side = _doublers_file(tmp_path, 1).read_bytes()
+    save = (tmp_path / "Virtual Families 21.ldw").read_bytes()
+    assert len(side) == S.DOUBLERS_FILE_SIZE and side[:8] == S.DOUBLERS_MAGIC
+    assert cs.read_sidecar("Doublers", side) == cs.Sidecar(cs.fnv1a64(save), len(save))
+    # load: a fresh game reads the bits back from the file
+    out = harness("", "folder", folder, "load", "1", "bits")
+    assert "LOADED 1" in out and _bits(out) == [S.DOUBLER_FOOD_BIT]
+    # the next save: the file goes with the old save to slot 21, and a new one describes the new save
+    out = harness("", "folder", folder, "setbits", "3", "save", "1")
+    assert cs.read_sidecar("Doublers", _doublers_file(tmp_path, 21).read_bytes()) == cs.Sidecar(
+        cs.fnv1a64(save), len(save))
+    newer = (tmp_path / "Virtual Families 21.ldw").read_bytes()
+    assert cs.read_sidecar("Doublers", _doublers_file(tmp_path, 1).read_bytes()) == cs.Sidecar(
+        cs.fnv1a64(newer), len(newer))
+    out = harness("", "folder", folder, "load", "21", "bits", "load", "1", "bits")
+    assert _bits(out) == [S.DOUBLER_FOOD_BIT, S.DOUBLER_MONEY_BIT | S.DOUBLER_FOOD_BIT]
+    # Start Over / a new family: no Doubler, so its save writes no file; the old family's file is the backup's
+    out = harness("", "folder", folder, "setbits", "0", "save", "1", "load", "1", "bits", "load", "21", "bits")
+    assert not _doublers_file(tmp_path, 1).exists()
+    assert _bits(out) == [0, S.DOUBLER_MONEY_BIT | S.DOUBLER_FOOD_BIT]
+    # a file that does not describe the save is never used: a load of another save gets no Doubler
+    _doublers_file(tmp_path, 2).write_bytes(_doublers_file(tmp_path, 21).read_bytes())
+    (tmp_path / "Virtual Families 22.ldw").write_bytes(b"another family")
+    out = harness("", "folder", folder, "setbits", "3", "load", "2", "bits")
+    assert _bits(out) == [0]
+
+
+def test_the_doublers_hook_the_game_state_as_the_other_companions_do():
+    code = _c(SOURCE)
+    for name in ("gs_ctor", "gs_load", "gs_save"):
+        assert any(p.name == name for p in S.PINS), name
+    assert (S.GS_LOAD_VSLOT, S.GS_SAVE_VSLOT, S.LDW_PATH_VSLOT, S.SAVE_BACKUP_OFFSET) == (0x34, 0x38, 0x0C, 0x14)
+    assert "if (!(load == gUpPin[UP_PIN_GS_LOAD] || (load && !InExe(load)))) return false;" in code
+    assert "if (!(save == gUpPin[UP_PIN_GS_SAVE] || (save && !InExe(save)))) return false;" in code
+    assert "if (gDoublers && ChainGameState()) B200Upgrades_Status.chained = 1;" in code
+    # the bits live in the executable (.vf2dbl, written by the patcher): the DLL finds them by name and magic
+    assert S.DOUBLERS_SECTION == ".vf2dbl" and S.DOUBLERS_SECTION_MAGIC == 0x4C424456
+    assert (S.DOUBLER_MONEY_BIT, S.DOUBLER_FOOD_BIT, S.DOUBLERS_BITS_WORD) == (1, 2, 2)
 
 
 def test_the_upgrades_window_has_the_whole_familys_rows():

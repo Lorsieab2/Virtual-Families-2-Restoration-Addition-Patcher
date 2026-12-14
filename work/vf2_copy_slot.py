@@ -104,11 +104,11 @@ BACKUP_LABEL = save_backup.BEFORE_COPY
 MAX_LENGTH = rename.MAX_LENGTH
 PATCHER_FOLDER = "Virtual Families 2 Patcher"           # vf2_genealogy.PATCHER_FOLDER (b200history.cpp kSaves)
 DATA_FOLDER = save_backup.DATA_FOLDER                    # "Virtual Families 2 Patcher Data"
-# b200kids / b200outfits / b200skin / b200slots / b200layers SidecarPath; vf2_revive
-SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones", "Item Slots", "Furniture Layers")
+# b200kids / b200outfits / b200skin / b200slots / b200layers SidecarPath; vf2_revive; b200upgrades DoublersPath
+SIDECAR_FOLDERS = ("Children", "Outfits", "Revive", "Skin Tones", "Item Slots", "Furniture Layers", "Doublers")
 SIDECAR_WHAT = {"Children": "Up to 28 Children", "Outfits": "outfit pictures", "Revive": "Revive snapshots",
                 "Skin Tones": "skin tones", "Item Slots": "item slots out of sight",
-                "Furniture Layers": "furniture layers"}
+                "Furniture Layers": "furniture layers", "Doublers": "Money and Food Doublers"}
 EXPORTS_FOLDER = "Family Tree"                          # Save <N>\Family Tree: made again each time; not copied
 # Save <N>\Logs\Reconciliation: the read-only reconciliation's report (vf2_reconcile, "Logs\\" + REPORT_FOLDER),
 # written again whenever a family window shows the slot. Neither copied nor moved.
@@ -148,6 +148,12 @@ LAYERS_HEADER = 40
 LAYERS_RECORD = 24
 LAYERS_LIST_PLACES = 512                                 # CFurnitureManager: 200h pieces
 LAYERS_STEP_LIMIT = 0x40000
+# The Money Doubler and the Food Doubler (runtime/native/b200upgrades/b200upgrades.cpp, "the Doublers file"; the owner,
+# 2026-12-13): the same header, the owned bits at +36 (bit 0 the Money Doubler, bit 1 the Food Doubler, at least one),
+# and the checksum: 48 bytes. No file: the save owns neither.
+DOUBLERS_MAGIC = b"VF2DBLRS"
+DOUBLERS_SIZE = 48
+DOUBLERS_BITS = 0x3
 FNV_BASIS = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
 _MASK = (1 << 64) - 1
@@ -209,6 +215,8 @@ def read_sidecar(kind: str, data: bytes) -> Sidecar | None:
         return _read_slots_sidecar(data)
     if kind == "Furniture Layers":
         return _read_layers_sidecar(data)
+    if kind == "Doublers":
+        return _read_doublers_sidecar(data)
     magic = KIDS_MAGIC if kind == "Children" else OUTFITS_MAGIC
     if len(data) < 44 or data[:8] != magic or data[12:20] != SIDECAR_TAG:
         return None
@@ -276,6 +284,21 @@ def _read_layers_sidecar(data: bytes) -> Sidecar | None:
         if not 0 <= place < LAYERS_LIST_PLACES or place in seen or step == 0 or abs(step) > LAYERS_STEP_LIMIT:
             return None
         seen.add(place)
+    save_hash, save_size = struct.unpack_from("<QI", data, 24)
+    return Sidecar(save_hash, save_size)
+
+
+def _read_doublers_sidecar(data: bytes) -> Sidecar | None:
+    """A Doublers file's save, or None when b200upgrades.cpp's ReadDoublers would find it damaged: its header, size,
+    checksum and bits (only the Money and Food Doublers' two)."""
+    if len(data) != DOUBLERS_SIZE or data[:8] != DOUBLERS_MAGIC or data[12:20] != SIDECAR_TAG:
+        return None
+    version, size = struct.unpack_from("<I", data, 8)[0], struct.unpack_from("<I", data, 20)[0]
+    bits = struct.unpack_from("<I", data, 36)[0]
+    if version != SIDECAR_VERSION or size != len(data) or bits & ~DOUBLERS_BITS:
+        return None
+    if struct.unpack_from("<Q", data, len(data) - 8)[0] != fnv1a64(data[:-8]):
+        return None
     save_hash, save_size = struct.unpack_from("<QI", data, 24)
     return Sidecar(save_hash, save_size)
 

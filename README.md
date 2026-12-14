@@ -145,7 +145,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
 - **Copy Player Slot...** copies one family into an empty save slot of the same save folder under a new name
   (`src/vf2_copy_slot.py`; tests: `tests/test_copy_slot.py`). It copies every file kept for the slot: the save,
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
-  (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`), and
+  (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`; and the Revive, Skin Tones,
+  Item Slots, Furniture Layers and Doublers files the same way), and
   `Virtual Families 2 Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
   not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
   when a family window shows the slot; the Run Log says it was left out). The new name is written where Rename Family writes it, in the copied
@@ -1160,8 +1161,20 @@ release bundle, like almost everything else)
   once about head genetics and pays once, only when someone's head, body or head look changed; a skin tone alone is
   free. It writes only through the looks writers Change Appearance uses (the record with Original Looks' patcher
   change, the Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file), no file of its own; one
-  Family History record for each family member changed and one for the purchase), then Choose Time Skip
-  Amount. Each row asks first and is paid
+  Family History record for each family member changed and one for the purchase). Below them come the
+  **Money Doubler** and the **Food Doubler** ($500,000 each; the owner, 2026-12-13: VV's Tech and Food Point Doublers,
+  with VV's pictures 104 and 105, VV's words and VV's checkmark while owned). The Money Doubler doubles every salary
+  payment (the two calls the 4 Salary Payouts slider already takes, `VF2SliderSalaryAdjust`, after the slider); the Food
+  Doubler doubles the food of each grocery bag put in the kitchen (the game's one food source: its CFoodStore::Adjust
+  call, `VF2DoublerFoodSourceAdjust`, before the Food Gained slider). Purchases, cheats, events, the Food Club and
+  every loss are never doubled. Owned, the row says Remove, which takes the Doubler away at once with no refund
+  (VV2). What the family owns is two bits in the executable's `.vf2dbl` section (written by this patcher's executable,
+  0 the normal game); `theGameState::Init` (a new family, Start Over) clears them, and the DLL keeps them per save in
+  `Virtual Families 2 Patcher Data\Doublers\Virtual Families<N>.ldw.dat` (48 bytes, checksummed, tied to that save;
+  the game's backup save, slot + 20, gets the previous file; a save without a Doubler writes none), read back after
+  each load; Copy, Move, Rename and Delete Player Slot and Back Up / Restore Saves carry it as the other per-save
+  files. An executable from before the Doublers refuses them ("The Doublers need the game patched again with this
+  patcher."). Choose Time Skip Amount comes last. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound

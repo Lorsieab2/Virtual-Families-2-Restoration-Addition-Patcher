@@ -16087,6 +16087,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.food_doubler",
+   "english": "Food Doubler",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.for_the_whole_family",
    "english": "For the whole family:",
    "wide": true,
@@ -16206,6 +16215,15 @@
   {
    "name": "upgrades.male_family_members",
    "english": "Male Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.money_doubler",
+   "english": "Money Doubler",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -16438,6 +16456,15 @@
    "is_format": true
   },
   {
+   "name": "upgrades.s_was_removed_no_refund_was_issued",
+   "english": "%s was removed. No refund was issued.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 111 letters; the %s places are filled with the words shown",
+   "max_length": 111,
+   "is_format": true
+  },
+  {
    "name": "upgrades.set_age_to_18",
    "english": "Set Age to 18",
    "wide": true,
@@ -16498,6 +16525,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 168 letters",
    "max_length": 168,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.the_doublers_need_the_game_patched_again",
+   "english": "The Doublers need the game patched again with this patcher. Nothing was bought and no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 330 letters",
+   "max_length": 330,
    "is_format": null
   },
   {
