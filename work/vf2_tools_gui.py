@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import json
 import random
+import struct
 import subprocess
 import threading
 import tkinter as tk
@@ -33,6 +34,8 @@ import vf2_how_to_use
 import vf2_last_names
 import vf2_log_tools
 import vf2_long_paths as lp
+import vf2_answered_questions as answered_questions
+import vf2_reconcile
 import vf2_reconcile_view as reconcile_view
 import vf2_move_slot
 import vf2_rename_family
@@ -1678,6 +1681,7 @@ class ToolsTabMixin:
         dialog._vf2_go_button = go_button  # type: ignore[attr-defined]
         dialog._vf2_start = start  # type: ignore[attr-defined]
         dialog._vf2_choose = choose  # type: ignore[attr-defined]
+        dialog._vf2_refresh = refresh  # type: ignore[attr-defined]   # its line again, after answers are kept
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
         self._hold(dialog)
         return dialog
@@ -1757,9 +1761,17 @@ class ToolsTabMixin:
                 f"{vf2_save_backup.running_game_names(folder, None)} is running.\n\nQuit the game first (from its own menu), then choose Repair Saves & Logs again. "
                 "Repair Saves & Logs never pauses or closes a game. Nothing was changed.", parent=parent)
             return None
+        def look():
+            # The checker, then the read-only reconciliation whose questions the checklist asks (the Virtual
+            # Villagers patcher's "reconcile" kind): one that cannot run is said in the checklist, never an error.
+            checked = vf2_log_tools.check(folder, info.slot)
+            try:
+                return checked, vf2_reconcile.reconcile(folder, info.slot)
+            except (vf2_reconcile.ReconcileError, OSError, ValueError, KeyError, IndexError, struct.error) as exc:
+                return checked, exc
+
         try:
-            result = self._run_with_wait("Checking the logs…\n\nNothing is changed yet.",
-                                         lambda: vf2_log_tools.check(folder, info.slot))
+            result, rec = self._run_with_wait("Checking the logs…\n\nNothing is changed yet.", look)
         except (vf2_log_tools.LogToolError, OSError) as exc:
             self._regrab(parent)
             self.status_var.set("Repair Saves & Logs: the logs could not be checked; nothing was changed.")
@@ -1770,7 +1782,7 @@ class ToolsTabMixin:
             self.status_var.set(f"Repair Saves & Logs: {_who(info)}: nothing to repair.")
         # The checklist always opens, as the Virtual Villagers patcher's does: it also holds Backups... and Game
         # speed..., and every kind is a row (one with nothing to do is shown disabled, with a gray note).
-        return self._show_repair_checklist(parent, folder, info, result)
+        return self._show_repair_checklist(parent, folder, info, result, rec)
 
     def _repair_list_dialog(self, parent: tk.Toplevel, title: str, lines: list[str]) -> tk.Toplevel:
         """A checklist row's whole list (the Virtual Villagers patcher's "Show the list..." window,
@@ -1818,7 +1830,9 @@ class ToolsTabMixin:
         dialog.bind("<Destroy>", lambda event: self._regrab(parent) if event.widget is dialog else None, add="+")
         return dialog
 
-    def _show_repair_checklist(self, parent: tk.Toplevel, folder: Path, info, result) -> tk.Toplevel:
+    def _show_repair_checklist(self, parent: tk.Toplevel, folder: Path, info, result, rec=None) -> tk.Toplevel:
+        """`rec`: the read-only reconciliation (vf2_reconcile.Reconciliation) whose questions are asked here, the
+        error it stopped on, or None (not run)."""
         window, frame = self._scrolling_dialog("Repair Saves & Logs")
         window.transient(parent)
         ttk.Label(frame, text=f"{folder.name}\n{_who(info)}: {result.summary}", font=("Segoe UI", 10, "bold"),
@@ -1891,6 +1905,58 @@ class ToolsTabMixin:
         ttk.Button(speed_row, text="Game speed…", command=speed).pack(side="left")
         ttk.Label(speed_row, text="Set this family's game speed in its save: Paused or Normal"
                                   + (f" (now {speed_now})" if speed_now else "")).pack(side="left", padx=(8, 0))
+        # The read-only reconciliation's questions (the Virtual Villagers patcher's "reconcile" kind of this checklist,
+        # its Answer the questions... and Answered questions...; vf2_answered_questions). Each answer is kept when
+        # Repair is pressed; "Don't know" is not, and is asked again. An answer never changes the save or a log.
+        reconciled = rec if isinstance(rec, vf2_reconcile.Reconciliation) else None
+        asked = answered_questions.questions(reconciled) if reconciled is not None else []
+        held = answered_questions.held_back(reconciled) if reconciled is not None else {}
+        answers: dict[str, str] = {q.qid: vf2_reconcile.DONT_KNOW for q in asked}
+        answered_state: dict = {"changed": {}, "cleared": set(), "asked_again": set()}
+        ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept, and "
+                              "nothing in the save or the logs changes)",
+                  font=("Segoe UI", 9, "bold"), wraplength=640, justify="left").pack(anchor="w", pady=(12, 0))
+        if isinstance(rec, Exception):
+            questions_note = f"The reconciliation could not run: {lp.shown_path(rec)}"
+        elif asked:
+            questions_note = (f"{len(asked)} contradiction(s) between the save, its previous save and the Family "
+                              "History log. Answer them with the button below; \"Don't know (leave it)\" changes "
+                              "nothing and asks again next time.")
+        else:
+            questions_note = "No question waits for your answer."
+        ttk.Label(frame, text=questions_note, wraplength=620, justify="left", foreground=GRAY_NOTE).pack(
+            anchor="w", padx=(22, 0))
+        questions_row = ttk.Frame(frame)
+        questions_row.pack(anchor="w", pady=(4, 0))
+        kept_count = answered_questions.count(folder, info.slot)
+
+        def answer_questions() -> tk.Toplevel:
+            return self._repair_questions(window, asked, answers)
+
+        def answered_list() -> tk.Toplevel | None:
+            return self._answered_questions_dialog(window, folder, info, reconciled, asked, answers, answered_state,
+                                                   answered_changed)
+
+        questions_button = ttk.Button(questions_row, text=f"Answer the {len(asked)} question(s)…",
+                                      command=answer_questions)
+        answered_button = ttk.Button(questions_row, text=f"Answered questions ({kept_count})…", command=answered_list)
+        if asked:
+            questions_button.pack(side="left")
+        answered_button.pack(side="left", padx=(8, 0) if asked else (0, 0))
+        if not kept_count:
+            answered_button.state(["disabled"])
+
+        def answered_changed() -> None:
+            # A question answered before and changed or cleared in Answered questions is asked again here.
+            questions_button.configure(text=f"Answer the {len(asked)} question(s)…")
+            if asked and not questions_button.winfo_ismapped():
+                questions_button.pack(side="left", before=answered_button)
+                answered_button.pack_configure(padx=(8, 0))
+
+        ttk.Label(frame, text=("A question you leave at \"Don't know\" changes nothing and is asked again; any other "
+                               f"answer is kept and not asked again ({len(held)} answered before, not asked now). "
+                               "Answered questions lists them: change an answer or clear it there."),
+                  foreground=GRAY_NOTE, wraplength=640, justify="left").pack(anchor="w")
         buttons = ttk.Frame(frame)
         buttons.pack(anchor="w", pady=(14, 0))
 
@@ -1898,36 +1964,232 @@ class ToolsTabMixin:
             window.destroy()
             self._regrab(parent)
 
+        def answering() -> bool:
+            return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked)
+                    or bool(answered_state["changed"]) or bool(answered_state["cleared"]))
+
         def start() -> None:
             ids = [fix_id for fix_id, var in ticks if var.get()]
-            if not ids:
-                messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair.", parent=window)
+            if not ids and not answering():
+                messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair, or answer a question.",
+                                    parent=window)
                 return
-            try:
-                done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                           lambda: vf2_log_tools.repair(folder, info.slot, ids))
-            except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+            done = None
+            if ids:
+                try:
+                    done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                               lambda: vf2_log_tools.repair(folder, info.slot, ids))
+                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                    self._regrab(window)
+                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
+                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
+                    return
+                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
+                # Every change in the Run Log too (the Family History log has its records): each repair and what it
+                # changed, and the backup made first.
+                self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
+                self._log_links("Repair Saves & Logs", done.backup.links)
+                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
+            message = [vf2_log_tools.describe(done)] if done is not None else []
+            failed = None
+            if answering():
+                # The answers: only the slot's answers file is written (never the save, its previous save or a log),
+                # and every answer kept, changed or cleared goes in the Run Log.
+                try:
+                    lines = answered_questions.keep(folder, info.slot, reconciled.family if reconciled else None,
+                                                    asked, answers, answered_state["changed"],
+                                                    answered_state["cleared"])
+                except OSError as exc:
+                    failed = lp.shown_path(exc)
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers were not kept ({failed}).\n")
+                    message.append(f"Your answers could not be kept ({failed}); they will be asked again.")
+                else:
+                    if lines:
+                        where = answered_questions.path(folder, info.slot).relative_to(folder)
+                        self._append_log(f"Repair Saves & Logs: {_who(info)}: the reconciliation's answers, kept in "
+                                         f"{where} (nothing in the save or the logs was changed):\n"
+                                         + "".join(f"  {line}\n" for line in lines))
+                    message.append(f"The reconciliation's questions you answered: {len(lines)} (kept, and not asked "
+                                   "again; see Answered questions; listed in the Run Log). Your answers changed "
+                                   "nothing in the save or the logs.")
+                    if done is None:
+                        self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(lines)} answer(s) kept, changed "
+                                            "or cleared; nothing else was changed.")
+            if failed is not None and done is None:
                 self._regrab(window)
-                self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
+                messagebox.showerror("Repair Saves & Logs", "\n\n".join(message), parent=window)
                 return
-            self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
-            # Every change in the Run Log too (the Family History log has its records): each repair and what it
-            # changed, and the backup made first.
-            self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
-            self._log_links("Repair Saves & Logs", done.backup.links)
-            self._log_history_links("Repair Saves & Logs", folder, [info.slot])
             close()
-            messagebox.showinfo("Repair Saves & Logs", vf2_log_tools.describe(done), parent=parent)
+            refresh = getattr(parent, "_vf2_refresh", None)
+            if failed is None and answering() and callable(refresh):
+                refresh()                   # the picker's line, with the answers now kept
+            messagebox.showinfo("Repair Saves & Logs", "\n\n".join(message), parent=parent)
 
         ttk.Button(buttons, text="Repair", command=start).pack(side="left")
         ttk.Button(buttons, text="Cancel", command=close).pack(side="left", padx=(8, 0))
+        window._vf2_answers = answers  # type: ignore[attr-defined]
+        window._vf2_asked = asked  # type: ignore[attr-defined]
+        window._vf2_answered_state = answered_state  # type: ignore[attr-defined]
+        window._vf2_answer_questions = answer_questions  # type: ignore[attr-defined]
+        window._vf2_answered_list = answered_list  # type: ignore[attr-defined]
+        window._vf2_questions_button = questions_button  # type: ignore[attr-defined]
+        window._vf2_answered_button = answered_button  # type: ignore[attr-defined]
         window._vf2_rows = shown_rows  # type: ignore[attr-defined]
         window._vf2_lists = lists  # type: ignore[attr-defined]
         window._vf2_backups = backups  # type: ignore[attr-defined]
         window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
+        window._vf2_close = close  # type: ignore[attr-defined]
+        window.protocol("WM_DELETE_WINDOW", close)
+        self._hold(window)
+        return window
+
+    def _repair_questions(self, parent: tk.Toplevel, asked: list, answers: dict) -> tk.Toplevel:
+        """Answer the questions... in Repair Saves & Logs (the Virtual Villagers patcher's _repair_questions): one
+        answer per question, from its own choices, kept in `answers` until Repair is pressed."""
+        window, frame = self._scrolling_dialog("Repair Saves & Logs: your answers")
+        window.transient(parent)
+        ttk.Label(frame, text="Choose an answer to each question. \"Don't know (leave it)\" changes nothing and asks "
+                              "again next time; any other answer is kept when you press Repair, and not asked again. "
+                              "Your answers change nothing in the save or the logs (an answer such as \"give the name "
+                              "back\" is kept, not carried out).",
+                  wraplength=640, justify="left").pack(anchor="w")
+        chosen: dict[str, tuple] = {}
+        for question in asked:
+            ttk.Label(frame, text=f"Reconciliation: {question.text}", wraplength=640, justify="left").pack(
+                anchor="w", pady=(8, 0))
+            var = tk.StringVar(master=window, value=question.shown_of(answers.get(question.qid,
+                                                                                  vf2_reconcile.DONT_KNOW)))
+            ttk.Combobox(frame, textvariable=var, values=question.options, state="readonly", width=60).pack(anchor="w")
+            chosen[question.qid] = (question, var)
+
+        def close() -> None:
+            window.destroy()
+            self._regrab(parent)
+
+        def keep() -> None:
+            for qid, (question, var) in chosen.items():
+                answers[qid] = question.english_of(var.get())
+            close()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(anchor="w", pady=(12, 0))
+        ttk.Button(buttons, text="Keep these answers", command=keep).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=close).pack(side="left", padx=(8, 0))
+        window._vf2_choices = chosen  # type: ignore[attr-defined]
+        window._vf2_keep = keep  # type: ignore[attr-defined]
+        window._vf2_close = close  # type: ignore[attr-defined]
+        window.protocol("WM_DELETE_WINDOW", close)
+        self._hold(window)
+        return window
+
+    def _answered_questions_dialog(self, parent: tk.Toplevel, folder: Path, info, rec, asked: list, answers: dict,
+                                   state: dict, on_change=None) -> tk.Toplevel | None:
+        """Answered questions... in Repair Saves & Logs (the Virtual Villagers patcher's _answered_questions_dialog):
+        every answer kept for this family, with its date and whether a question found now is that one. Change an
+        answer, or clear it (asked again). Nothing is written here: Repair keeps the changes and lists them in the Run
+        Log. A question answered before and still found is asked again in this Repair -- back among Answer the
+        questions, with the new answer chosen (cleared: "Don't know") -- so a changed answer is kept as a first one
+        is."""
+        try:
+            rows = answered_questions.listing(folder, info.slot, rec)
+        except OSError as exc:
+            messagebox.showerror("Answered questions", f"Your answers could not be read ({lp.shown_path(exc)}).",
+                                 parent=parent)
+            return None
+        window, frame = self._scrolling_dialog("Repair Saves & Logs: answered questions")
+        window.transient(parent)
+        ttk.Label(frame, wraplength=700, justify="left", text=(
+            f"{_who(info)} (Save {info.slot}): every question you answered, with your answer. An answer is never asked "
+            "again; only \"Don't know\" is. Change an answer, or tick Clear to be asked again. Nothing changes until "
+            "you press Repair: a question still found is asked again with your new answer chosen, and the Run Log "
+            "lists every change. Your answers change nothing in the save or the logs.")).pack(anchor="w")
+        if not rows:
+            ttk.Label(frame, text="No answer is kept for this family yet.", foreground=GRAY_NOTE).pack(
+                anchor="w", pady=(8, 0))
+        nav = ttk.Frame(frame)
+        nav.pack(anchor="w", pady=(8, 0))
+        body = ttk.Frame(frame)
+        body.pack(anchor="w", fill="x")
+        asked_again = state.setdefault("asked_again", set())
+        choices = {r.ident: tk.StringVar(master=window, value=r.shown(state["changed"].get(r.ident, r.answer)))
+                   for r in rows}
+        clears = {r.ident: tk.BooleanVar(master=window, value=r.ident in state["cleared"]) for r in rows}
+        page = {"n": 0}
+        pages = max(1, (len(rows) + answered_questions.PAGE - 1) // answered_questions.PAGE)
+        page_label = ttk.Label(nav)
+        previous = ttk.Button(nav, text="Previous", command=lambda: turn(-1))
+        following = ttk.Button(nav, text="Next", command=lambda: turn(1))
+        if pages > 1:
+            previous.pack(side="left")
+            following.pack(side="left", padx=(6, 0))
+            page_label.pack(side="left", padx=(8, 0))
+
+        def show() -> None:
+            for widget in body.winfo_children():
+                widget.destroy()
+            start = page["n"] * answered_questions.PAGE
+            for row in rows[start:start + answered_questions.PAGE]:
+                ttk.Label(body, text=f"Reconciliation: {row.text}", wraplength=700, justify="left").pack(
+                    anchor="w", pady=(10, 0))
+                status = ("Asked again in this Repair (Answer the questions)." if row.ident in asked_again
+                          else row.status())
+                ttk.Label(body, text=f"Your answer: {row.shown(row.answer)} (answered {row.date}). {status}",
+                          wraplength=700, justify="left", foreground=GRAY_NOTE).pack(anchor="w")
+                line = ttk.Frame(body)
+                line.pack(anchor="w")
+                if row.options:
+                    ttk.Label(line, text="Change it to:").pack(side="left")
+                    ttk.Combobox(line, textvariable=choices[row.ident], values=[row.shown(o) for o in row.options],
+                                 state="readonly", width=56).pack(side="left", padx=(6, 0))
+                ttk.Checkbutton(line, variable=clears[row.ident], text="Clear (ask again)").pack(side="left",
+                                                                                                padx=(8, 0))
+            page_label.configure(text=f"Page {page['n'] + 1} of {pages} ({len(rows)} answer(s))")
+            previous.state(["disabled"] if page["n"] == 0 else ["!disabled"])
+            following.state(["disabled"] if page["n"] >= pages - 1 else ["!disabled"])
+
+        def turn(step: int) -> None:
+            page["n"] = min(max(0, page["n"] + step), pages - 1)
+            show()
+
+        def close() -> None:
+            window.destroy()
+            self._regrab(parent)
+
+        def keep() -> None:
+            for row in rows:
+                cleared = clears[row.ident].get()
+                shown = choices[row.ident].get()
+                new = row.live.english_of(shown) if row.live is not None else shown
+                state["changed"].pop(row.ident, None)
+                state["cleared"].discard(row.ident)
+                if row.live is not None and (cleared or new != row.answer):
+                    # Asked again in this Repair, the new answer chosen: kept as a first answer is.
+                    if not any(q.qid == row.ident for q in asked):
+                        asked.append(row.live)
+                    answers[row.ident] = vf2_reconcile.DONT_KNOW if cleared else new
+                    asked_again.add(row.ident)
+                    if cleared:
+                        state["cleared"].add(row.ident)
+                elif cleared:
+                    state["cleared"].add(row.ident)
+                elif row.options and new != row.answer:
+                    state["changed"][row.ident] = new
+            if on_change is not None:
+                on_change()
+            close()
+
+        show()
+        buttons = ttk.Frame(frame)
+        buttons.pack(anchor="w", pady=(12, 0))
+        ttk.Button(buttons, text="Keep these changes", command=keep).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=close).pack(side="left", padx=(8, 0))
+        window._vf2_rows = rows  # type: ignore[attr-defined]
+        window._vf2_choices = choices  # type: ignore[attr-defined]
+        window._vf2_clears = clears  # type: ignore[attr-defined]
+        window._vf2_turn = turn  # type: ignore[attr-defined]
+        window._vf2_keep = keep  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)
         self._hold(window)
