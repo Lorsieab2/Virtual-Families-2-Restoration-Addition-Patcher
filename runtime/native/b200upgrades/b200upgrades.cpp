@@ -354,8 +354,10 @@ static int BoxTitled(HWND owner, const wchar_t *title, const wchar_t *text, unsi
     return MessageBoxW(owner, text, title, flags | MB_TOPMOST | MB_SETFOREGROUND);
 #endif
 }
+// Every box of the Upgrades window is titled as the window is: "Villager Upgrades" (VV's, and Virtual Families 1's;
+// the owner, 2026-12-13).
 static int Box(HWND owner, const wchar_t *text, unsigned flags) {
-    return BoxTitled(owner, TRW(L"Upgrades"), text, flags);
+    return BoxTitled(owner, TRW(L"Villager Upgrades"), text, flags);
 }
 
 // ---------------------------------------------------------------- the rows
@@ -1055,16 +1057,13 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
-static int ShowUpgrades(HWND owner, int slot) {
+// VV's caption, "Villager Upgrades" (vv2_origins_icons.rc dialog 212; the owner, 2026-12-13: it was "Upgrades for <name>").
+static int ShowUpgrades(HWND owner) {
     static Template t;
-    wchar_t name[128], caption[256];
-    NameW(Villager(slot), name, 128);
-    const wchar_t *who = name;
-    FormatW(caption, 256, TRW(L"Upgrades for %s"), &who, 1);
     const int skipPrice = TimeSkipPrice();
     wchar_t skipLabel[160];
     TimeSkipLabel(skipLabel, 160, skipPrice);
-    t.Begin(caption, 310, 236);
+    t.Begin(TRW(L"Villager Upgrades"), 310, 236);
     wchar_t price[4][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
@@ -1438,7 +1437,7 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
     // again, until Cancel, Esc, the window's X or the store row. A time skip on its way goes back to the game, which
     // runs it.
     for (;;) {
-        const int row = ShowUpgrades(owner, slot);
+        const int row = ShowUpgrades(owner);
         if (row == ROW_STORE) return 1;
         if (row == ROW_TIME_SKIP) {
             if (BuyTimeSkip(owner)) return 0;            // Time Controls asks, refuses, logs and starts it

@@ -629,3 +629,79 @@ class LongNameCopyTests(unittest.TestCase):
             self.assertEqual(names.parse(entry.data), [member, names.Entry(short, names.FAMILY_ROOM, whole)])
             copy = next(f for f in plan.files if f.path == cs.save_path(folder, 2))
             self.assertEqual(r.parse_family_save(copy.data).nickname, short)
+
+# ------------------------------------------------------------------ Choose Time Skip Amount's file
+
+TIME_SKIP = f"{DATA}/Time Skip"
+
+
+def fnv1a32(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
+def time_skip_file(years: int = 20, done: int = 6, charged: int = 2000, free: int = 0, step: int = 0,
+                   pending: int = 0, version: int = 2) -> bytes:
+    """A Time Skip file as b200time_time.inc writes it (SkipFileWrite): "VF2TSKIP", version 2, years asked for, years
+    lived, years left, money charged, free, the 30 household slots' ages (-1: not at home), the step under way's years
+    and the slots not yet given it, and an FNV-1a 32 of all of that: 164 bytes (version 1: 156, no step words)."""
+    size = 164 if version == 2 else 156
+    out = bytearray(size)
+    out[:8] = b"VF2TSKIP"
+    struct.pack_into("<Iiiiii", out, 8, version, years, done, years - done, charged, free)
+    for i in range(30):
+        struct.pack_into("<i", out, 32 + 4 * i, 40 * i if i < 3 else -1)
+    if version == 2:
+        struct.pack_into("<iI", out, 152, step, pending)
+    struct.pack_into("<I", out, size - 4, fnv1a32(bytes(out[:size - 4])))
+    return bytes(out)
+
+
+class TimeSkipTests(Base):
+    """b200time's Choose Time Skip Amount keeps a paid time skip under way in "Time Skip\\<save>.dat" (removed when
+    none is), and a load of the slot goes on with it, not charged again. A copy that carried it would be a second time
+    skip of the same purchase, so Copy leaves it out, as the Virtual Families 1 patcher leaves its paid-for Event Mail
+    out, and says so; a deleted family's file in the target is set aside with the rest."""
+
+    def test_the_file_is_read_as_its_dll_reads_it(self):
+        self.assertEqual(cs.read_time_skip(time_skip_file()), (20, 6))
+        self.assertEqual(cs.read_time_skip(time_skip_file(version=1)), (20, 6))
+        self.assertEqual(cs.read_time_skip(time_skip_file(years=9, done=9, step=3, pending=0b101)), (9, 9))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(years=9, done=9)))          # 0 years left, no step
+        self.assertIsNone(cs.read_time_skip(time_skip_file(years=73, done=0)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(step=4, pending=1)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(free=2)))
+        damaged = bytearray(time_skip_file())
+        damaged[20] ^= 1
+        self.assertIsNone(cs.read_time_skip(bytes(damaged)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file()[:-1]))
+
+    def test_the_time_skip_files_are_the_slots(self):
+        self.assertEqual(sb.file_slot(Path(TIME_SKIP, "Virtual Families 21.ldw.dat")), 1)
+        self.assertEqual(sb.file_slot(Path(TIME_SKIP, "Virtual Families 221.ldw.dat")), 1)
+        self.assertIsNone(sb.file_slot(Path(TIME_SKIP, "notes.txt")))
+        self.put(f"{TIME_SKIP}/Virtual Families 24.ldw.dat", time_skip_file())
+        self.assertIn(self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat", cs.leftovers(self.folder, 4))
+
+    def test_a_time_skip_under_way_is_left_out_of_a_copy_and_listed(self):
+        mine = self.put(f"{TIME_SKIP}/Virtual Families 21.ldw.dat", time_skip_file())
+        older = self.put(f"{TIME_SKIP}/Virtual Families 221.ldw.dat", time_skip_file(9, 3, version=1))
+        leftover = self.put(f"{TIME_SKIP}/Virtual Families 24.ldw.dat", time_skip_file(5, 1))
+        result = self.copy()
+        why = dict(result.skipped)
+        self.assertEqual(why[mine], "the time skip under way, years lived 6 of 20: it goes on in Save 1 and Save 4 "
+                                    "starts with none, so it is never lived or paid for twice")
+        self.assertIn("years lived 3 of 9", why[older])
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat").exists())
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 224.ldw.dat").exists())
+        self.assertEqual(mine.read_bytes(), time_skip_file())                          # the source's is only read
+        self.assertEqual((result.aside_folder / leftover.relative_to(self.folder)).read_bytes(), time_skip_file(5, 1))
+
+    def test_a_damaged_time_skip_file_is_not_copied(self):
+        damaged = self.put(f"{TIME_SKIP}/Virtual Families 21.ldw.dat", b"VF2TSKIP damaged")
+        result = self.copy()
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat").exists())
+        self.assertEqual(dict(result.skipped)[damaged], "its Time Skip file is damaged; its DLL never reads it")
+

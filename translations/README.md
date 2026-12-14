@@ -131,5 +131,15 @@ the regenerated manifest differs from the committed one, and keeps the regenerat
 run `VT_API_KEY=<key> python -I scripts/translation_record.py` in a full clone and commit the result. You can
 also start the workflow by hand (Actions, Translation record, Run workflow).
 
-The owner accepts a translation that passed both checks by merging it, or by adding the
-**accept-translation** label (which merges it). A check that fails takes the label off again.
+The owner accepts a translation that passed both checks by merging it. Adding the
+**accept-translation** label first runs both checks again; if they pass, the workflow comments that
+the pull request can be merged (naming the commit it checked) and keeps `manifest.json`,
+regenerated with the files, as the run's **`translation-manifest`** download (30 days). If not, it
+takes the label off and comments why. It never merges and pushes nothing.
+
+After merging, the owner commits the manifest through a pull request of its own: the accept run's
+download, or the one `translation-record.yml` keeps. The pull request check refuses `manifest.json`
+in a submission (only `.tsv` files may be shared), so its checks fail on that pull request by
+design and the owner merges it after looking at it. A file whose bytes were recorded keeps its
+recorded date, so a manifest regenerated before the merge is still current after it (unless other
+translations changed in between).

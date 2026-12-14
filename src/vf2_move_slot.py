@@ -10,7 +10,10 @@ changes.
 What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_slot.leftovers)
     * "Virtual Families 2<N>.ldw" and the game's previous save "Virtual Families 2<N+20>.ldw".
     * "Virtual Families 2 Patcher Data\\Children\\..." and "...\\Outfits\\..." sidecars of N and N+20 (and the
-      ".unreadable-K.dat" ones a DLL set aside), and the Names file "...\\Names\\Virtual Families 2<N>.ldw.txt".
+      ".unreadable-K.dat" ones a DLL set aside; every folder of vf2_copy_slot.SLOT_DATA_FOLDERS), the Time Skip file
+      "...\\Time Skip\\Virtual Families 2<N>.ldw.dat" (Choose Time Skip Amount's paid time skip under way: the moved
+      family goes on with it in the target, which Copy never allows), and the Names file
+      "...\\Names\\Virtual Families 2<N>.ldw.txt".
     * Everything in "Virtual Families 2 Patcher\\Save <N>\\": the Family History log, the Family Tree Maker's tree
       file and edits, and its Family Tree folder (the page, report and pictures). Not its "Logs\\Reconciliation"
       (the read-only reconciliation's report, vf2_copy_slot.REGENERATED): once the move is done and verified,
@@ -86,37 +89,71 @@ class GameRunning(MoveError):
 # ---------------------------------------------------------------------------
 
 
-def _walk(root: Path) -> list[Path]:
-    """Every file under ``root`` (never through a link), sorted."""
+def _walk(root: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under ``root`` (never through a link: a junction or a symbolic link, ``root`` itself too, is never
+    entered or listed; each one met is added to ``links`` when given), sorted."""
     found: list[Path] = []
-    if not lp.long_path(root).is_dir() or save_backup._is_link(root):
+    if lp.is_link(root):
+        if links is not None:
+            links.append(root)
+        return found
+    if not lp.long_path(root).is_dir():
         return found
     for entry in sorted(lp.iterdir(root), key=lambda item: item.name.casefold()):
-        if save_backup._is_link(entry):
+        if lp.is_link(entry):
+            if links is not None:
+                links.append(entry)
             continue
         if lp.long_path(entry).is_dir():
-            found += _walk(entry)
+            found += _walk(entry, links)
         elif lp.long_path(entry).is_file():
             found.append(entry)
     return found
 
 
-def slot_files(folder: Path, slot: int) -> list[Path]:
+def slot_files(folder: Path, slot: int, links: list[Path] | None = None) -> list[Path]:
     """Every file tied to save slot ``slot`` of ``folder`` (a save folder, or a whole-folder backup of one): the
     saves N and N+20, their sidecars (and the set-aside ones), the Names file and everything in the patcher's
-    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups."""
+    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups, nor
+    anything behind a link (each link met is added to ``links`` when given)."""
     out: list[Path] = []
-    for path in cs.leftovers(Path(folder), slot, replace=True):
-        if save_backup._is_link(path):
+    for path in cs.leftovers(Path(folder), slot, replace=True, links=links):
+        if cs._linked(Path(folder), path, links):
             continue
         if lp.long_path(path).is_dir():
-            out += _walk(path)
+            out += _walk(path, links)
         elif lp.long_path(path).is_file():
             out.append(path)
     unique: dict[str, Path] = {}
     for path in out:
         unique.setdefault(str(path).casefold(), path)
     return sorted(unique.values(), key=lambda p: str(p).casefold())
+
+
+def slot_of_relative(relative: Path, slot: int) -> bool:
+    """Whether a file at ``relative`` in a save folder is slot ``slot``'s by its path alone, by slot_files' rule
+    (a backup's long file kept under a short name in its Long Paths folder, vf2_save_backup.long_places). The
+    Virtual Villagers patcher's src/vv_move_slot.py slot_of_relative."""
+    relative = Path(relative)
+    parts = relative.parts
+    if not parts:
+        return False
+    if parts[0].casefold() == cs.PATCHER_FOLDER.casefold():               # Virtual Families 2 Patcher\Save <N>\...
+        return len(parts) >= 3 and parts[1].casefold() == f"save {slot}"
+    here = Path()
+    numbers = (slot, slot + OFFSET)
+    own = {str(cs.save_path(here, n)).casefold() for n in numbers}
+    own |= {str(cs.sidecar_path(here, kind, n)).casefold() for kind in cs.SLOT_DATA_FOLDERS for n in numbers}
+    own.add(str(vf2_names.names_path(here, slot)).casefold())
+    if str(relative).casefold() in own:
+        return True
+    # A sidecar a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers).
+    if len(parts) == 3 and parts[0].casefold() == cs.DATA_FOLDER.casefold() \
+            and parts[1].casefold() in {kind.casefold() for kind in cs.SLOT_DATA_FOLDERS}:
+        name = parts[2].casefold()
+        return name.endswith(".dat") and any(
+            name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers)
+    return False
 
 
 def moved_relative(relative: Path, source: int, target: int) -> Path:
@@ -162,6 +199,7 @@ class Plan:
     moved_record: Path | None = None                            # the log file given the Family Moved record
     left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
                                                                 # sent to the Recycle Bin after the move
+    links: list[Path] = field(default_factory=list)             # links met: never entered, moved or moved through
 
     @property
     def shown_name(self) -> str:
@@ -328,8 +366,8 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     after = _with_menu(after, source, EMPTY_SLOT, False)
     plan = Plan(folder, source, target, name, settings, after, overwritten=overwritten)
     try:
-        everything = slot_files(folder, source)
-        plan.removals = slot_files(folder, target)
+        everything = slot_files(folder, source, plan.links)
+        plan.removals = slot_files(folder, target, plan.links)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
     root_s = cs.slot_root(folder, source)
@@ -345,6 +383,9 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
         new_relative = moved_relative(relative, source, target)
         plan.moves.append(Move(path, folder / new_relative, raw, _new_content(relative, raw, source, target)))
     with_moved_record(plan, vf2_names.Book(folder).full(source, plan.shown_name), when)
+    # Nothing set aside, nor moved into, through a link (a "Save <N>" folder that is a link included).
+    cs.refuse_links_in_the_way(folder, plan.removals, error=MoveError)
+    cs.refuse_links_in_the_way(folder, [m.target for m in plan.moves], error=MoveError)
     # Every place a file goes must be free once the target's files are set aside: nothing is ever written over.
     removing = {str(p).casefold() for p in plan.removals}
     places = [m.target for m in plan.moves]
@@ -458,6 +499,7 @@ class MoveResult:
     recycled: list[Path] = field(default_factory=list)           # of left_out: sent to the Recycle Bin
     not_recycled: list[Path] = field(default_factory=list)       # of left_out: still in Save <S>
     recycle_problem: str | None = None                           # why not_recycled are still there
+    links: list[Path] = field(default_factory=list)              # links met (the backup's too): skipped, never followed
 
 
 @dataclass
@@ -511,9 +553,9 @@ def _move_one(folder: Path, move: Move, done: _Done, fail: bool = False) -> None
 
 def _remove_empty(root: Path, removed: list[Path]) -> None:
     """The folders under ``root`` (and ``root``) left empty, removed deepest first; anything left in one stays."""
-    if not lp.long_path(root).is_dir() or save_backup._is_link(root):
+    if not lp.long_path(root).is_dir() or lp.is_link(root):
         return
-    folders = [lp.plain_path(dirpath) for dirpath, _dirs, _files in os.walk(lp.long_path(root))]
+    folders = [dirpath for dirpath, _dirs, _files in lp.walk(root)]       # never into a link
     for sub in sorted(folders, key=lambda p: -len(p.parts)):
         try:
             if not any(lp.iterdir(sub)):
@@ -658,7 +700,7 @@ def move_slot(
     return MoveResult(folder, source, target, plan.shown_name, backup,
                       [(m.source, m.target) for m in plan.moves], [m.target for m in plan.moves if m.data is not None],
                       list(plan.removals), aside, plan.overwritten, list(plan.left_out), recycled, not_recycled,
-                      problem)
+                      problem, cs.merged_links(plan.links, backup.links))
 
 
 def _shell(paths: list[Path]) -> None:
