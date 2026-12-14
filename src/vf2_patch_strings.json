@@ -9139,6 +9139,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_few_friends_need_reminders_but_everyon",
+   "english": "A few friends need reminders, but everyone makes a sincere effort.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 237 letters",
+   "max_length": 237,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_few_weeks_later_name_shares_what_the_n",
+   "english": "A few weeks later, {name} shares what the name means, when ready.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 234 letters",
+   "max_length": 234,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_forgotten_sandwich_behind_the_fridge",
    "english": "A forgotten sandwich behind the fridge.",
    "wide": true,
@@ -9166,6 +9184,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_kind_talk_at_breakfast_helps_name_deci",
+   "english": "A kind talk at breakfast helps {name} decide to share it sooner.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 231 letters",
+   "max_length": 231,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_lake_cabin",
    "english": "a lake cabin",
    "wide": true,
@@ -9181,6 +9208,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_little_rain_moves_the_party_under_the",
+   "english": "A little rain moves the party under the picnic shelter. Nobody minds.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 207 letters",
+   "max_length": 207,
    "is_format": null
   },
   {
@@ -9436,8 +9472,26 @@
    "is_format": null
   },
   {
+   "name": "customevents.ask_for_a_small_celebration",
+   "english": "Ask for a Small Celebration",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
    "name": "customevents.ask_for_a_tour_later",
    "english": "Ask for a Tour Later",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.ask_respectful_questions",
+   "english": "Ask Respectful Questions",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -9451,6 +9505,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 90 letters",
    "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.ask_what_would_help",
+   "english": "Ask What Would Help",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -9496,6 +9559,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 93 letters",
    "max_length": 93,
+   "is_format": null
+  },
+  {
+   "name": "customevents.bring_a_dish",
+   "english": "Bring a Dish",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -10219,6 +10291,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.explain_affection_and_choice",
+   "english": "Explain Affection and Choice",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters",
+   "max_length": 84,
+   "is_format": null
+  },
+  {
    "name": "customevents.family_member_in_the_picture",
    "english": "Family member in the picture:",
    "wide": true,
@@ -10381,6 +10462,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.friends_start_using_it_right_away_and_it",
+   "english": "Friends start using it right away, and it sounds just right.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 219 letters",
+   "max_length": 219,
+   "is_format": null
+  },
+  {
    "name": "customevents.from_100_000_to_100_000_not_0_fill_in_to",
    "english": "From -100,000 to 100,000 (not 0). Fill in To for a random amount from Amount to To; leave To empty for that exact amount. The food never goes below 0.",
    "wide": true,
@@ -10473,6 +10563,15 @@
   {
    "name": "customevents.go_and_cheer",
    "english": "Go and Cheer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.go_and_dance",
+   "english": "Go and Dance",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -10597,6 +10696,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.hang_out_like_always",
+   "english": "Hang Out Like Always",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.happiness",
    "english": "Happiness",
    "wide": true,
@@ -10649,6 +10757,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.help_decorate",
+   "english": "Help Decorate",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "customevents.help_fix_it",
@@ -10784,6 +10901,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.hug_your_child_first",
+   "english": "Hug Your Child First",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "customevents.ignore_it",
@@ -10975,6 +11101,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.let_the_child_decide_who_to_tell",
+   "english": "Let the Child Decide Who to Tell",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "customevents.let_the_questions_wait",
+   "english": "Let the Questions Wait",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.let_them_play",
    "english": "Let Them Play",
    "wide": true,
@@ -10993,12 +11137,30 @@
    "is_format": null
   },
   {
+   "name": "customevents.listen_and_learn",
+   "english": "Listen and Learn",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.little_bottle_of_colored_sand",
    "english": "little bottle of colored sand",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 87 letters",
    "max_length": 87,
+   "is_format": null
+  },
+  {
+   "name": "customevents.little_by_little_the_whole_family_gets_u",
+   "english": "Little by little, the whole family gets used to it.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
    "is_format": null
   },
   {
@@ -11128,6 +11290,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_admits_to_feeling_unsure_but_stays",
+   "english": "{name} admits to feeling unsure, but stays just as close.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_and_some_friends_want_to_practice_t",
    "english": "{name} and some friends want to practice their band in the garage. They know three songs. Two of them are the same song.",
    "wide": true,
@@ -11161,6 +11332,51 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 432 letters",
    "max_length": 432,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_decides_a_quiet_congratulations_at",
+   "english": "{name} decides a quiet \"congratulations\" at dinner feels better.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 231 letters",
+   "max_length": 231,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_decides_that_crushes_sound_like_a_l",
+   "english": "{name} decides that crushes sound like a lot of work and goes back to {his} dessert.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 291 letters",
+   "max_length": 291,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_decides_the_notebook_is_just_for_hi",
+   "english": "{name} decides the notebook is just for {him}.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 177 letters",
+   "max_length": 177,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_feels_heard_without_telling_everyth",
+   "english": "{name} feels heard without telling everything.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 177 letters",
+   "max_length": 177,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_feels_relieved_to_go_at_his_own_pac",
+   "english": "{name} feels relieved to go at {his} own pace.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 138 letters",
+   "max_length": 138,
    "is_format": null
   },
   {
@@ -11200,6 +11416,15 @@
    "is_format": true
   },
   {
+   "name": "customevents.name_gets_more_comfortable_with_a_few_ne",
+   "english": "{name} gets more comfortable with a few new words.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 189 letters",
+   "max_length": 189,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_got_his_first_paycheck_from_a_summe",
    "english": "{name} got {his} first paycheck from a summer job and spent part of it taking the whole family out for burgers. {He} insisted on paying. {He} also insisted everyone notice {he} was paying.",
    "wide": true,
@@ -11236,6 +11461,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_hangs_paper_lanterns_in_every_tree",
+   "english": "{name} hangs paper lanterns in every tree in the park.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 162 letters",
+   "max_length": 162,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_happily_goes_back_to_building_a_pil",
+   "english": "{name} happily goes back to building a pillow fort.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_has_a_big_presentation_at_work_tomo",
    "english": "{name} has a big presentation at work tomorrow and practiced it on the family at dinner. Twice. The kids can now give it too.",
    "wide": true,
@@ -11251,6 +11494,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 204 letters",
    "max_length": 204,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_has_been_thinking_about_a_new_name",
+   "english": "{name} has been thinking about a new name, one that feels more like {his} own, and asks the family to try it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 339 letters",
+   "max_length": 339,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_has_been_watching_the_grown_ups_at",
+   "english": "{name} has been watching the grown-ups at home and asks a big question at dinner: \"Why do people fall in love?\"",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 333 letters",
+   "max_length": 333,
    "is_format": null
   },
   {
@@ -11290,6 +11551,33 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_hears_that_a_family_can_have_a_mom",
+   "english": "{name} hears that a family can have a mom and a dad, two moms, two dads or just one parent, and that love is what makes it a family.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 435 letters",
+   "max_length": 435,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_hears_that_two_people_can_care_abou",
+   "english": "{name} hears that two people can care about each other so much that they choose to build a life together.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 354 letters",
+   "max_length": 354,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_helps_choose_how_to_spell_the_new_n",
+   "english": "{name} helps choose how to spell the new name, and a favorite shirt.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 243 letters",
+   "max_length": 243,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_cured",
    "english": "{name} is cured.",
    "wide": true,
@@ -11314,6 +11602,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 222 letters",
    "max_length": 222,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_learns_that_a_best_friend_and_a_swe",
+   "english": "{name} learns that a best friend and a sweetheart are not always the same thing.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 279 letters",
+   "max_length": 279,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_learns_that_some_grown_ups_are_happ",
+   "english": "{name} learns that some grown-ups are happiest on their own, and that's okay too.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 282 letters",
+   "max_length": 282,
    "is_format": null
   },
   {
@@ -11398,12 +11704,30 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_realizes_a_good_friend_doesn_t_need",
+   "english": "{name} realizes a good friend doesn't need every detail to be there for someone.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 279 letters",
+   "max_length": 279,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_rode_a_bike_all_the_way_to_the_end",
    "english": "{name} rode a bike all the way to the end of the street without anyone holding on. {He} didn't know nobody was holding on until {he} turned around. Then {he} fell over. Then {he} got right back on.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 591 letters",
    "max_length": 591,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_s_best_friend_shared_some_big_perso",
+   "english": "{name}'s best friend shared some big personal news today about who they are. {name} was surprised, and wants to answer kindly.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 378 letters",
+   "max_length": 378,
    "is_format": null
   },
   {
@@ -11423,6 +11747,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.name_s_potato_salad_is_gone_in_ten_minut",
+   "english": "{name}'s potato salad is gone in ten minutes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 135 letters",
+   "max_length": 135,
+   "is_format": null
   },
   {
    "name": "customevents.name_s_teacher",
@@ -11458,6 +11791,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 303 letters",
    "max_length": 303,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_slips_up_now_and_then_and_corrects",
+   "english": "{name} slips up now and then, and corrects it gently.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 198 letters",
+   "max_length": 198,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_smiles_every_time_someone_at_home_s",
+   "english": "{name} smiles every time someone at home says the new name out loud.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 204 letters",
+   "max_length": 204,
    "is_format": null
   },
   {
@@ -11497,6 +11848,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_tries_out_one_more_name_before_deci",
+   "english": "{name} tries out one more name before deciding.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 180 letters",
+   "max_length": 180,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_turned_sixteen_this_week_the_cake_h",
    "english": "{name} turned sixteen this week. The cake had sixteen candles and one \"for luck,\" and it took three breaths to blow them all out. {name} says {he} feels \"basically the same.\" {He} is standing a little taller.",
    "wide": true,
@@ -11512,6 +11872,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 339 letters",
    "max_length": 339,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_wants_to_tell_the_family_something",
+   "english": "{name} wants to tell the family something important about who {he} is, but isn't ready for everyone to know at once.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 348 letters",
+   "max_length": 348,
    "is_format": null
   },
   {
@@ -11593,6 +11962,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.nobody_asks_for_a_reason_and_nobody_need",
+   "english": "Nobody asks for a reason, and nobody needs one.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 180 letters",
+   "max_length": 180,
    "is_format": null
   },
   {
@@ -11719,6 +12097,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 468 letters",
    "max_length": 468,
+   "is_format": null
+  },
+  {
+   "name": "customevents.one_of_name_s_children_asks_to_be_called",
+   "english": "One of {name}'s children asks to be called by a different name, and to dress a little differently. {name} wants to understand.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 378 letters",
+   "max_length": 378,
    "is_format": null
   },
   {
@@ -11965,6 +12352,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.practice_the_new_name",
+   "english": "Practice the New Name",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.promote",
    "english": "Promote",
    "wide": true,
@@ -12145,6 +12541,15 @@
    "is_format": true
   },
   {
+   "name": "customevents.say_the_friendship_matters",
+   "english": "Say the Friendship Matters",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.school_is_closed_because_of_the_snow_nam",
    "english": "School is closed because of the snow! {name} is outside before breakfast, building something that is either a snowman or a very short dragon.",
    "wide": true,
@@ -12201,6 +12606,24 @@
   {
    "name": "customevents.sell_some_old_things",
    "english": "Sell Some Old Things",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.send_a_card",
+   "english": "Send a Card",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.share_only_part_of_it",
+   "english": "Share Only Part of It",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -12280,6 +12703,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.skip_the_explanation",
+   "english": "Skip the Explanation",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.smooth_flat_stone_for_skipping_next_time",
    "english": "smooth flat stone for skipping \"next time\"",
    "wide": true,
@@ -12340,6 +12772,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.someone_at_the_table_tells_the_story_of",
+   "english": "Someone at the table tells the story of meeting a very special person for the first time.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 306 letters",
+   "max_length": 306,
    "is_format": null
   },
   {
@@ -12667,6 +13108,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.subject_you_re_invited_dear_family_famil",
+   "english": "Subject: You're Invited!\n\nDear {family} family, three couples on our street are getting married on the same Saturday, so we're throwing one big wedding party in the park for all of them: Rosa and Dan, Mike and Theo, and Grace and June. Everyone is welcome. Bring your dancing shoes!",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
    "name": "customevents.surprise_bake_sale_leftovers",
    "english": "Surprise Bake Sale Leftovers",
    "wide": true,
@@ -12685,12 +13135,48 @@
    "is_format": null
   },
   {
+   "name": "customevents.talk_about_different_families",
+   "english": "Talk About Different Families",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 87 letters",
+   "max_length": 87,
+   "is_format": null
+  },
+  {
    "name": "customevents.tech_points_this_game_has_none_prices_an",
    "english": "- Tech points: this game has none. Prices and gifts are money here (the Money effect).",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 258 letters",
    "max_length": 258,
+   "is_format": null
+  },
+  {
+   "name": "customevents.tell_a_gentle_family_story",
+   "english": "Tell a Gentle Family Story",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.tell_friends_the_new_name",
+   "english": "Tell Friends the New Name",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.tell_one_trusted_person",
+   "english": "Tell One Trusted Person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -12829,6 +13315,60 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_child_chooses_who_to_tell_and_when_n",
+   "english": "The child chooses who to tell, and when.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 159 letters",
+   "max_length": 159,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_child_feels_safe_and_loved_no_effect",
+   "english": "The child feels safe and loved.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 132 letters",
+   "max_length": 132,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_child_is_glad_and_then_asks_for_a_li",
+   "english": "The child is glad, and then asks for a little quiet time.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_child_only_asks_name_to_listen_no_ef",
+   "english": "The child only asks {name} to listen.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 150 letters",
+   "max_length": 150,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_child_wants_to_keep_it_in_the_family",
+   "english": "The child wants to keep it in the family for now.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 186 letters",
+   "max_length": 186,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_couples_write_back_with_a_thank_you",
+   "english": "The couples write back with a thank-you note and a photo of all six of them.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 267 letters",
+   "max_length": 267,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_desert_canyon",
    "english": "the desert canyon",
    "wide": true,
@@ -12898,6 +13438,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_family_bakes_a_cake_with_the_new_nam",
+   "english": "The family bakes a cake with the new name written on top in icing.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 198 letters",
+   "max_length": 198,
    "is_format": null
   },
   {
@@ -12973,6 +13522,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_family_respects_name_s_privacy_and_d",
+   "english": "The family respects {name}'s privacy and doesn't ask for more.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 225 letters",
+   "max_length": 225,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_family_s_are_home_from_destination_a",
    "english": "The {family}s are home from {DESTINATION}, and everyone has a story to tell.",
    "wide": true,
@@ -13042,6 +13600,42 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 171 letters",
    "max_length": 171,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_friend_answers_what_they_re_comforta",
+   "english": "The friend answers what they're comfortable sharing.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 195 letters",
+   "max_length": 195,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_friend_asks_for_a_little_privacy_and",
+   "english": "The friend asks for a little privacy, and {name} respects it.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 222 letters",
+   "max_length": 222,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_friend_says_that_s_exactly_what_they",
+   "english": "The friend says that's exactly what they needed to hear.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 207 letters",
+   "max_length": 207,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_friend_who_needed_time",
+   "english": "The Friend Who Needed Time",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -13171,6 +13765,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_name_that_fits",
+   "english": "The Name That Fits",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_neighbors_sprinkler_is_stuck_and_is",
    "english": "The neighbors' sprinkler is stuck and is watering your whole yard, the path and the mail carrier.",
    "wide": true,
@@ -13186,6 +13789,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 141 letters",
    "max_length": 141,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_one_name_picks_listens_warmly_and_ke",
+   "english": "The one {name} picks listens warmly and keeps it safe.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 201 letters",
+   "max_length": 201,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_parent_who_wanted_to_understand",
+   "english": "The Parent Who Wanted to Understand",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
    "is_format": null
   },
   {
@@ -13218,6 +13839,15 @@
   {
    "name": "customevents.the_principal_s_office",
    "english": "- the Principal's office",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_private_truth",
+   "english": "The Private Truth",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -13279,6 +13909,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_story_of_a_very_awkward_first_meetin",
+   "english": "The story of a very awkward first meeting makes {name} laugh until {he} gets the hiccups.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 267 letters",
+   "max_length": 267,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_suitcases_are_finally_unpacked_after",
    "english": "The suitcases are finally unpacked after the family's trip to {DESTINATION}.",
    "wide": true,
@@ -13312,6 +13951,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 135 letters",
    "max_length": 135,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_three_couples_cut_one_giant_cake_tog",
+   "english": "The three couples cut one giant cake together, and the first dance turns into everybody's dance.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 288 letters",
+   "max_length": 288,
    "is_format": null
   },
   {
@@ -13411,6 +14059,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 126 letters",
    "max_length": 126,
+   "is_format": null
+  },
+  {
+   "name": "customevents.they_agree_to_talk_about_it_again_only_i",
+   "english": "They agree to talk about it again only if the friend wants to.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 225 letters",
+   "max_length": 225,
+   "is_format": null
+  },
+  {
+   "name": "customevents.they_aren_t_sure_what_to_say_so_they_ask",
+   "english": "They aren't sure what to say, so they ask how they can help.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 219 letters",
+   "max_length": 219,
    "is_format": null
   },
   {
@@ -13711,6 +14377,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.they_spend_the_afternoon_playing_video_g",
+   "english": "They spend the afternoon playing video games, same as always.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 222 letters",
+   "max_length": 222,
+   "is_format": null
+  },
+  {
    "name": "customevents.they_stopped_at_the_world_s_second_large",
    "english": "They stopped at the world's second-largest ball of yarn.",
    "wide": true,
@@ -13990,6 +14665,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.try_the_name_at_home_first",
+   "english": "Try the Name at Home First",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.upset_stomach",
    "english": "upset stomach",
    "wide": true,
@@ -14019,6 +14703,15 @@
   {
    "name": "customevents.volunteer",
    "english": "Volunteer",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.wait_until_ready",
+   "english": "Wait Until Ready",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14125,6 +14818,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.why_do_people_fall_in_love",
+   "english": "Why Do People Fall in Love?",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
    "name": "customevents.won_the_class_art_contest",
    "english": "won the class art contest",
    "wide": true,
@@ -14152,12 +14854,30 @@
    "is_format": null
   },
   {
+   "name": "customevents.write_it_down_first",
+   "english": "Write It Down First",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.write_your_own_event_here_its_title_what",
    "english": "Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 486 letters",
    "max_length": 486,
+   "is_format": null
+  },
+  {
+   "name": "customevents.writing_it_in_a_notebook_makes_the_words",
+   "english": "Writing it in a notebook makes the words easier to find.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 207 letters",
+   "max_length": 207,
    "is_format": null
   },
   {
@@ -14185,6 +14905,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 153 letters",
    "max_length": 153,
+   "is_format": null
+  },
+  {
+   "name": "customevents.you_re_invited",
+   "english": "You're Invited!",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {

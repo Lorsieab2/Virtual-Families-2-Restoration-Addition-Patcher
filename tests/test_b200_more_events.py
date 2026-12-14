@@ -2,7 +2,7 @@
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (67 written events, all valid, 28 Email and 39 Popup, and the 3 mixers; the draft's names turned into placeholders), the generated
+* always: the list (73 written events, all valid, 29 Email and 44 Popup, 6 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -56,10 +56,10 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 67
+    assert len(me.all_events()) == len(events) == 73
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 29)] + [f"P{i:02d}" for i in range(1, 40)]
-    assert [ev.more.kind for ev in events].count("email") == 28
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 30)] + [f"P{i:02d}" for i in range(1, 45)]
+    assert [ev.more.kind for ev in events].count("email") == 29
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
@@ -71,6 +71,36 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     needs = {ev.title: me.needs_for(ev) for ev in events}
     assert needs["Snow Day"] == ("snow",) and needs["Rainy Day Puddles"] == ("rain or storm",)
     assert needs["Weather Gadget"] == ("normal or sunny",) and needs["Movie Night"] == ("tv",)
+
+
+PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
+    "families": ["P40", "E29"],
+    "names": ["P41", "P42", "P43", "P44"],
+}
+
+
+def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
+    # each pack event says its pack; PACKS names each pack and the row that turns it on (More Events itself, until
+    # the owner decides whether the packs get a row of their own)
+    import export_offline_patch_bundle as exporter
+    assert {k: v[1] for k, v in me.PACKS.items()} == {"families": "more_events", "names": "more_events"}
+    assert {s["id"] for s in exporter.SETTINGS} >= {row for _, row in me.PACKS.values()}
+    assert {pack: [ev.more.id for ev in me.pack_events(pack, "VF2")] for pack in me.PACKS} == PACK_EVENTS
+    packed = [ev.more.id for ev in me.events_for("VF2") if ev.more.pack]
+    assert sorted(packed) == sorted(sum(PACK_EVENTS.values(), []))
+    # the natural draw's slots: a pack's events of one kind are one slot, everything else one each
+    slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
+    assert ("P41", "P42", "P43", "P44") in slots["popup"] and ("P40",) in slots["popup"]
+    assert ("E29",) in slots["email"] and ("M03",) in slots["email"] and ("M01",) in slots["popup"]
+    every = [i for kind in slots for slot in slots[kind] for i in slot]
+    assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 3   # the 4 names events: 1 slot
+    # a pack the list does not know is refused, and a player's own file never reads Pack:
+    bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
+                   more=me.MoreSyntax)
+    assert any("Pack: write families, names" in p for p in bad[0].problems)
+    own = ce.parse("Event: A\nText: x\nPack: names\n", "t.txt")
+    assert own[0].more is None and any("unknown line Pack:" in p for p in own[0].problems)
 
 
 def test_the_extra_lines_are_refused_in_a_players_own_file():
@@ -154,7 +184,7 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 67, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 73, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
 
@@ -1188,6 +1218,7 @@ def test_src_and_work_hold_the_same_more_events():
 PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for granted about its person
     "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
     "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
+    "P44": ("their child 5+",),                  # The Parent Who Wanted to Understand: "Hug Your Child First"
 }
 
 
@@ -1291,9 +1322,9 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 70 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 76 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 75"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
 
