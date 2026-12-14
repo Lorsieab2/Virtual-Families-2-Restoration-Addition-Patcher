@@ -196,14 +196,17 @@ class BackupTests(Base):
         self.junction(backup / "Linked")           # and the backup holds a link
         before = contents(self.outside)
         with held(self.outside / "sentinel.txt"):
-            plan = sb.plan_restore(self.folder, backup)
-            result = sb.restore_backup(self.folder, backup, processes=tc.NoGame(), now=LATER)
-        self.assertGreaterEqual(self.relative(plan.links), {f"{PATCHER}/Save 2", f"Backups/{backup.name}/Linked"})
-        self.assertFalse(any("Save 2" in p.parts for p in plan.add + plan.replace + plan.remove))
-        if result.before_restore is not None:
-            self.assertTrue(no_outside_file(f.relative for f in result.before_restore.files))
-        self.assertOutsideUntouched(before)
-        sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
+            # Save 2's files would be written through the link: the whole-folder restore is refused, nothing changed
+            with self.assertRaisesRegex(sb.RestoreRefused, "a link"):
+                sb.plan_restore(self.folder, backup)
+            with self.assertRaisesRegex(sb.RestoreRefused, "a link"):
+                sb.restore_backup(self.folder, backup, processes=tc.NoGame(), now=LATER)
+            self.assertTrue(lp.is_link(save2))
+            # Save 1 writes nothing near the link: restored, the backup's own link skipped
+            plan = sb.plan_restore(self.folder, backup, slot=1)
+            self.assertIn(f"Backups/{backup.name}/Linked", self.relative(plan.links))
+            self.assertFalse(any("Linked" in p.parts for p in plan.add + plan.replace + plan.remove))
+            sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
         self.assertOutsideUntouched(before)
 
     def test_delete_backup_removes_a_link_in_it_as_the_link(self):
