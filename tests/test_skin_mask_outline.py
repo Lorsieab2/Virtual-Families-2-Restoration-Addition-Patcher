@@ -207,6 +207,38 @@ def test_b200skin_counts_as_the_recolour_does():
     assert "(body[8] == 1 || body[8] == 8)" in src and "*soft = depth == 8;" in src  # the format: the bit depth
     tables = (ROOT / "runtime" / "native" / "b200skin" / "skin_tables.h").read_text(encoding="utf-8")
     assert f"SkinOutline = {A.MASK_OUTLINE};" in tables and A.MASK_OUTLINE == C.MASK_OUTLINE == 254
+    lips = src[src.index("static void ToneLips("):]
+    lips = lips[:lips.index("\n}\n")]
+    assert "return m != SkinOutline && Share(m, alpha(i)) != 0;" in lips       # the outline is not skin to the lips
+    assert lips.count("Share(") == 1
+
+
+# ---- the lips: found, and their cheek taken, as on a mask without the outline ----------------------------------------
+
+# (sheet, row): a head row whose outline touches its lips' search (female_heads10 row 26 lost 4 lip pixels to it, and
+# moved others, before the lips left the outline out).
+LIP_ROWS = (("female_heads10.png", 26),)
+
+
+@pytest.mark.parametrize("tone", [1, 5, 10])
+@pytest.mark.parametrize("sheet,row", LIP_ROWS)
+def test_the_outline_never_moves_the_lips_or_the_skin_of_a_head(sheet, row, tone):
+    """Every pixel the recolour tones on the mask without its outline (the skin and the lips) is toned exactly the
+    same with it."""
+    if not WORKBENCH or not (Path(WORKBENCH) / "layers").is_dir():
+        pytest.skip("VF2_SKIN_WORKBENCH is not set to the Skin Tones workbench's VF2 folder")
+    entry = next(m for m in ENTRIES["masks"] if m["sheet"] == sheet)
+    w, h, values = A.read_mask((C.OUT / sheet).read_bytes())
+    art = C.read_art(Path(WORKBENCH) / "layers" / sheet[:-4] / "Game art (locked).png", (h, w))
+    ch = h // entry["rows"]
+    data = np.ascontiguousarray(art[row * ch:(row + 1) * ch]).tobytes()
+    members = A.band_members(data, values, w, ch, 0, row * ch, w)
+    outline = A.band_outline(values, w, ch, 0, row * ch, w)
+    assert outline and sheet.lower() in A.HEAD_SHEETS
+    cell, people = w // A.COLUMNS[sheet], A.PEOPLE_ACROSS[sheet]
+    old = A.Band(data, {i: s for i, s in members.items() if i not in outline}, w, cell, people, True).toned(tone)
+    new = A.Band(data, members, w, cell, people, True, outline).toned(tone)
+    assert {i: new.get(i) for i in old} == old
 
 
 # ---- the portrait bodies (highrez_bodies_final2) -------------------------------------------------------------------

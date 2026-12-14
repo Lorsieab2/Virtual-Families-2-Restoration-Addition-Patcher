@@ -1762,8 +1762,9 @@ static void ToneLips(const Picture &mask, unsigned mx0, unsigned my0, const SdlS
 #define SKIN_RGB(p) ((((p) >> rs) & 0xFF) | (((p) >> gs) & 0xFF) << 8 | (((p) >> bs) & 0xFF) << 16)
     auto pixel = [&](int i) -> unsigned { return SKIN_IN(i % w, i / w); };
     auto alpha = [&](int i) -> unsigned { return SKIN_ALPHA(pixel(i)); };
-    auto marked = [&](int i) -> bool {
-        return Share(MaskAt(mask, mx0 + (unsigned)(i % w), my0 + (unsigned)(i / w)), alpha(i)) != 0;
+    auto marked = [&](int i) -> bool {                  // the skin's outline (SkinOutline) is not skin to the lips
+        const unsigned m = MaskAt(mask, mx0 + (unsigned)(i % w), my0 + (unsigned)(i / w));
+        return m != SkinOutline && Share(m, alpha(i)) != 0;
     };
     auto lab = [&](int i, double out[3]) { Lab(SKIN_RGB(pixel(i)), out); };
     auto light = [&](int i) -> double { double v[3]; lab(i, v); return v[0]; };

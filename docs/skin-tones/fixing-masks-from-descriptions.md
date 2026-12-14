@@ -533,7 +533,9 @@ held many faint painted pixels, so leaving out every pixel under alpha 128 (Virt
 moved the bodies too. So every mask is now an 8-bit grey picture, and an outline pixel is 254 (`MASK_OUTLINE`): toned
 wholly (its share is 255, as the art draws it part see-through), but never counted in its person's percentiles, middle
 or frame sizes (`src/vf2_skin_art.py` `Band.counted`, `runtime/native/b200skin/b200skin.cpp` `Counted`, `SkinOutline`
-in `skin_tables.h`). Every other skin pixel is 255 (the paint was the art's own alpha, so its share was 255 already;
+in `skin_tables.h`). On a head sheet the lips are found, and their cheek taken, as on a mask without the outline (an
+outline pixel is not skin to them: `Band._toned_lips`, b200skin.cpp `ToneLips`; counted as skin there, it took 4 lip
+pixels of female_heads10 row 26 and moved others). Every other skin pixel is 255 (the paint was the art's own alpha, so its share was 255 already;
 the 235 painted pixels of alpha 254 would otherwise read as the outline). The DLL and `vf2_skin_art` still read a
 1-bit mask by its PNG bit depth, and it holds no outline.
 

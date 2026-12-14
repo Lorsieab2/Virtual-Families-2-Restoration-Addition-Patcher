@@ -680,8 +680,10 @@ class Band:
         return out
 
     def _toned_lips(self, out: dict, pixels, tone, centre: float, down: float, up: float) -> None:
-        """Each head (cell) of one person: its lips in their own colour on the tone (b200skin.cpp ToneLips)."""
+        """Each head (cell) of one person: its lips in their own colour on the tone (b200skin.cpp ToneLips).  The skin's
+        outline is not skin here: the lips are found, and their cheek taken, as on a mask without it."""
         w, cell = self.width, self.cell
+        skin = {i: s for i, s in self.shares.items() if i not in self.outline}
         height = len(self.data) // 4 // w
         solid_any = any(self.counted(i) for i in pixels)
         by_cell: dict[int, list[int]] = {}
@@ -693,7 +695,7 @@ class Band:
                 continue
             x0, x1 = k * cell, min((k + 1) * cell, w)
             if k not in self._mouths:               # the lips do not change with the tone
-                self._mouths[k] = lip_pixels(self.data, w, head, self.shares)
+                self._mouths[k] = lip_pixels(self.data, w, [i for i in head if i in skin], skin)
             mouth = set(self._mouths[k])
             for piece in _pieces(mouth, w):
                 # the cheek round each piece of the lips: the head's mask within two pixels of it (a mouth pulled out
@@ -701,7 +703,7 @@ class Band:
                 ring = sorted({j for i in piece for dy in range(-2, 3) for dx in range(-2, 3)
                                for y, x in [(i // w + dy, i % w + dx)]
                                if 0 <= y < height and x0 <= x < x1 for j in [y * w + x]
-                               if j in self.shares and j not in mouth})
+                               if j in skin and j not in mouth})
                 if not ring:
                     continue
                 art = [oklab(*self.colours[j]) for j in ring]
