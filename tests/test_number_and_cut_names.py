@@ -515,3 +515,64 @@ def test_the_checklist_shows_both_rows_and_the_run_log_gets_every_change(tk_root
     run_log = app.log_text.get("1.0", "end")
     assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "(before repair)" in run_log
     dialog.destroy()
+
+
+# ---------------------------------------------------------------- the save's automatic numbering setting (Repair)
+def test_the_auto_tick_follows_the_virtual_villagers_rule():
+    import vf2_tools_gui as tools
+    assert tools.auto_number_tick(True, True, False, False) == (True, True), "on with names: ticked by the setting"
+    assert tools.auto_number_tick(True, True, True, False) == (True, False), "a tick the player made stays theirs"
+    assert tools.auto_number_tick(False, True, True, True) == (False, False), "off: the setting's tick taken back"
+    assert tools.auto_number_tick(False, True, True, False) == (True, False), "off: the player's tick stays"
+    assert tools.auto_number_tick(True, False, False, False) == (False, False), "nothing to number"
+
+
+def test_the_setting_is_kept_with_the_numbers_and_refused_while_the_game_runs(folder):
+    path = nn.setting_path(folder, 1)
+    assert lt.save_number_auto(folder, 1, True, processes=Processes()) is False, "no file is on: nothing to write"
+    assert not path.exists()
+    assert lt.save_number_auto(folder, 1, False, processes=Processes()) is True
+    assert path.read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\n" and nn.read_auto(folder, 1) is False
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\n")
+    with pytest.raises(lt.GameRunning):
+        lt.save_number_auto(folder, 1, True, processes=Processes(running=True))
+    assert lt.save_number_auto(folder, 1, True, processes=Processes()) is True
+    assert path.read_bytes() == b"VF2 NUMBER NAMES v1\nauto\ton\nused\tCid\t2\n", "the numbers kept"
+    path.write_bytes(b"something else\n")
+    with pytest.raises(lt.LogToolError, match="not this patcher's file"):
+        lt.save_number_auto(folder, 1, False, processes=Processes())
+    assert path.read_bytes() == b"something else\n"
+
+
+def test_the_checklist_holds_the_numbering_while_automatic_and_keeps_the_setting(tk_root, folder, tmp_path,
+                                                                                  monkeypatch):
+    import offline_vf2_patcher_gui as gui
+    import vf2_rename_family as rename
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    monkeypatch.setattr(sb, "documents_folder", lambda: folder.parents[1])
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    shown = []
+    for name in ("showinfo", "showerror"):
+        monkeypatch.setattr(tools.messagebox, name, lambda *a, _n=name, **k: shown.append((_n, a)))
+    app = gui.VF2PatcherGUI(tk_root)
+    app._run_with_wait = lambda message, work, keep_open=False: work()
+    dialog = app.repair_saves_and_logs()
+    info = next(i for i in rename.read_slots(folder) if i.slot == 1)
+    checklist = app._repair_logs(dialog, folder, info)
+    rows = dict(checklist._vf2_rows)
+    ticks = dict(checklist._vf2_ticks)
+    assert str(rows["number_names_auto"].cget("text")).startswith("Number family members who share a name "
+                                                                    "automatically")
+    assert checklist._vf2_number_auto.get() is True, "no file: on"
+    assert ticks[nn.KIND_ID].get() is True and rows[nn.KIND_ID].instate(["disabled"]), "held ticked while on"
+    checklist._vf2_number_auto.set(False)
+    assert not rows[nn.KIND_ID].instate(["disabled"]) and ticks[nn.KIND_ID].get() is True, "the default tick stays"
+    for fix_id, var in checklist._vf2_ticks:
+        var.set(False)
+    checklist._vf2_start()                      # only the setting changed: kept, nothing repaired
+    assert shown[-1] == ("showinfo", ("Repair Saves & Logs",
+                                      "Number family members who share a name automatically: off."))
+    assert nn.setting_path(folder, 1).read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\n"
+    assert "Number family members who share a name automatically: off." in app.log_text.get("1.0", "end")
+    dialog.destroy()

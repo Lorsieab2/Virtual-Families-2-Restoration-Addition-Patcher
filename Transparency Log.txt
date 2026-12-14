@@ -336,8 +336,10 @@ Changelog
   pictures, Revive and Skin Tones files (re-matched to the changed save) and
   the Family Tree Maker's files of that family. Number duplicate names also
   adds every number then in use to the slot's Number Names file (never a file
-  that is not the patcher's). Every repair is also written to the patcher's
-  Run Log.
+  that is not the patcher's). Its tick Number family members who share a
+  name automatically, when changed, rewrites only the "auto" line of that
+  same file (the numbers it keeps are kept; refused while the game runs).
+  Every repair is also written to the patcher's Run Log.
 
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name

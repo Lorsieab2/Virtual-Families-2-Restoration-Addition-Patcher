@@ -501,7 +501,9 @@ save and logs. With the Number Duplicate Names Automatically patch on (with
 Last Names), a baby named like someone at home is numbered as it is conceived
 ("Chip Kenobi" is born "Chip Kenobi II"); a number is never given twice, as
 every number used is kept in Virtual Families 2 Patcher\Save N\Data\Number
-Names.
+Names. Number family members who share a name automatically (on unless you
+untick it) is each save's own setting: off, no baby of that save is numbered
+and the duplicate names row is ticked only if you tick it.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now

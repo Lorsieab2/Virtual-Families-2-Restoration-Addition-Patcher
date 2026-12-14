@@ -1350,7 +1350,9 @@ release bundle, like almost everything else)
   Number duplicate names, is kept in `Virtual Families 2 Patcher\Save N\Data\Number Names\Virtual Families 2 Number
   Names - Save N.dat` (the Virtual Villagers patcher's file, header `VF2 NUMBER NAMES v1`, with the save's own
   `auto<TAB>on/off` line). A name that already ends in a numeral, or a numbered name longer than 18 bytes, is left for
-  Repair. `vf2numbers_b200.dll` (`runtime\native\build_b200numbers.bat`) holds no game address and installs no hook:
+  Repair. Each save's own setting is Repair Saves & Logs' **Number family members who share a name automatically** tick
+  (the file's `auto` line, the Virtual Villagers patcher's tick and its hold of the Number duplicate names row): off,
+  that save's babies are not numbered. `vf2numbers_b200.dll` (`runtime\native\build_b200numbers.bat`) holds no game address and installs no hook:
   `vf2lastnames_b200.dll` loads it while `vf2numbers.ini` says `NumberNamesAutomatically=1` and asks it for each
   baby's number in its Impregnate handlers, reading the others at home from the household array the baby is in (no
   new pin, no executable byte). A new family sets the earlier family's file aside, as the Last Names record. **Not
