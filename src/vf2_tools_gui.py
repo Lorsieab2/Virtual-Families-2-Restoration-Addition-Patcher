@@ -1926,12 +1926,10 @@ class ToolsTabMixin:
 
         def start() -> None:
             ids = [fix_id for fix_id, var in ticks if var.get()]
-            if not ids and auto_var.get() == auto_on:
-                messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair.", parent=window)
-                return
             if not ids:
-                # Only the setting changed: a Repair as the Virtual Villagers patcher's (its Repair runs whatever is
-                # ticked): the save folder backed up first, then the setting kept, and both reported.
+                # Nothing ticked, or only the setting changed: a Repair as the Virtual Villagers patcher's (its Repair
+                # always runs, whatever is ticked): the save folder backed up first, then the setting kept if it
+                # changed, and both reported.
                 try:
                     backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
                                                  lambda: vf2_log_tools.back_up(folder))
