@@ -217,8 +217,11 @@ for everything"), one record per action and none when nothing changed:
   Account takes to be owned. The Story page's **Add children** writes Virtual Families 1's `Arrived <n>` record for
   each child it puts in the house (the executable's VF2StorySpawnChild, through `B200History_Arrived`): `How: Spawn
   Child` with `Parents:` (each `Father` or `Mother` by their own sex, with `Head` and `Body`; one parent in the house
-  is listed once), or `How: Adopted (Adopt Outside Child)` with no parents. Without vf2history_b200.dll, or with one
-  that lacks these exports, nothing is written.
+  is listed once), or `How: Adopted (Adopt Outside Child)` with no parents. A refused Add children button writes a
+  `Purchase refused <n>` record (vf2story_b200.dll, through `B200History_Purchase`): `Item:` the button's English name,
+  `Age typed:` the Age box as typed (`(blank)` when empty), `Price: $0`, `Charged: nothing` and `Reason:` the refusal
+  in English, the one the page said. With no family loaded there is no log to write ("There is no family yet." is
+  only said). Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
 - **Change Sex and Gender Presentation** and **Original Looks** (vf2gender_b200.dll, vf2origlook_b200.dll) add an
   `Appearance changed <n>` record, the Virtual Villagers patcher's: `Name`, `Old head`, `Old body`, `New head`,
   `New body`, `Old sex`, `New sex`, then -- when the gender presentation changed -- Virtual Villagers'

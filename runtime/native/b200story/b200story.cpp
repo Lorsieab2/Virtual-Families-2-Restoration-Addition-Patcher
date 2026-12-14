@@ -520,6 +520,47 @@ static const wchar_t *SpawnRefusal(int reason) {
     default: return TRW(L"The house is full.");
     }
 }
+// The same refusal in English, for the Family History log (Virtual Families 1 logs its refusals too: the owner's rule,
+// everything is logged, 2026-12-13).
+static const char *SpawnRefusalLog(int reason) {
+    switch (reason) {
+    case SPAWN_DONE: return 0;
+    case SPAWN_NO_FAMILY: return LOG_TEXT("There is no family yet.");
+    case SPAWN_FULL_SIX: return LOG_TEXT("This family already has six children.");
+    case SPAWN_FULL_28: return LOG_TEXT("This family has no room for another child (28 at most).");
+    case SPAWN_AGE: return LOG_TEXT("Enter an age from 2 to 13.");
+    case SPAWN_NO_PARENT: return LOG_TEXT("A child needs at least one parent in the house.");
+    default: return LOG_TEXT("The house is full.");
+    }
+}
+// Each button's English name in the Family History log (its label as the page shows it untranslated).
+static const char *SpawnButtonLog(int id) {
+    switch (id) {
+    case ID_ST_CHILD_BOY: return LOG_TEXT("Spawn child in house (male)");
+    case ID_ST_CHILD_GIRL: return LOG_TEXT("Spawn child in house (female)");
+    case ID_ST_ADOPT_BOY: return LOG_TEXT("Spawn outside child in house (male)");
+    default: return LOG_TEXT("Spawn outside child in house (female)");
+    }
+}
+
+// A refused spawn in the Family History log (vf2history_b200.dll's "Purchase refused" record, B200History_Purchase
+// kind 1, as a Story row the family cannot pay for): the button, the age box as typed ("Age typed: 5", "(blank)" for
+// an empty box; anything but printable ASCII written as "?"), free so nothing charged, and the refusal in English. With
+// no family loaded the log has no file to write to, so "There is no family yet." is said but not logged.
+static void LogSpawnRefusal(int id, const wchar_t *age, int reason) {
+    const char *why = SpawnRefusalLog(reason);
+    HistoryPurchaseFn logged = why ? (HistoryPurchaseFn)StoryHistory("B200History_Purchase") : 0;
+    if (!logged) return;
+    char detail[40] = LOG_TEXT("Age typed: ");
+    int n = (int)strlen(detail);
+    const int start = n;
+    for (const wchar_t *s = age; s && *s && n < (int)sizeof(detail) - 1; ++s)
+        detail[n++] = *s >= 0x20 && *s < 0x7F ? (char)*s : '?';
+    while (n > start && detail[n - 1] == ' ') --n;
+    detail[n] = 0;
+    if (n == start) strcpy_s(detail + start, sizeof(detail) - start, LOG_TEXT("(blank)"));
+    logged(1, SpawnButtonLog(id), 0, -1, detail, 0, 0, why);
+}
 
 typedef int (__cdecl *StoreNameFn)(const char *stored, int n, int room, char *out);
 
@@ -561,8 +602,9 @@ static int ChildName(const wchar_t *typed, char *out) {
     return (int)cut;
 }
 
-// One of the four buttons: the executable checks and puts the child in the house; a refusal is said, nothing else (as
-// in Virtual Families 1: a child put in the house shows in the list, with no message). The age box as Virtual
+// One of the four buttons: the executable checks and puts the child in the house; a refusal is said and logged, nothing
+// else (as in Virtual Families 1: a child put in the house shows in the list, with no message; the executable writes
+// its "Arrived" record). The age box as Virtual
 // Families 1 reads it: blank or not a number is 0, refused with the 2-13 range.
 static int SpawnFromPage(HWND dlg, int id, const wchar_t *age, const wchar_t *typed) {
     if (!ChildrenAvailable()) return -1;
@@ -573,6 +615,7 @@ static int SpawnFromPage(HWND dlg, int id, const wchar_t *age, const wchar_t *ty
     char name[kNameField + 1];
     ChildName(typed, name);
     int reason = gHost->spawnChild(outside, gender, (int)years * 20, name);
+    LogSpawnRefusal(id, age, reason);        // logged first: the record does not wait for the box to be closed
     if (const wchar_t *why = SpawnRefusal(reason)) Message(dlg, why);
     return reason;
 }

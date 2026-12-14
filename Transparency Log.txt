@@ -1164,8 +1164,10 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   Tree, free, with no event, e-mail or popup. The name is optional (a long
   name keeps its short form with Render Unicode). Family Members Have Last
   Names gives the last name and the Family History log writes an
-  "Arrived" record. Needs the executables rebuilt; tested with its own
-  tests; never tested in a running game.
+  "Arrived" record. A refused button is logged too, as a "Purchase
+  refused" record with the button, the age typed and the reason. Needs
+  the executables rebuilt; tested with its own tests; never tested in a
+  running game.
 
 Have fun! -Lorsieab2 :)
 

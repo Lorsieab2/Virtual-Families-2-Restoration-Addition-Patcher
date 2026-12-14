@@ -319,6 +319,27 @@ static int WINAPI FakeMessageBoxW(HWND, LPCWSTR text, LPCWSTR, UINT) {
     ++gBoxes; wcsncpy(gBoxText, text, 8191); return IDNO;
 }
 #define MessageBoxW FakeMessageBoxW
+// the Family History DLL (vf2history_b200.dll) when a check turns it on: its B200History_Purchase records kept here
+static int gRecords, gRecordWhat, gRecordPrice, gRecordBack;
+static char gRecordItem[128], gRecordEvent[128], gRecordDetail[128], gRecordHow[256];
+static void __cdecl FakePurchase(int what, const char *item, const char *event, int, const char *detail, int price,
+                                 int back, const char *how) {
+    ++gRecords; gRecordWhat = what; gRecordPrice = price; gRecordBack = back;
+    strncpy(gRecordItem, item ? item : "(null)", 127); strncpy(gRecordEvent, event ? event : "(null)", 127);
+    strncpy(gRecordDetail, detail ? detail : "(null)", 127); strncpy(gRecordHow, how ? how : "(null)", 255);
+}
+static bool gHistoryLoaded;
+static HMODULE const kFakeHistory = (HMODULE)(INT_PTR)0x5150;
+static HMODULE WINAPI FakeGetModuleHandleW(LPCWSTR name) {
+    if (name && !wcscmp(name, L"vf2history_b200.dll")) return gHistoryLoaded ? kFakeHistory : 0;
+    return GetModuleHandleW(name);
+}
+static FARPROC WINAPI FakeGetProcAddress(HMODULE module, LPCSTR name) {
+    if (module == kFakeHistory) return !strcmp(name, "B200History_Purchase") ? (FARPROC)(void *)FakePurchase : 0;
+    return GetProcAddress(module, name);
+}
+#define GetModuleHandleW FakeGetModuleHandleW
+#define GetProcAddress FakeGetProcAddress
 #include "@SOURCE@"
 static int gFail;
 #define CHECK(c, ...) do { if (!(c)) { ++gFail; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -561,7 +582,41 @@ static int Spawn() {
         CHECK(SpawnFromPage(0, ID_ST_ADOPT_GIRL, L"5", L"") == r.reason && gBoxes == 1 && !wcscmp(gBoxText, r.text),
               "reason %d: '%ls'", r.reason, gBoxText);
     }
+    CHECK(gRecords == 0, "a refusal was logged with no Family History DLL loaded");
+    // every refusal is logged (the owner's rule, everything is logged, 2026-12-13): one "Purchase refused" record each,
+    // with the button, the age as typed, nothing charged and the refusal in English; a child put in the house writes no
+    // refusal record (the executable writes its "Arrived" record)
+    gHistoryLoaded = true;
+    const struct { int id; const char *item; } kLogged[] = {
+        { ID_ST_CHILD_BOY, "Spawn child in house (male)" }, { ID_ST_CHILD_GIRL, "Spawn child in house (female)" },
+        { ID_ST_ADOPT_BOY, "Spawn outside child in house (male)" },
+        { ID_ST_ADOPT_GIRL, "Spawn outside child in house (female)" } };
+    const struct { const wchar_t *box; const char *detail; } kTyped[] = {
+        { L"5", "Age typed: 5" }, { L"", "Age typed: (blank)" }, { L"14", "Age typed: 14" },
+        { L"1x\x4e2d", "Age typed: 1x?" }, { L"7  ", "Age typed: 7" } };
+    int records = 0;
+    for (const auto &b : kLogged)
+        for (const auto &r : kRefusals)
+            for (const auto &a : kTyped) {
+                gSpawnAnswer = r.reason; gBoxes = 0; gRecords = 0; gRecordItem[0] = gRecordDetail[0] = 0;
+                SpawnFromPage(0, b.id, a.box, L"Zoe");
+                char how[256];
+                WideCharToMultiByte(CP_ACP, 0, r.text, -1, how, sizeof how, 0, 0);
+                CHECK(gRecords == 1 && gRecordWhat == 1 && !strcmp(gRecordItem, b.item) && !strcmp(gRecordEvent,
+                      "(null)") && !strcmp(gRecordDetail, a.detail) && gRecordPrice == 0 && gRecordBack == 0
+                      && !strcmp(gRecordHow, how) && gBoxes == 1 && !wcscmp(gBoxText, r.text),
+                      "button %d, reason %d, age '%ls': %d records, %d '%s' '%s' '%s' $%d/%d", b.id, r.reason, a.box,
+                      gRecords, gRecordWhat, gRecordItem, gRecordDetail, gRecordHow, gRecordPrice, gRecordBack);
+                records += gRecords;
+            }
     gSpawnAnswer = SPAWN_DONE;
+    for (const auto &b : kLogged) {
+        gRecords = 0; gBoxes = 0;
+        CHECK(SpawnFromPage(0, b.id, L"5", L"Zoe") == SPAWN_DONE && gRecords == 0 && gBoxes == 0,
+              "button %d: a child put in the house wrote %d refusal records", b.id, gRecords);
+    }
+    gHistoryLoaded = false;
+    printf("spawn: %d refusal records\n", records);
     // the typed name: its stored form (Windows-1252 bytes where they read back the same, else UTF-8), cut to the
     // 24-byte field in whole characters; spaces around it dropped; blank keeps the game's own name
     char out[32];
@@ -665,6 +720,21 @@ def test_add_children_calls_the_host_and_says_vf1s_refusals(dll_harness):
     words, the typed name's stored form cut to the 24-byte field."""
     r = subprocess.run([str(dll_harness), "spawn"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "spawn: 4 buttons" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_refused_spawn_is_logged_once_with_its_reason(dll_harness):
+    """Everything is logged (the main PC on item #12, 2026-12-13): each refused spawn writes one "Purchase refused"
+    record (B200History_Purchase kind 1, as a Story row the family cannot pay for) with the button's English name, the
+    age as typed and the refusal in English, still says the refusal, and a child put in the house writes none."""
+    r = subprocess.run([str(dll_harness), "spawn"], capture_output=True, text=True, timeout=60)
+    # 4 buttons x 7 refusals x 5 ages typed, one record each
+    assert r.returncode == 0 and "spawn: 140 refusal records" in r.stdout, r.stdout + r.stderr
+    spawn = function(DLL, "static int SpawnFromPage(HWND dlg, int id, const wchar_t *age, const wchar_t *typed) {")
+    assert spawn.index("LogSpawnRefusal(id, age, reason);") < spawn.index("Message(dlg, why)")
+    log = function(DLL, "static void LogSpawnRefusal(int id, const wchar_t *age, int reason) {")
+    assert 'StoryHistory("B200History_Purchase")' in log
+    assert "logged(1, SpawnButtonLog(id), 0, -1, detail, 0, 0, why);" in log
+    assert '"B200History_Cheat"' not in DLL
 
 
 def test_add_children_is_vf1s_area_and_words():

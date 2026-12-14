@@ -2193,6 +2193,37 @@ def scenario_add_children_writes_vf1s_arrived_record(w: HistoryWorld):
     assert [h for h in w.headings() if h.startswith("Arrived")] == ["Arrived 1", "Arrived 2", "Arrived 3"]
 
 
+def scenario_a_refused_spawn_is_a_purchase_refused_record(w: HistoryWorld):
+    """Add children's refusals are logged (the main PC on item #12, 2026-12-13: everything is logged): the Story DLL's
+    LogSpawnRefusal calls B200History_Purchase kind 1 with the button's English name, the age as typed, a price of 0
+    (free) and the refusal in English. One "Purchase refused" record each, and no Arrived record."""
+    founded(w)
+    e = w.e
+    item, detail, how = e.alloc(64), e.alloc(64), e.alloc(128)
+    arrived = len([h for h in w.headings() if h.startswith("Arrived")])
+
+    def refused(item_text, detail_text, how_text):
+        e.write(item, item_text + b"\0")
+        e.write(detail, detail_text + b"\0")
+        e.write(how, how_text + b"\0")
+        e.call(e.dll_export("B200History_Purchase"), (1, item, 0, 0xFFFFFFFF, detail, 0, 0, how))
+
+    refused(b"Spawn child in house (male)", b"Age typed: 14", b"Enter an age from 2 to 13.")
+    refused(b"Spawn outside child in house (female)", b"Age typed: (blank)", b"Enter an age from 2 to 13.")
+    refused(b"Spawn child in house (female)", b"Age typed: 5", b"This family already has six children.")
+    assert w.records()[-3:] == [
+        ("Purchase refused 1", ["  Item: Spawn child in house (male)", "  Age typed: 14", "  Price: $0",
+                                "  Charged: nothing", "  Reason: Enter an age from 2 to 13.", "  Generation: 1"]),
+        ("Purchase refused 2", ["  Item: Spawn outside child in house (female)", "  Age typed: (blank)",
+                                "  Price: $0", "  Charged: nothing", "  Reason: Enter an age from 2 to 13.",
+                                "  Generation: 1"]),
+        ("Purchase refused 3", ["  Item: Spawn child in house (female)", "  Age typed: 5", "  Price: $0",
+                                "  Charged: nothing", "  Reason: This family already has six children.",
+                                "  Generation: 1"]),
+    ]
+    assert len([h for h in w.headings() if h.startswith("Arrived")]) == arrived
+
+
 def scenario_a_time_warp_is_logged(w: HistoryWorld):
     founded(w)
     warp = w.e.dll_export("B200History_TimeWarp")
@@ -2695,6 +2726,7 @@ DAILY = [scenario_daily_changes_one_record_a_game_day, scenario_daily_changes_si
 
 
 ALL = [scenario_cheats_and_exact_values_are_logged, scenario_add_children_writes_vf1s_arrived_record,
+       scenario_a_refused_spawn_is_a_purchase_refused_record,
        scenario_a_time_warp_is_logged,
        scenario_time_warp_and_time_skip_say_what_changed_them,
        scenario_all_children_collect_together_is_logged,

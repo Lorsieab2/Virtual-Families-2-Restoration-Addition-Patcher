@@ -5620,3 +5620,16 @@ After B212: Add children (Story / Cheat Upgrades)
   (the page against a stand-in host; the executable's C++ against stand-ins
   of the game). Needs the executables and these DLLs rebuilt; not live
   tested.
+- Refused spawns are logged (the main PC on item #12, 2026-12-13:
+  everything is logged): each refusal still shows its box, and
+  vf2story_b200.dll first writes a "Purchase refused" record through
+  vf2history_b200.dll's existing B200History_Purchase (kind 1, as a Story
+  row the family cannot pay for): "Item:" the button's English name,
+  "Age typed:" the Age box as typed ("(blank)" when empty), "Price: $0",
+  "Charged: nothing" and "Reason:" the refusal in English. No new export;
+  only vf2story_b200.dll changes. With no family loaded the log has no
+  file, so "There is no family yet." is said but not logged. A child put
+  in the house writes no refusal record, only its "Arrived" record.
+  Tests: tests/test_b200_story.py (each button and refusal with five ages
+  typed, one record each; none for a success) and a Family History
+  scenario (tests/b200_history_scenarios.py) for the record's lines.
