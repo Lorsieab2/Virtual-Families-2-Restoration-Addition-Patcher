@@ -15,14 +15,12 @@ import hashlib
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "work"))
@@ -42,22 +40,7 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _with_an_empty_translation_record(test: unittest.TestCase, module) -> None:
-    """A release ships only the translations translations/manifest.json records as scanned clean, and the export
-    stops without that record (tests/test_translation_shipping.py). These tests are about the rest of the bundle, so
-    they get an empty translations folder with an empty record instead of the repository's."""
-    folder = Path(tempfile.mkdtemp())
-    test.addCleanup(shutil.rmtree, folder, True)
-    (folder / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
-    patch = mock.patch.object(module, "TRANSLATIONS_SOURCE_DIR", folder)
-    patch.start()
-    test.addCleanup(patch.stop)
-
-
 class TopLevelLayoutTests(unittest.TestCase):
-    def setUp(self):
-        _with_an_empty_translation_record(self, exporter)
-
     def test_the_folder_name_is_the_same_everywhere(self):
         self.assertEqual(exporter.PATCHER_FILES_FOLDER, FOLDER)
         self.assertEqual(verifier.PATCHER_FILES_FOLDER, FOLDER)

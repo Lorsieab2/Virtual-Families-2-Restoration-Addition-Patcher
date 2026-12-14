@@ -143,26 +143,21 @@ def test_a_missing_folder_stops_the_export(tmp_path):
         X.shipped_translation_files(tmp_path / "nowhere")
 
 
-def _repository_shipped() -> list[Path]:
-    """What the repository's own folder ships; nothing when its record is missing (the export then stops)."""
-    try:
-        return X.shipped_translation_files()
-    except X.TranslationRecordError:
-        return []
+def test_the_repositorys_own_folder_has_a_readable_record():
+    """translations/manifest.json is committed (scripts/translation_record.py's own output): without it a release
+    export stops."""
+    assert isinstance(X.translation_record(), dict)
 
 
 def test_the_repositorys_own_translations_folder_ships_no_test_file():
-    for path in _repository_shipped():
+    for path in X.shipped_translation_files():
         parsed = tfmt.parse_bytes(path.read_bytes(), "vf2")
         assert not tfmt.is_test_file(parsed) and "(test)" not in path.name.casefold(), path
 
 
 def test_the_repositorys_own_folder_ships_only_what_its_record_lists_clean():
-    shipped = _repository_shipped()
-    if not shipped:
-        return
     files = json.loads((X.TRANSLATIONS_SOURCE_DIR / "manifest.json").read_text(encoding="utf-8"))["files"]
-    for path in shipped:
+    for path in X.shipped_translation_files():
         entry = files[path.name]
         assert entry["verdict"] == "clean" and entry["game"] == "vf2" and entry["scanned"] and not entry["test"]
         assert entry["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()

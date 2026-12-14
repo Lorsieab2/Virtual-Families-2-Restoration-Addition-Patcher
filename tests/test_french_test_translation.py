@@ -51,12 +51,8 @@ def test_it_reads_with_no_error_and_no_untranslated_line(parsed):
 def test_it_is_never_shipped():
     sys.path.insert(0, str(ROOT / "work"))
     import export_offline_patch_bundle as X
-    try:
-        shipped = X.shipped_translation_files()
-    except X.TranslationRecordError:
-        shipped = []           # no record (translations/manifest.json) yet: the export stops and ships nothing
-    assert FR not in shipped
-    assert all(not tf.is_test_file(tf.parse_bytes(p.read_bytes(), "vf2")) for p in shipped)
+    assert FR not in X.shipped_translation_files()
+    assert all(not tf.is_test_file(tf.parse_bytes(p.read_bytes(), "vf2")) for p in X.shipped_translation_files())
 
 
 def test_french_typography_everywhere(parsed):
