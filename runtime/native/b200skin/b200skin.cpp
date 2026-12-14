@@ -1709,12 +1709,21 @@ static unsigned RowClock, RowBytes;
 
 static unsigned RowSize(const SdlSurface *s) { return (unsigned)s->pitch * (unsigned)s->h; }
 
+// HD Graphics (vf2sharp_b200.dll), when it follows this DLL's blit hook (B200Skin_ChainBlit): told when a row is kept (it
+// never changes after, so HD makes its HD art once, from the sheet's: the sheet, the row's height and index) and when
+// it is freed. Null otherwise.
+typedef void (__cdecl *HdRowKeptFn)(void *row, const void *sheet, int cellHeight, int index);
+typedef void (__cdecl *HdRowFn)(void *);
+static HdRowKeptFn HdRowKept;
+static HdRowFn HdRowFreed;
+
 static void DropOldest(const Row *keep) {
     Row *oldest = 0;
     for (int i = 0; i < ROW_COUNT; ++i)
         if (Rows[i].surface && &Rows[i] != keep && (!oldest || Rows[i].used < oldest->used)) oldest = &Rows[i];
     if (!oldest) return;
     RowBytes -= RowSize(oldest->surface);
+    if (HdRowFreed) HdRowFreed(oldest->surface);   // HD Graphics lets its copy go (B200Skin_ChainBlit)
     FreeSurface(oldest->surface);
     oldest->surface = 0;
     --B200Skin_Status.rows;
@@ -2257,6 +2266,7 @@ static SdlSurface *RowFor(int pic, int row, unsigned tone, unsigned mx0, unsigne
     if (!free_) { DropOldest(0); return 0; }       // full: this draw is the game's own, the next finds room
     SdlSurface *made = MakeRow(Pictures[pic], mx0, my0, from, y0, height, cellWidth, personWidth, tone, lips);
     if (!made) return 0;
+    if (HdRowKept) HdRowKept(made, from, height, y0 / height);   // HD Graphics makes its HD art once (B200Skin_ChainBlit)
     free_->surface = made;
     free_->pic = (unsigned short)pic;
     free_->row = (unsigned short)row;
@@ -2413,6 +2423,17 @@ static __declspec(naked) void BlitHook() {
     go:
         jmp dword ptr [EntryNext + 4 * E_BLIT]
     }
+}
+
+// HD Graphics (vf2sharp_b200.dll) goes after this DLL's blit hook, so it records the toned row this hook swapped in:
+// `handler` becomes where the hook goes on (the game's BlitRectWithAlpha, with the same stack), and the address it went
+// on to is returned for HD to call in its place. HD is also told when a row is kept or freed (HdRowKept, HdRowFreed).
+// Called again with that returned address (and nulls) to undo. Null when Skin Tones is not installed (nothing changed).
+extern "C" __declspec(dllexport) void *__cdecl B200Skin_ChainBlit(void *handler, HdRowKeptFn kept, HdRowFn freed) {
+    if (!handler || !B200Skin_Status.installed) return 0;
+    HdRowKept = kept;
+    HdRowFreed = freed;
+    return InterlockedExchangePointer(&EntryNext[E_BLIT], handler);
 }
 
 // Each hook: work out the tone, note it (keeping the one before), run the game's own function with the very same
