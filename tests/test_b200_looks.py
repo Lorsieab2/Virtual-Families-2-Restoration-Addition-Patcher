@@ -104,8 +104,12 @@ def test_the_rows_and_their_records():
     gender, orig = rows["change_sex_and_gender"], rows["original_looks"]
     assert gender["label"] == "Change Sex and Gender Presentation" and gender["default"] is False
     assert orig["label"] == "Original Looks" and orig["default"] is True
+    # Neither needs Cheat Upgrades (the owner, 2026-12-13, #28): Fix Vanilla Game Bugs' DLL starts both, so Change
+    # Appearance (Details Screen Upgrades) has Change sex..., Gender presentation and Reset to original.
     for row in (gender, orig):
-        assert "**Needs Cheat Upgrades" in row["description"]
+        assert "**Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL)" in row["description"]
+        assert "Needs Cheat Upgrades" not in row["description"]
+        assert "Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades)" in row["description"]
     # Under Main Patches, as Virtual Families 1's row (the owner, 2026-12-13, #29); Original Looks stays Optional.
     assert gender["category"] == "main" and orig["category"] == "optional"
     assert "Off by default and in Select All; Owner's Defaults ticks it" in gender["description"]
@@ -114,11 +118,13 @@ def test_the_rows_and_their_records():
     assert {"change_sex_and_gender", "original_looks"} <= exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
     assert exporter.GENDER_INI_TEXT == "[Patches]\r\nChangeSexAndGender=1\r\n"
     assert exporter.ORIGINAL_LOOKS_INI_TEXT == "[Patches]\r\nOriginalLooks=1\r\n"
-    assert exporter.looks_asset_patches(Path("."), None, None, {}) == []          # no Story loader: no records
+    assert exporter.looks_asset_patches(Path("."), None, None, {}) == []          # no Outfit Pictures loader: none
+    assert exporter.looks_asset_patches(Path("."), None, None, {"StoryCheatUpgrades": {}}) == []
     with pytest.raises(ValueError, match="--gender-dll"):
-        exporter.looks_asset_patches(Path("."), None, None, {"StoryCheatUpgrades": {}})
+        exporter.looks_asset_patches(Path("."), None, None, {"OutfitPictures": {}})
     src = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
-    assert '"requires": ["core_executable", "cheat_upgrades", setting_id],' in src
+    assert '"requires": ["core_executable", "fix_vanilla_game_bugs", setting_id],' in src
+    assert '"cheat_upgrades", setting_id' not in src
     assert "asset_patches.extend(looks_asset_patches(" in src
 
 
@@ -127,11 +133,12 @@ def test_the_records_stage_each_dll_and_its_switch(tmp_path):
     gender, orig = ROOT / "runtime" / "build" / "vf2gender_b200.dll", ROOT / "runtime" / "build" / "vf2origlook_b200.dll"
     if not gender.is_file() or not orig.is_file():
         pytest.skip("build runtime\\native\\build_b200gender.bat and build_b200origlook.bat first")
-    records = exporter.looks_asset_patches(tmp_path, gender, orig, {"StoryCheatUpgrades": {}})
+    records = exporter.looks_asset_patches(tmp_path, gender, orig, {"OutfitPictures": {}})
     files = {r["file_path"].rsplit("/", 1)[1]: r for r in records}
     assert sorted(files) == ["vf2gender.ini", "vf2gender_b200.dll", "vf2origlook.ini", "vf2origlook_b200.dll"]
-    assert files["vf2gender_b200.dll"]["requires"] == ["core_executable", "cheat_upgrades", "change_sex_and_gender"]
-    assert files["vf2origlook.ini"]["requires"] == ["core_executable", "cheat_upgrades", "original_looks"]
+    assert files["vf2gender_b200.dll"]["requires"] == ["core_executable", "fix_vanilla_game_bugs",
+                                                       "change_sex_and_gender"]
+    assert files["vf2origlook.ini"]["requires"] == ["core_executable", "fix_vanilla_game_bugs", "original_looks"]
     assert all(r["remove_when_disabled"] for r in records)
 
 
@@ -143,6 +150,28 @@ def test_owners_defaults_ticks_both_and_select_all_leaves_gender_off():
         assert setting_id not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
     assert "change_sex_and_gender" in gui.SELECT_ALL_OFF_SETTING_IDS
     assert "original_looks" not in gui.SELECT_ALL_OFF_SETTING_IDS
+
+
+def test_the_outfits_dll_starts_them_without_cheat_upgrades():
+    # The owner, 2026-12-13, #28: vf2outfits_b200.dll (Fix Vanilla Game Bugs) starts both, after Details Screen
+    # Upgrades (Change Appearance asks for their exports when it is used), Original Looks first, as the Story DLL does.
+    outfits = (NATIVE / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
+    startup = outfits[outfits.index("B200Outfits_Startup() {"):outfits.index("bool on = SettingOn();")]
+    calls = ('StartFixCompanion(L"vf2upgrades_b200.dll", "B200Upgrades_Startup");',
+             'StartFixCompanion(L"vf2origlook_b200.dll", "B200OrigLook_Startup");',
+             'StartFixCompanion(L"vf2gender_b200.dll", "B200Gender_Startup");')
+    for call in calls:
+        assert startup.count(call) == 1
+    assert startup.index(calls[0]) < startup.index(calls[1]) < startup.index(calls[2])
+    # Loaded twice (the Story DLL too, with Cheat Upgrades): each startup installs once.
+    gender = (NATIVE / "b200gender" / "b200gender.cpp").read_text(encoding="utf-8")
+    orig = (NATIVE / "b200origlook" / "b200origlook.cpp").read_text(encoding="utf-8")
+    assert "B200Gender_Startup() {\n    if (gInstalled) return 1;" in gender.replace("\r\n", "\n")
+    assert "B200OrigLook_Startup() {\n    if (gInstalled) return 1;" in orig.replace("\r\n", "\n")
+    # Change Appearance looks them up by name when used, never at its own startup.
+    upgrades = (NATIVE / "b200upgrades" / "b200upgrades.cpp").read_text(encoding="utf-8")
+    assert 'Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex")' in upgrades
+    assert 'Export(L"vf2origlook_b200.dll", "B200OrigLook_Get")' in upgrades
 
 
 def test_the_story_dll_loads_them_and_the_release_builds_them():

@@ -226,6 +226,19 @@ for everything"), one record per action and none when nothing changed:
   `Old sex` and `New sex` differ, or one in the slot's `Data\Sex Changes\Sex Changes - Save <N>.txt`, as one person
   whichever sex a record shows: the Family Tree Maker, the Family History reader and the tree file never make two
   people of them, nor a new family of a founder whose sex changed.
+- **Appearance changed is written at the next save** (the owner, #13: as the Virtual Villagers patcher, whose
+  Parentage Export holds the record until the village is next saved, `native/shared/appearance_log.h` and
+  `look_change_log.h`): the game keeps a new look in the save only when it saves, so the log never runs ahead of
+  the save. Every `Appearance changed` record the running game makes (Change Appearance, Skin Tones' tone changes,
+  Gender presentation, Change sex, Reset to original) is made at the change, with the name, age and looks as they
+  were then, kept in vf2history_b200.dll's memory in order with its save slot, and written by that slot's next save
+  (theGameState's Save, slots 1..5: the autosave, the quit), before that save's Daily changes record; its heading is
+  dated and numbered then. A save of another slot leaves it waiting for its own. Start Over and a new family drop the
+  slot's waiting records with the rest of its history; one still waiting when the game closes without saving (a
+  crash) is not written, as the save never kept that look either (VV: writing at exit could hang the game's
+  shutdown). Nothing new is kept on disk. Records of every other kind are written at once, as before, so a record
+  made between the change and the save comes before it in the file (VV also holds those behind it). The patcher's
+  own Skin Tones window writes its records into the file directly, as before.
 - **Last Names** (the game's DLL) adds a `Staff last name <n>` record (`Staff: Maid` or `Gardener`, `Name: <whole
   name>`, `Last name from: The list of last names`, `Generation`) the first time the visiting Maid or Gardener gets
   their last name, written by `B200History_StaffLastName`.
