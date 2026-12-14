@@ -292,7 +292,8 @@ def sidecar_describes(kind: str, data: bytes, save: bytes) -> bool:
     return sidecar is not None and sidecar.save_size == len(save) and sidecar.save_hash == fnv1a64(save)
 
 
-def sidecar_rekeys(folder: Path, slot: int, saves) -> list[tuple[Path, str, bytes, bytes]]:
+def sidecar_rekeys(folder: Path, slot: int, saves,
+                   places: dict[Path, Path] | None = None) -> list[tuple[Path, str, bytes, bytes]]:
     """The sidecars of ``slot`` to re-key after a tool rewrote some of its saves: (path, kind, bytes now, re-keyed).
 
     ``saves`` is (bytes before, bytes after) for each save the tool rewrote. b200kids and b200outfits take a sidecar
@@ -301,12 +302,14 @@ def sidecar_rekeys(folder: Path, slot: int, saves) -> list[tuple[Path, str, byte
     DLLs also read the N+20 file for save N) that described one of those saves BEFORE the change is re-keyed to it,
     exactly as a copy's sidecar is (rekeyed: the hash, the size and the checksum, nothing else), and checked again.
     One that is damaged, describes none of them, or whose save did not change is left out. Nothing is written here.
+    ``places``: where a file is when it is not at its own place in ``folder`` (a backup's long file kept under a
+    short name in its Long Paths folder, vf2_save_backup.backup_contents).
     """
     saves = list(saves)
     out: list[tuple[Path, str, bytes, bytes]] = []
     for kind in SIDECAR_FOLDERS:
         for number in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            path = sidecar_path(folder, kind, number)
+            path = (places or {}).get(sidecar_path(Path(), kind, number), sidecar_path(folder, kind, number))
             try:
                 data = lp.long_path(path).read_bytes()
             except OSError:

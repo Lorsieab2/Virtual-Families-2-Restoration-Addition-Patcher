@@ -453,10 +453,10 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
         if p.present and p.slot == -1:           # CFamilyTree::ReportDeath is the only writer of -1
             out.append(_tree_snapshot(f.data, f.save, record, place))
     heir = out[0] if out and out[0].role == ROLE_PARENT else _tree_snapshot(f.data, f.save, record, 0)
-    # children 7..28: the Up to 28 Children file of this very save
+    # children 7..28: the Up to 28 Children file of this very save (a backup's long one in its Long Paths folder)
     try:
-        kids = vf2_genealogy.read_children_sidecar(
-            lp.long_path(Path(folder) / DATA_FOLDER / "Children" / (reader.save_file_name(number) + ".dat")).read_bytes())
+        kids = vf2_genealogy.read_children_sidecar(lp.long_path(
+            _at(folder, Path(DATA_FOLDER, "Children", reader.save_file_name(number) + ".dat"))).read_bytes())
     except OSError:
         kids = None
     if kids is not None and kids.save_hash == fnv1a64(f.data) and kids.save_size == len(f.data):
@@ -549,13 +549,23 @@ class Target:
     new: bytes | None = None
 
 
+def _at(folder: Path, relative: Path) -> Path:
+    """Where ``relative`` is in ``folder``: its own place, or for a backup's long file its short name in the backup's
+    Long Paths folder (vf2_save_backup.long_places; a save folder keeps none)."""
+    import vf2_save_backup
+    try:
+        return vf2_save_backup.long_places(Path(folder)).get(Path(relative), Path(folder) / relative)
+    except OSError:
+        return Path(folder) / relative
+
+
 def _sources(folder: Path, number: int, slot: int, target: SaveFile, live: Path) -> list:
     """Their records, in the owner's order: this save, the slot's other save here, the live folder's saves, then
-    every backup (newest first)."""
+    every backup (newest first), each backup's read where it is (a long one in its Long Paths folder, _at)."""
     import vf2_save_backup
     files = [target]
     other = number + reader.PREVIOUS_SAVE_OFFSET if number == slot else slot
-    f = _load(Path(folder) / reader.save_file_name(other), OTHER_SAVE if Path(folder) == live else BACKUP)
+    f = _load(_at(folder, Path(reader.save_file_name(other))), OTHER_SAVE if Path(folder) == live else BACKUP)
     if f is not None:
         files.append(f)
     if Path(folder) != live:
@@ -567,7 +577,7 @@ def _sources(folder: Path, number: int, slot: int, target: SaveFile, live: Path)
         if Path(info.path) == Path(folder):
             continue
         for n in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            f = _load(Path(info.path) / reader.save_file_name(n), BACKUP)
+            f = _load(_at(Path(info.path), Path(reader.save_file_name(n))), BACKUP)
             if f is not None:
                 files.append(f)
     return files
@@ -578,7 +588,7 @@ def _existing(folder: Path, number: int, slot: int) -> list:
     out = []
     for n in {number, slot, slot + reader.PREVIOUS_SAVE_OFFSET}:
         try:
-            f = read_file(lp.long_path(sidecar_path(folder, n)).read_bytes())
+            f = read_file(lp.long_path(_at(folder, sidecar_path(Path(), n))).read_bytes())
         except OSError:
             continue
         if f is not None:
@@ -587,14 +597,17 @@ def _existing(folder: Path, number: int, slot: int) -> list:
 
 
 def plan(folder: Path, live: Path, number: int, slot: int, in_backup: bool) -> Target | None:
-    """The snapshot file for one save, without writing anything (None when there is no readable save)."""
-    path = Path(folder) / reader.save_file_name(number)
+    """The snapshot file for one save, without writing anything (None when there is no readable save). In a backup,
+    the save and its snapshot file are where they are (a long one in the backup's Long Paths folder, _at): the file
+    is written there, never beside it at its own place."""
+    path = _at(folder, Path(reader.save_file_name(number))) if in_backup else Path(folder) / reader.save_file_name(number)
     target = _load(path, THIS_SAVE)
     if target is None:
         return None
     if in_backup:
         target = SaveFile(target.path, target.data, target.save, THIS_SAVE)
-    t = Target(Path(folder), number, slot, sidecar_path(folder, number), target, in_backup)
+    file = _at(folder, sidecar_path(Path(), number)) if in_backup else sidecar_path(folder, number)
+    t = Target(Path(folder), number, slot, file, target, in_backup)
     try:
         t.old = lp.long_path(t.path).read_bytes()
     except OSError:

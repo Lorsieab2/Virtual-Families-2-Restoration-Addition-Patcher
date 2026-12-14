@@ -771,8 +771,10 @@ class ToolsTabMixin:
 
     @staticmethod
     def _backup_families(info) -> dict[int, str]:
-        """Each slot the backup holds, with the family's name in the backup's own save."""
-        names = {slot.slot: slot.name for slot in vf2_rename_family.read_slots(Path(info.path))}
+        """Each slot the backup holds, with the family's name in the backup's own save (a long one in its Long Paths
+        folder, vf2_save_backup.long_places)."""
+        names = {slot.slot: slot.name for slot in vf2_rename_family.read_slots(
+            Path(info.path), vf2_save_backup.long_places(Path(info.path)))}
         return {slot: vf2_rename_family.shown(names.get(slot)) for slot in info.slots}
 
     def _show_restore_window(self, folders: list[Path]) -> tk.Toplevel:

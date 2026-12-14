@@ -82,7 +82,9 @@ def test_the_history_dll_bridges_only_while_the_setting_is_on():
     assert cpp.index("if (on) LoadStatistics();") < cpp.index("int built = BuildPlan(on, plan);")
     assert "bool chainSave = SlotChain(vt + HIST_GS_SAVE_VSLOT, SITE(GS_SAVE), &save);" in cpp
     assert "if (StatsAfterSave && !chainSave) return false;" in cpp
-    assert "if (ok && slot >= 1 && slot <= 5) {\n        DailySaved(slot);" in cpp
+    # (the held "Appearance changed" records first, #13: written at the save, before the Daily changes record)
+    assert "if (ok && slot >= 1 && slot <= 5) {\n        ReleaseHeld(slot, true);" in cpp
+    assert cpp.index("        ReleaseHeld(slot, true);") < cpp.index("        DailySaved(slot);")
     assert "        StatisticsAfterSave(slot);\n    }" in cpp
     assert "if (!Active(v) || v[HIST_VILLAGER_LEFT_HOME] || I32(v, HIST_VILLAGER_HEALTH) <= 0) continue;" in cpp
 
