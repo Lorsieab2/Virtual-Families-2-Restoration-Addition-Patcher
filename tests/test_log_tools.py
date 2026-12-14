@@ -27,6 +27,7 @@ import vf2_names as names  # noqa: E402
 import vf2_revive as revive  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
+from save_snapshots import wait_for_reports  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
 NOW = datetime(2026, 12, 4, 12, 0, 0)
@@ -108,6 +109,7 @@ def sidecar(folder: Path, kind: str, number: int = 1) -> Path:
 
 
 def tree(folder: Path) -> dict[str, bytes]:
+    wait_for_reports()                      # no reconciliation report half-written while the folder is read
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*")
             if p.is_file() and sb.BACKUPS_FOLDER not in p.relative_to(folder).parts}
 
