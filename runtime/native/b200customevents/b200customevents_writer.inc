@@ -54,9 +54,13 @@ enum { CE_MAX_TITLE = 60, CE_MAX_CHOICE = 60, CE_MAX_TEXT = 20000, CE_MAX_WEIGHT
        CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100 };
 enum { CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6 };   // vf2_custom_events.SYMPTOMS
 enum { CE_FILTER_F08 = 1u << 7 };                                          // EFFECT_FILTERS: "sick" carries F08
+enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation" carries F27
 
-// An effect's Content Filters (bit k = F(k+1)): sickness carries F08, as in the Virtual Villagers patcher.
-static unsigned CeEffectFilters(const CeEffect &x) { return x.code == CE_SICK ? (unsigned)CE_FILTER_F08 : 0u; }
+// An effect's Content Filters (bit k = F(k+1)): sickness carries F08 and a gender presentation F27 ("Lasting changes
+// to a villager"), as in the Virtual Villagers patcher.
+static unsigned CeEffectFilters(const CeEffect &x) {
+    return x.code == CE_SICK ? (unsigned)CE_FILTER_F08 : x.code == CE_PRESENTATION ? (unsigned)CE_FILTER_F27 : 0u;
+}
 static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting the food to 0
     return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_FOOD_SET && x.a == 0);
 }
@@ -76,6 +80,7 @@ static bool CeEffectValid(const CeEffect &x) {
     case CE_CURE: case CE_PROMOTE: return true;
     case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: return x.target == 0;
+    case CE_PRESENTATION: return x.target == 0 && (x.a == 0 || x.a == 1) && x.b == 0;
     default: return false;
     }
 }
@@ -174,7 +179,8 @@ static int CeMessage(HWND owner, const wchar_t *text, UINT flags) { return CeMes
 static void CeRefuse(HWND owner, const wchar_t *text) { CeMessage(owner, text, MB_OK | MB_ICONWARNING); }
 
 // ---------------------------------------------------------------- a written event, as the dialogs edit it
-struct WOutcome { int weight; wchar_t *result; int effectCount; CeEffect effects[CE_MAX_EFFECTS]; };
+// `condition`: a written event's outcome keeps the If: its file line had (CeOutcome::condition), written back as read.
+struct WOutcome { int weight; wchar_t *result; int effectCount; CeEffect effects[CE_MAX_EFFECTS]; int condition; };
 struct WAnswer { wchar_t *label; int outcomeCount; WOutcome outcomes[CE_MAX_OUTCOMES]; };
 struct WEvent { wchar_t *title; wchar_t *text; int answerCount; WAnswer answers[CE_MAX_CHOICES]; };
 
@@ -239,6 +245,7 @@ static bool WFromEvent(WEvent &to, const CeEvent &ev) {
             const CeOutcome &src = from.outcomes[o];
             WOutcome &w = a.outcomes[a.outcomeCount++];
             w.weight = src.weight;
+            w.condition = src.condition;
             w.result = CeDup(src.result);
             ok = w.result != 0;
             w.effectCount = src.effectCount < CE_MAX_EFFECTS ? src.effectCount : CE_MAX_EFFECTS;
@@ -320,6 +327,7 @@ static void CeWriteEvents(CeBytes &b, const WEvent *const *events, int n) {
             for (int o = 0; o < ans.outcomeCount; ++o) {
                 const WOutcome &w = ans.outcomes[o];
                 b.Str("O\t"); b.Int(w.weight); b.Str("\t-1\t"); b.Int(w.effectCount); b.Str("\t"); b.Text(w.result);
+                if (w.condition) { b.Str("\t"); b.Int(w.condition); }   // its If: (compile_events: only when it has one)
                 b.End();
                 for (int x = 0; x < w.effectCount; ++x) {
                     const CeEffect &f = w.effects[x];
@@ -514,6 +522,10 @@ static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
     case CE_WEEDS: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Weeds: %d"), x.a); break;
     case CE_CLEAN_HOUSE: wcsncpy_s(out, cap, TRW(L"Clean house"), _TRUNCATE); break;
     case CE_CLEAN_YARD: wcsncpy_s(out, cap, TRW(L"Clean yard"), _TRUNCATE); break;
+    case CE_PRESENTATION:
+        wcsncpy_s(out, cap, x.a ? TRW(L"Gender presentation: the other style")
+                                : TRW(L"Gender presentation: their own style"), _TRUNCATE);
+        break;
     default: _snwprintf_s(out, cap, _TRUNCATE, L"%d", x.code); break;
     }
     if (CeEffectRisky(x)) {
@@ -561,9 +573,12 @@ static void CeDescribe(int i, CeWide &w) {
                            L"Patches."));
     if (e.risky) w.Line(TRW(L"Risky: it asks you to go on at your own risk before it is queued (it can lower health or "
                             L"set the food to 0)."));
-    if (CeEventFilters(e) & gContentFilters)
+    if (CeEventFilters(e) & gContentFilters & CE_FILTER_F08)
         w.Line(TRW(L"Kept out by your Content Filters (F08 Serious illness and medical emergencies): it cannot be "
                    L"played. Edit it, or untick the filter in the patcher."));
+    if (CeEventFilters(e) & gContentFilters & CE_FILTER_F27)
+        w.Line(TRW(L"Kept out by your Content Filters (F27 Lasting changes to a villager): it cannot be played. Edit "
+                   L"it, or untick the filter in the patcher."));
     for (int p = 0; p < e.pageCount; ++p) {
         const CePage &page = e.pages[p];
         w.Add(L"\r\n");

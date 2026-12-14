@@ -5607,3 +5607,28 @@ After B212: Choose Time Skip Amount in Time Controls
     DoModal is the only one with the flag 1. Read only; nothing is
     written to the game. Seven new emulated scenarios run the real
     DoModal, event manager and aging code.
+
+After B212: the gender presentation effect in Custom Events and More Events
+---------------------------------------------------------------------------
+- The owner (2026-12-14): "The Person They Have Always Been changes
+  presentation only (look and clothes); the recorded sex stays" (no sex
+  change effect), and "players' Custom Events get the change-presentation
+  effect NOW, together with the packs".
+- Ported from the Virtual Villagers patcher's effect "presentation" (code
+  23; docs/event-collection/cie-v6-binary.md section 34) and its Custom
+  Events' OTHER PRESENTATION / OWN PRESENTATION. Here a file writes
+  Presentation: other (or own); the effect is code 21.
+- vf2customevents_b200.dll finds vf2gender_b200.dll's
+  B200Gender_SetPresentation with GetModuleHandle and GetProcAddress (never
+  loading it) and calls it once, for the event's person, when the choice is
+  picked. Only that DLL's own Gender Presentation file is written; no save,
+  executable byte or game data file changes. Without the DLL (Change Sex
+  and Gender Presentation off) the change is not made, and the effect line
+  says "The change to <name>'s style could not be made.", as the Virtual
+  Villagers patcher's refusal does.
+- New If: presentation available (5) lets an outcome come only while that
+  DLL is in the game; another outcome of its choice must have no If:.
+- Content Filter F27 (Lasting changes to a villager) drops such outcomes.
+- Tests: tests/test_vf2_presentation_effect.py (a real-process harness with
+  a stand-in vf2gender_b200.dll) and the effect lines. The DLL needs
+  rebuilding. Not live tested.

@@ -10444,6 +10444,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.gender_presentation_the_other_style",
+   "english": "Gender presentation: the other style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
+   "is_format": null
+  },
+  {
+   "name": "customevents.gender_presentation_their_own_style",
+   "english": "Gender presentation: their own style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
+   "is_format": null
+  },
+  {
    "name": "customevents.giant_stuffed_banana_which_now_has_its_o",
    "english": "giant stuffed banana, which now has its own chair",
    "wide": true,
@@ -10912,6 +10930,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.kept_out_by_your_content_filters_f27_las",
+   "english": "Kept out by your Content Filters (F27 Lasting changes to a villager): it cannot be played. Edit it, or untick the filter in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 408 letters",
+   "max_length": 408,
+   "is_format": null
+  },
+  {
    "name": "customevents.learned_to_swim_without_the_floaties",
    "english": "learned to swim without the floaties",
    "wide": true,
@@ -11290,6 +11317,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_back_to_their_own_style",
+   "english": "{name} is back to their own style.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters",
+   "max_length": 102,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_cured",
    "english": "{name} is cured.",
    "wide": true,
@@ -11368,6 +11404,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 267 letters",
    "max_length": 267,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_now_dresses_in_the_other_style",
+   "english": "{name} now dresses in the other style.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 114 letters",
+   "max_length": 114,
    "is_format": null
   },
   {
@@ -12826,6 +12871,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 150 letters",
    "max_length": 150,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_change_to_name_s_style_could_not_be",
+   "english": "The change to {name}'s style could not be made.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 141 letters",
+   "max_length": 141,
    "is_format": null
   },
   {

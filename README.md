@@ -1016,7 +1016,12 @@ release bundle, like almost everything else)
   checks and compiler (a file works in both games): a title, text, up to 4 choices, weighted random outcomes and pages
   that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
   "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
-  promotion, house mess, weeds, cleaning). The patcher compiles the accepted ones into `Custom Events.dat` and, while
+  promotion, house mess, weeds, cleaning), plus the Virtual Villagers patcher's gender presentation: `Presentation:
+  other` dresses the person in the other sex's style (the recorded sex stays) and `Presentation: own` brings their own
+  style back, through vf2gender_b200.dll's `B200Gender_SetPresentation` (Change Sex and Gender Presentation; without
+  that row the change is not made and the outcome says so; Content Filter F27 drops such an outcome). An outcome with
+  `If: presentation available` comes only while that row is on, and another outcome of its choice comes otherwise.
+  The patcher compiles the accepted ones into `Custom Events.dat` and, while
   Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the

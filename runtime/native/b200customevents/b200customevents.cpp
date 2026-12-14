@@ -46,6 +46,12 @@
 // person ({name}, the
 // "person" effects), an outcome among several and an amount "5 to 50" come from this DLL's own random numbers: the
 // game's rand() is never called more often.
+//
+// A GENDER PRESENTATION (CE_PRESENTATION, the Virtual Villagers patcher's effect "presentation", code 23: VVFP-ref
+// origin/main docs/event-collection/cie-v6-binary.md section 34) goes through vf2gender_b200.dll's own
+// B200Gender_SetPresentation, as Story / Cheat Upgrades' Looks area does (b200story story_looks.inc): only that DLL's
+// Gender Presentation file is written, never the save. The DLL is found with GetModuleHandle and GetProcAddress, never
+// loaded here; without it the change is not made and the outcome's line says so (CePresentationMake).
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef B200CUSTOMEVENTS_TEST
@@ -257,7 +263,8 @@ static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
 
 // ---- the compiled events
 struct CeEffect { int code, a, b, target; };
-struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; };
+// `condition`: its If: (0 none, CE_IF_PRESENTATION), the last field of its compiled line when it has one
+struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; int condition; };
 struct CeChoice { wchar_t *label; int outcomeCount; CeOutcome *outcomes; };
 struct CePage { wchar_t *text; int choiceCount; CeChoice *choices; };
 // `written`: an event the player wrote in the game (the Custom Events window's Write a New Event...), read from
@@ -269,6 +276,12 @@ enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOI
        CE_MAX_EFFECTS = 16 };
 enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, CE_FED, CE_SICK, CE_CURE, CE_PROMOTE,
        CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };
+// The gender presentation (src/vf2_custom_events.py EFFECT_CODES "presentation", after More Events' 15..19 and
+// ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
+// refused there while it is made). Both lists have it.
+enum { CE_PRESENTATION = 21 };
+// An outcome's If: (src/vf2_custom_events.py CONDITIONS): vf2gender_b200.dll is in the game (CePresentationAvailable).
+enum { CE_IF_PRESENTATION = 5 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
@@ -381,7 +394,7 @@ static bool CeParseEvents(char *data, int limit, bool written) {
             choice->outcomeCount = 0;
             outcomes = count;
             if (!choice->label || !choice->outcomes) bad = true;
-        } else if (kind == 'O' && n == 5 && choice && outcomes && !effects) {
+        } else if (kind == 'O' && (n == 5 || n == 6) && choice && outcomes && !effects) {
             int count = atoi(field[3]);
             if (count < 0 || count > CE_MAX_EFFECTS) { bad = true; break; }
             outcome = &choice->outcomes[choice->outcomeCount++];
@@ -391,9 +404,11 @@ static bool CeParseEvents(char *data, int limit, bool written) {
             outcome->result = CeText(field[4], len[4]);
             outcome->effects = count ? (CeEffect *)calloc(count, sizeof(CeEffect)) : 0;
             outcome->effectCount = 0;
+            outcome->condition = n == 6 ? atoi(field[5]) : 0;
             effects = count;
             if (!CeWeightValid(outcome->weight) || outcome->next < -1 || outcome->next >= CE_MAX_PAGES
-                || !outcome->result || (count && !outcome->effects))
+                || !outcome->result || (count && !outcome->effects)
+                || (n == 6 && outcome->condition != CE_IF_PRESENTATION))
                 bad = true;
         } else if (kind == 'X' && n == 5 && outcome && effects) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
@@ -488,6 +503,7 @@ static int ClampTo(int v, int low, int high) { return v < low ? low : v > high ?
 
 // ---- More Events' own effects (src/vf2_more_events.py MORE_CODES), through the executable's version 2 effect
 enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, ME_WEATHER, ME_EVENT_DONE };
+static_assert(CE_PRESENTATION == ME_EVENT_DONE + 1, "");   // the gender presentation follows the host's effects
 static void MeApply(const CeEffect &x) {
     if (!gHost || gHost->version < 2) return;
     switch (x.code) {
@@ -505,8 +521,38 @@ static void MeApply(const CeEffect &x) {
     }
 }
 
+// ---- the gender presentation (CE_PRESENTATION): vf2gender_b200.dll's own exports, looked up by name, never loaded
+static void *CeGenderProc(const char *name) {
+    HMODULE m = GetModuleHandleW(L"vf2gender_b200.dll");
+    return m ? (void *)GetProcAddress(m, name) : 0;
+}
+// If: presentation available -- vf2gender_b200.dll is in the game (its row, Change Sex and Gender Presentation, is on)
+// and its writer is there.
+static bool CePresentationAvailable() { return CeGenderProc("B200Gender_SetPresentation") != 0; }
+static bool CeConditionHolds(int condition) {
+    return condition == 0 || (condition == CE_IF_PRESENTATION && CePresentationAvailable());
+}
+// Whether the person's gender presentation can be set now: the DLL is in the game and knows them.
+static bool CePresentationReady(int person) {
+    typedef int (__cdecl *PresentationFn)(int);
+    PresentationFn now = (PresentationFn)CeGenderProc("B200Gender_Presentation");
+    return person >= 0 && CePresentationAvailable() && now && now(person) >= 0;
+}
+// The person's gender presentation set (on 1: the other sex's style; 0: their own again), once, as the Looks area
+// sets it (the DLL writes the Family History log's "Appearance changed" itself). False: not made -- nobody, the DLL
+// not in the game, it does not know the person, or its file could not be written.
+static bool CePresentationMake(int person, int on) {
+    typedef int (__cdecl *SetFn)(int, int);
+    SetFn set = (SetFn)CeGenderProc("B200Gender_SetPresentation");
+    return CePresentationReady(person) && set && set(person, on ? 1 : 0) == 1;
+}
+
 // One effect: the house's (money, food, mess, cleaning) through the executable at slot -1, or each person's.
 static void CeApply(const CeEffect &x, int person) {
+    if (x.code == CE_PRESENTATION) {   // made by CeApplyAll (b 1 or -1) before its line is logged; else here
+        if (!x.b) CePresentationMake(person, x.a);
+        return;
+    }
     if (!gHost) return;
     switch (x.code) {
     case CE_MONEY: gHost->effect(CE_MONEY, CeAmount(x), -1); return;
@@ -663,6 +709,15 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
     case ME_WEATHER:
         wcsncpy_s(out, cap, x.a == ME_WEATHER_FOGGY ? TRW(L"Fog rolls in.") : TRW(L"It starts to rain."), _TRUNCATE);
         return;
+    // b: 1 made, -1 refused (CeApplyAll); 0 not made yet (the popup, drawn before the click): as it can be made now.
+    // A refusal is the Virtual Villagers patcher's "could not be made" (story_graph.inc ce_compose_in_once).
+    case CE_PRESENTATION:
+        if (x.b < 0 || (x.b == 0 && !CePresentationReady(person)))
+            wcsncpy_s(out, cap, TRW(L"The change to {name}'s style could not be made."), _TRUNCATE);
+        else
+            wcsncpy_s(out, cap, x.a ? TRW(L"{name} now dresses in the other style.")
+                                    : TRW(L"{name} is back to their own style."), _TRUNCATE);
+        return;
     }
 }
 
@@ -744,9 +799,17 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
+// A gender presentation is made first, so the Family History line says what was made (b 1 made, -1 refused).
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
-    CeLogEffects(fx, n, person);
-    for (int k = 0; k < n; ++k) CeApply(fx[k], person);
+    CeEffect made[CE_MAX_EFFECTS];
+    if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
+    for (int k = 0; k < n; ++k) {
+        made[k] = fx[k];
+        if (made[k].code == CE_PRESENTATION && !made[k].b)
+            made[k].b = CePresentationMake(person, made[k].a) ? 1 : -1;
+    }
+    CeLogEffects(made, n, person);
+    for (int k = 0; k < n; ++k) CeApply(made[k], person);
 }
 
 // The event's record in the Family History log (vf2history_b200.dll, when it is loaded; else nothing): kind 0 a Popup
@@ -1001,21 +1064,28 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
     return pick;
 }
 
-// One of the choice's outcomes, by their chances (weights); -1 when it has none. Weights below 1 (never read from a
-// file: the reader refuses them) count as nothing, and with no chance at all the first outcome comes: never a
-// division by 0.
+// One of the choice's outcomes whose If: holds now (CeConditionHolds), by their chances (weights); -1 when it has
+// none. Weights below 1 (never read from a file: the reader refuses them) count as nothing, and with no chance at all
+// the first outcome left comes: never a division by 0.
 static int CeRollOutcome(const CeChoice &c) {
     if (c.outcomeCount <= 0 || !c.outcomes) return -1;
     long long total = 0;
-    for (int o = 0; o < c.outcomeCount; ++o) if (c.outcomes[o].weight > 0) total += c.outcomes[o].weight;
-    if (total <= 0 || total > 0x7FFFFFFFLL) return 0;
+    int first = -1, last = -1;
+    for (int o = 0; o < c.outcomeCount; ++o) {
+        if (!CeConditionHolds(c.outcomes[o].condition)) continue;
+        if (first < 0) first = o;
+        last = o;
+        if (c.outcomes[o].weight > 0) total += c.outcomes[o].weight;
+    }
+    if (first < 0) return -1;
+    if (total <= 0 || total > 0x7FFFFFFFLL) return first;
     int roll = (int)CeRandom((unsigned)total);
     for (int o = 0; o < c.outcomeCount; ++o) {
-        if (c.outcomes[o].weight <= 0) continue;
+        if (c.outcomes[o].weight <= 0 || !CeConditionHolds(c.outcomes[o].condition)) continue;
         roll -= c.outcomes[o].weight;
         if (roll < 0) return o;
     }
-    return c.outcomeCount - 1;
+    return last;
 }
 
 // A family member at home, by this DLL's own random numbers (-1: nobody).
@@ -1696,9 +1766,11 @@ static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first
     return flat;
 }
 
-// An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now.
+// An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now, or
+// whether vf2gender_b200.dll is in the game (5, presentation available, a player's If: too).
 static bool MeConditionHolds(int condition) {
     if (!condition) return true;
+    if (condition == CE_IF_PRESENTATION) return CePresentationAvailable();   // presentation available
     int weeds = gHost->query(ME_Q_WEEDS, -1), trash = gHost->query(ME_Q_TRASH, -1);
     switch (condition) {
     case 1: return weeds <= 5;                    // at most 5 weeds
