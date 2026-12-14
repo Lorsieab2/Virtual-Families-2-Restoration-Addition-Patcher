@@ -415,16 +415,34 @@ def _save_number(name: str) -> int | None:
 
 
 def backup_slot_saves(backup: Path) -> list[tuple[int, Path]]:
-    """(slot, file) for each family save "Virtual Families 2<1-5>.ldw" directly in a backup folder, by slot."""
+    """(slot, file) for each family save "Virtual Families 2<1-5>.ldw" of a backup folder, by slot: directly in it,
+    or kept under a short name in its Long Paths folder (a long one, vf2_save_backup.long_places)."""
     found: list[tuple[int, Path]] = []
     try:
         entries = list(lp.iterdir(backup))
+        long = save_backup.long_places(backup)
     except OSError:
         return found
     for entry in entries:
         if save_backup.is_slot_save(Path(entry.name)) and lp.long_path(entry).is_file():
             found.append((_save_number(entry.name), entry))
+    for relative, stored in long.items():
+        if save_backup.is_slot_save(relative):
+            found.append((_save_number(relative.name), stored))
     return sorted(found)
+
+
+def _own_name(path: Path) -> str:
+    """A backup's file's own name: a long one kept under a short name in the backup's Long Paths folder is named by
+    its index (vf2_save_backup.long_places); any other file by its name."""
+    if path.parent.name == save_backup.LONG_PATHS:
+        try:
+            for relative, stored in save_backup.long_places(path.parent.parent).items():
+                if os.path.normcase(str(stored)) == os.path.normcase(str(lp.plain_path(path))):
+                    return relative.name
+        except OSError:
+            pass
+    return path.name
 
 
 def read_backup_slots(backup: Path) -> list[SlotSpeed]:
@@ -438,15 +456,17 @@ def read_backup_slots(backup: Path) -> list[SlotSpeed]:
             continue
         state = read_state(data)
         if state is None:
-            slots.append(SlotSpeed(number, None, None, f"{path.name} is not a Virtual Families 2 save the game can load."))
+            slots.append(SlotSpeed(number, None, None,
+                                   f"{_own_name(path)} is not a Virtual Families 2 save the game can load."))
             continue
         slots.append(SlotSpeed(number, rename_family.save_name(data), state))
     return slots
 
 
 def _backup_holding(path: Path) -> tuple[Path, Path] | None:
-    """(save folder, backup folder) of a save directly in one of a save folder's backups; None for any other."""
-    backup = path.parent
+    """(save folder, backup folder) of a save directly in one of a save folder's backups, or in its Long Paths
+    folder (vf2_save_backup.long_places); None for any other."""
+    backup = path.parent.parent if path.parent.name == save_backup.LONG_PATHS else path.parent
     backups = backup.parent
     if backups.name.casefold() != save_backup.BACKUPS_FOLDER.casefold() \
             or save_backup._parse_backup_name(backup.name) is None:
@@ -459,11 +479,12 @@ def _rewrite_backup_save(backup: Path, path: Path, data: bytes, changed: bytes) 
     backup's sidecars bound to the save re-keyed to the new bytes. If anything fails, all of them are put back as they
     were and BackupError says so: a file reported as left as it is always is."""
     import vf2_copy_slot as copy_slot       # imported here: vf2_copy_slot imports vf2_rename_family
-    name = path.name
+    name = _own_name(path)                  # a long one in the Long Paths folder: its own name (long_places)
     found = lp.long_path(path).stat()
     times = (found.st_atime_ns, found.st_mtime_ns)
     try:
-        sidecars = copy_slot.sidecar_rekeys(backup, _save_number(name), [(data, changed)])
+        sidecars = copy_slot.sidecar_rekeys(backup, _save_number(name), [(data, changed)],
+                                            save_backup.long_places(backup))
     except OSError as exc:
         raise save_backup.BackupError(f"{name}: its sidecar files could not be read ({exc}); it was left as it "
                                       "is.") from exc
@@ -525,7 +546,7 @@ def set_backup_speed(save_folder: Path, backup: Path, target: str, slot: int | N
         raise save_backup.BackupError(f"{backup.name} holds no save for Save {slot}; nothing was changed.")
     outcome = BackupSpeedOutcome()
     for _number, path in saves:
-        name = path.name
+        name = _own_name(path)              # each slot save where it is: a long one in the Long Paths folder
         try:
             data = lp.long_path(path).read_bytes()
             state = read_state(data)
@@ -581,7 +602,7 @@ def pause_saves(paths: list[Path], processes: save_backup.ProcessController | No
     for path in paths:
         path = Path(path)
         held = _backup_holding(path)
-        if held is None or not save_backup.is_slot_save(Path(path.name)):
+        if held is None or not save_backup.is_slot_save(Path(_own_name(path))):
             outcome.skipped.append((path, "not a family's save in a backup (a family's own save is set with "
                                           "Set Speed)"))
             continue

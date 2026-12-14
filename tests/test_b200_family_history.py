@@ -70,6 +70,30 @@ def test_header_is_the_sites_module():
         assert "HIST_%s " % key not in header, key
 
 
+def _function(text: str, start: str) -> str:
+    body = text[text.index(start):]
+    return body[:body.index("\n}\n")]
+
+
+def test_appearance_changed_waits_for_the_next_save():
+    """The owner (#13): "Appearance changed" is written at the family's next save, as the Virtual Villagers patcher's
+    (its Parentage Export holds the record until the save). Write holds it; the save writes the slot's held records
+    before its Daily changes record; Start Over and a new family drop them with the slot's history. With the core
+    executable, scenario_appearance_changed_is_written_at_the_next_save runs it in the real DLL."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    assert 'static const char kLooksKind[] = "Appearance changed";' in text
+    write = _function(text, "static void Write(int slot, const char *kind")
+    assert "SameText(kind, kLooksKind, sizeof(kLooksKind))" in write and "HoldUntilSave(slot, lines)" in write
+    assert write.index("HoldUntilSave") < write.index("WriteNow(")
+    save = _function(text, "static bool __fastcall SaveHook")
+    assert save.index("ReleaseHeld(slot, true);") < save.index("DailySaved(slot);")
+    assert "ReleaseHeld(slot, false);" in _function(text, "static void WipeSlot(int slot)")
+    release = _function(text, "static void ReleaseHeld(int slot, bool write)")
+    assert "WriteNow(slot, kLooksKind, lines, false);" in release, "written at the save, never held again"
+    scen = (Path(__file__).resolve().parent / "b200_history_scenarios.py").read_text(encoding="utf-8")
+    assert "scenario_appearance_changed_is_written_at_the_next_save," in scen
+
+
 def test_the_source_has_no_hard_coded_game_address():
     text = (SRC / "b200history.cpp").read_text()
     text = re.sub(r"//[^\n]*", "", text)

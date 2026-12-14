@@ -316,9 +316,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    (vf2details_b200.dll) and is not yet tested in a running game.
 
    Details Screen Upgrades (on by default; needs Fix Vanilla Game Bugs): the
-   Details screen's Upgrade Me! button opens an Upgrades window for the family
-   member shown, as in the Virtual Villagers patcher: Grant Youth (35 years
-   younger, never under 5), Grant Running, Set Age to 18 and Change
+   Details screen's Upgrade Me! button opens the Villager Upgrades window for
+   the family member shown, as in the Virtual Villagers patcher: Grant Youth
+   (35 years younger, never under 5), Grant Running, Set Age to 18 and Change
    Appearance. Each asks first and is paid only when OK changes something;
    after each row the window opens again, and the last row opens the game's
    own Upgrade Me! page. Change Appearance shows the head and body in the
@@ -426,7 +426,10 @@ Back Up Saves copies the save folder, including the patcher's own files in
 "Virtual Families 2 Patcher Data", into its Backups folder (the game is paused
 for the copy if it is running). Game speed is set to Paused in the backup's
 family saves (your own saves are unchanged), so a restored backup opens paused
-and never catches up on the time since it was made. Back up before Start Over:
+and never catches up on the time since it was made. A file whose place in the
+backup would be 260 characters or more (a deep save folder) is kept under a
+short name in the backup's "Long Paths (Fun Patcher)" folder, and Restore Saves
+puts it back at its own place. Back up before Start Over:
 with the Family History log on, Start Over wipes everything the patcher kept
 for that save slot: its logs, statistics, data (the Last Names rules and the
 looks too) and its Family Tree files (the tree file, page and report). It keeps

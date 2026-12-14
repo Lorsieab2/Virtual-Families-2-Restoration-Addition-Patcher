@@ -107,6 +107,27 @@ def test_story_set_values_is_logged_by_the_story_dll_never_here():
     assert "History" not in story_set
 
 
+def test_heal_cure_and_the_collection_rows_stay_free():
+    """The owner (2026-12-13, upgrade-menu batch A #23): Full Heal / Cure All and Complete / Reset All Collections stay
+    free. Their store rows cost $0, and no price cheat or the Prices slider can make $0 anything else: the multiplier
+    applies only to a price above 0, and the slider's scale returns a price of 0 or less unchanged."""
+    import patch_mobile_furniture_pack as G
+    rows = {item["item_id"]: item for item in G.CHEAT_UPGRADE_ITEMS}
+    for item_id, name in {0x153: "Clear All Illnesses", 0x157: "Max out Health Bar",
+                          0x126: "Reset all collections", 0x127: "Complete all collections"}.items():
+        assert rows[item_id]["name"] == name and rows[item_id]["price"] == 0, name
+    for item_id in G.WELLBEING_CHEAT_ITEM_IDS:                       # the other bars too (happiness, energy, fed)
+        assert rows[item_id]["price"] == 0
+    gen = gen_text()
+    start = gen.index('extern "C" int __cdecl VF2ApplyPriceMultiplier(int price) {{')
+    multiplier = gen[start:gen.index("\n}}\n", start)]                # an f-string block: its braces are doubled
+    assert "if (price > 0 && multiplier != 1) {{" in multiplier
+    assert multiplier.endswith("    return VF2SliderScalePrice(price);")
+    sliders = (ROOT / "src" / "vf2_difficulty_sliders.py").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "static int vf2s_scale_round(int x, unsigned int t) {\n    unsigned __int64 w;\n    if (x <= 0) return x;" in sliders
+    assert "return t == VF2S_ONE ? price : vf2s_scale_round(price, t);" in sliders
+
+
 # ===================================================================== the helpers, compiled and run
 HARNESS = r'''
 #include <stdio.h>
