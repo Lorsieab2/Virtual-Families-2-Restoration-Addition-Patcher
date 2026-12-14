@@ -77,6 +77,14 @@ FOLDER_NAME = "Custom Events"
 COMPILED_NAME = "Custom Events.dat"
 FILTERS_SECTION = "ContentFilters"
 FORMAT_LINE = "VF2CE\t1"
+# A file with an If: or a Presentation is version 2 (b200customevents.cpp CE_FILE_VERSION): every older DLL refuses its
+# header whole instead of reading those lines wrongly. A file without them stays version 1.
+FORMAT_LINE_2 = "VF2CE\t2"
+# An event's "Version:" (as the Virtual Villagers patcher's "Version:" line, vv_player_events.py TOP_KEYS): 2 for a
+# player's event with Presentation: or If:. Every older patcher refuses the line ("unknown line Version:"), so it
+# leaves the event out instead of folding those lines into its text; a newer number is refused with NEWER_VERSION.
+EVENT_VERSION = 2
+NEWER_VERSION = "This event file was written by a newer patcher; update to use it."
 
 # The Virtual Villagers Fun Patcher's content filters, word for word (src/vv_event_content.py FILTERS).
 FILTERS: dict[str, str] = {
@@ -186,7 +194,7 @@ MAX_MESS = 15
 
 KEYWORDS = ("event", "enabled", "example", "content", "text", "page", "choice", "outcome", "result", "next", "money",
             "food", "happiness", "health", "energy", "fed", "sick", "cure", "promote", "house mess", "weeds",
-            "clean house", "clean yard", "presentation", "if")
+            "clean house", "clean yard", "presentation", "if", "version")
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z ]*?)\s*:\s?(.*)$")
 
 
@@ -238,6 +246,7 @@ class CustomEvent:
     content: list[str] = field(default_factory=list)
     pages: list[Page] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    version: int = 1        # its Version: (EVENT_VERSION when it has Presentation: or If:)
     more: object = None     # More Events' own lines (vf2_more_events.More); None for a custom event
 
     @property
@@ -411,6 +420,16 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
                 why = more.event_key(ev, key, value)
                 if why:
                     ev.problems.append(f"{where}: {why}")
+            elif key == "version":
+                low = value.strip()
+                if raw[:1] in " \t":
+                    ev.problems.append(f"{where}: Version: write it at the start of its line")
+                elif not low.isdigit() or int(low) < 1:
+                    ev.problems.append(f"{where}: Version: write 1 or {EVENT_VERSION}")
+                elif int(low) > EVENT_VERSION:
+                    ev.problems.append(f"{where}: {NEWER_VERSION}")
+                else:
+                    ev.version = int(low)
             elif key in ("enabled", "example"):
                 flag = _yes(value)
                 if flag is None:
@@ -509,7 +528,16 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
                                f"with a keyword)")
     for ev in events:
         _check(ev)
+        if more is None and ev.version < EVENT_VERSION and needs_version_2(ev):
+            ev.problems.append(f"line {ev.line}: an event with Presentation: or If: starts with Version: "
+                               f"{EVENT_VERSION} (older patchers then leave it out instead of misreading it)")
     return events
+
+
+def needs_version_2(ev: CustomEvent) -> bool:
+    """The event has a Presentation: or an If: (the lines a version 1 reader does not know)."""
+    return any(o.conditions or any(x.kind == "presentation" for x in o.effects)
+               for p in ev.pages for c in p.choices for o in c.outcomes)
 
 
 def _ok_choice(page: Page, number: int) -> Choice:
@@ -632,12 +660,15 @@ def apply_filters(ev: CustomEvent, ticked: set[str]) -> Prepared:
                     reached.add(n)
                     todo.append(n)
     out.pages = [p for p in out.pages if p.name.lower() in reached]
-    # only a choice the player can still reach that lost every outcome keeps the event out
+    # only a choice the player can still reach that lost every outcome keeps the event out; so does one left with
+    # only If: outcomes (the one for when the If: is not true was dropped: nothing could come then, as _check says)
     for page in out.pages:
         for c in page.choices:
-            if not c.outcomes:
+            if not c.outcomes or (c.dropped and all(o.conditions for o in c.outcomes)):
                 hits = sorted(set().union(*(outcome_tags(o) & ticked for o in c.dropped)))
-                return Prepared(None, "content filters " + ", ".join(hits) + " (every outcome of a choice)")
+                why = " (every outcome of a choice)" if not c.outcomes else \
+                    " (every outcome of a choice that has no If:)"
+                return Prepared(None, "content filters " + ", ".join(hits) + why)
     for page in out.pages:
         for c in page.choices:
             del c.dropped
@@ -683,7 +714,7 @@ def compile_events(events: list[CustomEvent], ticked: set[str] = frozenset(), no
     """The .dat vf2customevents_b200.dll reads, and one line per event saying what happened to it.
 
     Lines (UTF-8, tab-separated, "\\n" "\\t" "\\\\" escaped):
-        VF2CE 1
+        VF2CE 1                                                  (2 when an event has an If: or a Presentation)
         E <title> <risky 0/1> <page count>                       an event
         P <text>                                                 its pages, in order (page 0 first)
         C <label> <outcome count>                                the page's choices ("" = one OK button)
@@ -694,6 +725,7 @@ def compile_events(events: list[CustomEvent], ticked: set[str] = frozenset(), no
     report: list[str] = []
     lines = [FORMAT_LINE]
     count = 0
+    newer = False
     for ev in events:
         label = f"{ev.file}: {ev.title or '(no title)'}"
         if not ev.ok:
@@ -710,6 +742,7 @@ def compile_events(events: list[CustomEvent], ticked: set[str] = frozenset(), no
             report.append(f"{label}: NOT USED, more than {MAX_EVENTS} events")
             continue
         e = prepared.event
+        newer = newer or needs_version_2(e)
         index = {p.name.lower(): i for i, p in enumerate(e.pages)}
         lines.append("\t".join(("E", _esc(e.title), "1" if e.risky else "0", str(len(e.pages)))))
         labels = note_labels(e) if notes else []
@@ -730,6 +763,8 @@ def compile_events(events: list[CustomEvent], ticked: set[str] = frozenset(), no
                         lines.append("\t".join(("X", str(EFFECT_CODES[x.kind]), str(x.a), str(x.b), str(x.target))))
         count += 1
         report.append(f"{label}: ready" + (" (asks 'at your own risk' first)" if e.risky else ""))
+    if newer:
+        lines[0] = FORMAT_LINE_2
     return ("\r\n".join(lines) + "\r\n").encode("utf-8"), report
 
 

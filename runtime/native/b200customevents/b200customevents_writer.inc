@@ -314,8 +314,21 @@ struct CeBytes {
 
 // The lines of written events, exactly as src/vf2_custom_events.py compile_events writes an event of one page: an
 // answer with no outcome gets the one empty outcome the compiler gives it (the button just closes the event).
+// The written events need version 2 (an If: or a Presentation): a file without them stays version 1, which every
+// vf2customevents_b200.dll reads.
+static bool CeNeedsVersion2(const WEvent *const *events, int n) {
+    for (int e = 0; e < n; ++e)
+        for (int a = 0; a < events[e]->answerCount; ++a)
+            for (int o = 0; o < events[e]->answers[a].outcomeCount; ++o) {
+                const WOutcome &w = events[e]->answers[a].outcomes[o];
+                if (w.condition) return true;
+                for (int k = 0; k < w.effectCount; ++k)
+                    if (w.effects[k].code == CE_PRESENTATION) return true;
+            }
+    return false;
+}
 static void CeWriteEvents(CeBytes &b, const WEvent *const *events, int n) {
-    b.Str("VF2CE\t1"); b.End();
+    b.Str(CeNeedsVersion2(events, n) ? "VF2CE\t2" : "VF2CE\t1"); b.End();
     for (int e = 0; e < n; ++e) {
         const WEvent &v = *events[e];
         b.Str("E\t"); b.Text(v.title); b.Str(WRisky(v) ? "\t1\t1" : "\t0\t1"); b.End();
@@ -420,7 +433,7 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
     gCustomEventCount = kept;
     // the same rules wrote it, so it reads whole; were an event ever refused, memory would hold fewer than the file,
     // so the file counts as damaged and is copied aside before it is next written over
-    gCeWrittenDamaged = !CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true);
+    gCeWrittenDamaged = !CeParseEvents(b.p, kept + CE_MAX_WRITTEN, true, &gCeNewer[1]);   // never newer: written here
     gCustomChecksMade = -1;     // the fingerprints are made again (a waiting pick plays only that same event)
     return true;
 }

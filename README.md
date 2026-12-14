@@ -1021,6 +1021,8 @@ release bundle, like almost everything else)
   style back, through vf2gender_b200.dll's `B200Gender_SetPresentation` (Change Sex and Gender Presentation; without
   that row the change is not made and the outcome says so; Content Filter F27 drops such an outcome). An outcome with
   `If: presentation available` comes only while that row is on, and another outcome of its choice comes otherwise.
+  An event with either line has `Version: 2` under its `Event:` line, so an older patcher leaves it out instead of
+  reading it wrongly.
   The patcher compiles the accepted ones into `Custom Events.dat` and, while
   Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`

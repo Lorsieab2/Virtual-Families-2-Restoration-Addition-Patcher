@@ -49,6 +49,7 @@ WRITER = (ROOT / "runtime" / "native" / "b200customevents" / "b200customevents_w
 
 EVENT = """\
 Event: A New Look
+Version: 2
 Text: {name} tries clothes in another style.
 Choice: Try the New Look
     Outcome: 1
@@ -80,29 +81,29 @@ def test_the_effect_and_the_condition_are_read_in_both_lists(more):
     assert [(x.kind, x.a, x.b, x.target) for x in first.effects] == [("presentation", 1, 0, 0), ("happiness", 10, 0, 0)]
     back = ev.pages[0].choices[1].outcomes[0]
     assert [(x.kind, x.a) for x in back.effects] == [("presentation", 0)]
-    assert one("Event: X\nText: y\nPresentation: on\n", more).pages[0].choices[0].outcomes[0].effects[0].a == 1
-    assert one("Event: X\nText: y\nPresentation: off\n", more).pages[0].choices[0].outcomes[0].effects[0].a == 0
+    assert one("Event: X\nVersion: 2\nText: y\nPresentation: on\n", more).pages[0].choices[0].outcomes[0].effects[0].a == 1
+    assert one("Event: X\nVersion: 2\nText: y\nPresentation: off\n", more).pages[0].choices[0].outcomes[0].effects[0].a == 0
 
 
 @pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
 @pytest.mark.parametrize("line", ["Presentation: sideways", "Presentation: other everyone", "Presentation:"])
 def test_a_wrong_presentation_line_is_refused(more, line):
-    assert one(f"Event: X\nText: y\n{line}\n", more).problems == \
-        ["line 3: Presentation: write other or own (the event's person)"]
+    assert one(f"Event: X\nVersion: 2\nText: y\n{line}\n", more).problems == \
+        ["line 4: Presentation: write other or own (the event's person)"]
 
 
 def test_a_player_file_has_only_the_presentation_condition():
-    ev = one("Event: X\nText: y\nChoice: A\n    Outcome: 1\n    If: at most 5 weeds\n    Outcome: 1\n")
-    assert ev.problems == ["line 5: If: write presentation available"]
-    ev = one("Event: X\nText: y\nChoice: A\n    Outcome: 1\n    If: presentation available\n"
+    ev = one("Event: X\nVersion: 2\nText: y\nChoice: A\n    Outcome: 1\n    If: at most 5 weeds\n    Outcome: 1\n")
+    assert ev.problems == ["line 6: If: write presentation available"]
+    ev = one("Event: X\nVersion: 2\nText: y\nChoice: A\n    Outcome: 1\n    If: presentation available\n"
              "    If: presentation available\n    Outcome: 1\n")
-    assert ev.problems == ["line 6: this outcome already has an If:"]
+    assert ev.problems == ["line 7: this outcome already has an If:"]
 
 
 @pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
 def test_a_choice_needs_an_outcome_for_when_the_condition_fails(more):
-    ev = one("Event: X\nText: y\nChoice: Try\n    If: presentation available\n    Presentation: other\n", more)
-    assert ev.problems == ["line 3: a choice with an If: outcome needs another outcome with no If: (it comes when "
+    ev = one("Event: X\nVersion: 2\nText: y\nChoice: Try\n    If: presentation available\n    Presentation: other\n", more)
+    assert ev.problems == ["line 4: a choice with an If: outcome needs another outcome with no If: (it comes when "
                            "the If: is not true)"]
 
 
@@ -124,8 +125,8 @@ def test_the_numbers_agree_with_the_dll():
     assert ce.CONDITIONS == {"presentation available": 5} and me.CONDITIONS["presentation available"] == 5
     assert list(me.CONDITIONS.values()) == [1, 2, 3, 4, 5]
     assert "enum { CE_IF_PRESENTATION = 5 };" in DLL
-    holds = DLL.split("static bool MeConditionHolds(int condition) {", 1)[1].split("\n}\n", 1)[0]
-    assert "if (condition == CE_IF_PRESENTATION) return CePresentationAvailable();" in holds
+    holds = DLL.split("static bool MeConditionHolds(int condition, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);" in holds
     ev = one(EVENT, me.MoreSyntax)
     assert [me.CONDITIONS[o.conditions[0]] if o.conditions else 0 for c in ev.pages[0].choices for o in c.outcomes] \
         == [5, 0, 0]
@@ -231,14 +232,173 @@ def test_a_written_event_keeps_its_presentation_lines():
     # the harness saves those events through the writer, reads them back and saves them again from the dialogs' form
     # (tests/test_b200_custom_events.py, MSVC only)
 
+# ===================================================================== the review (2026-12-14)
+# 1. If: presentation available is the effect's own readiness: vf2gender_b200.dll installed AND started (its Startup
+#    succeeded) and the event's person known to it -- B200Gender_Presentation(person) >= 0, which is -1 until Startup
+#    has installed its draws (b200gender.cpp gInstalled), as VV's VvfpGenderPresentationInstalled
+#    (gender_presentation.h).
+def test_the_condition_is_the_effects_own_readiness_for_the_events_person():
+    ready = DLL.split("static bool CePresentationReady(int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert 'CeGenderProc("B200Gender_SetPresentation")' in ready and "now(person) >= 0" in ready
+    holds = DLL.split("static bool CeConditionHolds(int condition, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "CePresentationReady(person)" in holds
+    roll = DLL.split("static int CeRollOutcome(const CeChoice &c, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert roll.count("CeConditionHolds(c.outcomes[o].condition, person)") == 2
+    assert "outcome[c] = CeRollOutcome(p.choices[c], person);" in DLL
+    more = DLL.split("static bool MeConditionHolds(int condition, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);" in more
+    assert "MeConditionHolds(m.conditions[first + o], person)" in DLL
+    assert "outcome[k] = MeRollOutcome(m, k, person);" in DLL
+    # the export alone is never enough: the DLL is loaded even when its Startup failed
+    assert "CePresentationAvailable" not in DLL
+
+
+# 2. A ticked filter can leave a choice only outcomes with an If:: the event is then kept out, as when a choice loses
+#    every outcome (when the If: is not true, nothing could come).
+FALLBACK = """\
+Event: Fallback Dropped
+Version: 2
+Text: y
+Choice: Try
+    Outcome: 1
+    If: presentation available
+    Presentation: other
+    Outcome: 1
+    Sick: allergies person
+"""
+
+
+def test_a_filter_that_drops_the_fallback_keeps_the_event_out():
+    ev = one(FALLBACK)
+    assert ev.ok, ev.problems
+    kept = ce.apply_filters(ev, {"F08"})
+    assert kept.event is None
+    assert kept.reason == "content filters F08 (every outcome of a choice that has no If:)"
+    data, report = ce.compile_events([ev], {"F08"})
+    assert report == ["t.txt: Fallback Dropped: kept out by your content filters F08 (every outcome of a choice that "
+                      "has no If:)"]
+    assert data.decode() == "VF2CE\t1\r\n"
+    assert ce.apply_filters(ev, {"F02"}).event is not None                  # a filter it does not touch
+
+
+def test_an_answer_with_no_outcome_left_shows_no_effect_and_logs_it():
+    assert "static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L\"\", 0, 0 };" in DLL
+    assert "kNothing" not in DLL
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert play.count("outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kCeNoOutcome") == 1
+    assert 'if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");' in play
+    more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "const CeOutcome &o = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]] : kCeNoOutcome;" in more
+    assert 'if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");' in more
+    assert "if (choiceCount > 0 && outcome[pick] >= 0) {" not in more
+
+
+# 3. The library tells an If: outcome apart, and says when it can come.
+def test_the_library_shows_and_compares_the_if():
+    ev = one(EVENT)
+    first, plain = ev.pages[0].choices[0].outcomes
+    assert lib._outcome_shape(first) != lib._outcome_shape(ce.Outcome(**{**first.__dict__, "conditions": []}))
+    assert lib.outcome_summary(first).endswith(", only when the gender presentation can be made")
+    assert "only when" not in lib.outcome_summary(plain)
+    c = ev.pages[0].choices[0]
+    assert lib.chance(c, 0) == lib.chance(c, 1) == 50.0
+    assert lib.chance(c, 0, available=False) == 0.0 and lib.chance(c, 1, available=False) == 100.0
+    text = lib.chances_text(ev)
+    assert ", only when the gender presentation can be made" in text
+    assert ", 100% when the gender presentation cannot be made" in text
+
+
+# 4. The player is never shown a change that was not made. The Virtual Villagers patcher makes each effect when the
+#    page that tells of it is built, after the click (story_graph.inc:8442-8450, "the page says what has just
+#    happened"), and says "could not be made" for one it could not make (:5680-5690, :7887-7899). Here the game's
+#    popup is given every result before the click (VF2CustomEventsPopup results[]), so a result that tells of a gender
+#    presentation is held back from it and shown once the change is made, from what was made (as the Family History
+#    says it); every other result is shown as before.
+def test_a_presentation_result_waits_for_the_change():
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "later[c] = CeTellsLater(drawn[c]);" in play
+    assert 'results[c] = shown[c] && !later[c] ? shown[c] : L"";' in play
+    assert "wchar_t *joined = labelled || later[0] ? 0 : CeWithResult(p.text, results[0]);" in play
+    assert play.index("CeApplyAll(drawn[pick].fx, drawn[pick].count, person);") < \
+        play.index("if (later[pick]) CeTellMade(ev.title, o.result, drawn[pick], person, ends[pick], false);")
+    more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "later[k] = CeTellsLater(drawn[k]);" in more
+    assert more.index("CeApplyAll(drawn[pick].fx, drawn[pick].count, person);") < \
+        more.index("if (later[pick]) CeTellMade(title, words[pick], drawn[pick], person, true, email);")
+    made = DLL.split("static wchar_t *CeMadeText(", 1)[1].split("\n}\n", 1)[0]
+    assert "CeLinesFor(fx, drawn.count, person, false)" in made          # never drawn again: as it was made
+    apply = DLL.split("static void CeApplyAll(CeEffect *fx, int n, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "fx[k].b = CePresentationMake(person, fx[k].a) ? 1 : -1;" in apply
+
+
+# 5. Versions. VV's .cieg has a header version (cie-v6-binary.md section 1, story_graph.inc cg_load refuses a version
+#    it does not know) and its text a Version: line (vv_player_events.py TOP_KEYS). An event that uses Presentation:
+#    or If: is version 2: its file says "Version: 2" (a line every released patcher refuses as unknown, so it never
+#    reads the event in part), and its compiled lines "VF2CE 2" (which every released DLL refuses whole).
+NEWER = "This event file was written by a newer patcher; update to use it."
+
+
+@pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
+def test_a_newer_version_is_refused_with_the_plain_message(more):
+    assert one("Event: X\nVersion: 3\nText: y\n", more).problems == [f"line 2: {NEWER}"]
+    assert one("Event: X\nVersion: 2\nText: y\n", more).ok and one("Event: X\nVersion: 1\nText: y\n", more).ok
+    assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1 or 2"]
+    assert one("Event: X\n    Version: 2\nText: y\n", more).problems == \
+        ["line 2: Version: write it at the start of its line"]
+
+
+def test_a_player_event_with_the_new_lines_says_version_2():
+    why = ("line 1: an event with Presentation: or If: starts with Version: 2 (older patchers then leave it out "
+           "instead of misreading it)")
+    assert one("Event: X\nText: y\nPresentation: other\n").problems == [why]
+    assert one("Event: X\nText: y\nChoice: A\n    Outcome: 1\n    If: presentation available\n    Outcome: 1\n") \
+        .problems == [why]
+    assert one("Event: X\nText: y\nPresentation: other\n", me.MoreSyntax).ok        # More Events ship with the DLL
+
+
+def test_the_compiled_header_is_the_lowest_version_that_holds_the_file():
+    plain = ce.compile_events([one("Event: X\nText: y\nMoney: +5\n")])[0].decode()
+    assert plain.startswith("VF2CE\t1\r\n")
+    newer = ce.compile_events([one("Event: X\nText: y\nMoney: +5\n"), one(EVENT)])[0].decode()
+    assert newer.startswith("VF2CE\t2\r\n")
+    assert ce.FORMAT_LINE == "VF2CE\t1" and ce.FORMAT_LINE_2 == "VF2CE\t2"
+
+
+def test_the_library_writes_version_2_when_it_is_needed():
+    text = lib.write_event(one(EVENT)).text
+    assert text.startswith("Event: A New Look\nVersion: 2\n")
+    assert "Version:" not in lib.write_event(one("Event: X\nText: y\nMoney: +5\n")).text
+
+
+def test_the_dll_reads_versions_1_and_2_and_refuses_a_newer_one_plainly():
+    reader = DLL.split("static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {", 1)[1] \
+        .split("\n}\n", 1)[0]
+    assert 'version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;' in reader
+    assert "if (version > CE_FILE_VERSION) {" in reader and "*newer = true;" in reader
+    assert "enum { CE_FILE_VERSION = 2 };" in DLL
+    assert "(n == 6 && (version < 2 || outcome->condition != CE_IF_PRESENTATION))" in reader
+    assert "(x->code == CE_PRESENTATION && version < 2)" in reader
+    note = DLL.split("static void CeNotOffered(CeWide &w) {", 1)[1].split("\n}\n", 1)[0]
+    assert f'TRW(L"{NEWER}")' in note
+    assert 'b.Str(CeNeedsVersion2(events, n) ? "VF2CE\\t2" : "VF2CE\\t1"); b.End();' in WRITER
+
+
 # ===================================================================== in a process built from b200customevents.cpp
 STAND_IN = r'''
 #include <windows.h>
 static int gCalls, gSlot = -1, gOn = -1, gNow;
+// STAND_IN_WRITE_FAILS: its file cannot be written (b200gender.cpp SetPresentation returns 0, nothing changes)
 extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int slot, int on) {
-    ++gCalls; gSlot = slot; gOn = on; gNow = on; return 1;
+    ++gCalls; gSlot = slot; gOn = on;
+    if (GetEnvironmentVariableA("STAND_IN_WRITE_FAILS", 0, 0)) return 0;
+    gNow = on;
+    return 1;
 }
-extern "C" __declspec(dllexport) int __cdecl B200Gender_Presentation(int slot) { return slot == 5 ? gNow : -1; }
+// STAND_IN_NOT_STARTED: loaded, its exports there, but its Startup failed (b200gender.cpp: -1 until gInstalled)
+extern "C" __declspec(dllexport) int __cdecl B200Gender_Presentation(int slot) {
+    if (GetEnvironmentVariableA("STAND_IN_NOT_STARTED", 0, 0)) return -1;
+    return slot == 5 ? gNow : -1;
+}
 extern "C" __declspec(dllexport) int __cdecl T_Calls(int *slot, int *on) { *slot = gSlot; *on = gOn; return gCalls; }
 '''
 
@@ -258,6 +418,31 @@ static HMODULE gStand;
 static void Calls() {
     int slot = -1, on = -1, n = gStand ? ((CallsFn)GetProcAddress(gStand, "T_Calls"))(&slot, &on) : 0;
     printf("calls|%d|%d|%d\n", n, slot, on);
+}
+static void PutLine(const char *s) {          // one output line: each line break shown as " / "
+    for (; *s; ++s) if (*s == '\n') printf(" / "); else putchar(*s);
+}
+// The game's popup (VF2CustomEventsPopup): what it is given, and the button gPick pressed.
+static int gPick;
+static int TestPopup(const VF2CustomEventsPopup *p) {
+    printf("popup|");
+    if (p->choices) { PutLine(p->labels[gPick]); printf("|"); PutLine(p->results[gPick]); }
+    else PutLine(p->text);
+    printf("\n");
+    return p->choices ? gPick : 0;
+}
+// A whole event played (PlayCustomPages), button `pick` pressed, with its Family History lines.
+static void PlayEvent(const CeEvent &ev, int pick) {
+    gTestGamePopup = TestPopup;
+    gPick = pick;
+    CeLogReset();
+    gCeLogging = true;
+    PlayCustomPages(ev, 5);
+    gCeLogging = false;
+    printf("history|");
+    PutLine(gCeLog);
+    printf("\n");
+    gTestGamePopup = 0;
 }
 // One outcome as the popup shows it (drawn before the click), then made as a picked choice is (CeApplyAll), with
 // its Family History lines.
@@ -283,10 +468,18 @@ int wmain(int argc, wchar_t **argv) {
     gHost = &host;
     gStand = argc > 1 ? LoadLibraryW(argv[1]) : 0;   // the test's stand-in vf2gender_b200.dll, or none
     printf("loaded|%d\n", gStand ? 1 : 0);
-    printf("available|%d|%d|%d\n", CePresentationAvailable() ? 1 : 0, CeConditionHolds(CE_IF_PRESENTATION) ? 1 : 0,
-           MeConditionHolds(CE_IF_PRESENTATION) ? 1 : 0);
+    printf("available|%d|%d|%d\n", CePresentationReady(5) ? 1 : 0, CeConditionHolds(CE_IF_PRESENTATION, 5) ? 1 : 0,
+           MeConditionHolds(CE_IF_PRESENTATION, 5) ? 1 : 0);
     LoadCustomEvents();                                  // "Custom Events.dat" beside the harness
     printf("events|%d\n", gCustomEventCount);
+    if (!gCustomEventCount) {
+        CeWide note;
+        CeNotOffered(note);
+        printf("note|");
+        Put(note.p ? note.p : L"");
+        printf("\n");
+        return 0;
+    }
     const CeChoice &c = gCustomEvents[0].pages[0].choices[0];
     for (int o = 0; o < c.outcomeCount; ++o) {
         printf("outcome|%d|%d", c.outcomes[o].weight, c.outcomes[o].condition);
@@ -295,13 +488,19 @@ int wmain(int argc, wchar_t **argv) {
         printf("\n");
     }
     int first = 0;
-    for (int k = 0; k < 400; ++k) if (CeRollOutcome(c) == 0) ++first;
+    for (int k = 0; k < 400; ++k) if (CeRollOutcome(c, 5) == 0) ++first;
     printf("rolled first|%d of 400\n", first);
     Play(1, 5);
     Play(0, 5);
     Play(1, -1);                    // nobody: never made
     gContentFilters = CE_FILTER_F27;
     printf("kept out|%d\n", (CeEventFilters(gCustomEvents[0]) & gContentFilters) ? 1 : 0);
+    gContentFilters = 0;
+    PlayEvent(gCustomEvents[0], 1);                    // Change Back: Presentation: own
+    if (!CePresentationReady(5)) {                     // both outcomes If:, and it is not true: neither can come
+        gCustomEvents[0].pages[0].choices[0].outcomes[1].condition = CE_IF_PRESENTATION;
+        PlayEvent(gCustomEvents[0], 0);
+    }
     return 0;
 }
 '''
@@ -348,7 +547,7 @@ def test_without_the_gender_dll_the_outcome_is_left_out_and_the_change_is_not_ma
     assert out[2:5] == ["events|1", "outcome|1000|5|21:1|4:10", "outcome|1|0"]     # the reader read the If:
     assert out[5] == "rolled first|0 of 400"                                       # never drawn: the other comes
     refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", "calls|0|-1|-1"]
-    assert out[6:] == refused * 3 + ["kept out|1"]
+    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
     assert not any(line.startswith("host|") for line in out)                       # never the executable's
 
 
@@ -363,5 +562,53 @@ def test_with_the_gender_dll_its_writer_is_called_once_for_each_change(built):
         "shown|{name} is back to their own style.", "calls|1|5|1",
         "log|Effect: {name} is back to their own style.", "calls|2|5|0",
         f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", "calls|2|5|0",     # nobody: never made
-        "kept out|1"]
+        "kept out|1",
+        # the review (2026-12-14): the popup is given no result for it; the change is made on the click, then told
+        "popup|Change Back|", "popup|Ann is back to their own style.",
+        "history|Effect: {name} is back to their own style. / "]
     assert not any(line.startswith("host|") for line in out)
+
+# Played whole when the change cannot be made: the popup is never given the result before the click; the refusal is
+# told after it, as the Family History says it; and a choice whose every outcome has an If: that is not true says
+# "(no effect)" and the Family History says why (the review, 2026-12-14).
+NOT_MADE_PLAYED = [
+    "popup|Change Back|", "popup|The change to Ann's style could not be made.",
+    f"history|Effect: {REFUSED} / ",
+    "popup|Try the New Look|(no effect)",
+    "history|Effect: No outcome of this answer could come. / Effect: (no effect) / "]
+
+
+def test_loaded_but_not_started_is_not_available(built, monkeypatch):
+    # vf2gender_b200.dll is loaded and exports its writer, but its Startup failed
+    monkeypatch.setenv("STAND_IN_NOT_STARTED", "1")
+    out = _run(built, built[1])
+    assert out[:2] == ["loaded|1", "available|0|0|0"]
+    assert out[5] == "rolled first|0 of 400"                                       # the other outcome comes
+    refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", "calls|0|-1|-1"]
+    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
+
+
+def test_a_change_whose_file_write_fails_is_never_shown_as_made(built, monkeypatch):
+    monkeypatch.setenv("STAND_IN_WRITE_FAILS", "1")
+    out = _run(built, built[1])
+    assert out[:2] == ["loaded|1", "available|1|1|1"]
+    assert out[6:] == [
+        "shown|{name} now dresses in the other style.", "calls|0|-1|-1",
+        f"log|Effect: {REFUSED}", "calls|1|5|1",
+        "shown|{name} is back to their own style.", "calls|1|5|1",
+        f"log|Effect: {REFUSED}", "calls|2|5|0",
+        f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", "calls|2|5|0",
+        "kept out|1",
+        "popup|Change Back|", "popup|The change to Ann's style could not be made.",
+        f"history|Effect: {REFUSED} / "]
+
+
+def test_a_newer_compiled_file_is_refused_with_the_plain_message(built, tmp_path):
+    exe = tmp_path / built[0].name
+    exe.write_bytes(built[0].read_bytes())
+    (tmp_path / ce.COMPILED_NAME).write_bytes(b"VF2CE\t3\r\nE\tX\t0\t1\r\nP\ty\t0\r\n")
+    run = subprocess.run([str(exe)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.decode("utf-8").splitlines()[2:] == [
+        "events|0", "note|Not offered:", "Custom Events.dat: This event file was written by a newer patcher; update to "
+        "use it."]

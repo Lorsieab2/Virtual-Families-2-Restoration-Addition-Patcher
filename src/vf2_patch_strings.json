@@ -13981,6 +13981,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.this_event_file_was_written_by_a_newer_p",
+   "english": "This event file was written by a newer patcher; update to use it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 195 letters",
+   "max_length": 195,
+   "is_format": null
+  },
+  {
    "name": "customevents.this_event_has_a_sick_effect_and_your_co",
    "english": "This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back.",
    "wide": true,

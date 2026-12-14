@@ -288,9 +288,20 @@ def part_words(ev: ce.CustomEvent, part: tuple | None) -> str:
     return words
 
 
-def chance(c: ce.Choice, index: int) -> float:
-    total = sum(max(0, o.weight) for o in c.outcomes)
-    return 100.0 * max(0, c.outcomes[index].weight) / total if total else 0.0
+def chance(c: ce.Choice, index: int, available: bool = True) -> float:
+    """The outcome's share of its choice; with available=False, when the If: is not true (an If: outcome never comes
+    then, and the others share it all)."""
+    def weight(o: ce.Outcome) -> int:
+        return 0 if o.conditions and not available else max(0, o.weight)
+    total = sum(weight(o) for o in c.outcomes)
+    return 100.0 * weight(c.outcomes[index]) / total if total else 0.0
+
+
+def condition_words(cond: str, true: bool = True) -> str:
+    """When an If: is true (or, with true=False, not true), in words."""
+    if cond == "presentation available":
+        return "the gender presentation can be made" if true else "the gender presentation cannot be made"
+    return cond if true else f"not {cond}"
 
 
 def percent(value: float) -> str:
@@ -302,7 +313,10 @@ def outcome_summary(o: ce.Outcome) -> str:
     if o.result:
         bits.insert(0, "a popup")
     words = ", ".join(bits) if bits else "nothing happens"
-    return words + (f", then page {o.next}" if o.next else "")
+    words += f", then page {o.next}" if o.next else ""
+    for cond in o.conditions:
+        words += f", only when {condition_words(cond)}"
+    return words
 
 
 def free_page_name(ev: ce.CustomEvent) -> str:
@@ -363,7 +377,7 @@ def looks_like_keyword(line: str) -> bool:
 
 
 def _outcome_shape(o: ce.Outcome) -> tuple:
-    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content),
+    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content), tuple(o.conditions),
             tuple((x.kind, x.a, x.b, x.target) for x in o.effects))
 
 
@@ -457,6 +471,8 @@ def write_event(ev: ce.CustomEvent, newline: str = "\n") -> Written:
     """The event in the file format (vf2_custom_events' docstring), with the part each line belongs to."""
     out = Written("")
     out.add(f"Event: {ev.title.strip()}".rstrip(), None)          # the event's own lines: the Event tab
+    if ce.needs_version_2(ev):
+        out.add(f"Version: {ce.EVENT_VERSION}", None)              # older patchers leave it out (vf2_custom_events)
     if ev.example:
         out.add("Example: yes", None)
     out.add("Enabled: " + ("yes" if ev.enabled else "no"), None)
@@ -548,8 +564,13 @@ def chances_text(ev: ce.CustomEvent) -> str:
         lines.append(capital(page_words(ev, pi)))
         for c in page.choices:
             lines.append(f"  {capital(button_words(c))}")
+            conds = sorted({cond for o in c.outcomes for cond in o.conditions})
             for oi, o in enumerate(c.outcomes):
-                lines.append(f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}")
+                line = f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}"
+                if conds and not o.conditions:      # its share when the If: is not true
+                    line += f", {percent(chance(c, oi, available=False))} when " + \
+                        ", ".join(condition_words(x, False) for x in conds)
+                lines.append(line)
         lines.append("")
     return "\n".join(lines).rstrip("\n")
 

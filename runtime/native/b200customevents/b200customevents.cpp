@@ -280,8 +280,11 @@ enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, C
 // ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
 // refused there while it is made). Both lists have it.
 enum { CE_PRESENTATION = 21 };
-// An outcome's If: (src/vf2_custom_events.py CONDITIONS): vf2gender_b200.dll is in the game (CePresentationAvailable).
+// An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
+// (CePresentationReady).
 enum { CE_IF_PRESENTATION = 5 };
+// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_2): 1, and 2 (If: and Presentation).
+enum { CE_FILE_VERSION = 2 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
@@ -289,6 +292,9 @@ static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' fil
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
 // damage are in memory, so the next save first sets the file aside (CeSaveWritten), never writing over the rest.
 static bool gCeWrittenDamaged;
+// Custom Events.dat [0] and the written events' file [1] were written by a newer patcher: none of their events were
+// read (CeParseEvents), and the library's note says so plainly (CeNotOffered).
+static bool gCeNewer[2];
 #ifdef B200CUSTOMEVENTS_TEST
 static int gTestReadFails;    // the harness makes the written file unreadable (as if another program held it)
 #endif
@@ -340,12 +346,17 @@ static bool CeWeightValid(int weight);
 
 // One file's events (its whole text, `data`, changed in place), after those already read, up to `limit` events in
 // all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay). True when the whole
-// file was read; false when the reading stopped early (the rest of the file was not read).
-static bool CeParseEvents(char *data, int limit, bool written) {
+// file was read; false when the reading stopped early (the rest of the file was not read). `newer`: the file was
+// written by a newer patcher (its VF2CE version is past CE_FILE_VERSION), so none of it was read -- it is never called
+// damaged. The Virtual Villagers patcher refuses a .cieg version it does not know the same way (story_graph.inc
+// cg_load).
+static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
     const int first = gCustomEventCount;
     char *line = data, *field[6];
     int len[6];
     bool header = false;
+    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:
+    *newer = false;
     CeEvent *ev = 0;
     CePage *page = 0;
     CeChoice *choice = 0;
@@ -359,7 +370,12 @@ static bool CeParseEvents(char *data, int limit, bool written) {
         int n = CeFields(line, field, len, 6);
         char kind = len[0] == 1 ? field[0][0] : 0;
         if (!header) {
-            header = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 && atoi(field[1]) == 1;
+            version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;
+            if (version > CE_FILE_VERSION) {
+                *newer = true;
+                return false;
+            }
+            header = version >= 1;
             if (!header) bad = true;
         } else if (kind == 'E' && n == 4 && !pages && !choices && !outcomes && !effects
                    && gCustomEventCount < limit) {
@@ -408,13 +424,13 @@ static bool CeParseEvents(char *data, int limit, bool written) {
             effects = count;
             if (!CeWeightValid(outcome->weight) || outcome->next < -1 || outcome->next >= CE_MAX_PAGES
                 || !outcome->result || (count && !outcome->effects)
-                || (n == 6 && outcome->condition != CE_IF_PRESENTATION))
+                || (n == 6 && (version < 2 || outcome->condition != CE_IF_PRESENTATION)))
                 bad = true;
         } else if (kind == 'X' && n == 5 && outcome && effects) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
             --effects;
             x->code = atoi(field[1]); x->a = atoi(field[2]); x->b = atoi(field[3]); x->target = atoi(field[4]);
-            if (!CeEffectValid(*x)) bad = true;
+            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2)) bad = true;
             else if (ev && CeEffectRisky(*x)) ev->risky = true;   // asked at the player's own risk, whatever the file says
         } else if (n == 1 && len[0] == 0) {
             // a blank line
@@ -472,8 +488,9 @@ static void LoadCustomEvents() {
         data[size] = 0;
         const bool noNul = strlen(data) == size;   // before the reader, which cuts its lines in place
         int compiled = gCustomEventCount;
-        bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1);
-        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;
+        bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1,
+                                   &gCeNewer[which]);
+        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;   // a newer one too: kept aside, never lost
         free(data);
     }
 }
@@ -526,17 +543,18 @@ static void *CeGenderProc(const char *name) {
     HMODULE m = GetModuleHandleW(L"vf2gender_b200.dll");
     return m ? (void *)GetProcAddress(m, name) : 0;
 }
-// If: presentation available -- vf2gender_b200.dll is in the game (its row, Change Sex and Gender Presentation, is on)
-// and its writer is there.
-static bool CePresentationAvailable() { return CeGenderProc("B200Gender_SetPresentation") != 0; }
-static bool CeConditionHolds(int condition) {
-    return condition == 0 || (condition == CE_IF_PRESENTATION && CePresentationAvailable());
-}
-// Whether the person's gender presentation can be set now: the DLL is in the game and knows them.
+// Whether the person's gender presentation can be set now (If: presentation available): vf2gender_b200.dll is in the
+// game (its row, Change Sex and Gender Presentation, is on), its draws are installed (its Startup succeeded:
+// B200Gender_Presentation is -1 until then, and for anyone it does not know), and its writer is there. The export
+// alone is not enough: the DLL is loaded even when its Startup failed. The Virtual Villagers patcher's check is the
+// same: "installed", not "loaded" (gender_presentation.h VVFP_GP_INSTALLED, VvfpGenderPresentationInstalled).
 static bool CePresentationReady(int person) {
     typedef int (__cdecl *PresentationFn)(int);
     PresentationFn now = (PresentationFn)CeGenderProc("B200Gender_Presentation");
-    return person >= 0 && CePresentationAvailable() && now && now(person) >= 0;
+    return person >= 0 && CeGenderProc("B200Gender_SetPresentation") && now && now(person) >= 0;
+}
+static bool CeConditionHolds(int condition, int person) {
+    return condition == 0 || (condition == CE_IF_PRESENTATION && CePresentationReady(person));
 }
 // The person's gender presentation set (on 1: the other sex's style; 0: their own again), once, as the Looks area
 // sets it (the DLL writes the Family History log's "Appearance changed" itself). False: not made -- nobody, the DLL
@@ -725,10 +743,11 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
 // game killed by an overlong copy). Each line's write truncates (_snwprintf_s / wcsncpy_s with _TRUNCATE).
 enum { CE_LINE_CAP = 1024 };
 
-// The lines of effects `fx` (n of them, changed in place): each amount the DLL draws (money, food and weeds ranges,
-// A Small Package's item, The Weather Machine's weather) drawn once here, so the line says exactly what CeApplyAll
-// then makes. A new string (the caller frees it) with one line per effect that changes something, or 0 for none.
-static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
+// The lines of effects `fx` (n of them, changed in place): with `draw`, each amount the DLL draws (money, food and
+// weeds ranges, A Small Package's item, The Weather Machine's weather) drawn once here, so the line says exactly what
+// CeApplyAll then makes; without, the lines of effects already drawn (and made: CeMadeText). A new string (the caller
+// frees it) with one line per effect that changes something, or 0 for none.
+static wchar_t *CeLinesFor(CeEffect *fx, int n, int person, bool draw) {
     if (n <= 0) return 0;
     size_t cap = (size_t)n * (CE_LINE_CAP + 1) + 1;           // every line at its longest, a "\n" after each
     wchar_t *text = (wchar_t *)malloc(cap * sizeof(wchar_t));
@@ -738,10 +757,10 @@ static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
     for (int k = 0; k < n; ++k) {
         CeEffect &x = fx[k];
         bool ranged = x.code == CE_MONEY || x.code == CE_FOOD || x.code == CE_WEEDS;
-        if (ranged && x.b > x.a) x.a = CeAmount(x);
-        if (ranged) x.b = x.a;
-        if (x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
-        if (x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
+        if (draw && ranged && x.b > x.a) x.a = CeAmount(x);
+        if (draw && ranged) x.b = x.a;
+        if (draw && x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
+        if (draw && x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
         wchar_t line[CE_LINE_CAP + 1];
         CeEffectLine(x, person, line, CE_LINE_CAP + 1);            // before anything is made: who it reaches now
         if (!line[0]) continue;
@@ -799,17 +818,14 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
-// A gender presentation is made first, so the Family History line says what was made (b 1 made, -1 refused).
-static void CeApplyAll(const CeEffect *fx, int n, int person) {
-    CeEffect made[CE_MAX_EFFECTS];
+// A gender presentation is made first, so the Family History line says what was made (b 1 made, -1 refused, kept in
+// `fx` for the result told after it: CeTellMade).
+static void CeApplyAll(CeEffect *fx, int n, int person) {
     if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
-    for (int k = 0; k < n; ++k) {
-        made[k] = fx[k];
-        if (made[k].code == CE_PRESENTATION && !made[k].b)
-            made[k].b = CePresentationMake(person, made[k].a) ? 1 : -1;
-    }
-    CeLogEffects(made, n, person);
-    for (int k = 0; k < n; ++k) CeApply(made[k], person);
+    for (int k = 0; k < n; ++k)
+        if (fx[k].code == CE_PRESENTATION && !fx[k].b) fx[k].b = CePresentationMake(person, fx[k].a) ? 1 : -1;
+    CeLogEffects(fx, n, person);
+    for (int k = 0; k < n; ++k) CeApply(fx[k], person);
 }
 
 // The event's record in the Family History log (vf2history_b200.dll, when it is loaded; else nothing): kind 0 a Popup
@@ -857,15 +873,43 @@ static bool CeEndsNoEffect(const wchar_t *s) {
 // An outcome's effects, drawn: the copy CeResultText's lines were written from, made by CeApplyAll as they say.
 struct CeDrawn { int count; CeEffect fx[CE_MAX_EFFECTS]; };
 
+// The answer when no outcome of it can come (a choice with no outcome, or every If: not true and nothing else left:
+// the patcher keeps such an event out, so only a file it did not check can hold one): nothing is made, the event
+// ends, and the popup says "(no effect)" -- never a popup that closes with nothing said.
+static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L"", 0, 0 };
+
 // Outcome `o`'s result as shown: `words` (its Result text, already translated for More Events), then a line for each
 // effect, or "(no effect)" when it changes nothing and ends the event (`ends`). `drawn` gets its effects with every
 // amount drawn, for CeApplyAll once the choice is made. Empty: nothing to show (no Result text, no effect, and the
 // event goes on to its next page). A new string the caller frees, as long as all of it (a Result may be 20,000
 // letters: nothing here has a fixed size); 0 only when memory runs out.
+static wchar_t *CeJoinResult(const wchar_t *words, wchar_t *lines, bool ends);
 static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int person, bool ends, CeDrawn &drawn) {
     drawn.count = o.effectCount < CE_MAX_EFFECTS ? o.effectCount : CE_MAX_EFFECTS;
     for (int k = 0; k < drawn.count; ++k) drawn.fx[k] = o.effects[k];
-    wchar_t *lines = CeLinesFor(drawn.fx, drawn.count, person);
+    return CeJoinResult(words, CeLinesFor(drawn.fx, drawn.count, person, true), ends);
+}
+
+// The result as it was made (after CeApplyAll): its words and each effect's line from what was made, never drawn
+// again, so it says what the Family History says. A new string the caller frees (0 when memory runs out).
+static wchar_t *CeMadeText(const wchar_t *words, const CeDrawn &drawn, int person, bool ends) {
+    CeEffect fx[CE_MAX_EFFECTS];
+    for (int k = 0; k < drawn.count; ++k) fx[k] = drawn.fx[k];
+    return CeJoinResult(words, CeLinesFor(fx, drawn.count, person, false), ends);
+}
+
+// A result that tells of a gender presentation waits for the change: the game's popup is given every result before
+// the click (VF2CustomEventsPopup results[]), so such a result is held back from it and told once the change is
+// made (CeTellMade), as the Virtual Villagers patcher's page says what has just happened (story_graph.inc:8442-8450),
+// a refusal as "could not be made". Every other result is shown as before.
+static bool CeTellsLater(const CeDrawn &drawn) {
+    for (int k = 0; k < drawn.count; ++k)
+        if (drawn.fx[k].code == CE_PRESENTATION) return true;
+    return false;
+}
+
+// `words` then `lines` (freed here), or "(no effect)" when there are none and it ends the event (`ends`).
+static wchar_t *CeJoinResult(const wchar_t *words, wchar_t *lines, bool ends) {
     if (!words) words = L"";
     const wchar_t *tail = lines ? lines : ends && !CeEndsNoEffect(words) ? TRW(L"(no effect)") : L"";
     size_t w = wcslen(words), t = wcslen(tail);
@@ -1064,15 +1108,15 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
     return pick;
 }
 
-// One of the choice's outcomes whose If: holds now (CeConditionHolds), by their chances (weights); -1 when it has
-// none. Weights below 1 (never read from a file: the reader refuses them) count as nothing, and with no chance at all
+// One of the choice's outcomes whose If: holds now for the event's person (CeConditionHolds), by their chances
+// (weights); -1 when it has none. Weights below 1 (never read from a file: the reader refuses them) count as nothing, and with no chance at all
 // the first outcome left comes: never a division by 0.
-static int CeRollOutcome(const CeChoice &c) {
+static int CeRollOutcome(const CeChoice &c, int person) {
     if (c.outcomeCount <= 0 || !c.outcomes) return -1;
     long long total = 0;
     int first = -1, last = -1;
     for (int o = 0; o < c.outcomeCount; ++o) {
-        if (!CeConditionHolds(c.outcomes[o].condition)) continue;
+        if (!CeConditionHolds(c.outcomes[o].condition, person)) continue;
         if (first < 0) first = o;
         last = o;
         if (c.outcomes[o].weight > 0) total += c.outcomes[o].weight;
@@ -1081,7 +1125,7 @@ static int CeRollOutcome(const CeChoice &c) {
     if (total <= 0 || total > 0x7FFFFFFFLL) return first;
     int roll = (int)CeRandom((unsigned)total);
     for (int o = 0; o < c.outcomeCount; ++o) {
-        if (c.outcomes[o].weight <= 0 || !CeConditionHolds(c.outcomes[o].condition)) continue;
+        if (c.outcomes[o].weight <= 0 || !CeConditionHolds(c.outcomes[o].condition, person)) continue;
         roll -= c.outcomes[o].weight;
         if (roll < 0) return o;
     }
@@ -1213,7 +1257,14 @@ static void CeNotOffered(CeWide &w) {
         w.Add(TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies)."));
         ++lines;
     }
-    if (gCeWrittenDamaged) {
+    for (int which = 0; which < 2; ++which) {
+        if (!gCeNewer[which]) continue;
+        w.Add(L"\r\n");
+        w.Add(which == 0 ? L"Custom Events.dat: " : L"Written Events.dat: ");
+        w.Add(TRW(L"This event file was written by a newer patcher; update to use it."));
+        ++lines;
+    }
+    if (gCeWrittenDamaged && !gCeNewer[1]) {
         w.Add(L"\r\n");
         w.Add(L"Written Events.dat: ");
         w.Add(TRW(L"part of it could not be read; the events after that part are not listed (a copy of the file is "
@@ -1601,6 +1652,14 @@ static bool PlayCustomEvent(int index) {
     return happened;
 }
 
+// A result held back from the popup (CeTellsLater), told once its effects are made (CeApplyAll): from what was made.
+static void CeTellMade(const wchar_t *title, const wchar_t *words, const CeDrawn &drawn, int person, bool ends,
+                       bool email) {
+    wchar_t *made = CeMadeText(words, drawn, person, ends);
+    if (made && made[0]) CeAsk(title, made, person, email, 0, 0, 0);
+    free(made);
+}
+
 static bool PlayCustomPages(const CeEvent &ev, int person) {
     int page = 0;
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
@@ -1620,20 +1679,22 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         bool labelled = p.choices[0].label[0] != 0;
         int outcome[CE_MAX_CHOICES];
         const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
-        // Each choice's result with its effect lines (every amount drawn now, so the line says what is made).
+        // Each choice's result with its effect lines (every amount drawn now, so the line says what is made); one
+        // that tells of a gender presentation is held back until the change is made (CeTellsLater).
         wchar_t *shown[CE_MAX_CHOICES] = { 0 };
         static CeDrawn drawn[CE_MAX_CHOICES];
-        static const CeOutcome kNothing = { 1, -1, 0, (wchar_t *)L"", 0 };   // a choice with no outcome just closes
+        bool later[CE_MAX_CHOICES] = { false }, ends[CE_MAX_CHOICES] = { false };
         for (int c = 0; c < count; ++c) {
-            outcome[c] = CeRollOutcome(p.choices[c]);
+            outcome[c] = CeRollOutcome(p.choices[c], person);
             labels[c] = p.choices[c].label;
-            const CeOutcome &o = outcome[c] >= 0 ? p.choices[c].outcomes[outcome[c]] : kNothing;
-            bool ends = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
-            shown[c] = CeResultText(o, o.result, person, ends, drawn[c]);
-            results[c] = shown[c] ? shown[c] : L"";
+            const CeOutcome &o = outcome[c] >= 0 ? p.choices[c].outcomes[outcome[c]] : kCeNoOutcome;
+            ends[c] = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
+            shown[c] = CeResultText(o, o.result, person, ends[c], drawn[c]);
+            later[c] = CeTellsLater(drawn[c]);
+            results[c] = shown[c] && !later[c] ? shown[c] : L"";
         }
-        // A page with only OK: its result in the same popup, under its text (CeWithResult).
-        wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
+        // A page with only OK: its result in the same popup, under its text (CeWithResult); one told later after it.
+        wchar_t *joined = labelled || later[0] ? 0 : CeWithResult(p.text, results[0]);
         int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
                             : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
         if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // not shown, or not answered: none of its effects
@@ -1642,15 +1703,17 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             return pick == CE_UNANSWERED || steps > 0;
         }
         if (pick < 0 || pick >= count) pick = 0;
-        const CeOutcome &o = outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kNothing;
+        const CeOutcome &o = outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kCeNoOutcome;
         if (ev.pageCount > 1) {
             wchar_t number[12];
             _snwprintf_s(number, 12, _TRUNCATE, L"%d", shownPage + 1);
             CeLogAdd("Page", number);
         }
         if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
+        if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        if (later[pick]) CeTellMade(ev.title, o.result, drawn[pick], person, ends[pick], false);
+        else if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
         free(joined);
         for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
@@ -1767,10 +1830,10 @@ static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first
 }
 
 // An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now, or
-// whether vf2gender_b200.dll is in the game (5, presentation available, a player's If: too).
-static bool MeConditionHolds(int condition) {
+// whether the presentation can be made for the event's person now (5, presentation available, a player's If: too).
+static bool MeConditionHolds(int condition, int person) {
     if (!condition) return true;
-    if (condition == CE_IF_PRESENTATION) return CePresentationAvailable();   // presentation available
+    if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);   // presentation available
     int weeds = gHost->query(ME_Q_WEEDS, -1), trash = gHost->query(ME_Q_TRASH, -1);
     switch (condition) {
     case 1: return weeds <= 5;                    // at most 5 weeds
@@ -2161,12 +2224,13 @@ static wchar_t *MeFill(const wchar_t *text, int person) {
 // The event's popup (its note first with Content Notes), the choice, one outcome the filters leave and whose If:
 // holds, its effects and its words. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
 // One outcome of choice `pick` that the Content Filters leave and whose If: holds, drawn by weight; -1 none.
-static int MeRollOutcome(const MeInfo &m, int pick) {
+static int MeRollOutcome(const MeInfo &m, int pick, int person) {
     const CeChoice &c = m.page[0].choices[pick];
     int first = MeFirstOutcome(m, pick), total = 0;
     bool usable[CE_MAX_OUTCOMES] = { false };
     for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
-        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters) && MeConditionHolds(m.conditions[first + o]);
+        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters)
+                    && MeConditionHolds(m.conditions[first + o], person);
         if (usable[o]) total += c.outcomes[o].weight;
     }
     if (total <= 0) return -1;
@@ -2190,18 +2254,21 @@ static int MePlay(int index, int person) {
     bool labelled = choiceCount > 0 && src.choices[0].label[0];
     int outcome[CE_MAX_CHOICES];
     const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
-    // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event).
+    // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event);
+    // one that tells of a gender presentation is held back until the change is made (CeTellsLater), and a choice with
+    // no outcome left says "(no effect)" (kCeNoOutcome).
     wchar_t *shown[CE_MAX_CHOICES] = { 0 };
+    const wchar_t *words[CE_MAX_CHOICES];
     static CeDrawn drawn[CE_MAX_CHOICES];
+    bool later[CE_MAX_CHOICES] = { false };
     for (int k = 0; k < choiceCount; ++k) {
-        outcome[k] = MeRollOutcome(m, k);
+        outcome[k] = MeRollOutcome(m, k, person);
         labels[k] = TRW(src.choices[k].label);
-        drawn[k].count = 0;
-        results[k] = L"";
-        if (outcome[k] < 0) continue;
-        const CeOutcome &o = src.choices[k].outcomes[outcome[k]];
-        shown[k] = CeResultText(o, o.result[0] ? TRW(o.result) : L"", person, true, drawn[k]);
-        if (shown[k]) results[k] = shown[k];
+        const CeOutcome &o = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]] : kCeNoOutcome;
+        words[k] = o.result[0] ? TRW(o.result) : L"";
+        shown[k] = CeResultText(o, words[k], person, true, drawn[k]);
+        later[k] = CeTellsLater(drawn[k]);
+        results[k] = shown[k] && !later[k] ? shown[k] : L"";
     }
     const wchar_t *text = TRW(src.text);
     wchar_t *withNote = 0;
@@ -2214,7 +2281,8 @@ static int MePlay(int index, int person) {
     const wchar_t *title = TRW(m.title);
     bool email = m.kind == 1;
     // An event with only OK: its outcome's words under its text, in the same popup (CeWithResult).
-    wchar_t *joined = !labelled && choiceCount > 0 ? CeWithResult(withNote ? withNote : text, results[0]) : 0;
+    wchar_t *joined = !labelled && choiceCount > 0 && !later[0] ? CeWithResult(withNote ? withNote : text, results[0])
+                                                                 : 0;
     gMeFill = true;
     int pick = labelled ? CeAsk(title, withNote ? withNote : text, person, email, choiceCount, labels, results)
                         : CeAsk(title, joined ? joined : withNote ? withNote : text, person, email, 0, 0, 0);
@@ -2226,9 +2294,11 @@ static int MePlay(int index, int person) {
         return pick == CE_UNANSWERED ? -1 : CE_NOT_SHOWN;
     }
     if (pick < 0 || pick >= choiceCount) pick = 0;
-    if (choiceCount > 0 && outcome[pick] >= 0) {
+    if (choiceCount > 0) {
+        if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
+        if (later[pick]) CeTellMade(title, words[pick], drawn[pick], person, true, email);
+        else if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }
     gMeFill = false;
     free(joined);
@@ -2452,7 +2522,7 @@ static CeEffect MxEffect(int code, int a, int b, int target) {
 // A mixer's text (freed here) with its effects' lines under it (CeLinesFor: each amount drawn now, so the lines say
 // exactly what CeApplyAll then makes), as every event outcome shows them.
 static wchar_t *MxWithLines(wchar_t *text, CeEffect *fx, int n, int person) {
-    wchar_t *lines = CeLinesFor(fx, n, person);
+    wchar_t *lines = CeLinesFor(fx, n, person, true);
     if (text && lines) text = MxCat(MxCat(text, L"\n\n"), lines);
     free(lines);
     return text;

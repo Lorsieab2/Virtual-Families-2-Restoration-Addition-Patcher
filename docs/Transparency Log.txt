@@ -5636,3 +5636,37 @@ After B212: the gender presentation effect in Custom Events and More Events
 - Tests: tests/test_vf2_presentation_effect.py (a real-process harness with
   a stand-in vf2gender_b200.dll) and the effect lines. The DLL needs
   rebuilding. Not live tested.
+
+After B212: the gender presentation effect, after its review
+-----------------------------------------------------------
+- If: presentation available now means the change can be made: vf2gender_b200.dll
+  is in the game AND its Startup installed its draws (B200Gender_Presentation is
+  0 or 1 for the event's person, never -1), as the Virtual Villagers patcher's
+  VvfpGenderPresentationInstalled (native/shared/gender_presentation.h:24).
+  Before, a loaded DLL whose Startup failed counted as available.
+- A result that tells of a gender presentation is no longer given to the
+  game's popup before the click: it is shown, in a popup after it, once the
+  change is made, from what was made, so it always says what the Family
+  History says ("could not be made" when the file could not be written), as
+  the Virtual Villagers patcher builds each page after its effects are made
+  (native/vvfp_story_upgrades/story_graph.inc:8442-8450, :5680-5690). Every
+  other result is shown as before.
+- A choice whose outcomes can all be left out (each If: not true) says
+  "(no effect)" and the Family History says "No outcome of this answer could
+  come."; More Events' choices the Content Filters empty do the same. The
+  patcher keeps out an event whose ticked filters drop the outcome a choice
+  needs for when its If: is not true.
+- Versions: an event with Presentation: or If: starts with "Version: 2", and a
+  Custom Events.dat or Written Events.dat holding one starts "VF2CE 2" (one
+  without them stays "VF2CE 1"). Released patchers refuse the Version: line
+  (so they leave the event out instead of folding those lines into its text)
+  and released DLLs refuse the header (so they read none of that file instead
+  of misreading it). A newer version than this one reads is refused with
+  "This event file was written by a newer patcher; update to use it.", as the
+  Virtual Villagers patcher refuses a .cieg version it does not know
+  (story_graph.inc:1277-1281).
+- The Custom Event Library compares outcomes with their If:, and its summary
+  and chances say "only when the gender presentation can be made" and each
+  other outcome's share when it cannot be made.
+- Tests: tests/test_vf2_presentation_effect.py. The DLL needs rebuilding. Not
+  live tested.

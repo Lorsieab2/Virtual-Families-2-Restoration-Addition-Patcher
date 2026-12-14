@@ -799,6 +799,7 @@ def writer_harness(tmp_path_factory):
 
 ROUNDTRIP = """\
 Event: Zoë 日本語 😀
+Version: 2
 Text: Back\\slash and\ttab
 Choice: Go
     Outcome: 2
@@ -1128,13 +1129,13 @@ def test_the_writer_checks_exactly_the_compilers_rules():
 
 
 def test_a_division_never_meets_a_zero():
-    roll = DLL.split("static int CeRollOutcome(const CeChoice &c) {", 1)[1].split("\n}\n", 1)[0]
+    roll = DLL.split("static int CeRollOutcome(const CeChoice &c, int person) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (total <= 0 || total > 0x7FFFFFFFLL) return first;" in roll and "return -1;" in roll
     amount = DLL.split("static int CeAmount(const CeEffect &x) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (span <= 1 || span > 0xFFFFFFFFLL) return x.a;" in amount
     assert "return n ? gCeSeed % n : 0;" in DLL
     pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert pages.count(": kNothing;") == 2                      # a choice with no outcome just closes
+    assert pages.count(": kCeNoOutcome;") == 2                  # a choice with no outcome says "(no effect)"
 
 
 # ===================================================================== Codex review (#563)
