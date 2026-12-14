@@ -187,6 +187,7 @@ GAME_MAX_PATH_CHARS = 259
 # and resolve_path give the ordinary form back). The save tools use the same helper: one module for the patcher and
 # every tool (vf2_long_paths).
 from vf2_long_paths import long_path, plain_path, resolve_path, shown_path  # noqa: E402,F401
+import vf2_long_paths as lp  # noqa: E402
 
 
 def check_game_path_lengths(output_dir: Path, rel_paths: list[str] | set[str]) -> None:
@@ -2520,13 +2521,13 @@ def make_writable(path: Path) -> None:
 
     Windows refuses to delete, rename over or overwrite a read-only file, and
     shutil.copy2 carries the attribute from the vanilla install into the output
-    folder. Symlinks are left alone so the chmod cannot reach outside the tree.
+    folder. Links (a junction or a symbolic link) are left alone so the chmod cannot reach outside the tree.
     """
     try:
         info = os.lstat(path)
     except FileNotFoundError:
         return
-    if stat.S_ISLNK(info.st_mode):
+    if stat.S_ISLNK(info.st_mode) or lp.is_link(path):
         return
     if not info.st_mode & stat.S_IWRITE:
         os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_IWRITE)
@@ -2534,20 +2535,20 @@ def make_writable(path: Path) -> None:
 
 def _retry_after_clearing_read_only(func: Callable[..., Any], path: str, exc: Any) -> None:
     error = exc if isinstance(exc, BaseException) else exc[1]
-    if not isinstance(error, PermissionError) or os.path.islink(path):
+    if not isinstance(error, PermissionError) or lp.is_link(path):
         raise error
     make_writable(Path(path))
     func(path)
 
 
 def remove_output_entry(path: Path) -> None:
-    """Delete one top-level entry of a modded output folder, including read-only files."""
+    """Delete one top-level entry of a modded output folder, including read-only files. A link (a junction or a
+    symbolic link), there or anywhere inside, goes as the link: never anything in the place it names."""
     path = long_path(path)
-    if path.is_dir():
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(path, onexc=_retry_after_clearing_read_only)
-        else:
-            shutil.rmtree(path, onerror=_retry_after_clearing_read_only)
+    if lp.is_link(path):
+        lp.unlink_link(path)
+    elif path.is_dir():
+        lp.remove_tree(path, onexc=_retry_after_clearing_read_only)
     else:
         make_writable(path)
         path.unlink()
@@ -2597,9 +2598,10 @@ def prepare_output_dir(
                 continue
             kept = child / KEPT_ON_REFRESH[1]
             picks = child / PENDING_EVENTS_ON_REFRESH
-            keep_font = kept.is_dir() and not kept.is_symlink()
-            keep_picks = picks.is_file() and not picks.is_symlink()
-            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not child.is_symlink() \
+            # never through a link (a junction or a symbolic link): a linked folder goes as the link
+            keep_font = kept.is_dir() and not lp.is_link(kept)
+            keep_picks = picks.is_file() and not lp.is_link(picks)
+            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not lp.is_link(child) \
                     and (keep_font or keep_picks):
                 # the font chosen with the Tools tab's Unicode Font (vf2_unicode_font): the player's own choice;
                 # Pending Events.dat: events the player has already paid for, still waiting to show
@@ -2617,7 +2619,7 @@ def prepare_output_dir(
     output_root.mkdir(parents=True, exist_ok=True)
     normalized_skips = {str(Path(path)) for path in skip_rel_paths}
     walk_root = long_path(source_root)
-    for source in walk_root.rglob("*"):
+    for source in lp.rglob(walk_root, "*"):                 # never into a link (vf2_long_paths.walk)
         rel = source.relative_to(walk_root)
         if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
             continue
@@ -2651,7 +2653,7 @@ def planned_output_game_files(
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
         walk_root = long_path(game_dir)
-        for source in walk_root.rglob("*"):
+        for source in lp.rglob(walk_root, "*"):             # never into a link (vf2_long_paths.walk)
             rel = source.relative_to(walk_root)
             if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
                 continue
@@ -2739,7 +2741,7 @@ def count_files(root: Path) -> int:
     root = long_path(root)
     if not root.is_dir():
         return 0
-    return sum(1 for path in root.rglob("*") if path.is_file())
+    return sum(1 for path in lp.rglob(root, "*") if path.is_file())        # never into a link
 
 
 def manifest_runtime_requirements(
@@ -4700,7 +4702,7 @@ def create_backup(
     output_backup_paths: set[str] = set()
     if output_dir.resolve() != game_dir.resolve() and output_dir.is_dir():
         walk_root = long_path(output_dir)
-        for existing in walk_root.rglob("*"):
+        for existing in lp.rglob(walk_root, "*"):           # never into a link (vf2_long_paths.walk)
             if not existing.is_file():
                 continue
             rel_path = str(existing.relative_to(walk_root)).replace("\\", "/")
