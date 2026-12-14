@@ -1929,7 +1929,8 @@ def keep_save_folder_logs(output_dir: Path, kept: dict[str, bytes], process_log:
 # when it is not given the folder's own choice is kept. --custom-events-dir names another folder of events.
 # More Events (src/vf2_more_events.py; its events are built into the same DLL) is "More Events.ini" beside it, written
 # while More Events and Custom Events are both on: [MoreEvents] On=1, Notes=1 with Content Notes,
-# EveryEventCanHappen=1 with Every Random Event Can Happen, and ReplacePercent=N, the replacement chance (the owner,
+# EveryEventCanHappen=1 with Every Random Event Can Happen, FamilyEventPacks=1 with Family Event Packs (the packs'
+# events, only with that row: the owner, Q62 of 2026-12-14), and ReplacePercent=N, the replacement chance (the owner,
 # 2026-12-05: a slider, 0 to 100% in steps of 5, 30 by default and 50 in Owner's Defaults). --more-events-replace-percent
 # sets it; when it is not given the folder's own choice is kept (else 30).
 CUSTOM_EVENTS_SETTING = "custom_events"
@@ -1937,6 +1938,7 @@ CONTENT_FILTERS_SETTING = "content_filters"
 CONTENT_NOTES_SETTING = "content_notes"
 MORE_EVENTS_SETTING = "more_events"
 EVERY_EVENT_SETTING = "every_event_can_happen"
+FAMILY_EVENT_PACKS_SETTING = "family_event_packs"
 CUSTOM_EVENTS_DLL = "vf2customevents_b200.dll"
 CUSTOM_EVENTS_FILE = "Custom Events.dat"
 CONTENT_FILTERS_FILE = "Content Filters.ini"
@@ -1950,15 +1952,18 @@ def custom_events_paths() -> tuple[str, ...]:
             f"{SKIN_TONES_FOLDER}/{MORE_EVENTS_FILE}")
 
 
-def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None) -> bytes:
+def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None,
+                    packs: bool = False) -> bytes:
     """"More Events.ini": More Events on, whether its content notes are shown (Content Notes), Every Random Event Can
-    Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV) and the
+    Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV), Family Event
+    Packs (FamilyEventPacks=1: the packs' events can come; without it the DLL keeps every one out) and the
     replacement chance (ReplacePercent, 0..100; the default 30 when None)."""
     import vf2_more_events
     percent = vf2_more_events.replace_percent(
         vf2_more_events.REPLACE_PERCENT_DEFAULT if replace_percent is None else replace_percent)
     return ("[MoreEvents]\r\nOn=1\r\nNotes=" + ("1" if notes else "0") + "\r\nEveryEventCanHappen="
-            + ("1" if every else "0") + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
+            + ("1" if every else "0") + "\r\nFamilyEventPacks=" + ("1" if packs else "0")
+            + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
 
 
 def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
@@ -2071,13 +2076,15 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
             atomic_write(filters_file, ("\r\n".join(lines) + "\r\n").encode("ascii"))
         if more_on:
             atomic_write(more_file, more_events_ini(CONTENT_NOTES_SETTING in enabled_settings,
-                                                    EVERY_EVENT_SETTING in enabled_settings, replace_percent))
+                                                    EVERY_EVENT_SETTING in enabled_settings, replace_percent,
+                                                    FAMILY_EVENT_PACKS_SETTING in enabled_settings))
     except OSError as exc:
         raise PatchError(f"Could not write the Custom Events files ({folder}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="custom_events", status="success",
                       output_file_path=f"{SKIN_TONES_FOLDER}/{CUSTOM_EVENTS_FILE}", events=report,
                       content_filters=sorted(ticked) if filters_on else [], more_events=more_on,
                       every_event_can_happen=more_on and EVERY_EVENT_SETTING in enabled_settings,
+                      family_event_packs=more_on and FAMILY_EVENT_PACKS_SETTING in enabled_settings,
                       more_events_replace_percent=replace_percent if more_on else None)
     for line in report:
         emit_progress(args, f"Custom Events: {line}")
