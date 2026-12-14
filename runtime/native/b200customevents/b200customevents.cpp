@@ -1589,7 +1589,7 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
 }
 
 // ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
-// The owner's 76 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
+// The owner's 86 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
 // Custom Events' own structures (b200moreevents_data.inc, written by runtime/tools/gen_vf2_more_events.py), shown in
 // the same popups with the same effects, and they come in two ways only:
 //

@@ -2,7 +2,7 @@
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (73 written events, all valid, 29 Email and 44 Popup, 6 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
+* always: the list (83 written events, all valid, 30 Email and 53 Popup, 16 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -56,10 +56,10 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 73
+    assert len(me.all_events()) == len(events) == 83
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 30)] + [f"P{i:02d}" for i in range(1, 45)]
-    assert [ev.more.kind for ev in events].count("email") == 29
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 31)] + [f"P{i:02d}" for i in range(1, 54)]
+    assert [ev.more.kind for ev in events].count("email") == 30
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
@@ -74,8 +74,8 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
 
 
 PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
-    "families": ["P40", "E29"],
-    "names": ["P41", "P42", "P43", "P44"],
+    "families": ["P40", "E29", "P51", "P52", "P53", "E30"],
+    "names": ["P41", "P42", "P43", "P44", "P45", "P46", "P47", "P48", "P49", "P50"],
 }
 
 
@@ -90,11 +90,12 @@ def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
     assert sorted(packed) == sorted(sum(PACK_EVENTS.values(), []))
     # the natural draw's slots: a pack's events of one kind are one slot, everything else one each
     slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
-    assert ("P41", "P42", "P43", "P44") in slots["popup"] and ("P40",) in slots["popup"]
-    assert ("E29",) in slots["email"] and ("M03",) in slots["email"] and ("M01",) in slots["popup"]
+    assert ("P40", "P51", "P52", "P53") in slots["popup"] and ("E29", "E30") in slots["email"]
+    assert tuple(f"P{i}" for i in range(41, 51)) in slots["popup"]
+    assert ("M03",) in slots["email"] and ("M01",) in slots["popup"]
     every = [i for kind in slots for slot in slots[kind] for i in slot]
     assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
-    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 3   # the 4 names events: 1 slot
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 13   # each pack: 1 slot a kind
     # a pack the list does not know is refused, and a player's own file never reads Pack:
     bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
                    more=me.MoreSyntax)
@@ -184,7 +185,7 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 73, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 83, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
 
@@ -1168,6 +1169,17 @@ AGE_FIXES = {   # fix/more-events-age-and-water: the owner's age rule (a child u
 }
 
 
+def test_the_elder_is_45_the_age_of_the_old_head():
+    # the owner's elder (2026-12-14): 45 or more, where the game itself draws the old head (900 age units)
+    assert me.WHO["elder"] == (45, None) and me.age_bounds("elder") == (45, None)
+    sites = (ROOT / "runtime" / "native" / "b200headlook" / "b200headlook_sites.h").read_text(encoding="utf-8")
+    assert re.search(r"#define HL_OLD_HEAD_UNITS 0x384\b", sites) and 45 * 20 == 0x384
+    assert sorted(ev.more.id for ev in me.all_events() if ev.more.who == "elder") == ["P46", "P48"]
+    rows = re.findall(r"^    \{ TRN\(L\"[^\"]*\"\), \d, (-?\d+), (-?\d+), .*// (\w\d\d)$", INC.read_text(encoding="utf-8"), re.M)
+    assert {eid: (int(lo), int(hi)) for lo, hi, eid in rows if eid in ("P46", "P48")} == {
+        "P46": (900, -1), "P48": (900, -1)}
+
+
 def test_the_age_limited_events_and_lines_are_the_fixes():
     by_id = {ev.more.id: ev for ev in me.all_events()}
     assert {eid: by_id[eid].more.who for eid in AGE_FIXES} == AGE_FIXES
@@ -1219,6 +1231,8 @@ PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for
     "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
     "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
     "P44": ("their child 5+",),                  # The Parent Who Wanted to Understand: "Hug Your Child First"
+    "P47": ("a job",),                           # A New Name at Work: "at work"
+    "P50": ("a spouse at home",),                # The Couple and the New Name: "(Name)'s spouse"
 }
 
 
@@ -1322,9 +1336,9 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 76 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 86 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 75"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 85"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
 

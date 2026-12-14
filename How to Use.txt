@@ -236,7 +236,7 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    short note.
 
    More Events (off by default; Select All and Owner's Defaults tick it;
-   needs Custom Events): adds 76 new Random Events, 30 Email Events and 46
+   needs Custom Events): adds 86 new Random Events, 31 Email Events and 55
    Popup Events (a garden club newsletter, movie night, a snow day...),
    family-friendly events about families of every kind, chosen names and
    coming out among them (nobody is ever renamed by them).
