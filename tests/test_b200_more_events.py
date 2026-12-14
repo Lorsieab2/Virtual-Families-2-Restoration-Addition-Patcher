@@ -820,6 +820,45 @@ int wmain(int argc, wchar_t **argv) {
         gMeHistory = MeHistoryExport;
         return 0;
     }
+    if (!wcscmp(what, L"elders")) {               // one rule for needs 9, 11 and {spouse}: a spouse at home, any generation
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (25, the heir), slot 5 Ann (70), slot 9 Bea (72)
+        gAges[0] = 25 * 20; gAges[1] = 70 * 20; gAges[2] = 72 * 20; gGender[2] = 1;   // Ann and Bea: two women
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        gMeFact = MeFactFromGame;                         // the DLL's own reading of the Family Tree: no stand-in spouse
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bea", 9, 2, "", "", 0, 0);
+        static unsigned char tree[0x6C8 * 3];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 2;                           // two generations: Ann and Bea's, then their heir Cy's
+        unsigned char *old = tree + 0x6C8 - 0x6C0, *now = tree + 2 * 0x6C8 - 0x6C0;
+        old[0] = 1; now[0] = 1;
+        strcpy_s((char *)old + 0x04, 0x19, "Ann"); old[0x04 + 0x1A] = 1; *(int *)(old + 0x04 + 0x28) = 5;
+        strcpy_s((char *)old + 0xDC, 0x19, "Bea"); old[0xDC + 0x1A] = 1; *(int *)(old + 0xDC + 0x28) = 9;
+        strcpy_s((char *)now + 0x04, 0x19, "Cy"); now[0x04 + 0x1A] = 1; *(int *)(now + 0x04 + 0x28) = 3;   // unmarried
+        static wchar_t plainText[] = L"{name} takes a walk.", namedText[] = L"{name} and {spouse} take a walk.";
+        static CePage plain = { plainText, 0, 0 }, named = { namedText, 0, 0 };
+        static MeInfo m;
+        m.title = L"Test"; m.kind = 2; m.ageLow = -1; m.ageHigh = -1;
+        const unsigned single = 1u << ME_NEED_SINGLE, same = 1u << ME_NEED_SAME_SEX_SPOUSE, spouse = 1u << ME_NEED_SPOUSE;
+        printf("elders");                                 // no Family History DLL: only the Family Tree's records
+        Fits("single", m, single, &plain); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &plain);
+        Fits("named", m, spouse, &named);
+        printf(" married %d %d %d\n", MeFactFromGame(ME_Q_MARRIED, 5), MeFactFromGame(ME_Q_MARRIED, 9),
+               MeFactFromGame(ME_Q_MARRIED, 3));
+        PrintFill(L"{name} and {spouse}", 9);
+        gGender[2] = 0;                                   // Bea's recorded sex male: a man and a woman
+        printf("mixed"); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &plain);
+        gGender[2] = 1;
+        strcpy_s((char *)old + 0xDC, 0x19, "Zed");        // the record's slot 9 is someone else's now: a stale record
+        printf("\nstale"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        strcpy_s((char *)old + 0xDC, 0x19, "Bea"); *(int *)(old + 0xDC + 0x28) = -1;   // Bea died (ReportDeath)
+        printf("\nwidowed"); Fits("single", m, single, &plain); Fits("spouse", m, spouse, &plain);
+        printf("\n");
+        return 0;
+    }
     if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
         printf("card %d", Person(L"The Handmade Card"));                         // the woman: her children are home
         gChildOf[0][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // only the boy is hers
@@ -1292,8 +1331,13 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     # only a recorded marriage: the executable's same-sex fallback pair also pairs an open or abandoned proposal
     assert "VF2MarriagePair(" not in src
     spouse = func(src, "static int MeSpouseAtHome(int slot) {")
-    assert ("if (a < 0 || b < 0 || a == b) return slot != a && slot != b ? MeLoggedSpouseAtHome(slot) : -1;"
-            in spouse and "MeHome(other)" in spouse)
+    assert "MeHome(other)" in spouse and "if (slot == a || slot == b) return -1;" in spouse
+    # then an earlier generation's couple (each slot checked with its record's name), and only then the log
+    walk = spouse.index("for (int g = MeGenerations() - 1; g >= 1; --g) {")
+    assert walk < spouse.index("int p = MeRecordedAtHome(old, 0), q = MeRecordedAtHome(old, 1);") < \
+        spouse.index("return MeLoggedSpouseAtHome(slot);")
+    recorded = func(src, "static int MeRecordedAtHome(const unsigned char *rec, int place) {")
+    assert "MeVillager(slot)" in recorded and "MeSameName(peep, v + ME_V_NAME)" in recorded
     # someone outside the recorded couple (an earlier generation's parent): the spouse the Family History log last named
     logged = func(src, "static int MeLoggedSpouseAtHome(int slot) {")
     assert 'MeHistory("B200History_LoggedSpouse")' in logged and "gHost->people(" in logged
@@ -1466,6 +1510,67 @@ def test_couples_and_the_spouse_name_in_the_dll(harness):
     assert out[7] == "F|Cy and someone"
     whole = "Beatrix " + "Alexandra-" * 110 + "Rose"
     assert out[8] == f"F|Ann and {whole} renew their vows."
+
+
+def test_a_spouse_at_home_is_one_rule_in_every_generation_in_the_dll(harness):
+    """Needs 9 and 11 and {spouse} share one rule (the main PC's ruling; VV keeps no marriage, so it has no such need):
+    anyone with a living spouse at home, any generation. The DLL's REAL walk of the Family Tree's earlier records
+    (MeFactFromGame, never the harness's ME_Q_SPOUSE stand-in), with no Family History DLL: the grandparents who live
+    on after a Next Generation are a couple, never "single"; a record whose slot holds someone else is nobody's."""
+    out = run(harness, "elders").splitlines()
+    assert out[0] == "elders single=3 same=5,9 spouse=5,9 named=5,9 married 1 1 0"
+    assert out[1] == "F|Bea and Ann"
+    assert out[2] == "mixed same=- spouse=5,9"
+    assert out[3] == "stale single=3,5,9 same=-"
+    assert out[4] == "widowed single=3,5,9 spouse=-"
+
+
+def test_a_title_never_holds_a_placeholder():
+    """A title is shown as it is written (native_table writes it as is): a name in it would show as "(Spouse)"."""
+    for title in ("(Spouse)'s Birthday", "(Name) Wins", "Dinner for {spouse}"):
+        ev = me.checked(ce.parse(EVENT.format(needs="Needs: a spouse at home\n").replace("Event: Test", f"Event: {title}"),
+                                 "More Events", more=me.MoreSyntax))[0]
+        assert not ev.ok and any(p.startswith("Event: the title is shown as written") for p in ev.problems), \
+            (title, ev.problems)
+    assert not any(me.title_problem(ev) for ev in me.all_events())
+
+
+def test_single_never_goes_with_a_spouse_need():
+    """"single" and a spouse need can never both hold: such an event could never be cast."""
+    for other in ("a spouse at home", "a same-sex spouse at home"):
+        for needs in (f"Needs: single\nNeeds: {other}\n", f"Needs: {other}\nNeeds: single\n"):
+            ev = _parsed(needs)
+            assert not ev.ok and f"Needs: single can't go with Needs: {other} (nobody is both)" in ev.problems, \
+                ev.problems
+    assert not any(me.needs_problem(ev) for ev in me.all_events())
+
+
+def test_no_mixer_line_names_the_spouse(monkeypatch):
+    """A mixer has no needs, so (Spouse) in any of its lines could name nobody: the native table refuses it."""
+    import dataclasses
+    assert me.mixer_problems() == []
+    me.mixer_table("VF2")
+    monkeypatch.setattr(me, "TRIP_TITLES", me.TRIP_TITLES + (me.Line("(Name) and (Spouse) Get Away"),))
+    assert me.mixer_problems() == ["(Name) and (Spouse) Get Away"]
+    with pytest.raises(AssertionError):
+        me.mixer_table("VF2")
+    monkeypatch.undo()
+    place = me.TRIP_PLACES[0]
+    monkeypatch.setattr(me, "TRIP_PLACES", (dataclasses.replace(place, souvenir="mug for {spouse}"),) + me.TRIP_PLACES[1:])
+    assert me.mixer_problems() == ["mug for {spouse}"]
+    with pytest.raises(AssertionError):
+        me.mixer_table("VF2")
+
+
+def test_a_translation_keeps_the_englishs_names():
+    """The DLL checks the English for {spouse} (MeUsesSpouse) but shows the translation (TRW): the translation format
+    already refuses a translation that adds or drops a {...} name, so the two always name the same people."""
+    import vf2_translation_format as tf
+    english = "{name} and {spouse} take a walk."
+    assert tf.check_translation(english, "{name} et {spouse} se promènent.", "fr")[0] == []
+    assert "missing {spouse}" in tf.check_translation(english, "{name} se promène.", "fr")[0]
+    assert "{spouse} is not in the English" in tf.check_translation("{name} takes a walk.", "{name} et {spouse} se promènent.",
+                                                                    "fr")[0]
 
 
 def test_work_news_needs_a_job():
