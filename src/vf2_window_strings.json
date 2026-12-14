@@ -2,9 +2,1353 @@
  "comment": "Written by runtime/tools/vf2_window_strings.py from the patcher's window modules and patch list; do not edit.",
  "strings": [
   {
+   "name": "gui.ai_disclosure",
+   "english": "Created with Codex AI. Applies transparent JSON patch manifests to a vanilla VF2 install or an existing modded output folder.",
+   "room": 375,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.all_files",
+   "english": "All files",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.always_on",
+   "english": "always on",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.always_on_note",
+   "english": "Always on: no file in this build is controlled by this setting on its own.",
+   "room": 222,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.and_more",
+   "english": "...and {count} more.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
    "name": "gui.app_name",
    "english": "Virtual Families 2 Restoration/Addition Patcher",
    "room": 141,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.apply_complete",
+   "english": "Enable/Disable complete!",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.apply_complete_footer",
+   "english": "To play existing Virtual Families 2 saves, copy the contents of your original Documents/LDW/Virtual Families 2 save folder into the modded save folder above. Existing game saves are unaltered in the original game folder.\n\nHave fun! -Lorsieab2 :)",
+   "room": 735,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.apply_complete_title",
+   "english": "{app} complete",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.apply_confirm",
+   "english": "This will validate the selected folder, then enable checked patches and disable unchecked patches. With a vanilla folder it refreshes the separate modded output folder first; with only a modded output folder it reconfigures that existing modded folder. Continue?",
+   "room": 786,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.apply_confirm_title",
+   "english": "Enable/Disable {app}",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.blocked",
+   "english": "BLOCKED",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.browse",
+   "english": "Browse",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.build",
+   "english": "Build: {build}",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.build_not_loaded",
+   "english": "Build: not loaded",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.build_unknown",
+   "english": "Build: unknown",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.built_in",
+   "english": "{patch} (built in)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.built_in_note",
+   "english": "Built into the patched game executable, so it cannot be switched off separately; it is included whenever {patches} is ticked.",
+   "room": 375,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.cannot_both_be_on",
+   "english": "{first} and {second} cannot both be on. Choose one of them.",
+   "room": 177,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.category_experimental",
+   "english": "Experimental",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.category_main",
+   "english": "Main Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.category_optional",
+   "english": "Optional Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.category_other",
+   "english": "Other Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.check_again",
+   "english": "Check Again",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.check_for_updates",
+   "english": "Check for updates",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.choose_log_path",
+   "english": "Choose patch log path",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.choose_restore_log_path",
+   "english": "Choose restore log path",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.close",
+   "english": "Close",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.content_filter_keeps_out",
+   "english": "{filter}  (keeps out: {events})",
+   "room": 93,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.content_filters",
+   "english": "Content Filters",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.content_filters_intro",
+   "english": "Tick the kinds of content to keep out. A game event whose own words or effects touch a ticked filter no longer happens (the ones it keeps out are named beside it). A custom event that touches one is left out, and a random outcome that alone touches one is dropped. Used only while Content Filters (and Custom Events) are ticked. Click Enable/Disable Patches again after changing them.",
+   "room": 1000,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.could_not_start",
+   "english": "Could not start",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_event_library_button",
+   "english": "Custom Event Library...",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_events",
+   "english": "Custom Events",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_events_intro",
+   "english": "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\nYou can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this folder, and are not listed below.",
+   "room": 1000,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_events_warning",
+   "english": "Warning: player-created events may contain sensitive subjects. Their content and outcomes depend on the creator; review custom events before enabling them.",
+   "room": 465,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.default_off",
+   "english": "default off",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.default_on",
+   "english": "default on",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.default_patches",
+   "english": "Default Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.deselect_all_patches",
+   "english": "Deselect All Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.difficulty",
+   "english": "Difficulty:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.difficulty_slider_off_note",
+   "english": "(its patch is not ticked)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.difficulty_sliders_button",
+   "english": "Difficulty Sliders...",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.difficulty_sliders_intro",
+   "english": "Every Difficulty Slider on one page, each beside its patch's name. Each reads -10 to 10: 10 is 10 times, -10 a tenth, -2 half, and 1, in the middle, the normal game. The bank's rate is 1% to 11%; 10% is the normal game. A slider is used only while its patch is ticked on the Patches tab. Apply the patches again after changing a slider.",
+   "room": 1000,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.difficulty_sliders_title",
+   "english": "Difficulty Sliders",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.dry_run_button",
+   "english": "Dry Run (Validate Only)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.dry_run_note",
+   "english": "Dry Run validates that the patcher's working. It does not actually change or write files.",
+   "room": 267,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.enable_disable_button",
+   "english": "Enable/Disable Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.enable_main_patches",
+   "english": "Enable All Main Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.enable_optional_content",
+   "english": "Enable all Optional Content",
+   "room": 81,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.event_pick_warning",
+   "english": "Warning: with Pick an Event's override, a picked event happens even when the game would not run it right now. It happens with the family members your family has: it may not make story sense, and its effects happen as the event says.",
+   "room": 696,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.experimental_warning",
+   "english": "Experimental: not yet tested in a running game. Back up your saves before using it.",
+   "room": 249,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.age_speed_slider",
+   "english": "set how fast family members age",
+   "room": 93,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.bank_interest_rate",
+   "english": "set the bank's interest rate",
+   "room": 84,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.career_progress_slider",
+   "english": "set how fast careers progress",
+   "room": 87,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.collectible_frequency_slider",
+   "english": "choose how often collectibles come",
+   "room": 102,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.content_filters",
+   "english": "choose which kinds of content to keep out",
+   "room": 123,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.custom_events",
+   "english": "see which of your own events go in the game",
+   "room": 129,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.event_frequency_slider",
+   "english": "choose how often Random Events come",
+   "room": 105,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.food_eaten_slider",
+   "english": "set how much food each meal takes",
+   "room": 99,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.food_gain_slider",
+   "english": "set how much food each food source gives",
+   "room": 120,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.more_events",
+   "english": "choose how often its events replace the game's own",
+   "room": 150,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.prices_slider",
+   "english": "set how much everything in the store costs",
+   "room": 126,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.salary_slider",
+   "english": "set how much every salary pays",
+   "room": 90,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.sickness_slider",
+   "english": "set how often family members fall ill",
+   "room": 111,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.skill_success_slider",
+   "english": "set how often skill and career practice succeeds",
+   "room": 144,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.important_ending.skin_tones",
+   "english": "configure how skin tones work in-game",
+   "room": 111,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.json_logs",
+   "english": "JSON logs",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.json_manifests",
+   "english": "JSON manifests",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.label_colon",
+   "english": "{label}:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.list_item",
+   "english": "- {item}",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.load_manifest_first",
+   "english": "Load a manifest first.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.load_manifest_settings",
+   "english": "Load Manifest Settings",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.loading_patches",
+   "english": "Please wait…\n\nLoading the patches.",
+   "room": 108,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.manifest_load_failed",
+   "english": "Could not load manifest settings: {error}",
+   "room": 123,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.manifest_loaded",
+   "english": "Loaded {count} setting(s) from {file}.",
+   "room": 114,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.modded_folder_path",
+   "english": "Modified Game Folder Path",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.modded_saves_path",
+   "english": "Modified Game Saves Folder Path",
+   "room": 93,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.modified_file_log",
+   "english": "Modified file log:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.more_events",
+   "english": "More Events",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.more_events_replace_label",
+   "english": "Replacement chance",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.more_events_settings_intro",
+   "english": "How often a natural Random Event is one of the added events instead, of the same kind (an Email Event for an Email Event, a Popup Event for a Popup Event). 0% never, 100% every time one can happen. Events you pick (Pick an Event, Roll the Dice, Custom Events) are never replaced. Used the next time you apply the patches.",
+   "room": 963,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.more_events_settings_note",
+   "english": "Default {default}%; Owner's Defaults {owners_default}%.",
+   "room": 165,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.no_custom_events",
+   "english": "No events yet: the folder has no .txt file with an Event: line.",
+   "room": 189,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.no_settings",
+   "english": "This manifest does not declare toggleable settings.",
+   "room": 153,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.none",
+   "english": "(none)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.not_available",
+   "english": "(not available)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.open_custom_events_folder",
+   "english": "Open the Custom Events Folder",
+   "room": 87,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.open_path_failed",
+   "english": "Could not open path:\n{path}\n\n{error}",
+   "room": 108,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.owners_defaults",
+   "english": "Owner's Defaults",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_input",
+   "english": "Patch Input",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_log_line",
+   "english": "Patch log: {path}",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_selection_settings_button",
+   "english": "Patch Selection Settings...",
+   "room": 81,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_selection_settings_title",
+   "english": "Patch Selection Settings",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_settings",
+   "english": "Patch Settings",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patch_settings_button",
+   "english": "Settings...",
+   "room": 80,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "gui.patch_with_reason",
+   "english": "{patch} ({reason})",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patches_disabled",
+   "english": "Patches disabled/restored to vanilla:",
+   "room": 111,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.patches_enabled",
+   "english": "Patches enabled successfully:",
+   "room": 87,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_backup",
+   "english": "Backup folder",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_log",
+   "english": "Patch log",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_manifest",
+   "english": "Patch manifest",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_optional",
+   "english": "{label} (optional)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_output",
+   "english": "Modded output folder",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_output_parent",
+   "english": "Save modified folders under",
+   "room": 81,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.path_vanilla",
+   "english": "Vanilla game folder (optional if reconfiguring an existing modded folder)",
+   "room": 219,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.percent",
+   "english": "{value}%",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.please_wait",
+   "english": "Please wait",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.preferred_skin_tone",
+   "english": "Preferred skin tone:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.project_creator_message",
+   "english": "Created by Lorsieab2. This is a passion project dedicated to improving the \"Virtual Families 2\" experience!\nNo copyright infringement intended! Please support the original game creators! :)",
+   "room": 567,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.requires_note",
+   "english": "Requires: {patches}.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.restore_backup_button",
+   "english": "Restore Backup",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.restore_backup_label",
+   "english": "Restore backup",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.restore_confirm",
+   "english": "Restore the selected backup into the folder it was taken from{where}?",
+   "room": 207,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.restore_log_label",
+   "english": "Restore log",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run.dry_run",
+   "english": "Dry run",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run.enable_disable",
+   "english": "Enable/Disable patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run.restore_backup",
+   "english": "Restore backup",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_complete",
+   "english": "{label} complete.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_failed",
+   "english": "{label} failed.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_in_progress",
+   "english": "{label} in progress.\n\n{detail}\nThis can take a minute on a full release.",
+   "room": 216,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_log",
+   "english": "Run Log",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_not_started",
+   "english": "{label} could not start",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.run_running",
+   "english": "{label} running - please wait...",
+   "room": 96,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.save_as",
+   "english": "Save As",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.save_compatibility_note",
+   "english": "Vanilla Virtual Families 2 saves are compatible with the modded version!",
+   "room": 216,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.search",
+   "english": "Search:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.search_patch_names",
+   "english": "Search patch names:",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_all_patches",
+   "english": "Select All Patches",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_backup_folder",
+   "english": "Select a backup output folder",
+   "room": 87,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_manifest",
+   "english": "Select a VF2 patch manifest",
+   "room": 81,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_output_folder",
+   "english": "Select the modded output folder",
+   "room": 93,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_output_parent",
+   "english": "Select where to save the modified VF2 folder",
+   "room": 132,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_patch_backup",
+   "english": "Select a VF2 patch backup folder",
+   "room": 96,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.select_vanilla_folder",
+   "english": "Select the vanilla VF2 game folder",
+   "room": 102,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.selection_heading",
+   "english": "Tick or untick several patches at once",
+   "room": 114,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.selection_intro",
+   "english": "Choose patches below, then press Tick These or Untick These. A patch that needs another one turns it on too, just as when you tick it yourself, and unticking a patch unticks the patches that need it.",
+   "room": 597,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.settings_important_text",
+   "english": "IMPORTANT: Before patching, please check Settings beside this patch's name to {ending}.",
+   "room": 261,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.settings_placeholder",
+   "english": "Load a manifest to see toggleable patch settings.",
+   "room": 147,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.settings_window_title",
+   "english": "{patch} - Settings",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.default",
+   "english": "Default/Base Game",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.none",
+   "english": "No preference",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s1",
+   "english": "S1 Porcelain",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s10",
+   "english": "S10 Ebony",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s2",
+   "english": "S2 Fair",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s3",
+   "english": "S3 Light golden",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s4",
+   "english": "S4 Light olive",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s5",
+   "english": "S5 Copper",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s6",
+   "english": "S6 Warm brown",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s7",
+   "english": "S7 Medium brown",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s8",
+   "english": "S8 Deep brown",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_preference.s9",
+   "english": "S9 Dark",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_random_chance_label",
+   "english": "Chance of random skin tone:",
+   "room": 81,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_random_label",
+   "english": "Random inheritance",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_random_note",
+   "english": "While it is ticked, this share of babies get any of the eleven tones, Default/Base Game included, instead of a tone from their parents; twins and triplets follow the sliders below.",
+   "room": 540,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_tone_settings_intro",
+   "english": "Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's own skin, or one of the ten), about 4 in 5 of the people the game makes at random (founders, arrivals, spouses, Adoption and proposal candidates, your family the first time) get it, and the rest one of the other ten. With No preference each of the eleven is as likely. Babies take their tone from their parents unless Random inheritance is on.",
+   "room": 1000,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_tone_settings_note",
+   "english": "Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any tone, Default/Base Game included, turns up about equally often. Apply the patches again after changing them. The \"?\" shows the ten tones on a woman and a man, made from your own game's pictures.",
+   "room": 1000,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_tones",
+   "english": "Skin Tones",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins.inherit",
+   "english": "Each inherits from the parents",
+   "room": 90,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins.random",
+   "english": "Each random",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins.same",
+   "english": "Same tone",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins_chances",
+   "english": "Chance of each: {same}% / {inherit}% / {random}%",
+   "room": 144,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins_label",
+   "english": "Twins and triplets",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins_note",
+   "english": "Each set of twins or triplets gets one of these: the same tone for all of them, each baby's own tone from the parents, or every baby a random tone. Default Patches: 100 / 0 / 0; Owner's Defaults: 100 / 100 / 100.",
+   "room": 636,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins_share",
+   "english": "{weight} ({share}%)",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.skin_twins_zero_note",
+   "english": "All three are at 0, so every extra baby gets the first baby's tone (Same tone).",
+   "room": 237,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.slider_meaning",
+   "english": "{meaning}.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.slider_presets_note",
+   "english": "Owner's Defaults sets it to {owners_default}. Default Patches sets it to {default}.",
+   "room": 249,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.status_start",
+   "english": "Choose a vanilla VF2 folder, or choose an existing modded output folder, plus a patch manifest.",
+   "room": 285,
    "where": [
     "src/offline_vf2_patcher_gui.py"
    ]
@@ -29,6 +1373,78 @@
    "name": "gui.tab_upscaling",
    "english": "Upscaling",
    "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.thread_not_created",
+   "english": "{label} could not be started because a worker thread could not be created:\n\n{error}",
+   "room": 249,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.tick_one_first",
+   "english": "Tick at least one patch in the list first.",
+   "room": 126,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.tick_these",
+   "english": "Tick These",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.ticked_one_patch",
+   "english": "Ticked 1 patch: {names}.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.ticked_patches",
+   "english": "Ticked {count} patches: {names}.",
+   "room": 96,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.untick_these",
+   "english": "Untick These",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.unticked_one_patch",
+   "english": "Unticked 1 patch: {names}.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.unticked_patches",
+   "english": "Unticked {count} patches: {names}.",
+   "room": 102,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.update_link_failed",
+   "english": "Could not open update link: {error}",
+   "room": 105,
    "where": [
     "src/offline_vf2_patcher_gui.py"
    ]
@@ -135,6 +1551,2102 @@
    "room": 255,
    "where": [
     "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.vanilla_folder_path",
+   "english": "Vanilla Game Folder Path",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.wait_detail.apply",
+   "english": "Checking your game files and writing the patched game.",
+   "room": 162,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.wait_detail.dry_run",
+   "english": "Checking your game files. Nothing is written in a dry run.",
+   "room": 174,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.wait_detail.restore",
+   "english": "Restoring the selected backup into the folder it was taken from.",
+   "room": 192,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "setting.age_speed_slider.description",
+   "english": "The family's age clock runs this many times as fast: growing up, needs, pay, pregnancy and old age all follow it. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.age_speed_slider.label",
+   "english": "0.1-10x Age Timer Speed",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.ai_generated_bathroom2_renovations.description",
+   "english": "Warning: These Bathroom 2 renovation images are AI-generated based on the Bathroom 1's mobile renovations art, but manually edited by me. (Sorry, I'm too lazy to hand-make the art myself. I'm busy with other stuff, but feel free to make some yourself and open an Issue on the Github if you want to change it- Lorsieab2) Requires Add mobile room renovations: the Bathroom 2 renovations exist only in that executable, so this art is not installed while it is unticked.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.ai_generated_bathroom2_renovations.label",
+   "english": "2nd Bathroom Mobile-Style Renovations (AI-Generated Art Warning)",
+   "room": 192,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_children_collect_together.description.1",
+   "english": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_children_collect_together.description.2",
+   "english": "The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_children_collect_together.description.3",
+   "english": "A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
+   "room": 945,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_children_collect_together.label",
+   "english": "All Children Collect Together",
+   "room": 87,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_outfits_hairstyles.description.1",
+   "english": "Off by default. Ticked, the store's Clothing and Hairstyles page lists every outfit and hairstyle at all times, as every earlier patched build did: the 6 original rows, the added outfits for every body (holiday outfits included) and the 100 hairstyles. Unticked, the page is the original game's six rotating outfits (Discount, Department and Designer, picked again every 4 hours of game time), plus 6 rotating rows drawn from the added hairstyles and holiday outfits; those 6 change whenever the six outfits do (every 4 game hours, a new family, or R with R Refreshes the Store).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_outfits_hairstyles.description.2",
+   "english": "The added outfits for the other bodies come round in the original six. Items already bought keep working, and nothing in a save is changed.",
+   "room": 417,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.all_outfits_hairstyles.label",
+   "english": "All outfits and hairstyles always for sale",
+   "room": 126,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.allow_older_pregnancies.description",
+   "english": "Optional patch: preserves normal fertility behavior below age 50, then allows a small pregnancy chance when either parent is 50 or older. The older parent caps the chance from 10.0% at age 50 down to a permanent 0.1% floor at age 69+. Failed attempts involving an age-50+ parent do not start the stock try-for-baby cooldown. The stock Next Generation flow also becomes available when the oldest living person reaches age 60, provided there is a surviving child.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.allow_older_pregnancies.label",
+   "english": "Allow Older Pregnancies",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.bank_interest_rate.description",
+   "english": "The family's daily bank interest rate until they buy the Brokerage Account (the game's own is 10%); each Brokerage Account purchase then adds 2% up to 11% as in the game. Pick the rate in Settings... beside this row: 1% to 11% a day, 10% is the game's own. A family that has bought the Brokerage Account keeps the rate it bought, and the saved rate is never changed. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1%. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.bank_interest_rate.label",
+   "english": "1-11% Bank Interest Rate",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.behavior_patches.description.1",
+   "english": "Enables the behavior-only executable overlay.",
+   "room": 135,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.behavior_patches.description.2",
+   "english": "B150 adds spontaneous Needs to sit down, Mending a button, Ironing clothes, Checking weight, and nursing-mother Teaching first words/infant care; enables the registered web, nap, sit-down, sink/grooming, snow, shower, meal, career, play, and other label routes while preserving their documented native age, object, weather, nursing, and gender gates; keeps Petting non-spontaneous; directly preserves the exact current action string across normal praise; and lets exact opposite-sex adult spouse pairs with six children use native Having Private Romantic Time with 0% pregnancy and no argument.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.behavior_patches.description.3",
+   "english": "Working out, the Home Gym System and the Yoga Equipment are chosen in normal weather and Sunny (the stock game allowed working out in normal weather only). All Behavior Patch native changes and variations are absent when this setting is disabled.",
+   "room": 738,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.behavior_patches.label",
+   "english": "Behavior Patches",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.career_progress_slider.description",
+   "english": "Each piece of work done (and each career boost) moves the promotion bar this many times as far. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.career_progress_slider.label",
+   "english": "0.1-10x Career Progress Speed",
+   "room": 87,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.description.1",
+   "english": "Adds Change sex... and Gender presentation: use the other sex's look to Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, to a Looks area on the Story / Cheat Upgrades page for the family member picked there, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.description.2",
+   "english": "The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.description.3",
+   "english": "Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.description.4",
+   "english": "The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL); Change Appearance needs Details Screen Upgrades too.** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.description.5",
+   "english": "Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
+   "room": 804,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.change_sex_and_gender.label",
+   "english": "Change Sex and Gender Presentation",
+   "room": 102,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.cheat_upgrades.description.1",
+   "english": "Enables the cheat-only executable overlay. Adds function-grouped money, food, achievement/puzzle/collection, price, and malfunction rows, including Trigger all house malfunctions and Fix all house malfunctions. Trigger makes the Router offline and Fix returns it online; Fix clears all 11 malfunction props without resetting ants. The Dryer lint fire remains a legitimate native random malfunction and requires a Dryer. Price modes affect every purchase routed through the store price calculator; Reset Price Multiplier restores original calculated prices.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.cheat_upgrades.description.2",
+   "english": "Rebuying Maid/Gardener fires that worker; rebuying an owned house renovation `0xE1-0xEA` returns it and rebuilds the native content map so the renovation can be purchased again. Anti-Spam Software and Rockhound Certificate are independently repurchaseable in every patched executable, including saves where the effect flag is already cleared; buying an active row removes its state at zero price. Other B150 cheat behavior remains absent when this setting is disabled. Off by default (owner 2026-11-01: cheats are off unless chosen).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.cheat_upgrades.description.3",
+   "english": "Three rows (Force Successful Pregnancy, Anti-Spam Software Ownership and Rockhound Certificate Ownership) are listed only while Free and Guaranteed Cheats is ticked as well. Also adds the free Story / Cheat Upgrades row (the Virtual Families 1 patcher's page): set one family member's exact age (0 to 100,000,000 years), health, happiness and energy (0-100; 0 asks first) and Fed (0-99), and buttons that buy Revive a Family Member, Pick an Event and Custom Events at their own prices (greyed out while their settings are off).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.cheat_upgrades.description.4",
+   "english": "A grown-up made a child, a child made older than 18 or an age past the game's oldest asks \"do this at your own risk\" first (Cancel is the default). Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it. Not yet tested in a running game.",
+   "room": 933,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.cheat_upgrades.label",
+   "english": "Cheat Upgrades",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.collectible_frequency_slider.description",
+   "english": "Collectibles come this many times as often. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.collectible_frequency_slider.label",
+   "english": "0.1-10x Collectible Frequency",
+   "room": 87,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.content_filters.description.1",
+   "english": "Keeps chosen kinds of content out of the Random Events: the Virtual Villagers Fun Patcher's 28 content filters (for example Fires, Serious disasters, Abandonment and orphanhood), ticked in this patch's Settings... window. A game event whose own words or effects touch a ticked filter no longer happens: up to 13 of the 96 do (among them The Earthquake, Allergy Season, The Power Failure, both Little Visitors, The Funeral Book and The Bug Whisperer; the Settings window names them), and Roll the Dice and Pick an Event leave them out too.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.content_filters.description.2",
+   "english": "A custom event that touches a ticked filter is left out, and a random outcome that alone touches one is dropped while the others keep their shares. **Needs Custom Events (its DLL takes the events out).** Off by default, in Select All and in Owner's Defaults, as in the Virtual Villagers patcher. Not yet tested in a running game.",
+   "room": 987,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.content_filters.label",
+   "english": "Content Filters",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.content_notes.description",
+   "english": "A custom event that may show a sensitive subject starts with a short note, for example \"Content note: Bereavement\" (the Virtual Villagers Fun Patcher's labels). It never gives away which outcome comes. The game's own events keep their own text. **Needs Custom Events.** Off by default and in Select All; on in Owner's Defaults only, as in the Virtual Villagers patcher.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.content_notes.label",
+   "english": "Content Notes",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.copy_paste_text_boxes.description.1",
+   "english": "While you type in one of the game's text boxes (a name, the Family Tree note): Ctrl+V or Shift+Insert pastes, Ctrl+C or Ctrl+Insert copies the box's whole text, Ctrl+X cuts it. Line breaks and tabs in pasted text become spaces, other control characters are left out, and a paste stops at the box's own limit, never inside a character. With either Unicode text setting on, any character can be pasted; with both off, only the letters the original game's fonts can draw (ASCII and Latin-1 from ¢ to ÿ). The keys do nothing anywhere else and never reach the game as letters.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.copy_paste_text_boxes.description.2",
+   "english": "Works with or without the Unicode text settings. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+   "room": 633,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.copy_paste_text_boxes.label",
+   "english": "Copy and Paste in Text Boxes",
+   "room": 84,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.core_executable.description",
+   "english": "Verifies a vanilla Virtual Families 2.exe and creates a clearly labeled modded EXE in a separate modded build folder.",
+   "room": 351,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.core_executable.label",
+   "english": "Patch game executable",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_couches_ldw_posters.description",
+   "english": "Adds Colorful Couches and LDW Posters/Paintings mods to the game. Credit to Lorsieab2 on LDWForums.",
+   "room": 297,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_couches_ldw_posters.label",
+   "english": "Add Custom Couches and LDW Posters",
+   "room": 102,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.1",
+   "english": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.2",
+   "english": "An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.3",
+   "english": "The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires:",
+   "room": 990,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.4",
+   "english": "Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.5",
+   "english": "Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+   "room": 549,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.label",
+   "english": "Custom Events",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_lorsieab2_map_images.description",
+   "english": "Visual only. Replaces Images/MapX*Y*.jpg with OptionalVisualMods/Custom Lorsieab2 Map Images.",
+   "room": 279,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_lorsieab2_map_images.label",
+   "english": "Lorsieab2's Custom Map Images",
+   "room": 87,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.details_upgrades.description.1",
+   "english": "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, the Virtual Villagers patcher's Villager Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on;",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.details_upgrades.description.2",
+   "english": "the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.details_upgrades.description.3",
+   "english": "Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.details_upgrades.label",
+   "english": "Details Screen Upgrades",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.event_frequency_slider.description",
+   "english": "Random Events (e-mail and pop-up) come this many times as often. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 4x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.event_frequency_slider.label",
+   "english": "0.1-10x Event Frequency",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.every_event_can_happen.description.1",
+   "english": "The Virtual Villagers Fun Patcher's Every Island Event Can Happen, for Virtual Families 2's Random Events (the Virtual Families 1 patcher's Every Random Event Can Happen). More Events' added events can happen at any time: their age limits (an event for a child, a teen or an adult) and their needs (night, two people at home, a kind of weather) are skipped. Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free slot in the tray.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.every_event_can_happen.description.2",
+   "english": "The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (the game shows it as a popup), so nothing changes for it. The game's own events, how often events come and how one is chosen stay as in the normal game. **Needs More Events (and Custom Events).** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.every_event_can_happen.label",
+   "english": "Every Random Event Can Happen",
+   "room": 87,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.expanded_flea_market.description.1",
+   "english": "The store's Flea Market lists all 36 of its goods at all times (as every earlier patched build did). Unticked, the Flea Market is the original game's: 5 of the 36 goods, picked at random and picked again 6 hours of real time later, one of each to a pick. While it is ticked all 36 goods are always in stock, even one bought while it was unticked and the 3 the game stocks only one of (the Towelette, the Anti-spam Software and the Rockhound Certificate): buying one of those again adds another to the tray, or leaves the certificate owned, and an owned one keeps its checkmark.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.expanded_flea_market.description.2",
+   "english": "The saved stock counts are not changed. Off by default (owner 2026-11-01).",
+   "room": 222,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.expanded_flea_market.label",
+   "english": "All 36 Flea Market goods",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_history.description.1",
+   "english": "Keeps a Family History log for each family, one dated record per event, in the same format as the Virtual Families 1 patcher's Family History, with each family member written as the Virtual Villagers patcher writes a villager (name, age, sex, head and body):",
+   "room": 774,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_history.description.2",
+   "english": "marriages and remarriages (same-sex ones too) with the current spouse, spouses lost to divorce or death, every conception and birth (twins and triplets marked), every death with its cause, children who join or leave home, each new generation and its heir, renames, a new family, Start Over and Evict Family, and every Random Event as an Email Event or a Popup Event with the title the player sees and the choice made (and a Pick an Event record after an event picked in the store). An existing family's past is filled in once from its Family Tree, marked \"backfilled, no date\".",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_history.description.3",
+   "english": "The log is a text file in the save folder, under Virtual Families 2 Patcher\\Save N\\Logs\\Family History; no other file is written. Starting a new family or Start Over in that save slot starts its log again. The save file itself is not changed. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_history.label",
+   "english": "Family History log",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_statistics.description.1",
+   "english": "Writes a Family Statistics file for each family, at every save of the game: a plain text file beside the save (Virtual Families 2 Patcher\\Save N\\Statistics\\Family Statistics.txt).",
+   "room": 537,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_statistics.description.2",
+   "english": "It shows the family members at home now, the oldest of them and the current generation, and counts from the family's own Family History log: generations begun, babies conceived, babies born (single births, twins and triplets), marriages (remarriages and same-sex marriages), divorces, who joined the family and how, who left home and why, deaths by cause, the oldest age at death, renames and Random Events (Email Events and Popup Events). Each row counts exactly what it says; events from before the Family History log began are not in the log, so they are not counted.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_statistics.description.3",
+   "english": "The statistics belong to the family, not to the save slot: a new family in the same slot gets new statistics, and the old file is kept beside it, never deleted; anyone the families share means it is the same family. A file open in another program is never replaced. The save file itself is not changed. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Family History log's DLL; unticking the setting removes it.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.family_statistics.label",
+   "english": "Family Statistics",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.1",
+   "english": "Fixes bugs in the original game. Start Over on the title screen asks before restarting instead of just continuing the current game. Choosing Pause Game: Yes in Settings while already paused no longer leaves the game stuck paused after one Space press. The invisible Change Player click spot above the title buttons is removed. The title screen now always shows the current player's name, keeps the Manage Games button, and labels the first button Play or Continue correctly.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.2",
+   "english": "The game no longer closes by itself about 20 seconds after it starts: at every start it asks LDW's server to log in, and the server now answers with about 3 KB of text, more than the game's 2 KB reply space; that answer is now read safely and ignored, as if the server had not answered. A long error text in a server answer can no longer crash the game either, and neither can a raindrop drawn as a single point when rain starts (rare). The pets' animation file is closed once at startup instead of twice.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.3",
+   "english": "Every Male Outfit and Female Outfit in the tool tray keeps the picture it was bought with: in the original game every outfit of a sex in the tray shows, and puts on, the last one bought. The pictures are kept beside each save in Virtual Families 2 Patcher Data\\Outfits; the save file itself is not changed, and outfits bought before this fix show what they showed before.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.4",
+   "english": "A new family is saved right after the Adopt button, and so is a Next Generation: the original game's last save was from before the adoption until its next autosave, every 10 minutes, so a game closed any other way than Quit (the window's X, a crash) came back with nobody in the family. A maximized or full screen game window that comes back from the taskbar or an alt-tab no longer shows a frozen picture while the game plays on behind it (the game's own SDL2.dll, version 2.0.3, never told its drawing that such a window was back; un-maximizing the window was the only way out).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.5",
+   "english": "The mouse now works in full screen and in a window bigger than the game's own 1024x768 picture (maximized or dragged larger): the original game read the pointer in the window's pixels instead of its picture's, so its pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things; a window of the game's own size is unchanged. These two are not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.6",
+   "english": "Clicking the envelope at the top right when an e-mail is waiting now says \"Drag him to the computer to read message!\", or her, for the family member you had selected (or the only one at home; \"him/her\" when more are at home and nobody is selected) instead of showing \"{him/her}\" as the original game did; a translation's own word is filled the same way. This one is not yet tested in a running game either.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.7",
+   "english": "Dropping a family member on a collectible in the yard takes only that item: in the original game, when the item was already gone by the time they bent down for it (it had just disappeared, or someone else took it), they took another one of the same kind from anywhere up to 1,000 pixels away instead, so a second item vanished; now only an item within the drop's own reach (30 pixels) can be taken, and a normal pickup is unchanged.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.description.8",
+   "english": "Installs small companion DLLs (vf2outfits_b200.dll, vf2winrestore_b200.dll, vf2fsmouse_b200.dll and vf2mailhint_b200.dll) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them. **Needs no other patch.**",
+   "room": 744,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fix_vanilla_game_bugs.label",
+   "english": "Fix Vanilla Game Bugs",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.food_eaten_slider.description",
+   "english": "Each meal and each bit of wasted food takes this many times the food from the pantry. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 2x. Select All ticks it too and leaves its number as it is, as the Virtual Villagers patcher's Select All ticks its Hungrier Villagers (0.1-10x Meals). Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.food_eaten_slider.label",
+   "english": "0.1-10x Food Eaten",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.food_gain_slider.description",
+   "english": "Every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be). Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.food_gain_slider.label",
+   "english": "0.1-10x Food Gained per Food Source",
+   "room": 105,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_guaranteed_cheats.description.1",
+   "english": "Cheat, off by default.",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_guaranteed_cheats.description.2",
+   "english": "Unlocks exactly these: on the store's Special Upgrades page (with Cheat Upgrades ticked), the Force Successful Pregnancy row (the next try for a baby always passes its pregnancy roll), the Anti-Spam Software Ownership row (installs the Anti-spam Software for $0, without a computer) and the Rockhound Certificate Ownership row (grants the $1,500 Rockhound Certificate for $0); and a free Time Warp in Time Controls (unticked, the Time Controls Time Warp costs the store's own Time Warp price); and Revive a Family Member, Pick an Event and Custom Events (with those settings ticked) cost $0.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_guaranteed_cheats.description.3",
+   "english": "Unticked, those three rows are not listed and every other Cheat Upgrades row is unchanged. Nothing in a save is changed: a Force Successful Pregnancy already bought stays armed.",
+   "room": 531,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_guaranteed_cheats.label",
+   "english": "Free and Guaranteed Cheats",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_placement.description.1",
+   "english": "Place any furniture or decor anywhere in the room, even overlapping other pieces or off the game's grid of free spots. Where the game would refuse a spot, this patch still allows it as long as the family can use it: the piece stays inside the room and above the floor line the game itself keeps, it never covers the spot where someone stands to use another piece (or a door, sink or other fixed spot), and it never cuts off part of the floor the family can walk on (a piece that would seal a doorway or wall someone in is still refused). Pets still follow the game's own rules.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_placement.description.2",
+   "english": "A piece placed this way is saved by the game itself, where it stands; the unpatched game loads such a save normally and shows the piece where it was put, though it will not let a piece be put down again in such a spot. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2freeplace_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game's own placement rules are back.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.free_placement.label",
+   "english": "Free Placement",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.full_names_on_details_screen.description.1",
+   "english": "In the original game just opening a family member's Details screen could cut their name for good: a name wider than the little name box lost its end, and a name longer than 18 letters was cut to 18. Now the box is as wide as the name plate, a name that still does not fit is shown whole, starting at the box's left edge and running past it (never cut short with \"...\", also while you type), and a name you did not change is never written back. A name you type is kept as before, up to 18 letters.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.full_names_on_details_screen.description.2",
+   "english": "With a Unicode setting on, that setting already keeps the whole name, and this patch makes the box wider and has it draw the whole name too. On the Family Tree screen each person's last name is drawn on a second line below the first name, both whole. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). Not yet tested in a running game. Installs a small companion DLL, vf2details_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.full_names_on_details_screen.label",
+   "english": "Full Names on the Details Screen",
+   "room": 96,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.furniture_layering.description.1",
+   "english": "Choose which furniture and decor shows in front of or behind the pieces it overlaps. The game always draws the piece lower on the screen in front; with this patch, while a piece is in your hand or selected in the Decorate tab, Page Up puts it in front of the next piece it overlaps, Page Down behind the next one, Home in front of everything it overlaps, End behind everything it overlaps, and Insert gives it back the game's own order.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.furniture_layering.description.2",
+   "english": "The game's own message line, in the game's own font, names the keys when you pick up or select a piece and says what each key did (in the chosen translation when it has the line; the key names stay as they are). A piece keeps its layer when you move it. The layers are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Furniture Layers folder in the save folder); the save file itself is not changed, so the save still loads in the unpatched game, which shows every piece in its own order. A missing or damaged file means the game's own order.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.furniture_layering.description.3",
+   "english": "Copy, Move and Delete Player Slot and Back Up Saves carry that file. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default. Installs a small companion DLL, vf2layers_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+   "room": 996,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.furniture_layering.label",
+   "english": "Furniture Layering",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.glowing_collectibles.description",
+   "english": "Adds a white glow around grabbable objects for easier visibility.",
+   "room": 195,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.glowing_collectibles.label",
+   "english": "Glowing Collectibles",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_furniture.description",
+   "english": "Adds mobile Holiday furniture records and generated assets. On its own the set is decorative; with Add mobile furniture behaviors (on by default) 23 of the 28 pieces also get their placement maps and villager actions.",
+   "room": 651,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_furniture.label",
+   "english": "Add mobile Holiday furniture",
+   "room": 84,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_ornaments_collection.description",
+   "english": "Adds the fully linked mobile Holiday Ornament collection: 12 yard collectibles, six Collections Chest pages/72 total items, Ornamentologist and six-family collection goals, save/load support, Lucky Rock rarity odds, and The Collector offer/sell handling. B151 removes the non-mobile launch-crash hooks and uses tracked canonical artwork. Manual gameplay verification is still recommended.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_ornaments_collection.label",
+   "english": "Add Holiday Ornaments collection",
+   "room": 96,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_outfits.description",
+   "english": "Adds folder-backed Holiday outfit body values and runtime frames. Enable this for Holiday Outfit rows to appear in the expanded Outfit store.",
+   "room": 423,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.holiday_outfits.label",
+   "english": "Add Holiday outfits",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_furniture_transparent_graphics.description",
+   "english": "Once you have placed the invisible furniture how you like, enable this to make the invisible furniture fully invisible.",
+   "room": 357,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_furniture_transparent_graphics.label",
+   "english": "Swap Invisible Furniture Graphics with Transparent Graphics",
+   "room": 177,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_furniture_visible_graphics.description",
+   "english": "Adds invisible furniture for decoration and gameplay purposes. Graphics use the visible base-game furniture versions. **Enable this first so you can place them in-game!**",
+   "room": 510,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_furniture_visible_graphics.label",
+   "english": "Add Invisible Furniture - Visible Graphics",
+   "room": 126,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_upgrades_graphics.description",
+   "english": "Optional visual mod. Replaces Images/Upgrades workspace graphics with bundled invisible upgrade graphics. Uncheck it and click Enable/Disable Patches to restore bundled vanilla upgrade graphics.",
+   "room": 582,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.invisible_upgrades_graphics.label",
+   "english": "Invisible Workspace Upgrades",
+   "room": 84,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.island_events.description.1",
+   "english": "Optional patch: adds all 25 authenticated mobile-exclusive Random Event records (Email and Popup Events), with bundled event text and choice/result dialogs. Twenty-three events use recovered native firing/award/impact routes; two retain mobile CanFire=false. Static and linked validation are complete; live player QA remains.",
+   "room": 975,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.island_events.description.2",
+   "english": "Also restores the PC game's unused Virtual Scouts event as a random event (OK: everyone celebrates and gets +5 happiness; What rats?: -100 food), and gives Power Failure's Take a chance a 1 in 4 chance that the food was not ok, with each villager having a 15% chance of an upset stomach.",
+   "room": 861,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.island_events.label",
+   "english": "Add mobile-exclusive Random Events",
+   "room": 102,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.keep_game_log.description.1",
+   "english": "The game's own engine log, ldwLog.txt (in the game's save folder in Documents\\LDW, beside the saves), is kept instead of erased: the original game empties it every time it starts, writes it through a buffer (so a crash loses the last lines) and makes it only when something goes wrong. With this patch every start is marked with a line of its own (---- Game started ----) and every line is added at once, so the log can be read while the game runs and survives a crash.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.keep_game_log.description.2",
+   "english": "A line that repeats the one before it is written once a minute with how many times it repeated, at most 1,000 lines are written a minute (then one line says how many were left out), and at 4 MiB the file is kept as ldwLog 1.txt (then 2, 3...) and a new ldwLog.txt is started; nothing is ever deleted. The lines are the game's own (a missing picture, sound or font, a damaged string table, a family member whose walk was blocked, a clock out of bounds); nothing in a save changes. **Needs Patch game executable (always on).** On by default.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.keep_game_log.description.3",
+   "english": "Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game keeps its log the original way again.",
+   "room": 537,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.keep_game_log.label",
+   "english": "Keep the Game's Own Log (ldwLog.txt)",
+   "room": 108,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.last_names.description.1",
+   "english": "Gives family members last names, as the Virtual Villagers patcher's Villagers Have Last Names does. Virtual Families 2 has no last names of its own; with this patch a baby gets the family name the moment it is conceived: by default its father's last name (From the father), or by the rule chosen in Tools > Last Names... (From the mother, 50:50, or a random one of the names the family has ever used). Each family member can have a rule of their own for their children, which always beats the family's; when both parents have one and they disagree, a coin toss for each child picks whose.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.last_names.description.2",
+   "english": "An adopted child (The Little Visitor, Adoption Services) takes the family's last name: the one a baby of the current couple would get by the same rules, or the founder's last name when that gives none. A married-in spouse and the founder who starts a family arrive with a random last name from a list of 151 (the owner's list and the Virtual Villagers games' last names). A name the player typed with a last name keeps it. A last name is added only when the whole name fits the 18 bytes a name keeps; a long name kept as a short form gets none. Family members who already have names keep them:",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.last_names.description.3",
+   "english": "Tools > Last Names... gives them last names (with the game closed, in the save and every Family History record, after a backup). The last name is part of the name the game stores, so it stays in the save even if this patch is later removed. **Needs no other patch.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and new family members get the game's own one-word names again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.last_names.label",
+   "english": "Last Names",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.learning_skills_never_fails.description.1",
+   "english": "Every piece of career work succeeds: the practice roll that decides whether a family member's work succeeds always passes, at every career level, so the promotion bar and the pay for the work come every time. How much a success brings stays the game's own (the Career Progress Speed and Salary sliders still apply). It wins over the 0.1-10x Skill/Career Practice Success slider: while this is ticked that slider's number is not used.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.learning_skills_never_fails.description.2",
+   "english": "Nothing in a save is changed. **Needs Patch game executable (always on).** Off by default and in Owner's Defaults; Select All Patches ticks it, as in the Virtual Villagers patcher. Unticked, work succeeds as often as the game (and the slider) says. Not yet tested in a running game.",
+   "room": 846,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.learning_skills_never_fails.label",
+   "english": "Learning Skills Never Fails",
+   "room": 81,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.misc_graphics_fixes.description",
+   "english": "Fixes various graphics bugs, including the Super Fridge ice maker position.",
+   "room": 225,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.misc_graphics_fixes.label",
+   "english": "Misc Graphics Fixes",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_furniture.description",
+   "english": "Adds non-Holiday mobile furniture and supporting assets. Invisible furniture graphics are controlled by the separate Invisible Furniture settings.",
+   "room": 438,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_furniture.label",
+   "english": "Add additional mobile-exclusive furniture",
+   "room": 123,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_furniture_behaviors.description.1",
+   "english": "Optional patch: enables ported actions for genuine mobile furniture where implemented. B156 makes good-weather loungers choose among relaxing, reading, studying, sitting, napping, and sleeping with exhaustion-sensitive rest odds, plus spontaneous supported variants. Exact guarded manual routes cover the Patio Umbrella and tables, Picnic Table, Birthday furniture, Christmas Trees, Dreidel, Menorah, Stockings, Holiday Candles, Santa's Cookie Plate, ten Holiday figurines, Red Bow, Santa Wall Decoration, and both garlands. Invisible/custom/VF3 furniture is excluded.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_furniture_behaviors.description.2",
+   "english": "NOTE for the Picnic and Patio Tables: the meal and drinks props did not appear in B181 or earlier -- villagers prepared, ate and drank while the table stayed empty. Four causes were found and fixed; the owner has confirmed both props drawing in play (2026-09-24).",
+   "room": 789,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_furniture_behaviors.label",
+   "english": "Add mobile furniture behaviors",
+   "room": 90,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_purchases.description",
+   "english": "Adds visible Brokerage Account, Food Club, Health Plan, and Lucky Rock store support under Special Upgrades.",
+   "room": 324,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_purchases.label",
+   "english": "Add visible mobile version purchases",
+   "room": 108,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_renovations.description",
+   "english": "Optional patch: overlays 15 verified mobile renovation images (5 Bathroom 1 styles, 3 kitchen, 5 office, and 2 workshop) at their exact 1:1 room-map positions, with their store icons and shower-curtain variants. Bathroom 2 styles are AI-generated and ship under their own setting instead. The stock map remains unchanged when this setting is disabled.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_renovations.label",
+   "english": "Add mobile room renovations",
+   "room": 81,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_sound_assets.description",
+   "english": "Stages all 67 hash-pinned mobile behavior sounds and replaces the four PC WAV filename routes that must point to OGG assets. Default-on for player QA; audible parity remains pending runtime QA.",
+   "room": 579,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.mobile_sound_assets.label",
+   "english": "Use mobile sound assets",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.more_events.description.1",
+   "english": "Adds 70 new Random Events made for Virtual Families 2 (29 Email Events and 41 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). Three of them, The Family Trip, Milestone and Good News From School / Work, are put together from the owner's lines each time; a family trip costs $100 to $500 by the place (not changed by the Prices slider) and is offered only when the family can pay for it. They come only two ways: as natural Random Events, and from Pick an Event.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.more_events.description.2",
+   "english": "Each time a natural Random Event is due, the replacement chance is rolled (30% by default, 50% in Owner's Defaults; 0 to 100% in steps of 5 with the slider in its Settings... window; events you pick are never replaced): on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.more_events.description.3",
+   "english": "The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in the game's own event popups and e-mails, in the game's own fonts (the text scrolls, so nothing is cut); every outcome lists what it changes, one line for each effect with its amount (\"The family gains 30 food.\"), or \"(no effect)\".",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.more_events.description.4",
+   "english": "They follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them). Requires: Render Unicode with In-Game Fonts (the game's own fonts for every letter); ticking this ticks it, and Use Unicode Font cannot be on with this.** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.more_events.label",
+   "english": "More Events",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.no_ai_icons.description",
+   "english": "Requires Cheat Upgrades. Replaces only the late Special Upgrade icon PNGs with replacement images sourced from other LDW games, online art sources, or custom-made artwork. Disabling restores the current Cheat Upgrades icons. On by default, but it only takes effect while Cheat Upgrades is ticked (those icons belong to Cheat Upgrades rows); ticking Cheat Upgrades ticks it again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.no_ai_icons.label",
+   "english": "No AI Icons",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.older_villager_mortality.description",
+   "english": "Optional patch: replaces only the annual old-age death roll with a full-game calibrated chance that increases with effective age and accelerates after effective age 110. The stock threshold and 0-4 active-food-group age bonus remain. Old-age death never becomes certain and there is no hard maximum age; reaching 110 should take multiple 60-adult games and reaching 122 is exceptionally rare. All stock mortality remains active when disabled.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.older_villager_mortality.label",
+   "english": "Older Villager Mortality Curve",
+   "room": 90,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.optional_song_mods.description",
+   "english": "Adds both Virtual Families 1 and 2 songs to the game. When unchecked, click Enable/Disable Patches again to rebuild the modded folder with the original vanilla songs.",
+   "room": 498,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.optional_song_mods.label",
+   "english": "Add optional song mods",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.optional_visual_mod_graphics.description",
+   "english": "Adds loose OptionalVisualMods image files. Furniture graphics go in Images/Furniture; future Workshop, Kitchen, and Office upgrade graphics go in Images/Upgrades; animation strips and other images go in Images.",
+   "room": 630,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.optional_visual_mod_graphics.label",
+   "english": "Add loose optional visual mod graphics",
+   "room": 114,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.original_looks.description.1",
+   "english": "Keeps each family member's original look -- sex, head and body, the first time the patcher sees them -- for Reset to original in Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, on the Story / Cheat Upgrades page. Reset to original (a Yes / No question, No the default) puts them back to that head and body, turns their gender presentation off and, when the original sex differs from the sex now, changes the sex back too (as Change sex does); with Skin Tones' reset-to-birth-tone it puts the skin tone back to the birth tone too.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.original_looks.description.2",
+   "english": "A look the game itself gives them (an outfit) counts as their own and is kept in the original; only the patcher's own changes are undone. With the Family History log on, a reset is written as an Appearance changed record. The originals are kept in a small file beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data\\Original Looks folder (Copy, Move and Delete Player Slot and Back Up Saves carry it); the save file itself is not changed. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL).** On by default. Not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.original_looks.description.3",
+   "english": "Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
+   "room": 804,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.original_looks.label",
+   "english": "Original Looks",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.outfit_store_expansion.description",
+   "english": "Adds generated Outfit store rows for body values 0-49, icons, independent tray item support, and body field sync. Holiday Outfit rows require Add Holiday outfits too.",
+   "room": 498,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.outfit_store_expansion.label",
+   "english": "Add expanded Outfit store",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.description.1",
+   "english": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply). Buying it opens a resizable Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.description.2",
+   "english": "An event the game would not run right now is marked \" - not possible right now\" and the right side says what it needs; Pick This Event stays off for it. The Override box (Override: allow events that are normally not possible) lets you pick most of those anyway: ticking it first shows a warning with OK and Cancel (Cancel is the default and leaves it off), it is off each time the dialog opens, and such a row is then marked \" (only with the override)\".",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.description.3",
+   "english": "The event happens with the family members your family has, so it may not make story sense, and its effects happen; events that are truly impossible (no family member the event's own code needs, or no room left in the game's records) stay closed. Before anything is charged it asks \"Do you want to buy Pick an Event (the event) for $2,000?\" (OK or Cancel), then says the event is on its way.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.description.4",
+   "english": "Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). When an event can't happen when it is due, or no event is picked (Cancel, Esc, the X, or Cancel on the price question), nothing happens and the money is given back (a free pick says nothing was charged). **Requires:",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.description.5",
+   "english": "Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Purchase made record (the event, the price, and Override: on when it was used), then the event's own record; a pick that was given back or canceled gets its own record saying why. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.pick_an_event.label",
+   "english": "Pick an Event",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.prices_slider.description",
+   "english": "Everything in the store costs this many times its price (after Food Club, the Health Plan, sales and the price cheats; rounded to the nearest dollar, never below $1 for an item that costs something). Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 2x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.prices_slider.label",
+   "english": "0.1-10x Prices",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.r_refreshes_store.description.1",
+   "english": "Cheat: in the store, press R (or Shift+R) to pick the store's random items again, the game's own way, with the game's own odds. On the Clothing and Hairstyles page R picks the six Discount, Department and Designer outfits again, and with All outfits and hairstyles always for sale unticked the 6 rotating hairstyle and holiday-outfit rows change with them (ticked, every hairstyle is listed, so those stay); outfits you already bought keep their own looks. On the Flea Market page R always picks 5 new goods:",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.r_refreshes_store.description.2",
+   "english": "R always redraws; with All 36 Flea Market goods on you won't see a change in the Flea Market list. R does nothing on any other page or outside the store, never touches On Sale, and does nothing while a box (the buy box, the bank, a message) is open. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.r_refreshes_store.label",
+   "english": "R Refreshes the Store",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.red_ball.description.1",
+   "english": "Adds Virtual Families 1's red Ball to the store, at the top of the Flea Market. Virtual Families 2 still has all of it (the item, its picture, its shadow, and its throwing and bouncing), but no store page lists it, so the original game never sells it; Virtual Families 1 never sells it either (its Flea Market's first place is the Ball until the store's first opening fills the six places with other goods). It costs the game's own $10 (the Prices slider and the price cheats apply).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.red_ball.description.2",
+   "english": "There is one per family: once bought, the row shows the store's checkmark and the Ball stays yours (a new family can buy one again). Drag it out of the tray and let go to throw it: it flies off the way the mouse moved and bounces off the walls and the ground; click it to pick it up again. It is never used up. Family members do not play with it, in Virtual Families 1 either. The game's own store text for it is a placeholder (\"Long Descrption\" three times), so the row shows a new line instead: \"A bouncy red ball. Drag it out of the tray and let go to throw it; click it to pick it up again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.red_ball.description.3",
+   "english": "It never wears out.\" **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Works with All 36 Flea Market goods ticked or unticked: the Ball is an extra first row either way. A Ball bought stays in the save and keeps working without this patch, because it is the game's own item. Not yet tested in a running game. Installs a small companion DLL, vf2ball_b200.dll, and its one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the Flea Market is the game's own again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.red_ball.label",
+   "english": "Add the Red Ball",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.render_unicode_in_game_fonts.description.1",
+   "english": "The game shows and accepts every letter and character: accents (é ñ ş ı İ ğ), other alphabets (Greek, Cyrillic, Japanese, Chinese, Korean ...), symbols and emoji, in names and everywhere text appears. Type them with your keyboard's own keys, dead keys, Alt codes or an input method. Characters the game's own fonts lack are drawn in the same fonts' style: patcher-made letters (accents made from the game's own letters) and, for anything else, Windows' own fonts at the game font's size. A name still fits its field: a letter that would not fit is not added.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.render_unicode_in_game_fonts.description.2",
+   "english": "Saves keep plain bytes: names with only Latin letters (é, ü ...) are stored exactly as before, so the original game shows them too; other names show as odd letters in the original game, never a crash. Cannot be on together with Use Unicode Font (overrides in-game fonts). More Events, Custom Events and Pick an Event need it: unticking it unticks them. Installs a small companion DLL and the patcher-made letters in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the game is unmodified again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.render_unicode_in_game_fonts.label",
+   "english": "Render Unicode with In-Game Fonts",
+   "room": 99,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.revive.description.1",
+   "english": "Adds Revive a Family Member to the store's Special Upgrades ($25,000; free with Free and Guaranteed Cheats). The game keeps a record of each family member at the moment they die, beside the save (never in it). Buying the row shows each family member of this generation who died, one at a time: Revive brings that one back as the same person (name, looks, likes, fertility and whether they want kids; moods and needs start fresh), Next shows the next.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.revive.description.2",
+   "english": "Someone who died younger than 20 returns at the age they died; someone who died at 20 or older, or at an unknown age, returns at 20 with their career, level and salary. Only the dead: never a divorced spouse, a child away from home or an evicted family. A spouse whose partner has remarried lives in the house as a family member and is shown under the current spouse on the game's Family Tree screen. Choosing no one, or no room in the house, gives the money back. A Family History log gets a Revived record (as in Virtual Families 1).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.revive.description.3",
+   "english": "Off by default; Owner's Defaults and Select All tick it, as the Virtual Villagers patcher's Revive Buried/Disappeared Villagers. Add Earlier Deaths to Revive on the Tools tab records the people who died before this patch. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.revive.label",
+   "english": "Revive",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.salary_slider.description",
+   "english": "The salary paid every half hour and the pay for each job done are this many times the normal pay, at every career level. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 0.5x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.salary_slider.label",
+   "english": "0.1-10x Salary Payouts",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.same_sex_marriage.description",
+   "english": "Optional patch: installs same-sex marriage support. When the in-game Enable Same-Sex Marriage Special Upgrade is enabled, only the spawned marriage candidate's gender field is flipped; the native proposal scene remains intact. Same-sex spouses retain the native private-romantic-time sequence, never become pregnant, and do not take refusal or argument outcomes.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.same_sex_marriage.label",
+   "english": "Allow Same-Sex Marriage",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.scrollable_item_slots.description.1",
+   "english": "The item slots on the left of the screen become a scrollable list that holds as many items as the Decorate tab's storage: 512 items you buy, below the game's own two tools at the top. Seven slots still show at a time. Drag up or down from an empty slot to scroll, as the Decorate tab's storage scrolls when dragged, or turn the mouse wheel over the slots. The store no longer says the tray is full while the list has room; a new item goes in the first free place and the list scrolls to show it.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.scrollable_item_slots.description.2",
+   "english": "The items that are scrolled out of sight are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Item Slots folder in the save folder); the save file itself is not changed, so the save still loads in the unpatched game, which just shows the seven items in view. Copy, Move and Delete Player Slot and Back Up Saves carry that file. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL). **Not yet seen in a running game.** On by default.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.scrollable_item_slots.description.3",
+   "english": "Installs a small companion DLL, vf2slots_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it; the items scrolled out of sight then wait in that file and come back when it is ticked again, as long as the seven slots in view were not changed meanwhile.",
+   "room": 918,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.scrollable_item_slots.label",
+   "english": "Scrollable Item Slots (like the Decorate tab)",
+   "room": 135,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sharp_picture.description.1",
+   "english": "Redraws the game's picture sharp at your screen's own size -- up to 4K (3840x2160) -- with the AI 4K Filter, an AI filter made for these games (the Virtual Villagers Fun Patcher's own) that redraws every frame as you play: edges and text come out smooth and crisp instead of blocky or blurred. The Upscaling tab can pick Pixel-Sharp instead, and sets the AI 4K Filter's Strength (lower keeps the original pixel art; higher is smoother; 50 by default and in Owner's Defaults).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sharp_picture.description.2",
+   "english": "The game's window keeps its own 1024x768 (the same size as the Virtual Villagers games' windows), and full screen uses the whole screen. The picture keeps its shape with black bars at the sides (a click on a bar does nothing), or fills the whole screen if you choose stretch in this patch's Settings... window. When the picture is shown at more than twice its size the filter runs twice (4x); when the computer's graphics cannot keep up, it switches to the lighter 2x by itself.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sharp_picture.description.3",
+   "english": "With Windows display scaling above 100%, Windows itself enlarges the finished picture a little (the game is not made aware of the scaling), so it is sharpest at 100%. **Needs Fix Vanilla Game Bugs** (it starts this patch's DLL, and its mouse fix puts the mouse on the right spot of the sharp picture). **If the graphics card cannot run it, the game draws its picture as before.** **Not yet seen in a running game** (checked with the game's own drawing code and its own SDL2.dll). Game files, art and saves are untouched. Off by default; Owner's Defaults and Select All tick it.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sharp_picture.description.4",
+   "english": "Installs a small companion DLL, vf2sharp_b200.dll, in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it.",
+   "room": 447,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sharp_picture.label",
+   "english": "Sharp Full Screen Picture (AI 4K Filter)",
+   "room": 120,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sickness_slider.description",
+   "english": "A healthy family member catches a symptom or an infection this many times as often. Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 2x. Select All ticks it too and leaves its number as it is, as the Virtual Villagers patcher's Select All ticks its 0.1-10x Sickness. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.sickness_slider.label",
+   "english": "0.1-10x Sickness Speed",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skill_success_slider.description",
+   "english": "Each piece of work succeeds this many times as often (never more than every time). Pick the number in Settings... beside this row: 0.1x to 10x in steps of 0.1, 1x is the normal game. It multiplies after the game's own items and cheats, never instead of them. **Needs Patch game executable (always on).** Off by default; Owner's Defaults ticks it at 1x. Unticked, the game is the normal game again.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skill_success_slider.label",
+   "english": "0.1-10x Skill/Career Practice Success",
+   "room": 111,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.1",
+   "english": "Gives every family member one of eleven skin tones, drawn in the game: Default/Base Game (the game's own skin) first, then S1 Porcelain, S2 Fair, S3 Light golden, S4 Light olive, S5 Copper, S6 Warm brown, S7 Medium brown, S8 Deep brown, S9 Dark and S10 Ebony. The tones look exactly like the Virtual Villagers Fun Patcher's: only the skin's colour changes, the art's own shading stays, and the lit side of the skin has a soft sheen.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.2",
+   "english": "All bare skin is drawn in it (face, neck, arms, hands, legs, feet, bald heads) in the house, in every action and when sitting, in the Holiday outfits, in the Details, Adoption and marriage portraits, in event pop-ups, on the Family Tree and in the menu's family; a baby a mother holds is drawn in the baby's own tone. Hair, eyes, lips and clothes stay as they are. Founders, arrivals (spouses, adopted children, visitors), candidates and everybody already in a family the first time the family is played with this patch get a random tone of the eleven.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.3",
+   "english": "Its Settings... window has the Preferred skin tone: No preference gives those random tones; with one of the eleven chosen, 4 in 5 of them get that tone and the rest one of the other ten. A baby's tone comes from its parents, whatever the preference: their average place on the scale (or one shade lighter or darker at random) 95% of the time and any tone 5% of the time, chosen once when it is conceived; twins and triplets share it. The same window's Random inheritance (a tick and its Chance of random skin tone slider, 1 to 100) gives that share of babies any of the eleven tones instead.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.4",
+   "english": "Now and then (about 1 baby in 20) a baby's skin tone is quite different from both parents', just as in real life, where a family may carry genes from an ancestor long ago. This is only for fun and variety; no real-life offense or controversy is intended. Change anyone's tone with Tools > Skin Tones... while the game is closed, or put back the tone they were born with (Reset to birth tone); a skin tone change is always free, and each change is noted in the Family History log when that log is on, as is a newborn's tone.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.5",
+   "english": "The tones are kept in a small file beside each save (the Virtual Families 2 Patcher Data\\Skin Tones folder in the save folder); the save file itself is not changed. Off by default (everyone keeps the game's own skin) and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No preference with Random inheritance on at 50, so half the babies get any of the eleven tones and half take theirs from their parents. Not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.description.6",
+   "english": "Installs a small companion DLL and its skin mask pictures (shapes only, no game art) in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and everyone is drawn in the game's own skin again.",
+   "room": 708,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.skin_tones.label",
+   "english": "Skin Tones",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.store_scroll_bar.description",
+   "english": "Adds a scroll bar to the store screen.",
+   "room": 114,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.store_scroll_bar.label",
+   "english": "Store Scroll Bar",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.text_fixes.description",
+   "english": "Misc text fixes, including {name} sees their adorable pet and Not feeling clean.",
+   "room": 240,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.text_fixes.label",
+   "english": "Text fixes",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.time_controls.description.1",
+   "english": "Adds a Time Controls button to the Settings screen, left of Done. It opens a window to pause and resume the game, choose Slow, Normal or Fast (the game's own speeds) or the extra 5x and 10x, and fast-forward everyone at home by three years with Time Warp (birthdays, leaving home and old age all still happen normally). Time Warp costs the same as the store's own Time Warp ($2,000, read from the game's store when you click it); a family that cannot afford it is told so and nothing changes. With Free and Guaranteed Cheats ticked it is free.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.time_controls.description.2",
+   "english": "Choose Time Skip Amount skips 1 to 72 years you type, one Time Warp of at most 3 years at a time while the game runs (it cannot start while paused and waits while a game message or screen is up); it costs the store's Time Warp price once (free with Free and Guaranteed Cheats), loading a save stops it, and every step is logged. The chosen speed is never saved: a saved village always comes back at normal speed, so a village saved at 10x does not age years while the game is closed.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.time_controls.description.3",
+   "english": "Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is the unmodified B201 again.",
+   "room": 513,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.time_controls.label",
+   "english": "Time Controls",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.title_screen_player_name_box.description.1",
+   "english": "On the title screen (Play, Start Over, Manage Games, Quit) the current player's name is shown on a see-through white box (30% opacity), so it is easy to read on the picture behind it. The box is the name's own size plus 8 pixels on every side (the margin the game's own tip boxes keep around their text), and it grows and shrinks with the name: long names, accented letters and any other characters with Render Unicode with In-Game Fonts or Use Unicode Font, or neither.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.title_screen_player_name_box.description.2",
+   "english": "It is drawn behind the name with the game's own drawing, only while a name is shown; nothing else on the screen changes and nothing is saved. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the title screen is the original game's again.",
+   "room": 963,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.title_screen_player_name_box.label",
+   "english": "Title Screen Player Name Box",
+   "room": 84,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.translations.description.1",
+   "english": "Play in another language. The Tools tab's Translations window lists the languages (each by its own name) and applies the choice at the next game start, with no new patching; this setting installs the small companion DLL that shows it. Every line of the game's own text (menus, buttons, emails, random events, tips) is replaced by the chosen translation's line when it has one and when it fits the space the game keeps for it; any other line stays in English, and the game never stops because of a translation. Text the patches add is translated too.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.translations.description.2",
+   "english": "Characters beyond Windows-1252 (Turkish, Polish, Russian, Japanese, Chinese...) need Render Unicode with In-Game Fonts or Use Unicode Font. English (original) leaves the game exactly as it is; unticking the setting removes the DLL. Installs a companion DLL in the Virtual Families 2 Patcher Files folder next to the game.",
+   "room": 963,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.translations.label",
+   "english": "Translations",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_decor_tab.description",
+   "english": "Makes the purple Decor tab transparent. Credit to swedane on LDWForums.",
+   "room": 213,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_decor_tab.label",
+   "english": "Transparent Decor Tab",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_menu_bar.description",
+   "english": "Makes the bottom menu bars transparent. Credit to swedane on LDWForums.",
+   "room": 213,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_menu_bar.label",
+   "english": "Transparent Menu Bar",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_store_bar.description",
+   "english": "Makes the bottom store bar transparent. Credit to Corylea on LDWForums.",
+   "room": 213,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.transparent_store_bar.label",
+   "english": "Transparent Store Bar",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.unused_pets.description",
+   "english": "Adds the unused Turtle and Hamster pets to the game.",
+   "room": 156,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.unused_pets.label",
+   "english": "Add unused pets",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.up_to_28_children.description.1",
+   "english": "Lets one generation have up to 28 children instead of 6. Only the first 6 children appear in the Family Tree, exactly as before; every child, including the 7th to the 28th, can be chosen to inherit the house in Next Generation. Twins and triplets never take a family past 28: with 27 children a twin or triplet pregnancy has one baby, with 26 a triplet pregnancy has two, and at 28 no more babies come (the normal twin and triplet chances are unchanged while there is room).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.up_to_28_children.description.2",
+   "english": "Children 7 to 28 are remembered in a small file beside each save (the Virtual Families 2 Patcher Data\\Children folder in the save folder); the save file itself is not changed. Virtual Families 2 natively keeps up to 6 children per generation in its Family Tree, and a household holds at most 30 villagers (2 parents and 28 children). This patch keeps children 7 to 28 in a separate file beside the save, so they never overwrite Family Tree entries; storing more than 6 children in the Family Tree itself would overwrite its entries and glitch the game. Experimental: not yet tested in a running game.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.up_to_28_children.description.3",
+   "english": "Back up your saves before using it. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+   "room": 594,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.up_to_28_children.label",
+   "english": "Up to 28 Children",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.use_unicode_font.description.1",
+   "english": "Every text in the game is drawn with a Windows font instead of the game's own four fonts, at each font's height and weight, sized so a line is as wide as before and screens keep their layout (Segoe UI unless you pick another with Unicode Font... on the Tools tab: any installed font or a font file), with Windows' other fonts for any character it lacks. Typing, names and saves work as with Render Unicode with In-Game Fonts. Cannot be on together with Render Unicode with In-Game Fonts, so not with More Events, Custom Events or Pick an Event either (events always use the game's own fonts).",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.use_unicode_font.description.2",
+   "english": "Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the game is unmodified again.",
+   "room": 486,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.use_unicode_font.label",
+   "english": "Use Unicode Font (overrides in-game fonts)",
+   "room": 126,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.vf3_furniture.description",
+   "english": "Implements furniture from Virtual Families 3, including Plaid Loveseat through Flowered Loveseat.",
+   "room": 291,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.vf3_furniture.label",
+   "english": "Virtual Families 3 Furniture",
+   "room": 84,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.vf3_tv_assets_recognition.description",
+   "english": "Adds VF3 TV furniture, private animation strips, and TV fmap recognition assets. Requires Patch game executable so the private TV animations are recognized.",
+   "room": 468,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.vf3_tv_assets_recognition.label",
+   "english": "Add VF3 TV assets and recognition",
+   "room": 99,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.white_birds.description",
+   "english": "Alters the yard parrots to be white birds instead.",
+   "room": 150,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.white_birds.label",
+   "english": "White Birds",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.age_speed",
+   "english": "the family's age clock runs this many times as fast: growing up, needs, pay, pregnancy and old age all follow it",
+   "room": 336,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.career_progress",
+   "english": "each piece of work done (and each career boost) moves the promotion bar this many times as far",
+   "room": 282,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.collectible_frequency",
+   "english": "collectibles come this many times as often",
+   "room": 126,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.event_frequency",
+   "english": "Random Events (e-mail and pop-up) come this many times as often",
+   "room": 189,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.food_eaten",
+   "english": "each meal and each bit of wasted food takes this many times the food from the pantry",
+   "room": 252,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.food_gain",
+   "english": "every food source gives this many times its food: groceries, Food Club deliveries and top-ups, events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be)",
+   "room": 555,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.interest_rate",
+   "english": "the family's daily bank interest rate until they buy the Brokerage Account (the game's own is 10%); each Brokerage Account purchase then adds 2% up to 11% as in the game",
+   "room": 507,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.prices",
+   "english": "everything in the store costs this many times its price (after Food Club, the Health Plan, sales and the price cheats; rounded to the nearest dollar, never below $1 for an item that costs something)",
+   "room": 594,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.salary",
+   "english": "the salary paid every half hour and the pay for each job done are this many times the normal pay, at every career level",
+   "room": 357,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.sickness",
+   "english": "a healthy family member catches a symptom or an infection this many times as often",
+   "room": 246,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.meaning.skill_success",
+   "english": "each piece of work succeeds this many times as often (never more than every time)",
+   "room": 243,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.preset.easy",
+   "english": "Easy",
+   "room": 80,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.preset.hard",
+   "english": "Hard",
+   "room": 80,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.preset.normal",
+   "english": "Normal",
+   "room": 80,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.rate_settings_intro",
+   "english": "Drag the slider or type a whole percent, 1% to 11%, in the box. It is used only while this patch is ticked. Apply the patches again after changing it.",
+   "room": 450,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
+   ]
+  },
+  {
+   "name": "sliders.settings_intro",
+   "english": "The slider reads -10 to 10: 10 is 10 times, -10 a tenth, -2 half, and 1, in the middle, the normal game. Drag it or type a number in the box (0.5 and -2 both mean half). It is used only while this patch is ticked. Apply the patches again after changing it.",
+   "room": 768,
+   "where": [
+    "src/vf2_difficulty_sliders.py"
    ]
   }
  ]

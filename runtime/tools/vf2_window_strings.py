@@ -254,7 +254,10 @@ LETTER = re.compile(r"[A-Za-z]{2,}")
 # English, as the game's Family History does), file and folder names, web addresses, fonts and colors.
 NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     # a style name, and the English markers a patch description's red parts start with (matched in the English)
-    "offline_vf2_patcher_gui.py": ("PATCH_ROW_BUTTON_STYLE", "SETTINGS_IMPORTANT_PREFIX", "SETTINGS_WARNING_PREFIX"),
+    "offline_vf2_patcher_gui.py": ("PATCH_ROW_BUTTON_STYLE", "SETTINGS_IMPORTANT_PREFIX", "SETTINGS_WARNING_PREFIX",
+                                   # the Run Log's lines (the logs stay in English)
+                                   "DIFFICULTY_SLIDER_LOG", "DIFFICULTY_PRESET_LOG", "DIFFICULTY_PRESET_CHANGE",
+                                   "DIFFICULTY_PRESET_UNCHANGED_LOG", "CATEGORY_SELECT_LEFT_OFF_LOG"),
     # the game's name, file and folder names, and a new page's text and a new button's words (written into the
     # event's file, as the player's own text)
     "vf2_custom_event_library.py": ("GAME_NAME", "EXAMPLE_NAME", "NEW_TEXT", "NEW_BUTTON", "BACKUP_FOLDER",
@@ -307,8 +310,11 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     # Family History record words and folder names
     "vf2_game_speed.py": ("SPEED_CHANGED",),
     "vf2_skin_tones.py": ("FOLDER", "TWINS_LOG_LABEL", "WINDOW_HOW", "BY_GENERATION_HOW"),
-    # the sliders' C and C++ source, written into the native code
-    "vf2_difficulty_sliders.py": ("VF2_SLIDER_MATH_C", "VF2_SLIDER_HOOKS_CPP"),
+    # the sliders' C and C++ source, written into the native code; the Learning Skills Never Fails row's name as the
+    # manifest gives it (the window shows the row's, through setting_label); the presets' keys (their buttons show
+    # PRESET_WORDS; the Run Log names them in English); and a line about the presets that no window shows
+    "vf2_difficulty_sliders.py": ("VF2_SLIDER_MATH_C", "VF2_SLIDER_HOOKS_CPP", "NEVER_FAILS_LABEL", "PRESET_NAMES",
+                                  "PRESETS_INTRO"),
     # the folder and file names, the ini section, the compiled file's first line, the note written into the game's
     # own event text, and the events' own keywords
     "vf2_custom_events.py": ("FOLDER_NAME", "COMPILED_NAME", "FILTERS_SECTION", "FORMAT_LINE", "NOTE_PREFIX",
@@ -323,28 +329,6 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
 # are decided by their own groups), the name moved to NOT_WINDOW_WORDS with its reason. No name is ever added here, and
 # tests/test_window_text.py fails on a name with no words left behind it; the last pull request leaves it empty.
 LATER: dict[str, tuple[str, ...]] = {
-    "offline_vf2_patcher_gui.py": ("CATEGORY_SELECT_LEFT_OFF_LOG", "CODEX_DISCLOSURE", "CONTENT_FILTERS_INTRO",
-                                   "CUSTOM_EVENTS_INTRO", "CUSTOM_EVENT_LIBRARY_BUTTON", "DIFFICULTY_PRESET_CHANGE",
-                                   "DIFFICULTY_PRESET_LOG", "DIFFICULTY_PRESET_UNCHANGED_LOG",
-                                   "DIFFICULTY_SLIDERS_BUTTON", "DIFFICULTY_SLIDERS_INTRO", "DIFFICULTY_SLIDERS_TITLE",
-                                   "DIFFICULTY_SLIDER_LOG", "DIFFICULTY_SLIDER_OFF_NOTE", "MORE_EVENTS_REPLACE_LABEL",
-                                   "MORE_EVENTS_SETTINGS_INTRO", "MORE_EVENTS_SETTINGS_NOTE",
-                                   "PATCH_SELECTION_SETTINGS_TITLE", "PRESET_BUTTONS", "PROJECT_CREATOR_MESSAGE",
-                                   "SAVE_COMPATIBILITY_NOTE", "SETTINGS_IMPORTANT_TEXT", "SETTING_CATEGORIES",
-                                   "SKIN_TONE_RANDOM_CHANCE_LABEL", "SKIN_TONE_RANDOM_LABEL", "SKIN_TONE_RANDOM_NOTE",
-                                   "SKIN_TONE_SETTINGS_INTRO", "SKIN_TONE_SETTINGS_NOTE", "SKIN_TONE_TWINS_ALL_ZERO",
-                                   "SKIN_TONE_TWINS_CHANCES", "SKIN_TONE_TWINS_LABEL", "SKIN_TONE_TWINS_NOTE",
-                                   "__init__", "_browse_backup_dir", "_browse_game_dir", "_browse_log_path",
-                                   "_browse_manifest", "_browse_output_dir", "_browse_output_parent_dir",
-                                   "_browse_restore_backup", "_browse_restore_log", "_build_action_section",
-                                   "_build_file_section", "_build_layout", "_build_log_section",
-                                   "_build_patch_search_row", "_build_settings_section", "_difficulty_presets_line",
-                                   "_finish_worker", "_open_path", "_open_work_wait", "_path_link_row", "_path_row",
-                                   "_run_with_wait", "_run_worker", "_show_apply_success", "load_manifest_settings",
-                                   "open_content_filter_settings", "open_custom_events_window",
-                                   "open_difficulty_sliders", "open_more_events_settings",
-                                   "open_patch_selection_settings", "open_skin_tone_settings", "open_slider_settings",
-                                   "start_apply", "start_restore"),
     "vf2_tools_gui.py": ("ALL_GENERATIONS", "BACKUP_SPEED_INTRO", "CHECK_LOGS_LABEL", "CHECK_LOGS_OFF_STATUS",
                          "CHECK_LOGS_ON_STATUS", "REVIVE_EARLIER_TITLE", "TOOLS_TITLE", "UNPAUSE_WARNING",
                          "_backup_speed_dialog", "_build_tools_tab", "_check_logs", "_confirm_copy",
@@ -431,8 +415,6 @@ LATER: dict[str, tuple[str, ...]] = {
     "vf2_skin_tones.py": ("GAME_OWN_NAME", "LOOKS_UNKNOWN", "NOT_IN_TREE", "NOT_SET_LABEL", "NO_PREFERENCE_LABEL",
                           "NO_STORED_NAME", "NO_TONE_YET", "RESET_LABEL", "SAME_LOOKS", "TONE_NAMES",
                           "TOO_MANY_PLACES", "TWINS_NAMES", "TWO_ENTRIES"),
-    "vf2_difficulty_sliders.py": ("NEVER_FAILS_LABEL", "PRESETS_INTRO", "PRESET_NAMES", "RATE_SETTINGS_INTRO",
-                                  "SETTINGS_BUTTON", "SETTINGS_INTRO"),
     "vf2_save_folder.py": ("CLOUD_NOTE",),
 }
 

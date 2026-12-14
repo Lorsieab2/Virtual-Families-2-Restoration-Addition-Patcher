@@ -1401,7 +1401,7 @@ class UpdatesLinkTests(unittest.TestCase):
     def test_link_is_present_and_styled_as_a_link(self):
         source = self.GUI.read_text(encoding="utf-8")
         for probe in (
-            'text="Check for updates"',
+            'text=T("gui.check_for_updates", "Check for updates")',
             "_open_updates_url",
             "PATCHER_RELEASES_URL",
             'style.configure("Link.TLabel"',

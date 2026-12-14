@@ -38,38 +38,45 @@ from vf2_scrollbars import fit_window, idle_until_destroyed, scroll_page_wheel, 
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
-from vf2_window_text import T, W   # the window's words, in the translation chosen in the Translations window
+from vf2_window_text import T, W, setting_description, setting_label  # the window's words, in the translation
+                                                                       # chosen in the Translations window
 
 APP_DISPLAY_NAME = W("gui.app_name", "Virtual Families 2 Restoration/Addition Patcher")
 PATCHER_RELEASES_URL = "https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/"
 PATCHER_ICON_PNG = "patcher_icon.png"
 PATCHER_ICON_ICO = "patcher_icon.ico"
 LOCAL_SETTINGS_FILE = "patcher_local_settings.json"
-PROJECT_CREATOR_MESSAGE = (
+PROJECT_CREATOR_MESSAGE = W(
+    "gui.project_creator_message",
     'Created by Lorsieab2. This is a passion project dedicated to improving the '
     '"Virtual Families 2" experience!\n'
     'No copyright infringement intended! Please support the original game creators! :)'
 )
-SAVE_COMPATIBILITY_NOTE = "Vanilla Virtual Families 2 saves are compatible with the modded version!"
-CODEX_DISCLOSURE = (
+SAVE_COMPATIBILITY_NOTE = W("gui.save_compatibility_note",
+                            "Vanilla Virtual Families 2 saves are compatible with the modded version!")
+CODEX_DISCLOSURE = W(
+    "gui.ai_disclosure",
     "Created with Codex AI. Applies transparent JSON patch manifests to a vanilla VF2 "
     "install or an existing modded output folder."
 )
 SETTING_CATEGORIES = [
-    ("main", "Main Patches", "#00802b"),
-    ("optional", "Optional Patches", "#000000"),
-    (patcher.EXPERIMENTAL_CATEGORY, "Experimental", "#b30000"),
+    ("main", W("gui.category_main", "Main Patches"), "#00802b"),
+    ("optional", W("gui.category_optional", "Optional Patches"), "#000000"),
+    (patcher.EXPERIMENTAL_CATEGORY, W("gui.category_experimental", "Experimental"), "#b30000"),
 ]
+OTHER_CATEGORY = W("gui.category_other", "Other Patches")
 # Shown under the Experimental heading. Experimental settings default off and Enable All leaves them off.
-EXPERIMENTAL_WARNING = patcher.EXPERIMENTAL_WARNING
+# The same words as patcher.EXPERIMENTAL_WARNING (tests/test_window_text.py checks that they stay the same).
+EXPERIMENTAL_WARNING = W("gui.experimental_warning",
+                         "Experimental: not yet tested in a running game. Back up your saves before using it.")
 SETTING_CATEGORY_LOOKUP = {key: (label, color) for key, label, color in SETTING_CATEGORIES}
 
 # The four preset buttons, named as in the Virtual Villagers patcher: (label, method, "?" guide key).
 PRESET_BUTTONS = (
-    ("Select All Patches", "select_all_settings", "select_all"),
-    ("Default Patches", "select_default_settings", "default_patches"),
-    ("Owner's Defaults", "select_owners_default_settings", "owners_defaults"),
-    ("Deselect All Patches", "clear_all_settings", "deselect_all"),
+    (W("gui.select_all_patches", "Select All Patches"), "select_all_settings", "select_all"),
+    (W("gui.default_patches", "Default Patches"), "select_default_settings", "default_patches"),
+    (W("gui.owners_defaults", "Owner's Defaults"), "select_owners_default_settings", "owners_defaults"),
+    (W("gui.deselect_all_patches", "Deselect All Patches"), "clear_all_settings", "deselect_all"),
 )
 # Owner's Defaults ticks every patch except these (owner, 2026-11-01: "everything except Up to 28
 # Children"; both Cheat settings and both Invisible Furniture settings are ON in it -- the transparent
@@ -83,18 +90,39 @@ PRESET_BUTTONS = (
 # windows patch").
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
                                             difficulty_sliders.NEVER_FAILS_SETTING_ID})
-PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
+PATCH_SELECTION_SETTINGS_TITLE = W("gui.patch_selection_settings_title", "Patch Selection Settings")
+PATCH_SELECTION_SETTINGS_BUTTON = W("gui.patch_selection_settings_button", "Patch Selection Settings...")
+# Words many windows share.
+CLOSE = W("gui.close", "Close")
+BROWSE = W("gui.browse", "Browse")
+PLEASE_WAIT = W("gui.please_wait", "Please wait")
+ALL_FILES = W("gui.all_files", "All files")
+JSON_LOGS = W("gui.json_logs", "JSON logs")
+BUILD_UNKNOWN = W("gui.build_unknown", "Build: unknown")
+SETTINGS_PLACEHOLDER = W("gui.settings_placeholder", "Load a manifest to see toggleable patch settings.")
+# A patch row's Settings... button (src/vf2_difficulty_sliders.py's window line) and its window's title.
+PATCH_SETTINGS_BUTTON = difficulty_sliders.SETTINGS_BUTTON
+SETTINGS_WINDOW_TITLE = W("gui.settings_window_title", "{patch} - Settings")
+LABEL_COLON = W("gui.label_colon", "{label}:")
+LIST_ITEM = W("gui.list_item", "- {item}")
+NONE = W("gui.none", "(none)")
+PERCENT = W("gui.percent", "{value}%")
+# A patching run's name: the status line and the wait window show it in the chosen translation, the Run Log in English.
+RUN_DRY = W("gui.run.dry_run", "Dry run")
+RUN_APPLY = W("gui.run.enable_disable", "Enable/Disable patches")
+RUN_RESTORE = W("gui.run.restore_backup", "Restore backup")
 # The Difficulty Sliders page (the Virtual Villagers patcher's, the owner 2026-11-18: every slider on one page, the
 # patch's name beside each; src/vv_fun_patcher_gui.py DIFFICULTY_SLIDERS_*, _open_difficulty_sliders). The rows and
 # their Settings... windows stay; the page shows the same numbers.
-DIFFICULTY_SLIDERS_TITLE = "Difficulty Sliders"
-DIFFICULTY_SLIDERS_BUTTON = "Difficulty Sliders..."
-DIFFICULTY_SLIDERS_INTRO = (
+DIFFICULTY_SLIDERS_TITLE = W("gui.difficulty_sliders_title", "Difficulty Sliders")
+DIFFICULTY_SLIDERS_BUTTON = W("gui.difficulty_sliders_button", "Difficulty Sliders...")
+DIFFICULTY_SLIDERS_INTRO = W(
+    "gui.difficulty_sliders_intro",
     "Every Difficulty Slider on one page, each beside its patch's name. Each reads -10 to 10: 10 is 10 times, -10 a "
     "tenth, -2 half, and 1, in the middle, the normal game. The bank's rate is 1% to 11%; 10% is the normal game. A "
     "slider is used only while its patch is ticked on the Patches tab. Apply the patches again after changing a "
     "slider.")
-DIFFICULTY_SLIDER_OFF_NOTE = "(its patch is not ticked)"
+DIFFICULTY_SLIDER_OFF_NOTE = W("gui.difficulty_slider_off_note", "(its patch is not ticked)")
 # Every change of a Difficulty Slider's number is written to the Run Log (the main PC, 2026-12-13): from the page, a
 # row's Settings... window, Owner's Defaults or Default Patches, once the number has stayed the same this long (a drag
 # of the slider is one line), and at once when any of those windows closes or the patcher closes. Easy / Normal /
@@ -125,33 +153,57 @@ CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {
 # never turns a cheat on. Ticking the row itself still ticks what it needs.
 CATEGORY_SELECT_LEFT_OFF_LOG = ("Enable All Main Patches: left {label} off; it needs {needs} ({section}), which this "
                                 "button does not tick. Tick {label} itself to turn both on.")
-SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
-                            "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
-                            "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
-                            "time) get it, and the rest one of the other ten. With No preference each of the eleven "
-                            "is as likely. Babies take their tone from their parents unless Random inheritance is on.")
-SKIN_TONE_SETTINGS_NOTE = ("Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No "
-                           "preference with Random inheritance on at 50, so half the babies get any tone, Default/Base Game included, "
-                           "turns up about equally often. Apply the patches again after changing them. The \"?\" "
-                           "shows the ten tones on a woman and a man, made from your own game's pictures.")
+SKIN_TONE_SETTINGS_INTRO = W("gui.skin_tone_settings_intro",
+                             "Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
+                             "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
+                             "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
+                             "time) get it, and the rest one of the other ten. With No preference each of the eleven "
+                             "is as likely. Babies take their tone from their parents unless Random inheritance is on.")
+SKIN_TONE_SETTINGS_NOTE = W("gui.skin_tone_settings_note",
+                            "Default Patches sets No preference with Random inheritance off; Owner's Defaults sets No "
+                            "preference with Random inheritance on at 50, so half the babies get any tone, "
+                            "Default/Base Game included, turns up about equally often. Apply the patches again after "
+                            "changing them. The \"?\" shows the ten tones on a woman and a man, made from your own "
+                            "game's pictures.")
 # Random Inheritance (the owner, 2026-12-04, the Virtual Villagers patcher's words): a tick and its slider.
-SKIN_TONE_RANDOM_LABEL = "Random inheritance"
-SKIN_TONE_RANDOM_CHANCE_LABEL = "Chance of random skin tone:"
-SKIN_TONE_RANDOM_NOTE = ("While it is ticked, this share of babies get any of the eleven tones, Default/Base Game "
-                         "included, instead of a tone from their parents; twins and triplets follow the sliders below.")
+SKIN_TONE_RANDOM_LABEL = W("gui.skin_random_label", "Random inheritance")
+SKIN_TONE_RANDOM_CHANCE_LABEL = W("gui.skin_random_chance_label", "Chance of random skin tone:")
+SKIN_TONE_RANDOM_NOTE = W("gui.skin_random_note",
+                          "While it is ticked, this share of babies get any of the eleven tones, Default/Base Game "
+                          "included, instead of a tone from their parents; twins and triplets follow the sliders "
+                          "below.")
 # Twins and triplets (the same window; the owner, 2026-12-08: "twins and triplets can get either the same skin tone,
 # inherit from parents or random skin tone!!! (PUT A SETTING IN SKIN TONE SETTINGS!!!!!!!!) FOR OWNERS DEFAULTS EQUAL
 # CHANCE OF ALL 3 OUTCOMES", "OH AND PUT A SLIDER SO WE CAN ADJUST THE CHANCE OF EACH OUTCOME!!!!! 0-100", "use the same
 # defaults as vv"; the Virtual Villagers patcher's words): three sliders, 0-100 in steps of 5; each multiple birth rolls
 # one outcome for all its extra babies, slider / sum of the three.
-SKIN_TONE_TWINS_LABEL = "Twins and triplets"
-SKIN_TONE_TWINS_SLIDER_LABELS = vf2_skin_tones.TWINS_NAMES
+SKIN_TONE_TWINS_LABEL = W("gui.skin_twins_label", "Twins and triplets")
+# The Twins and triplets sliders' names and the Preferred skin tone box's choices, as window lines of the same English
+# as src/vf2_skin_tones.py's TWINS_NAMES and PREFERENCE_CHOICES (tests/test_window_text.py checks that they stay the
+# same): the box shows them in the chosen translation and is read back by its place, never by its words.
+SKIN_TONE_TWINS_SLIDER_LABELS = (W("gui.skin_twins.same", "Same tone"),
+                                 W("gui.skin_twins.inherit", "Each inherits from the parents"),
+                                 W("gui.skin_twins.random", "Each random"))
+SKIN_TONE_PREFERENCE_WORDS = (W("gui.skin_preference.none", "No preference"),
+                              W("gui.skin_preference.default", "Default/Base Game"),
+                              W("gui.skin_preference.s1", "S1 Porcelain"),
+                              W("gui.skin_preference.s2", "S2 Fair"),
+                              W("gui.skin_preference.s3", "S3 Light golden"),
+                              W("gui.skin_preference.s4", "S4 Light olive"),
+                              W("gui.skin_preference.s5", "S5 Copper"),
+                              W("gui.skin_preference.s6", "S6 Warm brown"),
+                              W("gui.skin_preference.s7", "S7 Medium brown"),
+                              W("gui.skin_preference.s8", "S8 Deep brown"),
+                              W("gui.skin_preference.s9", "S9 Dark"),
+                              W("gui.skin_preference.s10", "S10 Ebony"))
 SKIN_TONE_TWINS_KEYS = ("skin_tone_twins_same", "skin_tone_twins_inherit", "skin_tone_twins_random")
-SKIN_TONE_TWINS_CHANCES = "Chance of each: {0}% / {1}% / {2}%"
-SKIN_TONE_TWINS_ALL_ZERO = "All three are at 0, so every extra baby gets the first baby's tone (Same tone)."
-SKIN_TONE_TWINS_NOTE = ("Each set of twins or triplets gets one of these: the same tone for all of them, each baby's own "
-                        "tone from the parents, or every baby a random tone. Default Patches: 100 / 0 / 0; Owner's "
-                        "Defaults: 100 / 100 / 100.")
+SKIN_TONE_TWINS_CHANCES = W("gui.skin_twins_chances", "Chance of each: {same}% / {inherit}% / {random}%")
+SKIN_TONE_TWINS_ALL_ZERO = W("gui.skin_twins_zero_note",
+                             "All three are at 0, so every extra baby gets the first baby's tone (Same tone).")
+SKIN_TONE_TWINS_NOTE = W("gui.skin_twins_note",
+                         "Each set of twins or triplets gets one of these: the same tone for all of them, each baby's "
+                         "own tone from the parents, or every baby a random tone. Default Patches: 100 / 0 / 0; "
+                         "Owner's Defaults: 100 / 100 / 100.")
 
 
 def owners_default_selection(settings: dict[str, patcher.PatchSetting]) -> set[str]:
@@ -302,12 +354,13 @@ def save_saved_skin_tone_twins(weights, settings_path: Path | None = None) -> No
 
 def skin_tone_twins_chances_text(weights) -> str:
     """The line beside the Twins and triplets sliders: each outcome's chance, slider / sum of the three."""
-    return SKIN_TONE_TWINS_CHANCES.format(*vf2_skin_tones.twins_percentages(*weights))
+    same, inherit, random_ = vf2_skin_tones.twins_percentages(*weights)
+    return T(SKIN_TONE_TWINS_CHANCES, same=same, inherit=inherit, random=random_)
 
 
 def skin_tone_twins_slider_text(weight: int, share: int) -> str:
     """The words beside one Twins and triplets slider: its value and its chance now, e.g. "100 (33%)"."""
-    return f"{weight} ({share}%)"
+    return T("gui.skin_twins_share", "{weight} ({share}%)", weight=weight, share=share)
 
 
 def load_saved_skin_tone_preference(settings_path: Path | None = None) -> int:
@@ -534,13 +587,20 @@ def save_saved_game_mechanics_exes(exes: dict[str, str], settings_path: Path | N
 # Events.ini". Default Patches puts it back to 30 (Select All Patches leaves it as it is), Owner's Defaults sets 50.
 MORE_EVENTS_SETTING_ID = "more_events"
 MORE_EVENTS_REPLACE_KEY = "more_events_replace_percent"
-MORE_EVENTS_REPLACE_LABEL = "Replacement chance"
-MORE_EVENTS_SETTINGS_INTRO = (
+MORE_EVENTS_REPLACE_LABEL = W("gui.more_events_replace_label", "Replacement chance")
+MORE_EVENTS_SETTINGS_INTRO = W(
+    "gui.more_events_settings_intro",
     "How often a natural Random Event is one of the added events instead, of the same kind (an Email Event for an "
     "Email Event, a Popup Event for a Popup Event). 0% never, 100% every time one can happen. Events you pick (Pick an "
     "Event, Roll the Dice, Custom Events) are never replaced. Used the next time you apply the patches.")
-MORE_EVENTS_SETTINGS_NOTE = (f"Default {vf2_more_events.REPLACE_PERCENT_DEFAULT}%; Owner's Defaults "
-                             f"{vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT}%.")
+MORE_EVENTS_SETTINGS_NOTE = W("gui.more_events_settings_note",
+                              "Default {default}%; Owner's Defaults {owners_default}%.")
+
+
+def more_events_settings_note() -> str:
+    """The line under More Events' Replacement chance: the two presets' numbers."""
+    return T(MORE_EVENTS_SETTINGS_NOTE, default=vf2_more_events.REPLACE_PERCENT_DEFAULT,
+             owners_default=vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT)
 
 
 def load_saved_more_events_replace_percent(settings_path: Path | None = None) -> int:
@@ -562,12 +622,14 @@ def save_saved_more_events_replace_percent(percent: int, settings_path: Path | N
 CONTENT_FILTERS_KEY = "content_filters"
 CONTENT_FILTERS_SETTING_ID = "content_filters"
 CUSTOM_EVENTS_SETTING_ID = "custom_events"
-CONTENT_FILTERS_INTRO = (
+CONTENT_FILTERS_INTRO = W(
+    "gui.content_filters_intro",
     "Tick the kinds of content to keep out. A game event whose own words or effects touch a ticked filter no longer "
     "happens (the ones it keeps out are named beside it). A custom event that touches one is left out, and a random "
     "outcome that alone touches one is dropped. Used only while Content Filters (and Custom Events) are ticked. Click "
     "Enable/Disable Patches again after changing them.")
-CUSTOM_EVENTS_INTRO = (
+CUSTOM_EVENTS_INTRO = W(
+    "gui.custom_events_intro",
     "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) "
     "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
     "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\n"
@@ -576,7 +638,7 @@ CUSTOM_EVENTS_INTRO = (
     "folder, and are not listed below.")
 # The Virtual Villagers patcher's Custom Island Event Library (vf2_custom_event_library): in Custom Events' Settings
 # window and on the Tools tab, each with its "?".
-CUSTOM_EVENT_LIBRARY_BUTTON = "Custom Event Library..."
+CUSTOM_EVENT_LIBRARY_BUTTON = W("gui.custom_event_library_button", "Custom Event Library...")
 # The owner (2026-12-04, for both Virtual Families patchers, as the Virtual Villagers Fun Patcher): every patch row with
 # a Settings... button starts its description with a red bold line saying what its settings do. The window adds it
 # (setting_important_line) and draws a bold part that starts with "IMPORTANT:" in red. Skin Tones' line is the owner's
@@ -585,30 +647,33 @@ CUSTOM_EVENT_LIBRARY_BUTTON = "Custom Event Library..."
 SETTINGS_IMPORTANT_PREFIX = "IMPORTANT:"
 PATCH_ROW_BUTTON_STYLE = "PatchRow.TButton"
 SETTINGS_IMPORTANT_COLOR = "#c00000"
-SETTINGS_IMPORTANT_TEXT = "IMPORTANT: Before patching, please check Settings beside this patch's name to {ending}."
+SETTINGS_IMPORTANT_TEXT = W("gui.settings_important_text",
+                            "IMPORTANT: Before patching, please check Settings beside this patch's name to {ending}.")
 SETTINGS_IMPORTANT_ENDINGS = {
-    "prices_slider": "set how much everything in the store costs",
-    "sickness_slider": "set how often family members fall ill",
-    "food_eaten_slider": "set how much food each meal takes",
-    "career_progress_slider": "set how fast careers progress",
-    "salary_slider": "set how much every salary pays",
-    "bank_interest_rate": "set the bank's interest rate",
-    "food_gain_slider": "set how much food each food source gives",
-    "age_speed_slider": "set how fast family members age",
-    "skill_success_slider": "set how often skill and career practice succeeds",
-    "event_frequency_slider": "choose how often Random Events come",
-    "collectible_frequency_slider": "choose how often collectibles come",
-    CONTENT_FILTERS_SETTING_ID: "choose which kinds of content to keep out",
-    CUSTOM_EVENTS_SETTING_ID: "see which of your own events go in the game",
-    SKIN_TONES_SETTING_ID: "configure how skin tones work in-game",
-    MORE_EVENTS_SETTING_ID: "choose how often its events replace the game's own",
+    "prices_slider": W("gui.important_ending.prices_slider", "set how much everything in the store costs"),
+    "sickness_slider": W("gui.important_ending.sickness_slider", "set how often family members fall ill"),
+    "food_eaten_slider": W("gui.important_ending.food_eaten_slider", "set how much food each meal takes"),
+    "career_progress_slider": W("gui.important_ending.career_progress_slider", "set how fast careers progress"),
+    "salary_slider": W("gui.important_ending.salary_slider", "set how much every salary pays"),
+    "bank_interest_rate": W("gui.important_ending.bank_interest_rate", "set the bank's interest rate"),
+    "food_gain_slider": W("gui.important_ending.food_gain_slider", "set how much food each food source gives"),
+    "age_speed_slider": W("gui.important_ending.age_speed_slider", "set how fast family members age"),
+    "skill_success_slider": W("gui.important_ending.skill_success_slider",
+                              "set how often skill and career practice succeeds"),
+    "event_frequency_slider": W("gui.important_ending.event_frequency_slider", "choose how often Random Events come"),
+    "collectible_frequency_slider": W("gui.important_ending.collectible_frequency_slider",
+                                      "choose how often collectibles come"),
+    CONTENT_FILTERS_SETTING_ID: W("gui.important_ending.content_filters", "choose which kinds of content to keep out"),
+    CUSTOM_EVENTS_SETTING_ID: W("gui.important_ending.custom_events", "see which of your own events go in the game"),
+    SKIN_TONES_SETTING_ID: W("gui.important_ending.skin_tones", "configure how skin tones work in-game"),
+    MORE_EVENTS_SETTING_ID: W("gui.important_ending.more_events", "choose how often its events replace the game's own"),
 }
 
 
 def setting_important_line(setting_id: str) -> str:
     """The bold IMPORTANT line at the start of a Settings... row's description ("" for any other row)."""
     ending = SETTINGS_IMPORTANT_ENDINGS.get(setting_id)
-    return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
+    return f"**{T(SETTINGS_IMPORTANT_TEXT, ending=T(ending))}** " if ending else ""
 
 
 # The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row (src/
@@ -619,11 +684,13 @@ def setting_important_line(setting_id: str) -> str:
 SETTINGS_WARNING_PREFIX = "Warning:"
 PICK_EVENT_SETTING_ID = "pick_an_event"
 SETTINGS_ROW_WARNINGS = {
-    PICK_EVENT_SETTING_ID: (
+    PICK_EVENT_SETTING_ID: W(
+        "gui.event_pick_warning",
         "Warning: with Pick an Event's override, a picked event happens even when the game would not run it right "
         "now. It happens with the family members your family has: it may not make story sense, and its effects "
         "happen as the event says."),
-    CUSTOM_EVENTS_SETTING_ID: (
+    CUSTOM_EVENTS_SETTING_ID: W(
+        "gui.custom_events_warning",
         "Warning: player-created events may contain sensitive subjects. Their content and outcomes depend on the "
         "creator; review custom events before enabling them."),
 }
@@ -632,7 +699,7 @@ SETTINGS_ROW_WARNINGS = {
 def setting_warning_line(setting_id: str) -> str:
     """The bold red warning at the start of a picked or custom events row's description ("" for any other row)."""
     warning = SETTINGS_ROW_WARNINGS.get(setting_id)
-    return f"**{warning}** " if warning else ""
+    return f"**{T(warning)}** " if warning else ""
 
 
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
@@ -705,7 +772,7 @@ def categorized_settings(
         if grouped[key]:
             rows.append((key, label, color, grouped[key]))
     if grouped["other"]:
-        rows.append(("other", "Other Patches", "#000000", grouped["other"]))
+        rows.append(("other", OTHER_CATEGORY, "#000000", grouped["other"]))
     return rows
 
 
@@ -875,22 +942,24 @@ def setting_closure_maps(
 
 
 def _setting_labels(setting_ids: frozenset[str], settings: dict[str, patcher.PatchSetting]) -> str:
-    return ", ".join(settings[other].label if other in settings else other for other in sorted(setting_ids))
+    """The patches' names, as the window shows them."""
+    return ", ".join(setting_label(settings[other]) if other in settings else other for other in sorted(setting_ids))
 
 
 def requires_note(prerequisites: frozenset[str], settings: dict[str, patcher.PatchSetting]) -> str:
     if not prerequisites:
         return ""
-    return f" **Requires: {_setting_labels(prerequisites, settings)}.**"
+    return " **" + T("gui.requires_note", "Requires: {patches}.", patches=_setting_labels(prerequisites, settings)) \
+        + "**"
 
 
 def informational_setting_note(prerequisites: frozenset[str], settings: dict[str, patcher.PatchSetting]) -> str:
     if prerequisites:
-        return (
-            "**Built into the patched game executable, so it cannot be switched off separately; "
-            f"it is included whenever {_setting_labels(prerequisites, settings)} is ticked.**"
-        )
-    return "**Always on: no file in this build is controlled by this setting on its own.**"
+        return "**" + T("gui.built_in_note", "Built into the patched game executable, so it cannot be switched off "
+                        "separately; it is included whenever {patches} is ticked.",
+                        patches=_setting_labels(prerequisites, settings)) + "**"
+    return "**" + T("gui.always_on_note", "Always on: no file in this build is controlled by this setting on its "
+                    "own.") + "**"
 
 
 def build_restore_namespace(*, backup_dir: str, game_dir: str | None = None, log: str | None = None) -> Namespace:
@@ -1357,8 +1426,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.log_path_var = tk.StringVar()
         self.restore_backup_var = tk.StringVar()
         self.restore_log_var = tk.StringVar()
-        self.status_var = tk.StringVar(value="Choose a vanilla VF2 folder, or choose an existing modded output folder, plus a patch manifest.")
-        self.version_var = tk.StringVar(value="Build: not loaded")
+        self.status_var = tk.StringVar(value=T("gui.status_start", "Choose a vanilla VF2 folder, or choose an existing "
+                                                "modded output folder, plus a patch manifest."))
+        self.version_var = tk.StringVar(value=T("gui.build_not_loaded", "Build: not loaded"))
 
         self.settings: dict[str, patcher.PatchSetting] = {}
         self.setting_vars: dict[str, tk.BooleanVar] = {}
@@ -1493,7 +1563,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         if self.title_icon_image is not None:
             icon = ttk.Label(header, image=self.title_icon_image)
             icon.grid(row=0, column=0, rowspan=4, sticky="w", padx=(0, 10))
-        title = ttk.Label(header, text=APP_DISPLAY_NAME, style="Title.TLabel", justify="left")
+        title = ttk.Label(header, text=T(APP_DISPLAY_NAME), style="Title.TLabel", justify="left")
         title.grid(row=0, column=1, sticky="w")
         version_box = ttk.Frame(header)
         version_box.grid(row=0, column=2, sticky="e", padx=(12, 0))
@@ -1501,7 +1571,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._help_button(version_box, "getting_started").pack(side="left", padx=(6, 0))
         creator = ttk.Label(
             header,
-            text=PROJECT_CREATOR_MESSAGE,
+            text=T(PROJECT_CREATOR_MESSAGE),
             style="Muted.TLabel",
             justify="left",
             wraplength=660,
@@ -1511,7 +1581,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         update_box.grid(row=1, column=2, sticky="e", padx=(12, 0), pady=(2, 0))
         update_link = ttk.Label(
             update_box,
-            text="Check for updates",
+            text=T("gui.check_for_updates", "Check for updates"),
             style="Link.TLabel",
             cursor="hand2",
         )
@@ -1522,7 +1592,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         update_link.bind("<Leave>", lambda _event: update_link.configure(style="Link.TLabel"))
         notes = [ttk.Label(
             header,
-            text=note,
+            text=T(note),
             style="Muted.TLabel",
             justify="left",
             wraplength=660,
@@ -1613,42 +1683,54 @@ class VF2PatcherGUI(ToolsTabMixin):
         fit_window(self.root, 920, 720)
 
     def _build_file_section(self, parent: tk.Widget) -> ttk.LabelFrame:
-        frame = ttk.LabelFrame(parent, text="Patch Input", style="Section.TLabelframe", padding=10)
+        frame = ttk.LabelFrame(parent, text=T("gui.patch_input", "Patch Input"), style="Section.TLabelframe",
+                               padding=10)
         frame.columnconfigure(1, weight=1)
 
-        self._path_row(frame, 0, "Vanilla game folder (optional if reconfiguring an existing modded folder)", self.game_dir_var, self._browse_game_dir, help_key="game_folder")
-        self._path_row(frame, 1, "Patch manifest", self.manifest_var, self._browse_manifest, help_key="manifest")
-        self._path_row(frame, 2, "Save modified folders under", self.output_parent_dir_var, self._browse_output_parent_dir, optional=True, help_key="output_folders")
-        self._path_row(frame, 3, "Modded output folder", self.output_dir_var, self._browse_output_dir, optional=True, help_key="output_folders")
-        self._path_row(frame, 4, "Backup folder", self.backup_dir_var, self._browse_backup_dir, optional=True, help_key="backup_folder")
-        self._path_row(frame, 5, "Patch log", self.log_path_var, self._browse_log_path, optional=True, help_key="patch_log")
+        self._path_row(frame, 0, T("gui.path_vanilla", "Vanilla game folder (optional if reconfiguring an existing "
+                                   "modded folder)"), self.game_dir_var, self._browse_game_dir, help_key="game_folder")
+        self._path_row(frame, 1, T("gui.path_manifest", "Patch manifest"), self.manifest_var, self._browse_manifest,
+                       help_key="manifest")
+        self._path_row(frame, 2, T("gui.path_output_parent", "Save modified folders under"),
+                       self.output_parent_dir_var, self._browse_output_parent_dir, optional=True,
+                       help_key="output_folders")
+        self._path_row(frame, 3, T("gui.path_output", "Modded output folder"), self.output_dir_var,
+                       self._browse_output_dir, optional=True, help_key="output_folders")
+        self._path_row(frame, 4, T("gui.path_backup", "Backup folder"), self.backup_dir_var, self._browse_backup_dir,
+                       optional=True, help_key="backup_folder")
+        self._path_row(frame, 5, T("gui.path_log", "Patch log"), self.log_path_var, self._browse_log_path,
+                       optional=True, help_key="patch_log")
         return frame
 
     def _build_settings_section(self, parent: tk.Widget) -> ttk.LabelFrame:
-        frame = ttk.LabelFrame(parent, text="Patch Settings", style="Section.TLabelframe", padding=10)
+        frame = ttk.LabelFrame(parent, text=T("gui.patch_settings", "Patch Settings"), style="Section.TLabelframe",
+                               padding=10)
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
 
         controls = ttk.Frame(frame)
         controls.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         controls.columnconfigure(4, weight=1)
-        self._button(controls, "Load Manifest Settings", self.load_manifest_settings).grid(row=0, column=0, padx=(0, 6))
+        self._button(controls, T("gui.load_manifest_settings", "Load Manifest Settings"),
+                     self.load_manifest_settings).grid(row=0, column=0, padx=(0, 6))
         # The Virtual Villagers patcher's four buttons, each with its "?", on one row.
         presets = ttk.Frame(controls)
         presets.grid(row=0, column=1, columnspan=4, sticky="w")
         for index, (text, command, key) in enumerate(PRESET_BUTTONS):
-            self._button(presets, text, getattr(self, command)).pack(side="left", padx=(8 if index else 0, 0))
+            self._button(presets, T(text), getattr(self, command)).pack(side="left", padx=(8 if index else 0, 0))
             self._help_button(presets, key).pack(side="left", padx=(2, 0))
         # On a row of its own, as in the VV patcher: beside the four buttons the row is too wide.
         more = ttk.Frame(controls)
         more.grid(row=1, column=0, columnspan=5, sticky="w", pady=(6, 0))
-        self._button(more, PATCH_SELECTION_SETTINGS_TITLE + "...", self.open_patch_selection_settings).pack(side="left")
+        self._button(more, T(PATCH_SELECTION_SETTINGS_BUTTON), self.open_patch_selection_settings).pack(side="left")
         self._help_button(more, "patch_selection_settings").pack(side="left", padx=(2, 0))
         # Every Difficulty Slider on one page (the Virtual Villagers patcher's Difficulty Sliders... button).
-        self._button(more, DIFFICULTY_SLIDERS_BUTTON, self.open_difficulty_sliders).pack(side="left", padx=(8, 0))
+        self._button(more, T(DIFFICULTY_SLIDERS_BUTTON), self.open_difficulty_sliders).pack(side="left", padx=(8, 0))
         self._help_button(more, "difficulty_sliders").pack(side="left", padx=(2, 0))
-        self._button(more, "Enable All Main Patches", lambda: self.select_category_settings("main")).pack(side="left", padx=(8, 0))
-        self._button(more, "Enable all Optional Content", lambda: self.select_category_settings("optional")).pack(side="left", padx=(6, 0))
+        self._button(more, T("gui.enable_main_patches", "Enable All Main Patches"),
+                     lambda: self.select_category_settings("main")).pack(side="left", padx=(8, 0))
+        self._button(more, T("gui.enable_optional_content", "Enable all Optional Content"),
+                     lambda: self.select_category_settings("optional")).pack(side="left", padx=(6, 0))
         self._help_button(more, "patch_selection").pack(side="left", padx=(2, 0))
         self._build_patch_search_row(controls).grid(row=2, column=0, columnspan=5, sticky="w", pady=(6, 0))
 
@@ -1674,7 +1756,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             self.settings_canvas.bind(key, lambda _event, n=amount, w=what: self._key_scroll_settings(n, w))
         self.settings_canvas.bind("<Home>", lambda _event: self._key_scroll_settings(0, "top"))
         self.settings_canvas.bind("<End>", lambda _event: self._key_scroll_settings(0, "bottom"))
-        self._render_settings_placeholder("Load a manifest to see toggleable patch settings.")
+        self._render_settings_placeholder(T(SETTINGS_PLACEHOLDER))
         return frame
 
     # -- the patch search (main window) ----------------------------------------
@@ -1685,7 +1767,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         or unticks anything, and never takes the focus itself: click it (or Tab to it) to type."""
         self.patch_search_var = tk.StringVar()
         row = ttk.Frame(parent)
-        ttk.Label(row, text="Search patch names:").pack(side="left")
+        ttk.Label(row, text=T("gui.search_patch_names", "Search patch names:")).pack(side="left")
         self.patch_search_entry = ttk.Entry(row, textvariable=self.patch_search_var, width=40)
         self.patch_search_entry.pack(side="left", padx=(6, 0))
         self._help_button(row, "patch_search").pack(side="left", padx=(2, 0))
@@ -1703,7 +1785,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         for row in reversed(self.settings_rows.rows):
             if row.setting_id is not None:
                 setting = self.settings.get(row.setting_id)
-                if setting is not None and patch_name_matches(setting.label, term):
+                if setting is not None and patch_name_matches(setting_label(setting), term):
                     kept.add(id(row))
                     later.add(row.category)
             elif row.kind == "placeholder" or row.category in later:
@@ -1716,7 +1798,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.settings_rows.set_filter(self._patch_search_keep(self.patch_search_var.get()))
 
     def _build_log_section(self, parent: tk.Widget) -> ttk.LabelFrame:
-        frame = ttk.LabelFrame(parent, text="Run Log", style="Section.TLabelframe", padding=10)
+        frame = ttk.LabelFrame(parent, text=T("gui.run_log", "Run Log"), style="Section.TLabelframe", padding=10)
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
         self.log_text = tk.Text(frame, height=11, wrap="word", state="disabled")
@@ -1728,30 +1810,37 @@ class VF2PatcherGUI(ToolsTabMixin):
         frame.columnconfigure(3, weight=1)
         dry_box = ttk.Frame(frame)
         dry_box.grid(row=0, column=0, padx=(0, 8))
-        self._button(dry_box, "Dry Run (Validate Only)", lambda: self.start_apply(dry_run=True)).pack(side="left")
+        self._button(dry_box, T("gui.dry_run_button", "Dry Run (Validate Only)"),
+                     lambda: self.start_apply(dry_run=True)).pack(side="left")
         self._help_button(dry_box, "dry_run").pack(side="left", padx=(3, 0))
         apply_box = ttk.Frame(frame)
         apply_box.grid(row=0, column=1, padx=(0, 8))
-        self._apply_button(apply_box, "Enable/Disable Patches", lambda: self.start_apply(dry_run=False)).pack(side="left")
+        self._apply_button(apply_box, T("gui.enable_disable_button", "Enable/Disable Patches"),
+                           lambda: self.start_apply(dry_run=False)).pack(side="left")
         self._help_button(apply_box, "apply").pack(side="left", padx=(3, 0))
         ttk.Label(
             frame,
-            text="Dry Run validates that the patcher's working. It does not actually change or write files.",
+            text=T("gui.dry_run_note", "Dry Run validates that the patcher's working. It does not actually change or "
+                   "write files."),
             style="Muted.TLabel",
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         restore_frame = ttk.Frame(frame)
         restore_frame.grid(row=2, column=0, columnspan=5, sticky="ew", pady=(10, 0))
         restore_frame.columnconfigure(1, weight=1)
-        ttk.Label(restore_frame, text="Restore backup").grid(row=0, column=0, sticky="w", padx=(0, 8))
+        ttk.Label(restore_frame, text=T("gui.restore_backup_label", "Restore backup")).grid(row=0, column=0, sticky="w",
+                                                                                          padx=(0, 8))
         ttk.Entry(restore_frame, textvariable=self.restore_backup_var).grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        self._button(restore_frame, "Browse", self._browse_restore_backup).grid(row=0, column=2, padx=(0, 8))
-        ttk.Label(restore_frame, text="Restore log").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=(6, 0))
+        self._button(restore_frame, T(BROWSE), self._browse_restore_backup).grid(row=0, column=2, padx=(0, 8))
+        ttk.Label(restore_frame, text=T("gui.restore_log_label", "Restore log")).grid(row=1, column=0, sticky="w",
+                                                                                    padx=(0, 8), pady=(6, 0))
         ttk.Entry(restore_frame, textvariable=self.restore_log_var).grid(row=1, column=1, sticky="ew", padx=(0, 6), pady=(6, 0))
-        self._button(restore_frame, "Save As", self._browse_restore_log).grid(row=1, column=2, padx=(0, 8), pady=(6, 0))
+        self._button(restore_frame, T("gui.save_as", "Save As"), self._browse_restore_log).grid(row=1, column=2,
+                                                                                              padx=(0, 8), pady=(6, 0))
         restore_box = ttk.Frame(restore_frame)
         restore_box.grid(row=0, column=3, rowspan=2, sticky="ns")
-        self._button(restore_box, "Restore Backup", self.start_restore).pack(side="left", fill="y")
+        self._button(restore_box, T("gui.restore_backup_button", "Restore Backup"), self.start_restore).pack(
+            side="left", fill="y")
         self._help_button(restore_box, "restore_backup").pack(side="left", padx=(3, 0))
 
         ttk.Label(frame, textvariable=self.status_var, style="Status.TLabel").grid(
@@ -1770,10 +1859,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         optional: bool = False,
         help_key: str | None = None,
     ) -> None:
-        suffix = " (optional)" if optional else ""
-        ttk.Label(parent, text=f"{label}{suffix}").grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
+        shown = T("gui.path_optional", "{label} (optional)", label=label) if optional else label
+        ttk.Label(parent, text=shown).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=3)
         ttk.Entry(parent, textvariable=variable).grid(row=row, column=1, sticky="ew", padx=(0, 6), pady=3)
-        self._button(parent, "Browse", command).grid(row=row, column=2, sticky="ew", pady=3)
+        self._button(parent, T(BROWSE), command).grid(row=row, column=2, sticky="ew", pady=3)
         if help_key is not None:
             self._help_button(parent, help_key).grid(row=row, column=3, sticky="w", padx=(4, 0), pady=3)
 
@@ -1791,10 +1880,10 @@ class VF2PatcherGUI(ToolsTabMixin):
         try:
             webbrowser.open(PATCHER_RELEASES_URL)
         except Exception as exc:
-            self._set_error(f"Could not open update link: {exc}")
+            self._set_error(T("gui.update_link_failed", "Could not open update link: {error}", error=exc))
 
     def _browse_game_dir(self) -> None:
-        path = filedialog.askdirectory(title="Select the vanilla VF2 game folder")
+        path = filedialog.askdirectory(title=T("gui.select_vanilla_folder", "Select the vanilla VF2 game folder"))
         if path:
             self.game_dir_var.set(path)
             self._auto_populate_output_dir()
@@ -1802,8 +1891,8 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _browse_manifest(self) -> None:
         path = filedialog.askopenfilename(
-            title="Select a VF2 patch manifest",
-            filetypes=[("JSON manifests", "*.json"), ("All files", "*.*")],
+            title=T("gui.select_manifest", "Select a VF2 patch manifest"),
+            filetypes=[(T("gui.json_manifests", "JSON manifests"), "*.json"), (T(ALL_FILES), "*.*")],
         )
         if path:
             self.manifest_var.set(path)
@@ -1812,19 +1901,20 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._save_current_paths()
 
     def _browse_backup_dir(self) -> None:
-        path = filedialog.askdirectory(title="Select a backup output folder")
+        path = filedialog.askdirectory(title=T("gui.select_backup_folder", "Select a backup output folder"))
         if path:
             self.backup_dir_var.set(path)
 
     def _browse_output_dir(self) -> None:
-        path = filedialog.askdirectory(title="Select the modded output folder")
+        path = filedialog.askdirectory(title=T("gui.select_output_folder", "Select the modded output folder"))
         if path:
             self.output_dir_var.set(path)
             self.output_parent_dir_var.set(str(Path(path).resolve().parent))
             self._save_current_paths()
 
     def _browse_output_parent_dir(self) -> None:
-        path = filedialog.askdirectory(title="Select where to save the modified VF2 folder")
+        path = filedialog.askdirectory(title=T("gui.select_output_parent", "Select where to save the modified VF2 "
+                                                 "folder"))
         if path:
             self.output_parent_dir_var.set(path)
             self.output_dir_var.set("")
@@ -1834,23 +1924,23 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _browse_log_path(self) -> None:
         path = filedialog.asksaveasfilename(
-            title="Choose patch log path",
+            title=T("gui.choose_log_path", "Choose patch log path"),
             defaultextension=".json",
-            filetypes=[("JSON logs", "*.json"), ("All files", "*.*")],
+            filetypes=[(T(JSON_LOGS), "*.json"), (T(ALL_FILES), "*.*")],
         )
         if path:
             self.log_path_var.set(path)
 
     def _browse_restore_backup(self) -> None:
-        path = filedialog.askdirectory(title="Select a VF2 patch backup folder")
+        path = filedialog.askdirectory(title=T("gui.select_patch_backup", "Select a VF2 patch backup folder"))
         if path:
             self.restore_backup_var.set(path)
 
     def _browse_restore_log(self) -> None:
         path = filedialog.asksaveasfilename(
-            title="Choose restore log path",
+            title=T("gui.choose_restore_log_path", "Choose restore log path"),
             defaultextension=".json",
-            filetypes=[("JSON logs", "*.json"), ("All files", "*.*")],
+            filetypes=[(T(JSON_LOGS), "*.json"), (T(ALL_FILES), "*.*")],
         )
         if path:
             self.restore_log_var.set(path)
@@ -1870,7 +1960,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         wait = None
         try:
             (manifest_path, manifest, settings), wait = self._run_with_wait(
-                "Please wait…\n\nLoading the patches.", load, keep_open=True
+                T("gui.loading_patches", "Please wait…\n\nLoading the patches."), load, keep_open=True
             )
         except Exception as exc:
             # The wait popup is already closed by _run_with_wait's finally;
@@ -1889,17 +1979,17 @@ class VF2PatcherGUI(ToolsTabMixin):
             self.informational_settings = {}
             self.loaded_manifest_path = None
             self.loaded_manifest_data = None
-            self.version_var.set("Build: unknown")
-            self._render_settings_placeholder("Load a manifest to see toggleable patch settings.")
+            self.version_var.set(T(BUILD_UNKNOWN))
+            self._render_settings_placeholder(T(SETTINGS_PLACEHOLDER))
             self._refresh_upscaling_fit()
-            self._set_error(f"Could not load manifest settings: {exc}")
+            self._set_error(T("gui.manifest_load_failed", "Could not load manifest settings: {error}", error=exc))
             return False
 
         self.settings = settings
         self.loaded_manifest_path = str(manifest_path)
         self.loaded_manifest_data = manifest if isinstance(manifest, dict) else None
         build_label = manifest_build_label(manifest) if isinstance(manifest, dict) else ""
-        self.version_var.set(f"Build: {build_label}" if build_label else "Build: unknown")
+        self.version_var.set(T("gui.build", "Build: {build}", build=build_label) if build_label else T(BUILD_UNKNOWN))
         self.setting_vars = {}
         self.description_widgets = []
         self.setting_prerequisites, self.informational_settings = setting_closure_maps(
@@ -1908,16 +1998,17 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._clear_settings_rows()
 
         if not settings:
-            self._render_settings_placeholder("This manifest does not declare toggleable settings.")
+            self._render_settings_placeholder(T("gui.no_settings", "This manifest does not declare toggleable "
+                                                "settings."))
         else:
             row = 0
             presets_shown = False
             for _key, label, color, category_settings in categorized_settings(settings):
-                self._add_settings_row(self._category_header(self.settings_inner, label, color), kind="heading",
+                self._add_settings_row(self._category_header(self.settings_inner, T(label), color), kind="heading",
                                        category=_key, pady=(8 if row else 0, 4))
                 row += 1
                 if _key == patcher.EXPERIMENTAL_CATEGORY:
-                    self._add_settings_row(self._markup_label(self.settings_inner, f"**{EXPERIMENTAL_WARNING}**"),
+                    self._add_settings_row(self._markup_label(self.settings_inner, f"**{T(EXPERIMENTAL_WARNING)}**"),
                                            kind="warning", category=_key, pady=(0, 4))
                     row += 1
                 for setting in category_settings:
@@ -1937,7 +2028,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                         continue
                     item = ttk.Frame(self.settings_inner, padding=(0, 2))
                     item.columnconfigure(0, weight=1)
-                    checkbutton = ttk.Checkbutton(item, text=setting.label, variable=var)
+                    checkbutton = ttk.Checkbutton(item, text=setting_label(setting), variable=var)
                     if setting.blocked or informational:
                         checkbutton.state(["disabled"])
                     checkbutton.grid(row=0, column=0, sticky="w")
@@ -1947,42 +2038,47 @@ class VF2PatcherGUI(ToolsTabMixin):
                     if setting.slider_key is not None:
                         # A Difficulty Slider: its number is in its own Settings... window.
                         ttk.Button(
-                            item, text=difficulty_sliders.SETTINGS_BUTTON,
+                            item, text=T(PATCH_SETTINGS_BUTTON),
                             command=lambda setting_id=setting.id: self.open_slider_settings(setting_id),
                         ).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.id == SKIN_TONES_SETTING_ID:
                         # Skin Tones: its Preferred skin tone is in its own Settings... window.
-                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                        ttk.Button(item, text=T(PATCH_SETTINGS_BUTTON),
                                    command=self.open_skin_tone_settings).grid(row=0, column=2, sticky="e", padx=(4, 0))
                     if setting.id == MORE_EVENTS_SETTING_ID:
                         # More Events: the replacement chance slider, in its own Settings... window.
-                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                        ttk.Button(item, text=T(PATCH_SETTINGS_BUTTON),
                                    command=self.open_more_events_settings).grid(row=0, column=2, sticky="e",
                                                                                 padx=(4, 0))
                     if setting.id == CONTENT_FILTERS_SETTING_ID:
                         # Content Filters: the 28 filters are in its own Settings... window.
-                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                        ttk.Button(item, text=T(PATCH_SETTINGS_BUTTON),
                                    command=self.open_content_filter_settings).grid(row=0, column=2, sticky="e",
                                                                                    padx=(4, 0))
                     if setting.id == CUSTOM_EVENTS_SETTING_ID:
                         # Custom Events: the folder and what the patcher will do with each event.
-                        ttk.Button(item, text=difficulty_sliders.SETTINGS_BUTTON,
+                        ttk.Button(item, text=T(PATCH_SETTINGS_BUTTON),
                                    command=self.open_custom_events_window).grid(row=0, column=2, sticky="e",
                                                                                 padx=(4, 0))
                     if setting.blocked:
-                        details = f"{setting.id} - BLOCKED - {setting.readiness_reason}"
+                        state = T("gui.blocked", "BLOCKED")
+                        about = setting.readiness_reason     # the manifest's own reason, as the patcher logs it
                     elif informational:
-                        details = f"{setting.id} - always on - {setting.description}" if setting.description else f"{setting.id} - always on"
-                        details += " " + informational_setting_note(self.informational_settings[setting.id], settings)
+                        state, about = T("gui.always_on", "always on"), setting_description(setting)
                     else:
-                        state = "default on" if setting.default else "default off"
-                        details = f"{setting.id} - {state} - {setting.description}" if setting.description else f"{setting.id} - {state}"
+                        state = T("gui.default_on", "default on") if setting.default else \
+                            T("gui.default_off", "default off")
+                        about = setting_description(setting)
+                    details = f"{setting.id} - {state} - {about}" if about else f"{setting.id} - {state}"
+                    if informational and not setting.blocked:
+                        details += " " + informational_setting_note(self.informational_settings[setting.id], settings)
+                    elif not setting.blocked:
                         details += requires_note(self.setting_prerequisites.get(setting.id, frozenset()), settings)
                     buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
                     for button in buttons:
                         button.configure(style=PATCH_ROW_BUTTON_STYLE)
                     details = setting_warning_line(setting.id) + details
-                    if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
+                    if any(str(button.cget("text")) == T(PATCH_SETTINGS_BUTTON) for button in buttons):
                         details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
                     self._add_settings_row(item, kind="setting", setting_id=setting.id, category=_key)
@@ -2006,7 +2102,8 @@ class VF2PatcherGUI(ToolsTabMixin):
             wait.close()
             wait = None
         self._clear_please_wait()
-        self.status_var.set(f"Loaded {len(settings)} setting(s) from {manifest_path.name}.")
+        self.status_var.set(T("gui.manifest_loaded", "Loaded {count} setting(s) from {file}.", count=len(settings),
+                              file=manifest_path.name))
         self._append_log(f"Loaded manifest settings: {manifest_path}\n")
         self._auto_populate_output_dir()
         return True
@@ -2142,7 +2239,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         and close over plain values; reading them from another thread is not
         safe.
         """
-        wait = WaitWindow(self.root, "Please wait", message)
+        wait = WaitWindow(self.root, T(PLEASE_WAIT), message)
         # The popup's own X is disabled, but that does nothing for the ROOT
         # window. While this pumps the event loop, closing the app from the
         # title bar or taskbar would destroy every widget and leave the worker
@@ -2290,10 +2387,11 @@ class VF2PatcherGUI(ToolsTabMixin):
     def _difficulty_presets_line(self, parent: tk.Widget) -> ttk.Frame:
         """"Difficulty:" with Easy, Normal and Hard buttons and their "?" (the Virtual Villagers games' three levels)."""
         line = ttk.Frame(parent)
-        ttk.Label(line, text="Difficulty:").pack(side="left")
+        ttk.Label(line, text=T("gui.difficulty", "Difficulty:")).pack(side="left")
         for name in difficulty_sliders.PRESET_NAMES:
             # Not a busy control: Load Manifest Settings rebuilds this line (as the rows' Settings... buttons).
-            ttk.Button(line, text=name, command=lambda name=name: self.select_difficulty_preset(name)).pack(
+            ttk.Button(line, text=T(difficulty_sliders.PRESET_WORDS[name]),
+                       command=lambda name=name: self.select_difficulty_preset(name)).pack(
                 side="left", padx=(6, 0))
         self._help_button(line, "difficulty_presets").pack(side="left", padx=(4, 0))
         return line
@@ -2346,30 +2444,30 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.focus_set()
             return
         if not self.setting_vars:
-            messagebox.showinfo(PATCH_SELECTION_SETTINGS_TITLE, "Load a manifest first.", parent=self.root)
+            messagebox.showinfo(T(PATCH_SELECTION_SETTINGS_TITLE), T("gui.load_manifest_first",
+                                                                     "Load a manifest first."), parent=self.root)
             return
         dialog = tk.Toplevel(self.root)
-        dialog.title(PATCH_SELECTION_SETTINGS_TITLE)
+        dialog.title(T(PATCH_SELECTION_SETTINGS_TITLE))
         dialog.transient(self.root)
         dialog.geometry("620x560")
         self._patch_selection_dialog = dialog
         # Both scroll bars, always shown, on the window's page (the owner, 2026-12-12).
         frame = window_page(dialog, padding=12)
         scroll_both.always_resizable(dialog)
-        ttk.Label(frame, text="Tick or untick several patches at once", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=T("gui.selection_heading", "Tick or untick several patches at once"),
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(
             frame,
-            text=(
-                "Choose patches below, then press Tick These or Untick These. "
-                "A patch that needs another one turns it on too, just as when you tick it yourself, "
-                "and unticking a patch unticks the patches that need it."
-            ),
+            text=T("gui.selection_intro", "Choose patches below, then press Tick These or Untick These. A patch that "
+                   "needs another one turns it on too, just as when you tick it yourself, and unticking a patch "
+                   "unticks the patches that need it."),
             wraplength=580,
             justify="left",
         ).pack(anchor="w", pady=(4, 8))
         search_row = ttk.Frame(frame)
         search_row.pack(fill="x", pady=(0, 6))
-        ttk.Label(search_row, text="Search:").pack(side="left")
+        ttk.Label(search_row, text=T("gui.search", "Search:")).pack(side="left")
         search_var = tk.StringVar()
         search_entry = ttk.Entry(search_row, textvariable=search_var)
         search_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
@@ -2385,10 +2483,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         for setting_id in self.setting_vars:
             setting = self.settings[setting_id]
             var = tk.BooleanVar(value=False)
-            box = ttk.Checkbutton(inner, text=setting.label, variable=var)
+            shown = setting_label(setting)
+            box = ttk.Checkbutton(inner, text=shown, variable=var)
             if setting.blocked or setting_id in self.informational_settings:
                 box.state(["disabled"])
-            choices.append((setting_id, setting.label, var, box))
+            choices.append((setting_id, shown, var, box))
 
         def show_matches(*_args) -> None:
             term = search_var.get()
@@ -2407,7 +2506,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         def apply(tick: bool) -> None:
             chosen = [setting_id for setting_id, _label, var, _box in choices if var.get()]
             if not chosen:
-                messagebox.showinfo(PATCH_SELECTION_SETTINGS_TITLE, "Tick at least one patch in the list first.",
+                messagebox.showinfo(T(PATCH_SELECTION_SETTINGS_TITLE),
+                                    T("gui.tick_one_first", "Tick at least one patch in the list first."),
                                     parent=dialog)
                 return
             self.last_selection_problem = ""
@@ -2416,28 +2516,39 @@ class VF2PatcherGUI(ToolsTabMixin):
                 for setting_id in chosen:
                     clash = [o for o in getattr(self.settings[setting_id], "excludes", ()) if o in chosen]
                     if clash:
-                        self.last_selection_problem = (
-                            f"{self.settings[setting_id].label} and {self.settings[clash[0]].label} cannot both be "
-                            "on. Choose one of them.")
+                        self.last_selection_problem = T(
+                            "gui.cannot_both_be_on", "{first} and {second} cannot both be on. Choose one of them.",
+                            first=setting_label(self.settings[setting_id]),
+                            second=setting_label(self.settings[clash[0]]))
                         if not getattr(self, "quiet_selection", False):
-                            messagebox.showerror(PATCH_SELECTION_SETTINGS_TITLE, self.last_selection_problem,
+                            messagebox.showerror(T(PATCH_SELECTION_SETTINGS_TITLE), self.last_selection_problem,
                                                  parent=dialog)
                         return
             self.set_named_settings(chosen, tick)
             done = [setting_id for setting_id in chosen if self.setting_vars[setting_id].get() == tick]
-            names = ", ".join(self.settings[setting_id].label for setting_id in chosen)
-            self.status_var.set(
-                f"{'Ticked' if tick else 'Unticked'} {len(done)} patch{'' if len(done) == 1 else 'es'}: {names}."
-            )
+            names = ", ".join(setting_label(self.settings[setting_id]) for setting_id in chosen)
+            # one line for one patch and one for any other number (a translation file's choice needs a declared
+            # number, vf2_translation_format.DECLARED, which a window line's {count} is not)
+            if tick and len(done) == 1:
+                self.status_var.set(T("gui.ticked_one_patch", "Ticked 1 patch: {names}.", names=names))
+            elif tick:
+                self.status_var.set(T("gui.ticked_patches", "Ticked {count} patches: {names}.", count=len(done),
+                                      names=names))
+            elif len(done) == 1:
+                self.status_var.set(T("gui.unticked_one_patch", "Unticked 1 patch: {names}.", names=names))
+            else:
+                self.status_var.set(T("gui.unticked_patches", "Unticked {count} patches: {names}.", count=len(done),
+                                      names=names))
 
         self._patch_selection_apply = apply
         buttons = ttk.Frame(frame)
         # Packed ahead of the list: on a window too short for everything (a larger Windows display scaling) the
         # list, which scrolls, gives up the room, never these buttons.
         buttons.pack(side="bottom", fill="x", pady=(10, 0), before=list_box)
-        ttk.Button(buttons, text="Tick These", command=lambda: apply(True)).pack(side="left")
-        ttk.Button(buttons, text="Untick These", command=lambda: apply(False)).pack(side="left", padx=(8, 0))
-        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="right")
+        ttk.Button(buttons, text=T("gui.tick_these", "Tick These"), command=lambda: apply(True)).pack(side="left")
+        ttk.Button(buttons, text=T("gui.untick_these", "Untick These"), command=lambda: apply(False)).pack(
+            side="left", padx=(8, 0))
+        ttk.Button(buttons, text=T(CLOSE), command=dialog.destroy).pack(side="right")
         dialog.bind("<Escape>", lambda _event: dialog.destroy())
         search_entry.focus_set()
 
@@ -2473,7 +2584,13 @@ class VF2PatcherGUI(ToolsTabMixin):
                 page._vf2_show()
 
     def _slider_name(self, slider) -> str:
+        """A slider's patch name in English, for the Run Log (which stays English)."""
         return self.settings[slider.setting_id].label if slider.setting_id in self.settings else slider.label
+
+    def _slider_shown_name(self, slider) -> str:
+        """A slider's patch name as the windows show it (the manifest's row, in the chosen translation)."""
+        return setting_label(self.settings[slider.setting_id]) if slider.setting_id in self.settings else \
+            T(slider.label)
 
     def log_slider_changes(self) -> None:
         """Write a Run Log line for each Difficulty Slider whose number differs from the one last logged (a window
@@ -2521,13 +2638,14 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.focus_set()
             return existing
         slider = difficulty_sliders.SLIDER_BY_SETTING[setting_id]
-        label = self.settings[setting_id].label if setting_id in self.settings else slider.label
-        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        label = self._slider_shown_name(slider)
+        dialog, frame = self._scrolling_dialog(T(SETTINGS_WINDOW_TITLE, patch=label))
         self.slider_windows[setting_id] = dialog
         ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
-        meaning = slider.meaning[0].upper() + slider.meaning[1:] + "."
+        meaning = T(slider.meaning)
+        meaning = T("gui.slider_meaning", "{meaning}.", meaning=meaning[:1].upper() + meaning[1:])
         ttk.Label(frame, text=meaning, wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
-        intro = difficulty_sliders.RATE_SETTINGS_INTRO if slider.percent else difficulty_sliders.SETTINGS_INTRO
+        intro = T(difficulty_sliders.RATE_SETTINGS_INTRO if slider.percent else difficulty_sliders.SETTINGS_INTRO)
         ttk.Label(frame, text=intro, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
         line = ttk.Frame(frame)
         line.pack(fill="x", anchor="w")
@@ -2542,7 +2660,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._refresh_difficulty_sliders()
         od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
         normal = slider.text_for(slider.default_number) + slider.unit
-        ttk.Label(frame, text=f"Owner's Defaults sets it to {od}. Default Patches sets it to {normal}.",
+        ttk.Label(frame, text=T("gui.slider_presets_note", "Owner's Defaults sets it to {owners_default}. Default "
+                                "Patches sets it to {default}.", owners_default=od, default=normal),
                   wraplength=520, justify="left", foreground="#555555").pack(anchor="w", pady=(8, 0))
         show()
 
@@ -2554,7 +2673,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = show
@@ -2628,19 +2747,20 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.lift()
             existing.focus_set()
             return existing
-        dialog, frame = self._scrolling_dialog(DIFFICULTY_SLIDERS_TITLE)
+        dialog, frame = self._scrolling_dialog(T(DIFFICULTY_SLIDERS_TITLE))
         self.difficulty_sliders_window = dialog
-        ttk.Label(frame, text=DIFFICULTY_SLIDERS_TITLE, font=("Segoe UI", 10, "bold"), wraplength=560,
+        ttk.Label(frame, text=T(DIFFICULTY_SLIDERS_TITLE), font=("Segoe UI", 10, "bold"), wraplength=560,
                   justify="left").pack(anchor="w")
-        ttk.Label(frame, text=DIFFICULTY_SLIDERS_INTRO, wraplength=560, justify="left").pack(anchor="w", pady=(4, 6))
+        ttk.Label(frame, text=T(DIFFICULTY_SLIDERS_INTRO), wraplength=560, justify="left").pack(anchor="w",
+                                                                                               pady=(4, 6))
         self._difficulty_presets_line(frame).pack(anchor="w", pady=(0, 6))
         rows = []
         shows, commits = [], []
         for slider in difficulty_sliders.SLIDERS:
             line = ttk.Frame(frame)
             line.pack(fill="x", anchor="w", pady=2)
-            name = self.settings[slider.setting_id].label if slider.setting_id in self.settings else slider.label
-            ttk.Label(line, text=f"{name}:").pack(side="left", padx=(0, 4))      # the patch's name
+            name = self._slider_shown_name(slider)
+            ttk.Label(line, text=T(LABEL_COLON, label=name)).pack(side="left", padx=(0, 4))      # the patch's name
             scale, box, show, commit = self._slider_line(line, slider)
             note = ttk.Label(line, text="", foreground="#666666", wraplength=300, justify="left")
             note.pack(side="left", padx=(8, 0))
@@ -2665,7 +2785,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = changed
@@ -2689,7 +2809,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 on = bool(variable is not None and variable.get())
                 scale.configure(state="normal" if on else "disabled")
                 box.state(["!disabled"] if on else ["disabled"])
-                note.configure(text="" if on else DIFFICULTY_SLIDER_OFF_NOTE)
+                note.configure(text="" if on else T(DIFFICULTY_SLIDER_OFF_NOTE))
             except tk.TclError:
                 rows.remove(row)
 
@@ -2755,43 +2875,56 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.lift()
             existing.focus_set()
             return existing
-        label = self.settings[SKIN_TONES_SETTING_ID].label if SKIN_TONES_SETTING_ID in self.settings else "Skin Tones"
-        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        label = setting_label(self.settings[SKIN_TONES_SETTING_ID]) if SKIN_TONES_SETTING_ID in self.settings else \
+            T("gui.skin_tones", "Skin Tones")
+        dialog, frame = self._scrolling_dialog(T(SETTINGS_WINDOW_TITLE, patch=label))
         self.skin_tone_window = dialog
         ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
-        ttk.Label(frame, text=SKIN_TONE_SETTINGS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        ttk.Label(frame, text=T(SKIN_TONE_SETTINGS_INTRO), wraplength=520, justify="left").pack(anchor="w",
+                                                                                               pady=(4, 8))
         line = ttk.Frame(frame)
         line.pack(fill="x", anchor="w")
-        ttk.Label(line, text="Preferred skin tone:").pack(side="left")
-        choice = tk.StringVar(value=vf2_skin_tones.preference_label(self.skin_tone_preference))
-        box = ttk.Combobox(line, textvariable=choice, values=vf2_skin_tones.PREFERENCE_CHOICES, state="readonly",
-                           width=18)
+        ttk.Label(line, text=T("gui.preferred_skin_tone", "Preferred skin tone:")).pack(side="left")
+        # the choices in the chosen translation, read back by their place (vf2_skin_tones.PREFERENCE_VALUES)
+        shown_choices = [T(words) for words in SKIN_TONE_PREFERENCE_WORDS]
+
+        def shown_preference() -> str:
+            values = vf2_skin_tones.PREFERENCE_VALUES
+            preferred = self.skin_tone_preference
+            return shown_choices[values.index(preferred) if preferred in values else 0]
+
+        choice = tk.StringVar(value=shown_preference())
+        box = ttk.Combobox(line, textvariable=choice, values=shown_choices, state="readonly",
+                           width=max(18, max(map(len, shown_choices)) + 1))
         box.pack(side="left", padx=(8, 0))
-        box.bind("<<ComboboxSelected>>", lambda _event: self.set_skin_tone_preference(choice.get()))
+        box.bind("<<ComboboxSelected>>", lambda _event: self.set_skin_tone_preference(
+            vf2_skin_tones.PREFERENCE_VALUES[shown_choices.index(choice.get())] if choice.get() in shown_choices
+            else choice.get()))
         self._help_button(line, "skin_tone_preference").pack(side="left", padx=(4, 0))
         random_on = tk.BooleanVar(value=self.skin_tone_random_on)
-        random_tick = ttk.Checkbutton(frame, text=SKIN_TONE_RANDOM_LABEL, variable=random_on,
+        random_tick = ttk.Checkbutton(frame, text=T(SKIN_TONE_RANDOM_LABEL), variable=random_on,
                                       command=lambda: self.set_skin_tone_random(random_on.get()))
         random_tick.pack(anchor="w", pady=(10, 0))
         chance_line = ttk.Frame(frame)
         chance_line.pack(fill="x", anchor="w", padx=(22, 0), pady=(2, 0))
-        ttk.Label(chance_line, text=SKIN_TONE_RANDOM_CHANCE_LABEL).pack(side="left")
+        ttk.Label(chance_line, text=T(SKIN_TONE_RANDOM_CHANCE_LABEL)).pack(side="left")
         chance = tk.IntVar(value=self.skin_tone_random_percent)
-        chance_words = tk.StringVar(value=f"{self.skin_tone_random_percent}%")
+        chance_words = tk.StringVar(value=T(PERCENT, value=self.skin_tone_random_percent))
         slider = tk.Scale(chance_line, variable=chance, orient="horizontal", from_=1, to=100, resolution=1,
                           length=240, showvalue=False,
                           command=lambda value: self.set_skin_tone_random(random_on.get(), int(float(value))))
         slider.pack(side="left", padx=(8, 4))
         ttk.Label(chance_line, textvariable=chance_words, width=5).pack(side="left")
-        ttk.Label(frame, text=SKIN_TONE_RANDOM_NOTE, wraplength=500, justify="left",
+        ttk.Label(frame, text=T(SKIN_TONE_RANDOM_NOTE), wraplength=500, justify="left",
                   foreground="#555555").pack(anchor="w", padx=(22, 0), pady=(2, 0))
         # Twins and triplets: three sliders 0..100 in steps of 5, each outcome's chance shown live, a note at 0/0/0.
         heading = ttk.Frame(frame)
         heading.pack(fill="x", anchor="w", pady=(10, 2))
-        ttk.Label(heading, text=SKIN_TONE_TWINS_LABEL).pack(side="left")
-        width = max(len(text) for text in SKIN_TONE_TWINS_SLIDER_LABELS) + 1
+        ttk.Label(heading, text=T(SKIN_TONE_TWINS_LABEL)).pack(side="left")
+        twins_names = [T(text) for text in SKIN_TONE_TWINS_SLIDER_LABELS]
+        width = max(len(text) for text in twins_names) + 1
         twins_vars, twins_words, twins_sliders = [], [], []
-        for k, text in enumerate(SKIN_TONE_TWINS_SLIDER_LABELS):
+        for k, text in enumerate(twins_names):
             row = ttk.Frame(frame)
             row.pack(fill="x", anchor="w", padx=(22, 0), pady=1)
             ttk.Label(row, text=text, width=width).pack(side="left")
@@ -2812,19 +2945,20 @@ class VF2PatcherGUI(ToolsTabMixin):
             twins_sliders.append(twin_slider)
         twins_chances = tk.StringVar(value=skin_tone_twins_chances_text(self.skin_tone_twins))
         ttk.Label(frame, textvariable=twins_chances).pack(anchor="w", padx=(22, 0), pady=(2, 0))
-        twins_zero = ttk.Label(frame, text=SKIN_TONE_TWINS_ALL_ZERO, wraplength=500, justify="left",
+        twins_zero = ttk.Label(frame, text=T(SKIN_TONE_TWINS_ALL_ZERO), wraplength=500, justify="left",
                                foreground="#555555")
-        twins_note = ttk.Label(frame, text=SKIN_TONE_TWINS_NOTE, wraplength=500, justify="left", foreground="#555555")
+        twins_note = ttk.Label(frame, text=T(SKIN_TONE_TWINS_NOTE), wraplength=500, justify="left",
+                               foreground="#555555")
         twins_note.pack(anchor="w", padx=(22, 0), pady=(2, 0))
-        ttk.Label(frame, text=SKIN_TONE_SETTINGS_NOTE, wraplength=520, justify="left",
+        ttk.Label(frame, text=T(SKIN_TONE_SETTINGS_NOTE), wraplength=520, justify="left",
                   foreground="#555555").pack(anchor="w", pady=(8, 0))
 
         def show() -> None:
-            choice.set(vf2_skin_tones.preference_label(self.skin_tone_preference))
+            choice.set(shown_preference())
             random_on.set(self.skin_tone_random_on)
             if chance.get() != self.skin_tone_random_percent:
                 chance.set(self.skin_tone_random_percent)
-            chance_words.set(f"{self.skin_tone_random_percent}%")
+            chance_words.set(T(PERCENT, value=self.skin_tone_random_percent))
             slider.configure(state="normal" if self.skin_tone_random_on else "disabled")
             shares = vf2_skin_tones.twins_percentages(*self.skin_tone_twins)
             for value, words, weight, share in zip(twins_vars, twins_words, self.skin_tone_twins, shares):
@@ -2843,7 +2977,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = show
@@ -2886,15 +3020,17 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.lift()
             existing.focus_set()
             return existing
-        label = self.settings[MORE_EVENTS_SETTING_ID].label if MORE_EVENTS_SETTING_ID in self.settings else "More Events"
-        dialog, frame = self._scrolling_dialog(f"{label} - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        label = setting_label(self.settings[MORE_EVENTS_SETTING_ID]) if MORE_EVENTS_SETTING_ID in self.settings else \
+            T("gui.more_events", "More Events")
+        dialog, frame = self._scrolling_dialog(T(SETTINGS_WINDOW_TITLE, patch=label))
         self.more_events_window = dialog
         ttk.Label(frame, text=label, font=("Segoe UI", 10, "bold"), wraplength=520, justify="left").pack(anchor="w")
-        ttk.Label(frame, text=MORE_EVENTS_SETTINGS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        ttk.Label(frame, text=T(MORE_EVENTS_SETTINGS_INTRO), wraplength=520, justify="left").pack(anchor="w",
+                                                                                                 pady=(4, 8))
         line = ttk.Frame(frame)
         line.pack(fill="x", anchor="w")
-        ttk.Label(line, text=MORE_EVENTS_REPLACE_LABEL + ":").pack(side="left", padx=(0, 4))
-        ttk.Label(line, text="0%").pack(side="left")
+        ttk.Label(line, text=T(LABEL_COLON, label=T(MORE_EVENTS_REPLACE_LABEL))).pack(side="left", padx=(0, 4))
+        ttk.Label(line, text=T(PERCENT, value=0)).pack(side="left")
         position = tk.IntVar(master=line, value=self.more_events_replace_percent)
 
         def moved(_value) -> None:
@@ -2904,17 +3040,17 @@ class VF2PatcherGUI(ToolsTabMixin):
                          to=vf2_more_events.REPLACE_PERCENT_MAX, resolution=vf2_more_events.REPLACE_PERCENT_STEP,
                          length=200, showvalue=False, command=moved)
         scale.pack(side="left")
-        ttk.Label(line, text=f"{vf2_more_events.REPLACE_PERCENT_MAX}%").pack(side="left")
+        ttk.Label(line, text=T(PERCENT, value=vf2_more_events.REPLACE_PERCENT_MAX)).pack(side="left")
         text = tk.StringVar(master=line)
         box = ttk.Entry(line, textvariable=text, width=5, justify="right")
         box.pack(side="left", padx=(6, 0))
         self._help_button(line, "more_events_replace_percent").pack(side="left", padx=(4, 0))
-        ttk.Label(frame, text=MORE_EVENTS_SETTINGS_NOTE, wraplength=520, justify="left",
+        ttk.Label(frame, text=more_events_settings_note(), wraplength=520, justify="left",
                   foreground="#555555").pack(anchor="w", pady=(8, 0))
 
         def show() -> None:
             value = self.more_events_replace_percent
-            text.set(f"{value}%")
+            text.set(T(PERCENT, value=value))
             if position.get() != value:
                 position.set(value)
 
@@ -2942,7 +3078,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_show = show
@@ -3117,7 +3253,7 @@ class VF2PatcherGUI(ToolsTabMixin):
     def _ticked_settings(self) -> set[str]:
         return {setting_id for setting_id, var in getattr(self, "setting_vars", {}).items() if var.get()}
 
-    def upscaling_stretch_missing(self, selected: set[str] | None = None) -> list[str]:
+    def upscaling_stretch_missing(self, selected: set[str] | None = None, shown: bool = False) -> list[str]:
         """The names of the unticked patches Stretch to Screen needs, with the filter's switch and the Patches tab as
         they are now (or as `selected` says): none with the filter on (its switch ticks what it needs) or without a
         loaded manifest, else Sharp Full Screen Picture's unticked prerequisites (Fix Vanilla Game Bugs)."""
@@ -3128,7 +3264,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         if SHARP_PICTURE_SETTING_ID in selected:
             return []
         needs = getattr(self, "setting_prerequisites", {}).get(SHARP_PICTURE_SETTING_ID, frozenset())
-        return [settings[other].label for other in sorted(needs) if other in settings and other not in selected]
+        return [setting_label(settings[other]) if shown else settings[other].label
+                for other in sorted(needs) if other in settings and other not in selected]
 
     def upscaling_effective_fit(self, selected: set[str] | None = None) -> str:
         """The Picture size a patch uses: the chosen one, but Off while Stretch to Screen needs an unticked patch."""
@@ -3158,7 +3295,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         if note is not None:
             with contextlib.suppress(tk.TclError):
                 if missing:
-                    note.configure(text=T(UPSCALING_STRETCH_NEEDS_NOTE, needs=", ".join(missing)))
+                    note.configure(text=T(UPSCALING_STRETCH_NEEDS_NOTE,
+                                          needs=", ".join(self.upscaling_stretch_missing(shown=True))))
                     if not note.winfo_manager():
                         note.pack(anchor="w", fill="x", padx=(20, 0), pady=(2, 0), after=self.upscaling_fit_line)
                 else:
@@ -3314,17 +3452,21 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.lift()
             existing.focus_set()
             return existing
-        dialog, frame = self._scrolling_dialog(f"Content Filters - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        name = setting_label(self.settings[CONTENT_FILTERS_SETTING_ID]) if CONTENT_FILTERS_SETTING_ID in self.settings \
+            else T("gui.content_filters", "Content Filters")
+        dialog, frame = self._scrolling_dialog(T(SETTINGS_WINDOW_TITLE, patch=name))
         self.content_filter_window = dialog
-        ttk.Label(frame, text="Content Filters", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        ttk.Label(frame, text=CONTENT_FILTERS_INTRO, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
+        ttk.Label(frame, text=name, font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=T(CONTENT_FILTERS_INTRO), wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
         boxes = {}
         for fid, label in vf2_custom_events.FILTERS.items():
             stock = [vf2_custom_events.STOCK_EVENT_TITLES[i]
                      for i, tags in sorted(vf2_custom_events.STOCK_EVENT_FILTERS.items()) if fid in tags]
             var = tk.BooleanVar(master=dialog, value=fid in self.content_filters)
             boxes[fid] = var
-            ttk.Checkbutton(frame, text=f"{fid}  {label}" + (f"  (keeps out: {', '.join(stock)})" if stock else ""),
+            ttk.Checkbutton(frame, text=T("gui.content_filter_keeps_out", "{filter}  (keeps out: {events})",
+                                          filter=f"{fid}  {label}", events=", ".join(stock)) if stock
+                            else f"{fid}  {label}",
                             variable=var,
                             command=lambda f=fid, v=var: self.set_content_filter(f, v.get())).pack(anchor="w")
 
@@ -3334,7 +3476,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_boxes = boxes
@@ -3363,10 +3505,12 @@ class VF2PatcherGUI(ToolsTabMixin):
             existing.focus_set()
             return existing
         folder = vf2_custom_events.default_folder()
-        dialog, frame = self._scrolling_dialog(f"Custom Events - {difficulty_sliders.SETTINGS_BUTTON.rstrip('.')}")
+        name = setting_label(self.settings[CUSTOM_EVENTS_SETTING_ID]) if CUSTOM_EVENTS_SETTING_ID in self.settings \
+            else T("gui.custom_events", "Custom Events")
+        dialog, frame = self._scrolling_dialog(T(SETTINGS_WINDOW_TITLE, patch=name))
         self.custom_events_window = dialog
-        ttk.Label(frame, text="Custom Events", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        ttk.Label(frame, text=CUSTOM_EVENTS_INTRO.format(folder=folder), wraplength=520, justify="left").pack(
+        ttk.Label(frame, text=name, font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=T(CUSTOM_EVENTS_INTRO, folder=folder), wraplength=520, justify="left").pack(
             anchor="w", pady=(4, 8))
         holder, box = scroll_both.scrolled(frame, tk.Text, width=80, height=14, wrap="word")
         holder.pack(fill="both", expand=True)
@@ -3376,7 +3520,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             box.configure(state="normal")
             box.delete("1.0", "end")
             box.insert("end", "\n".join(report) if report else
-                       "No events yet: the folder has no .txt file with an Event: line.")
+                       T("gui.no_custom_events", "No events yet: the folder has no .txt file with an Event: line."))
             box.configure(state="disabled")
 
         def open_folder() -> None:
@@ -3393,14 +3537,15 @@ class VF2PatcherGUI(ToolsTabMixin):
         # window; the list above is checked again when the library closes.
         library = ttk.Frame(frame)
         library.pack(fill="x", pady=(10, 0))
-        ttk.Button(library, text=CUSTOM_EVENT_LIBRARY_BUTTON,
+        ttk.Button(library, text=T(CUSTOM_EVENT_LIBRARY_BUTTON),
                    command=lambda: self.custom_event_library(dialog, check)).pack(side="left")
         self._help_button(library, "custom_event_library").pack(side="left", padx=(3, 0))
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(14, 0))
-        ttk.Button(buttons, text="Open the Custom Events Folder", command=open_folder).pack(side="left")
-        ttk.Button(buttons, text="Check Again", command=check).pack(side="left", padx=(6, 0))
-        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        ttk.Button(buttons, text=T("gui.open_custom_events_folder", "Open the Custom Events Folder"),
+                   command=open_folder).pack(side="left")
+        ttk.Button(buttons, text=T("gui.check_again", "Check Again"), command=check).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text=T(CLOSE), command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
         dialog._vf2_report = box
@@ -3445,7 +3590,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             needs = [self.settings[other] for other in outside]
             self._append_log(CATEGORY_SELECT_LEFT_OFF_LOG.format(
                 label=self.settings[setting_id].label, needs=" and ".join(other.label for other in needs),
-                section=" and ".join(dict.fromkeys(section.get((other.category or "main").lower(), "Other Patches")
+                section=" and ".join(dict.fromkeys(section.get((other.category or "main").lower(), OTHER_CATEGORY)
                                                    for other in needs))) + "\n")
 
     def _other_section_needs(self, setting_id: str, category: str, ticked: set[str]) -> list[str]:
@@ -3602,13 +3747,14 @@ class VF2PatcherGUI(ToolsTabMixin):
         args.progress_callback = lambda message: inbox.put(("log", message + "\n"))
 
         if not dry_run and not messagebox.askyesno(
-            f"Enable/Disable {APP_DISPLAY_NAME}",
-            "This will validate the selected folder, then enable checked patches and disable unchecked patches. "
-            "With a vanilla folder it refreshes the separate modded output folder first; with only a modded output folder it reconfigures that existing modded folder. Continue?",
+            T("gui.apply_confirm_title", "Enable/Disable {app}", app=T(APP_DISPLAY_NAME)),
+            T("gui.apply_confirm", "This will validate the selected folder, then enable checked patches and disable "
+              "unchecked patches. With a vanilla folder it refreshes the separate modded output folder first; with "
+              "only a modded output folder it reconfigures that existing modded folder. Continue?"),
         ):
             return
 
-        label = "Dry run" if dry_run else "Enable/Disable patches"
+        label = RUN_DRY if dry_run else RUN_APPLY
         fallback = self.upscaling_fallback_message()
         self._run_worker(label, lambda: patcher.apply_manifest(args), args=args, dry_run=dry_run)
         if fallback:
@@ -3630,12 +3776,12 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._set_error(str(exc))
             return
         if not messagebox.askyesno(
-            APP_DISPLAY_NAME,
-            "Restore the selected backup into the folder it was taken from"
-            f"{restore_destination_text(args.backup_dir)}?",
+            T(APP_DISPLAY_NAME),
+            T("gui.restore_confirm", "Restore the selected backup into the folder it was taken from{where}?",
+              where=restore_destination_text(args.backup_dir)),
         ):
             return
-        self._run_worker("Restore backup", lambda: patcher.restore_backup(args))
+        self._run_worker(RUN_RESTORE, lambda: patcher.restore_backup(args))
 
     def _ensure_manifest_settings_loaded(self) -> bool:
         try:
@@ -3680,7 +3826,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _run_worker(self, label: str, func: object, *, args: object | None = None, dry_run: bool = False) -> None:
         self._set_busy(True)
-        self.status_var.set(f"{label} running - please wait...")
+        self.status_var.set(T("gui.run_running", "{label} running - please wait...", label=T(label)))
         # The owner asked for the wait popup "while it's patching", not
         # only while the manifest loads. _run_with_wait cannot be reused here:
         # it pumps the event loop until the work returns, whereas this path
@@ -3733,14 +3879,14 @@ class VF2PatcherGUI(ToolsTabMixin):
         except RuntimeError as exc:
             self._close_work_wait()
             self._set_busy(False)
-            self.status_var.set(f"{label} could not start")
+            self.status_var.set(T("gui.run_not_started", "{label} could not start", label=T(label)))
             self._append_log(
                 f"ERROR: could not start the {label} thread: {exc}\n"
             )
             messagebox.showerror(
-                "Could not start",
-                f"{label} could not be started because a worker thread "
-                f"could not be created:\n\n{exc}",
+                T("gui.could_not_start", "Could not start"),
+                T("gui.thread_not_created", "{label} could not be started because a worker thread could not be "
+                  "created:\n\n{error}", label=T(label), error=exc),
             )
 
     def _worker_inbox(self) -> queue.SimpleQueue:
@@ -3795,17 +3941,17 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._close_work_wait()
         self._set_busy(False)
         if success:
-            self.status_var.set(f"{label} complete.")
+            self.status_var.set(T("gui.run_complete", "{label} complete.", label=T(label)))
             self._save_current_paths()
             if not dry_run and hasattr(self, "_apply_translation_choice"):
                 self._apply_translation_choice()
             if summary and not dry_run:
                 self._show_apply_success(summary)
         else:
-            self.status_var.set(f"{label} failed.")
+            self.status_var.set(T("gui.run_failed", "{label} failed.", label=T(label)))
             if message:
                 display = message.removeprefix("ERROR: ").strip()
-                messagebox.showerror(APP_DISPLAY_NAME, display)
+                messagebox.showerror(T(APP_DISPLAY_NAME), display)
 
     # What the popup says the run is DOING. _run_worker handles three
     # operations and only one of them writes a patched game: telling a dry
@@ -3814,15 +3960,14 @@ class VF2PatcherGUI(ToolsTabMixin):
     # misdescribes it. Keyed on the label _run_worker was given, which is the
     # same string the status line and the log already use.
     _WORK_WAIT_DETAIL = {
-        "Dry run": "Checking your game files. Nothing is written in a dry run.",
-        "Restore backup": "Restoring the selected backup into the folder it was taken from.",
+        RUN_DRY: W("gui.wait_detail.dry_run", "Checking your game files. Nothing is written in a dry run."),
+        RUN_RESTORE: W("gui.wait_detail.restore", "Restoring the selected backup into the folder it was taken from."),
     }
 
     def _work_wait_detail(self, label: str) -> str:
         """The operation-specific line, falling back to the patching text."""
-        return self._WORK_WAIT_DETAIL.get(
-            label, "Checking your game files and writing the patched game."
-        )
+        return T(self._WORK_WAIT_DETAIL.get(
+            label, W("gui.wait_detail.apply", "Checking your game files and writing the patched game.")))
 
     def _open_work_wait(self, label: str) -> None:
         """Show the wait popup for a long background run.
@@ -3840,10 +3985,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         try:
             wait = WaitWindow(
                 self.root,
-                "Please wait",
-                f"{label} in progress." + "\n\n"
-                + self._work_wait_detail(label) + "\n"
-                + "This can take a minute on a full release.",
+                T(PLEASE_WAIT),
+                T("gui.run_in_progress", "{label} in progress.\n\n{detail}\nThis can take a minute on a full "
+                  "release.", label=T(label), detail=self._work_wait_detail(label)),
             )
         except tk.TclError:
             # WaitWindow can raise AFTER Toplevel.__init__ has already put
@@ -3914,17 +4058,18 @@ class VF2PatcherGUI(ToolsTabMixin):
         if isinstance(settings, dict):
             for row in settings.get("available", []):
                 if isinstance(row, dict) and row.get("enabled"):
-                    label = str(row.get("label") or row.get("id"))
+                    label = self._summary_label(row)
                     if row.get("informational"):
-                        label += " (built in)"
+                        label = T("gui.built_in", "{patch} (built in)", patch=label)
                     enabled_labels.append(label)
         disabled_labels = []
         if isinstance(settings, dict):
             for row in settings.get("available", []):
                 if isinstance(row, dict) and not row.get("enabled"):
-                    label = str(row.get("label") or row.get("id"))
+                    label = self._summary_label(row)
                     if row.get("inactive_reason"):
-                        label += f" ({row['inactive_reason']})"
+                        label = T("gui.patch_with_reason", "{patch} ({reason})", patch=label,
+                                  reason=row["inactive_reason"])
                     disabled_labels.append(label)
         altered_files = []
         for key in ("patched_files", "asset_files"):
@@ -3936,17 +4081,18 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         def compact(values: list[str], limit: int = 18) -> str:
             if not values:
-                return "(none)"
+                return T(NONE)
             shown = values[:limit]
-            suffix = "" if len(values) <= limit else f"\n...and {len(values) - limit} more."
-            return "\n".join(f"- {value}" for value in shown) + suffix
+            suffix = "" if len(values) <= limit else "\n" + T("gui.and_more", "...and {count} more.",
+                                                              count=len(values) - limit)
+            return "\n".join(T(LIST_ITEM, item=value) for value in shown) + suffix
 
         vanilla_dir = str(summary.get("game_dir", ""))
         output_dir = str(summary.get("output_dir", ""))
         save_dir = str(summary.get("modded_save_dir", ""))
         log_path = str(summary.get("log_path", ""))
         win = tk.Toplevel(self.root)
-        win.title(f"{APP_DISPLAY_NAME} complete")
+        win.title(T("gui.apply_complete_title", "{app} complete", app=T(APP_DISPLAY_NAME)))
         win.geometry("780x620")
         win.minsize(620, 430)
         win.transient(self.root)
@@ -3958,41 +4104,46 @@ class VF2PatcherGUI(ToolsTabMixin):
         body.columnconfigure(0, weight=1)
         body.rowconfigure(7, weight=1)
 
-        ttk.Label(body, text="Enable/Disable complete!", style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(body, text="Patches enabled successfully:", style="Section.TLabelframe.Label").grid(row=1, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(body, text=T("gui.apply_complete", "Enable/Disable complete!"), style="Title.TLabel").grid(
+            row=0, column=0, sticky="w")
+        ttk.Label(body, text=T("gui.patches_enabled", "Patches enabled successfully:"),
+                  style="Section.TLabelframe.Label").grid(row=1, column=0, sticky="w", pady=(10, 0))
         ttk.Label(body, text=compact(enabled_labels, limit=10), wraplength=720, justify="left").grid(row=2, column=0, sticky="ew")
-        ttk.Label(body, text="Patches disabled/restored to vanilla:", style="Section.TLabelframe.Label").grid(row=3, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(body, text=T("gui.patches_disabled", "Patches disabled/restored to vanilla:"),
+                  style="Section.TLabelframe.Label").grid(row=3, column=0, sticky="w", pady=(10, 0))
         ttk.Label(body, text=compact(disabled_labels, limit=10), wraplength=720, justify="left").grid(row=4, column=0, sticky="ew")
 
         paths = ttk.Frame(body)
         paths.grid(row=5, column=0, sticky="ew", pady=(12, 0))
         paths.columnconfigure(1, weight=1)
-        self._path_link_row(paths, 0, "Vanilla Game Folder Path", vanilla_dir)
-        self._path_link_row(paths, 1, "Modified Game Folder Path", output_dir)
-        self._path_link_row(paths, 2, "Modified Game Saves Folder Path", save_dir)
+        self._path_link_row(paths, 0, T("gui.vanilla_folder_path", "Vanilla Game Folder Path"), vanilla_dir)
+        self._path_link_row(paths, 1, T("gui.modded_folder_path", "Modified Game Folder Path"), output_dir)
+        self._path_link_row(paths, 2, T("gui.modded_saves_path", "Modified Game Saves Folder Path"), save_dir)
 
-        ttk.Label(body, text="Modified file log:", style="Section.TLabelframe.Label").grid(row=6, column=0, sticky="w", pady=(12, 0))
+        ttk.Label(body, text=T("gui.modified_file_log", "Modified file log:"), style="Section.TLabelframe.Label").grid(
+            row=6, column=0, sticky="w", pady=(12, 0))
         log_frame = ttk.Frame(body)
         log_frame.grid(row=7, column=0, sticky="nsew")
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
         file_text = tk.Text(log_frame, height=14, wrap="none")
         scroll_both.bars(file_text, log_frame)          # both bars, always shown
-        file_lines = [f"- {value}" for value in sorted(set(altered_files))] or ["(none)"]
+        file_lines = [T(LIST_ITEM, item=value) for value in sorted(set(altered_files))] or [T(NONE)]
         if log_path:
-            file_lines.insert(0, f"Patch log: {log_path}")
+            file_lines.insert(0, T("gui.patch_log_line", "Patch log: {path}", path=log_path))
             file_lines.insert(1, "")
         file_text.insert("end", "\n".join(file_lines))
         file_text.configure(state="disabled")
 
-        footer_text = (
+        footer_text = T(
+            "gui.apply_complete_footer",
             "To play existing Virtual Families 2 saves, copy the contents of your original "
             "Documents/LDW/Virtual Families 2 save folder into the modded save folder above. "
             "Existing game saves are unaltered in the original game folder.\n\n"
             "Have fun! -Lorsieab2 :)"
         )
         ttk.Label(body, text=footer_text, wraplength=720, justify="left").grid(row=8, column=0, sticky="ew", pady=(12, 0))
-        ttk.Button(body, text="Close", command=win.destroy).grid(row=9, column=0, sticky="e", pady=(12, 0))
+        ttk.Button(body, text=T(CLOSE), command=win.destroy).grid(row=9, column=0, sticky="e", pady=(12, 0))
         # The file log keeps a few lines; the window opens big enough for everything, never past the screen.
         win.update_idletasks()
         line = tkfont.nametofont("TkDefaultFont").metrics("linespace")
@@ -4003,11 +4154,18 @@ class VF2PatcherGUI(ToolsTabMixin):
         page_canvas.configure(width=body.winfo_reqwidth(), height=body.winfo_reqheight())
         fit_window(win, 780, 620)
 
+    def _summary_label(self, row: dict) -> str:
+        """A patch's name in the Enable/Disable complete window: the loaded manifest's row, in the chosen translation,
+        when the run's name for it is that row's; else the run's own name."""
+        setting = getattr(self, "settings", {}).get(row.get("id"))
+        label = str(row.get("label") or row.get("id"))
+        return setting_label(setting) if setting is not None and label == setting.label else label
+
     def _path_link_row(self, parent: tk.Widget, row: int, label: str, path: str) -> None:
-        ttk.Label(parent, text=f"{label}:").grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
+        ttk.Label(parent, text=T(LABEL_COLON, label=label)).grid(row=row, column=0, sticky="w", padx=(0, 8), pady=2)
         link = tk.Label(
             parent,
-            text=path or "(not available)",
+            text=path or T("gui.not_available", "(not available)"),
             fg="#0057c2",
             font=("", 9, "bold"),
             cursor="hand2" if path else "arrow",
@@ -4023,7 +4181,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         try:
             subprocess.Popen(["explorer", path])
         except Exception as exc:
-            messagebox.showerror(APP_DISPLAY_NAME, f"Could not open path:\n{path}\n\n{exc}")
+            messagebox.showerror(T(APP_DISPLAY_NAME), T("gui.open_path_failed",
+                                                        "Could not open path:\n{path}\n\n{error}", path=path,
+                                                        error=exc))
 
     def _on_close(self) -> None:
         self._save_current_paths()

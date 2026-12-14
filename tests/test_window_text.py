@@ -434,3 +434,47 @@ def test_the_upscaling_tabs_style_words_are_still_the_picture_kits():
         if value in gui.UPSCALING_STYLE_WORDS:
             assert tuple(map(str, gui.UPSCALING_STYLE_WORDS[value])) == (label, about), value
     assert str(gui.UPSCALING_STRENGTH_LABEL) == picture_styles.STRENGTH_LABEL
+
+
+def test_the_patch_windows_words_are_still_the_words_they_stand_for():
+    """Words the Patches tab and its Settings... windows show as window lines whose English is another module's (the
+    patcher's Experimental warning, the skin tones' choices and the Difficulty presets): the same English, so the
+    window shows what it always showed when no translation is chosen."""
+    import offline_vf2_patcher as patcher
+    import offline_vf2_patcher_gui as gui
+    import vf2_difficulty_sliders as sliders
+    import vf2_skin_tones as tones
+    assert str(gui.EXPERIMENTAL_WARNING) == patcher.EXPERIMENTAL_WARNING
+    assert tuple(map(str, gui.SKIN_TONE_TWINS_SLIDER_LABELS)) == tones.TWINS_NAMES
+    assert tuple(map(str, gui.SKIN_TONE_PREFERENCE_WORDS)) == tones.PREFERENCE_CHOICES
+    assert len(gui.SKIN_TONE_PREFERENCE_WORDS) == len(tones.PREFERENCE_VALUES)
+    assert {name: str(words) for name, words in sliders.PRESET_WORDS.items()} == {n: n for n in sliders.PRESET_NAMES}
+    assert gui.PATCH_SETTINGS_BUTTON is sliders.SETTINGS_BUTTON
+
+
+def test_a_translated_skin_tone_choice_is_read_back_by_its_place(tmp_path, monkeypatch):
+    """The Preferred skin tone box shows its choices in the chosen translation and gives back the tone by the
+    choice's place, never by its words."""
+    tk = pytest.importorskip("tkinter")
+    import offline_vf2_patcher_gui as gui
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    words = {wt.key_of(w.name, str(w)): f"[{w}]" for w in gui.SKIN_TONE_PREFERENCE_WORDS}
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+    wt.use(words, "xx")
+    try:
+        app = gui.VF2PatcherGUI(root)
+        window = app.open_skin_tone_settings()
+        box = window._vf2_box
+        assert list(box.cget("values"))[4] == "[S3 Light golden]"
+        box.set("[S3 Light golden]")
+        box.event_generate("<<ComboboxSelected>>")
+        assert app.skin_tone_preference == gui.vf2_skin_tones.PREFERENCE_VALUES[4]
+        assert box.get() == "[S3 Light golden]"
+        window._vf2_close()
+    finally:
+        wt.use({})
+        root.destroy()

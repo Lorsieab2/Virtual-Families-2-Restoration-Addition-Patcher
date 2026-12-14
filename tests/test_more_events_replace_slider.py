@@ -105,7 +105,8 @@ def test_the_settings_window_owners_defaults_and_default_patches(tmp_path, monke
         widgets = []
         walk(window, widgets)
         texts = [w.cget("text") for w in widgets if w.winfo_class() == "TLabel"]
-        assert gui.MORE_EVENTS_SETTINGS_INTRO in texts and gui.MORE_EVENTS_SETTINGS_NOTE in texts
+        assert gui.MORE_EVENTS_SETTINGS_INTRO in texts and gui.more_events_settings_note() in texts
+        assert gui.more_events_settings_note() == "Default 30%; Owner's Defaults 50%."
         assert gui.MORE_EVENTS_REPLACE_LABEL + ":" in texts and "0%" in texts and "100%" in texts
         scale, box = window._vf2_scale, window._vf2_box
         assert (float(scale.cget("from")), float(scale.cget("to")), float(scale.cget("resolution"))) == (0, 100, 5)

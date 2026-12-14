@@ -48,7 +48,11 @@ LABELLED = {"TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton", 
 DATA = re.compile(r"^[\s\d.,:;%$()+\-/#x×?]*$")
 # The windows (test_gui_window_layout.WINDOWS) not all of whose words come through the lookup yet. A pull request that
 # brings a window's last words through it takes the window off; none is ever added.
-FIT_PENDING = frozenset(layout.WINDOWS)
+FIT_PENDING = frozenset(layout.WINDOWS) - {
+    # the main window, the Patches and Upscaling tabs and their windows (groups A and B)
+    "main-patches", "main-picture", "apply-complete", "patch-selection-settings", "difficulty-sliders",
+    "skin-tone-settings", "more-events-settings",
+    *(f"settings-{setting_id}" for setting_id in layout._sliders.SETTING_IDS)}
 
 
 def longer(english: str) -> str:
@@ -105,13 +109,17 @@ def test_every_window_still_to_fit_is_a_window():
 
 
 def _shown(widget) -> bool:
+    """On screen: the widget and every window it is in are mapped (a page inside a canvas, as the main window's tabs,
+    stays "mapped" while its tab is not the one shown)."""
     try:
-        return bool(widget.winfo_ismapped())
+        return bool(widget.winfo_viewable())
     except tk.TclError:
         return False
 
 
-def unmarked(top) -> list[str]:
+def unmarked(top, data=frozenset()) -> list[str]:
+    """Each word on screen in `top` that did not come through the lookup, but those holding one of `data` (the test
+    family's names, the test's folders)."""
     found = []
 
     def visit(widget):
@@ -120,7 +128,7 @@ def unmarked(top) -> list[str]:
                 continue
             if child.winfo_class() in LABELLED and _shown(child):
                 text = str(child.cget("text"))
-                if text and not DATA.match(text) and OPEN not in text:
+                if text and not DATA.match(text) and OPEN not in text and not any(d and d in text for d in data):
                     found.append(f"{layout._name(child)}: {text[:80]!r}")
             elif child.winfo_class() == "TNotebook":
                 for tab in child.tabs():
@@ -153,10 +161,10 @@ def test_every_window_fits_a_long_translation(name, percent, long_translation, t
         windows = layout.open_window(p, name)
         assert windows, f"{name} did not open"
         problems, words = [], []
-        family = _family_words()
+        data = _family_words() | {str(tmp_path)}      # and the test's own folders, shown as paths
         for window in windows:
             problems += layout.layout_problems(window)
-            words += [u for u in unmarked(window) if not any(person and person in u for person in family)]
+            words += unmarked(window, data)
         assert not problems, f"{name} at {percent}% with a long translation:\n" + "\n".join(problems)
         if name in FIT_PENDING:
             assert words, f"{name}: every word comes through the lookup now: take it off FIT_PENDING"
