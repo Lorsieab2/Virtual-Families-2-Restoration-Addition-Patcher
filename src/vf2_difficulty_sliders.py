@@ -451,6 +451,15 @@ VF2_SLIDER_HOOKS_CPP = r"""
 extern "C" __declspec(allocate(".vf2sldr"))
 volatile unsigned int gVF2SliderTenths[__VF2_SLIDER_COUNT__] = {__VF2_SLIDER_DEFAULTS__};
 
+// The Money Doubler and the Food Doubler (the owner, 2026-12-13: the Virtual Villagers patcher's Tech and Food Point
+// Doublers, in money; src/vf2_difficulty_sliders.py DOUBLERS_*). .vf2dbl: "VDBL", its version (1), the bits the family
+// owns (bit 0 the Money Doubler, bit 1 the Food Doubler) and a spare word. vf2upgrades_b200.dll finds the section in
+// the running executable and writes the bits from the save's Doublers file after each load and at each purchase;
+// theGameState::Init (a new family, Start Over) clears them here. 0, or a game without the DLL: the normal game.
+#pragma section(".vf2dbl", read, write)
+extern "C" __declspec(allocate(".vf2dbl"))
+volatile unsigned int gVF2Doublers[4] = {__VF2_DOUBLERS_DEFAULTS__};
+
 __VF2_SLIDER_MATH__
 
 extern "C" unsigned __int64 __rdtsc(void);
@@ -526,6 +535,7 @@ extern "C" void __fastcall VF2SliderAdvanceCareer(CVillagerSkills *skills, void 
 extern "C" void __fastcall VF2SliderSalaryAdjust(CMoney *money, void *, float amount, bool advanceAchievements) {
     unsigned int t = VF2SliderTenths(4);
     if (t != VF2S_ONE) amount = amount * (float)t / 10.0f;
+    if ((gVF2Doublers[2] & 1u) && amount > 0.0f) amount *= 2.0f;   // the Money Doubler: a payment, never a loss
     VF2MoneyAdjustAndAward(money, 0, amount, advanceAchievements);
 }
 
@@ -570,6 +580,20 @@ extern "C" int __cdecl VF2SliderScaleFoodGain(int amount) {
     unsigned int t = VF2SliderTenths(6);
     if (t == VF2S_ONE || amount <= 0) return amount;
     return (int)vf2s_scale((unsigned int)amount, t, VF2SliderNext() % 10u);
+}
+
+// The Food Doubler: the grocery bag's food (+150, an organic one +250), the one food source Virtual Families 2 has (the
+// Virtual Villagers patcher's scope: never a purchase, the Food Club, a cheat or an event). Then VF2FoodAdjustAndAward,
+// as every food gain (the Food Gained slider stacks).
+extern "C" void __fastcall VF2DoublerFoodSourceAdjust(CFoodStore *store, void *, int amount) {
+    if ((gVF2Doublers[2] & 2u) && amount > 0) amount = amount > 0x3FFFFFFF ? 0x7FFFFFFF : amount * 2;
+    VF2FoodAdjustAndAward(store, 0, amount);
+}
+
+// theGameState::Init's Achievement.Reset (VF2ResetAchievementsForNewVillage): a new family or Start Over owns no
+// Doubler. A load goes on to the DLL, which writes the save's own bits.
+extern "C" void __cdecl VF2DoublersNewVillage() {
+    gVF2Doublers[2] = 0u;
 }
 
 // 7 Age Timer Speed: AllVillagersTimeflowUpkeep's `call GetSecondsFromGameStart; sub eax, edi; add [accumulator],
@@ -631,11 +655,24 @@ HOOK_SYMBOLS = {
     "skill_success": "_VF2SliderCareerSuccessRoll",
     "collectibles": "_VF2SliderCollectibleRoll",
     "events": "@VF2SliderEventTimerSeconds@8",
+    "food_source": "@VF2DoublerFoodSourceAdjust@12",
 }
+
+# The Money Doubler and the Food Doubler (the owner, 2026-12-13): the executable's .vf2dbl section, four words.
+DOUBLERS_SECTION = ".vf2dbl"
+DOUBLERS_SYMBOL = "_gVF2Doublers"
+DOUBLERS_MAGIC = 0x4C424456           # "VDBL"
+DOUBLERS_VERSION = 1
+DOUBLERS_BITS_WORD = 2                # bit 0 the Money Doubler, bit 1 the Food Doubler
+DOUBLER_MONEY_BIT = 1
+DOUBLER_FOOD_BIT = 2
+DOUBLERS_WORDS = (DOUBLERS_MAGIC, DOUBLERS_VERSION, 0, 0)
+DOUBLERS_NEW_VILLAGE_SYMBOL = "_VF2DoublersNewVillage"
 
 
 def hooks_cpp() -> str:
     """The hooks' C++ with the shared arithmetic in place and one .vf2sldr word per slider, each 10 (1x)."""
     return (VF2_SLIDER_HOOKS_CPP.replace("__VF2_SLIDER_MATH__", VF2_SLIDER_MATH_C.strip())
             .replace("__VF2_SLIDER_COUNT__", str(SLIDER_COUNT))
+            .replace("__VF2_DOUBLERS_DEFAULTS__", ", ".join(f"{w:#x}u" for w in DOUBLERS_WORDS))
             .replace("__VF2_SLIDER_DEFAULTS__", ", ".join([str(ONE_TENTHS)] * SLIDER_COUNT)))

@@ -51,6 +51,22 @@ class MoveTests(Base):
         self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
         self.assertNotIn(Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat"), after)
 
+    def test_the_doublers_file_moves_with_the_family(self):
+        """The Money and Food Doublers file moves byte for byte with its save (it still names it); the source has
+        none left."""
+        from test_sidecar_rekey import doublers_sidecar
+        save, previous = self.save.read_bytes(), self.previous.read_bytes()
+        self.put(f"{DATA}/Doublers/Virtual Families 21.ldw.dat", doublers_sidecar(save, 2))
+        self.put(f"{DATA}/Doublers/Virtual Families 221.ldw.dat", doublers_sidecar(previous, 3))
+        before = self.snapshot()
+        self.move()
+        after = self.snapshot()
+        for old, new in ((1, 4), (21, 24)):
+            self.assertNotIn(Path(f"{DATA}/Doublers/Virtual Families 2{old}.ldw.dat"), after)
+            side = after[Path(f"{DATA}/Doublers/Virtual Families 2{new}.ldw.dat")]
+            self.assertEqual(side, before[Path(f"{DATA}/Doublers/Virtual Families 2{old}.ldw.dat")])
+            self.assertTrue(cs.sidecar_describes("Doublers", side, after[Path(f"Virtual Families 2{new}.ldw")]))
+
     def test_everything_of_the_slot_moves_and_the_source_is_left_empty(self):
         before = self.snapshot()
         result = self.move()

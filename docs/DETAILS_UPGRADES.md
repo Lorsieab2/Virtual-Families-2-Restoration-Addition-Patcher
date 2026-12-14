@@ -60,6 +60,8 @@ is stock and required.
 | Upgrade Me! (the store) | - | The game's own Upgrade Me! page, exactly as before. |
 | Grant Running to All Family Members | $1,000,000 | For the whole family (the owner, 2026-12-13: VV2's Tech screen row, ApplyVV2RunningToAll): every living family member's Running dislike is removed; the like goes in their first empty Likes place unless they like running already or the places are full. Paid once, when anyone changed (a dislike alone counts, as VV2). Result: VV2's four counts ("Granted Running to N family members.", ...). |
 | All Family Members are Exactly 18 | $1,000,000 | For the whole family (VV2's ApplyVV2AgeToAll): every living family member's age becomes 360 age units, as Set Age to 18 writes it. Paid once, when anyone changed. Result: "Set N family members to Age 18." and the skipped count. |
+| Money Doubler | $500,000 | VV's Tech Point Doubler, in money (the owner, 2026-12-13): every salary payment is doubled (`VF2SliderSalaryAdjust`, after the 4 Salary Payouts slider; never a loss). VV's picture 104; VV's checkmark while owned; owned, the button says Remove, which takes it away at once with no refund ("%s was removed. No refund was issued."). Result: "%s completed." |
+| Food Doubler | $500,000 | VV's Food Point Doubler: each grocery bag's food is doubled (the grocery bag's CFoodStore::Adjust call, `VF2DoublerFoodSourceAdjust`, before the Food Gained slider; capped at 2,147,483,647). Picture 105; the rest as the Money Doubler. |
 
 Every row asks VV's question first ("Do you want to buy %s for %s? Press OK to confirm, or Cancel."; Change
 Appearance too, before its chooser opens, as VV's ConfirmVV2Upgrade) and shows VV's result ("%s completed.", "Not enough money.", ...). The price is paid only on OK, and only when something
@@ -127,6 +129,25 @@ written.
 - The looks are kept per person in a sidecar beside the save (`looks_common.h`'s store, "VFP HEAD LOOK 1"), and
   follow renames like Original Looks.
 
+## The Doublers
+
+- The owned bits are word 2 of the executable's `.vf2dbl` section (`src/vf2_difficulty_sliders.py`, beside the
+  sliders' `.vf2sldr`: "VDBL", version 1, the bits, a spare word; bit 0 the Money Doubler, bit 1 the Food Doubler).
+  The exe's own hooks read it; `theGameState::Init` (a new family, Start Over) clears it through
+  `VF2ResetAchievementsForNewVillage`. The DLL finds the section by name, size and magic in the running image; an
+  executable without it refuses the Doublers ("The Doublers need the game patched again with this patcher.").
+- The B200 generator (`work/patch_mobile_furniture_pack.py`, `patch_difficulty_sliders`) retargets the one
+  CFoodStore::Adjust call whose bytes are `57 B9 <FoodStore> E8 <rel32> 81 3D` (the grocery bag: push edi; mov ecx,
+  FoodStore; call; cmp dword ptr [...]; in the vanilla executable at 0x442BF6) to `VF2DoublerFoodSourceAdjust`, and
+  stops the build unless exactly one is found. The salary sites are the 4 Salary Payouts slider's own.
+- Per save: `Virtual Families 2 Patcher Data\Doublers\<save file>.dat`, 48 bytes ("VF2DBLRS", version 1,
+  "VF2B200", the size, the save's FNV-1a 64 hash and size, the bits, the FNV checksum), b200slots' rules: the DLL
+  chains theGameState's Load (+34h) and Save (+38h) vtable slots as the layers and slots DLLs do (the vtable found
+  through the constructor pin `gs_ctor`, the slots' stock functions proved by `gs_load` and `gs_save`). A save writes
+  the file only while a Doubler is owned; the game's rotation of the save to slot + 20 moves the file with it; a load
+  reads this save's file, else the backup's when it names the save. `src/vf2_copy_slot.py` reads it
+  (`SIDECAR_FOLDERS`), so Copy, Move, Rename, Delete Player Slot, Game Speed and Back Up / Restore Saves carry it.
+
 ## The log
 
 - Grant Youth and Set Age to 18: a "Values changed" record (`B200History_Values`, How: "Grant Youth (Upgrades)" /
@@ -141,6 +162,9 @@ written.
   changed", "All Family Members are Exactly 18 (Upgrades)"), and the purchase one more "Cheat" record for no one
   (Paid, Family members changed, Running granted / dislikes removed, Money before -> after); Cancel, not enough money
   and nothing to change are "Purchase cancelled" / "Purchase refused" records.
+- The Doublers: a "Cheat" record for no one ("Money Doubler" / "Food Doubler": Paid, Money before -> after, "Money
+  Doubler: off -> on"; a removal "Removed: ..." and "on -> off"); Cancel, not enough money and an executable without
+  the Doublers are "Purchase cancelled" / "Purchase refused" records.
 
 ## Decisions needed (owner)
 

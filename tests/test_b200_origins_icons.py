@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "runtime" / "native"
 UP = NATIVE / "b200upgrades"
 RECORD = json.loads((ROOT / "data" / "origins_icons_source.json").read_text(encoding="utf-8"))
-VV_NUMBERS = {"106-grant-youth.ico": 106, "108-grant-running.ico": 108, "109-upgrade-checkmark.ico": 109}
+VV_NUMBERS = {"104-tech-point-doubler.ico": 104, "105-food-point-doubler.ico": 105, "106-grant-youth.ico": 106,
+              "108-grant-running.ico": 108, "109-upgrade-checkmark.ico": 109}
 
 
 def _git_blob(data: bytes) -> str:
@@ -72,8 +73,22 @@ def test_the_rows_have_vvs_picture_and_badge_places():
 
 def test_the_badge_is_shown_only_where_vv_shows_it():
     src = (UP / "b200upgrades.cpp").read_text(encoding="utf-8")
-    assert "static bool RowChecked(int) { return false; }" in src
+    # VV shows the badge only on an owned Tech or Food Point Doubler: here an owned Money or Food Doubler
+    assert ("static bool RowChecked(int row) {\n    return (row == ROW_MONEY_DOUBLER || row == ROW_FOOD_DOUBLER) && "
+            "DoublerOwned(row);\n}") in src.replace("\r\n", "\n")
     proc = src[src.index("static INT_PTR CALLBACK UpgradesProc("):]
     proc = proc[:proc.index("if (msg == WM_COMMAND")]
     assert "SetIcon(dlg, kRows[i] + ID_UP_ICON, kRowIcons[i]);" in proc
     assert "ShowWindow(GetDlgItem(dlg, kRows[i] + ID_UP_CHECK), RowChecked(kRows[i]) ? SW_SHOW : SW_HIDE);" in proc
+
+
+def test_the_doublers_have_vvs_pictures_and_the_checkmark_while_owned():
+    src = (UP / "b200upgrades.cpp").read_text(encoding="utf-8")
+    assert "enum { ICON_MONEY_DOUBLER = 104, ICON_FOOD_DOUBLER = 105 };" in src
+    assert "static const int kDoublerIcons[] = { ICON_MONEY_DOUBLER, ICON_FOOD_DOUBLER };" in src
+    proc = src[src.index("static INT_PTR CALLBACK UpgradesProc("):]
+    proc = proc[:proc.index("if (msg == WM_COMMAND")]
+    assert "SetIcon(dlg, kDoublerRows[i] + ID_UP_ICON, kDoublerIcons[i]);" in proc
+    assert ("ShowWindow(GetDlgItem(dlg, kDoublerRows[i] + ID_UP_CHECK), RowChecked(kDoublerRows[i]) ? SW_SHOW : "
+            "SW_HIDE);") in proc
+    assert 'DoublerOwned(kDoublerRows[i]) ? TRW(L"Remove") : TRW(L"Buy")' in proc

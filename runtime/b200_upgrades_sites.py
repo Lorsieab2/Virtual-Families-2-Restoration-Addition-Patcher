@@ -118,7 +118,56 @@ CALC_PRICE = Pin(
     "multiplier stub at +8Ch: push eax; call VF2ApplyPriceMultiplier (+8Dh); add esp, 4.",
 )
 
-PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER, CALC_PRICE]
+
+# The Money Doubler and the Food Doubler (the owner, 2026-12-13): their owned bits are kept per save in a file beside
+# it, as the Scrollable Item Slots and Furniture Layering files are: theGameState's Load and Save vtable slots are
+# chained (another companion's handler there is chained to), and these three runs are runtime/b200_layers_sites.py's
+# own (the same bytes and masks; the first 5 bytes of Load and Save are wildcards, Up to 28 Children's entry jmp).
+GS_CTOR = Pin(
+    "gs_ctor",
+    "558BEC6AFF68C82B4F0064A100000000505156A100C6590033C5508D45F464A3000000008BF18975F08D4E08E8BFFEFFFF8BCEE808C1"
+    "FDFFC70654C54F00B9E8C0B600C786D85C020000040000C786DC5C020000030000C686E05C020000C786C05C020000000000C786B85C"
+    "020002000000C745FC00000000C705E8C0B600F4010000C705ECC0B600F4010000E87E4E0300B9E8C0B600E8F4500300C786C45C0200"
+    "FFFFFFFFE8A5B1FDFF83C0788BCE8986E45C0200E8C50600006A008BCEE84C09000084C075078BCEE8D10500008BC68B4DF464890D00"
+    "000000595E8BE55DC3",
+    (6, 20, 45, 52, 58, 63, 123, 133, 142, 147, 152, 167, 183, 192, 203),
+    "theGameState::theGameState(): stores the vtable (+3Ah) and loads the settings file directly, Load(0) (+0BFh).",
+)
+GS_LOAD = Pin(
+    "gs_load",
+    "558BECB8AC5B0200E823500300A100C6590033C58945FC53568B75088BD985F60F85A10000005668900000008D856CFFFFFF50E8B8BA"
+    "FDFF84C00F849B050000578BFB8D83205B0200F7DF8DB56CFFFFFF68A8C54F001BFFB92400000023F86A00F3A568B0C54F00E8B3B8FD"
+    "FF83C40C5F85C0741B5EC683295B020001B0015B8B4DFC33CDE8564D03008BE55DC2040068A8C54F006A0068C0C54F00E87FB8FDFF83"
+    "C40C85C00F841B0500005EC683295B020000B0015B8B4DFC33CDE81F4D03008BE55DC204008D8D54A4FDFFE80EF4FFFF5668185B0200"
+    "8D8554A4FDFF8BCB50E80ABAFDFF84C0",
+    (0, 1, 9, 14, 34, 52, 60, 82, 100, 105, 134, 145, 152, 157, 168, 189, 206, 226),
+    "theGameState::Load(int slot), head: 0 = the settings file, 1..5 a family; ret 4.",
+)
+GS_SAVE = Pin(
+    "gs_save",
+    "558BEC837D0800568BF175208BD68D86205B0200F7DA6A001BD2689000000023D052E8D9B5FDFF5E5DC204008D8668010000B9B8F459"
+    "0050E8C373F6FF",
+    (0, 1, 35, 51, 57),
+    "theGameState::Save(int slot), head: 0 = the settings file, 1..5 a family; ret 4.",
+)
+GS_VTABLE_FIELD = 0x3A                  # gs_ctor: mov dword ptr [esi], imm32 (the vtable)
+GS_CTOR_LOAD_CALL = 0xBF                # gs_ctor: E8 rel32 to theGameState::Load (the settings file)
+GS_LOAD_VSLOT = 0x34                    # theGameState vtable slot 13
+GS_SAVE_VSLOT = 0x38                    # theGameState vtable slot 14
+LDW_PATH_VSLOT = 0x0C                   # theGameState vtable +0Ch: MakeGameStatePath(slot)
+SAVE_BACKUP_OFFSET = 0x14               # ldwGameState::Save keeps the previous save at slot + 20
+DOUBLERS_FOLDER = "Doublers"             # <save folder>\Virtual Families 2 Patcher Data\Doublers\<save file>.dat
+DOUBLERS_MAGIC = b"VF2DBLRS"
+DOUBLERS_FILE_VERSION = 1
+DOUBLERS_FILE_SIZE = 48                 # the 36-byte header, the bits (4), the FNV-1a 64 checksum (8)
+DOUBLERS_SECTION = ".vf2dbl"            # the executable's four words (src/vf2_difficulty_sliders.py DOUBLERS_*)
+DOUBLERS_SECTION_MAGIC = 0x4C424456     # "VDBL"
+DOUBLERS_SECTION_VERSION = 1
+DOUBLERS_BITS_WORD = 2
+DOUBLER_MONEY_BIT = 1
+DOUBLER_FOOD_BIT = 2
+
+PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER, CALC_PRICE, GS_CTOR, GS_LOAD, GS_SAVE]
 # calc_price is the patcher's own generated code, not stock: the stock B200 core has no multiplier stub. It must be
 # found once in every patched (matrix) executable; where it is not found once, the DLL still installs and charges the
 # base prices (Free and Guaranteed Cheats still makes them free). Every other pin is stock and required.
@@ -161,6 +210,9 @@ COST_APPEARANCE = 5_000
 # The whole family's rows (the owner, 2026-12-13): VV2's Tech screen "Grant Running to All Villagers" and "All Villagers
 # are Exactly 18", 1,000,000 tech points each (vv2_origins_icons.rc:79-97), in dollars.
 COST_ALL = 1_000_000
+# The Money Doubler and the Food Doubler (the owner, 2026-12-13): VV's Tech Point Doubler and Food Point Doubler,
+# 500,000 tech points each (vv2_origins_icons.c VV2_DOUBLER_COST), in dollars.
+COST_DOUBLER = 500_000
 YOUTH_UNITS = 700                       # Grant Youth: 35 years younger ...
 YOUTH_FLOOR_UNITS = 100                 # ... but never under 5 years
 AGE_18_UNITS = 360

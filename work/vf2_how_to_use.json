@@ -675,12 +675,12 @@
       "setting": true,
       "guide": [
         "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, like the one in our other patchers, with their pictures. After each row it opens again.",
-        "Grant Youth (-35 years; not under 5, nor a grown-up under 18), Grant Running, Set Age to 18 and Change Appearance ask first, paid only if OK changes anything. The last row opens the game's page.",
-        "For the whole family: Grant Running to All Family Members and All Family Members are Exactly 18, $1,000,000 each, paid only if someone changes.",
-        "Choose Time Skip Amount (with Time Controls on) moves the whole family forward 1 to 72 years, one Time Warp at a time, for the Time Warp's price. It is the same as Time Controls' button.",
+        "Grant Youth ($50,000; -35 years, not under 5, nor a grown-up under 18), Grant Running ($40,000), Set Age to 18 ($50,000) and Change Appearance ($5,000) ask first, paid only if OK changes anything.",
+        "For the whole family: Grant Running to All Family Members and All Family Members are Exactly 18 ($1,000,000 each, paid only if someone changes); the Money and Food Doublers ($500,000 each).",
+        "Choose Time Skip Amount (with Time Controls on) moves the whole family forward 1 to 72 years, a Time Warp at a time, at the Time Warp's price. The last row opens the game's page.",
         "Change Appearance shows the head and body in the person's skin tone (with Skin Tones on). Its head look can be Auto (old from 45), Young, Old or Random; only the pictures change, never the age.",
         "It also has Random head, Random body, Undo changes, Reset to original, the skin tone, and Gender presentation and Change sex... (with Change Sex and Gender Presentation); those last three are free.",
-        "The prices start at the other patchers' ($50,000, $40,000, $50,000 and $5,000) and follow the Prices slider and the price cheats, as the store does. With Free and Guaranteed Cheats they are free.",
+        "Money Doubler doubles pay, Food Doubler grocery food; Remove: no refund. Prices follow the Prices slider and price cheats; free with Free and Guaranteed Cheats.",
         "Every change goes to the Family History log; head looks are kept in a small file beside your saves. Needs Fix Vanilla Game Bugs. On by default. Not yet tested in a running game."
       ]
     },
