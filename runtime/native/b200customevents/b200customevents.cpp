@@ -1816,16 +1816,24 @@ static unsigned char *MeFindTree() {
     return (unsigned char *)(size_t)tree;
 }
 
-// The current generation's record (CFamilyTree::GetCurrentFamily: generations at +4, the record at g * 0x6C8 - 0x6C0,
-// used when its first byte is set), or 0.
-static const unsigned char *MeCurrentFamily() {
+// The Family Tree's generations (at +4; 0 with no Family Tree), as Last Names reads them (b200lastnames.cpp
+// Generations, RecordOf).
+static int MeGenerations() {
     if (!gMeTreeTried) { gMeTreeTried = true; gMeTree = MeFindTree(); }
     if (!gMeTree) return 0;
     int g = MeI32(gMeTree, LN_TREE_GENERATIONS_FIELD);
-    if (g < 1 || g > (int)LN_TREE_GENERATIONS) return 0;
+    return g < 1 || g > (int)LN_TREE_GENERATIONS ? 0 : g;
+}
+
+// Generation g's record (1 the first .. the current one: at g * 0x6C8 - 0x6C0, used when its first byte is set), or 0.
+static const unsigned char *MeFamilyRecord(int g) {
+    if (g < 1 || g > MeGenerations()) return 0;
     const unsigned char *rec = gMeTree + g * LN_FAMILY_RECORD_SIZE - LN_FAMILY_RECORD_BASE;
     return rec[0] ? rec : 0;
 }
+
+// The current generation's record (CFamilyTree::GetCurrentFamily), or 0.
+static const unsigned char *MeCurrentFamily() { return MeFamilyRecord(MeGenerations()); }
 
 // A recorded parent's slot (place 0 the first, 1 the second; -1 none, or no longer living: ReportDeath writes -1).
 static int MeParentSlot(const unsigned char *rec, int place) {
@@ -1868,14 +1876,39 @@ static int MeLoggedSpouseAtHome(int slot) {
     return -1;
 }
 
+static bool MeSameName(const unsigned char *a, const unsigned char *b);
+
+// One of an earlier generation's two recorded parents (place 0 the first, 1 the second) who is still that family
+// member at home: the record's slot holds the villager the record names, as the Family History DLL's TreeRole checks
+// it (the game never writes -1 into an earlier record for someone it no longer counts: the slot may hold someone
+// else by now); else -1.
+static int MeRecordedAtHome(const unsigned char *rec, int place) {
+    int slot = MeParentSlot(rec, place);
+    const unsigned char *v = MeVillager(slot);
+    const unsigned char *peep = rec + (place == 0 ? LN_RECORD_PARENT1 : LN_RECORD_PARENT2);
+    return v && MeSameName(peep, v + ME_V_NAME) ? slot : -1;
+}
+
+// The one rule of needs 9 and 11 and {spouse} (the main PC's ruling; VV keeps no marriage, so it has no such need):
+// anyone with a living spouse at home, any generation. The current couple first; then each earlier generation's
+// couple (the grandparents who live on with the family after a Next Generation); then, for anyone of no recorded
+// couple, the Family History log's "Current spouse of" (when that DLL is loaded).
 static int MeSpouseAtHome(int slot) {
     const unsigned char *rec = MeCurrentFamily();
     if (slot < 0) return -1;
     int a = rec ? MeParentSlot(rec, 0) : -1, b = rec ? MeParentSlot(rec, 1) : -1;
-    if (a < 0 || b < 0 || a == b) return slot != a && slot != b ? MeLoggedSpouseAtHome(slot) : -1;
-    int other = slot == a ? b : slot == b ? a : -1;
-    if (other < 0) return MeLoggedSpouseAtHome(slot);   // not of the recorded couple: the log may know their spouse
-    return MeHome(other) ? other : -1;
+    if (a >= 0 && b >= 0 && a != b && (slot == a || slot == b)) {
+        int other = slot == a ? b : a;
+        return MeHome(other) ? other : -1;
+    }
+    if (slot == a || slot == b) return -1;   // of the current couple, with no spouse left
+    for (int g = MeGenerations() - 1; g >= 1; --g) {
+        const unsigned char *old = MeFamilyRecord(g);
+        if (!old) continue;
+        int p = MeRecordedAtHome(old, 0), q = MeRecordedAtHome(old, 1);
+        if (slot == p || slot == q) return p >= 0 && q >= 0 && p != q ? (slot == p ? q : p) : -1;
+    }
+    return MeLoggedSpouseAtHome(slot);   // of no recorded couple: the log may know their spouse
 }
 
 // A child of the current generation: one of the record's six (+0x1B8, 0xD8 apart) or one of Up to 28 Children's.
@@ -1944,7 +1977,7 @@ static bool MeChildOf(int child, int parent) {
 }
 
 // ME_Q_CAREER: CVillagerSkills::CareerType (villager +0x6B8C: -1 none 0; up to 0x25 1; up to 0x5E 2; else 3).
-// ME_Q_MARRIED: 1 for one of the recorded couple with the other at home. ME_Q_CHILD_OF (slot = child | parent << 8).
+// ME_Q_MARRIED: 1 with a spouse at home (MeSpouseAtHome: a couple of any generation). ME_Q_CHILD_OF (slot = child | parent << 8).
 // ME_Q_SPOUSE: that spouse's slot (MeSpouseAtHome), -1 none.
 static int __cdecl MeFactFromGame(int what, int slot) {
     if (what == ME_Q_CAREER) {
@@ -1975,10 +2008,10 @@ static bool MeHasOwnChild(int person, const int *people, int n) {
     return false;
 }
 
-// The spouse at home MeSpouseAtHome finds: the Family Tree's couple record, which holds a same-sex marriage too (the
-// executable's Accept finalization writes it through CFamilyTree::UpdateParents once its same-sex pair is resolved:
-// patch_marriage_finalization_for_same_sex), else the Family History log's "Current spouse of". Never the
-// executable's same-sex fallback pair, which also pairs a proposal never accepted. -1: none at home.
+// The spouse at home MeSpouseAtHome finds: a Family Tree couple record of any generation, which holds a same-sex
+// marriage too (the executable's Accept finalization writes it through CFamilyTree::UpdateParents once its same-sex
+// pair is resolved: patch_marriage_finalization_for_same_sex), else the Family History log's "Current spouse of".
+// Never the executable's same-sex fallback pair, which also pairs a proposal never accepted. -1: none at home.
 static int MeSpouse(int person) {
     if (person < 0 || !MeCanQuery()) return -1;
     int s = gMeFact(ME_Q_SPOUSE, person);
