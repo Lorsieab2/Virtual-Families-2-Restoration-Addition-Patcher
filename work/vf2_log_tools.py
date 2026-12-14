@@ -105,8 +105,9 @@ build, the first-load cross-check and its re-arm markers, and its questions to t
 Not copied from Virtual Families 1, because Virtual Families 2 does not have it or its docs do not establish it:
     * the second older copy N+40: Virtual Families 2 keeps only N+20 (docs/vf2-save-format.md section 1, "N+40
       files: none");
-    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's files sit
-      beside the game, docs/vf2-save-format.md section 1);
+    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's settings
+      sit beside the game; its only per-slot file is a paid time skip under way, not a setting, docs/vf2-save-format.md
+      section 1);
     * the ranges of dirtiness, the toilet need (poo) and fertility: no Virtual Families 2 doc or code states their
       setters' ranges, so they are not checked;
     * the upper end of happiness and hunger: runtime/native/b200story/b200story.cpp says SetHappiness and SetHunger
