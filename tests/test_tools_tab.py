@@ -721,6 +721,28 @@ class ToolsTabTests(unittest.TestCase):
                       "written again the next time a family window shows it.", self.app.log_text.get("1.0", "end"))
         dialog.destroy()
 
+    def test_a_copy_says_a_time_skip_under_way_was_not_copied(self):
+        """Copy leaves a time skip under way out (a second time skip of one purchase) and says so in its message and
+        in the Run Log."""
+        from test_copy_slot import TIME_SKIP, time_skip_file
+        self._real_saves()
+        skip = self.folder / TIME_SKIP / "Virtual Families 21.ldw.dat"
+        skip.parent.mkdir(parents=True)
+        skip.write_bytes(time_skip_file())
+        dialog = self.app.copy_player_slot()
+        self._pick_target(dialog, "Save 4 (empty)")
+        dialog._vf2_name_var.set("The Copies")
+        with mock.patch.object(self.app, "_confirm_copy", return_value=True):
+            dialog._vf2_start()
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat").exists())
+        shown = self.info.call_args[0][1]
+        self.assertIn("Not copied: Virtual Families 21.ldw.dat (the time skip under way, years lived 6 of 20: it goes "
+                      "on in Save 1 and Save 4 starts with none, so it is never lived or paid for twice).", shown)
+        self.assertIn("Copy Player Slot: Virtual Families 2 Patcher Data\\Time Skip\\Virtual Families 21.ldw.dat was "
+                      "not copied (the time skip under way, years lived 6 of 20: it goes on in Save 1 and Save 4 "
+                      "starts with none, so it is never lived or paid for twice).", self.app.log_text.get("1.0", "end"))
+        dialog.destroy()
+
     def test_a_move_recycles_the_old_reconciliation_report_and_says_so_in_the_run_log(self):
         import vf2_move_slot as ms
         from test_delete_slot import FakeBin
