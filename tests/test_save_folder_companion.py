@@ -116,7 +116,12 @@ def test_the_exporter_ships_it_with_every_patch(tmp_path, monkeypatch):
     monkeypatch.setattr(X, "require_vf2_pe32_x86", lambda path, label: None)
     records = X.save_folder_asset_patches(tmp_path / "bundle", dll, contract)
     assert [r["file_path"] for r in records] == ["Virtual Families 2 Patcher Files/VF2 Save Folder.dll"]
-    assert "requires" not in records[0]                                  # no setting needs it: every patch
+    assert records[0]["requires"] == []                                  # no setting needs it: every patch
+    import verify_offline_bundle_zip as V
+    assert V._requires(records[0], "save folder record") == []           # the release gate accepts it
+    import offline_vf2_patcher as P
+    assert P.record_requires(records[0], "save folder record") == ()     # the patcher applies it with every patch
+    assert P.record_is_active(P.record_requires(records[0], "r"), set())
     rel = (ROOT / "work" / "export_release_bundle.py").read_text(encoding="utf-8")
     assert '("--save-folder-companion", args.save_folder_companion)' in rel and "VF2 Save Folder.dll" in rel
     assert '"build_save_folder.bat"' in (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
@@ -148,3 +153,14 @@ def test_the_native_save_folder_cuts_the_name_at_the_first_dot():
     for rel in ("b200gamelog/b200gamelog.cpp", "b200customevents/b200customevents_writer.inc"):
         text = (NATIVE / rel).read_text(encoding="utf-8")
         assert '#include "../common/save_folder.h"' in text and "vf_save_folder_w(" in text, rel
+
+def test_every_dll_the_release_ships_is_built_with_warnings_as_errors():
+    """Every DLL a build script makes (cl ... /LD) is compiled at /W4 /WX, as the patcher's other DLLs are; a harness
+    .exe is a test tool and not held to it. The Custom Save Folder's script was the one without them."""
+    scripts = sorted(NATIVE.glob("build_*.bat"))
+    assert any(p.name == "build_save_folder.bat" for p in scripts)
+    for script in scripts:
+        for line in script.read_text(encoding="utf-8").splitlines():
+            words = line.split()
+            if words[:1] == ["cl"] and "/LD" in words:
+                assert "/W4" in words and "/WX" in words, script.name + ": " + line
