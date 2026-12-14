@@ -317,6 +317,7 @@
         "AI 4K Filter (Sharp Full Screen Picture): its switch. With it on, the picture is redrawn sharp at your screen's size, and Off keeps black bars at the sides.",
         "Its styles: AI 4K Filter (the default), the picture redrawn sharp and smooth; Pixel-Sharp, each game pixel a crisp square block, only the seams softened. Grayed out while the filter is off.",
         "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
+        "HD Graphics: Disabled (the default), 2x or 4x (Owner's Defaults): the art redrawn at 2x or 4x the detail, same sizes on screen. **Needs Fix Vanilla Game Bugs**.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
         "Each choice is saved at once and used the next time you apply the patches. Default Patches, Select All and Owner's Defaults put back Picture size Off, the AI 4K Filter style and Strength 50."
       ]

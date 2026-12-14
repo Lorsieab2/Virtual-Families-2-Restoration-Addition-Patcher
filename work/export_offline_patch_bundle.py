@@ -25,6 +25,8 @@ import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
 
 
 SOURCE_DIR = Path(__file__).resolve().parent
+# HD Graphics' pre-made art in the repository (assets/hd_art/vf2/<k>x), shipped beside the patcher as hd_art/<k>x.
+HD_ART_SOURCE = SOURCE_DIR.parent / "assets" / "hd_art" / "vf2"
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
@@ -122,6 +124,9 @@ GUI_TOOL_FILES = (
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
+    # HD Graphics' art installer (the Virtual Villagers Fun Patcher's src/package_hd_art.py, byte for byte;
+    # tests/test_b200_hd_renderer.py): installs the HD art for the chosen scale beside vf2sharp_b200.dll.
+    "package_hd_art.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -6359,6 +6364,16 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / "word-lists").mkdir(exist_ok=True)
         shutil.copy2(WORD_LISTS_SOURCE / name, files_dir / "word-lists" / name)
         translation_files.append(f"word-lists/{name}")
+    # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
+    # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
+    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x") if (p / "listing.json").is_file()):
+        for source in sorted(p for p in scale_dir.rglob("*") if p.is_file()):
+            rel = source.relative_to(HD_ART_SOURCE.parent).as_posix()   # vf2/<k>x/... -> hd_art/<k>x/...
+            rel = "hd_art/" + rel.split("/", 1)[1]
+            target = files_dir.joinpath(*rel.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            translation_files.append(rel)
     shutil.copy2(SOURCE_DIR / "vf2_crash_capture.py", files_dir / "vf2_crash_capture.py")
     (files_dir / "crash-capture-manifest.template.json").write_text(
         json.dumps(

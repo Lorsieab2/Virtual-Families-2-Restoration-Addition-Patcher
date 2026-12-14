@@ -164,6 +164,7 @@ REQUIRED_RUNNERS = {
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",
     "vf2_picture_preview.py",
+    "package_hd_art.py",
     "picture_kit/__init__.py",
     "picture_kit/__main__.py",
     "picture_kit/studio.py",
