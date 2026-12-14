@@ -6313,77 +6313,107 @@ TRANSLATION_RECORD_CLEAN = "clean"
 
 
 class TranslationRecordError(ValueError):
-    """translations/manifest.json is missing or unreadable: a release ships no translation without it."""
+    """The release is refused: translations/manifest.json is missing or unreadable, or a translation that would ship
+    is not listed clean in it with exactly its bytes' SHA-256 (every such file is named)."""
 
 
-def translation_record(folder: Path | None = None) -> dict:
-    """translations/manifest.json's "files" ({file name: entry}), written by scripts/translation_record.py
-    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
-    passed the VirusTotal scan and the validator; a flagged or unscanned file is left out of it. A release ships only
-    what it lists, so a missing or unreadable record stops the export (TranslationRecordError)."""
-    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
-    try:
-        files = json.loads(path.read_text(encoding="utf-8"))["files"]
-    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
-        files = exc
+TRANSLATION_REFUSAL = (
+    "only translations that translations/manifest.json lists as clean, with a matching SHA-256, can ship; commit "
+    "the manifest from translation-record.yml's translation-manifest download (or VT_API_KEY=<key> python -I "
+    "scripts/translation_record.py; a file it leaves out must be removed) and export again"
+)
+
+
+def manifest_files(data) -> dict:
+    """translations/manifest.json's {"<name>.tsv": entry} (read as JSON), as the Virtual Villagers Fun Patcher's
+    manifest_files. Stricter: a manifest of any other shape refuses the export (TranslationRecordError) instead of
+    listing nothing."""
+    files = data.get("files") if isinstance(data, dict) else None
     if not isinstance(files, dict):
         raise TranslationRecordError(
-            f"translations/{TRANSLATION_RECORD} is missing or unreadable ({path}: {files!r}): a release ships only the "
-            "translations it records as scanned clean. Commit the current record (VT_API_KEY=<key> python -I "
-            "scripts/translation_record.py, or the Translation record run's translation-manifest download) and "
-            "export again."
+            f"translations/{TRANSLATION_RECORD} is not a manifest (no \"files\" object), so no translation can ship: "
+            + TRANSLATION_REFUSAL
         )
     return files
 
 
-def translation_not_shipped(path: Path, record: dict) -> str:
-    """Why a release leaves this translations/*.tsv out, or "" when it ships: the record must list it with verdict
-    "clean", a scan date, this game, not a test file, and exactly its SHA-256 (a file changed after the scan is not
-    the file that was scanned); and it must be a usable file of this game that is not a "(TEST)" one."""
-    import vf2_translation_format as tfmt
-    if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
-        return 'a "(TEST)" translation, never shipped'
-    data = path.read_bytes()
-    parsed = tfmt.parse_bytes(data, tfmt.GAME)
-    if parsed.fatal or not tfmt.validate(parsed, None).usable:
-        return "the translation format refuses it"
-    if tfmt.is_test_file(parsed):
-        return 'a "(TEST)" translation, never shipped'
-    entry = record.get(path.name)
-    if not isinstance(entry, dict):
-        return f"not in translations/{TRANSLATION_RECORD} (never scanned, or flagged or refused by the record)"
-    if entry.get("verdict") != TRANSLATION_RECORD_CLEAN:
-        return f"recorded {entry.get('verdict')!r}, not {TRANSLATION_RECORD_CLEAN!r}"
-    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
-        return "the record has no scan date for it"
+def listed_clean(entry) -> bool:
+    """A manifest entry scanned with the verdict "clean", and its SHA-256 recorded (the Virtual Villagers Fun
+    Patcher's listed_clean). The export ships a translation only when this holds and sha256_matches its bytes."""
+    return isinstance(entry, dict) and entry.get("verdict") == TRANSLATION_RECORD_CLEAN and bool(entry.get("sha256"))
+
+
+def sha256_matches(data: bytes, listed: str) -> bool:
+    """`data` is the file that was scanned: its SHA-256 is exactly the one the manifest lists. Stricter than the
+    Virtual Villagers Fun Patcher's: the record writes lower case, so any other spelling is a mismatch."""
+    return hashlib.sha256(data).hexdigest() == listed
+
+
+def translation_record(folder: Path | None = None) -> dict:
+    """translations/manifest.json's "files", written by scripts/translation_record.py
+    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
+    export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
+    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} could not be read ({error}), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        ) from None
+    return manifest_files(data)
+
+
+def translation_problem(name: str, data: bytes, entry) -> str:
+    """Why a translation that is not a "(TEST)" one cannot ship, in the Virtual Villagers Fun Patcher's words (and the
+    record's other fields: this game, not a test entry, a scan date), or "" when it can."""
+    if entry is None:
+        return f"translations/{name} (not listed)"
+    if not listed_clean(entry):
+        verdict = entry.get("verdict") if isinstance(entry, dict) else None
+        return (f"translations/{name} (listed as {verdict!r}, not clean)" if verdict != TRANSLATION_RECORD_CLEAN
+                else f"translations/{name} (listed clean with no SHA-256)")
     if entry.get("game") != TRANSLATION_RECORD_GAME:
-        return f"recorded for game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r}"
+        return f"translations/{name} (listed for the game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r})"
     if entry.get("test") is not False:
-        return 'recorded as a "(TEST)" translation, never shipped'
-    sha = hashlib.sha256(data).hexdigest()
-    if entry.get("sha256") != sha:
-        return f"its SHA-256 {sha} is not the one recorded clean ({entry.get('sha256')!r})"
+        return f"translations/{name} (listed as a TEST file)"
+    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
+        return f"translations/{name} (listed clean with no scan date)"
+    if not sha256_matches(data, entry["sha256"]):
+        return f"translations/{name} (its SHA-256 is not the one listed)"
     return ""
 
 
 def shipped_translation_files(folder: Path | None = None) -> list[Path]:
     """The accepted translations that go into a release: every .tsv directly in the repository's translations/ folder
-    that its record (translations/manifest.json) lists as scanned clean with exactly its bytes, that the validator can
-    use, and that is not a test file (its language or its credit starts with "(TEST)", or its name says so). Every
-    other one is named on stderr ("translations: left out <name>: <why>"); a missing or unreadable record stops the
-    export (TranslationRecordError)."""
+    but a test file (its language or its credit starts with "(TEST)", or its name says so: never shipped, never an
+    error). Each must read as a usable translation of this game and be listed clean in translations/manifest.json with
+    exactly its SHA-256 (translation_problem); otherwise the whole export is refused (TranslationRecordError), naming
+    every such file, as the Virtual Villagers Fun Patcher's release does. A missing or unreadable manifest refuses it
+    too."""
+    import vf2_translation_format as tfmt
     folder = TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)
-    record = translation_record(folder)
+    listed = translation_record(folder)
     shipped: list[Path] = []
+    problems: list[str] = []
     for path in sorted((p for p in folder.glob("*.tsv") if p.is_file()), key=lambda p: p.name):
-        try:
-            why = translation_not_shipped(path, record)
-        except OSError as exc:
-            why = f"could not be read ({exc})"
-        if why:
-            print(f"translations: left out {path.name}: {why}", file=sys.stderr)
+        if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
+            continue
+        data = path.read_bytes()
+        parsed = tfmt.parse_bytes(data, tfmt.GAME)
+        if not parsed.fatal and tfmt.is_test_file(parsed):
+            continue
+        if parsed.fatal or not tfmt.validate(parsed, None).usable:
+            problems.append(f"translations/{path.name} (the translation format refuses it)")
+            continue
+        problem = translation_problem(path.name, data, listed.get(path.name))
+        if problem:
+            problems.append(problem)
         else:
             shipped.append(path)
+    if problems:
+        raise TranslationRecordError(TRANSLATION_REFUSAL + ": " + "; ".join(problems))
     return shipped
 
 
@@ -6396,7 +6426,8 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_d
     the .bat files run it from there by a path relative to their own folder (%~dp0). Returns the written
     paths relative to BUNDLE_DIR.
     """
-    # The translations first: a missing or unreadable record stops the export before anything is written.
+    # The translations first: a missing or unreadable record, or any translation not listed clean in it, refuses the
+    # export before anything is written.
     translations = shipped_translation_files(translations_dir)
     files_dir = bundle_dir / PATCHER_FILES_FOLDER
     files_dir.mkdir(parents=True, exist_ok=True)
@@ -7227,7 +7258,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         raise FileExistsError(f"Output bundle directory is not empty: {out_dir}")
     translations_dir = Path(args.translations_dir).resolve() if getattr(args, "translations_dir", None) else None
     if args.include_patcher_scripts:
-        translation_record(translations_dir)   # a release ships only the translations it records clean: stop now
+        shipped_translation_files(translations_dir)   # refused now, before the bundle folder, if any is not listed clean
     bundle_dir.mkdir(parents=True, exist_ok=True)
     if args.force:
         # Both places: a bundle made with the old flat layout has payload/ and manifest.json at the top.
@@ -8108,7 +8139,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--include-byte-patches", action="store_true", help="Diff vanilla EXE against patched EXE into byte patch records.")
     parser.add_argument("--include-exe-replacement", action="store_true", help="Copy the patched EXE into payload and replace a verified vanilla target EXE during apply.")
     parser.add_argument("--include-patcher-scripts", action="store_true", help="Copy the CLI/GUI patcher scripts plus convenience batch files into the bundle.")
-    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Only the files the record lists as scanned clean, with their exact SHA-256, are shipped; the export stops when the record is missing or unreadable.")
+    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Every translation but a (TEST) one must be listed clean in the record with its exact SHA-256, or the export is refused, naming each such file; it is refused too when the record is missing or unreadable.")
     parser.add_argument("--strict-byte-patches", action="store_true", help="Fail if --include-byte-patches cannot produce byte records.")
     parser.add_argument("--force", action="store_true", help="Allow writing into a non-empty output directory.")
     parser.add_argument(
