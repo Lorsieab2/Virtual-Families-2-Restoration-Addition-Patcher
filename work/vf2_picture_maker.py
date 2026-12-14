@@ -50,6 +50,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_genealogy as gen
 import vf2_game_pictures as gp
+import vf2_long_paths as lp
 import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
@@ -385,7 +386,7 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
     """Everyone the save names, in family words, and the tool tray's outfits. Read only. A family member whose sex
     changed (Change sex: the slot's Sex Changes file, vf2_sex_changes) is one person, as on the Family Tree."""
     path = gen.save_path(folder, slot)
-    data = path.read_bytes()
+    data = lp.long_path(path).read_bytes()
     save = reader.parse_family_save(data)
     tones, baby_tone = kept_tones(folder, slot, data, save)
     seats = tree_tones(folder, slot, data, save)
@@ -431,7 +432,7 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
                                       f"Tree.{age}{kept}", tone=tone, drawn_in=(tree_view(person.seat),)))
     sidecar = None
     with contextlib.suppress(OSError):
-        sidecar = pp.outfit_sidecar_path(folder, slot).read_bytes()
+        sidecar = lp.long_path(pp.outfit_sidecar_path(folder, slot)).read_bytes()
     for outfit in pp.tray_outfits(data, sidecar):
         sex = pp.SEXES[outfit.sex]
         whose = ("its own picture (the patcher's Outfit Pictures)" if outfit.own
