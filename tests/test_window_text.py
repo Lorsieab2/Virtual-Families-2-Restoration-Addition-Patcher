@@ -422,3 +422,15 @@ def test_the_bundle_ships_the_lookup_and_its_lines():
         assert name in bundle.GUI_TOOL_FILES and name in verify.REQUIRED_RUNNERS, name
         assert (ROOT / "work" / name).is_file(), name
     assert json.loads((ROOT / "work" / "vf2_window_strings.json").read_text(encoding="utf-8"))["strings"]
+
+
+def test_the_upscaling_tabs_style_words_are_still_the_picture_kits():
+    """The styles' names and lines and the Strength label are the picture kit's (src/picture_kit, byte for byte), shown
+    through window lines of the same English: a kit update that rewords one shows here, not as a stale line."""
+    import offline_vf2_patcher_gui as gui
+    from picture_kit import styles as picture_styles
+    assert set(gui.UPSCALING_STYLE_WORDS) == {value for value, _label, _about in gui.PICTURE_STYLES}
+    for value, label, about in picture_styles.STYLES:
+        if value in gui.UPSCALING_STYLE_WORDS:
+            assert tuple(map(str, gui.UPSCALING_STYLE_WORDS[value])) == (label, about), value
+    assert str(gui.UPSCALING_STRENGTH_LABEL) == picture_styles.STRENGTH_LABEL

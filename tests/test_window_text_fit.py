@@ -4,7 +4,7 @@ Virtual Families 1 Fun Patcher's tests/test_window_text_fit.py.
 A test translation of every window line (vf2_translation_strings.window_entries) is made: each line is its English
 followed by more of its English, so it is at least 1.6 times as long in UTF-8, between the marks « and ». It goes
 through the real file format and the real lookup (vf2_window_text.read_file / use). Then every window the patcher opens
-is opened as tests/test_gui_window_layout.py opens them, at 100% and 150%, and:
+is opened as tests/test_gui_window_layout.py opens them, at 100%, 125% and 150%, and:
 
 * no control is on another, cut off by the window's edge or smaller than its words need (layout_problems, the same
   check);
@@ -40,7 +40,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the patcher's w
 
 OPEN, CLOSE = "«", "»"
 RATIO = 1.6
-SCALES = (100, 150)
+SCALES = tuple(sorted(layout.SCALINGS))
 LABELLED = {"TLabel", "TButton", "TCheckbutton", "TRadiobutton", "TMenubutton", "Label", "Button", "Checkbutton",
             "Radiobutton", "Menubutton", "TLabelframe", "Labelframe"}
 # Words on screen that are data, not the patcher's: the test family's names and the values filled into sentences. A
@@ -78,9 +78,14 @@ def long_words(tmp_path_factory):
 
 
 @pytest.fixture
-def long_translation(long_words):
+def long_translation(long_words, monkeypatch):
+    """The long translation in the lookup, and the Upscaling preview pane's words (the template's `patch/preview.<key>`
+    lines, read through vf2_translations.patcher_text) made as long the same way."""
+    import vf2_translations
     words, _entries = long_words
     wt.use(words, "en")
+    monkeypatch.setattr(vf2_translations, "patcher_text",
+                        lambda *_args, **_kwargs: lambda _name, english: longer(english))
     yield words
     wt.use({})
 

@@ -337,8 +337,8 @@ SHARP_PICTURE_SETTING_ID = "sharp_picture"
 # owner, 2026-12-09: "hold on the upscale work until I say so".
 SHARP_PICTURE_STYLE_KEY = "sharp_picture_style"
 PICTURE_STYLES = tuple(style for style in picture_styles.STYLES if style[0] in patcher.SHARP_PICTURE_STYLES)
-UPSCALING_TAB_INTRO = ("How the game's picture fills your window or screen, and how it is drawn. Patch again after a "
-                       "change.")
+UPSCALING_TAB_INTRO = W("gui.upscaling.intro", "How the game's picture fills your window or screen, and how it is "
+                        "drawn. Patch again after a change.")
 # The AI 4K Filter's Strength (picture kit v5; the owner, 2026-12-09: "ok when you do the final release and any updates
 # in place = 50% strength 4k filter."): 0..100 in steps of 5, 50 by default and in both presets.
 SHARP_PICTURE_STRENGTH_KEY = "sharp_picture_strength"
@@ -348,19 +348,34 @@ PICTURE_STRENGTH_LABEL = picture_styles.STRENGTH_LABEL
 # it is with the filter off (nothing installed), black bars at the sides with the filter on (Stretch=0). Stretch to
 # Screen fills the screen with the filter on or off (Stretch=1); with the filter off it ships the companion in the
 # kit's plain Pixel-Sharp style. Turning the filter on or off never changes it, and Off is never grayed out.
-UPSCALING_FIT_LABEL = "Picture size:"
-UPSCALING_FIT_OFF = "Off (the game keeps its own shape)"
-UPSCALING_FIT_STRETCH = "Stretch to Screen"
+UPSCALING_FIT_LABEL = W("gui.upscaling.fit_label", "Picture size:")
+UPSCALING_FIT_OFF = W("gui.upscaling.fit_off", "Off (the game keeps its own shape)")
+UPSCALING_FIT_STRETCH = W("gui.upscaling.fit_stretch", "Stretch to Screen")
 UPSCALING_FITS = (("off", UPSCALING_FIT_OFF), ("stretch", UPSCALING_FIT_STRETCH))
-UPSCALING_FILTER_LABEL = "AI 4K Filter (Sharp Full Screen Picture)"
-UPSCALING_FILTER_NOTE = ("With the filter on, Off keeps the picture's shape with black bars at the sides; Stretch to "
-                         "Screen fills the whole screen.")
+UPSCALING_FILTER_LABEL = W("gui.upscaling.filter_label", "AI 4K Filter (Sharp Full Screen Picture)")
+UPSCALING_FILTER_NOTE = W("gui.upscaling.filter_note", "With the filter on, Off keeps the picture's shape with black "
+                          "bars at the sides; Stretch to Screen fills the whole screen.")
+UPSCALING_GAME_BOX = W("gui.upscaling.game_box", "Virtual Families 2")
+# The picture kit's own words (src/picture_kit, copied byte for byte, so never edited here): the styles' names and
+# lines and the Strength label, as window lines. tests/test_window_text.py checks each English is still the kit's. (The
+# preview pane's words are the Translations template's `patch/preview.<key>` lines, through the pane's text= hook.)
+UPSCALING_STYLE_WORDS = {
+    picture_styles.AI_4K: (W("gui.upscaling.style.ai_4k", "AI 4K Filter"),
+                           W("gui.upscaling.style.ai_4k_about", "The game's picture redrawn sharp and smooth by the AI "
+                             "4K Filter as you play (the default).")),
+    picture_styles.PIXEL_SHARP: (W("gui.upscaling.style.pixel_sharp", "Pixel-Sharp"),
+                                 W("gui.upscaling.style.pixel_sharp_about", "Each game pixel a crisp square block, "
+                                   "only the seams softened: the original art, big.")),
+}
+UPSCALING_STRENGTH_LABEL = W("gui.upscaling.strength_label", "Strength: lower keeps the original pixel art; higher is "
+                             "smoother (more AI look)")
 # Stretch to Screen without the filter installs Sharp Full Screen Picture's DLL, which needs Fix Vanilla Game Bugs
 # (its mouse fix puts the mouse on the right spot). While what it needs is unticked, Stretch to Screen is grayed out
 # with this note and Off is shown; the saved choice is kept, so ticking the patch again brings it back. A patch then
 # uses Off and says so in the log; it never fails and never ticks the other patch (the owner, 2026-12-12: an option
 # that needs a patch that is off is grayed out with a short note, and the build treats Picture size as Off).
-UPSCALING_STRETCH_NEEDS_NOTE = "Stretch to Screen needs {needs} (Patches tab)."
+UPSCALING_STRETCH_NEEDS_NOTE = W("gui.upscaling.stretch_needs_note",
+                                 "Stretch to Screen needs {needs} (Patches tab).")
 UPSCALING_TEXTS = (UPSCALING_TAB_INTRO, UPSCALING_FIT_LABEL, UPSCALING_FIT_OFF, UPSCALING_FIT_STRETCH,
                    UPSCALING_FILTER_LABEL, UPSCALING_FILTER_NOTE, UPSCALING_STRETCH_NEEDS_NOTE)
 # The settings key every patcher shares ({game: "off" | "stretch"}); this patcher's one game.
@@ -2961,9 +2976,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         intro = ttk.Frame(tab)
         intro.grid(row=0, column=0, sticky="ew")
         intro.columnconfigure(0, weight=1)
-        words(intro, UPSCALING_TAB_INTRO, row=0, column=0)
+        words(intro, T(UPSCALING_TAB_INTRO), row=0, column=0)
         self._help_button(intro, "picture_tab").grid(row=0, column=1, sticky="ne", padx=(6, 0))
-        box = ttk.LabelFrame(tab, text="Virtual Families 2", style="Section.TLabelframe", padding=10)
+        box = ttk.LabelFrame(tab, text=T(UPSCALING_GAME_BOX), style="Section.TLabelframe", padding=10)
         box.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         box.columnconfigure(0, weight=1)
         # Picture size: one line, Off or Stretch to Screen (Off is never grayed out; Stretch to Screen is, with a note
@@ -2974,11 +2989,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         fit = ttk.Frame(fit_box)
         fit.pack(anchor="w")
         self.upscaling_fit_line = fit
-        ttk.Label(fit, text=UPSCALING_FIT_LABEL).pack(side="left", padx=(0, 6))
+        ttk.Label(fit, text=T(UPSCALING_FIT_LABEL)).pack(side="left", padx=(0, 6))
         self.upscaling_fit_var = tk.StringVar(master=self.root, value=self.upscaling_fit)
         self.upscaling_fit_buttons: list[ttk.Radiobutton] = []
         for value, text in UPSCALING_FITS:
-            button = ttk.Radiobutton(fit, text=text, value=value, variable=self.upscaling_fit_var,
+            button = ttk.Radiobutton(fit, text=T(text), value=value, variable=self.upscaling_fit_var,
                                      command=lambda: self.set_upscaling_fit(self.upscaling_fit_var.get()))
             button.pack(side="left", padx=(0, 10))
             self.upscaling_fit_buttons.append(button)
@@ -2989,18 +3004,20 @@ class VF2PatcherGUI(ToolsTabMixin):
         # style and Strength, grayed out while it is off.
         switch = ttk.Frame(box)
         switch.grid(row=1, column=0, sticky="w", pady=(8, 0))
-        self.upscaling_filter_check = ttk.Checkbutton(switch, text=UPSCALING_FILTER_LABEL, state="disabled")
+        self.upscaling_filter_check = ttk.Checkbutton(switch, text=T(UPSCALING_FILTER_LABEL), state="disabled")
         self.upscaling_filter_check.pack(side="left")
         self._help_button(switch, SHARP_PICTURE_SETTING_ID).pack(side="left", padx=(6, 0))
         filter_box = ttk.Frame(box, padding=(20, 0, 0, 0))
         filter_box.grid(row=2, column=0, sticky="ew")
         filter_box.columnconfigure(0, weight=1)
         self.upscaling_filter_box = filter_box
-        words(filter_box, UPSCALING_FILTER_NOTE, row=0, column=0)
+        words(filter_box, T(UPSCALING_FILTER_NOTE), row=0, column=0)
         self.picture_style_var = tk.StringVar(master=self.root, value=self.sharp_picture_style)
         self.picture_style_radios: dict[str, ttk.Radiobutton] = {}
         row = 1
         for value, label, about in PICTURE_STYLES:
+            if value in UPSCALING_STYLE_WORDS:
+                label, about = (T(text) for text in UPSCALING_STYLE_WORDS[value])
             radio = ttk.Radiobutton(filter_box, text=label, value=value, variable=self.picture_style_var,
                                     command=lambda: self.set_sharp_picture_style(self.picture_style_var.get()))
             radio.grid(row=row, column=0, sticky="w", pady=(4, 0))
@@ -3009,7 +3026,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             row += 2
             if value == picture_styles.AI_4K:
                 # the AI 4K Filter's Strength, under its line: 0 to 100 in steps of 5, the number beside it
-                words(filter_box, PICTURE_STRENGTH_LABEL, row=row, column=0, padx=(22, 0), pady=(4, 0))
+                words(filter_box, T(UPSCALING_STRENGTH_LABEL), row=row, column=0, padx=(22, 0), pady=(4, 0))
                 line = ttk.Frame(filter_box)
                 line.grid(row=row + 1, column=0, sticky="w", padx=(22, 0))
                 ttk.Label(line, text=str(picture_styles.STRENGTH_MIN)).pack(side="left")
@@ -3141,7 +3158,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         if note is not None:
             with contextlib.suppress(tk.TclError):
                 if missing:
-                    note.configure(text=UPSCALING_STRETCH_NEEDS_NOTE.format(needs=", ".join(missing)))
+                    note.configure(text=T(UPSCALING_STRETCH_NEEDS_NOTE, needs=", ".join(missing)))
                     if not note.winfo_manager():
                         note.pack(anchor="w", fill="x", padx=(20, 0), pady=(2, 0), after=self.upscaling_fit_line)
                 else:
