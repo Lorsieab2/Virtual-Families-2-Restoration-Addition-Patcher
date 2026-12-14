@@ -382,8 +382,7 @@ def test_the_patchers_own_pictures_get_their_art_from_the_patched_folder(tmp_pat
         ("Images/Furniture/Foosball.png", b"stock foosball table", b"art of the stock table"),
         ("vf2fp/Images/Furniture/Foosball.png", swapped, b"art of the patcher's table"),
         ("vf2fp/Images/VillagerBodies/Female/Body_50/Frame00.png", body, b"art of the body frame"),
-        ("vf2fp/OptionalVisualMods/bird.png", b"an option not applied", b"art of the option"),
-        ("vf2fp/../outside.png", b"outside", b"art of a file outside the game")])
+        ("vf2fp/OptionalVisualMods/bird.png", b"an option not applied", b"art of the option")])
     monkeypatch.setattr(patcher, "HD_ART_FOLDERS", (tmp_path / "art",))
     out = tmp_path / "out"
     (out / patcher.SKIN_TONES_FOLDER).mkdir(parents=True)
@@ -394,12 +393,21 @@ def test_the_patchers_own_pictures_get_their_art_from_the_patched_folder(tmp_pat
     (tmp_path / "outside.png").write_bytes(b"outside")
     result = patcher.install_hd_art(out, 2)
     assert result["pictures"] == 2 and result["damaged"] == []
-    assert sorted(result["left_out"]) == ["Images/Furniture/Foosball.png", "vf2fp/../outside.png",
-                                          "vf2fp/OptionalVisualMods/bird.png"]
+    assert sorted(result["left_out"]) == ["Images/Furniture/Foosball.png", "vf2fp/OptionalVisualMods/bird.png"]
     index = (out / patcher.HD_ART_REL / "2x" / "index.txt").read_text(encoding="ascii").splitlines()
     files = {line.split("\t")[1]: line.split("\t")[2] for line in index if line.startswith("P\t")}
     assert sorted(files) == ["foosball.png", "frame00.png"]
     assert (out / patcher.HD_ART_REL / "2x" / files["foosball.png"]).read_bytes() == b"art of the patcher's table"
+    # a key outside the game folder: package_hd_art refuses the whole listing before anything is written (a name in
+    # the listing that is not a relative path of plain names), so the art already installed stays as it was
+    _art(tmp_path / "forged" / "2x", [
+        ("vf2fp/Images/Furniture/Foosball.png", swapped, b"other art of the patcher's table"),
+        ("vf2fp/../outside.png", b"outside", b"art of a file outside the game")])
+    monkeypatch.setattr(patcher, "HD_ART_FOLDERS", (tmp_path / "forged",))
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="listing refused"):
+        patcher.install_hd_art(out, 2)
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
 def test_the_settings_file_is_written_with_hdscale_and_the_art(tmp_path, monkeypatch):
