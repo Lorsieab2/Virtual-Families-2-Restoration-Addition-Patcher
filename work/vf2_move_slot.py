@@ -89,31 +89,39 @@ class GameRunning(MoveError):
 # ---------------------------------------------------------------------------
 
 
-def _walk(root: Path) -> list[Path]:
-    """Every file under ``root`` (never through a link), sorted."""
+def _walk(root: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under ``root`` (never through a link: a junction or a symbolic link, ``root`` itself too, is never
+    entered or listed; each one met is added to ``links`` when given), sorted."""
     found: list[Path] = []
-    if not lp.long_path(root).is_dir() or save_backup._is_link(root):
+    if lp.is_link(root):
+        if links is not None:
+            links.append(root)
+        return found
+    if not lp.long_path(root).is_dir():
         return found
     for entry in sorted(lp.iterdir(root), key=lambda item: item.name.casefold()):
-        if save_backup._is_link(entry):
+        if lp.is_link(entry):
+            if links is not None:
+                links.append(entry)
             continue
         if lp.long_path(entry).is_dir():
-            found += _walk(entry)
+            found += _walk(entry, links)
         elif lp.long_path(entry).is_file():
             found.append(entry)
     return found
 
 
-def slot_files(folder: Path, slot: int) -> list[Path]:
+def slot_files(folder: Path, slot: int, links: list[Path] | None = None) -> list[Path]:
     """Every file tied to save slot ``slot`` of ``folder`` (a save folder, or a whole-folder backup of one): the
     saves N and N+20, their sidecars (and the set-aside ones), the Names file and everything in the patcher's
-    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups."""
+    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups, nor
+    anything behind a link (each link met is added to ``links`` when given)."""
     out: list[Path] = []
-    for path in cs.leftovers(Path(folder), slot, replace=True):
-        if save_backup._is_link(path):
+    for path in cs.leftovers(Path(folder), slot, replace=True, links=links):
+        if cs._linked(Path(folder), path, links):
             continue
         if lp.long_path(path).is_dir():
-            out += _walk(path)
+            out += _walk(path, links)
         elif lp.long_path(path).is_file():
             out.append(path)
     unique: dict[str, Path] = {}
@@ -191,6 +199,7 @@ class Plan:
     moved_record: Path | None = None                            # the log file given the Family Moved record
     left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
                                                                 # sent to the Recycle Bin after the move
+    links: list[Path] = field(default_factory=list)             # links met: never entered, moved or moved through
 
     @property
     def shown_name(self) -> str:
@@ -357,8 +366,8 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     after = _with_menu(after, source, EMPTY_SLOT, False)
     plan = Plan(folder, source, target, name, settings, after, overwritten=overwritten)
     try:
-        everything = slot_files(folder, source)
-        plan.removals = slot_files(folder, target)
+        everything = slot_files(folder, source, plan.links)
+        plan.removals = slot_files(folder, target, plan.links)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
     root_s = cs.slot_root(folder, source)
@@ -374,6 +383,9 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
         new_relative = moved_relative(relative, source, target)
         plan.moves.append(Move(path, folder / new_relative, raw, _new_content(relative, raw, source, target)))
     with_moved_record(plan, vf2_names.Book(folder).full(source, plan.shown_name), when)
+    # Nothing set aside, nor moved into, through a link (a "Save <N>" folder that is a link included).
+    cs.refuse_links_in_the_way(folder, plan.removals, error=MoveError)
+    cs.refuse_links_in_the_way(folder, [m.target for m in plan.moves], error=MoveError)
     # Every place a file goes must be free once the target's files are set aside: nothing is ever written over.
     removing = {str(p).casefold() for p in plan.removals}
     places = [m.target for m in plan.moves]
@@ -487,6 +499,7 @@ class MoveResult:
     recycled: list[Path] = field(default_factory=list)           # of left_out: sent to the Recycle Bin
     not_recycled: list[Path] = field(default_factory=list)       # of left_out: still in Save <S>
     recycle_problem: str | None = None                           # why not_recycled are still there
+    links: list[Path] = field(default_factory=list)              # links met (the backup's too): skipped, never followed
 
 
 @dataclass
@@ -540,9 +553,9 @@ def _move_one(folder: Path, move: Move, done: _Done, fail: bool = False) -> None
 
 def _remove_empty(root: Path, removed: list[Path]) -> None:
     """The folders under ``root`` (and ``root``) left empty, removed deepest first; anything left in one stays."""
-    if not lp.long_path(root).is_dir() or save_backup._is_link(root):
+    if not lp.long_path(root).is_dir() or lp.is_link(root):
         return
-    folders = [lp.plain_path(dirpath) for dirpath, _dirs, _files in os.walk(lp.long_path(root))]
+    folders = [dirpath for dirpath, _dirs, _files in lp.walk(root)]       # never into a link
     for sub in sorted(folders, key=lambda p: -len(p.parts)):
         try:
             if not any(lp.iterdir(sub)):
@@ -687,7 +700,7 @@ def move_slot(
     return MoveResult(folder, source, target, plan.shown_name, backup,
                       [(m.source, m.target) for m in plan.moves], [m.target for m in plan.moves if m.data is not None],
                       list(plan.removals), aside, plan.overwritten, list(plan.left_out), recycled, not_recycled,
-                      problem)
+                      problem, cs.merged_links(plan.links, backup.links))
 
 
 def _shell(paths: list[Path]) -> None:
