@@ -33,8 +33,23 @@ ANSWERED QUESTIONS (Repair Saves & Logs) lists every answer kept, newest first, 
 question now (`listing`). The player may change an answer or clear it (asked again). Nothing is written until Repair
 is pressed (`keep`); the Run Log lists every answer kept, changed or cleared.
 
-Answering never changes the save, its copies or a log: this file is the only one written. An answer such as "give the
-name back" is kept, not carried out (the Virtual Villagers patcher renames; this reconciliation only reads).
+CARRIED OUT (the owner's answer to Q59, 2026-12-14: "carry out name answers like VV. Back up first, then apply the
+answer to the save and the logs, matching VV's code"). One answer changes more than this file, as in the Virtual
+Villagers patcher (src/vv_log_tools.py approve_repair, src/vv_reconcile.py remember and give_names_back):
+"<the record's name> is right (give the name back)", to a "rename" question, gives that living family member at home
+the name back in the save and the logs (`answer`, `give_names_back`), in the Virtual Villagers patcher's order:
+  1. the save folder is backed up first, "(before last names)" (VV: vv_last_names.apply with its BACKUP_LABEL), the
+     rename refused while the game runs;
+  2. the name is given back through the Last Names machinery (vf2_tree_last_names.give_names; VV:
+     vv_last_names.plan_renames and apply): the save, the data files matched to it again, every Family History line
+     naming them with their looks, the Family Tree Maker's files, the Names file (a long name) and the Last Names
+     file, every file read back and all put back on a failure; one "Renamed" record per person, How GIVE_BACK_HOW;
+  3. only then is every answer kept (`keep`). A rename that fails keeps no answer, so every question is asked again
+     (VV: "a failed rename keeps no answer").
+Every other answer changes nothing but this file, as before. (Until 2026-12-14 this said: "Answering never changes the
+save, its copies or a log: this file is the only one written. An answer such as "give the name back" is kept, not
+carried out (the Virtual Villagers patcher renames; this reconciliation only reads)." The owner's answer to Q59 changed
+that.)
 """
 from __future__ import annotations
 
@@ -114,6 +129,7 @@ class Question:
     options: list[str]
     english: str
     options_en: list[str]
+    rename: tuple | None = None     # a "rename" question's vf2_reconcile.Finding.rename: whom give_names_back renames
 
     def english_of(self, shown: str) -> str:
         """The English of the choice shown (a choice that is not one: as it is)."""
@@ -124,7 +140,7 @@ class Question:
 
 
 def _question(f, text, tr=T) -> Question:
-    return Question(f.qid, text, f.choices(tr), f.question(E), f.choices(E))
+    return Question(f.qid, text, f.choices(tr), f.question(E), f.choices(E), getattr(f, "rename", None))
 
 
 def questions(rec, tr=T) -> list[Question]:
@@ -287,3 +303,82 @@ def _keep(folder: Path, slot: int, family: str | None, asked: list[Question], an
     if lines:
         _write(target, out)
     return lines
+
+# ---------------------------------------------------------------------------
+# Carried out: "give the name back" (the Virtual Villagers patcher's src/vv_reconcile.py remember and give_names_back)
+# ---------------------------------------------------------------------------
+
+GIVE_BACK = "(give the name back)"  # the end of the one answer carried out (vf2_reconcile's "reconcile.give_back")
+# The Family History record's How (the logs are in English).
+GIVE_BACK_HOW = "Repair Saves & Logs (your answer: the name given back)"
+_SEX_WORD = {0: "Male", 1: "Female"}
+
+
+class GiveBackError(Exception):
+    """The names could not be given back: nothing was changed (or every file was put back) and no answer was kept."""
+
+
+def give_backs(asked: list[Question], answers: dict[str, str]) -> dict[tuple, str]:
+    """The answers carried out: each asked "rename" question answered "<the record's name> is right (give the name
+    back)" -> {(the save's whole name, head, body, sex): the record's name} (the Virtual Villagers patcher's
+    vv_reconcile.remember: `rename and answer.endswith("(give the name back)")`). Reads only."""
+    out: dict[tuple, str] = {}
+    for q in asked:
+        verdict = answers.get(q.qid)
+        if q.rename is None or dont_know(verdict) or verdict not in q.options_en or not verdict.endswith(GIVE_BACK):
+            continue
+        name, head, body, sex, old = q.rename
+        out[(name, head, body, sex)] = old
+    return out
+
+
+def give_names_back(folder: Path, slot: int, wanted: dict[tuple, str], processes=None, now: datetime | None = None):
+    """Each living family member at home of `wanted` ((the save's whole name, head, body, sex) -> the record's name)
+    gets that name back everywhere, as the Virtual Villagers patcher's give_names_back does (vv_last_names.plan_renames
+    and apply, living only): through vf2_tree_last_names.give_names, refused while the game runs, the save folder
+    backed up first ("(before last names)"), every file put back on a failure. Returns its vf2_last_names.Result;
+    GiveBackError (nothing changed) otherwise."""
+    import vf2_last_names as last_names
+    import vf2_tree_last_names as tree_last_names
+    folder = Path(folder)
+    try:
+        members = last_names.read_family(folder, slot).members
+        chosen: dict[tuple, str] = {}
+        for (name, head, body, sex), old in wanted.items():
+            found = [m.key for m in members if (m.name, m.head, m.body) == (name, head, body)
+                     and (sex is None or m.sex == _SEX_WORD.get(sex))]
+            if len(found) != 1:
+                raise last_names.LastNamesError(f"{name}, head {head}, body {body}, is not one living family member "
+                                                f"at home in Save {slot}, so nothing was changed")
+            chosen[found[0]] = old
+        return tree_last_names.give_names(folder, slot, chosen, GIVE_BACK_HOW, processes=processes, now=now)
+    except last_names.LastNamesError as exc:
+        raise GiveBackError(T("answers.give_back_failed", "The name(s) could not be given back ({error}).",
+                              error=exc)) from exc
+
+
+@dataclass
+class Answered:
+    """What Repair Saves & Logs' answers did."""
+    lines: list[str]                # the Run Log's lines (English): every answer kept, changed or cleared
+    renamed: dict                   # the given-back members' vf2_last_names keys -> the name given back
+    result: object | None = None    # the give-back's vf2_last_names.Result (its backup, the files changed); None: none
+
+
+def answer(folder: Path, slot: int, family: str | None, asked: list[Question], answers: dict[str, str],
+           changed: dict[str, str] | None = None, cleared: set[str] | None = None, processes=None,
+           now: datetime | None = None) -> Answered:
+    """Repair Saves & Logs' answers, carried out in the Virtual Villagers patcher's order (vv_log_tools.approve_repair,
+    vv_reconcile.remember: "THE RENAMES COME FIRST"): the names given back first (give_names_back: the backup, then the
+    save and the logs), then every answer kept (keep). A give-back that fails raises GiveBackError and keeps no answer,
+    so every question is asked again. With no "give the name back", only the answers file is written, as before. An
+    OSError from keeping the answers after the names were given back carries the give-back as its `given_back`."""
+    wanted = give_backs(asked, answers)
+    result = give_names_back(folder, slot, wanted, processes, now) if wanted else None
+    try:
+        lines = keep(folder, slot, family, asked, answers, changed, cleared, now)
+    except OSError as exc:
+        if result is not None:
+            exc.given_back = result         # the names were given back; the caller lists them in the Run Log
+        raise
+    return Answered(lines, dict(result.renames) if result is not None else {}, result)

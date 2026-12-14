@@ -348,8 +348,15 @@ Changelog
   Patcher\Save <N>\Data\Log Checks\Virtual Families 2 Log Decisions - Save
   <N>.json (through a temporary file beside it; one that cannot be read is
   moved beside itself as <name>.unreadable, never written over), and the Run
-  Log lists each. Answering writes nothing else: the save, its previous save
-  and every log are never changed.
+  Log lists each. Answering writes nothing else, except "<name> is right
+  (give the name back)" (since 2026-12-14, as the Virtual Villagers patcher;
+  game closed; backup first, "(before last names)"): that family member gets
+  the name back in the save, the Names and Last Names files, the Family
+  History log (each line naming them with their looks, and one Renamed
+  record), the Up to 28 Children, Revive and Skin Tones files and the Family
+  Tree Maker's files, and only then are the answers kept; a failure puts every
+  file back and keeps no answer. Every other answer leaves the save, its
+  previous save and every log unchanged.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
   when ticked; game closed; backup first) writes the new names into the save,
   the Names and Last Names files, the Family History log, the Up to 28

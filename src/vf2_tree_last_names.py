@@ -35,6 +35,10 @@ one a family shares; a seed, the same names for the same seed); give_everyone wr
 plan_everyone, after a backup, with a "Renamed" record per person and one "Last names given" record whose How says
 how they were chosen.
 
+Repair Saves & Logs' answer "<the record's name> is right (give the name back)" (the owner's answer to Q59, 2026-12-14:
+"carry out name answers like VV") uses the same machinery too: give_names gives living family members at home a whole
+name through plan_everyone, after a backup, with a "Renamed" record per person (vf2_answered_questions.give_names_back).
+
 Generations (generation_numbers): generation 1 is the family's founders (no recorded parents); a child is one more
 than its parents -- when the two parents are of different generations, one more than the higher; someone who married
 in takes their spouse's generation; an adopted child is one more than the couple that adopted them.
@@ -910,14 +914,7 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
     work = plan_everyone(folder, slot, renamed)
     changes = list(work.changes)
     if work.entries:
-        path = names.names_path(folder, slot)
-        try:
-            before = lp.long_path(path).read_bytes()
-        except FileNotFoundError:
-            before = None
-        old = names.parse(before) if before is not None else []
-        changes.append(rename.FileChange(path, before or b"", names.render(names.merged(old, work.entries)),
-                                         created=before is None))
+        changes.append(_names_change(folder, slot, work.entries))
     # the record: the window's rules; own rules follow the renamed; every last name used joins the used ones
     new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other))
     for key, new in renamed.items():
@@ -946,12 +943,36 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
         changes.append(record_change)
     if not changes:
         raise ln.NothingToDo("Everyone already has the last name chosen, and the rules are already kept.")
+    backup = _write_all(folder, slot, controller, when, renamed, changes, members)
+    return ln.Result(folder, slot, renamed, backup, [c.path for c in changes], work_notes(tree, renamed))
+
+
+def _names_change(folder: Path, slot: int, entries: list[names.Entry]) -> rename.FileChange:
+    """The Names file's change for plan_everyone's new lines (a long name's whole name): its entries merged in, the
+    file made when it is not there. Nothing is written here."""
+    path = names.names_path(folder, slot)
+    try:
+        before = lp.long_path(path).read_bytes()
+    except FileNotFoundError:
+        before = None
+    old = names.parse(before) if before is not None else []
+    return rename.FileChange(path, before or b"", names.render(names.merged(old, entries)), created=before is None)
+
+
+def _write_all(folder: Path, slot: int, controller, when, renamed: dict[tuple, str], changes: list[rename.FileChange],
+               members: list, doing: str = "giving last names",
+               during: str = "the last names were being given"):
+    """Write ``changes`` (give_everyone, give_names): when anyone is renamed, the save folder backed up first
+    (ln.BACKUP_LABEL) and the game checked again; every file compared with what was planned from, replaced atomically
+    and read back; the save checked to hold each renamed member's new name; any failure puts every changed file back
+    (LastNamesError). ``doing`` / ``during`` word the errors. Returns the backup (None: nobody renamed)."""
+    import vf2_save_backup as save_backup
     backup = None
     if renamed:
         try:
             backup = save_backup.copy_save_folder(folder, when, suffix=ln.BACKUP_LABEL)
         except save_backup.BackupError as exc:
-            raise ln.LastNamesError(f"The backup before giving last names failed, so nothing was changed. {exc}") from exc
+            raise ln.LastNamesError(f"The backup before {doing} failed, so nothing was changed. {exc}") from exc
         try:
             rename._refuse_if_running(folder, controller)
         except rename.RenameError as exc:
@@ -961,7 +982,7 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
         for change in changes:
             now_there = lp.long_path(change.path).read_bytes() if lp.long_path(change.path).exists() else None
             if (now_there is None) != change.created or (now_there is not None and now_there != change.original):
-                raise ln.LastNamesError(f"{change.path.name} changed while the last names were being given.")
+                raise ln.LastNamesError(f"{change.path.name} changed while {during}.")
             done.append(change)
             lp.long_path(change.path.parent).mkdir(parents=True, exist_ok=True)
             rename._write_atomically(change.path, change.updated)
@@ -978,10 +999,59 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
         problems = rename._restore(done)
         where = f" A backup is in {backup.backup_folder}." if backup is not None else ""
         if problems:
-            raise ln.LastNamesError(f"Giving last names failed ({exc}) and these files could not be put back: "
+            raise ln.LastNamesError(f"{doing.capitalize()} failed ({exc}) and these files could not be put back: "
                                     f"{'; '.join(problems)}.{where}") from exc
-        raise ln.LastNamesError(f"Giving last names failed ({exc}); every file was put back as it was.{where}") from exc
-    return ln.Result(folder, slot, renamed, backup, [c.path for c in changes], work_notes(tree, renamed))
+        raise ln.LastNamesError(f"{doing.capitalize()} failed ({exc}); every file was put back as it "
+                                f"was.{where}") from exc
+    return backup
+
+
+def give_names(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None, now=None) -> ln.Result:
+    """Give each living family member at home of ``renamed`` (their vf2_last_names key -> a new whole name) that name:
+    Repair Saves & Logs' "<the record's name> is right (give the name back)" (vf2_answered_questions.give_names_back;
+    the Virtual Villagers patcher's vv_reconcile.give_names_back, living only). The same files as give_everyone
+    (plan_everyone: the save, every data file, the Family History log, the Family Tree Maker's files; the Names file for
+    a long name; the Last Names file), with one "Renamed" record per person, How: ``how``, and no "Last names given"
+    record (no last name is chosen). Refused (LastNamesError, nothing changed) while the game runs, or for anyone who is
+    not a living family member at home or a name the game cannot hold; otherwise the save folder is backed up first,
+    every file replaced atomically and read back, and any failure puts every changed file back."""
+    from datetime import datetime
+    import vf2_save_backup as save_backup
+    folder = Path(folder)
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    when = now or datetime.now()
+    try:
+        rename._refuse_if_running(folder, controller)
+    except rename.RenameError as exc:
+        raise ln.LastNamesError(str(exc).replace("the old name back", "the old names back")) from exc
+    family = ln.read_family(folder, slot)
+    living = {m.key for m in family.members}
+    problems = []
+    for key, new in renamed.items():
+        if key not in living:
+            problems.append(f"{key[0]}: not a living family member at home")
+        elif names.name_problem(new):
+            problems.append(f"{new}: {names.name_problem(new)}")
+    if problems:
+        raise ln.LastNamesError("These names cannot be given, so nothing was changed:\n" + "\n".join(problems))
+    renamed = {key: new for key, new in renamed.items() if new != key[0]}
+    if not renamed:
+        raise ln.NothingToDo("Everyone already has the name chosen; nothing was changed.")
+    work = plan_everyone(folder, slot, renamed)
+    changes = list(work.changes)
+    if work.entries:
+        changes.append(_names_change(folder, slot, work.entries))
+    records = ln.renamed_records(folder, slot, ln.renamed_fields(family, renamed), how)
+    add = family_history.appended_records(folder, slot, records, when, {c.path: c.updated for c in changes})
+    if add is not None:
+        path, before, after = add
+        changes = [c for c in changes if c.path != path] + [rename.FileChange(path, before, after)]
+    record_change = ln.write_record(folder, slot, work.record)
+    if record_change.updated != record_change.original or record_change.created:
+        changes.append(record_change)
+    backup = _write_all(folder, slot, controller, when, renamed, changes, family.members,
+                        doing="giving the names back", during="the names were being given back")
+    return ln.Result(folder, slot, renamed, backup, [c.path for c in changes])
 
 
 def work_notes(tree: Tree, renamed: dict[tuple, str]) -> list[str]:
