@@ -2685,6 +2685,77 @@ def remove_output_entry(path: Path) -> None:
         path.unlink()
 
 
+def _real_path(path: Path) -> Path:
+    """`path` with every link resolved (realpath on its long form), as an ordinary path."""
+    return plain_path(os.path.realpath(long_path(path)))
+
+
+def _real_folder(path: Path) -> str:
+    """`path` with every link resolved, for a case-insensitive comparison."""
+    return os.path.normcase(os.fspath(_real_path(path))).rstrip("\\/")
+
+
+def _inside_or_same(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def refuse_looping_links(source_folder: Path, output_folder: Path | None = None) -> list[tuple[Path, Path]]:
+    """The game folder is copied THROUGH its links (a junction or symbolic link is copied as the folder or file it
+    points to, as the Virtual Villagers patcher's copy does: src/vv_fun_patcher.py _refuse_looping_links), but never
+    through one that points back at a folder the copy is already inside -- the game folder itself, a folder holding
+    it, or (inside a linked folder) the linked folder or one holding it: copying that would never end.  Nor through
+    one to the modded output folder (``output_folder``), a folder holding it or one inside it, whose copy would read
+    what it writes, nor through one to a place that is not there, whose files would be missing from the copy.  The
+    links are found without following any (vf2_long_paths.walk), and each linked folder is checked the same way
+    before it is counted on, so this check cannot loop itself.  Returns each link the copy goes through, with the
+    place it points to, for the Run Log."""
+    output = None if output_folder is None else _real_folder(Path(output_folder))
+    followed: list[tuple[Path, Path]] = []
+
+    def check(folder: Path, inside: list[str]) -> None:
+        found: list[Path] = []
+        for _here, _folders, _files in lp.walk(folder, found):
+            pass
+        for link in sorted(found, key=lambda path: str(path).casefold()):
+            target = _real_path(link)
+            real = _real_folder(link)
+            if any(_inside_or_same(place, real) for place in inside + [_real_folder(link.parent)]):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, a folder the copy would already be inside, so the copy would never end. Nothing "
+                    "was copied. Remove that link and patch again (removing a link does not delete what it "
+                    "points to)."
+                )
+            if output is not None and (_inside_or_same(output, real) or _inside_or_same(real, output)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, the modded output folder or a folder holding it or inside it, so the copy would "
+                    "read what it writes. Nothing was copied. Remove that link and patch again (removing a link "
+                    "does not delete what it points to)."
+                )
+            if not os.path.exists(long_path(link)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, which is not there, so its files would be missing from the copy. Nothing was "
+                    "copied. Put back what it points to, or remove that link, and patch again."
+                )
+            followed.append((plain_path(link), target))
+            check(target, inside + [real])
+
+    check(Path(source_folder), [_real_folder(Path(source_folder))])
+    return followed
+
+
+def game_folder_entries(source_folder: Path) -> list[Path]:
+    """Every folder and file under the game folder (``source_folder``, a long path), THROUGH its links: a linked
+    folder's files are listed as the game folder's own, under the link's name, and a link to a file as the file.
+    refuse_looping_links must have passed first, so none of them loops."""
+    found: list[Path] = []
+    for here, folders, files in os.walk(source_folder, followlinks=True):
+        found.extend(Path(here) / name for name in folders + files)
+    return found
+
+
 def check_output_dir_refresh_allowed(game_dir: Path, output_dir: Path) -> None:
     """Refuse an output folder the refresh must not touch.
 
@@ -2722,6 +2793,13 @@ def prepare_output_dir(
     if output_root == source_root:
         return
     check_output_dir_refresh_allowed(game_dir, output_dir)
+    # Before the refresh empties anything: a link inside the game folder is copied through, but never one back to
+    # it (refuse_looping_links), and each one followed is named in the Run Log.
+    followed = refuse_looping_links(game_dir, output_dir)
+    for link, target in followed:
+        emit_progress(args, f"Copying through a link: {link} is a link (a junction or symbolic link) to {target}; "
+                            "what it points to is copied into the modded folder as real files, and nothing is "
+                            "written there.")
     if output_root.exists() and any(output_root.iterdir()):
         emit_progress(args, f"Refreshing modded output folder from vanilla install: {output_root}")
         for child in output_root.iterdir():
@@ -2750,7 +2828,7 @@ def prepare_output_dir(
     output_root.mkdir(parents=True, exist_ok=True)
     normalized_skips = {str(Path(path)) for path in skip_rel_paths}
     walk_root = long_path(source_root)
-    for source in lp.rglob(walk_root, "*"):                 # never into a link (vf2_long_paths.walk)
+    for source in game_folder_entries(walk_root):           # through its links, none looping (checked above)
         rel = source.relative_to(walk_root)
         if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
             continue
@@ -2783,8 +2861,10 @@ def planned_output_game_files(
     planned.update(str(Path(str(check.get("output_file_path") or check["file_path"]))) for check in asset_checks)
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
+        # As prepare_output_dir copies it: through its links, never one back to it.
+        refuse_looping_links(game_dir, output_dir)
         walk_root = long_path(game_dir)
-        for source in lp.rglob(walk_root, "*"):             # never into a link (vf2_long_paths.walk)
+        for source in game_folder_entries(walk_root):
             rel = source.relative_to(walk_root)
             if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
                 continue
