@@ -670,6 +670,31 @@ def test_a_patch_text_longer_than_its_room_shows_english(world):
     assert world.text_w("Resume") == "x" * 80
 
 
+def test_the_patchers_own_window_lines_are_passed_over_by_the_game(world):
+    """A translation holds the patcher's own windows' lines too (patch/window.*, src/vf2_window_text.py): the game never
+    uses one, not even for a patch text with the same English, and never logs one as refused (one longer than the DLL
+    takes and one with a {count: ...} choice the game knows nothing of). Ported from the Virtual Families 1 patcher's
+    test of its vf1tr."""
+    english = _by_id(world)[113][2].decode("cp1252")
+    files = "{count} {count: one=file | other=files}"
+    rows = [
+        (tf.make_key("strings", "113", english), english, RETRY),
+        (tf.make_key("patch", "window.test.same", "Pause"), "Pause", "Pas pour le jeu"),     # time.pause's English
+        (tf.make_key("patch", "window.test.files", files), files, "{count} {count: one=fichier | other=fichiers}"),
+        (tf.make_key("patch", "window.test.long", "Long"), "Long", "x" * 1500),
+    ]
+    f = tf.new_file("vf2", [tf.Entry(k, en) for k, en, _t in rows], "Français", "fr", "(TEST)")
+    for row, (_k, _en, text) in zip(f.rows, rows):
+        row.translation = text
+    assert world.install(tf.to_bytes(f)) == 1
+    st = world.status()
+    assert st["used"] == 1 and st["refused"] == 0 and st["patchLines"] == 0, (st, world.log())
+    assert world.get_string(113) == RETRY.encode("cp1252")
+    assert world.text_w("Pause") == "Pause"                  # the patch text's English, not the window's line
+    assert world.text_a("Pause", 80) == b"Pause"
+    assert "show English" not in world.log(), world.log()
+
+
 # ===================================================================== B209: every patch text is a record of its own
 # The two records B209 added (src/vf2_patch_strings.json): the Behavior Patches caption the generated code used to
 # copy itself, and Island Events' spoiled-food result that used to rewrite the stock line 2494.

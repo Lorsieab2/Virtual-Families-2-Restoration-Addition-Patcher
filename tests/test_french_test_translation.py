@@ -112,7 +112,8 @@ def test_the_real_dll_installs_every_line(parsed, tmp_path):
         assert world.install(data, unicode_active=unicode_active) == 1
         st = world.status()
         assert st["refused"] == expect_refused, world.log()
-        assert st["used"] + st["refused"] == len(parsed.rows), st
+        # every row is used or refused, but the patcher's own windows' (patch/window.*), which the DLL passes over
+        assert st["used"] + st["refused"] == len([r for r in parsed.rows if not ts.is_window_key(r.key)]), st
         assert st["used"] >= 4060, st
         got = world.get_string(113)
         assert got and got != b"Try Again"

@@ -30,7 +30,8 @@
    writes a file another program reads (the Family History log) the English, so the file stays English while the game
    shows the translation.  The likes and dislikes lists are not part of VF2.  Lines keyed "patch/game.*" are the
    original game's own words that are no line of the table (b200tr_game_words.h): the code that hands their English
-   to the game is pointed at the translation (install_game_words).
+   to the game is pointed at the translation (install_game_words).  Lines keyed "patch/window.*" are the patcher's own
+   windows' (src/vf2_window_text.py): passed over, never used and never logged (is_window_line).
 
    PERCENT.  Only a line's own English placeholders are placeholders; any other '%' in a translation is plain text
    ("2 %", "50 % de reduction").  A line the game (B200TR_FORMAT) or a patch's DLL (B200TR_PATCH_FORMAT) uses as a
@@ -363,6 +364,17 @@ static int key_char(unsigned char c, int id_part) {
         || (id_part && ((c >= 'A' && c <= 'Z') || c == '/'));
 }
 
+/* "patch/window.<name>~..." is a line of the patcher's own windows (src/vf2_window_text.py): the patcher reads it, the
+   game never shows it, so it is passed over without a word in the log and never takes a game line's place (the first
+   "patch/" line of an English is the one handed out). Ported from the Virtual Families 1 Fun Patcher's vf1tr. */
+static int is_window_line(tt_span source, tt_span id) {
+    static const char prefix[] = "window.";
+    int i;
+    if (!tt_span_is(source, "patch") || id.n < (int)sizeof prefix - 1) return 0;
+    for (i = 0; i < (int)sizeof prefix - 1; ++i) if (id.s[i] != prefix[i]) return 0;
+    return 1;
+}
+
 static int split_key(tt_span key, tt_span *source, tt_span *id, unsigned int *hash) {
     int slash = -1, tilde, i;
     for (i = 0; i < key.n; ++i) if (key.s[i] == '/') { slash = i; break; }
@@ -613,6 +625,7 @@ static int read_rows(const char *text, int n) {
         if (key.n > 0 && (key.s[0] == '@' || (unsigned char)key.s[0] == 0xEF)) continue;
         if (ncols < 3 || cols[2].n == 0) continue;                            /* not translated */
         if (!split_key(key, &source, &id, &hash)) { log_refused(line_no, "the key is not a valid key"); continue; }
+        if (is_window_line(source, id)) continue;     /* the patcher's own windows: never the game's (silently) */
         r = &rows[row_count];
         r->line = line_no;
         r->english = pool + pool_at;
