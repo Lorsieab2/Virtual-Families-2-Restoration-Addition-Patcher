@@ -1201,13 +1201,16 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     PICTURE_TYPES): the tree pictures in Family Tree ("Virtual Families 2 Family Tree - Save <N>.png" and its
 //     " - Page <k>.png"), the pictures Export as Picture saves in Data\Family Tree (its first folder) and the pasted
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
+//   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
+//     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
+//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
-// `deeper`: a Backups folder further down was; `root`: the slot folder's path length, set by the outermost
-// DeleteTree).
-static struct { unsigned removed, pictures, failed, backups, deeper, root; } Wiped;
+// `deeper`: a Backups folder further down was; `earlier`: the earlier family's Last Names file was kept; `root`: the
+// slot folder's path length, set by the outermost DeleteTree).
+static struct { unsigned removed, pictures, failed, backups, deeper, earlier, root; } Wiped;
 
 static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
@@ -1218,6 +1221,19 @@ static bool IsPicture(const char *name) {
     return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpg")
         || EndsWithNameIgnoringCase(name, ".jpeg") || EndsWithNameIgnoringCase(name, ".bmp")
         || EndsWithNameIgnoringCase(name, ".gif");
+}
+
+// The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case.
+static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
+    static const char folder[] = "\\Data\\Last Names";
+    static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1;
+    if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    if (Length(name) != h + 1 + t || name[h] < '1' || name[h] > '5') return false;
+    for (unsigned i = 0; i < h; ++i)
+        if (Lower(name[i]) != Lower(head[i])) return false;
+    return SameNameIgnoringCase(name + h + 1, tail);
 }
 
 static void DeleteTree(char *path, unsigned len, unsigned cap) {
@@ -1239,6 +1255,7 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
             continue;
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
+        if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) continue;
         path[len] = '\\';
@@ -1772,18 +1789,21 @@ static void WipeSlot(int slot) {
 
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
-// the slot folder has one, else "a Backups folder" when only a deeper one was kept, and "<k> pictures" (every kept
-// picture) when any, left out when nothing was kept; and
+// the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
+// picture) when any, and "the earlier family's Last Names file" when it was there, joined with ", " and a last
+// " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (in use or read-only)" when any could not be deleted.
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {
         t.S("  Kept: ");
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(" and ");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(" and ");
+        if (Wiped.earlier) t.S("the earlier family's Last Names file");
         t.NL();
     }
     if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
