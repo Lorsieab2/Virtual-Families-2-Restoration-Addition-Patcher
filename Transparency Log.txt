@@ -1184,5 +1184,19 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
 
+- Next release (Family Event Packs, a new row; the owner, 2026-12-14: "the
+  packs get their own row like VV's: off by default, and Owner's Defaults
+  and Select All tick it"): More Events' family-friendly packs, Families
+  of Every Kind and Names, Coming Out and Presentation (17 events, adapted
+  from the owner's anthology in the Virtual Villagers patcher), come only
+  with this row. It needs More Events. The patcher writes
+  FamilyEventPacks=1 in "More Events.ini" while it is on; the Custom
+  Events DLL marks each pack event in its table and, without that line,
+  keeps every one of them out, as a ticked Content Filter keeps an event
+  out: never drawn, never listed by Pick an Event, never played from a
+  pick made before. Nobody is ever renamed and no look changes. Only the
+  Custom Events DLL and the patcher change; tested with their own tests;
+  never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

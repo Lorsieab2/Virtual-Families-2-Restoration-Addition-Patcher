@@ -15,9 +15,10 @@
 // Guaranteed Cheats, times the price cheats and the Prices slider); nothing played gives the money back.
 //
 // MORE EVENTS ("More Events.ini" beside this DLL, written by the patcher only while More Events is on: [MoreEvents]
-// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen, ReplacePercent=0..100: the replacement
-// chance from the slider in More Events' Settings... window). 70 added Random Events (67 written, and
-// More Events 2's three mixers, whose text is put together each time)
+// On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen, FamilyEventPacks=0/1: Family Event Packs,
+// ReplacePercent=0..100: the replacement chance from the slider in More Events' Settings... window). 70 added Random
+// Events (67 written, and More Events 2's three mixers, whose text is put together each time), and with Family Event
+// Packs the packs' 17 more
 // (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
 // host version 2 (its query and family-name calls). UpdateScene's natural
 // FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: the
@@ -1589,7 +1590,8 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
 }
 
 // ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
-// The owner's 86 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game. They are
+// The owner's 70 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game (and the
+// packs' 17, only with Family Event Packs: the Virtual Villagers patcher's Isola Grand Event Collection). They are
 // Custom Events' own structures (b200moreevents_data.inc, written by runtime/tools/gen_vf2_more_events.py), shown in
 // the same popups with the same effects, and they come in two ways only:
 //
@@ -1607,8 +1609,8 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
 // it as a Random Event (vf2history_b200.dll's B200History_AddedEvent).
 //
 // "More Events.ini" beside this DLL (written by the patcher only while More Events and Custom Events are both on):
-// [MoreEvents] On=1, Notes=1 with Content Notes, ReplacePercent=N (the replacement chance). Without it, or with a
-// version 1 executable, nothing here happens.
+// [MoreEvents] On=1, Notes=1 with Content Notes, FamilyEventPacks=1 with Family Event Packs, ReplacePercent=N (the
+// replacement chance). Without it, or with a version 1 executable, nothing here happens.
 
 // A More Events text is marked TRN (above): it is translated with TRW where it is shown.
 
@@ -1622,6 +1624,7 @@ struct MeInfo {
     unsigned char conditions[CE_MAX_CHOICES * CE_MAX_OUTCOMES];  // each outcome's If: (CONDITIONS; 0 none)
     const wchar_t *note;         // "Content note: ..." or 0
     CePage *page;
+    int pack;                    // 1: a pack event (src/vf2_more_events.py PACKS), only with Family Event Packs
 };
 // More Events 2's mixers (the draft's Part B; src/vf2_more_events.py MIXERS): their pools' lines.
 struct MxInfo { const wchar_t *title; int kind; };
@@ -1656,6 +1659,10 @@ enum { ME_NEED_TV = 1, ME_NEED_NIGHT, ME_NEED_TWO_PEOPLE, ME_NEED_RAIN_OR_STORM,
        ME_NEED_CHILD, ME_NEED_JOB, ME_NEED_SPOUSE };   // 7..9: the person's own (what the event's words take for granted)
 
 static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
+// Family Event Packs (the row family_event_packs, the owner's Q62 of 2026-12-14: "the packs get their own row like
+// VV's"; the patcher writes FamilyEventPacks=1 in More Events.ini while it is on): without it every pack event is
+// kept out (MeKeptOut), as a ticked Content Filter keeps an event out.
+static bool gMePacksOn;
 // The replacement chance in 100 (ReadMoreEvents reads it): 0 never replaces, 100 always tries.
 static int gMeReplacePercent = ME_REPLACE_DEFAULT;
 
@@ -1668,12 +1675,14 @@ static bool MeEveryEventCanHappen(const wchar_t *ini) {
 
 static void ReadMoreEvents() {
     gMoreOn = gMoreNotes = gEveryEventCanHappen = false;
+    gMePacksOn = false;
     gMeReplacePercent = ME_REPLACE_DEFAULT;
     wchar_t path[MAX_PATH];
     if (!gHost || gHost->version < 2 || !FolderFile(path, L"More Events.ini")) return;
     gMoreOn = GetPrivateProfileIntW(L"MoreEvents", L"On", 0, path) == 1;
     gMoreNotes = GetPrivateProfileIntW(L"MoreEvents", L"Notes", 0, path) == 1;
     gEveryEventCanHappen = MeEveryEventCanHappen(path);
+    gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;
     // The replacement chance (ReplacePercent), kept to 0..100.
     int percent = (int)GetPrivateProfileIntW(L"MoreEvents", L"ReplacePercent", ME_REPLACE_DEFAULT, path);
     gMeReplacePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
@@ -1709,9 +1718,10 @@ static bool MeConditionHolds(int condition) {
     return false;
 }
 
-// The ticked Content Filters keep the event out: its own filters, or a choice whose every outcome they drop (as
-// src/vf2_custom_events.py apply_filters keeps a custom event out).
+// A pack event is kept out without Family Event Packs. The ticked Content Filters keep the event out: its own filters,
+// or a choice whose every outcome they drop (as src/vf2_custom_events.py apply_filters keeps a custom event out).
 static bool MeKeptOut(const MeInfo &m) {
+    if (m.pack && !gMePacksOn) return true;      // a pack event without Family Event Packs
     if (m.filters & gContentFilters) return true;
     const CePage &p = m.page[0];
     for (int c = 0; c < p.choiceCount; ++c) {
@@ -2506,16 +2516,18 @@ static int MeCanHappenAt(int i) { return MeIsMixer(i) ? MxCanHappen(i - ME_COUNT
 static int gMeListed[ME_ALL];
 static int gMeListedCount = -1;
 static unsigned gMeListedFilters;
+static bool gMeListedPacks;
 #ifdef B200CUSTOMEVENTS_TEST
 static int gTestListBuilds;
 #endif
 
 static void MeListBuild() {
-    if (gMeListedCount >= 0 && gMeListedFilters == gContentFilters) return;
+    if (gMeListedCount >= 0 && gMeListedFilters == gContentFilters && gMeListedPacks == gMePacksOn) return;
 #ifdef B200CUSTOMEVENTS_TEST
     ++gTestListBuilds;
 #endif
     gMeListedFilters = gContentFilters;
+    gMeListedPacks = gMePacksOn;
     gMeListedCount = 0;
     for (int i = 0; i < ME_ALL; ++i)
         if (MeIsMixer(i) || !MeKeptOut(gMoreEvents[i])) gMeListed[gMeListedCount++] = i;

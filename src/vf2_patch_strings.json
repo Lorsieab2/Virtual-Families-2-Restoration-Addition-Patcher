@@ -9580,6 +9580,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.ask_what_to_call_them",
+   "english": "Ask What to Call Them",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.ask_what_would_help",
    "english": "Ask What Would Help",
    "wide": true,
@@ -9735,6 +9744,15 @@
   {
    "name": "customevents.cheer_him_on",
    "english": "Cheer {Him} On",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.chosen_family",
+   "english": "Chosen Family",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -11128,6 +11146,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.honor_the_bond",
+   "english": "Honor the Bond",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.house_mess",
    "english": "House mess",
    "wide": true,
@@ -11274,6 +11301,15 @@
   {
    "name": "customevents.keep_it_as_a_middle_name",
    "english": "Keep It as a Middle Name",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.keep_it_simple",
+   "english": "Keep It Simple",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -12125,6 +12161,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.name_s_oldest_friend_has_come_to_every_b",
+   "english": "{name}'s oldest friend has come to every birthday and every holiday for years. Tonight {name} asks the friend to make it official: family by choice, not by blood.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 486 letters",
+   "max_length": 486,
+   "is_format": null
   },
   {
    "name": "customevents.name_s_potato_salad_is_gone_in_ten_minut",
@@ -14233,6 +14278,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_friend_says_yes_and_the_whole_family",
+   "english": "The friend says yes, and the whole family welcomes its newest member with a big group hug.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 270 letters",
+   "max_length": 270,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_friend_smiles_and_says_no_title_is_n",
+   "english": "The friend smiles and says no title is needed: they have been family all along.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 237 letters",
+   "max_length": 237,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_friend_who_needed_time",
    "english": "The Friend Who Needed Time",
    "wide": true,
@@ -15022,6 +15085,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 198 letters",
    "max_length": 198,
+   "is_format": null
+  },
+  {
+   "name": "customevents.they_settle_on_honorary_family_and_the_f",
+   "english": "They settle on \"honorary family,\" and the friend says it sounds just right.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 225 letters",
+   "max_length": 225,
    "is_format": null
   },
   {

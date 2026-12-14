@@ -44,8 +44,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      invisible-furniture swap (place the furniture first), Skin Tones,
      Change Sex and Gender Presentation, Revive, Use Unicode Font,
      Learning Skills Never Fails, Content Filters, Content Notes, More
-     Events, Every Random Event Can Happen and the eleven Difficulty
-     Sliders, whose numbers go back to 1x (the bank to 10%).
+     Events, Every Random Event Can Happen, Family Event Packs and the
+     eleven Difficulty Sliders, whose numbers go back to 1x (the bank to
+     10%).
    - Owner's Defaults: every patch except Up to 28 Children, Content
      Filters and Learning Skills Never Fails, the cheats, Sharp Full Screen
      Picture (AI 4K Filter) and both invisible-furniture patches included; of the two text settings it
@@ -237,10 +238,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    short note.
 
    More Events (off by default; Select All and Owner's Defaults tick it;
-   needs Custom Events): adds 86 new Random Events, 31 Email Events and 55
-   Popup Events (a garden club newsletter, movie night, a snow day...),
-   family-friendly events about families of every kind, chosen names and
-   coming out among them (nobody is ever renamed by them).
+   needs Custom Events): adds 70 new Random Events, 29 Email Events and 41
+   Popup Events (a garden club newsletter, movie night, a snow day...).
    Three of them, The Family Trip, Milestone and Good News From School /
    Work, are put together from the owner's lines each time, only from lines
    that fit one another (the place, the person's age, the milestone, school
@@ -263,6 +262,15 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    stops one (an event that shows the TV needs a TV, a package needs a free
    tray slot). The spam e-mail "Funny", which Virtual Families 1 never
    sends, already comes in Virtual Families 2 (as a popup).
+
+   Family Event Packs (off by default; Owner's Defaults and Select All
+   tick it; needs More Events): adds 17 family-friendly Random Events, 2
+   Email Events and 15 Popup Events, in two packs: Families of Every Kind,
+   and Names, Coming Out and Presentation. Nobody is ever renamed by them
+   (a new name stays in the story) and no look changes. They come as More
+   Events' own do, as natural Random Events and from Pick an Event, and
+   follow the Content Filters and Content Notes. With the row off, none of
+   them comes and Pick an Event does not list them.
 
    Keep the Game's Own Log (ldwLog.txt) (on by default): the game writes a
    short log of its own problems (a missing picture, sound or font, a walk
