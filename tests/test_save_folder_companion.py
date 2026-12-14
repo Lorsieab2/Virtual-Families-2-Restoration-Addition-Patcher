@@ -148,3 +148,14 @@ def test_the_native_save_folder_cuts_the_name_at_the_first_dot():
     for rel in ("b200gamelog/b200gamelog.cpp", "b200customevents/b200customevents_writer.inc"):
         text = (NATIVE / rel).read_text(encoding="utf-8")
         assert '#include "../common/save_folder.h"' in text and "vf_save_folder_w(" in text, rel
+
+def test_every_dll_the_release_ships_is_built_with_warnings_as_errors():
+    """Every DLL a build script makes (cl ... /LD) is compiled at /W4 /WX, as the patcher's other DLLs are; a harness
+    .exe is a test tool and not held to it. The Custom Save Folder's script was the one without them."""
+    scripts = sorted(NATIVE.glob("build_*.bat"))
+    assert any(p.name == "build_save_folder.bat" for p in scripts)
+    for script in scripts:
+        for line in script.read_text(encoding="utf-8").splitlines():
+            words = line.split()
+            if words[:1] == ["cl"] and "/LD" in words:
+                assert "/W4" in words and "/WX" in words, script.name + ": " + line
