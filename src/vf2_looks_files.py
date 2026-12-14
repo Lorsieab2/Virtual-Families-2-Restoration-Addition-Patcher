@@ -1,22 +1,28 @@
-"""The Original Looks and Gender Presentation files (vf2origlook_b200.dll, vf2gender_b200.dll;
-runtime/native/b200looks/looks_common.h) when the patcher renames family members in a closed game's save.
+"""The Original Looks, Gender Presentation and Head Look files (vf2origlook_b200.dll, vf2gender_b200.dll,
+vf2headlook_b200.dll; runtime/native/b200looks/looks_common.h) and the Sex Changes file (vf2gender_b200.dll;
+vf2_sex_changes) when the patcher renames family members in a closed game's save.
 
-Both files key each person by their villager slot and their stored name, and the whole file by the stored name of
-generation 1's first parent (the founder):
+The three looks files key each person by their villager slot and their stored name, and the whole file by the stored
+name of generation 1's first parent (the founder):
 
     <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<Kind> - Save <S>.dat
-    VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1
+    VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1 | VFP HEAD LOOK 1
     Game: VF2
     Founder: <hex of the stored name bytes>
     P <slot -1..29> <hex of the stored name bytes> <value> ... [L <sex> <head> <body>]
 
 A rename that changes a save's stored names without changing these files would detach every renamed person's
 entries (a presentation turned off, an original look taken again from their current look) and, for the founder, set
-both whole files aside as another family's. ``carry_renames`` gives every tool that renames people in a save (the Last
-Names window's ``vf2_last_names.plan``) the changed files to write with the save: each living person whose stored
+every whole file aside as another family's. The Sex Changes file names each person by stored name alone (no slot):
+a renamed person's line would no longer tell that their sex changed. ``carry_renames`` gives every tool that renames
+people in a save (the Last Names window's ``vf2_last_names.plan``, Repair's ``vf2_tree_last_names``) the changed files
+to write with the save, listed with the rename's other files: each living person whose stored
 name changed keeps their entries under the new name, and the founder key follows generation 1's first parent. Nothing
 else in a file changes; a file that does not read is left as it is (the DLL sets such a file aside itself). In the
 game, a rename on the Details screen is followed by the DLLs themselves (CFamilyTree::ChangeName).
+
+A Sex Changes line takes a new name only when it is certain (``carry_sex_changes``): every rename of that stored name
+gives the same new name, and nobody living still has the old one.
 """
 from __future__ import annotations
 
@@ -25,8 +31,10 @@ from pathlib import Path
 import vf2_game_text as game_text
 import vf2_long_paths as lp
 import vf2_save_reader as reader
+import vf2_sex_changes as sex_changes
 
-KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"))
+KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"),
+         ("Head Look", "VFP HEAD LOOK 1"))
 SLOT_ROOT = "Virtual Families 2 Patcher"
 _NAME_BYTES = 25                 # a villager's name (bio+0x10) and a Family Tree record's: char[25]
 _PEEP_VALID = 0x1A
@@ -135,12 +143,45 @@ def stored_bytes(name: str) -> bytes:
     return game_text.field_bytes(name, _NAME_BYTES).split(b"\0", 1)[0]
 
 
+def carry_sex_changes(raw: bytes, people: dict[tuple[int, bytes], bytes], still_named: set[bytes],
+                      departed: dict[tuple, bytes] | None = None, whole=lambda name: name) -> bytes:
+    """A Sex Changes file (vf2_sex_changes: "<old>\\t<new>\\t<stored name>" lines) with each line's name carried to
+    its new stored name: the one new name that every living rename of it (``people``, as rename_file takes them) and
+    every renamed dead person of that whole name (``departed``, ``whole``: see rename_file) agree on, and only when no
+    one in ``still_named`` (the living after the rename) still has the old name. Any other line, and every other byte,
+    stays as it is."""
+    news: dict[bytes, bytes | None] = {}
+
+    def new_name(name: bytes) -> bytes | None:
+        if name not in news:
+            found = {new for (_slot, old), new in people.items() if old == name}
+            if departed:
+                try:
+                    who = whole(game_text.decode(name))
+                except (UnicodeDecodeError, ValueError):
+                    who = None
+                found |= {new for (n, _h, _b, _s), new in departed.items() if n == who}
+            news[name] = found.pop() if len(found) == 1 and name not in still_named else None
+        return news[name]
+
+    out = []
+    for piece in raw.split(b"\n"):
+        end = b"\r" if piece.endswith(b"\r") else b""
+        parts = piece[:len(piece) - len(end)].split(b"\t", 2)
+        if len(parts) == 3 and len(parts[0].strip()) == 1 and len(parts[1].strip()) == 1 and parts[2]:
+            new = new_name(parts[2])
+            if new is not None and new != parts[2]:
+                piece = parts[0] + b"\t" + parts[1] + b"\t" + new + end
+        out.append(piece)
+    return b"\n".join(out)
+
+
 def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | None,
                   departed: dict[tuple, bytes] | None = None, whole=lambda name: name) -> list[tuple[Path, bytes, bytes]]:
-    """(path, original, updated) for each of the slot's two files that a rename from ``before`` to ``after`` (the
-    slot's own save; None when it did not change) changes, and, with ``departed`` (Repair's "give last names to
-    everyone": (whole name, head, body, "Male"/"Female") -> new stored name), the renamed dead's slot -1 entries (see
-    rename_file). Nothing is written."""
+    """(path, original, updated) for each of the slot's three looks files and its Sex Changes file that a rename from
+    ``before`` to ``after`` (the slot's own save; None when it did not change) changes, and, with ``departed``
+    (Repair's "give last names to everyone": (whole name, head, body, "Male"/"Female") -> new stored name), the
+    renamed dead's slot -1 entries (see rename_file) and Sex Changes lines (carry_sex_changes). Nothing is written."""
     people, founder = renamed(before, after) if before is not None and after is not None else ({}, None)
     if not people and not founder and not departed:
         return []
@@ -154,4 +195,16 @@ def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | 
         updated = rename_file(data, magic, people, founder, departed, whole)
         if updated != data:
             changes.append((p, data, updated))
+    p = sex_changes.path(folder, slot)
+    try:
+        data = lp.long_path(p).read_bytes()
+    except OSError:
+        return changes
+    try:
+        living = set(_names(after if after is not None else before)[0].values()) if (after or before) else set()
+    except (IndexError, ValueError):
+        living = set()
+    updated = carry_sex_changes(data, people, living - {b""}, departed, whole)
+    if updated != data:
+        changes.append((p, data, updated))
     return changes
