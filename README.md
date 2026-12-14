@@ -913,7 +913,10 @@ release bundle, like almost everything else)
   **Download from GitHub...** (this repository's public `translations/` folder, read-only, no login; only files
   `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
   recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
-  Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
+  Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does (and is never an
+  error). Every other one must be listed clean in `translations/manifest.json` with exactly its SHA-256: a flagged,
+  unscanned or since-changed file refuses the whole export before anything is written, naming every such file (as the
+  Virtual Villagers Fun Patcher's release), and so does a missing or unreadable manifest.
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
   on by default until then); new after B209, **needs the

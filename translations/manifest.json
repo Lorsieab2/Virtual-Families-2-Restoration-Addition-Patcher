@@ -1,0 +1,4 @@
+{
+ "about": "Written by .github/workflows/translation-record.yml (scripts/translation_record.py): every translation file here that passed the VirusTotal scan and the validator. The patcher's Download from GitHub... refuses any file whose SHA-256 is not listed clean.",
+ "files": {}
+}
