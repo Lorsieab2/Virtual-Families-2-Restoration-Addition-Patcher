@@ -5501,6 +5501,22 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
   by b200upgrades.rc under VV's resource numbers. Tests:
   tests/test_b200_origins_icons.py and the harness's "icons". Not live
   tested.
+- The whole family's rows (the owner, 2026-12-13: VV's Tech screen rows
+  "Grant Running to All" and "Everyone Exactly 18", $1,000,000 each):
+  under "For the whole family:", Grant Running to All Family Members
+  (VV2's ApplyVV2RunningToAll: every living family member's Running
+  dislike removed, the like 1Dh in the first empty Likes place unless
+  they like running already or the places are full) and All Family
+  Members are Exactly 18 (VV2's ApplyVV2AgeToAll: the age 360 units), with
+  VV2's pictures 108 and 106 and hidden badges. VV's price question;
+  paid once through the store's money wrapper, only on OK and only when
+  someone changed (a dislike alone counts, as VV2); VV2's result words in
+  family members and money. Logged: a record for each family member
+  changed (Cheat / Values changed) and a Cheat record for the purchase;
+  Cancel, not enough money and nothing to change as Purchase cancelled /
+  refused. The Upgrade Me! (the store) row moved up, under the family
+  member's rows. Tests: test_b200_details_upgrades.py (the harness's
+  "buyall"). Not live tested.
 - The exporter ships vf2upgrades_b200.dll (payload/DetailsUpgrades,
   --details-upgrades-dll) and vf2upgrades.ini ([Patches] DetailsUpgrades=1),
   only with the Outfit Pictures loader, remove_when_disabled.

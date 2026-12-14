@@ -18,6 +18,11 @@
 //                                                  gender presentation and skin tone (free); Change sex asks Yes / No
 //                                                  and is done at once (free), as VV's and Virtual Families 1's
 //   Upgrade Me! (the store)              the game's own Upgrade Me! page, exactly as before
+// and for the whole family (the owner, 2026-12-13: VV's Tech screen rows "Grant Running to All" and "Everyone Exactly
+// 18", $1,000,000 each; Virtual Families 2 has no Tech screen, so they are here, with Choose Time Skip Amount):
+//   Grant Running to All Family Members  $1,000,000  VV2's ApplyVV2RunningToAll (vv2_origins_icons.c:540-593)
+//   All Family Members are Exactly 18    $1,000,000  VV2's ApplyVV2AgeToAll (vv2_origins_icons.c:632-677)
+//   Choose Time Skip Amount              Time Controls' own purchase (vf2time_b200.dll)
 // The price is paid only when the player says OK and something changes, the way the store pays
 // (CScrollingStoreScene::HandlePurchaseItem's money call). Every change goes to the Family History log.
 // Each row has VV's picture beside it and VV's checkmark badge on the picture (the owner, 2026-12-13): the Virtual
@@ -561,6 +566,180 @@ static int BuyRunning(int slot) {
     return disliked ? RES_DISLIKE_ONLY : RES_NO_SLOT;
 }
 
+// ---------------------------------------------------------------- the whole family's rows
+// VV2's Tech screen rows "Grant Running to All Villagers" and "All Villagers are Exactly 18", for every living member of
+// the household (VV's vv2_record_eligible: in the game, health above 0; here Living):
+//   * Running: a Running dislike is always removed; then the like goes into the first free like place, unless they
+//     like running already or their three like places are full (VV2: "already have 3 likes").
+//   * Age: exactly 18 (360 age units), written as Set Age to 18 writes it (the game takes every life stage from it).
+// A record whose likes or age do not look right is left untouched (as the single rows). Paid once, only on OK and only
+// when it changes someone (VV2 charges when its pass returns 1: a dislike removed counts); VV2's result words, in family
+// members and money. Every family member changed has their own Family History record (as the single rows: "Values
+// changed" or "Cheat", how: the row), and the purchase one more (a "Cheat" record: the price, the money, how many).
+enum { ROW_RUNNING_ALL = 1010, ROW_AGE18_ALL = 1011 };
+struct AllCounts { int changed, dislikes, already, full, members; };   // VV2's four counts (a, b, c, d); members changed
+
+static const wchar_t *AllName(int row) {
+    return row == ROW_AGE18_ALL ? TRW(L"All Family Members are Exactly 18") : TRW(L"Grant Running to All Family Members");
+}
+static const wchar_t *AllLogName(int row) {
+    return row == ROW_AGE18_ALL ? LogLine(L"All Family Members are Exactly 18") : LogLine(L"Grant Running to All Family Members");
+}
+static int AllPrice(int) { return Priced(UP_COST_ALL); }
+static bool AllChanges(const AllCounts &n) { return n.changed > 0 || n.dislikes > 0; }
+
+// One pass over the household (VV2's loop): what the row would change (apply false), or the change (apply true: each
+// family member changed logged).
+static AllCounts AllPass(int row, bool apply) {
+    AllCounts n = { 0, 0, 0, 0, 0 };
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS; ++slot) {
+        unsigned char *v = Villager(slot);
+        if (!Living(v)) continue;
+        if (row == ROW_AGE18_ALL) {
+            const int age = I32(v, UP_VILLAGER_AGE);
+            if (age < 0) continue;                                   // a record that does not look right
+            if (age == UP_AGE_18_UNITS) { ++n.already; continue; }
+            ++n.changed;
+            ++n.members;
+            if (!apply) continue;
+            int before[5], after[5];
+            ReadValues(v, before);
+            *P32(v, UP_VILLAGER_AGE) = UP_AGE_18_UNITS;
+            ReadValues(v, after);
+            if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
+                values(slot, LogLine(L"All Family Members are Exactly 18 (Upgrades)"), before, after);
+            continue;
+        }
+        int *likes = P32(v, UP_VILLAGER_LIKES), *dislikes = P32(v, UP_VILLAGER_DISLIKES);
+        if (!LikesValid(likes) || !LikesValid(dislikes)) continue;   // a record that does not look right
+        int has = 0, freePlace = -1, disliked = 0;
+        for (int i = 0; i < 3; ++i) {
+            if (likes[i] == UP_RUNNING_LIKE) has = 1;
+            if (likes[i] == -1 && freePlace < 0) freePlace = i;
+            if (dislikes[i] == UP_RUNNING_LIKE) disliked = 1;
+        }
+        const bool add = !has && freePlace >= 0;
+        if (disliked) ++n.dislikes;                                  // always, even when the like cannot be added (VV2)
+        if (has) ++n.already;
+        else if (!add) ++n.full;
+        else ++n.changed;
+        if (add || disliked) ++n.members;
+        if (!apply || !(add || disliked)) continue;
+        for (int i = 0; i < 3; ++i)
+            if (dislikes[i] == UP_RUNNING_LIKE) dislikes[i] = -1;
+        if (add) likes[freePlace] = UP_RUNNING_LIKE;
+        wchar_t detail[128];
+        detail[0] = 0;
+        if (add) lstrcatW(detail, LogLine(L"Likes Running: no -> yes"));
+        if (disliked) lstrcatW(detail, LogLine(add ? L"\nRunning dislike removed" : L"Running dislike removed"));
+        if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat"))
+            cheat(slot, LogLine(L"Grant Running to All Family Members (Upgrades)"), detail);
+    }
+    return n;
+}
+
+// "family member" or "family members", for VV2's "%u %s" (vv2_villager_word).
+static void Members(wchar_t *out, int n) {
+    wchar_t count[16];
+    PutInt(count, n);
+    const wchar_t *args[1] = { count };
+    FormatW(out, 64, n == 1 ? TRW(L"%s family member") : TRW(L"%s family members"), args, 1);
+}
+static void AllLine(wchar_t *text, int cap, const wchar_t *format, int n) {
+    wchar_t who[64], line[200];
+    Members(who, n);
+    const wchar_t *arg = who;
+    FormatW(line, 200, format, &arg, 1);
+    if (text[0]) lstrcatW(text, L"\r\n\r\n");
+    if (lstrlenW(text) + lstrlenW(line) < cap) lstrcatW(text, line);
+}
+
+// VV2's result words (ShowVV2UpgradeResult, vv2_origins_icons.c:1017-1046 and 1069-1083), in family members and money.
+static void ShowAllResult(HWND owner, int row, int result, const AllCounts &n) {
+    wchar_t text[800];
+    text[0] = 0;
+    if (result == RES_INSUFFICIENT) {
+        lstrcpynW(text, TRW(L"Not enough money."), 800);
+    } else if (result != RES_SUCCESS) {
+        lstrcpynW(text, row == ROW_AGE18_ALL ? TRW(L"Everyone is already exactly 18. No money has been deducted.")
+                        : TRW(L"Everyone already likes running, or has full Likes slots. No money has been deducted."), 800);
+    } else if (row == ROW_AGE18_ALL) {
+        AllLine(text, 800, TRW(L"Set %s to Age 18."), n.changed);
+        AllLine(text, 800, TRW(L"Skipped %s: already exactly 18."), n.already);
+    } else {
+        AllLine(text, 800, TRW(L"Granted Running to %s."), n.changed);
+        AllLine(text, 800, TRW(L"Removed a Running dislike from %s."), n.dislikes);
+        AllLine(text, 800, TRW(L"Skipped %s: already like Running."), n.already);
+        AllLine(text, 800, TRW(L"Skipped %s: already have 3 likes."), n.full);
+    }
+    Box(owner, text, MB_OK | MB_ICONINFORMATION);
+}
+
+static void LogAllNotBought(int what, int row, const char *how) {
+    HistPurchaseFn logged = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase");
+    if (!logged) return;
+    logged(what, row == ROW_AGE18_ALL ? LogLine("All Family Members are Exactly 18")
+                                      : LogLine("Grant Running to All Family Members"), 0, -1, 0, AllPrice(row), 0, how);
+}
+
+// A whole-family row, from start to finish (the single rows' order: nothing to change says so without asking; then
+// VV's price question, the money, the change, one charge, VV2's result). Returns the result shown.
+static int BuyAll(HWND owner, int row) {
+    AllCounts n = AllPass(row, false);
+    if (!AllChanges(n)) {
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("no family member to change"));
+        ShowAllResult(owner, row, RES_NO_CHANGE, n);
+        return RES_NO_CHANGE;
+    }
+    const int price = AllPrice(row);
+    wchar_t dollars[32], text[512];
+    PutDollars(dollars, price);
+    const wchar_t *args[2] = { AllName(row), dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) {
+        LogAllNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the price question"));
+        return RES_CANCELLED;
+    }
+    if (Balance() < (double)price) {
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("not enough money"));
+        ShowAllResult(owner, row, RES_INSUFFICIENT, n);
+        return RES_INSUFFICIENT;
+    }
+    if (!AllChanges(AllPass(row, false))) {            // asked again after the question: nothing written unchecked
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("after OK it had nothing left to change"));
+        ShowAllResult(owner, row, RES_NO_CHANGE, n);
+        return RES_NO_CHANGE;
+    }
+    const double before = Balance();
+    Pay(price);
+    n = AllPass(row, true);
+    ++B200Upgrades_Status.bought;
+    if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat")) {
+        wchar_t detail[400], line[160], a[32], b[32], c[16];
+        PutDollars(a, (long long)before);
+        PutDollars(b, (long long)Balance());
+        PaidLine(detail, 400, price);
+        PutInt(c, n.members);
+        const wchar_t *count = c;
+        FormatW(line, 160, LogLine(L"\nFamily members changed: %s"), &count, 1);
+        lstrcatW(detail, line);
+        if (row == ROW_RUNNING_ALL) {
+            wchar_t g[16], d[16];
+            PutInt(g, n.changed);
+            PutInt(d, n.dislikes);
+            const wchar_t *gd[2] = { g, d };
+            FormatW(line, 160, LogLine(L"\nRunning granted: %s\nRunning dislikes removed: %s"), gd, 2);
+            lstrcatW(detail, line);
+        }
+        const wchar_t *ab[2] = { a, b };
+        FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+        lstrcatW(detail, line);
+        cheat(-1, AllLogName(row), detail);
+    }
+    ShowAllResult(owner, row, RES_SUCCESS, n);
+    return RES_SUCCESS;
+}
+
 // One row bought (after the window closed): the question, then the row. The result is shown.
 static int BuyRow(HWND owner, int slot, int row) {
     if (!Living(Villager(slot))) {
@@ -1038,6 +1217,10 @@ static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE }
 enum { ICON_YOUTH = 106, ICON_RUNNING = 108, ICON_CHECK = 109 };
 static const int kRowIcons[] = { ICON_YOUTH, ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
 static const int kBadgeRows = 3;                         // VV2's dialog 212: no badge on Change Appearance
+// The whole family's rows: VV2's Tech screen pictures and badges (vv2_origins_icons.rc:79-97: 108 and 106, each with
+// the checkmark badge 109).
+static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL };
+static const int kAllIcons[] = { ICON_RUNNING, ICON_YOUTH };
 
 // A row's picture, as the dialog manager draws VV's ICON statement: the icon resource at the system's icon size (the
 // static control takes that size). Not in this build (built without b200upgrades.rc): no picture.
@@ -1069,6 +1252,18 @@ static void TestIconsSeen(HWND dlg) {
                      : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
         at += wsprintfA(at, "%s%d:%d:%c", i ? " " : "", kRowIcons[i], shown ? 1 : 0, b);
     }
+    for (int i = 0; i < 2; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kAllIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kAllRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        at += wsprintfA(at, " %d:%d:%c", kAllIcons[i], shown ? 1 : 0, b);
+    }
 }
 #endif
 
@@ -1080,6 +1275,11 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             SetIcon(dlg, kRows[i] + ID_UP_ICON, kRowIcons[i]);
             SetIcon(dlg, kRows[i] + ID_UP_CHECK, ICON_CHECK);        // the first three rows only (none: nothing set)
             ShowWindow(GetDlgItem(dlg, kRows[i] + ID_UP_CHECK), RowChecked(kRows[i]) ? SW_SHOW : SW_HIDE);
+        }
+        for (int i = 0; i < 2; ++i) {
+            SetIcon(dlg, kAllRows[i] + ID_UP_ICON, kAllIcons[i]);
+            SetIcon(dlg, kAllRows[i] + ID_UP_CHECK, ICON_CHECK);
+            ShowWindow(GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK), RowChecked(kAllRows[i]) ? SW_SHOW : SW_HIDE);
         }
 #ifdef B200UPGRADES_TEST
         if (gTestIcons) { TestIconsSeen(dlg); EndDialog(dlg, IDCANCEL); return TRUE; }
@@ -1093,6 +1293,8 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }
         for (int row : kRows)
             if (id == row) { EndDialog(dlg, id); return TRUE; }
+        for (int row : kAllRows)
+            if (id == row) { EndDialog(dlg, id); return TRUE; }
     }
     if (msg == WM_CLOSE) { EndDialog(dlg, IDCANCEL); return TRUE; }
     return FALSE;
@@ -1104,8 +1306,8 @@ static int ShowUpgrades(HWND owner) {
     const int skipPrice = TimeSkipPrice();
     wchar_t skipLabel[160];
     TimeSkipLabel(skipLabel, 160, skipPrice);
-    t.Begin(TRW(L"Villager Upgrades"), 310, 236);
-    wchar_t price[4][32];
+    t.Begin(TRW(L"Villager Upgrades"), 310, 316);
+    wchar_t price[4][32], allPrice[2][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
@@ -1119,16 +1321,27 @@ static int ShowUpgrades(HWND owner) {
     }
     for (int i = 0; i < kBadgeRows; ++i)                 // VV's badges, on Grant Youth, Grant Running and Set Age to 18
         t.Item(STATIC, SS_ICON, 22, 20 + 32 * i, 12, 12, kRows[i] + ID_UP_CHECK, L"");
+    t.Item(STATIC, SS_LEFT, 40, 138, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
+    t.Item(STATIC, SS_LEFT, 40, 150, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 139, 55, 18, ROW_STORE, TRW(L"Open"));
+    // the whole family's rows: VV2's Tech screen rows (their picture and badge as there), then Choose Time Skip Amount
+    t.Item(STATIC, SS_LEFT, 10, 170, 290, 10, -1, TRW(L"For the whole family:"));
+    for (int i = 0; i < 2; ++i) {
+        int y = 186 + 32 * i;
+        PutDollars(allPrice[i], AllPrice(kAllRows[i]));
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kAllRows[i] + ID_UP_ICON, L"");
+        t.Item(STATIC, SS_ICON, 22, y + 10, 12, 12, kAllRows[i] + ID_UP_CHECK, L"");
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, AllName(kAllRows[i]));
+        t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, allPrice[i]);
+        t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kAllRows[i], TRW(L"Buy"));
+    }
     // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 138, 255, 16, ROW_TIME_SKIP, skipLabel);
-    t.Item(STATIC, SS_LEFT, 40, 156, 255, 9, ID_UP_SKIP_NOTE,
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 250, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 268, 255, 9, ID_UP_SKIP_NOTE,
            skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
                           : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
-    t.Item(STATIC, SS_LEFT, 40, 170, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
-    t.Item(STATIC, SS_LEFT, 40, 182, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 171, 55, 18, ROW_STORE, TRW(L"Open"));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 202, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 222, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 282, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 302, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
     return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
@@ -1490,6 +1703,8 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
             if (AppearanceAsked(owner, slot)) ShowChooser(owner, slot);   // VV's price question, then the chooser
         } else if (row == ROW_YOUTH || row == ROW_RUNNING || row == ROW_AGE18) {
             BuyRow(owner, slot, row);
+        } else if (row == ROW_RUNNING_ALL || row == ROW_AGE18_ALL) {
+            BuyAll(owner, row);                          // the whole family
         } else {
             return 0;                                    // Cancel, Esc or the window's X
         }
@@ -1600,6 +1815,8 @@ extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Upgrades_TestTimeSki
     return label;
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestTimeSkip() { return BuyTimeSkip(0); }
+// The whole family's rows: 1010 Grant Running to All Family Members, 1011 All Family Members are Exactly 18.
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuyAll(int row) { return BuyAll(0, row); }
 // The Upgrades window as it opens: "icon:shown:badge" per row (badge h hidden, s shown, - none, ? not the checkmark).
 extern "C" __declspec(dllexport) const char *__cdecl B200Upgrades_TestIcons() {
     gTestIcons = true;

@@ -58,6 +58,8 @@ is stock and required.
 | Set Age to 18 | $50,000 | The age becomes 360 age units, as the game's own Set Age to 18 row writes it. Already 360: nothing paid. |
 | Change Appearance | $5,000 | The chooser (below). |
 | Upgrade Me! (the store) | - | The game's own Upgrade Me! page, exactly as before. |
+| Grant Running to All Family Members | $1,000,000 | For the whole family (the owner, 2026-12-13: VV2's Tech screen row, ApplyVV2RunningToAll): every living family member's Running dislike is removed; the like goes in their first empty Likes place unless they like running already or the places are full. Paid once, when anyone changed (a dislike alone counts, as VV2). Result: VV2's four counts ("Granted Running to N family members.", ...). |
+| All Family Members are Exactly 18 | $1,000,000 | For the whole family (VV2's ApplyVV2AgeToAll): every living family member's age becomes 360 age units, as Set Age to 18 writes it. Paid once, when anyone changed. Result: "Set N family members to Age 18." and the skipped count. |
 
 Every row asks VV's question first ("Do you want to buy %s for %s? Press OK to confirm, or Cancel."; Change
 Appearance too, before its chooser opens, as VV's ConfirmVV2Upgrade) and shows VV's result ("%s completed.", "Not enough money.", ...). The price is paid only on OK, and only when something
@@ -134,6 +136,11 @@ written.
 - Change Appearance: an "Appearance changed" record (`B200History_AppearanceChanged`, How: "Change Appearance
   ($5,000)", plus "; Head look: Auto -> Old" when it changed); a skin tone change its own (`B200History_ToneChanged`, or Skin Tones' reset record); a sex or
   gender presentation change Change Sex's own.
+- The whole family's rows: each family member changed has their own record (Grant Running to All Family Members: a
+  "Cheat" record, "Grant Running to All Family Members (Upgrades)"; All Family Members are Exactly 18: "Values
+  changed", "All Family Members are Exactly 18 (Upgrades)"), and the purchase one more "Cheat" record for no one
+  (Paid, Family members changed, Running granted / dislikes removed, Money before -> after); Cancel, not enough money
+  and nothing to change are "Purchase cancelled" / "Purchase refused" records.
 
 ## Decisions needed (owner)
 

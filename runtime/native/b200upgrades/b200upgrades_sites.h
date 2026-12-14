@@ -36,6 +36,7 @@ struct UpPin { const char *name; unsigned len; const unsigned char *bytes; const
 #define UP_COST_RUNNING 40000
 #define UP_COST_AGE_18 50000
 #define UP_COST_APPEARANCE 5000
+#define UP_COST_ALL 1000000
 #define UP_YOUTH_UNITS 700
 #define UP_YOUTH_FLOOR_UNITS 100
 #define UP_AGE_18_UNITS 360

@@ -8,6 +8,8 @@
 //     answers: one letter for each message box, in order: y OK, n Cancel (once used up: Cancel)
 //     set <slot> <field> <value>   age, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
 //     money <dollars>      buy <slot> <row>      chooser <slot> <keys>      newage <row> <units>      dump <slot>
+//     buyall <row>         a whole-family row: 1010 Grant Running to All Family Members, 1011 All Family Members
+//                          are Exactly 18
 //     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
 //     noprices <free>           no generated price code (no multiplier: the base prices)
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
@@ -209,7 +211,9 @@ int main(int argc, char **argv) {
     SkipFn skip = (SkipFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkip");
     AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
     IconsFn icons = (IconsFn)GetProcAddress(dll, "B200Upgrades_TestIcons");
-    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons) {
+    AppearanceFn buyAll = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyAll");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons ||
+        !buyAll) {
         printf("NO EXPORTS\n");
         return 5;
     }
@@ -260,6 +264,8 @@ int main(int argc, char **argv) {
             printf("RESULT %d\n", skip());
         } else if (!strcmp(c, "icons")) {                               // the Upgrades window's row pictures
             printf("ICONS %s\n", icons());
+        } else if (!strcmp(c, "buyall") && i + 1 < argc) {              // a whole-family row (1010, 1011)
+            printf("RESULT %d\n", buyAll(atoi(argv[++i])));
         } else if (!strcmp(c, "appearance") && i + 1 < argc) {
             printf("RESULT %d\n", appearance(atoi(argv[++i])));
         } else if (!strcmp(c, "gender") && i + 1 < argc) {

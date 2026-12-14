@@ -110,6 +110,7 @@ def render_header() -> str:
         f"#define UP_COST_RUNNING {S.COST_RUNNING}",
         f"#define UP_COST_AGE_18 {S.COST_AGE_18}",
         f"#define UP_COST_APPEARANCE {S.COST_APPEARANCE}",
+        f"#define UP_COST_ALL {S.COST_ALL}",
         f"#define UP_YOUTH_UNITS {S.YOUTH_UNITS}",
         f"#define UP_YOUTH_FLOOR_UNITS {S.YOUTH_FLOOR_UNITS}",
         f"#define UP_AGE_18_UNITS {S.AGE_18_UNITS}",

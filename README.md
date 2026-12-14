@@ -1148,7 +1148,11 @@ release bundle, like almost everything else)
   time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
   (the store)**, the game's own page as before. The first four rows have VV's picture beside them and VV's checkmark
   badge, which VV shows only on an owned doubler, so it stays hidden here: the icons are VV's own, byte for byte
-  (`runtime/native/b200upgrades/origins`, built in by `b200upgrades.rc`; `data/origins_icons_source.json`). Each row asks first and is paid
+  (`runtime/native/b200upgrades/origins`, built in by `b200upgrades.rc`; `data/origins_icons_source.json`). Under
+  "For the whole family:" (the owner, 2026-12-13: VV's Tech screen rows) come **Grant Running to All Family Members**
+  ($1,000,000: VV2's ApplyVV2RunningToAll, every living family member's Running dislike removed and the like given
+  where a like place is free) and **All Family Members are Exactly 18** ($1,000,000: VV2's ApplyVV2AgeToAll), paid
+  once and only when someone changed, with VV2's result words, then Choose Time Skip Amount. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound

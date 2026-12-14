@@ -15880,6 +15880,15 @@
    "is_format": true
   },
   {
+   "name": "upgrades.all_family_members_are_exactly_18",
+   "english": "All Family Members are Exactly 18",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
    "name": "upgrades.auto_old_from_45",
    "english": "Auto (old from 45)",
    "wide": true,
@@ -15952,12 +15961,48 @@
    "is_format": true
   },
   {
+   "name": "upgrades.everyone_already_likes_running_or_has_fu",
+   "english": "Everyone already likes running, or has full Likes slots. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 252 letters",
+   "max_length": 252,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.everyone_is_already_exactly_18_no_money",
+   "english": "Everyone is already exactly 18. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 177 letters",
+   "max_length": 177,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.for_the_whole_family",
+   "english": "For the whole family:",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.grant_running",
    "english": "Grant Running",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.grant_running_to_all_family_members",
+   "english": "Grant Running to All Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
    "is_format": null
   },
   {
@@ -15977,6 +16022,15 @@
    "note": "a dialog's text, at most 156 letters",
    "max_length": 156,
    "is_format": null
+  },
+  {
+   "name": "upgrades.granted_running_to_s",
+   "english": "Granted Running to %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "upgrades.head_look",
@@ -16123,6 +16177,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.removed_a_running_dislike_from_s",
+   "english": "Removed a Running dislike from %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 102 letters; the %s places are filled with the words shown",
+   "max_length": 102,
+   "is_format": true
+  },
+  {
    "name": "upgrades.reset_to_birth_tone",
    "english": "Reset to birth tone",
    "wide": true,
@@ -16141,6 +16204,24 @@
    "is_format": true
   },
   {
+   "name": "upgrades.s_family_member",
+   "english": "%s family member",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.s_family_members",
+   "english": "%s family members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "upgrades.set_age_to_18",
    "english": "Set Age to 18",
    "wide": true,
@@ -16150,6 +16231,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.set_s_to_age_18",
+   "english": "Set %s to Age 18.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "upgrades.skin_tone",
    "english": "Skin tone:",
    "wide": true,
@@ -16157,6 +16247,33 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.skipped_s_already_exactly_18",
+   "english": "Skipped %s: already exactly 18.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
+   "max_length": 93,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.skipped_s_already_have_3_likes",
+   "english": "Skipped %s: already have 3 likes.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.skipped_s_already_like_running",
+   "english": "Skipped %s: already like Running.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
   },
   {
    "name": "upgrades.the_appearance_is_unchanged_no_money_has",

@@ -322,7 +322,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Appearance, each with the Virtual Villagers picture beside it. Each asks
    first and is paid only when OK changes something;
    after each row the window opens again, and the last row opens the game's
-   own Upgrade Me! page. Grant Youth never makes a grown-up (18 or older, a
+   own Upgrade Me! page. For the whole family, Grant Running to All Family
+   Members and All Family Members are Exactly 18 ($1,000,000 each) change
+   every living family member, paid once and only if someone changed.
+   Grant Youth never makes a grown-up (18 or older, a
    career or a baby on the way) younger than 18. Change Appearance shows the
    head and body in the person's skin tone (with Skin Tones on), and its head
    look can be Auto (old from 45), Young, Old or Random for each person: only

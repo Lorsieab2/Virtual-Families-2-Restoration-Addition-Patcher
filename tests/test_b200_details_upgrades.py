@@ -337,9 +337,10 @@ def test_each_row_shows_vvs_picture_and_a_hidden_checkmark(harness):
     """The owner (2026-12-13): VV's icon and checkmark beside each upgrade. The window as it opens (b200upgrades.rc
     linked in): Grant Youth, Set Age to 18 and Change Appearance show VV's 106, Grant Running 108; the first three
     rows carry VV's checkmark badge (109), hidden, as VV hides it on every Villager Upgrades row; Change Appearance has
-    none (VV2's dialog 212)."""
+    none (VV2's dialog 212). The whole family's rows: VV2's Tech screen pictures, 108 and 106, each with its hidden
+    badge."""
     out = [x for x in harness("", "icons") if x.startswith("ICONS ")]
-    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:-"], out
+    assert out == ["ICONS 106:1:h 108:1:h 106:1:h 106:1:- 108:1:h 106:1:h"], out
 
 
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
@@ -499,6 +500,101 @@ def test_grant_running_sets_the_running_like(harness):
     assert results(out) == [INSUFFICIENT] and dump(out)["likes"] == [-1, -1, -1]
     out = harness("y", "money", "40000", "set", "0", "like1", "999", "buy", "0", str(RUNNING), "dump", "0")
     assert results(out) == [BAD_RECORD] and dump(out)["spends"] == 0          # a record that is not right: untouched
+
+
+def _dumps(lines):
+    out = {}
+    for x in lines:
+        if x.startswith("DUMP"):
+            d = x.split()
+            out[int(d[2])] = {"age": int(d[4]), "likes": [int(v) for v in d[6:9]],
+                              "dislikes": [int(v) for v in d[10:13]], "money": int(d[20]), "spends": int(d[22])}
+    return out
+
+
+# Four living family members (slot 0 is Ann; 1, 2 and 3 brought in): VV2's Running to All cases.
+FAMILY = ["set", "1", "active", "1", "set", "1", "health", "100", "set", "1", "age", "360",
+          "set", "2", "active", "1", "set", "2", "health", "100", "set", "2", "age", "100",
+          "set", "3", "active", "1", "set", "3", "health", "100", "set", "3", "age", "600",
+          "set", "4", "age", "200"]                                       # slot 4: not in the household
+RUNNING_CASES = ["set", "0", "like0", "29",                                         # likes running already
+                 "set", "1", "like0", "1", "set", "1", "like1", "2", "set", "1", "like2", "3",
+                 "set", "1", "dislike1", "29",                                      # full likes, a Running dislike
+                 "set", "2", "like0", "4",                                          # a free place
+                 "set", "3", "dislike2", "29"]                                      # a free place and the dislike
+ALL_DUMPS = ["dump", "0", "dump", "1", "dump", "2", "dump", "3", "dump", "4"]
+
+
+def test_the_whole_familys_rows_are_vvs_running_and_age_to_all(harness):
+    """The owner (2026-12-13): VV's "Grant Running to All" and "Everyone Exactly 18", $1,000,000 each, for the whole
+    family: VV2's passes over every living family member (a Running dislike always removed; the like into a free place
+    unless liked already or the likes are full; the age exactly 18), paid once, only on OK and only when someone
+    changed (a dislike alone counts, as VV2); VV2's words; each member changed and the purchase in the log."""
+    out = harness("y", "money", "1000000", *FAMILY, *RUNNING_CASES, "buyall", "1010", *ALL_DUMPS)
+    assert results(out) == [OK]
+    d = _dumps(out)
+    assert d[0]["likes"] == [S.RUNNING_LIKE, -1, -1]
+    assert d[1]["likes"] == [1, 2, 3] and d[1]["dislikes"] == [-1, -1, -1]
+    assert d[2]["likes"] == [4, S.RUNNING_LIKE, -1]
+    assert d[3]["likes"] == [S.RUNNING_LIKE, -1, -1] and d[3]["dislikes"] == [-1, -1, -1]
+    assert d[4]["likes"] == [-1, -1, -1] and d[3]["money"] == 0 and d[3]["spends"] == 1
+    boxes = [x for x in out if x.startswith("BOX")]
+    assert boxes[0] == ("BOX [Villager Upgrades] Do you want to buy Grant Running to All Family Members for $1,000,000?|"
+                        "Press OK to confirm, or Cancel. -> OK")
+    assert boxes[1] == ("BOX [Villager Upgrades] Granted Running to 2 family members. | |Removed a Running dislike from 2 "
+                        "family members. | |Skipped 1 family member: already like Running. | |Skipped 1 family member: "
+                        "already have 3 likes.")
+    logs = [x for x in out if x.startswith("LOG")]
+    assert logs == [
+        "LOG Cheat slot 1 what Grant Running to All Family Members (Upgrades) detail Running dislike removed",
+        "LOG Cheat slot 2 what Grant Running to All Family Members (Upgrades) detail Likes Running: no -> yes",
+        "LOG Cheat slot 3 what Grant Running to All Family Members (Upgrades) detail Likes Running: no -> yes|"
+        "Running dislike removed",
+        "LOG Cheat slot -1 what Grant Running to All Family Members detail Paid: $1,000,000|Family members changed: 3|"
+        "Running granted: 2|Running dislikes removed: 2|Money: $1,000,000 -> $0"], logs
+    # Cancel on the question, and not enough money: nothing changed or paid, each logged
+    out = harness("n", "money", "1000000", *FAMILY, *RUNNING_CASES, "buyall", "1010", *ALL_DUMPS)
+    assert results(out) == [CANCELLED] and _dumps(out)[2]["likes"] == [4, -1, -1] and _dumps(out)[0]["spends"] == 0
+    assert any(x.startswith("LOG Purchase cancelled item Grant Running to All Family Members ") and
+               x.endswith("price 1000000 back 0 how Cancel on the price question") for x in out)
+    out = harness("y", "money", "999999", *FAMILY, *RUNNING_CASES, "buyall", "1010", *ALL_DUMPS)
+    assert results(out) == [INSUFFICIENT] and _dumps(out)[3]["dislikes"] == [-1, -1, 29]
+    assert any(x.endswith("how not enough money") for x in out)
+    # nothing to change: said without asking, nothing paid
+    out = harness("y", "money", "1000000", "set", "0", "like0", "29", "buyall", "1010", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+    assert [x for x in out if x.startswith("BOX")] == [
+        "BOX [Villager Upgrades] Everyone already likes running, or has full Likes slots. No money has been deducted."]
+    # a Running dislike alone is a change, and is paid for (VV2)
+    out = harness("y", "money", "1000000", "set", "0", "like0", "29", "set", "0", "dislike0", "29", "buyall", "1010",
+                  "dump", "0")
+    assert results(out) == [OK] and dump(out)["dislikes"] == [-1, -1, -1] and dump(out)["spends"] == 1
+    # All Family Members are Exactly 18: every living member 360 age units, slot 4 (not in the household) untouched
+    out = harness("y", "money", "1500000", *FAMILY, "buyall", "1011", *ALL_DUMPS)
+    assert results(out) == [OK]
+    d = _dumps(out)
+    assert [d[s]["age"] for s in range(5)] == [360, 360, 360, 360, 200] and d[0]["money"] == 500000
+    assert [x for x in out if x.startswith("BOX")][1] == (
+        "BOX [Villager Upgrades] Set 3 family members to Age 18. | |Skipped 1 family member: already exactly 18.")
+    assert sum(x.startswith("LOG Values slot ") and " how All Family Members are Exactly 18 (Upgrades) " in x
+               for x in out) == 3
+    out = harness("y", "money", "1500000", "set", "0", "age", "360", "buyall", "1011", "dump", "0")
+    assert results(out) == [NO_CHANGE] and dump(out)["spends"] == 0
+    assert [x for x in out if x.startswith("BOX")] == [
+        "BOX [Villager Upgrades] Everyone is already exactly 18. No money has been deducted."]
+    # the prices follow the store and Free and Guaranteed Cheats
+    out = harness("y", "money", "0", "prices", "100", "1", "buyall", "1011", "dump", "0")
+    assert results(out) == [OK] and dump(out)["age"] == 360 and dump(out)["money"] == 0
+
+
+def test_the_upgrades_window_has_the_whole_familys_rows():
+    code = _c(SOURCE)
+    assert "static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL };" in code
+    assert "enum { ROW_RUNNING_ALL = 1010, ROW_AGE18_ALL = 1011 };" in code
+    assert 'TRW(L"For the whole family:")' in SOURCE
+    assert "BuyAll(owner, row);" in code
+    assert "static int AllPrice(int) { return Priced(UP_COST_ALL); }" in code
+    assert S.COST_ALL == 1_000_000
 
 
 def test_change_appearance_pays_only_on_ok_and_cancel_reverts(harness):
