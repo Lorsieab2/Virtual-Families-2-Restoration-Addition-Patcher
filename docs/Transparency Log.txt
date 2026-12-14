@@ -1101,7 +1101,13 @@ Copy Player Slot (Tools tab, after B204)
   +32) and an FNV-1a 64 checksum of the rest. One that describes save N or
   N+20 is re-keyed to that save's copy and checked again; a valid one that
   describes neither is copied unchanged (its DLL treats it the same for the
-  copy); a damaged one is not copied. Family History files' "Family: <name>
+  copy); a damaged one is not copied. Choose Time Skip Amount's time skip under
+  way (Virtual Families 2 Patcher Data\Time Skip\Virtual Families 2<N>.ldw.dat,
+  b200time_time.inc SkipFilePath, removed when none is under way) is the
+  slot's but never copied: a load of the copy would go on with it, a second
+  time skip of one purchase. Each file left out is named in the message and
+  the Run Log; Move and Delete take it with the slot, and a deleted family's
+  one in slot M is set aside with the rest. Family History files' "Family: <name>
   (Save N)" first lines say Save M and the newest gets a "Family Renamed"
   record with "Copied from: Save N"; .tree files get slot M and the new name.
 - Safety: a Yes/No prompt first (No is the default; Return and Escape answer

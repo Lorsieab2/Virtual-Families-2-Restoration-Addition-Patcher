@@ -25,6 +25,8 @@ import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
 
 
 SOURCE_DIR = Path(__file__).resolve().parent
+# HD Graphics' pre-made art in the repository (assets/hd_art/vf2/<k>x), shipped beside the patcher as hd_art/<k>x.
+HD_ART_SOURCE = SOURCE_DIR.parent / "assets" / "hd_art" / "vf2"
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
@@ -123,6 +125,9 @@ GUI_TOOL_FILES = (
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
+    # HD Graphics' art installer (the Virtual Villagers Fun Patcher's src/package_hd_art.py, byte for byte;
+    # tests/test_b200_hd_renderer.py): installs the HD art for the chosen scale beside vf2sharp_b200.dll.
+    "package_hd_art.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -6308,32 +6313,117 @@ def copy_patcher_icon_assets(bundle_dir: Path) -> list[str]:
 
 TRANSLATIONS_SOURCE_DIR = SOURCE_DIR.parent / "translations"      # the repository's public translations/ folder
 SHIPPED_TRANSLATIONS_DIR = ("translations", "vf2")                 # inside the Patcher Files folder
+TRANSLATION_RECORD = "manifest.json"                             # in it: the files scanned clean
+TRANSLATION_RECORD_GAME = "vf2"
+TRANSLATION_RECORD_CLEAN = "clean"
+
+
+class TranslationRecordError(ValueError):
+    """The release is refused: translations/manifest.json is missing or unreadable, or a translation that would ship
+    is not listed clean in it with exactly its bytes' SHA-256 (every such file is named)."""
+
+
+TRANSLATION_REFUSAL = (
+    "only translations that translations/manifest.json lists as clean, with a matching SHA-256, can ship; commit "
+    "the manifest from translation-record.yml's translation-manifest download (or VT_API_KEY=<key> python -I "
+    "scripts/translation_record.py; a file it leaves out must be removed) and export again"
+)
+
+
+def manifest_files(data) -> dict:
+    """translations/manifest.json's {"<name>.tsv": entry} (read as JSON), as the Virtual Villagers Fun Patcher's
+    manifest_files. Stricter: a manifest of any other shape refuses the export (TranslationRecordError) instead of
+    listing nothing."""
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} is not a manifest (no \"files\" object), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        )
+    return files
+
+
+def listed_clean(entry) -> bool:
+    """A manifest entry scanned with the verdict "clean", and its SHA-256 recorded (the Virtual Villagers Fun
+    Patcher's listed_clean). The export ships a translation only when this holds and sha256_matches its bytes."""
+    return isinstance(entry, dict) and entry.get("verdict") == TRANSLATION_RECORD_CLEAN and bool(entry.get("sha256"))
+
+
+def sha256_matches(data: bytes, listed: str) -> bool:
+    """`data` is the file that was scanned: its SHA-256 is exactly the one the manifest lists. Stricter than the
+    Virtual Villagers Fun Patcher's: the record writes lower case, so any other spelling is a mismatch."""
+    return hashlib.sha256(data).hexdigest() == listed
+
+
+def translation_record(folder: Path | None = None) -> dict:
+    """translations/manifest.json's "files", written by scripts/translation_record.py
+    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
+    export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
+    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} could not be read ({error}), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        ) from None
+    return manifest_files(data)
+
+
+def translation_problem(name: str, data: bytes, entry) -> str:
+    """Why a translation that is not a "(TEST)" one cannot ship, in the Virtual Villagers Fun Patcher's words (and the
+    record's other fields: this game, not a test entry, a scan date), or "" when it can."""
+    if entry is None:
+        return f"translations/{name} (not listed)"
+    if not listed_clean(entry):
+        verdict = entry.get("verdict") if isinstance(entry, dict) else None
+        return (f"translations/{name} (listed as {verdict!r}, not clean)" if verdict != TRANSLATION_RECORD_CLEAN
+                else f"translations/{name} (listed clean with no SHA-256)")
+    if entry.get("game") != TRANSLATION_RECORD_GAME:
+        return f"translations/{name} (listed for the game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r})"
+    if entry.get("test") is not False:
+        return f"translations/{name} (listed as a TEST file)"
+    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
+        return f"translations/{name} (listed clean with no scan date)"
+    if not sha256_matches(data, entry["sha256"]):
+        return f"translations/{name} (its SHA-256 is not the one listed)"
+    return ""
 
 
 def shipped_translation_files(folder: Path | None = None) -> list[Path]:
     """The accepted translations that go into a release: every .tsv directly in the repository's translations/ folder
-    that the validator can use, except a test file (its language or its credit starts with "(TEST)", or its name
-    says so). A release ships accepted translations, never a "(TEST)" one; a file the format refuses (an email address
-    anywhere, a wrong game) is never shipped."""
+    but a test file (its language or its credit starts with "(TEST)", or its name says so: never shipped, never an
+    error). Each must read as a usable translation of this game and be listed clean in translations/manifest.json with
+    exactly its SHA-256 (translation_problem); otherwise the whole export is refused (TranslationRecordError), naming
+    every such file, as the Virtual Villagers Fun Patcher's release does. A missing or unreadable manifest refuses it
+    too."""
     import vf2_translation_format as tfmt
     folder = TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)
+    listed = translation_record(folder)
     shipped: list[Path] = []
-    if not folder.is_dir():
-        return shipped
-    for path in sorted(folder.glob("*.tsv")):
+    problems: list[str] = []
+    for path in sorted((p for p in folder.glob("*.tsv") if p.is_file()), key=lambda p: p.name):
         if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
             continue
-        try:
-            parsed = tfmt.parse_bytes(path.read_bytes(), tfmt.GAME)
-        except OSError:
+        data = path.read_bytes()
+        parsed = tfmt.parse_bytes(data, tfmt.GAME)
+        if not parsed.fatal and tfmt.is_test_file(parsed):
             continue
-        if parsed.fatal or not tfmt.validate(parsed, None).usable or tfmt.is_test_file(parsed):
+        if parsed.fatal or not tfmt.validate(parsed, None).usable:
+            problems.append(f"translations/{path.name} (the translation format refuses it)")
             continue
-        shipped.append(path)
+        problem = translation_problem(path.name, data, listed.get(path.name))
+        if problem:
+            problems.append(problem)
+        else:
+            shipped.append(path)
+    if problems:
+        raise TranslationRecordError(TRANSLATION_REFUSAL + ": " + "; ".join(problems))
     return shipped
 
 
-def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
+def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_dir: Path | None = None) -> list[str]:
     """Write the runners into BUNDLE_DIR, the unzipped folder's top level.
 
     Only what the player opens or reads sits at the top (the .bat launchers, the README and How to Use; the
@@ -6342,6 +6432,9 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
     the .bat files run it from there by a path relative to their own folder (%~dp0). Returns the written
     paths relative to BUNDLE_DIR.
     """
+    # The translations first: a missing or unreadable record, or any translation not listed clean in it, refuses the
+    # export before anything is written.
+    translations = shipped_translation_files(translations_dir)
     files_dir = bundle_dir / PATCHER_FILES_FOLDER
     files_dir.mkdir(parents=True, exist_ok=True)
     icon_files = copy_patcher_icon_assets(files_dir)
@@ -6351,7 +6444,7 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / tool_name).parent.mkdir(parents=True, exist_ok=True)   # family_tree_backgrounds/...
         shutil.copy2(SOURCE_DIR / tool_name, files_dir / tool_name)
     translation_files: list[str] = []
-    for source in shipped_translation_files():
+    for source in translations:
         target = files_dir.joinpath(*SHIPPED_TRANSLATIONS_DIR, source.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
@@ -6360,6 +6453,16 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / "word-lists").mkdir(exist_ok=True)
         shutil.copy2(WORD_LISTS_SOURCE / name, files_dir / "word-lists" / name)
         translation_files.append(f"word-lists/{name}")
+    # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
+    # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
+    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x") if (p / "listing.json").is_file()):
+        for source in sorted(p for p in scale_dir.rglob("*") if p.is_file()):
+            rel = source.relative_to(HD_ART_SOURCE.parent).as_posix()   # vf2/<k>x/... -> hd_art/<k>x/...
+            rel = "hd_art/" + rel.split("/", 1)[1]
+            target = files_dir.joinpath(*rel.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            translation_files.append(rel)
     shutil.copy2(SOURCE_DIR / "vf2_crash_capture.py", files_dir / "vf2_crash_capture.py")
     (files_dir / "crash-capture-manifest.template.json").write_text(
         json.dumps(
@@ -7169,6 +7272,9 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
 
     if out_dir.exists() and any(out_dir.iterdir()) and not args.force:
         raise FileExistsError(f"Output bundle directory is not empty: {out_dir}")
+    translations_dir = Path(args.translations_dir).resolve() if getattr(args, "translations_dir", None) else None
+    if args.include_patcher_scripts:
+        shipped_translation_files(translations_dir)   # refused now, before the bundle folder, if any is not listed clean
     bundle_dir.mkdir(parents=True, exist_ok=True)
     if args.force:
         # Both places: a bundle made with the old flat layout has payload/ and manifest.json at the top.
@@ -7923,7 +8029,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         manifest["final_playtest_profile"] = final_profile
     if args.include_patcher_scripts:
         manifest["export_summary"]["patcher_files_folder"] = PATCHER_FILES_FOLDER
-        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label)
+        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label, translations_dir)
     manifest["export_summary"]["transparency_log"] = write_transparency_log(out_dir, manifest, bundle_dir)
     return manifest
 
@@ -8049,6 +8155,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--include-byte-patches", action="store_true", help="Diff vanilla EXE against patched EXE into byte patch records.")
     parser.add_argument("--include-exe-replacement", action="store_true", help="Copy the patched EXE into payload and replace a verified vanilla target EXE during apply.")
     parser.add_argument("--include-patcher-scripts", action="store_true", help="Copy the CLI/GUI patcher scripts plus convenience batch files into the bundle.")
+    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Every translation but a (TEST) one must be listed clean in the record with its exact SHA-256, or the export is refused, naming each such file; it is refused too when the record is missing or unreadable.")
     parser.add_argument("--strict-byte-patches", action="store_true", help="Fail if --include-byte-patches cannot produce byte records.")
     parser.add_argument("--force", action="store_true", help="Allow writing into a non-empty output directory.")
     parser.add_argument(
