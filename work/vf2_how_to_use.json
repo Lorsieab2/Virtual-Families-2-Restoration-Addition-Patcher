@@ -318,6 +318,7 @@
         "Its styles: AI 4K Filter (the default), the picture redrawn sharp and smooth; Pixel-Sharp, each game pixel a crisp square block, only the seams softened. Grayed out while the filter is off.",
         "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
+        "With a translation chosen in Translations..., the preview's words are in that language, as the game will show them.",
         "Each choice is saved at once and used the next time you apply the patches. Default Patches, Select All and Owner's Defaults put back Picture size Off, the AI 4K Filter style and Strength 50."
       ]
     },

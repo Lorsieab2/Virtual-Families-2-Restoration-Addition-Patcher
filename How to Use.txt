@@ -190,7 +190,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    translation does not have, or that does not fit the space the game keeps for
    it, stays in English. French, German, Spanish and the other Latin-1
    languages need no other setting; Turkish, Polish, Russian, Japanese and
-   Chinese also need a Unicode text setting above.
+   Chinese also need a Unicode text setting above. The Upscaling tab's preview
+   of the Details screen shows its words (the labels, Done, Female and Yes) in
+   the chosen language too, as the game will show them.
 
    Pick an Event (on by default): adds Pick an Event to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it opens
@@ -356,7 +358,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    look); 0 to 100 in steps of 5, 50 by default and in Owner's Defaults. A
    live preview under those settings shows the game's Details screen with a
    family member (drawn from your vanilla game folder; a test picture without
-   one) as it will look on your screen. On
+   one) as it will look on your screen, its words in the language chosen in
+   Translations (else English). On
    slow graphics it
    switches to a lighter version by itself; if the graphics card cannot run it
    at all, the game draws as before. With Windows display scaling above 100%,

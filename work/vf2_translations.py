@@ -433,6 +433,157 @@ def patcher_text(game: str, choices: dict[str, str] | None = None, folder: Path 
     return text
 
 
+# --------------------------------------------------------------------------- the game's words in the patcher's windows
+#
+# A patcher window that draws the game's own words as the game shows them (the Upscaling tab's preview of the Details
+# screen, src/vf2_picture_preview.py) shows them in the translation chosen in the Translations window: game_line(id,
+# english), a `strings/<id>` line found by the game line's id, NEVER by its English. The same English is several game
+# lines, and a translation may word them differently ("Store" is "Magasin" on one screen and "Boutique" on another).
+# The rules are vf2tr_b200.dll's for a game line (runtime/native/b200tr/b200tr.c), so the window shows what the game
+# will: a line whose English column no longer matches its key, one with a mistake (vf2_translation_format's errors),
+# one the game never translates (the decimal point) and one longer than its space (vf2_translation_strings.room) stay
+# English. Only for what a window shows: logs and files stay in English. The file is read again only when it changes.
+
+_GAME_FILES: dict = {}
+_GAME_FILES_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class GameLine:
+    """A game line as a patcher window shows it: `shown` (the translation, or the English) and, when it is the
+    English, `why`."""
+    string_id: int
+    english: str
+    shown: str
+    why: str = ""
+
+    @property
+    def translated(self) -> bool:
+        return not self.why
+
+
+def _only_lines(text: str, ids: frozenset) -> str:
+    """The file's text with only its header, its information rows and the rows of the game lines `ids`: the same
+    file to vf2_translation_format for those lines (every check it makes on a row is of that row, or of rows with
+    the same key), read in milliseconds instead of seconds."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    keep, header = [], False
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not line.strip() or line.startswith("#"):
+            continue
+        if not header:
+            keep.append(line)
+            header = True
+            continue
+        key = line.split("\t", 1)[0].strip().strip('"').strip()
+        if key.startswith(("@", "\uFF20")) or tfmt.base_key(key) in ids:
+            keep.append(line)
+    return "\n".join(keep) + "\n"
+
+
+def _game_file(path: Path, game: str, ids=()):
+    """(the translation file with the rows of the game lines `ids` (string ids), "") or (None, why it cannot be
+    used); cached until the file changes."""
+    ids = frozenset(f"strings/{int(i)}" for i in ids)
+    try:
+        stat = path.stat()
+    except OSError as exc:
+        return None, f"{path.name} cannot be read ({exc.strerror or exc})"
+    stamp = (str(path), stat.st_mtime_ns, stat.st_size)
+    with _GAME_FILES_LOCK:
+        cached = _GAME_FILES.get((game, ids))
+        if cached is not None and cached[0] == stamp:
+            return cached[1], cached[2]
+    parsed, why = None, ""
+    if stat.st_size > MAX_FILE:
+        why = f"{path.name} is larger than {MAX_FILE // (1024 * 1024)} MB"
+    else:
+        try:
+            parsed = tfmt.parse_text(_only_lines(tfmt.decode_bytes(path.read_bytes()), ids), game)
+        except OSError as exc:
+            why = f"{path.name} cannot be read ({exc.strerror or exc})"
+        except tfmt.TranslationError as exc:
+            why = f"{path.name} cannot be used: {exc}"
+        else:
+            if parsed.fatal:
+                parsed, why = None, f"{path.name} cannot be used: {parsed.fatal}"
+    with _GAME_FILES_LOCK:
+        if len(_GAME_FILES) > 16:
+            _GAME_FILES.clear()
+        _GAME_FILES[(game, ids)] = (stamp, parsed, why)
+    return parsed, why
+
+
+def game_language(game: str, choices: dict[str, str] | None = None, folder: Path | None = None) -> tuple[str, str]:
+    """(the chosen translation's language, how its file is remembered), or ("", "") for English (none chosen, or a
+    file that cannot be used)."""
+    path = chosen_path(game, choices, folder)
+    if path is None:
+        return "", ""
+    parsed, _why = _game_file(path, game)
+    if parsed is None:
+        return "", ""
+    return parsed.language.strip() or parsed.code.strip() or path.name, relative_name(path, folder)
+
+
+def game_lines(lines, game: str = "vf2", choices: dict[str, str] | None = None,
+               folder: Path | None = None) -> list[GameLine]:
+    """Each (string id, English) of `lines` as a patcher window shows it, in the translation chosen for `game`
+    (one file read for them all)."""
+    import vf2_translation_strings as strings
+    lines = [(int(i), str(e)) for i, e in lines]
+    path = chosen_path(game, choices, folder)
+    if path is None:
+        name = (choices if choices is not None else load_choices()).get(game, "")
+        why = f"the chosen translation {name} is not in the translations folder" if name else "English is chosen"
+        return [GameLine(i, e, e, why) for i, e in lines]
+    parsed, why = _game_file(path, game, [i for i, _e in lines])
+    if parsed is None:
+        return [GameLine(i, e, e, why) for i, e in lines]
+    by_id: dict[str, list] = {}
+    for row in parsed.rows:
+        parts = tfmt.split_key(row.key)
+        if parts is not None and parts[0] == "strings":
+            by_id.setdefault(parts[1], []).append(row)
+    errors = {(p.line, p.key): p.message for p in parsed.problems if p.severity == "error" and p.key}
+    never = strings.limits().get("never", {})
+    out = []
+    for string_id, english in lines:
+        key = tfmt.make_key("strings", str(string_id), english)
+        rows = by_id.get(str(string_id), [])
+        row = next((r for r in rows if r.key == key), None)
+        room = strings.room(string_id, english)
+        if str(string_id) in never:
+            why = "the game never translates this line"
+        elif row is None:
+            why = ("the file's English for this line is different (made for another version of the game)" if rows
+                   else "the file does not have this line")
+        elif not row.translation:
+            why = "not translated in the file"
+        elif (row.line, key) in errors:
+            why = f"its translation has a mistake ({errors[(row.line, key)]})"
+        elif len(row.translation.encode("utf-8")) > room:
+            why = f"too long for its space ({len(row.translation.encode('utf-8'))} bytes, at most {room})"
+        else:
+            out.append(GameLine(string_id, english, row.translation))
+            continue
+        out.append(GameLine(string_id, english, english, why))
+    return out
+
+
+def game_line(string_id: int, english: str, game: str = "vf2", choices: dict[str, str] | None = None,
+              folder: Path | None = None) -> GameLine:
+    """The game line `string_id` (whose English is `english`) as a patcher window shows it (game_lines)."""
+    return game_lines([(string_id, english)], game, choices, folder)[0]
+
+
+def game_text(string_id: int, english: str, game: str = "vf2", choices: dict[str, str] | None = None,
+              folder: Path | None = None) -> str:
+    """The game line `string_id` in the translation chosen in the Translations window, else `english`."""
+    return game_line(string_id, english, game, choices, folder).shown
+
+
 def relative_name(path: Path, folder: Path | None = None) -> str:
     """How a choice is remembered: its source and name together, never the bare name. "vf1/fr.tsv" (came
     with the patcher or from GitHub) and "Virtual Families - Français.txt" (the player's own) can never be

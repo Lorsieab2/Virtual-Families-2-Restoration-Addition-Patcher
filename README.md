@@ -890,6 +890,9 @@ release bundle, like almost everything else)
   `translation-record.yml` recorded as scanned clean in `translations/manifest.json`, each checked against its
   recorded SHA-256 and validated as data) and **Share on GitHub...** (the owner's confirmation text, the credit name typed by hand, never an email).
   Accepted translations ship in `<Patcher Files>\translations\vf2`; a "(TEST)" translation never does.
+  The patcher's own windows show the game's words in the chosen language where they draw the game's screen: the
+  Upscaling tab's preview of the Details screen (`vf2_translations.game_text(id, english)`: a `strings/<id>` line by
+  its id, never by its English, under vf2tr_b200.dll's rules; as the Virtual Villagers patcher's `display_text`).
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
   on by default until then); new after B209, **needs the
@@ -1235,7 +1238,12 @@ release bundle, like almost everything else)
   preview (picture kit v7's `filter_preview.py`, a CPU copy of the shader; numpy is used when present, else a smaller
   plain-Python preview) shows the game's Details screen with one family member (the owner, 2026-12-09: "make the pic
   a screenshot of the details screen with a villager on it! for each individual games"), drawn at run time from the
-  vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Over 20 ms of GPU time per frame it steps
+  vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Its
+  words are the game's own lines (the labels, Done, Female and Yes, each by its string id: `vf2_translations.game_lines`,
+  never by its English), drawn in the translation chosen in the Translations window as the game will draw them (UTF-8
+  with the game's fonts and the patcher-made glyphs); a line the game would keep in English (not translated, a
+  mistake, longer than its space) stays English, and the main window's log names the language and each word left in
+  English. The sample career, likes, name and numbers stay as they are. Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.

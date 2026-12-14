@@ -822,6 +822,17 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   be translated (kit v7.1, 2026-12-10): each is a patch/preview.* line of
   the Translations template, shown in the translation chosen in the
   Translations window, else in English.
+- The preview picture's own words (the Details screen's labels, Done,
+  Female, Yes) are the game's lines: vf2_picture_preview.screen_words looks
+  each up by its string id (WORD_IDS: the screen's GetString call at its
+  address in the original executable, checked with the game's own table by
+  tests/test_vf2_preview_game_words.py) through
+  vf2_translations.game_lines, never by its English, under vf2tr_b200.dll's
+  rules (the key's hash, mistakes, never-translated lines, the room). A
+  translated word is drawn as UTF-8 with the game's fonts and patcher-made
+  glyphs (vf2_game_text.render), or in Windows-1252 with "?" when the fonts
+  cannot be read. The main window's log names the language and each word
+  left in English.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).
 - The window stays the game's 1024x768 and DPI-unaware (the DLL starts after

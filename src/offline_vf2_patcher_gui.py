@@ -3028,7 +3028,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # object), and the pane stops by itself when the window closes, so nothing here waits for it.
         # Since kit 7.1 the pane's words are the patcher's to translate: each is a `patch/preview.<key>` line of the
         # Translations template (runtime/tools/gen_vf2_patch_strings.py, preview_word_rows), shown in the translation
-        # chosen in the Translations window, else in English.
+        # chosen in the Translations window, else in English. The picture's own words (the Details screen's labels, Done,
+        # Female, Yes) are the game's lines: vf2_picture_preview.screen_words draws them in that translation too, by
+        # each line's string id, and _log_picture_preview_words logs their language and any word left in English.
         import vf2_translations
         preview_words = vf2_translations.patcher_text("vf2")
         ttk.Separator(box).grid(row=4, column=0, sticky="ew", pady=8)
@@ -3163,8 +3165,21 @@ class VF2PatcherGUI(ToolsTabMixin):
         the tab has been shown."""
         pane = getattr(self, "picture_preview", None)
         if pane is not None and getattr(self, "picture_preview_live", False):
+            self._log_picture_preview_words()
             with contextlib.suppress(tk.TclError):
                 pane.changed()
+
+    def _log_picture_preview_words(self) -> None:
+        """The preview picture's game words: their language and each word left in English (with why), in the log
+        whenever that changes (vf2_picture_preview.words_log)."""
+        try:
+            line = vf2_picture_preview.words_log()
+        except Exception as exc:        # the preview is still drawn, in English
+            line = f"Upscaling preview: the Details screen's game words could not be looked up ({exc}); English."
+        if line != getattr(self, "_picture_preview_words_logged", None):
+            self._picture_preview_words_logged = line
+            with contextlib.suppress(tk.TclError):
+                self._append_log(line + "\n")
 
     def _picture_preview_shown(self, event=None) -> None:
         """The Upscaling tab is chosen: the preview is drawn now and after every change (no drawing before, so a

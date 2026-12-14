@@ -336,6 +336,7 @@ ALLOWED = {
     ("offline_vf2_patcher.py", "latin-1"): "reading back an older vf2checklogs.ini, written in ANSI (paths only)",
     ("offline_vf2_patcher.py", "utf-16-le"): "vf2checklogs.ini with a non-ASCII path: Windows' Unicode ini form, which the Family History DLL reads with GetPrivateProfileStringW",
     ("vf2_art_fonts.py", "cp1252"): "naming a game font's glyphs and sample text (the Picture Maker's, not save text)",
+    ("vf2_picture_preview.py", "cp1252"): "a translated word of the Upscaling preview drawn without the game's fonts, as the game shows it without the Unicode settings (a translation's line, not save text)",
 }
 CODEC = re.compile(r"""(?:\.(?:decode|encode)\(\s*|encoding\s*=\s*|codecs\.\w+\([^)]*?)["']([A-Za-z0-9_-]+)["']""")
 SAVE_TEXT_MODULES = ("vf2_save_reader.py", "vf2_genealogy.py", "vf2_family_history.py", "vf2_rename_family.py",
