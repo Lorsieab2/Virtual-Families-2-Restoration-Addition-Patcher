@@ -167,6 +167,9 @@ RANGES = (
 # The sidecars beside each save (vf2_copy_slot.SIDECAR_FOLDERS: b200kids / b200outfits / b200skin SidecarPath,
 # vf2_revive), each read as its DLL reads it.
 SIDECARS = tuple((kind, copy_slot.SIDECAR_WHAT[kind] + " file") for kind in copy_slot.SIDECAR_FOLDERS)
+# Why the Family History log is not checked when it, or a folder on its way, is a link (vf2_family_history.links).
+HISTORY_BEHIND_A_LINK = ("not checked: the Family History log is reached through a link (a junction or a symbolic "
+                         "link) to another place, and a log is never read or edited through a link.")
 # The fields of a record that name a family member (docs/FAMILY_HISTORY.md).
 NAME_LABELS = ("Name", "Child", "Mother", "Father", "Family member", "Married", "Divorced", "Parent",
                "Parent (married in)", "Old name", "New name")
@@ -460,6 +463,13 @@ def _looks(e) -> list[tuple[str, str, str]]:
 def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None, Repair | None]:
     paths = history.files(folder, slot)
     label_root = f"{LOGS}\\Save {slot}\\Logs\\Family History"
+    # A log, or a folder on its way, that is a link is never read (vf2_family_history.links): said as the reason,
+    # not as a missing log.
+    linked = history.links(folder, slot)
+    for link in linked:
+        report.add(_rel(folder, link), "UNCHECKED", HISTORY_BEHIND_A_LINK)
+    if not paths and linked:
+        return None, None
     if not paths:
         report.add(label_root, "UNCHECKED", "there is no Family History log (the Family History log patch was off, or "
                                             "the family has not been played with it).")
@@ -941,6 +951,9 @@ def _kind_cut_names(ctx: Context) -> Repair | None:
     if ctx.save is None:
         ctx.notes[cut_names.KIND_ID] = "not checked: the save could not be read."
         return None
+    if ctx.log is None and history.links(ctx.folder, ctx.slot):
+        ctx.notes[cut_names.KIND_ID] = HISTORY_BEHIND_A_LINK
+        return None
     if ctx.log is None:
         ctx.notes[cut_names.KIND_ID] = "there is no Family History log to find the whole names in."
         return None
@@ -1114,10 +1127,10 @@ def _kind_missing_deaths(ctx: Context) -> Repair | None:
     if ctx.save is None:
         ctx.notes[MISSING_DEATHS_ID] = "not checked: the save could not be read."
         return None
+    if _log_behind_a_link(ctx, MISSING_DEATHS_ID):  # before "no log": a log behind a link is not read
+        return None
     if ctx.log is None:
         ctx.notes[MISSING_DEATHS_ID] = "there is no Family History log to add them to."
-        return None
-    if _log_behind_a_link(ctx, MISSING_DEATHS_ID):
         return None
     book = names.Book(ctx.folder)
     missing, notes = plan_missing_deaths(ctx.save, ctx.log.entries, lambda s: book.full(ctx.slot, s))
@@ -1218,10 +1231,10 @@ def _kind_renamed(ctx: Context) -> Repair | None:
     if ctx.save is None:
         ctx.notes[RENAMED_ID] = "not checked: the save could not be read."
         return None
+    if _log_behind_a_link(ctx, RENAMED_ID):  # before "no log": a log behind a link is not read
+        return None
     if ctx.log is None:
         ctx.notes[RENAMED_ID] = "there is no Family History log to add them to."
-        return None
-    if _log_behind_a_link(ctx, RENAMED_ID):
         return None
     try:
         found, all_copies = retro.find(ctx.folder, ctx.slot, ctx.log.entries)
@@ -1510,10 +1523,10 @@ def _kind_lost_babies(ctx: Context) -> Repair | None:
     if ctx.save is None:
         ctx.notes[LOST_ID] = _fmt("not checked: the save could not be read.")
         return None
+    if _log_behind_a_link(ctx, LOST_ID):  # before "no log": a log behind a link is not read
+        return None
     if ctx.log is None:
         ctx.notes[LOST_ID] = _fmt("there is no Family History log to add them to.")
-        return None
-    if _log_behind_a_link(ctx, LOST_ID):
         return None
     paths = history.files(ctx.folder, ctx.slot)
     try:

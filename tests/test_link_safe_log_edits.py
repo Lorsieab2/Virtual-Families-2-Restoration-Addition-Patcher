@@ -192,6 +192,45 @@ def test_repair_plans_no_change_to_a_log_through_a_junction(save, outside, junct
     assert snapshot(outside) == before
 
 
+def _report_lines(checked) -> list[tuple[str, str, str]]:
+    """(file, verdict, text) of each line of the rendered report."""
+    out, current = [], None
+    for line in checked.text.split("\n"):
+        if line.startswith("== "):
+            current = line[3:]
+        elif line.strip():
+            verdict, _, text = line.strip().partition(" ")
+            out.append((current, verdict, text.strip()))
+    return out
+
+
+def test_check_says_a_log_folder_that_is_a_link_is_unchecked_not_missing(save, outside, junction):
+    """A Family History folder that is itself a junction is still refused (never followed, as a link below it would
+    be), and Check Saves & Logs gives the player that reason, not "there is no Family History log"."""
+    before = snapshot(outside)
+    link = junction(fh.history_folder(save, 1), outside)
+    checked = log_tools.check(save, 1)
+    assert "there is no Family History log" not in checked.text
+    lines = [(f, v) for f, v, t in _report_lines(checked) if "reached through a link" in t]
+    assert lines == [(log_tools._rel(save, link), "UNCHECKED")], checked.text
+    notes = {row.id: row.note for row in checked.rows}
+    import vf2_cut_names
+    for kind in (log_tools.MISSING_DEATHS_ID, log_tools.RENAMED_ID, log_tools.LOST_ID, vf2_cut_names.KIND_ID):
+        assert "reached through a link" in notes[kind], (kind, notes[kind])
+        assert "there is no Family History log" not in notes[kind]
+    assert snapshot(outside) == before
+
+
+def test_check_names_a_log_file_that_is_a_link_and_checks_the_rest(save, monkeypatch):
+    first, second = add_history(save, 1, 2)
+    real = lp.is_link
+    monkeypatch.setattr(lp, "is_link", lambda path: Path(path) == second or real(path))
+    checked = log_tools.check(save, 1)
+    assert (log_tools._rel(save, second), "UNCHECKED") in [(f, v) for f, v, t in _report_lines(checked)
+                                                          if "reached through a link" in t], checked.text
+    assert "there is no Family History log" not in checked.text
+
+
 def test_repair_adds_no_record_to_a_log_with_a_link_on_its_way(save, monkeypatch):
     first, second = add_history(save, 1, 2)
     ctx = type("Context", (), {"folder": save, "slot": 1, "notes": {}})()
