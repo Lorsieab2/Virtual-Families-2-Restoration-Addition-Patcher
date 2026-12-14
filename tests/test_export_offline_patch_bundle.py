@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2514,6 +2515,11 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             (build / "Sounds" / "sound00.wav").write_bytes(b"sound")
             (build / "SDL2.dll").write_bytes(b"dll")
             (build / "patch-manifest.json").write_text("{}", encoding="ascii")
+            # The translations come from a folder with its record (translations/manifest.json): without one the
+            # export stops (tests/test_translation_shipping.py).
+            translations = tmp_path / "translations"
+            translations.mkdir()
+            (translations / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
 
             self.run_exporter(
                 "--build-dir",
@@ -2528,6 +2534,8 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
                 "full",
                 "--include-exe-replacement",
                 "--include-patcher-scripts",
+                "--translations-dir",
+                str(translations),
                 "--island-events-exe",
                 str(island_exe),
                 "--name",
@@ -3896,12 +3904,27 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
                 )
 
 
+def _with_an_empty_translation_record(test: unittest.TestCase, module) -> None:
+    """A release ships only the translations translations/manifest.json records as scanned clean, and the export
+    stops without that record (tests/test_translation_shipping.py). These tests are about the rest of the bundle, so
+    they get an empty translations folder with an empty record instead of the repository's."""
+    folder = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, folder, True)
+    (folder / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+    patch = mock.patch.object(module, "TRANSLATIONS_SOURCE_DIR", folder)
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 class TestBundleReadmeWarnsAboutBackupGrowth(unittest.TestCase):
     """Every Enable/Disable rebuild keeps a full ~230 MB copy that is never pruned.
 
     The player-facing bundle README is where that cost has to be stated, so the
     written file (not just the exporter source) must carry the warning.
     """
+
+    def setUp(self):
+        _with_an_empty_translation_record(self, exporter)
 
     def test_written_patcher_readme_states_backup_size_location_and_retention(self):
         with tempfile.TemporaryDirectory() as td:
@@ -3951,6 +3974,9 @@ class TestBundleChangelogReachesTheWrittenLog(unittest.TestCase):
     fails when the bundle is written and at no earlier point -- reading the
     exporter source cannot show it, and neither can importing the tuple.
     """
+
+    def setUp(self):
+        _with_an_empty_translation_record(self, exporter)
 
     def test_every_changelog_block_is_written_out(self):
         with tempfile.TemporaryDirectory() as td:

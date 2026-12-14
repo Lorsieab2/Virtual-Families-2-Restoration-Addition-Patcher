@@ -255,7 +255,12 @@ class NamingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "VF2-B999-Release"
             bundle.mkdir()
-            written = exporter.write_bundle_runner_files(bundle, "B999")
+            try:
+                written = exporter.write_bundle_runner_files(bundle, "B999")
+            except exporter.TranslationRecordError:
+                # No record (translations/manifest.json) yet: the export stops before it writes anything.
+                self.assertEqual(list(bundle.iterdir()), [])
+                return
             for rel in written:
                 if rel.lower().endswith(".tsv"):
                     with self.subTest(rel=rel):

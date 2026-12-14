@@ -6307,32 +6307,87 @@ def copy_patcher_icon_assets(bundle_dir: Path) -> list[str]:
 
 TRANSLATIONS_SOURCE_DIR = SOURCE_DIR.parent / "translations"      # the repository's public translations/ folder
 SHIPPED_TRANSLATIONS_DIR = ("translations", "vf2")                 # inside the Patcher Files folder
+TRANSLATION_RECORD = "manifest.json"                             # in it: the files scanned clean
+TRANSLATION_RECORD_GAME = "vf2"
+TRANSLATION_RECORD_CLEAN = "clean"
+
+
+class TranslationRecordError(ValueError):
+    """translations/manifest.json is missing or unreadable: a release ships no translation without it."""
+
+
+def translation_record(folder: Path | None = None) -> dict:
+    """translations/manifest.json's "files" ({file name: entry}), written by scripts/translation_record.py
+    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    passed the VirusTotal scan and the validator; a flagged or unscanned file is left out of it. A release ships only
+    what it lists, so a missing or unreadable record stops the export (TranslationRecordError)."""
+    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
+    try:
+        files = json.loads(path.read_text(encoding="utf-8"))["files"]
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+        files = exc
+    if not isinstance(files, dict):
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} is missing or unreadable ({path}: {files!r}): a release ships only the "
+            "translations it records as scanned clean. Commit the current record (VT_API_KEY=<key> python -I "
+            "scripts/translation_record.py, or the Translation record run's translation-manifest download) and "
+            "export again."
+        )
+    return files
+
+
+def translation_not_shipped(path: Path, record: dict) -> str:
+    """Why a release leaves this translations/*.tsv out, or "" when it ships: the record must list it with verdict
+    "clean", a scan date, this game, not a test file, and exactly its SHA-256 (a file changed after the scan is not
+    the file that was scanned); and it must be a usable file of this game that is not a "(TEST)" one."""
+    import vf2_translation_format as tfmt
+    if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
+        return 'a "(TEST)" translation, never shipped'
+    data = path.read_bytes()
+    parsed = tfmt.parse_bytes(data, tfmt.GAME)
+    if parsed.fatal or not tfmt.validate(parsed, None).usable:
+        return "the translation format refuses it"
+    if tfmt.is_test_file(parsed):
+        return 'a "(TEST)" translation, never shipped'
+    entry = record.get(path.name)
+    if not isinstance(entry, dict):
+        return f"not in translations/{TRANSLATION_RECORD} (never scanned, or flagged or refused by the record)"
+    if entry.get("verdict") != TRANSLATION_RECORD_CLEAN:
+        return f"recorded {entry.get('verdict')!r}, not {TRANSLATION_RECORD_CLEAN!r}"
+    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
+        return "the record has no scan date for it"
+    if entry.get("game") != TRANSLATION_RECORD_GAME:
+        return f"recorded for game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r}"
+    if entry.get("test") is not False:
+        return 'recorded as a "(TEST)" translation, never shipped'
+    sha = hashlib.sha256(data).hexdigest()
+    if entry.get("sha256") != sha:
+        return f"its SHA-256 {sha} is not the one recorded clean ({entry.get('sha256')!r})"
+    return ""
 
 
 def shipped_translation_files(folder: Path | None = None) -> list[Path]:
     """The accepted translations that go into a release: every .tsv directly in the repository's translations/ folder
-    that the validator can use, except a test file (its language or its credit starts with "(TEST)", or its name
-    says so). A release ships accepted translations, never a "(TEST)" one; a file the format refuses (an email address
-    anywhere, a wrong game) is never shipped."""
-    import vf2_translation_format as tfmt
+    that its record (translations/manifest.json) lists as scanned clean with exactly its bytes, that the validator can
+    use, and that is not a test file (its language or its credit starts with "(TEST)", or its name says so). Every
+    other one is named on stderr ("translations: left out <name>: <why>"); a missing or unreadable record stops the
+    export (TranslationRecordError)."""
     folder = TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)
+    record = translation_record(folder)
     shipped: list[Path] = []
-    if not folder.is_dir():
-        return shipped
-    for path in sorted(folder.glob("*.tsv")):
-        if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
-            continue
+    for path in sorted((p for p in folder.glob("*.tsv") if p.is_file()), key=lambda p: p.name):
         try:
-            parsed = tfmt.parse_bytes(path.read_bytes(), tfmt.GAME)
-        except OSError:
-            continue
-        if parsed.fatal or not tfmt.validate(parsed, None).usable or tfmt.is_test_file(parsed):
-            continue
-        shipped.append(path)
+            why = translation_not_shipped(path, record)
+        except OSError as exc:
+            why = f"could not be read ({exc})"
+        if why:
+            print(f"translations: left out {path.name}: {why}", file=sys.stderr)
+        else:
+            shipped.append(path)
     return shipped
 
 
-def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
+def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_dir: Path | None = None) -> list[str]:
     """Write the runners into BUNDLE_DIR, the unzipped folder's top level.
 
     Only what the player opens or reads sits at the top (the .bat launchers, the README and How to Use; the
@@ -6341,6 +6396,8 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
     the .bat files run it from there by a path relative to their own folder (%~dp0). Returns the written
     paths relative to BUNDLE_DIR.
     """
+    # The translations first: a missing or unreadable record stops the export before anything is written.
+    translations = shipped_translation_files(translations_dir)
     files_dir = bundle_dir / PATCHER_FILES_FOLDER
     files_dir.mkdir(parents=True, exist_ok=True)
     icon_files = copy_patcher_icon_assets(files_dir)
@@ -6350,7 +6407,7 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / tool_name).parent.mkdir(parents=True, exist_ok=True)   # family_tree_backgrounds/...
         shutil.copy2(SOURCE_DIR / tool_name, files_dir / tool_name)
     translation_files: list[str] = []
-    for source in shipped_translation_files():
+    for source in translations:
         target = files_dir.joinpath(*SHIPPED_TRANSLATIONS_DIR, source.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
@@ -7168,6 +7225,9 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
 
     if out_dir.exists() and any(out_dir.iterdir()) and not args.force:
         raise FileExistsError(f"Output bundle directory is not empty: {out_dir}")
+    translations_dir = Path(args.translations_dir).resolve() if getattr(args, "translations_dir", None) else None
+    if args.include_patcher_scripts:
+        translation_record(translations_dir)   # a release ships only the translations it records clean: stop now
     bundle_dir.mkdir(parents=True, exist_ok=True)
     if args.force:
         # Both places: a bundle made with the old flat layout has payload/ and manifest.json at the top.
@@ -7922,7 +7982,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         manifest["final_playtest_profile"] = final_profile
     if args.include_patcher_scripts:
         manifest["export_summary"]["patcher_files_folder"] = PATCHER_FILES_FOLDER
-        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label)
+        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label, translations_dir)
     manifest["export_summary"]["transparency_log"] = write_transparency_log(out_dir, manifest, bundle_dir)
     return manifest
 
@@ -8048,6 +8108,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--include-byte-patches", action="store_true", help="Diff vanilla EXE against patched EXE into byte patch records.")
     parser.add_argument("--include-exe-replacement", action="store_true", help="Copy the patched EXE into payload and replace a verified vanilla target EXE during apply.")
     parser.add_argument("--include-patcher-scripts", action="store_true", help="Copy the CLI/GUI patcher scripts plus convenience batch files into the bundle.")
+    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Only the files the record lists as scanned clean, with their exact SHA-256, are shipped; the export stops when the record is missing or unreadable.")
     parser.add_argument("--strict-byte-patches", action="store_true", help="Fail if --include-byte-patches cannot produce byte records.")
     parser.add_argument("--force", action="store_true", help="Allow writing into a non-empty output directory.")
     parser.add_argument(
