@@ -1,0 +1,132 @@
+# One folder per save (owner #38): the inventory, the target layout and the routing rules
+
+The owner asked for every file the patcher keeps about a save to sit in one folder per save, so a save's patcher
+files can be found, copied or deleted together (Virtual Villagers did the same: its `docs/per-save-folders.md` and
+`src/vv_save_layout.py`). This page is the Virtual Families 2 side: what is written per save today, where it goes,
+what never moves, and the rules every reader and writer will follow. Each row was checked against the source; a
+`file:line` names the line that builds the path or touches the file (`N\` is `runtime\native\`).
+
+NOTHING MOVES AUTOMATICALLY. Every reader and writer builds today's path and asks the router
+(`src/vf2_save_layout.py`, twin `work/vf2_save_layout.py`; later its native twin) where the file is. Only the player's
+own "Move Files to Save Folders..." (Repair Saves & Logs, a later step) moves files, and only once every installed DLL
+routes too.
+
+`<save>` is the game's save folder. `<save file>` is `Virtual Families 2<n>.ldw`: n = 1..5 is slot n's save and
+n + 20 its previous save (`src/vf2_save_reader.py` FAMILY_SLOTS 33, PREVIOUS_SAVE_OFFSET 34, `save_file_name`
+500-502, `classify_save_file` 518-535). Virtual Families 2 keeps no per-slot settings file (no `Slot <S>.ini`;
+`vf2_log_tools.py` 108-109).
+
+## 1. Inventory: the older layout, `<save>\Virtual Families 2 Patcher Data`
+
+One folder shared by every save; each kind has its own subfolder and each file is named after its save file.
+"Numbers" says which save files have one: `S` only, or `S, S+20` (the file follows the game's previous save).
+
+The five "sidecar" DLLs share one design: SidecarPath builds the path, the file is written as `<path>.tmp` and
+moved over (MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH), a damaged or foreign file is set aside as
+`<save file>.unreadable-<k>.dat`, a load reads S and then S+20, and RotateSidecars at a save deletes or sets aside
+the S+20 file and moves the S file to S+20 before the new S file is written.
+
+| Kind (folder) | Numbers | Native writer: path (literal), write, set aside, rotate | Native readers | Python readers and writers |
+|---|---|---|---|---|
+| `Children` | S, S+20 | `N\b200kids\b200kids.cpp` SidecarPath 735 (746), folders 760-773, WriteSidecar 822 (856, 857, 864), MoveAside 870 (878, 886), RotateSidecars 1005 (1022-1030) | AfterLoad 949 (S+20 978-979) | `vf2_genealogy` CHILDREN_FOLDER 48, `children_sidecar_path` 192, 526-528; `vf2_revive.dead_of` 437 (459); and the generic ones below |
+| `Outfits` | S, S+20 | `N\b200outfits\b200outfits.cpp` 581 (592), folders 606, write 660 (680, 681, 688), aside 694 (702, 710), rotate 807 (821-829) | 747 (S+20 776) | `vf2_people_pictures` OUTFITS_FOLDER 901, `read_outfit_sidecar` 920, `outfit_sidecar_path` 958; `vf2_picture_maker.saved_items` 384 (434, without long paths); generic |
+| `Skin Tones` | S, S+20 | `N\b200skin\b200skin.cpp` 2691 (2702), folders 2716, write 2776 (2800, 2801, 2808), aside 2812 (2819, 2827), rotate 2917 (2923-2930) | 2864 (S+20 2894) | `vf2_skin_tones` `sidecar_path` 344, `read_file` 396, `choose_file` 525 (528, 536), `_write_atomically` 671 (temp `.skin-<hex>.tmp` 672), `set_tones` 736 (781); `vf2_genealogy.read_skin_tones` 504; generic |
+| `Item Slots` | S, S+20 | `N\b200slots\b200slots.cpp` 695 (706), folders 720, write 783 (814, 815, 822), aside 828 (835, 843), rotate 936 (947-954) | 875 (S+20 903) | `vf2_copy_slot._read_slots_sidecar` 236; generic |
+| `Furniture Layers` | S, S+20 | `N\b200layers\b200layers.cpp` 595 (606), folders 620, write 706 (735, 736, 743), aside 749 (756, 764), rotate 852 (863-870) | 792 (S+20 820) | `vf2_copy_slot._read_layers_sidecar` 260; generic |
+| `Revive` | S, S+20 | `N\b200revive\b200revive.cpp` Paths 179 (186), WriteReplace 157 (temp `.revive-tmp` 162, 164, 169), SetAside 222 (229, 237), SaveHook 390 (S and S+20 394, aside 407, S to S+20 408, aside 410, write 416) | LoadHook 373 (382, aside 383) | `vf2_revive` FOLDER 64, `sidecar_path` 122-123, `_existing` 586, `plan` 599, `_aside` 669, `_swap_in` 678 (temp 680), `backfill` 694 (aside 730; copies to `Revive\Before backfill\<date>\` 734-736, BEFORE_BACKFILL 71); generic |
+| `Time Skip` | S | `N\b200time\b200time_time.inc` SkipFilePath 670 (`"\\Time Skip\\"` 681, folders 687, 689), SkipFileWrite 724 (temp `.new` 728, 738, 744), SkipSaved 751 (delete 755), SkipRestore (delete 797) | SkipFileRead 697 (698), SkipLoaded 771 | **none** (plan step 0) |
+| `Names` | S | `N\b200unicode\b200names.inc` NamesPath 83 (93), MakeFolders 254, SaveSlot 265 (temp 294, 295, replace 302, 303); file `<save file>.txt` | `b200names.inc` LoadSlot 215 (219); `N\b200history\b200history.cpp` NamesPath 700 (709), LoadWhole 771 (775) | `vf2_names` PATCHER_DATA 42, FOLDER 43, `names_path` 59, `read_slot` 144, `write` 162 (temp 175, replace 182), `write_slot` 272; `vf2_copy_slot.leftovers` 517, `plan_copy` 681-703; `vf2_move_slot.slot_of_relative` 136; `vf2_rename_family.plan_changes` 313 (351); `vf2_log_tools._check_names` 623, `_rename_changes` 905 (911); `vf2_tree_last_names.give_everyone` 858 (913); `vf2_save_backup` `_NAMES_NAME` 117, `file_slot` 912 |
+| `Custom Events` | **every save** | `N\b200customevents\b200customevents_writer.inc` 42 (write 391, 399; `.damaged<k>` copies near 384) | the same | none |
+
+The generic Python readers of the sidecar kinds (`vf2_copy_slot` SIDECAR_FOLDERS 108: Children, Outfits, Revive,
+Skin Tones, Item Slots, Furniture Layers): `vf2_copy_slot` `sidecar_path` 180, `read_sidecar` 195, `sidecar_rekeys`
+295, `leftovers` 501-522 (`.unreadable-` 509-514), `_plan_sidecars` 620; `vf2_move_slot` `slot_files` 104-119,
+`slot_of_relative` 121 (140-144); `vf2_delete_slot._discover` 124; `vf2_log_tools` `_check_sidecars` 685 (717),
+`_aside` 313; `vf2_save_backup` SIDECAR_FOLDERS 121, `file_slot` 891 (910); `vf2_rename_family` `plan_sidecar_changes`
+366, `sidecar_matches` 376; `vf2_game_speed.set_speed` 317 (343, 364); `vf2_tree_last_names` 434-436;
+`vf2_last_names` `renamed_children_file` 625.
+
+## 2. Inventory: already per save, `<save>\Virtual Families 2 Patcher\Save <S>`
+
+`vf2_genealogy.slot_root` 187. Copy, Move, Delete and Back Up Saves already carry this folder whole. Every file here
+is for S (1..5) only.
+
+| File | Writer | Readers |
+|---|---|---|
+| `Logs\Family History\Family History <k>.txt` | `N\b200history\b200history.cpp` kSaves 833, SlotRoot 836, HistoryFile 844 (848), Append 645, WriteNow 921 | `N\b200revive\b200revive.cpp` LogFolder 581 (appends 705, never creates); `N\b200stats\family_stats.h` FsLogPath 299; `vf2_family_history.files` 136, `append_record` 340; `vf2_rename_family` 387; `vf2_reconcile` 273; `vf2_backup_details` 112; `vf2_last_names` 726; `vf2_copy_slot` 557, 574 |
+| `Daily Changes\Daily Changes.dat` (and `.tmp`) | `b200history.cpp` DailyPath 1642 (1646-1647), DailyPublish 1652 (1661) | `b200history.cpp` DailyLoaded 1669 |
+| `Statistics\Family Statistics.txt`, `.dat` (and `.tmp`, `.previous-family-<stamp>-<n>`, `.unreadable-<stamp>-<n>`) | `b200history.cpp` StatisticsAfterSave 2504 (SlotRoot 2507) hands the root to `N\b200stats\family_stats.h` FsPath 619-620, FsAfterSave 624 (629-631, 670-695) | `family_stats.h` FsReadFile 100; `vf2_log_tools._check_statistics` 763 |
+| `Data\Original Looks\Original Looks - Save <S>.dat`, `Data\Gender Presentation\...`, `Data\Head Look\...` (and `.tmp`, `.other-<k>.dat`) | `N\b200looks\looks_common.h` DataPath 217 (222), WriteReplace 258, RenameAside 288 (296); kinds in `b200origlook.cpp` 23, `b200gender.cpp` 25, `b200headlook.cpp` 35 | `looks_common.h` 240; `vf2_looks_files.path` 35 (Original Looks and Gender Presentation only, KINDS 29) |
+| `Data\Sex Changes\Sex Changes - Save <S>.txt` | `N\b200gender\b200gender.cpp` 216-220 | `vf2_sex_changes.path` 41-43 |
+| `Data\Last Names\Virtual Families 2 Last Names - Save <S>.dat` (and `.tmp`) and **`... - Save <S> (earlier family).dat`** | `N\b200lastnames\b200lastnames.cpp` RecordPath 416 (430-434), SetAsideRecord 459 (467, 469), StoreRecord 516, NewFamily 875-876 | `b200lastnames.cpp` LoadRecord 438; `vf2_last_names` `record_path` 305, `read_record` 356, `write_record` 859; `vf2_log_tools` 726, 916 |
+| `Data\Family Tree\...` (the `.tree` file, the edits, the earlier family's kept copies, pasted pictures) | `vf2_family_tree.data_folder` 1548; `vf2_tree_memory.tree_file` 46; `vf2_tree_editor_tools` 1071-1073 (without long paths) | the Family Tree Maker |
+| `Family Tree\...` (the page, pictures and report) | `vf2_family_tree.reports_folder` 1553 | the Family Tree Maker |
+| `Logs\Reconciliation\...` | `vf2_reconcile.report_path` 552 | the same |
+
+Start Over and a new family wipe this folder: `b200history.cpp` DeleteTree 1275-1309 and WipeSlot 1813-1824 (called
+at 2181 for a new family and 2472 for Start Over) delete everything in it except any `Backups` folder and every picture
+(IsPicture 1269). Nothing in `Virtual Families 2 Patcher Data` is touched by it.
+
+## 3. Not per save, never moved
+
+- `Virtual Families 20.ldw` (the settings file), `ldwLog.txt` and `ldwLog <n>.txt` (b200gamelog), the saves themselves.
+- `Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (every save's).
+- `Statistics`, `Daily Changes`, `Family Tree` and `Logs` stay where they are inside `Save <S>` (owner's answer).
+- Every DLL's own log (`vf2kids.log` and the others), beside the DLLs in `Virtual Families 2 Patcher Files`.
+- The earlier family's Last Names, `Save <S>\Data\Last Names\... - Save <S> (earlier family).dat`: promised never to
+  be deleted, but it sits inside the wiped folder today (the "(earlier family)" bug fix, before step 5/6).
+- The Revive backfill's copies, `Revive\Before backfill\<date>\...` (several saves' files in one folder).
+- `Backups`.
+
+## 4. The target layout
+
+    <save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<today's file name>
+
+`<Kind>` is the folder name from section 1 (`Children`, `Outfits`, `Skin Tones`, `Item Slots`, `Furniture Layers`,
+`Revive`, `Time Skip`, `Names`) and the file keeps its name, the previous save's included: slot 1's
+`Virtual Families 221.ldw.dat` goes to `Save 1\Data\Children\Virtual Families 221.ldw.dat`. A helper file (`.tmp`,
+`.new`, `.revive-tmp`, `.unreadable-<k>.dat`) goes with its file. The path is 7 characters longer than today's.
+Last Names is already there.
+
+## 5. The routing rules (`src/vf2_save_layout.py`)
+
+`per_save_place(old)` maps an older-layout path to its place in the save's own folder (names only, nothing is read),
+or None when it does not move (section 3, or not a save's file). `route(old)` is the one place to read AND write it:
+
+1. A new place that does not fit MAX_PATH is never used: the older one stays (see "Fits").
+2. Only the older place has the file: the older place.
+3. Only the new place has it: the new place.
+4. Both have it (an older patch wrote after the move, or a backup was restored): the one written last; a tie, the new.
+5. Neither has it: the new place once the save's own `Data\<Kind>` folder exists (the move made it), else the older
+   place. A folder that exists but is empty therefore takes the next file.
+
+Rule 5 differs from Virtual Villagers (which always picks the new place): here the Python side switches to the
+router (step 4) before the DLLs do (steps 5 and 6), so until the player moves a kind no file may start in a place an
+older DLL does not read. The same rule is how a "log" folder is routed in Virtual Villagers ("the new folder once it
+exists"); Virtual Families has no logs in the older layout, so there is nothing else to route.
+
+`both_places(old)` lists every place the file is, older first, for the readers that must see both (Copy, Move,
+Delete, the checks).
+
+**Fits.** A path fits when its length plus 32 (room for the longest helper name) is below MAX_PATH (260), its length
+being the longer of its UTF-16 units (a character outside the Basic Multilingual Plane counts 2, as Windows counts it)
+and its bytes in the ANSI code page (the DLLs build these paths as ANSI strings). The native router must count the
+same way, so both sides always pick the same place.
+
+## 6. Decisions (main PC, 2026-12-13)
+
+- Approved: the shared router in every sidecar DLL, with a Virtual Families marker string (not Virtual Villagers'
+  literal, which the log DLLs already contain).
+- Start Over and a new family delete the moved sidecars, as Virtual Villagers does, but NEVER the "earlier" files.
+- File names are kept. Statistics, Daily Changes and the Family Tree stay where they are.
+- The move tool writes one Run Log line per file and one Repairs Made record per save.
+- Copy leaves an in-progress Time Skip out (as it does Event Mail in Virtual Families 1) and says so in its report.
+
+Found while checking (for the main PC):
+- The "(earlier family)" Last Names file is deleted at every new family while the Family History log is on (read
+  from the code, not tried in the game): b200lastnames' NewFamily (875-876) sets it aside, then b200history's
+  OnGeneration (2166) wipes `Save <S>` (2181), it included.
+- Nothing in Python reads or carries Head Look, and a Last Names rename does not carry Head Look or Sex Changes
+  (`vf2_last_names.plan` 795-797 carries Original Looks and Gender Presentation only).
+- Should a wipe also keep the `.unreadable-<k>.dat` files once they sit inside `Save <S>` (each DLL promises "never
+  deleted"), as it keeps pictures?
