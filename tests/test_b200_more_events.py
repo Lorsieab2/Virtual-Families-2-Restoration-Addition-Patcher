@@ -489,6 +489,11 @@ static void PrintFill(const wchar_t *text, int person) {
     printf("F|"); Put(filled ? filled : L"(none)"); printf("\n");
     free(filled);
 }
+static void PrintNamed(const wchar_t *text, int person) {   // a Custom Event's words (CeWithName)
+    wchar_t *filled = CeWithName(text, person);
+    printf("C|"); Put(filled ? filled : L"(none)"); printf("\n");
+    free(filled);
+}
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -812,11 +817,14 @@ int wmain(int argc, wchar_t **argv) {
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
         PrintFill(L"{spouse} smiles at {name}.", 9);
         PrintFill(L"{name} and {spouse}", 3);             // no spouse: "someone", as {name} with nobody
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // Custom Events' {name}: no Names file, the stored name
         strcpy_s(gWhole, sizeof(gWhole), "Beatrix ");
         for (int k = 0; k < 110; ++k) strcat_s(gWhole, sizeof(gWhole), "Alexandra-");
         strcat_s(gWhole, sizeof(gWhole), "Rose");
         gMeHistory = TestHistory;                         // Bea's whole name, from the Names file
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        PrintFill(L"{spouse} smiles at {name}.", 9);      // {name} too: the whole name, as VV shows it
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // and Custom Events' {name}
         gMeHistory = MeHistoryExport;
         return 0;
     }
@@ -1437,7 +1445,7 @@ def test_every_random_event_can_happen_never_skips_the_couple_needs():
     # {spouse}: filled only when the words have it, by the whole name
     fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
     assert 'L"{spouse}"' in fill and 'if (wcsstr(text, L"{spouse}")) MeSpouseName(' in fill
-    assert 'MeHistory("B200History_LogName")' in func(src, "static void MeSpouseName(")
+    assert "WholeName(s, out, cap);" in func(src, "static void MeSpouseName(")   # the Names file's (WholeName)
 
 
 SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
@@ -1464,8 +1472,30 @@ def test_couples_and_the_spouse_name_in_the_dll(harness):
     assert out[5] == "F|Ann and Bea renew their vows."
     assert out[6] == "F|Ann smiles at Bea."
     assert out[7] == "F|Cy and someone"
+    assert out[8] == "C|Bea gains 5 happiness."              # no Names file: the name the save holds
     whole = "Beatrix " + "Alexandra-" * 110 + "Rose"
-    assert out[8] == f"F|Ann and {whole} renew their vows."
+    assert out[9] == f"F|Ann and {whole} renew their vows."  # Ann has no Names entry: her stored name
+    # {name} is the whole name too (VV: story_graph.inc fills the stored short form and the Unicode companion draws
+    # it as the whole name from its Long Names file, long_names.inc), in More Events and in Custom Events
+    assert out[10] == f"F|Ann smiles at {whole}."
+    assert out[11] == f"C|{whole} gains 5 happiness."
+    assert len(out) == 12
+
+
+def test_name_is_the_whole_name_the_names_file_keeps():
+    """{name} as VV fills a villager's name: the whole name from the Names file (the Family History DLL's
+    B200History_LogName, as {spouse} and the log read it), else the name the save holds; room for a whole name (the
+    name boxes' 1,200 bytes) wherever it is filled."""
+    src = DLL.replace("\r\n", "\n")
+    whole = func(src, "static const wchar_t *WholeName(int slot, wchar_t *out, int cap) {")
+    assert 'MeHistory("B200History_LogName")' in whole and "PersonName(slot, out, cap);" in whole
+    assert "WholeName(person, name, cap);" in func(src, "static void MeNames(")
+    assert "WholeName(s, out, cap);" in func(src, "static void MeSpouseName(")
+    assert "WholeName(person, whole," in func(src, "static wchar_t *CeWithName(")
+    fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert "[64]" not in fill and "MeNames(person, name, family, CE_WHOLE_NAME)" in fill
+    assert "[64]" not in func(src, "static wchar_t *CeWithName(") and "[128]" not in func(src, "static wchar_t *CeWithName(")
+    assert re.search(r"enum \{ CE_WHOLE_NAME = 1300 \};", src)
 
 
 def test_work_news_needs_a_job():
