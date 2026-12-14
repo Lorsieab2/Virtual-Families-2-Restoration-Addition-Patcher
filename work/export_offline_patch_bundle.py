@@ -2951,6 +2951,10 @@ def save_folder_asset_patches(
         "source_size": path.stat().st_size,
         "overwrite_existing": True,
         "allow_missing_target": True,
+        # No setting needs it: an empty list, which the patcher reads as "every patch" the same as no key, and which
+        # the release gate (verify_offline_bundle_zip._requires) requires every record to carry. With no key at all
+        # the B213 gate refused the bundle ("manifest patch record 7612.requires must be a duplicate-free list").
+        "requires": [],
         "note": ("Custom Save Folder companion (the Virtual Villagers patcher's, byte for byte), shipped with every "
                  "patch. The executable starts it only when the copy's VF2 Save Folder.txt is beside it; with none, "
                  "nothing is loaded."),

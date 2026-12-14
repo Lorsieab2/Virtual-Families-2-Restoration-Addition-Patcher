@@ -116,7 +116,12 @@ def test_the_exporter_ships_it_with_every_patch(tmp_path, monkeypatch):
     monkeypatch.setattr(X, "require_vf2_pe32_x86", lambda path, label: None)
     records = X.save_folder_asset_patches(tmp_path / "bundle", dll, contract)
     assert [r["file_path"] for r in records] == ["Virtual Families 2 Patcher Files/VF2 Save Folder.dll"]
-    assert "requires" not in records[0]                                  # no setting needs it: every patch
+    assert records[0]["requires"] == []                                  # no setting needs it: every patch
+    import verify_offline_bundle_zip as V
+    assert V._requires(records[0], "save folder record") == []           # the release gate accepts it
+    import offline_vf2_patcher as P
+    assert P.record_requires(records[0], "save folder record") == ()     # the patcher applies it with every patch
+    assert P.record_is_active(P.record_requires(records[0], "r"), set())
     rel = (ROOT / "work" / "export_release_bundle.py").read_text(encoding="utf-8")
     assert '("--save-folder-companion", args.save_folder_companion)' in rel and "VF2 Save Folder.dll" in rel
     assert '"build_save_folder.bat"' in (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
