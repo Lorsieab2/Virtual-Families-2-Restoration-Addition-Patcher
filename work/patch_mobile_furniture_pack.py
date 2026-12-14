@@ -18169,8 +18169,10 @@ static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long
 // (tests/test_b200_pick_event_scroll_bars.py drives a real dialog with each, message by message, and compares): both
 // bars always shown (SIF_DISABLENOSCROLL: grayed while everything fits), a sizing border and a smallest size of a third
 // of the opening size (never under 240 x 160), the child controls scrolled, the wheel, Shift + the wheel (down goes
-// right) and the tilt wheel, a control taking the focus scrolled into view. If a call can't be found the dialog opens
-// as before, without the bars.
+// right) and the tilt wheel, a control the keyboard moves the focus to scrolled into view (not the focus Windows gives
+// back when the dialog is activated again, nor a click), and a dialog cut to the monitor's work area centered on where
+// it opened and moved wholly inside the work area. If a call can't be found the dialog opens as before, without the
+// bars.
 struct VF2SbRect { long left, top, right, bottom; };
 struct VF2SbPoint { long x, y; };
 struct VF2SbScrollInfo { unsigned cbSize, fMask; int nMin, nMax; unsigned nPage; int nPos, nTrackPos; };
@@ -18204,8 +18206,11 @@ struct VF2SbWin {
     int (__stdcall *SetWindowPos)(void *window, void *after, int x, int y, int cx, int cy, unsigned flags);
     int (__stdcall *ShowScrollBar)(void *window, int bar, int show);
     int (__stdcall *IsWindow)(void *window);
+    void *(__stdcall *GetAncestor)(void *window, unsigned flags);
+    int (__stdcall *IsChild)(void *parent, void *window);
+    int (__stdcall *GetKeyboardState)(unsigned char *keys);
 };
-static const int kVF2SbCalls = 25;
+static const int kVF2SbCalls = 28;
 static VF2SbWin gVF2Sb;
 static bool gVF2SbReady;
 
@@ -18215,6 +18220,7 @@ static bool VF2SbLoad() {
         "GetWindow", "GetWindowLongW", "SetWindowLongW", "GetWindowRect", "MapWindowPoints", "GetClientRect",
         "GetParent", "GetSystemMetrics", "CallWindowProcW", "DefWindowProcW", "RegisterWindowMessageW", "PostMessageW",
         "AdjustWindowRectEx", "MonitorFromWindow", "GetMonitorInfoW", "SetWindowPos", "ShowScrollBar", "IsWindow",
+        "GetAncestor", "IsChild", "GetKeyboardState",
     };
     static const unsigned short user32[] = {'u','s','e','r','3','2','.','d','l','l',0};
     void *module = LoadLibraryW(user32);
@@ -18378,6 +18384,22 @@ static void VF2SbWheel(void *window, int bar, int delta) {
     VF2SbTo(window, bar, VF2SbPosOf(window, bar) + (bar == kVF2SbHorz ? step : -step));
 }
 
+// scroll_both_by_keyboard: whether `child` took the focus from `from` by the keyboard: from another control of the
+// same top-level window (not from nothing, another window or the window itself, as when the window is activated again
+// and Windows gives the focus back to the control that had it), with a key down and no mouse button (a click). The
+// keys are the thread's own, as of the message being handled: the dialog manager moves the focus while it handles the
+// Tab, the arrow key or the mnemonic.
+static bool VF2SbByKeyboard(void *child, void *from) {
+    unsigned char keys[256];
+    void *top = gVF2Sb.GetAncestor(child, 2);                                     // GA_ROOT
+    if (!from || from == top || !gVF2Sb.IsChild(top, from) || !gVF2Sb.GetKeyboardState(keys)) return false;
+    // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2
+    if ((keys[0x01] | keys[0x02] | keys[0x04] | keys[0x05] | keys[0x06]) & 0x80) return false;
+    for (int key = 0; key < 256; ++key)
+        if (keys[key] & 0x80) return true;
+    return false;
+}
+
 static long __stdcall VF2SbChildProc(void *child, unsigned msg, unsigned wp, long lp) {
     void *old = gVF2Sb.GetPropW(child, kVF2SbChildProc);
     if (msg == 0x0082) {                                                          // WM_NCDESTROY
@@ -18387,7 +18409,8 @@ static long __stdcall VF2SbChildProc(void *child, unsigned msg, unsigned wp, lon
         return VF2SbCall(old, child, msg, wp, lp);
     }
     long answer = VF2SbCall(old, child, msg, wp, lp);
-    if (msg == 0x0007) VF2SbShow(gVF2Sb.GetParent(child), child);                 // WM_SETFOCUS
+    if (msg == 0x0007 && VF2SbByKeyboard(child, (void *)(unsigned long)wp))      // WM_SETFOCUS, by the keyboard
+        VF2SbShow(gVF2Sb.GetParent(child), child);
     return answer;
 }
 
@@ -18495,19 +18518,36 @@ static void VF2SbAttach(void *window) {
     gVF2Sb.AdjustWindowRectEx(&outer, (style | added) & ~bars, 0, exstyle);
     int w = outer.right - outer.left + gVF2Sb.GetSystemMetrics(kVF2SbCxVScroll);
     int h = outer.bottom - outer.top + gVF2Sb.GetSystemMetrics(kVF2SbCyHScroll);
+    VF2SbRect now;
+    gVF2Sb.GetWindowRect(window, &now);
+    int x = now.left, y = now.top;
+    unsigned move = 0x0002;                                                       // SWP_NOMOVE
     VF2SbMonitorInfo monitor;
     monitor.cbSize = sizeof monitor;
     if (gVF2Sb.GetMonitorInfoW(gVF2Sb.MonitorFromWindow(window, 2), &monitor)) {    // MONITOR_DEFAULTTONEAREST
-        if (w > monitor.work.right - monitor.work.left) w = monitor.work.right - monitor.work.left;
-        if (h > monitor.work.bottom - monitor.work.top) h = monitor.work.bottom - monitor.work.top;
+        const VF2SbRect &work = monitor.work;
+        bool clamped = false;
+        if (w > work.right - work.left) { w = work.right - work.left; clamped = true; }
+        if (h > work.bottom - work.top) { h = work.bottom - work.top; clamped = true; }
+        if (clamped && !(style & kVF2SbChildStyle)) {
+            // cut to the work area: centered on where it opened, then wholly inside the work area (a window centered
+            // at its full height would start above the top edge, its title bar out of reach)
+            x = now.left + ((now.right - now.left) - w) / 2;
+            y = now.top + ((now.bottom - now.top) - h) / 2;
+            if (x + w > work.right) x = work.right - w;
+            if (y + h > work.bottom) y = work.bottom - h;
+            if (x < work.left) x = work.left;
+            if (y < work.top) y = work.top;
+            move = 0;
+        }
     }
     int minW = w / 3 > 240 ? w / 3 : (w < 240 ? w : 240);
     int minH = h / 3 > 160 ? h / 3 : (h < 160 ? h : 160);
     gVF2Sb.SetPropW(window, kVF2SbMin, (void *)(unsigned long)(((unsigned long)minH << 16) | ((unsigned long)minW & 0xFFFF)));
     gVF2Sb.SetPropW(window, kVF2SbBusy, (void *)1);
     gVF2Sb.SetWindowLongW(window, kVF2SbStyle, (long)(style | added));
-    // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
-    gVF2Sb.SetWindowPos(window, 0, 0, 0, w, h, 0x0002 | 0x0004 | 0x0010 | 0x0020);
+    // (SWP_NOMOVE unless cut to the work area) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    gVF2Sb.SetWindowPos(window, 0, x, y, w, h, move | 0x0004 | 0x0010 | 0x0020);
     gVF2Sb.ShowScrollBar(window, kVF2SbBoth, 1);
     gVF2Sb.RemovePropW(window, kVF2SbBusy);
     VF2SbWatchChildren(window);
