@@ -510,8 +510,10 @@ Any other answer is kept (in Virtual Families 2 Patcher\Save <N>\Data\Log
 Checks) and not asked again; Answered questions... lists every answer, to
 change it or clear it (asked again). "Give the name back" is carried out: the
 save folder is backed up first, then that family member gets the name back in
-the save and the logs. Every other answer changes nothing in the save or the
-logs; the Run Log lists every answer and every name given back.
+the save and the logs (the logs only for someone who is not a living family
+member at home). Every other answer changes nothing in the save. Every answer
+is written in the Family History log's Repaired record (so the game must be
+closed) and in the Run Log, with every name given back.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now

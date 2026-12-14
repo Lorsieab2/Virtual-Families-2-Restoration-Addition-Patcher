@@ -37,7 +37,8 @@ how they were chosen.
 
 Repair Saves & Logs' answer "<the record's name> is right (give the name back)" (the owner's answer to Q59, 2026-12-14:
 "carry out name answers like VV") uses the same machinery too: give_names gives living family members at home a whole
-name through plan_everyone, after a backup, with a "Renamed" record per person (vf2_answered_questions.give_names_back).
+name through plan_everyone, after a backup, with a "Renamed" record per person (vf2_answered_questions.give_names_back);
+give_names_in_logs gives anyone else (not a living family member at home) the name in the Family History log only.
 
 Generations (generation_numbers): generation 1 is the family's founders (no recorded parents); a child is one more
 than its parents -- when the two parents are of different generations, one more than the higher; someone who married
@@ -1004,6 +1005,68 @@ def _write_all(folder: Path, slot: int, controller, when, renamed: dict[tuple, s
         raise ln.LastNamesError(f"{doing.capitalize()} failed ({exc}); every file was put back as it "
                                 f"was.{where}") from exc
     return backup
+
+
+# The records a rename of someone who is not a living family member at home never changes: the Virtual Villagers
+# patcher's plan_renames with dead=False skips "Death", "Disappeared" and "Epitaph" (its src/vv_last_names.py
+# _plan_logs); the Virtual Families 2 log's own are Death and Left Home.
+LOGS_ONLY_SKIP = ("Death", "Left Home")
+
+
+def give_names_in_logs(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None,
+                       now=None) -> ln.Result:
+    """Give each person of ``renamed`` (their vf2_last_names key -> a new whole name) who is not a living family member
+    at home that name in the Family History log only, as the Virtual Villagers patcher's renames do for anyone but the
+    living (src/vv_last_names.py plan_renames, dead=False: the logs, never the save's records): every line naming them
+    with their looks, and a line naming them by name alone when nobody else the records know has that name -- never a
+    Death or Left Home record (LOGS_ONLY_SKIP) -- with one "Renamed" record per person, How ``how``. The save and every
+    other file are left as they are. Refused (LastNamesError, nothing changed) while the game runs or for a name the
+    game cannot hold; otherwise the save folder is backed up first, every file replaced atomically and read back, and
+    any failure puts every changed file back. A rename the logs hold no line for changes nothing (an empty Result)."""
+    from datetime import datetime
+    import vf2_save_backup as save_backup
+    folder = Path(folder)
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    when = now or datetime.now()
+    try:
+        rename._refuse_if_running(folder, controller)
+    except rename.RenameError as exc:
+        raise ln.LastNamesError(str(exc).replace("the old name back", "the old names back")) from exc
+    problems = [f"{new}: {names.name_problem(new)}" for new in renamed.values() if names.name_problem(new)]
+    if problems:
+        raise ln.LastNamesError("These names cannot be given, so nothing was changed:\n" + "\n".join(problems))
+    renamed = {key: new for key, new in renamed.items() if new != key[0]}
+    if not renamed:
+        return ln.Result(folder, slot, {}, None)
+    # the logs: by name and looks; by name alone only for a name nobody else the records know has
+    known: dict[str, set] = {}
+    for key in renamed:
+        known.setdefault(key[0], set()).add(key)
+    try:
+        for p in gen.load_village(folder, slot=slot).people.values():
+            k = _key(p)
+            known.setdefault(p.name, set()).add(k if k is not None else ("?", p.id))
+    except gen.GenealogyError:
+        pass
+    plain = {key[0]: new for key, new in renamed.items() if len(known.get(key[0], set())) == 1}
+    changes = []
+    for path in family_history.files(folder, slot):
+        raw = lp.long_path(path).read_bytes()
+        text = family_history.log_text(raw)
+        new_text = ln.renamed_log(text, renamed, plain, skip=LOGS_ONLY_SKIP)
+        if new_text != text:
+            changes.append(rename.FileChange(path, raw, family_history.log_bytes(new_text)))
+    if not changes:
+        return ln.Result(folder, slot, {}, None)
+    fields = [(key[0], new, None, key[3], key[1], key[2]) for key, new in renamed.items()]
+    records = ln.renamed_records(folder, slot, fields, how)
+    add = family_history.appended_records(folder, slot, records, when, {c.path: c.updated for c in changes})
+    if add is not None:
+        path, before, after = add
+        changes = [c for c in changes if c.path != path] + [rename.FileChange(path, before, after)]
+    backup = _write_all(folder, slot, controller, when, renamed, changes, [],
+                        doing="giving the names back", during="the names were being given back")
+    return ln.Result(folder, slot, renamed, backup, [c.path for c in changes])
 
 
 def give_names(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None, now=None) -> ln.Result:
