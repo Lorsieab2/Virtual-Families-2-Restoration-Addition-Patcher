@@ -112,7 +112,11 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   another speed, one that cannot be read, and the previous saves `<N+20>` are copied exactly as they are. A
   backup's Children and Outfits files that matched a family save are re-keyed to its paused copy (as Copy Player
   Slot re-keys a copy's), so a restored backup keeps every extra child, those who left home or died included,
-  and its outfit pictures; one that did not match is copied exactly as it is. Back up before Start Over: with the
+  and its outfit pictures; one that did not match is copied exactly as it is. A file whose place in the backup
+  would be 260 characters or more (a deep save folder) is kept under a short name in the backup's
+  `Long Paths (Fun Patcher)` folder, its own place named in `Long Paths Index.txt` (the Virtual Villagers Fun
+  Patcher's rule); Restore Saves puts it back at its own place, and every tool that reads a backup finds it there.
+  Back up before Start Over: with the
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups

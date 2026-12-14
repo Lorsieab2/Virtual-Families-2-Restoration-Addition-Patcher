@@ -894,7 +894,7 @@
         "The game saves by itself every 2 minutes while it runs, and when you quit normally, so a backup of a running game holds your families as of the last save.",
         "Game speed is set to Paused in the backup's family saves (your own saves are unchanged), so a restored backup opens paused and never catches up on the time since it was made.",
         "Only a family at Normal is paused. A save at another speed, or one that cannot be read, is copied exactly as it is.",
-        "Every copied file is checked against the original. An older backup is never written over.",
+        "Every copied file is checked against the original. An older backup is never written over. A file too deep for a backup (260 characters or more) is kept in its Long Paths (Fun Patcher) folder.",
         "Back up before Start Over: with the Family History log on, it wipes the slot's logs, statistics, data and Family Tree files. It keeps Backups (before-repair ones too) and tree pictures."
       ]
     },

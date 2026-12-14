@@ -43,6 +43,14 @@ What the patcher does
   Windows Recycle Bin by their ordinary paths; a file whose path is 260
   characters or more cannot go there, so it is left where it is, never
   deleted for good, and listed in the message and the Run Log.
+  A backup's file whose place in it would be 260 characters or more is kept
+  under a short name in the backup's "Long Paths (Fun Patcher)" folder, its
+  own place named in that folder's "Long Paths Index.txt" (as the Virtual
+  Villagers Fun Patcher's src/vv_save_backup.py keeps it). Restore Saves puts
+  it back at its own place, and the Backups window, the backup's Game Speed,
+  Delete Player Slot, Copy and Move Player Slot, Repair and Revive read it
+  there. An index line that names another folder, a place outside the save
+  folder or a missing file is ignored.
 
 What the patcher does not do
 ----------------------------
