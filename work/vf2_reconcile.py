@@ -22,10 +22,13 @@ parents' looks (vf2_retro_renames.identity and match: the same name and identity
 sex, no younger now). Two family members of one name are two people: each is followed by their own looks, and a Death
 record explains only the one whose name and looks it gives.
 
-WHAT IS REPORTED. Each contradiction is a CONTRADICTION (kind "ask"), with the Virtual Villagers patcher's question id
-(qid) and its choices, so that asking the player can be added later without changing what is found (see
-`Reconciliation`, `reconcile(answered=...)`); this patcher does not ask yet, so they are only reported. What the game
-or the patcher explains is a NOTE. Contradictions:
+WHAT IS REPORTED. Each contradiction is a QUESTION (kind "ask"), with the Virtual Villagers patcher's question id
+(qid) and its choices; Repair Saves & Logs asks it, "Don't know (leave it)" chosen until the player picks another
+(vf2_answered_questions). Any other answer is kept, in the slot's Log Decisions file, and the question is not asked
+again: it is a note, "You answered: ...", until the player changes or clears the answer in Answered questions.
+"Don't know" changes nothing and is asked again. An answer never changes the save, its copies or a log: an answer
+such as "give the name back" is kept, not carried out (the Virtual Villagers patcher renames; this reconciliation
+only reads). What the game or the patcher explains is a NOTE. Questions:
   * a family member in the previous save and not in the save, with no Death, Left Home or Divorce record, and not in
     the save's Family Tree: possibly lost ("lost", several at once "lost-many");
   * a family member the log records (born, arrived, married in, an heir) who is nowhere in the save or its Family Tree
@@ -38,7 +41,7 @@ or the patcher explains is a NOTE. Contradictions:
   * records of the family's life dated after the save was written: the save may be older than its log, a backup put
     back or the game closed without saving ("save-behind-logs").
 Notes: looks changed with no Appearance changed record, an older copy of another family, departures from before the
-log began.
+log began, and each question answered before.
 
 The report goes to "Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\Virtual Families 2 Reconciliation -
 Save <N>.txt" (the patcher's own folder for the slot, never a game file), written whole each time through a temporary
@@ -48,9 +51,11 @@ Families 1 patcher's can give them in a translation later.
 """
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import struct
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -68,7 +73,7 @@ GAME_TITLE = "Virtual Families 2"
 REPORT_FOLDER = "Reconciliation"
 REPORT_NAME = "Virtual Families 2 Reconciliation - Save {slot}.txt"
 # The kind the Virtual Villagers patcher keeps the player's answers under (its src/vv_log_decisions.py "reconcile"):
-# the answers' file, when this patcher asks, keeps them under this kind and each question's qid.
+# the answers' file (vf2_answered_questions) keeps them under this kind and each question's qid.
 DECISION_KIND = "reconcile"
 DEPARTURES = ("Death", "Left Home", "Divorce")
 # The records of the family's own life (the game writes them as it happens): one dated after the save was written is
@@ -119,11 +124,20 @@ class Finding:
     topic: str
     qid: str                        # the Virtual Villagers patcher's question id (src/vv_reconcile.py)
     words: Words
-    options: list[Words] = field(default_factory=list)  # the choices a question will offer (not asked yet)
-    answer: str | None = None       # a remembered answer (none yet: this patcher does not ask)
+    options: list[Words] = field(default_factory=list)  # its choices ("Don't know (leave it)" is added when asked)
+    answer: str | None = None       # the player's kept answer (its English, vf2_answered_questions)
+    asked: Words | None = None      # an answered note: the question's own words, without "You answered"
 
     def text(self, tr=T) -> str:
         return self.words(tr)
+
+    def question(self, tr=T) -> str:
+        """The question's own words (an answered note's without "You answered: ...")."""
+        return (self.asked or self.words)(tr)
+
+    def choices(self, tr=T) -> list[str]:
+        """What Repair Saves & Logs offers: its choices, then "Don't know (leave it)"."""
+        return [o(tr) for o in self.options] + [dont_know(tr)]
 
 
 @dataclass
@@ -137,8 +151,13 @@ class Reconciliation:
 
     @property
     def questions(self) -> list[Finding]:
-        """The contradictions (the Virtual Villagers patcher asks each; this patcher reports them)."""
+        """The contradictions not answered yet (Repair Saves & Logs asks each)."""
         return [f for f in self.findings if f.kind == "ask"]
+
+    @property
+    def answered(self) -> list[Finding]:
+        """The questions answered before: notes now, not asked (Answered questions lists them)."""
+        return [f for f in self.findings if f.kind == "note" and f.answer is not None and f.options]
 
     @property
     def notes(self) -> list[Finding]:
@@ -150,24 +169,27 @@ class Reconciliation:
         if not count:
             return tr("reconcile.summary_none", "Reconciliation (read-only): nothing lost, no contradiction ({count} "
                       "family members followed).", count=self.followed)
-        return tr("reconcile.summary_some", "Reconciliation (read-only): {count} contradiction(s) to look at -- see "
-                  "the report. Nothing was changed.", count=count)
+        return tr("reconcile.summary_questions", "Reconciliation (read-only): {count} question(s) only you can answer "
+                  "-- see the report, and answer them in Repair Saves & Logs. Nothing was changed.", count=count)
 
     def render(self, tr=E) -> str:
         """The report (English, as the logs are)."""
         out = [tr("reconcile.report_title", "{game} -- read-only reconciliation", game=GAME_TITLE),
                tr("reconcile.report_family", "Save {slot}: {family}", slot=self.slot,
                   family=self.family or tr("reconcile.report_no_family", "(the family name could not be read)")),
-               tr("reconcile.report_written", "Written {when}. Nothing was changed: the save, its copies and every log "
-                  "were only read. Each contradiction is listed for you to look at; this patcher does not ask about "
-                  "them yet.", when=f"{datetime.now():%Y-%m-%d %H:%M:%S}"),
+               tr("reconcile.report_written_asked", "Written {when}. Nothing was changed: the save, its copies and "
+                  "every log were only read. Every question waits for your answer in Repair Saves & Logs.",
+                  when=f"{datetime.now():%Y-%m-%d %H:%M:%S}"),
                "",
                tr("reconcile.report_followed", "Family members followed: {count}", count=self.followed),
                tr("reconcile.report_sources", "Sources read:")]
         out += [f"  {s(tr)}" for s in self.sources]
-        out += ["", tr("reconcile.report_questions", "Contradictions ({count}):", count=len(self.questions))]
-        out += [f"  {n}. {f.text(tr)}" for n, f in enumerate(self.questions, 1)] or [tr("reconcile.report_none",
-                                                                                         "  (none)")]
+        out += ["", tr("reconcile.report_asked", "Questions ({count}):", count=len(self.questions))]
+        for n, f in enumerate(self.questions, 1):
+            out.append(f"  {n}. {f.text(tr)}")
+            out.append(tr("reconcile.report_choices", "     Choices: {choices}", choices=" / ".join(f.choices(tr))))
+        if not self.questions:
+            out.append(tr("reconcile.report_none", "  (none)"))
         out += ["", tr("reconcile.report_notes", "Notes ({count}):", count=len(self.notes))]
         out += [f"  - {f.text(tr)}" for f in self.notes] or [tr("reconcile.report_none", "  (none)")]
         return "\n".join(out) + "\n"
@@ -198,6 +220,19 @@ def _when(text: str) -> datetime | None:
 
 def _stamp(when: datetime) -> str:
     return f"{when:%Y-%m-%d %H:%M:%S}"
+
+
+def dont_know(tr=T) -> str:
+    """DONT_KNOW in the window's language (tr=T), or its English (tr=E): the choice that keeps a question asked."""
+    return tr("reconcile.dont_know", "Don't know (leave it)")
+
+
+def said(answer: str, options: list[Words], tr=T) -> str:
+    """A kept answer (its English) in the window's language: the choice it is, else as it was kept."""
+    for o in options:
+        if o(E) == answer:
+            return o(tr)
+    return answer
 
 
 def described(s: Seen, tr=T) -> str:
@@ -297,14 +332,14 @@ class _Builder:
 
     def ask(self, topic: str, qid: str, words: Words, options: list[Words]) -> None:
         """A contradiction. `options`: the choices the Virtual Villagers patcher offers ("Don't know (leave it)" is
-        added when asked). An answer kept for this qid (none yet: see `reconcile`) makes it a note."""
+        added when asked). An answer kept for this qid (vf2_answered_questions) makes it a note."""
         if qid in self.findings:
             return
         answer = self.answered.get(qid)
         if answer is not None and answer != DONT_KNOW:
             self.findings[qid] = Finding("note", topic, qid, lambda tr: tr(
-                "reconcile.answered", "{text} You answered: \"{answer}\".", text=words(tr), answer=answer),
-                list(options), answer)
+                "reconcile.answered", "{text} You answered: \"{answer}\".", text=words(tr),
+                answer=said(answer, options, tr)), list(options), answer, words)
         else:
             self.findings[qid] = Finding("ask", topic, qid, words, list(options))
 
@@ -335,8 +370,8 @@ def _in(roster: list[Seen], s: Seen) -> bool:
 
 def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -> Reconciliation:
     """Read everything this slot's family has, follow every family member through it, and say what does not agree.
-    Nothing is written. `answered`: the player's kept answers by qid -- none yet, as this patcher does not ask (the
-    Virtual Villagers patcher reads them from its Log Decisions file, kind DECISION_KIND)."""
+    Nothing is written. `answered`: the player's kept answers by qid (their English); None: the slot's Log Decisions
+    file's (vf2_answered_questions.answered, kind DECISION_KIND, as the Virtual Villagers patcher reads its own)."""
     folder = Path(folder)
     if slot not in (1, 2, 3, 4, 5):
         raise ReconcileError(T("reconcile.no_slot", "There is no save slot {slot}.", slot=slot))
@@ -349,6 +384,9 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         raise ReconcileError(T("reconcile.unreadable", "{file} could not be read as a save.", file=save_file.name))
     book = vf2_names.Book(folder)
     family = book.full(slot, now.save.nickname) or None
+    if answered is None:
+        import vf2_answered_questions
+        answered = vf2_answered_questions.answered(folder, slot)
     b = _Builder(answered)
     sources: list[Words] = []
 
@@ -554,12 +592,29 @@ def report_path(folder: Path, slot: int) -> Path:
     return gen.slot_root(Path(folder), slot) / "Logs" / REPORT_FOLDER / REPORT_NAME.format(slot=slot)
 
 
+# Every report write, from its temporary file to its move into place, is made under this gate (the family pickers'
+# workers also check their stop flag under it, vf2_reconcile_view): two writes of one report never overlap.
+EXPORT_GATE = threading.RLock()
+_TEMPORARY = itertools.count(1)             # the temporary files' numbers, never one twice in a run (under the gate)
+
+
 def export(rec: Reconciliation) -> Path:
-    """Write the report, in English, through a temporary file moved into place (at any path length: lp.long_path
-    for the file calls; the path returned is the ordinary one)."""
+    """Write the report, in English, through a temporary file of its own moved into place, under EXPORT_GATE (at any
+    path length: lp.long_path for the file calls; the path returned is the ordinary one). A write that fails removes
+    its own temporary file, and only that one."""
     target = report_path(rec.folder, rec.slot)
-    lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".tmp")
-    lp.long_path(temporary).write_bytes(history.log_bytes(rec.render(E).replace("\n", "\r\n")))
-    os.replace(lp.long_path(temporary), lp.long_path(target))
+    data = history.log_bytes(rec.render(E).replace("\n", "\r\n"))
+    with EXPORT_GATE:
+        lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
+        # In the report's own folder (one volume for os.replace), named for this process, thread and write.
+        temporary = target.with_name(f"{target.name}.{os.getpid()}-{threading.get_ident()}-{next(_TEMPORARY)}.tmp")
+        try:
+            lp.long_path(temporary).write_bytes(data)
+            os.replace(lp.long_path(temporary), lp.long_path(target))
+        except BaseException:
+            try:
+                lp.long_path(temporary).unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
     return target

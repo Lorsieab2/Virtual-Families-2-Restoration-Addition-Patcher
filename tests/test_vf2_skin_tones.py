@@ -9,6 +9,7 @@ ever opened.
 from __future__ import annotations
 
 import gzip
+import importlib.util
 import os
 import struct
 import sys
@@ -648,6 +649,16 @@ class CopyMoveDeleteTests(tc.Base):
             self.assertIn(path, fake.kept)
 
 
+def src_module(name: str):
+    """src/<name>.py itself, loaded from its file under its own test name: never work/'s byte-identical twin (the
+    bundle's copy, whose paths are its own), which a test file run earlier may have put first on sys.path or loaded
+    already. sys.modules is left as it was."""
+    spec = importlib.util.spec_from_file_location(f"{name}_from_src", ROOT / "src" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class NewestMasksEverywhereTests(unittest.TestCase):
     """The owner, 2026-12-04: "Use the newest masks for everything even picture studio". Every path that applies a
     tone (the DLL, the Tools window's preview, Picture Studio, the Picture Maker) reads the shipped masks
@@ -655,7 +666,7 @@ class NewestMasksEverywhereTests(unittest.TestCase):
     painted layer or workbench file is read at run time."""
 
     def test_every_tone_path_reads_the_shipped_masks(self):
-        import vf2_skin_art as art
+        art = src_module("vf2_skin_art")
         self.assertEqual(art.MASK_FOLDERS, (ROOT / "src" / "payload" / "SkinTones" / "Skin Masks",
                                             ROOT / "patcher_assets" / "skin_masks"))
         self.assertEqual(art.MASKS_INFO, ROOT / "src" / "vf2_skin_masks.json")
