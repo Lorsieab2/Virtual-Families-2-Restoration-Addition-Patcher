@@ -818,7 +818,7 @@ def run(out: Path, mode: str, fit: str = "bars", mouse: bool = True) -> str:
 def test_the_shipped_dll_exports_and_imports(harness):
     pefile = pytest.importorskip("pefile")
     shipped = {"B200SharpPicture_Startup", "B200SharpPicture_Installed", "B200SharpPicture_Rect",
-               "B200SharpPicture_HdInstalled"}
+               "B200SharpPicture_HdInstalled", "VvfpHdOffscreen"}   # HD Graphics' H11, VV's name
     for name, exports in (("vf2sharp_b200.dll", shipped),
                           ("vf2sharp_b200_test.dll", shipped | {"B200SharpPicture_TestPicture",
                                                                 "B200SharpPicture_TestUseModule",
