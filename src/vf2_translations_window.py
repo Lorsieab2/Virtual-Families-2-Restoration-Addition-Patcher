@@ -166,9 +166,10 @@ class FileDrop:
 
 class TranslationsWindow:
     def __init__(self, master, game: str | None, folders: dict[str, list], folder: Path | None = None,
-                 choices_path: Path | None = None, log=None) -> None:
+                 choices_path: Path | None = None, log=None, on_choice=None) -> None:
         self.master = master
         self.log = log                              # the patcher's Run Log (text), or None
+        self.on_choice = on_choice                  # the patcher's window, told when the language changes, or None
         self.folders = {g: [str(f) for f in v if f] for g, v in folders.items()}
         self.folder = folder or tr.TRANSLATIONS_DIR
         self.choices_path = choices_path
@@ -324,6 +325,12 @@ class TranslationsWindow:
         else:
             self.choice_status.set(f"Remembered: {language}. No copy of {GAMES[game]} with the Translations "
                                    "setting was found yet; the next patch uses it.")
+        if self.on_choice is not None:              # the patcher's own windows follow at once (its Upscaling preview)
+            try:
+                self.on_choice()
+            except Exception as exc:                # the choice is made and written all the same
+                if self.log is not None:
+                    self.log(f"The patcher's window could not follow the new language: {exc}\n")
         return written
 
     # ---------------------------------------------------------------- the English lines
@@ -1262,9 +1269,11 @@ def open_window(master, folders: list, hold=None) -> TranslationsWindow:
                 existing.window.deiconify()
                 existing.window.lift()
                 return existing
-    # Download from GitHub... says in the patcher's Run Log why a file is not offered or was refused.
+    # Download from GitHub... says in the patcher's Run Log why a file is not offered or was refused; a new language is
+    # told to the patcher's window (its _translation_chosen: the Upscaling preview redraws in it at once).
     window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)},
-                                log=getattr(master, "_append_log", None))
+                                log=getattr(master, "_append_log", None),
+                                on_choice=getattr(master, "_translation_chosen", None))
     if hold is not None:
         hold(window.window)
     with contextlib.suppress(AttributeError):

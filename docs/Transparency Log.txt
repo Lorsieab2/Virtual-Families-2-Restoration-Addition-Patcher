@@ -832,7 +832,10 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   translated word is drawn as UTF-8 with the game's fonts and patcher-made
   glyphs (vf2_game_text.render), or in Windows-1252 with "?" when the fonts
   cannot be read. The main window's log names the language and each word
-  left in English.
+  left in English. A language chosen in the Translations window is told to
+  the main window (TranslationsWindow's on_choice, given by open_window
+  beside its log; _translation_chosen), which drops the picture kit's
+  cached scene and redraws the preview in it at once.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).
 - The window stays the game's 1024x768 and DPI-unaware (the DLL starts after

@@ -192,7 +192,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    languages need no other setting; Turkish, Polish, Russian, Japanese and
    Chinese also need a Unicode text setting above. The Upscaling tab's preview
    of the Details screen shows its words (the labels, Done, Female and Yes) in
-   the chosen language too, as the game will show them.
+   the chosen language too, as the game will show them, from the moment you
+   choose it.
 
    Pick an Event (on by default): adds Pick an Event to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it opens

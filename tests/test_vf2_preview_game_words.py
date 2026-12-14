@@ -15,6 +15,7 @@ Upscaling tab's preview of the Details screen (src/vf2_picture_preview.py, scree
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -278,6 +279,88 @@ def test_the_patcher_logs_the_preview_words_once_per_change(monkeypatch):
                     "English.\n"]
 
 
+# ------------------------------------------------------------------ the Translations window tells the patcher
+
+def test_choosing_french_redraws_the_preview_in_french_with_no_other_action(tmp_path, monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    import json
+    import time
+    import offline_vf2_patcher_gui as gui
+    folder = tmp_path / "translations"
+    write_translation(folder, [(1924, "Age", "Âge"), (1977, "Female", "Femme")])
+    (tmp_path / "choice.json").write_text(json.dumps({"vf2": ""}), encoding="utf-8")
+    monkeypatch.setattr(trs, "TRANSLATIONS_DIR", folder)
+    monkeypatch.setattr(trs, "CHOICE_PATH", tmp_path / "choice.json")
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    (tmp_path / "s.json").write_text(json.dumps({}), encoding="utf-8")
+    drawn = []
+
+    def scene(game_folder):                 # the real scene's words, without its seconds of drawing
+        drawn.append({english: w.shown for english, w in pp.screen_words().items()})
+        return None
+    monkeypatch.setattr(pp, "preview_scene", scene)
+    try:
+        root = tk.Tk()
+    except Exception:
+        pytest.skip("no display available for Tk")
+    root.withdraw()
+
+    def wait_for(count):
+        end = time.monotonic() + 60
+        while len(drawn) < count and time.monotonic() < end:
+            root.update()
+            time.sleep(0.02)
+        assert len(drawn) == count, drawn
+
+    try:
+        app = gui.VF2PatcherGUI(root)
+        logged = []
+        real_log = app._append_log
+        monkeypatch.setattr(app, "_append_log", lambda text: (logged.append(text), real_log(text)))
+        app.game_dir_var.set(str(tmp_path))
+        app.notebook.select(app.picture_holder)          # the Upscaling tab: the preview draws, in English
+        root.update()
+        app._picture_preview_shown()
+        wait_for(1)
+        assert drawn[0]["Age"] == "Age" and drawn[0]["Female"] == "Female"
+        window = app.translations()                      # Tools tab, Translations...
+        assert window.on_choice == app._translation_chosen
+        labels = list(window.language_box.cget("values"))
+        window.language_var.set(next(label for label in labels if label.startswith("Français")))
+        window.choose()                                  # what choosing in its list does (<<ComboboxSelected>>)
+        wait_for(2)                                      # redrawn by itself, in French
+        assert drawn[1]["Age"] == "Âge" and drawn[1]["Female"] == "Femme" and drawn[1]["Gender"] == "Gender"
+        french = [t for t in logged if "game words are in Français" in t]
+        assert len(french) == 1 and "2 of 18 translated" in french[0]
+        window.language_var.set(labels[0])               # English (original)
+        window.choose()
+        wait_for(3)
+        assert drawn[2]["Age"] == "Age"
+        english = [t for t in logged if "game words are in English" in t]
+        assert len(english) == 2                         # when first drawn, and now: once per change
+        app._translation_chosen()                        # told again with nothing changed: no new line
+        assert sum("game words are in English" in t for t in logged) == 2
+    finally:
+        with contextlib.suppress(tk.TclError):
+            root.destroy()
+
+
+def test_a_failing_patcher_window_never_stops_the_choice(tmp_path):
+    import vf2_translations_window as trw
+    said, status = [], []
+
+    def broken():
+        raise RuntimeError("no preview")
+    window = types.SimpleNamespace(               # TranslationsWindow.choose's own fields, without a Tk window
+        game="vf2", items=[], folder=tmp_path, choices_path=tmp_path / "c.json", log=said.append, on_choice=broken,
+        language_box=types.SimpleNamespace(cget=lambda _name: (trw.ENGLISH,)),
+        language_var=types.SimpleNamespace(get=lambda: trw.ENGLISH),
+        choice_status=types.SimpleNamespace(set=status.append), game_folders=lambda _game: [])
+    assert trw.TranslationsWindow.choose(window) == []
+    assert said == ["The patcher's window could not follow the new language: no preview\n"]
+    assert trs.load_choices(tmp_path / "c.json")["vf2"] == "" and status
+
 def test_src_and_work_are_the_same():
-    for name in ("vf2_translations.py", "vf2_picture_preview.py", "offline_vf2_patcher_gui.py"):
+    for name in ("vf2_translations.py", "vf2_picture_preview.py", "offline_vf2_patcher_gui.py",
+                 "vf2_translations_window.py"):
         assert (ROOT / "src" / name).read_bytes() == (ROOT / "work" / name).read_bytes(), name

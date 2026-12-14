@@ -3169,6 +3169,21 @@ class VF2PatcherGUI(ToolsTabMixin):
             with contextlib.suppress(tk.TclError):
                 pane.changed()
 
+    def _translation_chosen(self) -> None:
+        """The Translations window chose a language (vf2_translations_window.open_window hands it this, beside the log):
+        the Upscaling preview's game words follow at once, redrawn now when the tab has been shown (else when it is
+        first chosen), and the log says so once. The picture kit keeps the scene it drew for a folder
+        (PreviewPane._cache, read by its worker): a new dict makes the next draw run the scene again in the new language
+        (a draw still running keeps the old dict, so nothing is pulled from under it)."""
+        self._log_picture_preview_words()
+        pane = getattr(self, "picture_preview", None)
+        if pane is None:
+            return
+        pane._cache = {}
+        if getattr(self, "picture_preview_live", False):
+            with contextlib.suppress(tk.TclError):
+                pane.changed()
+
     def _log_picture_preview_words(self) -> None:
         """The preview picture's game words: their language and each word left in English (with why), in the log
         whenever that changes (vf2_picture_preview.words_log)."""

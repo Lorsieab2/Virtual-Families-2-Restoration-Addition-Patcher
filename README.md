@@ -1243,7 +1243,8 @@ release bundle, like almost everything else)
   never by its English), drawn in the translation chosen in the Translations window as the game will draw them (UTF-8
   with the game's fonts and the patcher-made glyphs); a line the game would keep in English (not translated, a
   mistake, longer than its space) stays English, and the main window's log names the language and each word left in
-  English. The sample career, likes, name and numbers stay as they are. Over 20 ms of GPU time per frame it steps
+  English. Choosing a language in the Translations window redraws the preview in it at once (the window's `on_choice`,
+  the main window's `_translation_chosen`). The sample career, likes, name and numbers stay as they are. Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
