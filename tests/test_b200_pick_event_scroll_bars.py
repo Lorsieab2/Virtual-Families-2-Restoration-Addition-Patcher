@@ -12,16 +12,18 @@ call looked up by name). Layers:
 * with Visual Studio (VF2_VCVARS32): the port, cut from the generator, and the header are built into one harness.
   Two copies of Pick an Event's template (400 x 236 at Segoe UI 9, resizable, its six controls) are made for real, one
   attached by the header and one by the port, and driven by the same messages: opening, shrinking to the smallest
-  size, every bar code, the wheel, Shift + the wheel, the tilt wheel, a control taking the focus, a control hidden
-  and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
+  size, every bar code, the wheel, Shift + the wheel, the tilt wheel, a control given the focus by a call (no key:
+  the content stays), Shift+Tab and Tab moving the focus (the keyboard: the control comes into view), a control
+  hidden and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
   header sets: the styles, the window and client sizes, both bars' range, page and position, whether each bar is
   grayed, every control's place, the smallest size and each message's answer. A change to either side that is not
-  made to the other fails here. Then the header alone on a smaller screen (a work area 816 and 600 pixels tall,
-  made up for it, where this screen's is taller: the Virtual Villagers patcher's dialog_kit_harness.c checks), with
-  the template as it is and made 120 and 400 dialog units taller (its list and text longer; 120 opens centered
-  below the top of a 1536 x 864 laptop's screen, 400 is taller than most screens): a dialog taller than the work
-  area opens as tall as it and wholly inside it, title bar too, with the vertical bar live and its last control
-  reachable; one that fits opens exactly as it does on this screen.
+  made to the other fails here. Then on a smaller screen (a work area 816 and 600 pixels tall, made up for the
+  header and the port alike, where this screen's is taller: the Virtual Villagers patcher's dialog_kit_harness.c
+  checks), with the template as it is and made 120 and 400 dialog units taller (its list and text longer; 120 opens
+  centered below the top of a 1536 x 864 laptop's screen, 400 is taller than most screens): a dialog taller than the
+  work area opens as tall as it and wholly inside it, title bar too, with the vertical bar live and its last control
+  reachable; one that fits opens exactly as it does on this screen; and the port's window opens exactly where the
+  header's does.
 """
 from __future__ import annotations
 
@@ -79,7 +81,7 @@ def test_every_call_is_a_user32_export_looked_up_by_name():
                "UpdateWindow", "GetWindow", "GetWindowLongW", "GetWindowRect", "MapWindowPoints", "GetClientRect",
                "GetParent", "GetSystemMetrics", "RegisterWindowMessageW", "PostMessageW", "AdjustWindowRectEx",
                "MonitorFromWindow", "GetMonitorInfoW", "SetWindowPos", "ShowScrollBar", "IsWindow",
-               "CallWindowProcW", "DefWindowProcW", "SetWindowLongW"}
+               "CallWindowProcW", "DefWindowProcW", "SetWindowLongW", "GetAncestor", "IsChild", "GetKeyboardState"}
     assert windows == set(names)
     for call in windows - {"SetWindowLongW", "GetWindowLongW"}:
         assert re.search(r"\b" + call + r"\(", header), call
@@ -89,8 +91,9 @@ def test_every_call_is_a_user32_export_looked_up_by_name():
 HARNESS = r'''
 #include <windows.h>
 #include <stdio.h>
-// A smaller screen, made up: while gWorkHeight is not 0, the header (and only it: the port looks its calls up by
-// name) sees the monitor's work area cut to that height, so every PC checks how a dialog taller than it opens.
+// A smaller screen, made up: while gWorkHeight is not 0, the header and the port (whose GetMonitorInfoW, looked up by
+// name, is this one) see the monitor's work area cut to that height, so every PC checks how a dialog taller than it
+// opens.
 static int gWorkHeight;
 static BOOL WINAPI WorkInfo(HMONITOR monitor, LPMONITORINFO info) {
     BOOL ok = GetMonitorInfoW(monitor, info);
@@ -103,6 +106,7 @@ static BOOL WINAPI WorkInfo(HMONITOR monitor, LPMONITORINFO info) {
 
 static HMODULE __stdcall SbLoadLibraryW(const unsigned short *name) { return LoadLibraryW((const wchar_t *)name); }
 static void *__stdcall SbGetProcAddress(void *module, const char *name) {
+    if (lstrcmpA(name, "GetMonitorInfoW") == 0) return (void *)&WorkInfo;
     return (void *)GetProcAddress((HMODULE)module, name);
 }
 #define LoadLibraryW(n) SbLoadLibraryW(n)
@@ -262,8 +266,48 @@ static void SmallScreen(int taller, int height) {
             }
         }
     }
+    // the port, on the same smaller screen: its window exactly where the header's is
+    gWorkHeight = height;
+    HWND p = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByPort, 0);
+    gWorkHeight = 0;
+    if (!p) {
+        printf("FAILED %d units taller, work area %d px tall: no dialog by the port\n", taller, height);
+        ok = false;
+    } else {
+        Pump();
+        RECT there; GetWindowRect(p, &there);
+        if (!EqualRect(&there, &now)) {
+            printf("FAILED %d units taller, work area %d px tall: the port opens at (%ld,%ld,%ld,%ld), the header at "
+                   "(%ld,%ld,%ld,%ld)\n", taller, height, there.left, there.top, there.right, there.bottom, now.left,
+                   now.top, now.right, now.bottom);
+            ok = false;
+        }
+        DestroyWindow(p);
+    }
     if (!ok) ++gFail;
     DestroyWindow(d);
+    Pump();
+}
+
+// The thread's keyboard as a window reads it while it handles a message: `first` and `second` down (0: none), every
+// other key up (the toggles stay). Only real input changes that state, so it is set around each key by hand.
+static void Keys(int first, int second) {
+    BYTE keys[256];
+    GetKeyboardState(keys);
+    for (int k = 0; k < 256; ++k) keys[k] &= 0x01;
+    if (first) keys[first] |= 0x80;
+    if (second) keys[second] |= 0x80;
+    SetKeyboardState(keys);
+}
+// `from` given the focus by a call (no key: the content stays), then `vk` (and `held`) down while the dialog manager
+// handles it as it comes from the queue, as Tab and Shift+Tab do
+static void Press(HWND d, HWND from, WPARAM vk, int held) {
+    SetFocus(from); Pump();
+    MSG m; ZeroMemory(&m, sizeof m);
+    m.hwnd = from; m.message = WM_KEYDOWN; m.wParam = vk; m.lParam = 1; m.time = GetTickCount();
+    Keys((int)vk, held);
+    IsDialogMessageW(d, &m);
+    Keys(0, 0);
     Pump();
 }
 
@@ -311,6 +355,21 @@ int main() {
     SetFocus(GetDlgItem(a, 3001)); Pump(); SetFocus(0); Pump();
     SetFocus(GetDlgItem(b, 3001)); Pump(); SetFocus(0); Pump();
     Same("the list takes the focus", a, b);
+    // the keyboard moves the focus: Shift+Tab from the list round to Cancel (bottom right, out of view) and Tab from
+    // Cancel round to the list bring the control into view, in both
+    Take(b, o);
+    int before = o.s[1].nPos;
+    Press(a, GetDlgItem(a, 3001), VK_TAB, VK_SHIFT); SetFocus(0); Pump();
+    Press(b, GetDlgItem(b, 3001), VK_TAB, VK_SHIFT); SetFocus(0); Pump();
+    Same("Shift+Tab from the list to Cancel", a, b);
+    Take(b, o);
+    if (o.s[1].nPos <= before) { printf("FAILED: Shift+Tab did not bring Cancel into view\n"); ++gFail; }
+    before = o.s[1].nPos;
+    Press(a, GetDlgItem(a, IDCANCEL), VK_TAB, 0); SetFocus(0); Pump();
+    Press(b, GetDlgItem(b, IDCANCEL), VK_TAB, 0); SetFocus(0); Pump();
+    Same("Tab from Cancel to the list", a, b);
+    Take(b, o);
+    if (o.s[1].nPos >= before) { printf("FAILED: Tab did not bring the list into view\n"); ++gFail; }
     ShowWindow(GetDlgItem(a, IDCANCEL), SW_HIDE); ShowWindow(GetDlgItem(b, IDCANCEL), SW_HIDE);
     Both("a control hidden, WM_COMMAND", a, b, WM_COMMAND, MAKEWPARAM(0, 0), 0);
     ShowWindow(GetDlgItem(a, IDCANCEL), SW_SHOW); ShowWindow(GetDlgItem(b, IDCANCEL), SW_SHOW);
