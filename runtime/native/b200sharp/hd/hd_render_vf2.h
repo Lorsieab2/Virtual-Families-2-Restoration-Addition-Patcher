@@ -382,27 +382,6 @@ static void hd_fit_budget(void) {
     }
 }
 
-/* No HDBudgetMB set: the budget holds the whole installed set, with room for the screens and toned rows beside it,
-   when that fits in three quarters of the card's texture memory, so no picture is released and loaded again in play
-   (the Virtual Families 1 Fun Patcher's, #230).  Else the fixed budget (1024 MB at 4x, else 512).  Once, when the
-   device is first made. */
-static void hd_fit_budget(void) {
-    static int done;
-    unsigned int avail, need;
-    if (done || !hd_budget_auto || hd_set_mb == 0) return;
-    done = 1;
-    avail = IDirect3DDevice9_GetAvailableTextureMem((IDirect3DDevice9 *)hd_dev) >> 20;
-    need = hd_set_mb + 512;
-    if (need > hd_budget_mb && need <= avail / 4 * 3) {
-        hd_budget_mb = need;
-        hd_log("Graphics memory budget %u MB: the whole HD set (%u MB) stays loaded (the card has %u MB).", need,
-               hd_set_mb, avail);
-    } else if (need > hd_budget_mb) {
-        hd_log("Graphics memory budget %u MB: the whole HD set (%u MB) does not fit in the card's %u MB, so pictures "
-               "not drawn lately are released and load again when drawn.", hd_budget_mb, hd_set_mb, avail);
-    }
-}
-
 /* The device, made at the first need (the window exists before the game's first draw).  0: HD cannot run. */
 static int hd_device(void) {
     int cw, ch;
