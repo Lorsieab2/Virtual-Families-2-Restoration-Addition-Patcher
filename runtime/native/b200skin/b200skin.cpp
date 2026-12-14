@@ -565,9 +565,16 @@ static bool Spawned[SKIN_HOUSEHOLD_SLOTS];
 // The Twins and triplets outcome that gave the baby in this slot its tone this session (0: none, or a single birth),
 // for the Family History DLL's Birth record (B200Skin_TwinsOutcome).
 static unsigned char BabyOutcome[SKIN_HOUSEHOLD_SLOTS];
+// The last conception whose babies were given their tones (BabiesMade): the mother's slot, her pregnancy stamp (+6B18h,
+// her age unit at that conception, so a later conception of hers never matches it), each baby's slot and the entry it
+// was given, so B200Skin_EventConception never tones the same babies twice. Forgotten with the entries.
+static int LastMother = -1, LastStamp, LastBabyCount;
+static int LastBaby[3], LastBabyEntry[3];
 
 static void ClearEntries() {
     EntryCount = 0;
+    LastMother = -1;
+    LastBabyCount = 0;
     for (unsigned s = 0; s < SKIN_HOUSEHOLD_SLOTS; ++s) { SlotEntry[s] = 0; Spawned[s] = false; BabyOutcome[s] = 0; }
     B200Skin_Status.entries = 0;
 }
@@ -2512,19 +2519,29 @@ static Entry *FatherOf(const unsigned char *mother, int head, int body) {
 // Family History DLL's Conception record names while the game's Impregnate runs (B200Skin_ConceptionTwins).
 static int ConceivingMother = -1, ConceivingOutcome;
 
-static void BabiesMade(const unsigned char *mother, int father, int outcome) {
+// The babies of the conception under way: the records made and hidden in the reserved slots until the birth.
+static int ConceptionBabies(int motherSlot, int babies[3]) {
     const unsigned char *gs = GameState();
-    if (!gs || Suspended) return;
-    int motherSlot = SlotOf(mother);
-    int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
-    int babies[3], n = 0;
-    for (int k = 0; k < 3; ++k) {
+    int n = 0;
+    for (int k = 0; gs && k < 3; ++k) {
         int slot = I32(gs, SKIN_GAME_STATE_RESERVED_BABY + 4u * (unsigned)k);
         const unsigned char *v = Villager(slot);
-        // a baby of this conception: a record made and hidden until the birth
         if (!v || slot == motherSlot || !v[SKIN_VILLAGER_NAME] || v[SKIN_VILLAGER_ACTIVE]) continue;
         babies[n++] = slot;
     }
+    return n;
+}
+
+static int BabiesMade(const unsigned char *mother, int father, int outcome) {
+    const unsigned char *gs = GameState();
+    if (!gs || Suspended) return 0;
+    int motherSlot = SlotOf(mother);
+    int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
+    LastMother = motherSlot;
+    LastStamp = I32(mother, SKIN_VILLAGER_PREGNANT);
+    LastBabyCount = n;
     int first = 0;
     for (int i = 0; i < n; ++i) {
         // the first baby by the baby rule, the others by the birth's one outcome; Each random: every baby of twins or
@@ -2532,6 +2549,8 @@ static void BabiesMade(const unsigned char *mother, int father, int outcome) {
         int tone = i == 0 && !(n > 1 && outcome == TWINS_RANDOM) ? Newborn(father, m) : ExtraBaby(outcome, first, father, m);
         if (i == 0) first = tone;
         Entry *e = Bind(babies[i], tone, tone, 0);
+        LastBaby[i] = babies[i];
+        LastBabyEntry[i] = e ? (int)(e - Entries) : -1;
         if (n > 1) {
             BabyOutcome[babies[i]] = (unsigned char)outcome;
             if (e) MarkTwins(*e, outcome);     // kept in the file: the birth is logged with it after a load too
@@ -2539,6 +2558,18 @@ static void BabiesMade(const unsigned char *mother, int father, int outcome) {
         ++B200Skin_Status.babies;
     }
     if (n > 1) ++B200Skin_Status.twinBirths;
+    return n;
+}
+
+// The babies in `babies` are the ones BabiesMade last gave their tones, each still holding the entry it was given.
+static bool AlreadyToned(int motherSlot, const int *babies, int n) {
+    if (motherSlot != LastMother || n != LastBabyCount || I32(Villager(motherSlot), SKIN_VILLAGER_PREGNANT) != LastStamp)
+        return false;
+    for (int i = 0; i < n; ++i) {
+        const Entry *e = SlotPerson(babies[i]);
+        if (babies[i] != LastBaby[i] || !e || (int)(e - Entries) != LastBabyEntry[i]) return false;
+    }
+    return true;
 }
 
 typedef bool (__thiscall *ImpregnateFn)(void *villager, int one, const char *father, int head, int body, int flag);
@@ -2991,6 +3022,35 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TwinsOutcome(int slot) {
     if (BabyOutcome[slot]) return BabyOutcome[slot];
     const Entry *e = Exists(slot) ? SlotPerson(slot) : 0;
     return e ? TwinsMark(*e) : 0;
+}
+
+// ================================================================ an event's conception (owner items #8 and #9)
+// The Custom Events pregnancy effect makes a couple's babies through the game's Impregnate itself, not through the two
+// conception calls this DLL retargets (theMainScene's try-for-a-baby and the plans'), so their babies would get no
+// tone at the conception: each would be a newcomer when first drawn (a random tone). The effect calls this right after
+// a successful Impregnate: `motherSlot` the partner who carries, `partnerSlot` the other partner (-1: none known). The
+// babies of that conception (in the reserved slots, hidden until the birth) are given their tones NOW, by the baby rule
+// from BOTH partners' tones (Inherit on ranks, Random Inheritance, the Twins and triplets outcome rolled as at any
+// conception; nothing depends on sex, so two women's baby inherits from both). This DLL makes nobody pregnant: it only
+// reads the conception the game already made.
+// What it writes: each baby's entry (the tone, and the same tone as the birth tone), the Twins and triplets mark of a
+// multiple birth's babies (MarkTwins), all in this DLL's memory, saved in the save's Skin Tones file at the next save as
+// every baby's; and the babies and twinBirths counts in B200Skin_Status. Nothing else.
+// Returns the babies given their tones; 0 (nothing written) when Skin Tones is not installed, the save's file is shut,
+// the mother is not in the house expecting, the partner is the mother or not in the house, no baby of hers is waiting
+// in the reserved slots, or her babies were already given their tones (a conception through a retargeted call, or a
+// second call).
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int motherSlot, int partnerSlot) {
+    if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT)) return 0;
+    if (partnerSlot != -1 && (partnerSlot == motherSlot || !Exists(partnerSlot) || !Villager(partnerSlot)[SKIN_VILLAGER_ACTIVE]))
+        return 0;
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
+    if (!n || AlreadyToned(motherSlot, babies, n)) return 0;
+    const int partner = partnerSlot == -1 ? 0 : KnownTone(Person(partnerSlot));
+    return BabiesMade(mother, partner, TwinsOutcome());
 }
 
 // ... and to give them back to the villager it revived (in `slot`), as they were. Nothing is logged. Returns 1 when

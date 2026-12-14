@@ -1197,6 +1197,111 @@ def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
     assert seen.count(10) < 30                              # by the head rule nearly all would be 9 or 10
 
 
+# ---- an event's conception (owner items #8 and #9): B200Skin_EventConception
+def test_the_event_conception_export_only_tones_babies():
+    """Without the game. The export makes nobody pregnant and writes nothing in the game: it calls no Impregnate (the
+    DLL's only call of one is the retargeted conception call's, passing on the game caller's own arguments), writes no
+    game memory, and gives tones only through BabiesMade (Bind and MarkTwins: the DLL's own entries)."""
+    src = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+    body = src[src.index("B200Skin_EventConception(int motherSlot, int partnerSlot) {"):]
+    body = body[:body.index("\n}\n")]
+    assert "Impregnate" not in body and "CallNext" not in body and "W32" not in body and "memcpy" not in body
+    assert "VirtualProtect" not in body and "Bind(" not in body
+    assert "return BabiesMade(mother, partner, TwinsOutcome());" in body
+    assert src.count("(ImpregnateFn)CallNext[k])(mother, one, father, head, body, flag)") == 1
+    assert len(re.findall(r"\(ImpregnateFn\)", src)) == 1
+
+
+def event_conception(w, mother, partner, babies):
+    """The Custom Events pregnancy effect's conception: the game's Impregnate made the babies' records, hidden in the
+    reserved slots, and the carrier expecting (as the world's conception seam does), WITHOUT the two conception calls
+    this DLL retargets; then the effect's call of B200Skin_EventConception."""
+    for k, slot in enumerate(babies):
+        w.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1, body=2)
+    w.reserve_babies(*babies)
+    m = w.villager(mother)
+    w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
+    w.e.w32(m + S.VILLAGER_PREGNANT, w.stamp)
+    w.e.w32(m + S.VILLAGER_CARRIED, len(babies))
+    return event_note(w, mother, partner)
+
+
+def event_note(w, mother, partner):
+    v = w.e.call(w.e.dll_export("B200Skin_EventConception"), (mother & 0xFFFFFFFF, partner & 0xFFFFFFFF))
+    return struct.unpack("<i", struct.pack("<I", v))[0]
+
+
+def two_women(built, tones, **kw):
+    """Eve (slot 1) and Ivy (slot 2), two women in the house; Adam (slot 0) too, in another tone, so a baby that
+    inherited from him (or from nobody) shows."""
+    w = family(world(built, **kw), tones={0: tones[0], 1: tones[1]})
+    w.set_villager(2, "Ivy", 1, head=9, body=9)
+    assert w.tone_give(2, tones[2], tones[2] if tones[2] <= 10 else 0) == 1
+    return w
+
+
+def test_two_womens_event_baby_inherits_from_both(built):
+    """Eve (Porcelain 2, rank 3) carries Ivy's (Chestnut 6, rank 7) baby: (3 + 7) / 2 = rank 5, give or take one --
+    tones 3, 4 and 5, as any baby of two parents with those tones; never from Adam (Ebony 10) or a random tone."""
+    w = two_women(built, (10, 2, 6))
+    seen = []
+    for _ in range(40):
+        assert event_conception(w, 1, 2, [10]) == 1
+        t = w.tone_of(10) & 0xFF
+        assert w.tone_of(10) >> 8 == t                     # the birth tone is the tone it was given
+        seen.append(t)
+    assert w.status()["babies"] == 40
+    assert sum(1 for t in seen if t in (3, 4, 5)) >= 32 and all(is_tone(t) for t in seen), seen
+
+
+def test_event_twins_roll_the_outcome_and_are_marked(built):
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10, 11]) == 2
+    t = w.tone_of(10) & 0xFF
+    assert w.tone_of(11) & 0xFF == t                       # Same tone (the default weights 100 0 0)
+    assert [w.twins_outcome(s) for s in (10, 11)] == [1, 1]
+    assert w.status()["twinBirths"] == 1
+
+
+def test_an_unknown_partner_counts_as_the_carrier(built):
+    """-1: no partner known; the carrier's tone counts for both (the rule's "a parent with no tone")."""
+    w = two_women(built, (10, 6, 1))
+    seen = []
+    for _ in range(30):
+        assert event_conception(w, 1, -1, [10]) == 1
+        seen.append(w.tone_of(10) & 0xFF)
+    assert sum(1 for t in seen if t in (5, 6, 7)) >= 24, seen          # rank 7, give or take one
+
+
+def test_babies_already_toned_are_never_toned_again(built):
+    """A conception through a retargeted call already gave the babies their tones: the export changes nothing. Nor
+    does a second call for the same babies."""
+    w = family(world(built), tones={0: 2, 1: 6})
+    w.conceive(1, 0, [10, 11])
+    before = (w.tone_of(10), w.tone_of(11), w.status()["babies"], w.status()["twinBirths"])
+    assert event_note(w, 1, 0) == 0
+    assert (w.tone_of(10), w.tone_of(11), w.status()["babies"], w.status()["twinBirths"]) == before
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10]) == 1
+    before = w.tone_of(10)
+    assert event_note(w, 1, 2) == 0 and w.tone_of(10) == before and w.status()["babies"] == 1
+
+
+def test_the_export_refuses_what_is_not_a_conception(built):
+    """Nothing written: no babies waiting, the carrier not expecting or not in the house, the partner the carrier
+    herself, out of range or not in the house."""
+    w = two_women(built, (10, 2, 6))
+    assert event_note(w, 1, 2) == 0                         # no conception: no babies reserved, not expecting
+    w.set_villager(10, "Baby0", 0, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10)
+    assert event_note(w, 1, 2) == 0                         # babies waiting, but Eve is not expecting
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 1)
+    for mother, partner in ((1, 1), (1, 30), (1, 25), (40, 2), (-1, 2)):
+        assert event_note(w, mother, partner) == 0, (mother, partner)
+    assert w.status()["babies"] == 0
+    assert event_note(w, 1, 2) == 1                         # the same conception, asked rightly
+
+
 def test_reset_to_birth_tone_and_the_tone_names(built):
     """B200Skin_ToneReset (Change Appearance's Reset to Original asks for it by name): the birth tone back on every
     entry of that person; 0 with no birth tone kept or nobody there. B200Skin_ToneName: the names the logs write."""
