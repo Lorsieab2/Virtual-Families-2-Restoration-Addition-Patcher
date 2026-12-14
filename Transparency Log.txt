@@ -644,7 +644,11 @@ Changelog
   \Outfits), and Virtual Families 2 Patcher\Save N (the Family History log and
   the Family Tree Maker's tree file; not its pictures, which it makes again,
   nor its Logs\Reconciliation report, written again when a family window
-  shows the slot; the Run Log says it was left out).
+  shows the slot; the Run Log says it was left out). Not copied either: the
+  Choose Time Skip Amount time skip under way (Virtual Families 2 Patcher
+  Data\Time Skip\<save file>.dat), which goes on in the old slot while the
+  copy starts with none, so it is never lived or paid for twice; the message
+  and the Run Log name it. Move and Delete take it with the slot.
   The new name goes into the copied save and the slot menu, and the settings
   file marks the slot in use. Each Children and Outfits file is re-keyed to the
   copied save's hash and size, so its DLL uses it for the copy; the log's first

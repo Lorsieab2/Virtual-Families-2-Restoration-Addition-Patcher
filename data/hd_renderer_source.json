@@ -1,0 +1,67 @@
+{
+  "what": "The Virtual Villagers Fun Patcher's HD renderer (the owner, 2026-12-11: VF has \"the same implementation\"; VV owns it): its files copied byte for byte (\"files\"), and the one file made from VV's with only Virtual Families 2's parts changed (as the Virtual Families 1 Fun Patcher's hd_render_vf1.h, its #230) (\"derived\": hd_render_vf2.h from VV's hd_render.h). Never edited here: a change is made upstream and copied again with this record. A file whose entry names its own source_commit was copied again, alone, from that later commit.",
+  "source_repository": "Lorsieab2/Virtual-Villagers-Fun-Patcher",
+  "source_branch": "main",
+  "source_commit": "2705a5d1c783d5abf6d74cc4a7b4857f97413940",
+  "files": {
+    "runtime/native/b200sharp/hd/hd_art.h": {
+      "source": "native/vvfp_sharp_picture/hd_art.h",
+      "sha256": "746b959fd689804566075f14e58445f6c53696365e3039f85514a39ae257d985",
+      "git_blob": "7f8ed21109a6a6f36047ea3ccd2b2c3f1e03d440"
+    },
+    "runtime/native/b200sharp/hd/hd_index.h": {
+      "source": "native/vvfp_sharp_picture/hd_index.h",
+      "sha256": "8d72e5e80670dfd2dd3b598399988ee7b513d6b1c0ebd964219d6234f5d6797e",
+      "git_blob": "5148f2aa0d081b783fbf61445a14038b7e621cb6"
+    },
+    "runtime/native/b200sharp/hd/hd_math.h": {
+      "source": "native/vvfp_sharp_picture/hd_math.h",
+      "sha256": "09755d4e6b27fcbfb00af8d5df626488f09f81c76a2bdb7064f80608adfc6bc4",
+      "git_blob": "22284dfa62e72689c83fc11d26c219f2f1f88d09"
+    },
+    "runtime/native/b200sharp/hd/hd_registry.h": {
+      "source": "native/vvfp_sharp_picture/hd_registry.h",
+      "sha256": "f9d2f7a1b2d9e0c93f5ef8169c0c9e37ac5c47d148086e20f8f424ea52057999",
+      "git_blob": "ff1a9f67db6331cbb4e0b8898fe4662584b4960e"
+    },
+    "runtime/native/b200sharp/hd/hd_shaders.hlsl": {
+      "source": "native/vvfp_sharp_picture/hd_shaders.hlsl",
+      "sha256": "31d5f9b43462ab8e5f2c302121aae66eb2993e076eb3790d235eb50f44eac0af",
+      "git_blob": "eb9155c7db6205cb6871022695fd4ff08fd4cbee"
+    },
+    "runtime/native/b200sharp/hd/hd_unit_harness.c": {
+      "source": "native/vvfp_sharp_picture/hd_unit_harness.c",
+      "sha256": "e8870afeeb98ad03158ef01af4111b8111b159f569c9031a7012522e3f746aa1",
+      "git_blob": "be4b9a188eb6ce72cea6d359373eb8b8d883dd92"
+    },
+    "runtime/native/b200sharp/hd/install_sites.h": {
+      "source": "native/shared/install_sites.h",
+      "sha256": "0962917cf94b4412ddc646e029c5a0ae193ee816e6a3537b04b674069a994cc7",
+      "git_blob": "cf98d39b17719c3d54d298a8e9ce2f122a93c8d3"
+    },
+    "src/package_hd_art.py": {
+      "source": "src/package_hd_art.py",
+      "source_commit": "bf0bbd524a90b0954bcbc7f17ee0afa4f19bedc2",
+      "sha256": "275ab33909280bc7009a5c21075ee7f44cfb2ab8a379a83b4c9bf7c7e3401500",
+      "git_blob": "71da79e9e50ee5663653c943a6d336992c40b642"
+    },
+    "work/package_hd_art.py": {
+      "source": "src/package_hd_art.py",
+      "source_commit": "bf0bbd524a90b0954bcbc7f17ee0afa4f19bedc2",
+      "sha256": "275ab33909280bc7009a5c21075ee7f44cfb2ab8a379a83b4c9bf7c7e3401500",
+      "git_blob": "71da79e9e50ee5663653c943a6d336992c40b642"
+    },
+    "tests/test_package_hd_art.py": {
+      "source": "tests/test_package_hd_art.py",
+      "sha256": "941aae1515bb3d9bc06067f4adf64b32cc84febc287a62010578ecd77f65feca",
+      "git_blob": "f8381d8baeda6f0ddabe9e6770f2cc01b8c9fc00"
+    }
+  },
+  "derived": {
+    "runtime/native/b200sharp/hd/hd_render_vf2.h": {
+      "source": "native/vvfp_sharp_picture/hd_render.h",
+      "source_sha256": "c79d5108a918d52849ac9f6c5ec5662b929f83bfce8cb2af460bad1b502a7e86",
+      "source_git_blob": "6e86de58a4631c3d5d772d77e73abf1733c1158e"
+    }
+  }
+}

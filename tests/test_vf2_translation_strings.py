@@ -220,7 +220,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "b200freeplace.cpp",
                  # Number Duplicate Names Automatically shows no text: its literal is its file's header; its harness
                  # (never shipped) prints its checks' own lines and the names it numbers
-                 "b200numbers.cpp", "numbers_harness.cpp"}
+                 "b200numbers.cpp", "numbers_harness.cpp",
+                 # HD Graphics' unit harness (the Virtual Villagers patcher's, byte for byte; never shipped): its
+                 # checks' own lines
+                 "hd_unit_harness.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

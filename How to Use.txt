@@ -449,7 +449,8 @@ Every list in the tools' windows has scroll bars, shown while it needs them.
 Copy Player Slot copies a family into an empty save slot of the same save
 folder under a new name, with everything the patcher keeps for it (the game's
 previous save, Up to 28 Children, outfit pictures, the Family History log and
-the Family Tree Maker's tree file). Quit the game first; it asks before it
+the Family Tree Maker's tree file; a time skip under way stays in its own slot,
+and the message after the copy says so). Quit the game first; it asks before it
 copies, never writes a slot in use, and backs up your saves first as
 "Backup <date> (before copy)". Its Move choice moves the family itself, with
 every file of its slot, to another slot (backed up first as "(before move)";

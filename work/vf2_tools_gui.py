@@ -145,6 +145,12 @@ ALL_GENERATIONS = "All generations"      # the Last Names window's By generation
 class ToolsTabMixin:
     """Everything the Tools tab does.  ``self`` is the VF2PatcherGUI window."""
 
+    def _log_links(self, tool: str, links) -> None:
+        """A Run Log line for each link (a junction or a symbolic link) a tool met and left alone."""
+        for path in links:
+            self._append_log(f"{tool}: skipped {lp.shown_path(path)}: it is a link (a junction or a symbolic link) "
+                             "to another place, which is never followed, copied, moved or deleted through.\n")
+
     def _init_tools(self) -> None:
         self.help_keys: set[str] = set()
         self._help_windows: dict[str, tk.Toplevel] = {}
@@ -1072,7 +1078,9 @@ class ToolsTabMixin:
                 "up first, into <save folder>\\Backups\\Backup <date and time> (before copy). A slot with no save is "
                 "empty, whatever the game's player list says. A slot that holds a family is replaced only after you "
                 "answer Yes to a warning that names it; its files are moved into <save folder>\\Backups\\Replaced by "
-                "copy <date and time> - Save <N> - <name>, never deleted.\n\n"
+                "copy <date and time> - Save <N> - <name>, never deleted. A time skip under way is not copied: it "
+                "goes on in its own slot, so it is never lived or paid for twice, and the message after the copy says "
+                "so. Move and Delete take it with the slot.\n\n"
                 "Move instead takes the family itself, keeping its name, to the other slot with everything tied to its "
                 "slot -- its save and the game's previous save, Up to 28 Children, the outfit pictures, the Revive snapshots, the skin tones, the Names file, "
                 "the Family History log and the Family Tree files -- and leaves its slot empty. You see every file "
@@ -1234,6 +1242,7 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Move Player Slot: {result.name} moved from Save {result.source} to Save "
                                 f"{result.target}.")
+            self._log_links(title, result.links)
             if result.recycled:
                 self._append_log(f"Move Player Slot: Save {result.source}'s old reconciliation report "
                                  f"({len(result.recycled)} file(s) in Logs\\Reconciliation) was sent to the Recycle "
@@ -1268,6 +1277,7 @@ class ToolsTabMixin:
             if result is None:
                 self.status_var.set("Delete Player Slot: nothing was deleted.")
                 return
+            self._log_links(title, result.links)
             notes = ("\n\n" + "\n".join(result.notes)) if result.notes else ""
             kept = f" {len(result.pictures)} picture(s) were kept." if result.pictures else ""
             if result.problem is None:
@@ -1321,6 +1331,7 @@ class ToolsTabMixin:
                 return
             self.status_var.set(f"Copy Player Slot: {result.old_name} (Save {result.source}) copied to Save "
                                 f"{result.target} as {result.new_name}.")
+            self._log_links("Copy Player Slot", result.links)
             lines = [f"\"{result.old_name}\" (Save {result.source}) is copied to Save {result.target} as "
                      f"\"{result.new_name}\" ({where.name}).",
                      f"{len(result.files)} file(s) written and read back; the settings file lists the new family."]
@@ -1329,6 +1340,8 @@ class ToolsTabMixin:
             for path, why in result.skipped:
                 if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
                     lines.append(f"Not copied: {path.name} ({why}).")
+                if path.parent.name.casefold() == vf2_copy_slot.TIME_SKIP_FOLDER.casefold():
+                    self._append_log(f"Copy Player Slot: {path.relative_to(where)} was not copied ({why}).\n")
             report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
             if report_left:
                 self._append_log(f"Copy Player Slot: Save {result.source}'s Logs\\Reconciliation "
@@ -1965,6 +1978,7 @@ class ToolsTabMixin:
             # Every change in the Run Log too (the Family History log has its records): each repair and what it
             # changed, and the backup made first.
             self._append_log(f"Repair Saves & Logs: {report}\n")
+            self._log_links("Repair Saves & Logs", done.backup.links)
             close()
             messagebox.showinfo("Repair Saves & Logs", report, parent=parent)
 
