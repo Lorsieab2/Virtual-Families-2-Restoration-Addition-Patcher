@@ -144,8 +144,9 @@ written.
    best-effort (if another DLL holds them, a renamed person's look is matched again by the roster).
 4. **A grown-up made younger than 18** by Grant Youth (any adult under 54) is asked at their own risk first
    (Story / Cheat Upgrades' words): VV has no such question; the game never makes a grown-up a child.
-5. **Wording:** "family member" and "money" where VV says "villager" and "tech points"; the window's title is
-   "Upgrades for <name>".
+5. **Wording:** "family member" and "money" where VV says "villager" and "tech points". The window and its message
+   boxes are titled "Villager Upgrades", as VV's and Virtual Families 1's (the owner, 2026-12-13; it was "Upgrades for
+   <name>", and its boxes "Upgrades").
 6. **No VV icons** beside the rows.
 7. ~~**Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.~~
    Superseded 2026-12-12 (VV parity, area 4 A3): Change sex... asks Yes / No and is done at once, as VV and

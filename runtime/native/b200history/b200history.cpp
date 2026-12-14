@@ -941,8 +941,57 @@ static void WriteNow(int slot, const char *kind, const char *lines, bool backfil
     if (Append(path, Line, t.n)) ++B200History_Status.records;
 }
 
+// ---- "Appearance changed" waits for the family's next save (the owner, #13: as the Virtual Villagers patcher, whose
+// Parentage Export holds the record until the village is next saved: native/shared/appearance_log.h,
+// look_change_log.h). The game keeps a new look in the save only when it saves, so the log never runs ahead of the
+// save. Each record is made at once (the name, age and looks as they were at the change), kept here in order with
+// its save slot, and written by that slot's next save (SaveHook, before the Daily changes record), dated and numbered
+// then. A save of another slot leaves it waiting for its own. Start Over and a new family drop the slot's waiting
+// records with the rest of its history (WipeSlot). One still waiting when the game closes without saving is not
+// written: the save never kept that look either. When this store is full (or cannot be made), a record is written at
+// once (never lost).
+static const char kLooksKind[] = "Appearance changed";
+static const unsigned kHeldRecords = 512, kHeldBytes = 0x40000;
+static struct { int slot; unsigned at; } Held[kHeldRecords];
+static char *HeldText;                 // a heap buffer of kHeldBytes, made at the first record held
+static unsigned HeldCount, HeldUsed;
+
+static bool HoldUntilSave(int slot, const char *lines) {
+    unsigned n = Length(lines) + 1;
+    if (!HeldText) HeldText = (char *)Alloc(kHeldBytes);
+    if (!HeldText || HeldCount >= kHeldRecords || n > kHeldBytes - HeldUsed) return false;
+    Copy(HeldText + HeldUsed, lines, n);
+    Held[HeldCount].slot = slot;
+    Held[HeldCount].at = HeldUsed;
+    ++HeldCount;
+    HeldUsed += n;
+    return true;
+}
+
+// The "Appearance changed" records waiting for `slot`'s save: written now, in order (`write`: the save keeps their
+// looks now), or dropped with the slot's history (WipeSlot). Another slot's stay, in order.
+static void ReleaseHeld(int slot, bool write) {
+    unsigned kept = 0, used = 0;
+    for (unsigned i = 0; i < HeldCount; ++i) {
+        const char *lines = HeldText + Held[i].at;
+        if (Held[i].slot == slot) {
+            if (write) WriteNow(slot, kLooksKind, lines, false);
+            continue;
+        }
+        unsigned n = Length(lines) + 1;
+        if (used != Held[i].at) Copy(HeldText + used, lines, n);    // moves down: never over text still to read
+        Held[kept].slot = Held[i].slot;
+        Held[kept].at = used;
+        ++kept;
+        used += n;
+    }
+    HeldCount = kept;
+    HeldUsed = used;
+}
+
 // While a Random Event's dialog is open, the records its choice makes (a child who arrives or leaves home) wait,
-// and follow the event's own record, as vf1logs.dll orders them.
+// and follow the event's own record, as vf1logs.dll orders them. An "Appearance changed" record waits for the next
+// save instead (HoldUntilSave).
 struct Pending { int slot; char kind[24]; char *lines; };    // lines: a heap buffer of kRecordBytes, made once
 static Pending Waiting[8];
 static unsigned WaitingCount;
@@ -951,6 +1000,9 @@ static char gEventTitle[256];          // the open Random Event's title, as the 
 static const char *gEventKind = "Popup Event";
 
 static void Write(int slot, const char *kind, const char *lines, bool backfilled = false) {
+    if (slot >= 1 && !backfilled && SameText(kind, kLooksKind, sizeof(kLooksKind)) &&
+        HoldUntilSave(slot, lines))
+        return;
     if (gInEvent && !backfilled && WaitingCount < sizeof(Waiting) / sizeof(Waiting[0])) {
         Pending &w = Waiting[WaitingCount];
         if (!w.lines) w.lines = (char *)Alloc(kRecordBytes);
@@ -1767,6 +1819,7 @@ static void WipeSlot(int slot) {
     DeleteTree(path, t.n, sizeof(path));
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
+    ReleaseHeld(slot, false);                  // its waiting "Appearance changed" records went with its history
     ++B200History_Status.wipes;
 }
 
@@ -2490,6 +2543,7 @@ static void StatisticsAfterSave(int slot) {
 static bool __fastcall SaveHook(void *state, void *, int slot) {
     bool ok = NextSave(state, slot);
     if (ok && slot >= 1 && slot <= 5) {
+        ReleaseHeld(slot, true);           // "Appearance changed": the save keeps the new looks now
         DailySaved(slot);                  // the Daily changes record (a day's end), its file first
         StatisticsAfterSave(slot);
     }

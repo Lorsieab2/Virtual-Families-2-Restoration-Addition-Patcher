@@ -22,10 +22,12 @@ import vf2_family_history as fh  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
 import vf2_last_names as ln  # noqa: E402
 import vf2_log_tools as lt  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_names as names  # noqa: E402
 import vf2_revive as revive  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
+from save_snapshots import wait_for_reports  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
 NOW = datetime(2026, 12, 4, 12, 0, 0)
@@ -107,6 +109,7 @@ def sidecar(folder: Path, kind: str, number: int = 1) -> Path:
 
 
 def tree(folder: Path) -> dict[str, bytes]:
+    wait_for_reports()                      # no reconciliation report half-written while the folder is read
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*")
             if p.is_file() and sb.BACKUPS_FOLDER not in p.relative_to(folder).parts}
 
@@ -415,7 +418,8 @@ def test_repair_backs_up_first_and_does_only_what_was_ticked(folder, monkeypatch
     backups = sb.list_backups(folder)
     assert len(backups) == 1 and backups[0].before_repair and backups[0].label.endswith("(before repair)")
     assert backups[0].path.name == "Backup 2026-12-04 12-00-00 (before repair)"
-    assert (backups[0].path / log.relative_to(folder)).read_bytes() == cut
+    # (at its own place, or kept under a short name in the backup's Long Paths folder when that place is too long)
+    assert lp.long_path(sb.backup_contents(backups[0].path)[log.relative_to(folder)]).read_bytes() == cut
     assert [r_.id for r_ in result.done] == ["end_cut_records"]
     assert "(before repair)" in lt.describe(result)
     assert [r_.id for r_ in lt.check(folder, 1).repairs] == ["reset_values"]

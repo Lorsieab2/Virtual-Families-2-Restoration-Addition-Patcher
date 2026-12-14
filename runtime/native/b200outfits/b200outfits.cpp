@@ -1066,6 +1066,12 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // Details Screen Upgrades: beside this DLL only while its own setting is on (and this one's); it installs only
     // while its own vf2upgrades.ini says DetailsUpgrades=1.
     StartFixCompanion(L"vf2upgrades_b200.dll", "B200Upgrades_Startup");
+    // Original Looks and Change Sex and Gender Presentation: each beside this DLL only while its own setting is on (and
+    // this one's, Fix Vanilla Game Bugs), so Change Appearance (Details Screen Upgrades, above) offers Reset to
+    // original, Change sex... and Gender presentation without Cheat Upgrades (the owner, 2026-12-13, #28). The Story /
+    // Cheat Upgrades DLL loads the same two files while Cheat Upgrades is on; each startup installs once.
+    StartFixCompanion(L"vf2origlook_b200.dll", "B200OrigLook_Startup");
+    StartFixCompanion(L"vf2gender_b200.dll", "B200Gender_Startup");
     // Scrollable Item Slots (like the Decorate tab): beside this DLL only while its own setting is on (and this
     // one's, Fix Vanilla Game Bugs). Started before this DLL's own hooks; it asks this DLL for each tray place's
     // picture (B200Outfits_PlacePicture / B200Outfits_SetPlacePicture) when it scrolls the tray.

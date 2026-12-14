@@ -25,6 +25,8 @@ import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
 
 
 SOURCE_DIR = Path(__file__).resolve().parent
+# HD Graphics' pre-made art in the repository (assets/hd_art/vf2/<k>x), shipped beside the patcher as hd_art/<k>x.
+HD_ART_SOURCE = SOURCE_DIR.parent / "assets" / "hd_art" / "vf2"
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
@@ -122,6 +124,9 @@ GUI_TOOL_FILES = (
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
+    # HD Graphics' art installer (the Virtual Villagers Fun Patcher's src/package_hd_art.py, byte for byte;
+    # tests/test_b200_hd_renderer.py): installs the HD art for the chosen scale beside vf2sharp_b200.dll.
+    "package_hd_art.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -736,19 +741,22 @@ SETTINGS = [
     {
         "id": "change_sex_and_gender",
         "label": "Change Sex and Gender Presentation",
-        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
+        "description": "Adds Change sex... and Gender presentation: use the other sex's look to Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, to a Looks area on the Story / Cheat Upgrades page for the family member picked there, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL); Change Appearance needs Details Screen Upgrades too.** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
         # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only, there and
-        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2story_b200.dll loads
-        # vf2gender_b200.dll, so no executable byte changes (runtime/native/b200gender).
+        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2outfits_b200.dll
+        # (Fix Vanilla Game Bugs) starts vf2gender_b200.dll, and vf2story_b200.dll loads it too, so no executable byte
+        # changes (runtime/native/b200gender). Under Main Patches, as Virtual Families 1's row (the owner, 2026-12-13,
+        # #29), and without Cheat Upgrades (#28).
         "default": False,
-        "category": "optional",
+        "category": "main",
     },
     {
         "id": "original_looks",
         "label": "Original Looks",
-        "description": "Keeps each family member's original look -- sex, head and body, the first time the patcher sees them -- for the Story / Cheat Upgrades page's Reset to original. Reset to original (a Yes / No question, No the default) puts them back to that head and body, turns their gender presentation off and, when the original sex differs from the sex now, changes the sex back too (as Change sex does); with Skin Tones' reset-to-birth-tone it puts the skin tone back to the birth tone too. A look the game itself gives them (an outfit) counts as their own and is kept in the original; only the patcher's own changes are undone. With the Family History log on, a reset is written as an Appearance changed record. The originals are kept in a small file beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data\\Original Looks folder (Copy, Move and Delete Player Slot and Back Up Saves carry it); the save file itself is not changed. **Needs Cheat Upgrades (Reset to original is on its Story / Cheat Upgrades page).** On by default. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
+        "description": "Keeps each family member's original look -- sex, head and body, the first time the patcher sees them -- for Reset to original in Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, on the Story / Cheat Upgrades page. Reset to original (a Yes / No question, No the default) puts them back to that head and body, turns their gender presentation off and, when the original sex differs from the sex now, changes the sex back too (as Change sex does); with Skin Tones' reset-to-birth-tone it puts the skin tone back to the birth tone too. A look the game itself gives them (an outfit) counts as their own and is kept in the original; only the patcher's own changes are undone. With the Family History log on, a reset is written as an Appearance changed record. The originals are kept in a small file beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data\\Original Looks folder (Copy, Move and Delete Player Slot and Back Up Saves carry it); the save file itself is not changed. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL).** On by default. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
         # The Virtual Villagers patcher's Original Looks ("VVFP Original Look.dll", on by default). DLL only:
-        # vf2story_b200.dll loads vf2origlook_b200.dll (runtime/native/b200origlook).
+        # vf2outfits_b200.dll starts vf2origlook_b200.dll, and vf2story_b200.dll loads it too (runtime/native/b200origlook);
+        # Change Appearance's Reset to original needs no Cheat Upgrades (the owner, 2026-12-13, #28).
         "default": True,
         "category": "optional",
     },
@@ -869,7 +877,7 @@ SETTINGS = [
     {
         "id": "details_upgrades",
         "label": "Details Screen Upgrades",
-        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        "description": "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, the Virtual Villagers patcher's Villager Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
         # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
         # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
         # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
@@ -2445,10 +2453,12 @@ def looks_asset_patches(
     build_manifest_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll), each DLL and
-    its one-line ini beside the game only while its setting AND Cheat Upgrades are on. No executable byte: the Story /
-    Cheat Upgrades DLL (itself loaded by an executable with Cheat Upgrades built) loads each while its ini says so. A
-    build without the Story / Cheat Upgrades loader (no StoryCheatUpgrades contract) gets no records."""
-    if not isinstance(build_manifest_data.get("StoryCheatUpgrades"), dict):
+    its one-line ini beside the game only while its setting AND Fix Vanilla Game Bugs are on (the owner, 2026-12-13,
+    #28: no Cheat Upgrades needed). No executable byte: vf2outfits_b200.dll, which the executable's loader starts while
+    the .vf2bugs byte is 1, starts each DLL when the file is there, so Change Appearance (Details Screen Upgrades) has
+    them; the Story / Cheat Upgrades DLL, when Cheat Upgrades is on, loads each while its ini says so. A build without
+    the Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
         return []
     records: list[dict[str, Any]] = []
     for setting_id, label, dll_path, dll_name, ini_name, ini_text, startup, flag, bat in (
@@ -2459,7 +2469,7 @@ def looks_asset_patches(
     ):
         if dll_path is None:
             raise ValueError(
-                f"This build has the Story / Cheat Upgrades loader; pass {flag} with the built {dll_name} "
+                f"This build has the Outfit Pictures loader; pass {flag} with the built {dll_name} "
                 f"(runtime\\native\\{bat}) or the {label} setting would do nothing."
             )
         if not dll_path.is_file() or dll_path.name != dll_name:
@@ -2475,7 +2485,8 @@ def looks_asset_patches(
         staged_ini = payload_dir / ini_name
         staged_ini.write_bytes(ini_text.encode("ascii"))
         for staged, note in (
-            (staged_dll, f"{label} companion DLL, loaded by the Story / Cheat Upgrades DLL."),
+            (staged_dll, f"{label} companion DLL, started by vf2outfits_b200.dll (and loaded by the Story / Cheat "
+                         "Upgrades DLL)."),
             (staged_ini, f"{label} switch read by the Story / Cheat Upgrades DLL."),
         ):
             records.append({
@@ -2486,8 +2497,8 @@ def looks_asset_patches(
                 "overwrite_existing": True,
                 "allow_missing_target": True,
                 "remove_when_disabled": True,
-                "requires": ["core_executable", "cheat_upgrades", setting_id],
-                "note": note + f" Disabling {label} removes only this exact file.",
+                "requires": ["core_executable", "fix_vanilla_game_bugs", setting_id],
+                "note": note + f" Disabling {label} or Fix Vanilla Game Bugs removes only this exact file.",
             })
     return records
 # The owner (2026-12-05, as Virtual Families 1 #163): every event is drawn in the game's own fonts, so More Events,
@@ -6301,32 +6312,117 @@ def copy_patcher_icon_assets(bundle_dir: Path) -> list[str]:
 
 TRANSLATIONS_SOURCE_DIR = SOURCE_DIR.parent / "translations"      # the repository's public translations/ folder
 SHIPPED_TRANSLATIONS_DIR = ("translations", "vf2")                 # inside the Patcher Files folder
+TRANSLATION_RECORD = "manifest.json"                             # in it: the files scanned clean
+TRANSLATION_RECORD_GAME = "vf2"
+TRANSLATION_RECORD_CLEAN = "clean"
+
+
+class TranslationRecordError(ValueError):
+    """The release is refused: translations/manifest.json is missing or unreadable, or a translation that would ship
+    is not listed clean in it with exactly its bytes' SHA-256 (every such file is named)."""
+
+
+TRANSLATION_REFUSAL = (
+    "only translations that translations/manifest.json lists as clean, with a matching SHA-256, can ship; commit "
+    "the manifest from translation-record.yml's translation-manifest download (or VT_API_KEY=<key> python -I "
+    "scripts/translation_record.py; a file it leaves out must be removed) and export again"
+)
+
+
+def manifest_files(data) -> dict:
+    """translations/manifest.json's {"<name>.tsv": entry} (read as JSON), as the Virtual Villagers Fun Patcher's
+    manifest_files. Stricter: a manifest of any other shape refuses the export (TranslationRecordError) instead of
+    listing nothing."""
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} is not a manifest (no \"files\" object), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        )
+    return files
+
+
+def listed_clean(entry) -> bool:
+    """A manifest entry scanned with the verdict "clean", and its SHA-256 recorded (the Virtual Villagers Fun
+    Patcher's listed_clean). The export ships a translation only when this holds and sha256_matches its bytes."""
+    return isinstance(entry, dict) and entry.get("verdict") == TRANSLATION_RECORD_CLEAN and bool(entry.get("sha256"))
+
+
+def sha256_matches(data: bytes, listed: str) -> bool:
+    """`data` is the file that was scanned: its SHA-256 is exactly the one the manifest lists. Stricter than the
+    Virtual Villagers Fun Patcher's: the record writes lower case, so any other spelling is a mismatch."""
+    return hashlib.sha256(data).hexdigest() == listed
+
+
+def translation_record(folder: Path | None = None) -> dict:
+    """translations/manifest.json's "files", written by scripts/translation_record.py
+    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
+    export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
+    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} could not be read ({error}), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        ) from None
+    return manifest_files(data)
+
+
+def translation_problem(name: str, data: bytes, entry) -> str:
+    """Why a translation that is not a "(TEST)" one cannot ship, in the Virtual Villagers Fun Patcher's words (and the
+    record's other fields: this game, not a test entry, a scan date), or "" when it can."""
+    if entry is None:
+        return f"translations/{name} (not listed)"
+    if not listed_clean(entry):
+        verdict = entry.get("verdict") if isinstance(entry, dict) else None
+        return (f"translations/{name} (listed as {verdict!r}, not clean)" if verdict != TRANSLATION_RECORD_CLEAN
+                else f"translations/{name} (listed clean with no SHA-256)")
+    if entry.get("game") != TRANSLATION_RECORD_GAME:
+        return f"translations/{name} (listed for the game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r})"
+    if entry.get("test") is not False:
+        return f"translations/{name} (listed as a TEST file)"
+    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
+        return f"translations/{name} (listed clean with no scan date)"
+    if not sha256_matches(data, entry["sha256"]):
+        return f"translations/{name} (its SHA-256 is not the one listed)"
+    return ""
 
 
 def shipped_translation_files(folder: Path | None = None) -> list[Path]:
     """The accepted translations that go into a release: every .tsv directly in the repository's translations/ folder
-    that the validator can use, except a test file (its language or its credit starts with "(TEST)", or its name
-    says so). A release ships accepted translations, never a "(TEST)" one; a file the format refuses (an email address
-    anywhere, a wrong game) is never shipped."""
+    but a test file (its language or its credit starts with "(TEST)", or its name says so: never shipped, never an
+    error). Each must read as a usable translation of this game and be listed clean in translations/manifest.json with
+    exactly its SHA-256 (translation_problem); otherwise the whole export is refused (TranslationRecordError), naming
+    every such file, as the Virtual Villagers Fun Patcher's release does. A missing or unreadable manifest refuses it
+    too."""
     import vf2_translation_format as tfmt
     folder = TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)
+    listed = translation_record(folder)
     shipped: list[Path] = []
-    if not folder.is_dir():
-        return shipped
-    for path in sorted(folder.glob("*.tsv")):
+    problems: list[str] = []
+    for path in sorted((p for p in folder.glob("*.tsv") if p.is_file()), key=lambda p: p.name):
         if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
             continue
-        try:
-            parsed = tfmt.parse_bytes(path.read_bytes(), tfmt.GAME)
-        except OSError:
+        data = path.read_bytes()
+        parsed = tfmt.parse_bytes(data, tfmt.GAME)
+        if not parsed.fatal and tfmt.is_test_file(parsed):
             continue
-        if parsed.fatal or not tfmt.validate(parsed, None).usable or tfmt.is_test_file(parsed):
+        if parsed.fatal or not tfmt.validate(parsed, None).usable:
+            problems.append(f"translations/{path.name} (the translation format refuses it)")
             continue
-        shipped.append(path)
+        problem = translation_problem(path.name, data, listed.get(path.name))
+        if problem:
+            problems.append(problem)
+        else:
+            shipped.append(path)
+    if problems:
+        raise TranslationRecordError(TRANSLATION_REFUSAL + ": " + "; ".join(problems))
     return shipped
 
 
-def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
+def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_dir: Path | None = None) -> list[str]:
     """Write the runners into BUNDLE_DIR, the unzipped folder's top level.
 
     Only what the player opens or reads sits at the top (the .bat launchers, the README and How to Use; the
@@ -6335,6 +6431,9 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
     the .bat files run it from there by a path relative to their own folder (%~dp0). Returns the written
     paths relative to BUNDLE_DIR.
     """
+    # The translations first: a missing or unreadable record, or any translation not listed clean in it, refuses the
+    # export before anything is written.
+    translations = shipped_translation_files(translations_dir)
     files_dir = bundle_dir / PATCHER_FILES_FOLDER
     files_dir.mkdir(parents=True, exist_ok=True)
     icon_files = copy_patcher_icon_assets(files_dir)
@@ -6344,7 +6443,7 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / tool_name).parent.mkdir(parents=True, exist_ok=True)   # family_tree_backgrounds/...
         shutil.copy2(SOURCE_DIR / tool_name, files_dir / tool_name)
     translation_files: list[str] = []
-    for source in shipped_translation_files():
+    for source in translations:
         target = files_dir.joinpath(*SHIPPED_TRANSLATIONS_DIR, source.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
@@ -6353,6 +6452,16 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / "word-lists").mkdir(exist_ok=True)
         shutil.copy2(WORD_LISTS_SOURCE / name, files_dir / "word-lists" / name)
         translation_files.append(f"word-lists/{name}")
+    # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
+    # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
+    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x") if (p / "listing.json").is_file()):
+        for source in sorted(p for p in scale_dir.rglob("*") if p.is_file()):
+            rel = source.relative_to(HD_ART_SOURCE.parent).as_posix()   # vf2/<k>x/... -> hd_art/<k>x/...
+            rel = "hd_art/" + rel.split("/", 1)[1]
+            target = files_dir.joinpath(*rel.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            translation_files.append(rel)
     shutil.copy2(SOURCE_DIR / "vf2_crash_capture.py", files_dir / "vf2_crash_capture.py")
     (files_dir / "crash-capture-manifest.template.json").write_text(
         json.dumps(
@@ -7162,6 +7271,9 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
 
     if out_dir.exists() and any(out_dir.iterdir()) and not args.force:
         raise FileExistsError(f"Output bundle directory is not empty: {out_dir}")
+    translations_dir = Path(args.translations_dir).resolve() if getattr(args, "translations_dir", None) else None
+    if args.include_patcher_scripts:
+        shipped_translation_files(translations_dir)   # refused now, before the bundle folder, if any is not listed clean
     bundle_dir.mkdir(parents=True, exist_ok=True)
     if args.force:
         # Both places: a bundle made with the old flat layout has payload/ and manifest.json at the top.
@@ -7916,7 +8028,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         manifest["final_playtest_profile"] = final_profile
     if args.include_patcher_scripts:
         manifest["export_summary"]["patcher_files_folder"] = PATCHER_FILES_FOLDER
-        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label)
+        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label, translations_dir)
     manifest["export_summary"]["transparency_log"] = write_transparency_log(out_dir, manifest, bundle_dir)
     return manifest
 
@@ -8018,8 +8130,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
-    parser.add_argument("--gender-dll", help="The built vf2gender_b200.dll (runtime\\native\\build_b200gender.bat) to ship behind the change_sex_and_gender and cheat_upgrades settings (the Story / Cheat Upgrades DLL loads it). Required when the build has the Story / Cheat Upgrades loader.")
-    parser.add_argument("--original-looks-dll", help="The built vf2origlook_b200.dll (runtime\\native\\build_b200origlook.bat) to ship behind the original_looks and cheat_upgrades settings (the Story / Cheat Upgrades DLL loads it). Required when the build has the Story / Cheat Upgrades loader.")
+    parser.add_argument("--gender-dll", help="The built vf2gender_b200.dll (runtime\\native\\build_b200gender.bat) to ship behind the change_sex_and_gender and fix_vanilla_game_bugs settings (vf2outfits_b200.dll starts it; the Story / Cheat Upgrades DLL loads it too). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--original-looks-dll", help="The built vf2origlook_b200.dll (runtime\\native\\build_b200origlook.bat) to ship behind the original_looks and fix_vanilla_game_bugs settings (vf2outfits_b200.dll starts it; the Story / Cheat Upgrades DLL loads it too). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--custom-events-dll", help="The built vf2customevents_b200.dll (runtime\\native\\build_b200customevents.bat) to ship behind the custom_events setting. Required when the build has the Custom Events loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
@@ -8042,6 +8154,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--include-byte-patches", action="store_true", help="Diff vanilla EXE against patched EXE into byte patch records.")
     parser.add_argument("--include-exe-replacement", action="store_true", help="Copy the patched EXE into payload and replace a verified vanilla target EXE during apply.")
     parser.add_argument("--include-patcher-scripts", action="store_true", help="Copy the CLI/GUI patcher scripts plus convenience batch files into the bundle.")
+    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Every translation but a (TEST) one must be listed clean in the record with its exact SHA-256, or the export is refused, naming each such file; it is refused too when the record is missing or unreadable.")
     parser.add_argument("--strict-byte-patches", action="store_true", help="Fail if --include-byte-patches cannot produce byte records.")
     parser.add_argument("--force", action="store_true", help="Allow writing into a non-empty output directory.")
     parser.add_argument(

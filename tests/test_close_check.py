@@ -29,6 +29,7 @@ import vf2_close_check as cc  # noqa: E402
 import vf2_log_tools as lt  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 from test_log_tools import BIRTH, SAVE1, Processes, folder, history_file, history_text, tree  # noqa: E402,F401
+from save_snapshots import without_reconciliation_reports  # noqa: E402
 
 STARTED = time.time()
 
@@ -346,9 +347,12 @@ def test_check_and_repair_from_the_tools_tab(app, folder, monkeypatch):
     dialog = app.check_saves_and_logs()
     assert dialog is not None and dialog._vf2_folder_box.get() == folder.name
     assert str(dialog._vf2_go_button.cget("state")) == "normal"
-    before = tree(folder)
+    # Check only reads, apart from the reconciliation's own report (Logs\\Reconciliation, written by the picker's
+    # worker when the family is chosen; the owner: Check also writes it), which may come before or after this.
+    before = without_reconciliation_reports(tree(folder))
     report = app._check_logs(dialog, folder, dialog_info(dialog))
-    assert "WRONG" in report._vf2_text.get("1.0", "end") and tree(folder) == before    # Check only reads
+    assert "WRONG" in report._vf2_text.get("1.0", "end")
+    assert without_reconciliation_reports(tree(folder)) == before
     report._vf2_close()
     dialog.destroy()
     dialog = app.repair_saves_and_logs()
