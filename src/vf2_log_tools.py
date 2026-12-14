@@ -1672,9 +1672,10 @@ def save_number_auto(folder: Path, slot: int, on: bool,
 
 def back_up(folder: Path, processes: save_backup.ProcessController | None = None,
             now: datetime | None = None) -> save_backup.BackupResult:
-    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair: only "Number
-    family members who share a name automatically" changed. The Virtual Villagers patcher's Repair backs the save
-    folder up first whatever is ticked (vv_log_tools.approve_repair), then keeps the setting (save_number_auto).
+    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair (only "Number
+    family members who share a name automatically" changed, only questions answered, or nothing at all). The Virtual
+    Villagers patcher's Repair backs the save folder up first whatever is ticked (vv_log_tools.approve_repair), then
+    keeps the setting (save_number_auto) and the answers (vf2_answered_questions.keep).
     Refused while the game runs."""
     folder = Path(folder)
     controller = processes if processes is not None else save_backup.WindowsProcesses()

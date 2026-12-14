@@ -102,6 +102,7 @@ REQUIRED_RUNNERS = {
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_answered_questions.py",  # the reconciliation's answered questions (vf2_reconcile and the Tools tab import it)
     "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
@@ -164,6 +165,7 @@ REQUIRED_RUNNERS = {
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",
     "vf2_picture_preview.py",
+    "package_hd_art.py",
     "picture_kit/__init__.py",
     "picture_kit/__main__.py",
     "picture_kit/studio.py",

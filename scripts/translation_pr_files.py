@@ -9,10 +9,14 @@ Used by .github/workflows/translations.yml. Nothing fetched here is ever execute
   head commit, at most 2 MB, into <work>/files/. Anything that is not a UTF-8 "<code>.tsv" directly
   in translations/ is refused before it is downloaded or scanned (validate_translation.pre_check).
   The repository's owner and collaborators may also edit translations/README.md and remove or rename
-  files. A renamed file keeps its old path ("previous"), so the accept job's staged folder loses it
+  files. translations/manifest.json (the record of the files scanned clean, which
+  scripts/translation_record.py writes and translation-record.yml checks on main) is skipped, never
+  downloaded, only when the event's author_association is exactly OWNER, MEMBER or COLLABORATOR;
+  anyone else's, and a rename onto it, is refused. A renamed file keeps its old path ("previous"), so the accept job's staged folder loses it
   as the merge will; an old path that is not a translation file name is refused, and never echoed.
 * push / workflow_dispatch: the base branch's own checkout is trusted; the .tsv files the push
-  changed (or, for a manual run, every .tsv in translations/) are copied from it.
+  changed (or, for a manual run, every .tsv in translations/) are copied from it (README.md and the
+  record, manifest.json, are not translations and are left alone).
 
 Writes <work>/manifest.json: {"mode", "head_sha", "files": [{path, local, sha256, size, previous?}],
 "refused": [{path, reason}], "skipped": [{path, reason}], "removed": [path]} ("removed": the translation
@@ -41,6 +45,7 @@ import validate_translation as vt  # noqa: E402
 API = "https://api.github.com"
 ALLOWED_HOSTS = ("api.github.com",)
 TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
+RECORD = vt.FOLDER + "/manifest.json"     # the record of the files scanned clean (scripts/translation_record.py)
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -120,6 +125,16 @@ def collect_pr(event: dict, work: Path, token: str, get=api_get) -> dict:
         if path == vt.README and trusted:
             manifest["skipped"].append({"path": path, "reason": "the folder's guide, edited by the owner"})
             continue
+        if path == RECORD:
+            # Only the event's own author_association, exactly one of TRUSTED, and never a rename onto it.
+            association = pr.get("author_association")
+            if not old and isinstance(association, str) and association in TRUSTED:
+                manifest["skipped"].append({"path": RECORD, "reason": "the record of the files scanned clean, "
+                                                                      "committed by the owner"})
+            else:
+                manifest["refused"].append({"path": RECORD, "reason": f"{RECORD}: only the owner commits the "
+                                                                      "record of the files scanned clean"})
+            continue
         previous = ""
         if status == "renamed":
             # Codex (the Virtual Villagers Fun Patcher's #1029): a rename also takes the old path away, so the
@@ -166,7 +181,7 @@ def collect_branch(event: dict, work: Path, root: Path = ROOT) -> dict:
     else:
         paths = sorted(p.relative_to(root).as_posix() for p in (root / vt.FOLDER).glob("*") if p.is_file())
     for path in paths:
-        if path == vt.README:
+        if path in (vt.README, RECORD):
             continue
         data = (root / path).read_bytes()
         why = vt.pre_check(path, data)

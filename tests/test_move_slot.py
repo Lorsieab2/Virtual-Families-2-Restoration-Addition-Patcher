@@ -113,6 +113,23 @@ class MoveTests(Base):
         text = ms.move_text(ms.plan_move(self.folder, 1, 4), datetime(2026, 11, 27, 12, 0, 0))
         self.assertIn("the Revive snapshots, the skin tones,", text)
 
+    def test_the_time_skip_file_moves_with_the_family(self):
+        """b200time's Time Skip file (the paid skip under way, matched to the family at home, never to a slot) goes
+        with the slot, N and N+20 as the sidecars, unchanged: the moved family goes on with it in Save 4. A deleted
+        family's file in the target is set aside, never deleted."""
+        mine = self.put(f"{tc.TIME_SKIP}/Virtual Families 21.ldw.dat", tc.time_skip_file())
+        older = self.put(f"{tc.TIME_SKIP}/Virtual Families 221.ldw.dat", tc.time_skip_file(9, 3, version=1))
+        leftover = self.put(f"{tc.TIME_SKIP}/Virtual Families 24.ldw.dat", tc.time_skip_file(5, 1))
+        self.assertIn(mine, ms.slot_files(self.folder, 1))
+        self.assertTrue(ms.slot_of_relative(Path(tc.TIME_SKIP, "Virtual Families 221.ldw.dat"), 1))
+        self.assertFalse(ms.slot_of_relative(Path(tc.TIME_SKIP, "Virtual Families 222.ldw.dat"), 1))
+        result = self.move()
+        self.assertFalse(mine.exists() or older.exists())
+        self.assertEqual(leftover.read_bytes(), tc.time_skip_file())
+        self.assertEqual((self.folder / tc.TIME_SKIP / "Virtual Families 224.ldw.dat").read_bytes(),
+                         tc.time_skip_file(9, 3, version=1))
+        self.assertEqual((result.set_aside / leftover.relative_to(self.folder)).read_bytes(), tc.time_skip_file(5, 1))
+
     def test_slot_numbers_inside_files_are_updated(self):
         result = self.move()
         logs = self.folder / PATCHER / "Save 4" / "Logs" / "Family History"
