@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import datetime as dt
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -255,7 +256,9 @@ class NamingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "VF2-B999-Release"
             bundle.mkdir()
-            written = exporter.write_bundle_runner_files(bundle, "B999")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(exporter, "HD_ART_SOURCE", Path(tmp) / "no HD art"):
+                written = exporter.write_bundle_runner_files(bundle, "B999")
             for rel in written:
                 if rel.lower().endswith(".tsv"):
                     with self.subTest(rel=rel):
