@@ -89,8 +89,8 @@
    "sheet_size": 1151154,
    "sheet_fnv1a64": "8cd1330ae93e791e",
    "sheet_sha256": "2ffdb9d1e88e0d2694941e7a7ebdf43d992e6dcc7e55a45e039656c090013885",
-   "mask_sha256": "618e4ddee81c18f8ed3c37b6ccd0a507fc82f7051a7daee1518607dbc367131e",
-   "skin_pixels": 128271
+   "mask_sha256": "277c1da7c657af2cea67cc23cb6dde3bb54d0d03514a5b89f9d329359b0e1715",
+   "skin_pixels": 128272
   },
   {
    "sheet": "male_bodies00.png",

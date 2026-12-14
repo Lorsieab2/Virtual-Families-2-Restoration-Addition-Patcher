@@ -124,6 +124,7 @@ FACE_SPOTS: dict = {
         ("male_heads10", 47, 0): "37:29",
         ("male_heads10", 47, 7): "33:21",
         ("male_heads10", 47, 8): "33:21",
+        ("male_heads10", 48, 3): "16:23",
         ("male_heads10", 49, 0): "37:29",
     },
 }
