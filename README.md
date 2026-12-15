@@ -208,10 +208,22 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   save (slot + 20; never the patcher's Backups), the save's Family Tree and the Family History log by who they are (sex, head, body, parents'
   looks; namesakes told apart by their looks) and lists each contradiction (someone gone with no Death, Left Home
   or Divorce record, a rename or a sex change with no record, a Family History file missing from the run, records
-  dated after the save) with the Virtual Villagers patcher's question ids. It only reports (it does not ask the
-  player yet). The report is `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2
-  Reconciliation - Save <N>.txt` (Copy / Move / Delete only read; Copy and Move leave it out). The modules are `src/vf2_reconcile.py` and
+  dated after the save) as a question, with the Virtual Villagers patcher's question ids and choices. The report is
+  `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2 Reconciliation - Save <N>.txt`
+  (Copy / Move / Delete only read; Copy and Move leave it out). The modules are `src/vf2_reconcile.py` and
   `src/vf2_reconcile_view.py`, tested in `tests/test_reconcile.py`.
+- **Asking the player, and Answered questions** (the Virtual Villagers patcher's Repair Saves & Logs questions and
+  `vv_answered_questions.py`, as the Virtual Families 1 patcher's `vf1_answered_questions.py`): Repair Saves &
+  Logs' checklist asks the reconciliation's questions (**Answer the questions...**: each with its choices and
+  "Don't know (leave it)", chosen until another is picked). When Repair is pressed, any answer other than "Don't
+  know" is kept in `Virtual Families 2 Patcher\Save <N>\Data\Log Checks\Virtual Families 2 Log Decisions - Save
+  <N>.json` (the Virtual Villagers patcher's Log Decisions format, kind `reconcile`) and the question is not asked
+  again: the reconciliation shows it as a note, "You answered: ...". **Answered questions...** lists every answer
+  kept, newest first, with its date and whether it matches a question now; an answer may be changed or cleared
+  (asked again). Answering writes only that file (no backup is needed: the save, its previous save and every log
+  are left as they are; an answer such as "give the name back" is kept, not carried out), and the Run Log lists
+  every answer kept, changed or cleared. The module is `src/vf2_answered_questions.py`, tested in
+  `tests/test_answered_questions.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
@@ -973,7 +985,8 @@ release bundle, like almost everything else)
   without the Rock Hound Certificate, upgrade 0x10A, gets "Special training is needed" instead, so then nobody gets
   one); that call (stock exe 0x4138F6) is retargeted to `VF2CollectTogetherNewBehavior`, which makes the game's own
   call first, so the dropped child's pickup is unchanged. With the byte set, a child (age below 0x118 units, the
-  game's 14 years) dropped and another child there, the dropped child first, then each other child at home, alive, not
+  game's 14 years) dropped, the dropped child first (also when no other child is there, as the Virtual Villagers
+  patcher does; the owner, 2026-12-13), then each other child at home, alive, not
   in the hand and not held by the game (+1BB50h: `CheckForVillagerClick`'s own tests; the game has no age test for
   dragging or picking up) gets one copy through the game's own `CCollectable::Drop`, the call a carried collectible's
   drop makes: for a yard collectible that is the Collection branch of `CCollectableItem::Drop` (count + 1, the first

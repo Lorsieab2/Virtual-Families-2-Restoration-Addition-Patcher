@@ -381,6 +381,8 @@ SAME_SEX_MARRIAGE_FLAG_SECTION = ".vf2same"
 SAME_SEX_MARRIAGE_FLAG_SYMBOL = "_gVF2SameSexMarriage"
 ROMANTIC_SPOUSE_DROP_HELPER_SYMBOL = "@VF2ClassifyRomanticSpouseDrop@12"
 SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipSameSexTryToMakeBaby"
+# TryToMakeBaby's entry trampoline: the same-sex / six-child rule, and one pregnancy per house.
+TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL = "_VF2SkipTryToMakeBaby"
 ADOPTION_CHOOSER_HELPER_SYMBOL = "_VF2AdoptRandomChildChoice"
 
 MARRIAGE_EMAIL_ITEM_ID = 0x132
@@ -18167,8 +18169,10 @@ static long __stdcall VF2PickListKeys(void *box, unsigned msg, unsigned wp, long
 // (tests/test_b200_pick_event_scroll_bars.py drives a real dialog with each, message by message, and compares): both
 // bars always shown (SIF_DISABLENOSCROLL: grayed while everything fits), a sizing border and a smallest size of a third
 // of the opening size (never under 240 x 160), the child controls scrolled, the wheel, Shift + the wheel (down goes
-// right) and the tilt wheel, a control taking the focus scrolled into view. If a call can't be found the dialog opens
-// as before, without the bars.
+// right) and the tilt wheel, a control the keyboard moves the focus to scrolled into view (not the focus Windows gives
+// back when the dialog is activated again, nor a click), and a dialog cut to the monitor's work area centered on where
+// it opened and moved wholly inside the work area. If a call can't be found the dialog opens as before, without the
+// bars.
 struct VF2SbRect { long left, top, right, bottom; };
 struct VF2SbPoint { long x, y; };
 struct VF2SbScrollInfo { unsigned cbSize, fMask; int nMin, nMax; unsigned nPage; int nPos, nTrackPos; };
@@ -18202,8 +18206,11 @@ struct VF2SbWin {
     int (__stdcall *SetWindowPos)(void *window, void *after, int x, int y, int cx, int cy, unsigned flags);
     int (__stdcall *ShowScrollBar)(void *window, int bar, int show);
     int (__stdcall *IsWindow)(void *window);
+    void *(__stdcall *GetAncestor)(void *window, unsigned flags);
+    int (__stdcall *IsChild)(void *parent, void *window);
+    int (__stdcall *GetKeyboardState)(unsigned char *keys);
 };
-static const int kVF2SbCalls = 25;
+static const int kVF2SbCalls = 28;
 static VF2SbWin gVF2Sb;
 static bool gVF2SbReady;
 
@@ -18213,6 +18220,7 @@ static bool VF2SbLoad() {
         "GetWindow", "GetWindowLongW", "SetWindowLongW", "GetWindowRect", "MapWindowPoints", "GetClientRect",
         "GetParent", "GetSystemMetrics", "CallWindowProcW", "DefWindowProcW", "RegisterWindowMessageW", "PostMessageW",
         "AdjustWindowRectEx", "MonitorFromWindow", "GetMonitorInfoW", "SetWindowPos", "ShowScrollBar", "IsWindow",
+        "GetAncestor", "IsChild", "GetKeyboardState",
     };
     static const unsigned short user32[] = {'u','s','e','r','3','2','.','d','l','l',0};
     void *module = LoadLibraryW(user32);
@@ -18376,6 +18384,22 @@ static void VF2SbWheel(void *window, int bar, int delta) {
     VF2SbTo(window, bar, VF2SbPosOf(window, bar) + (bar == kVF2SbHorz ? step : -step));
 }
 
+// scroll_both_by_keyboard: whether `child` took the focus from `from` by the keyboard: from another control of the
+// same top-level window (not from nothing, another window or the window itself, as when the window is activated again
+// and Windows gives the focus back to the control that had it), with a key down and no mouse button (a click). The
+// keys are the thread's own, as of the message being handled: the dialog manager moves the focus while it handles the
+// Tab, the arrow key or the mnemonic.
+static bool VF2SbByKeyboard(void *child, void *from) {
+    unsigned char keys[256];
+    void *top = gVF2Sb.GetAncestor(child, 2);                                     // GA_ROOT
+    if (!from || from == top || !gVF2Sb.IsChild(top, from) || !gVF2Sb.GetKeyboardState(keys)) return false;
+    // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2
+    if ((keys[0x01] | keys[0x02] | keys[0x04] | keys[0x05] | keys[0x06]) & 0x80) return false;
+    for (int key = 0; key < 256; ++key)
+        if (keys[key] & 0x80) return true;
+    return false;
+}
+
 static long __stdcall VF2SbChildProc(void *child, unsigned msg, unsigned wp, long lp) {
     void *old = gVF2Sb.GetPropW(child, kVF2SbChildProc);
     if (msg == 0x0082) {                                                          // WM_NCDESTROY
@@ -18385,7 +18409,8 @@ static long __stdcall VF2SbChildProc(void *child, unsigned msg, unsigned wp, lon
         return VF2SbCall(old, child, msg, wp, lp);
     }
     long answer = VF2SbCall(old, child, msg, wp, lp);
-    if (msg == 0x0007) VF2SbShow(gVF2Sb.GetParent(child), child);                 // WM_SETFOCUS
+    if (msg == 0x0007 && VF2SbByKeyboard(child, (void *)(unsigned long)wp))      // WM_SETFOCUS, by the keyboard
+        VF2SbShow(gVF2Sb.GetParent(child), child);
     return answer;
 }
 
@@ -18493,19 +18518,36 @@ static void VF2SbAttach(void *window) {
     gVF2Sb.AdjustWindowRectEx(&outer, (style | added) & ~bars, 0, exstyle);
     int w = outer.right - outer.left + gVF2Sb.GetSystemMetrics(kVF2SbCxVScroll);
     int h = outer.bottom - outer.top + gVF2Sb.GetSystemMetrics(kVF2SbCyHScroll);
+    VF2SbRect now;
+    gVF2Sb.GetWindowRect(window, &now);
+    int x = now.left, y = now.top;
+    unsigned move = 0x0002;                                                       // SWP_NOMOVE
     VF2SbMonitorInfo monitor;
     monitor.cbSize = sizeof monitor;
     if (gVF2Sb.GetMonitorInfoW(gVF2Sb.MonitorFromWindow(window, 2), &monitor)) {    // MONITOR_DEFAULTTONEAREST
-        if (w > monitor.work.right - monitor.work.left) w = monitor.work.right - monitor.work.left;
-        if (h > monitor.work.bottom - monitor.work.top) h = monitor.work.bottom - monitor.work.top;
+        const VF2SbRect &work = monitor.work;
+        bool clamped = false;
+        if (w > work.right - work.left) { w = work.right - work.left; clamped = true; }
+        if (h > work.bottom - work.top) { h = work.bottom - work.top; clamped = true; }
+        if (clamped && !(style & kVF2SbChildStyle)) {
+            // cut to the work area: centered on where it opened, then wholly inside the work area (a window centered
+            // at its full height would start above the top edge, its title bar out of reach)
+            x = now.left + ((now.right - now.left) - w) / 2;
+            y = now.top + ((now.bottom - now.top) - h) / 2;
+            if (x + w > work.right) x = work.right - w;
+            if (y + h > work.bottom) y = work.bottom - h;
+            if (x < work.left) x = work.left;
+            if (y < work.top) y = work.top;
+            move = 0;
+        }
     }
     int minW = w / 3 > 240 ? w / 3 : (w < 240 ? w : 240);
     int minH = h / 3 > 160 ? h / 3 : (h < 160 ? h : 160);
     gVF2Sb.SetPropW(window, kVF2SbMin, (void *)(unsigned long)(((unsigned long)minH << 16) | ((unsigned long)minW & 0xFFFF)));
     gVF2Sb.SetPropW(window, kVF2SbBusy, (void *)1);
     gVF2Sb.SetWindowLongW(window, kVF2SbStyle, (long)(style | added));
-    // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
-    gVF2Sb.SetWindowPos(window, 0, 0, 0, w, h, 0x0002 | 0x0004 | 0x0010 | 0x0020);
+    // (SWP_NOMOVE unless cut to the work area) | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+    gVF2Sb.SetWindowPos(window, 0, x, y, w, h, move | 0x0004 | 0x0010 | 0x0020);
     gVF2Sb.ShowScrollBar(window, kVF2SbBoth, 1);
     gVF2Sb.RemovePropW(window, kVF2SbBusy);
     VF2SbWatchChildren(window);
@@ -19138,6 +19180,29 @@ static CVillager *VF2VillagerByIndex(int index) {
     );
 }
 
+// One pregnancy per house. theGameState keeps ONE list of reserved baby
+// places (+25AB0h..+25AB8h) and CVillager::Impregnate overwrites it without
+// looking, so a second pregnancy while someone is expecting hides the first
+// baby for good. The game's own checks before a try look at the couple only,
+// and the mother is GetMatriarch: with Revive, a late wife brought back with
+// her career can be the first woman it finds while the current wife is
+// expecting. True while anybody living in the house is expecting (the
+// state's +24h, villager +6B18h, the age at conception). A mother who died
+// expecting keeps that field, but her babies are lost (the delivery runs for
+// the living only) and, as in the game, the house can have a baby again.
+// Not inlined: VF2ImpregnateAndClearForce must still call Impregnate within
+// its first 40h bytes (b200skin's Reaches rule).
+static __declspec(noinline) bool VF2SomeoneExpecting() {
+    for (int index = 0; index < 30; ++index) {
+        const unsigned char *raw = (const unsigned char *)VF2VillagerByIndex(index);
+        if (raw[0x1BB84] != 0 && *(const int *)(raw + 0x6B00) > 0 &&
+            *(const int *)(raw + 0x6B18) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Declared locally: this translation unit does not include the mobile-event
 // header where these live. Same layout and same mangled names, so the linker
 // resolves them to the one implementation.
@@ -19732,6 +19797,14 @@ extern "C" bool __cdecl VF2ForceSuccessfulPregnancyArmed() {
 extern "C" bool __cdecl VF2SkipSameSexTryToMakeBaby() {
     return VF2IsSameSexMarriage() ||
         VF2IsBehaviorSixChildPrivateTimeMarriage();
+}
+
+// TryToMakeBaby's entry trampoline: true leaves before ChanceOfPregnancy /
+// Impregnate, so nothing happens. The same-sex / six-child rule above (which
+// the private-time label also reads), and while anybody in the house is
+// expecting (VF2SomeoneExpecting). The label is not changed by the second.
+extern "C" bool __cdecl VF2SkipTryToMakeBaby() {
+    return VF2SomeoneExpecting() || VF2SkipSameSexTryToMakeBaby();
 }
 
 // CBehavior::GoInHouse -- behaviour 358's action -- splits the two halves of
@@ -20930,6 +21003,11 @@ extern "C" void __cdecl VF2ApplyForcedBirthCount(
     *(int *)((unsigned char *)mother + 0x6B1C) = requested;
 }
 
+// CVillagerPlans::ProcessCurrentPlan's Impregnate call (the try-for-a-baby
+// step). While anybody in the house is expecting (VF2SomeoneExpecting),
+// Impregnate is not called and the answer is false: the step takes its own
+// exit for a failed Impregnate, the one it takes when there is no mother, so
+// nothing happens; the one-shot pregnancy cheats stay armed.
 extern "C" bool __fastcall VF2ImpregnateAndClearForce(
     CVillager *villager,
     void *,
@@ -20939,7 +21017,7 @@ extern "C" bool __fastcall VF2ImpregnateAndClearForce(
     int fatherBody,
     bool adopted
 ) {
-    bool succeeded = villager->Impregnate(
+    bool succeeded = !VF2SomeoneExpecting() && villager->Impregnate(
         count, name, motherBody, fatherBody, adopted
     );
     if (succeeded && kVF2CheatUpgradesBuilt) {
@@ -23500,9 +23578,9 @@ static void VF2HistoryOwnedChange(int item, int was, int now) {
 // training is needed" instead) is retargeted here. The dropped person's own pickup is the game's own call, made first
 // and unchanged: nothing is taken off the ground at the drop, the dropped person's bend and carry take the item, and
 // while it is there more people can be dropped on it as the game allows. Then, with the byte set, a child (age below
-// 0x118 units, 14 years: the game's own child boundary) dropped on it and at least one other child the player could
-// drag right now (at home, alive, not in the hand, not busy: CheckForVillagerClick's own tests), every such child --
-// the dropped one first -- gets one copy at once, through the game's own CCollectable::Drop: for a yard collectible
+// 0x118 units, 14 years: the game's own child boundary) dropped on it and every other child the player could drag
+// right now (at home, alive, not in the hand, not busy: CheckForVillagerClick's own tests) -- none, or any number --
+// get one copy each at once, the dropped one first, through the game's own CCollectable::Drop: for a yard collectible
 // that is the Collection branch of CCollectableItem::Drop (count + 1, the first copy's goals, a duplicate sold for the
 // game's own price), which never reads the person or a position (only a mess's Drop puts a thing back on the ground).
 // Each other child with empty hands is then sent to the item the way CVillagerManager::MakeAllVillagersRunTo sends
@@ -23513,8 +23591,11 @@ static void VF2HistoryOwnedChange(int item, int was, int now) {
 // +0x29 CCollectable::Drop, a load put down at the Collection or at any interruption: their only callers) come here
 // too: a credited child dropped on the item is claimed, and its load pays nothing whether or not the item is still
 // there when it bends down; a pickup that takes a remembered item off the ground marks a credited child's load paid;
-// a load marked paid gives nothing when it is put down. Anyone the item did not credit is the game's own. A drop with
-// nobody else to collect with is the game's own, unchanged.
+// a load marked paid gives nothing when it is put down. Anyone the item did not credit is the game's own. A child
+// dropped with nobody else to collect with is credited the same way, at the drop, and its own pickup then pays nothing
+// more, as the Virtual Villagers patcher's (vvfp_all_children_collect.c new_drop and vv1_job / vv2_job: the dropped
+// child is always credited, with no test for others; the owner, 2026-12-13): an interrupted pickup of a lone child
+// still counts, and its record is written as for any drop.
 #pragma section(".vf2coll", read, write)
 extern "C" __declspec(allocate(".vf2coll"))
 volatile unsigned char gVF2CollectTogether = 0;
@@ -23658,10 +23739,6 @@ extern "C" unsigned __cdecl VF2CollectTogetherHandOut(void *dropped, int kind) {
         return 0;
     }
     if (VF2CollectTogetherField(dropped, 0x6A54) >= kVF2CollectTogetherChildAge) return 0;
-    int others = 0;
-    for (int slot = 0; slot < kVF2ResidentSlotCount && slot < 32; ++slot)
-        if (VF2CollectTogetherChild(slot, dropped)) ++others;
-    if (!others) return 0;                           // nobody to collect with: the game's own pickup alone
     unsigned char *record = VF2CollectTogetherYard(yard);
     last.kind = kind;
     last.expiry = *reinterpret_cast<int *>(record + 8);
@@ -30364,11 +30441,11 @@ def patch_same_sex_pregnancy_guard(manifest):
     if bytes(obj.buf[try_sec.raw_ptr + try_hook:
                      try_sec.raw_ptr + try_hook + len(expected_try_prefix)]) != expected_try_prefix:
         raise RuntimeError("TryToMakeBaby entry anchor drifted")
-    try_helper = obj.append_undefined_symbol(SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL)
+    try_helper = obj.append_undefined_symbol(TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL)
     try_cave = try_sec.raw_size
     try_trampoline = bytearray(
         expected_try_prefix      # execute the native frame setup first
-        + b"\xE8\0\0\0\0"        # call VF2SkipSameSexTryToMakeBaby
+        + b"\xE8\0\0\0\0"        # call VF2SkipTryToMakeBaby
         b"\x84\xC0"              # eligible pair?
         b"\x74\x02"              # no -> continue into the native body
         b"\xC9\xC3"              # yes -> leave; return without pregnancy
@@ -30394,10 +30471,11 @@ def patch_same_sex_pregnancy_guard(manifest):
     manifest["SameSexPregnancyGuard"] = {
         "status": "installed",
         "function": "?TryToMakeBaby@theMainScene@@IAEXXZ",
-        "helper": SAME_SEX_TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL,
+        "helper": TRY_TO_MAKE_BABY_SKIP_HELPER_SYMBOL,
         "gate": "always -- installed with the same-sex embrace hook, not with "
                 "the optional Behavior Patches",
-        # The helper is VF2IsSameSexMarriage() || VF2IsBehaviorSixChildPrivate
+        # The helper is VF2SomeoneExpecting() || VF2SkipSameSexTryToMakeBaby(),
+        # the latter VF2IsSameSexMarriage() || VF2IsBehaviorSixChildPrivate
         # TimeMarriage(), and the second operand returns false outright when
         # Behavior Patches is off. Claiming the six-child half unconditionally
         # contradicted the disabled BehaviorPatchesGate entry, which says that
@@ -30409,6 +30487,7 @@ def patch_same_sex_pregnancy_guard(manifest):
                 if ENABLE_BEHAVIOR_PATCHES
                 else ""
             )
+            + ", or while anybody in the house is expecting (one pregnancy per house)"
         ),
         "six_child_effect": (
             "included" if ENABLE_BEHAVIOR_PATCHES else

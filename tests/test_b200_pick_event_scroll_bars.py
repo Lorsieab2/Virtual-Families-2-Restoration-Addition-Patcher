@@ -12,11 +12,18 @@ call looked up by name). Layers:
 * with Visual Studio (VF2_VCVARS32): the port, cut from the generator, and the header are built into one harness.
   Two copies of Pick an Event's template (400 x 236 at Segoe UI 9, resizable, its six controls) are made for real, one
   attached by the header and one by the port, and driven by the same messages: opening, shrinking to the smallest
-  size, every bar code, the wheel, Shift + the wheel, the tilt wheel, a control taking the focus, a control hidden
-  and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
+  size, every bar code, the wheel, Shift + the wheel, the tilt wheel, a control given the focus by a call (no key:
+  the content stays), Shift+Tab and Tab moving the focus (the keyboard: the control comes into view), a control
+  hidden and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
   header sets: the styles, the window and client sizes, both bars' range, page and position, whether each bar is
   grayed, every control's place, the smallest size and each message's answer. A change to either side that is not
-  made to the other fails here.
+  made to the other fails here. Then on a smaller screen (a work area 816 and 600 pixels tall, made up for the
+  header and the port alike, where this screen's is taller: the Virtual Villagers patcher's dialog_kit_harness.c
+  checks), with the template as it is and made 120 and 400 dialog units taller (its list and text longer; 120 opens
+  centered below the top of a 1536 x 864 laptop's screen, 400 is taller than most screens): a dialog taller than the
+  work area opens as tall as it and wholly inside it, title bar too, with the vertical bar live and its last control
+  reachable; one that fits opens exactly as it does on this screen; and the port's window opens exactly where the
+  header's does.
 """
 from __future__ import annotations
 
@@ -74,7 +81,7 @@ def test_every_call_is_a_user32_export_looked_up_by_name():
                "UpdateWindow", "GetWindow", "GetWindowLongW", "GetWindowRect", "MapWindowPoints", "GetClientRect",
                "GetParent", "GetSystemMetrics", "RegisterWindowMessageW", "PostMessageW", "AdjustWindowRectEx",
                "MonitorFromWindow", "GetMonitorInfoW", "SetWindowPos", "ShowScrollBar", "IsWindow",
-               "CallWindowProcW", "DefWindowProcW", "SetWindowLongW"}
+               "CallWindowProcW", "DefWindowProcW", "SetWindowLongW", "GetAncestor", "IsChild", "GetKeyboardState"}
     assert windows == set(names)
     for call in windows - {"SetWindowLongW", "GetWindowLongW"}:
         assert re.search(r"\b" + call + r"\(", header), call
@@ -84,10 +91,22 @@ def test_every_call_is_a_user32_export_looked_up_by_name():
 HARNESS = r'''
 #include <windows.h>
 #include <stdio.h>
+// A smaller screen, made up: while gWorkHeight is not 0, the header and the port (whose GetMonitorInfoW, looked up by
+// name, is this one) see the monitor's work area cut to that height, so every PC checks how a dialog taller than it
+// opens.
+static int gWorkHeight;
+static BOOL WINAPI WorkInfo(HMONITOR monitor, LPMONITORINFO info) {
+    BOOL ok = GetMonitorInfoW(monitor, info);
+    if (ok && gWorkHeight > 0) info->rcWork.bottom = info->rcWork.top + gWorkHeight;
+    return ok;
+}
+#define GetMonitorInfoW WorkInfo
 #include "@HEADER@"
+#undef GetMonitorInfoW
 
 static HMODULE __stdcall SbLoadLibraryW(const unsigned short *name) { return LoadLibraryW((const wchar_t *)name); }
 static void *__stdcall SbGetProcAddress(void *module, const char *name) {
+    if (lstrcmpA(name, "GetMonitorInfoW") == 0) return (void *)&WorkInfo;
     return (void *)GetProcAddress((HMODULE)module, name);
 }
 #define LoadLibraryW(n) SbLoadLibraryW(n)
@@ -107,16 +126,18 @@ static void Item(unsigned atom, DWORD style, int x, int y, int cx, int cy, int i
     if (gWords % 2) W(0);
     L(style | WS_CHILD | WS_VISIBLE); L(0); W(x); W(y); W(cx); W(cy); W(id & 0xFFFF); W(0xFFFF); W(atom); T(text); W(0);
 }
-static void Build() {
+// `taller`: dialog units added to the height, the list and the text that much longer (0: the template itself)
+static void Build(int taller = 0) {
+    gWords = 0;
     L(DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MAXIMIZEBOX); L(0); W(0); W(0);
-    W(0); W(400); W(236); W(0); W(0); T(L"Pick an Event"); W(9); T(L"Segoe UI");
+    W(0); W(400); W(236 + taller); W(0); W(0); T(L"Pick an Event"); W(9); T(L"Segoe UI");
     Item(0x82, 0, 8, 6, 232, 10, 3004, L"Choose the event that will happen next:");
-    Item(0x83, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP, 8, 18, 232, 176,
-         3001, L"");
-    Item(0x81, ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, 248, 18, 144, 176, 3002, L"");
-    Item(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 8, 198, 384, 12, 3003, L"Override");
-    Item(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 212, 214, 96, 16, IDOK, L"Pick This Event");
-    Item(0x80, BS_PUSHBUTTON | WS_TABSTOP, 312, 214, 80, 16, IDCANCEL, L"Cancel");
+    Item(0x83, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_HSCROLL | WS_BORDER | WS_TABSTOP, 8, 18, 232,
+         176 + taller, 3001, L"");
+    Item(0x81, ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, 248, 18, 144, 176 + taller, 3002, L"");
+    Item(0x80, BS_AUTOCHECKBOX | WS_TABSTOP, 8, 198 + taller, 384, 12, 3003, L"Override");
+    Item(0x80, BS_DEFPUSHBUTTON | WS_TABSTOP, 212, 214 + taller, 96, 16, IDOK, L"Pick This Event");
+    Item(0x80, BS_PUSHBUTTON | WS_TABSTOP, 312, 214 + taller, 80, 16, IDCANCEL, L"Cancel");
 }
 
 static INT_PTR CALLBACK ByHeader(HWND d, UINT m, WPARAM, LPARAM) {
@@ -177,6 +198,119 @@ static void Both(const char *step, HWND a, HWND b, UINT m, WPARAM wp, LPARAM lp)
     Same(step, a, b);
 }
 
+// the shown control farthest right and down
+static HWND LastControl(HWND d) {
+    HWND best = 0;
+    LONG edge = -1;
+    for (HWND c = GetWindow(d, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        if (!(GetWindowLongW(c, GWL_STYLE) & WS_VISIBLE)) continue;
+        RECT r; GetWindowRect(c, &r);
+        if (r.right + r.bottom > edge) { edge = r.right + r.bottom; best = c; }
+    }
+    return best;
+}
+// The template (made `taller`) attached by the header on a smaller screen (a work area `height` px tall, made up):
+// one taller than that opens as tall as the work area, wholly inside it (its title bar too), with the vertical bar
+// live and the last control reachable; one that fits opens exactly as it does on this screen.
+static int gSmall;
+static void SmallScreen(int taller, int height) {
+    Build(taller);
+    HWND d = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByHeader, 0);
+    if (!d) { printf("FAILED: no dialog %d units taller\n", taller); ++gFail; return; }
+    RECT full; GetWindowRect(d, &full);
+    DestroyWindow(d);
+    gWorkHeight = height;
+    d = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByHeader, 0);
+    MONITORINFO mi = { sizeof mi };
+    if (d) WorkInfo(MonitorFromWindow(d, MONITOR_DEFAULTTONEAREST), &mi);
+    gWorkHeight = 0;
+    if (!d) { printf("FAILED: no dialog %d units taller, work area %d px tall\n", taller, height); ++gFail; return; }
+    ++gSmall;
+    Pump();
+    RECT now; GetWindowRect(d, &now);
+    LONG fullH = full.bottom - full.top, wantH = fullH < height ? fullH : height;
+    bool ok = now.bottom - now.top == wantH;
+    if (!ok) printf("FAILED %d units taller, work area %d px tall: opens %ld px tall, want %ld\n", taller, height,
+                    now.bottom - now.top, wantH);
+    if (fullH <= height) {
+        if (!EqualRect(&now, &full)) {
+            printf("FAILED %d units taller, work area %d px tall: it fits, yet it moved or changed size\n", taller,
+                   height);
+            ok = false;
+        }
+    } else {
+        if (now.left < mi.rcWork.left || now.top < mi.rcWork.top || now.right > mi.rcWork.right
+            || now.bottom > mi.rcWork.bottom) {
+            printf("FAILED %d units taller, work area %d px tall: window (%ld,%ld,%ld,%ld) not inside the work area "
+                   "(%ld,%ld,%ld,%ld)\n", taller, height, now.left, now.top, now.right, now.bottom, mi.rcWork.left,
+                   mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);
+            ok = false;
+        }
+        SCROLLBARINFO v = { sizeof v };
+        if (!GetScrollBarInfo(d, OBJID_VSCROLL, &v)
+            || (v.rgstate[0] & (STATE_SYSTEM_UNAVAILABLE | STATE_SYSTEM_INVISIBLE))) {
+            printf("FAILED %d units taller, work area %d px tall: cut to the work area, yet the vertical bar is not "
+                   "live\n", taller, height);
+            ok = false;
+        }
+        HWND last = LastControl(d);
+        if (last) {
+            SendMessageW(d, WM_VSCROLL, SB_BOTTOM, 0);
+            Pump();
+            RECT client; GetClientRect(d, &client);
+            RECT end; GetWindowRect(last, &end); MapWindowPoints(0, d, (POINT *)&end, 2);
+            if (end.bottom > client.bottom) {
+                printf("FAILED %d units taller, work area %d px tall: scrolled to the end, control %d still cut off\n",
+                       taller, height, GetDlgCtrlID(last));
+                ok = false;
+            }
+        }
+    }
+    // the port, on the same smaller screen: its window exactly where the header's is
+    gWorkHeight = height;
+    HWND p = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByPort, 0);
+    gWorkHeight = 0;
+    if (!p) {
+        printf("FAILED %d units taller, work area %d px tall: no dialog by the port\n", taller, height);
+        ok = false;
+    } else {
+        Pump();
+        RECT there; GetWindowRect(p, &there);
+        if (!EqualRect(&there, &now)) {
+            printf("FAILED %d units taller, work area %d px tall: the port opens at (%ld,%ld,%ld,%ld), the header at "
+                   "(%ld,%ld,%ld,%ld)\n", taller, height, there.left, there.top, there.right, there.bottom, now.left,
+                   now.top, now.right, now.bottom);
+            ok = false;
+        }
+        DestroyWindow(p);
+    }
+    if (!ok) ++gFail;
+    DestroyWindow(d);
+    Pump();
+}
+
+// The thread's keyboard as a window reads it while it handles a message: `first` and `second` down (0: none), every
+// other key up (the toggles stay). Only real input changes that state, so it is set around each key by hand.
+static void Keys(int first, int second) {
+    BYTE keys[256];
+    GetKeyboardState(keys);
+    for (int k = 0; k < 256; ++k) keys[k] &= 0x01;
+    if (first) keys[first] |= 0x80;
+    if (second) keys[second] |= 0x80;
+    SetKeyboardState(keys);
+}
+// `from` given the focus by a call (no key: the content stays), then `vk` (and `held`) down while the dialog manager
+// handles it as it comes from the queue, as Tab and Shift+Tab do
+static void Press(HWND d, HWND from, WPARAM vk, int held) {
+    SetFocus(from); Pump();
+    MSG m; ZeroMemory(&m, sizeof m);
+    m.hwnd = from; m.message = WM_KEYDOWN; m.wParam = vk; m.lParam = 1; m.time = GetTickCount();
+    Keys((int)vk, held);
+    IsDialogMessageW(d, &m);
+    Keys(0, 0);
+    Pump();
+}
+
 int main() {
     Build();
     HWND a = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByHeader, 0);
@@ -221,6 +355,21 @@ int main() {
     SetFocus(GetDlgItem(a, 3001)); Pump(); SetFocus(0); Pump();
     SetFocus(GetDlgItem(b, 3001)); Pump(); SetFocus(0); Pump();
     Same("the list takes the focus", a, b);
+    // the keyboard moves the focus: Shift+Tab from the list round to Cancel (bottom right, out of view) and Tab from
+    // Cancel round to the list bring the control into view, in both
+    Take(b, o);
+    int before = o.s[1].nPos;
+    Press(a, GetDlgItem(a, 3001), VK_TAB, VK_SHIFT); SetFocus(0); Pump();
+    Press(b, GetDlgItem(b, 3001), VK_TAB, VK_SHIFT); SetFocus(0); Pump();
+    Same("Shift+Tab from the list to Cancel", a, b);
+    Take(b, o);
+    if (o.s[1].nPos <= before) { printf("FAILED: Shift+Tab did not bring Cancel into view\n"); ++gFail; }
+    before = o.s[1].nPos;
+    Press(a, GetDlgItem(a, IDCANCEL), VK_TAB, 0); SetFocus(0); Pump();
+    Press(b, GetDlgItem(b, IDCANCEL), VK_TAB, 0); SetFocus(0); Pump();
+    Same("Tab from Cancel to the list", a, b);
+    Take(b, o);
+    if (o.s[1].nPos >= before) { printf("FAILED: Tab did not bring the list into view\n"); ++gFail; }
     ShowWindow(GetDlgItem(a, IDCANCEL), SW_HIDE); ShowWindow(GetDlgItem(b, IDCANCEL), SW_HIDE);
     Both("a control hidden, WM_COMMAND", a, b, WM_COMMAND, MAKEWPARAM(0, 0), 0);
     ShowWindow(GetDlgItem(a, IDCANCEL), SW_SHOW); ShowWindow(GetDlgItem(b, IDCANCEL), SW_SHOW);
@@ -240,6 +389,14 @@ int main() {
     ShowWindow(a, SW_MINIMIZE); ShowWindow(b, SW_MINIMIZE); Pump();
     ShowWindow(a, SW_RESTORE); ShowWindow(b, SW_RESTORE); Pump(); Same("minimized and restored", a, b);
     DestroyWindow(a); DestroyWindow(b); Pump();
+    RECT work; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    static const int kTaller[] = { 0, 120, 400 }, kSmall[] = { 816, 600 };
+    for (int taller : kTaller) {
+        for (int height : kSmall) {
+            if (height < work.bottom - work.top) SmallScreen(taller, height);   // only smaller than this screen's own
+        }
+    }
+    printf("small screens: %d checks\n", gSmall);
     printf(gFail ? "FAILED %d of %d steps\n" : "ALL SAME, %d steps\n", gFail ? gFail : gSteps, gSteps);
     return gFail ? 1 : 0;
 }
