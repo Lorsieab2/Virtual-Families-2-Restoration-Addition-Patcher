@@ -42,6 +42,7 @@ GUI_TOOL_FILES = (
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
     "vf2_reconcile.py",      # the read-only reconciliation of a family's records, logs and files (its report)
     "vf2_reconcile_view.py",  # its one line in every family window (worker thread), and the report written
+    "vf2_answered_questions.py",  # the reconciliation's answered questions (vf2_reconcile and the Tools tab import it)
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
     "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
@@ -964,7 +965,7 @@ SETTINGS = [
     {
         "id": "all_children_collect_together",
         "label": "All Children Collect Together",
-        "description": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
+        "description": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. A child dropped when no other child is there gets one the same way, at once. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
         "default": False,
         "category": "optional",
     },
@@ -2951,6 +2952,10 @@ def save_folder_asset_patches(
         "source_size": path.stat().st_size,
         "overwrite_existing": True,
         "allow_missing_target": True,
+        # No setting needs it: an empty list, which the patcher reads as "every patch" the same as no key, and which
+        # the release gate (verify_offline_bundle_zip._requires) requires every record to carry. With no key at all
+        # the B213 gate refused the bundle ("manifest patch record 7612.requires must be a duplicate-free list").
+        "requires": [],
         "note": ("Custom Save Folder companion (the Virtual Villagers patcher's, byte for byte), shipped with every "
                  "patch. The executable starts it only when the copy's VF2 Save Folder.txt is beside it; with none, "
                  "nothing is loaded."),
@@ -6357,7 +6362,7 @@ def sha256_matches(data: bytes, listed: str) -> bool:
 
 def translation_record(folder: Path | None = None) -> dict:
     """translations/manifest.json's "files", written by scripts/translation_record.py
-    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    (.github/workflows/translation-record.yml, on main after a merge) for every translations/*.tsv that
     passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
     export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
     path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD

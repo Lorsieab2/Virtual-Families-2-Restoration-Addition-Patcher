@@ -342,6 +342,14 @@ Changelog
   temporary file beside it, replaced whole each time). Copy / Move / Delete
   Player Slot only read (no report). The save, its copies and every log are
   never changed.
+- Its questions, asked in Repair Saves & Logs (Answer the questions... and
+  Answered questions...): when you press Repair, each answer other than "Don't
+  know" is kept, changed or cleared in one file, Virtual Families 2
+  Patcher\Save <N>\Data\Log Checks\Virtual Families 2 Log Decisions - Save
+  <N>.json (through a temporary file beside it; one that cannot be read is
+  moved beside itself as <name>.unreadable, never written over), and the Run
+  Log lists each. Answering writes nothing else: the save, its previous save
+  and every log are never changed.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
   when ticked; game closed; backup first) writes the new names into the save,
   the Names and Last Names files, the Family History log, the Up to 28
