@@ -471,3 +471,57 @@ def test_short_paths_read_and_show_as_before(short, monkeypatch):
     with pytest.raises(sb.BackupError) as raised:
         sb.copy_save_folder(missing)
     assert str(raised.value) == f"The save folder does not exist: {missing}"
+
+
+# ------------------------------------------------------------------ the Picture Maker and the Family Tree Maker
+
+
+def deep_save_folder(tmp_path: Path, fixture: str, slot: int, data: bytes | None = None) -> Path:
+    """A save folder past MAX_PATH holding one fixture save (tests/fixtures/vf2_saves) in ``slot``."""
+    import gzip
+    base = tmp_path / "deep"
+    while len(str(base)) < 240:
+        base = base / ("a deep folder " + "d" * 36)
+    folder = base / "LDW" / "Virtual Families 2"
+    os.makedirs(L(folder))
+    fixtures = ROOT / "tests" / "fixtures" / "vf2_saves"
+    save = data if data is not None else gzip.decompress((fixtures / fixture).read_bytes())
+    L(folder / r.save_file_name(slot)).write_bytes(save)
+    assert len(str(folder)) > 260
+    return folder
+
+
+def test_the_picture_maker_reads_a_save_and_its_outfits_file_past_max_path(tmp_path, monkeypatch):
+    """Picture Studio's "saved" list (vf2_picture_maker.saved_items) reads the save and its Outfit Pictures file
+    ("Virtual Families 2 Patcher Data\\Outfits") through vf2_long_paths: a tray outfit keeps its own picture."""
+    import gzip
+    import test_picture_maker as tpm
+    import vf2_people_pictures as pp
+    import vf2_picture_maker as pm
+    base = gzip.decompress((ROOT / "tests" / "fixtures" / "vf2_saves" / "one_generation_slot3.ldw.gz").read_bytes())
+    save = tpm._tray_save(base, {2: pp.MALE_OUTFIT, 3: pp.FEMALE_OUTFIT}, male=33, female=48)
+    folder = deep_save_folder(tmp_path, "", 3, save)
+    sidecar = pp.outfit_sidecar_path(folder, 3)
+    os.makedirs(L(sidecar.parent))
+    L(sidecar).write_bytes(tpm._sidecar(save, [-1, -1, 12, -1, -1, -1, -1, -1, -1]))
+    no_long_paths(monkeypatch)
+    items = pm.saved_items(folder, 3)
+    tray = [(it.tray.place, it.tray.picture, it.tray.own) for it in items if it.tray is not None]
+    assert tray == [(2, 12, True), (3, 48, False)]
+    assert [it.label for it in items if it.group == "At home"][:2] == ["Elsa", "Paulolo"]
+
+
+def test_a_pasted_picture_is_kept_past_max_path(tmp_path, monkeypatch):
+    """The Family Tree Maker keeps a pasted picture in the save's own "Data\\Family Tree\\Pictures" folder
+    (vf2_tree_editor_tools.keep_pasted_picture), made and written through vf2_long_paths; the path it gives back is
+    the ordinary one."""
+    import vf2_family_tree as ft
+    import vf2_tree_editor_tools as te
+    folder = deep_save_folder(tmp_path, "one_generation_slot3.ldw.gz", 3)
+    no_long_paths(monkeypatch)
+    pictures = ft.Edits.path(folder, 2, 3).parent / "Pictures"
+    kept = te.keep_pasted_picture(pictures, b"\x89PNG picture", datetime(2026, 12, 14, 9, 30, 0, 123456))
+    assert kept == pictures / "Pasted 2026-12-14 09-30-00-123456.png"
+    assert prefixed(kept) == []
+    assert L(kept).read_bytes() == b"\x89PNG picture"
+

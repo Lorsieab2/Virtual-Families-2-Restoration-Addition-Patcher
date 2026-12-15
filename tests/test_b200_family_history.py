@@ -829,8 +829,8 @@ MUTATIONS = [
     ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) {',
      '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
-    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {",
-     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.removed) {",
+    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.removed) {",
      "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
     ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
      '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
@@ -883,6 +883,16 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     r = subprocess.run(["cmd.exe", "/c", str(out_dir / "build.bat")], cwd=out_dir, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     return out_dir / "vf2history_b200_test.dll"
+
+
+def test_every_mutation_still_matches_the_source():
+    """Without the executable or Visual Studio as well: each mutation's text is in the source once and its scenario
+    exists, so a source change that leaves a mutation behind is seen on any machine (test_every_mutation_is_caught)."""
+    source = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    scenarios = Path(__file__).with_name("b200_history_scenarios.py").read_text(encoding="utf-8")
+    stale = [label for label, old, new, _ in MUTATIONS if source.count(old) != 1 or old == new]
+    assert stale == []
+    assert [s for *_, s in MUTATIONS if f"def {s}(" not in scenarios] == []
 
 
 @pytest.mark.parametrize("label,old,new,scenario", MUTATIONS, ids=[m[0] for m in MUTATIONS])
