@@ -906,6 +906,9 @@ def give_last_names(folder: Path, slot: int, chosen: dict[Key, str], record: Rec
         changes.append(record_change)
     if not changes:
         raise NothingToDo("Every family member already has the last name chosen, and the rules are already kept.")
+    link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names and Last Names files among them
+    if link is not None:
+        raise LastNamesError(save_backup.link_refusal(link))
     backup = None
     if work.renames:
         try:

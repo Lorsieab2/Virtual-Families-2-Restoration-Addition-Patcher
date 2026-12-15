@@ -145,9 +145,19 @@ class ToolsTabMixin:
 
     def _log_history_links(self, tool: str, folder, slots) -> None:
         """A Run Log line for each link (a junction or a symbolic link) on the way to a slot's Family History log: a
-        log edit never goes through one, so that log got no record and no rename (vf2_family_history.links)."""
+        log edit never goes through one (vf2_family_history.links). A link that is one of the log's own numbered
+        files is named as that file, skipped (the other files were handled, though no record is added); any other
+        link (the log folder, or a folder on its way) means the whole log was not edited."""
         for slot in slots:
+            base = vf2_family_history.history_folder(Path(folder), slot)
             for path in vf2_family_history.links(Path(folder), slot):
+                if Path(path).parent == base and vf2_family_history.HISTORY_FILE.match(Path(path).name):
+                    self._append_log(f"{tool}: {Path(path).name} of Save {slot} was skipped: {lp.shown_path(path)} "
+                                     "is a link (a junction or a symbolic link) to another place, and a log is never "
+                                     "edited through a link. The log's other files were handled; a new record is "
+                                     "never added while one of its files is a link (it would be numbered without "
+                                     "the records behind the link).\n")
+                    continue
                 self._append_log(f"{tool}: the Family History log of Save {slot} was not edited: "
                                  f"{lp.shown_path(path)} is a link (a junction or a symbolic link) to another place, "
                                  "and a log is never edited through a link.\n")
