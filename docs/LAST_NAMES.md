@@ -76,6 +76,9 @@ record's `Kept:` line says so. Start Over sets the record aside first, by the sa
 StartOverHook, SetAsideLastNames: the record replaces an older `(earlier family)` file; with no record an older one
 stays as it is), so after Start Over the `(earlier family)` file is the family that was started over, as after a new
 family in a used slot; the new family's StartFamilyTree call then finds no record to move.
+A record Start Over cannot move (the `(earlier family)` file read-only or open elsewhere) stays where it is, and
+the wipe keeps it too (LiveLastNamesKept; the `Kept:` line counts it with the `(earlier family)` file). As
+the wipe, the set-aside never goes through a link or junction: with `Data` or `Data\Last Names` one, nothing is moved.
 
 ## The Last Names window (Tools tab)
 

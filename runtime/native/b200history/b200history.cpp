@@ -1255,14 +1255,20 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
 //   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
 //     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
-//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames).
+//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); and the
+//     family's own record beside it, "... - Save <N>.dat", when Start Over could not set it aside (LiveLastNamesKept).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
-// `deeper`: a Backups folder further down was; `earlier`: the earlier family's Last Names file was kept; `root`: the
-// slot folder's path length, set by the outermost DeleteTree).
+// `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
+// kept; `root`: the slot folder's path length, set by the outermost DeleteTree).
 static struct { unsigned removed, pictures, failed, backups, deeper, earlier, root; } Wiped;
+
+// The slot (1-5) whose own Last Names record Start Over could not set aside (SetAsideLastNames): the wipe that follows
+// keeps it where it is, as it keeps the "(earlier family)" file, so the family that was started over is never lost;
+// 0: none. Forgotten after that wipe.
+static int LiveLastNamesKept;
 
 static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
@@ -1276,16 +1282,19 @@ static bool IsPicture(const char *name) {
 }
 
 // The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
-// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case.
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or
+// "... - Save <N>.dat" for the slot whose record Start Over could not set aside (LiveLastNamesKept).
 static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
     static const char folder[] = "\\Data\\Last Names";
     static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
     const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1;
     if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
-    if (Length(name) != h + 1 + t || name[h] < '1' || name[h] > '5') return false;
+    unsigned n = Length(name);
+    if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
     for (unsigned i = 0; i < h; ++i)
         if (Lower(name[i]) != Lower(head[i])) return false;
-    return SameNameIgnoringCase(name + h + 1, tail);
+    if (n == h + 1 + t) return SameNameIgnoringCase(name + h + 1, tail);
+    return name[h] - '0' == LiveLastNamesKept && SameNameIgnoringCase(name + h + 1, ".dat");
 }
 
 static void DeleteTree(char *path, unsigned len, unsigned cap) {
@@ -1834,6 +1843,7 @@ static void WipeSlot(int slot) {
     Zero(&Wiped, sizeof(Wiped));
     if (!SlotRoot(slot, t)) return;
     DeleteTree(path, t.n, sizeof(path));
+    LiveLastNamesKept = 0;
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
     ReleaseHeld(slot, false);                  // its waiting "Appearance changed" records went with its history
@@ -1856,7 +1866,8 @@ static void WipedLines(Text &t) {
         if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
         if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(" and ");
-        if (Wiped.earlier) t.S("the earlier family's Last Names file");
+        if (Wiped.earlier) t.S(Wiped.earlier == 1 ? "the earlier family's Last Names file"
+                                                  : "the earlier families' Last Names files");
         t.NL();
     }
     if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
@@ -2486,18 +2497,35 @@ static void __fastcall EvictHook(void *tree, void *) {
 // "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved over "... - Save <N> (earlier
 // family).dat" beside it, replacing an older one there; with no record, nothing is moved and an older one stays as it
 // is. Never deleted: the wipe that follows keeps the "(earlier family)" file (EarlierLastNames), and the new family's
-// StartFamilyTree then finds no record to move. A path that does not fit is left alone.
+// StartFamilyTree then finds no record to move. A record that cannot be moved (the "(earlier family)" file read-only,
+// open elsewhere or a link) stays where it is and the wipe keeps it too (LiveLastNamesKept). As the wipe, never through
+// a link or junction: with Data or Data\Last Names one (or the record one), nothing is moved, and the wipe does not
+// enter it either. A path that does not fit is left alone.
+static bool LinkAt(char *path, unsigned n) {
+    char c = path[n];
+    path[n] = 0;
+    DWORD at = GetFileAttributesA(path);
+    path[n] = c;
+    return at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
 static void SetAsideLastNames(const char *root, int slot) {
     char path[MAX_PATH + 160], aside[MAX_PATH + 192];
     Text p, a;
     p.Init(path, sizeof(path));
+    LiveLastNamesKept = 0;
+    unsigned r = Length(root);
     p.S(root).S("\\Data\\Last Names\\Virtual Families 2 Last Names - Save ").U((unsigned)slot);
     a.Init(aside, sizeof(aside));
     a.S(path).S(" (earlier family).dat");
     p.S(".dat");
     if (slot < 1 || slot > 5 || p.n + 1 >= p.cap || a.n + 1 >= a.cap) return;
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
-    MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (LinkAt(path, r + 5) || LinkAt(path, r + 16)) return;           // "\Data", "\Data\Last Names"
+    DWORD at = GetFileAttributesA(path);
+    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;
+    DWORD old = GetFileAttributesA(aside);
+    if ((old != INVALID_FILE_ATTRIBUTES && (old & FILE_ATTRIBUTE_REPARSE_POINT))
+        || !MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        LiveLastNamesKept = slot;                                       // not set aside: kept where it is
 }
 
 static void SetAsideLastNamesOf(int slot) {

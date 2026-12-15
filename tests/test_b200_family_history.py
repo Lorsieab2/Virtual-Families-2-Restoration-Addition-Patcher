@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -460,8 +461,10 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
     mine = text[text.index("static void SetAsideLastNames("):text.index("static void __fastcall StartOverHook(")]
-    assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in mine
-    assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in mine
+    assert "if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;" in mine
+    # a record not set aside is kept by the wipe (LiveLastNamesKept); never through a link (as DeleteTree)
+    assert "|| !MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))" in mine
+    assert "LiveLastNamesKept = slot;" in mine and "if (LinkAt(path, r + 5) || LinkAt(path, r + 16)) return;" in mine
     assert '"\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save "' in mine
     assert '" (earlier family).dat"' in mine
 
@@ -516,6 +519,56 @@ def test_start_over_with_no_last_names_record_keeps_the_earlier_one_as_it_is(tmp
     assert (other / "Virtual Families 2 Last Names - Save 4.dat").read_bytes() == b"save 4"
     assert not (other / "Virtual Families 2 Last Names - Save 4 (earlier family).dat").exists()
     assert _lines(r.stdout) == [REMOVED.format("0 files"), "  Kept: the earlier family's Last Names file"], r.stdout
+
+
+def test_start_over_keeps_the_record_it_could_not_set_aside(tmp_path):
+    """The older "(earlier family)" file cannot be replaced (read-only here; open elsewhere is the same): the record is
+    not set aside, so the wipe keeps it where it is, byte for byte, as it keeps the older one; the family's logs still
+    go, and the Kept: line names both files."""
+    harness = _start_over_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    older, started_over = b"rule\tfather\r\nused\tAbbott\r\n", b"rule\tmother\r\nused\tBaker\r\n"
+    log = slot / "Logs/Family History/Family History 1.txt"
+    log.parent.mkdir(parents=True)
+    log.write_bytes(b"x")
+    (slot / EARLIER_LAST_NAMES).parent.mkdir(parents=True)
+    (slot / EARLIER_LAST_NAMES).write_bytes(older)
+    (slot / LIVE_LAST_NAMES).write_bytes(started_over)
+    os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
+    try:
+        r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    finally:
+        os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == older
+    assert not log.exists()
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files"], r.stdout
+
+
+@pytest.mark.parametrize("linked", ["Data", "Data/Last Names"])
+def test_start_over_never_sets_a_record_aside_through_a_junction(tmp_path, linked):
+    """The wipe never follows a link or junction (DeleteTree), and neither does Start Over's set-aside: with Data or
+    Data\\Last Names a junction, the records behind it are left as they are, and the wipe leaves them too."""
+    harness = _start_over_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    outside = tmp_path / "outside"
+    behind = outside / Path(LIVE_LAST_NAMES).relative_to(linked).parent
+    behind.mkdir(parents=True)
+    live, earlier = behind / Path(LIVE_LAST_NAMES).name, behind / Path(EARLIER_LAST_NAMES).name
+    live.write_bytes(b"not mine")
+    earlier.write_bytes(b"not mine either")
+    (slot / linked).parent.mkdir(parents=True, exist_ok=True)
+    link = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(slot / linked), str(outside)],
+                          capture_output=True, text=True)
+    assert link.returncode == 0, link.stdout + link.stderr
+    try:
+        r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert live.read_bytes() == b"not mine" and earlier.read_bytes() == b"not mine either"
+        assert (slot / linked).exists()
+    finally:
+        os.rmdir(slot / linked)
 
 
 # ===================================================================== with the core exe
