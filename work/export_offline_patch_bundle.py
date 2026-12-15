@@ -6362,7 +6362,7 @@ def sha256_matches(data: bytes, listed: str) -> bool:
 
 def translation_record(folder: Path | None = None) -> dict:
     """translations/manifest.json's "files", written by scripts/translation_record.py
-    (.github/workflows/translation-record.yml, and translations.yml's accept job) for every translations/*.tsv that
+    (.github/workflows/translation-record.yml, on main after a merge) for every translations/*.tsv that
     passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
     export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
     path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD

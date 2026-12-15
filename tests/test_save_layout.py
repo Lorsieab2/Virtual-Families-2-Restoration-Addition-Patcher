@@ -147,6 +147,69 @@ def test_a_new_place_too_long_for_max_path_is_never_used(tmp_path):
     assert layout.route(old) == old                     # even when only it has the file
 
 
+def test_a_helper_file_follows_its_file_at_the_length_limit(tmp_path):
+    """A new place that fits with the helper names' room: its ".tmp" is longer, but goes where its file goes (the
+    length checked is the file's own, which the room is for)."""
+    room = layout.MAX_PATH - len(str(new_children(tmp_path))) - 32 - 2        # the file fits by 2, its .tmp does not
+    save = tmp_path / ("d" * room)
+    assert layout._fits(new_children(save)) and not layout._fits(str(new_children(save)) + ".tmp")
+    new = put(new_children(save))
+    old = old_children(save)
+    assert layout.route(old) == new
+    assert layout.route(old.with_name(old.name + ".tmp")) == new.with_name(new.name + ".tmp")
+    assert layout.route(old.with_name("Virtual Families 21.ldw.unreadable-12.dat")).parent == new.parent
+
+
+@pytest.fixture
+def junction(tmp_path):
+    """make(link, target): a directory junction (mklink /J, inside tmp_path); skips when one cannot be made. Each
+    is removed by itself (never recursively) afterwards."""
+    import subprocess
+    made: list[Path] = []
+
+    def make(link: Path, target: Path) -> Path:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+        if result.returncode != 0 or not lp.is_link(link):
+            pytest.skip(f"mklink /J is not available here: {result.stdout}{result.stderr}".strip())
+        made.append(link)
+        return link
+
+    try:
+        yield make
+    finally:
+        for link in reversed(made):
+            if lp.is_link(link):
+                os.rmdir(link)
+
+
+@pytest.mark.parametrize("linked", [("Data", "Children"), ("Data",), ()])
+def test_a_link_on_the_way_to_the_new_place_makes_it_unusable(tmp_path, junction, linked):
+    """A junction at Save 1\\Data\\Children, Save 1\\Data or Save 1: the new place is never used through it (the file
+    behind the link, even written last, is not read; nothing is written there), and the link is named."""
+    save = tmp_path / "save"
+    new = new_children(save)
+    link = save / OWN / "Save 1"
+    for part in linked:
+        link = link / part
+    junction(link, tmp_path / "Outside")
+    put(new, written_ns=4_000_000_000_000_000_000)          # behind the link
+    old = old_children(save)
+    assert layout.route(old) == old                         # neither has it (but behind the link): the older place
+    put(old, written_ns=1_000_000_000_000_000_000)
+    assert layout.route(old) == old                         # both: never the one behind the link
+    assert layout.route(old.with_name(old.name + ".tmp")) == old.with_name(old.name + ".tmp")
+    assert layout.both_places(old) == [old]
+    assert layout.link_in_the_way(new) == link and layout.link_in_the_way(old) is None
+
+
+def test_no_link_in_the_way_of_an_ordinary_place(tmp_path):
+    new = put(new_children(tmp_path))
+    assert layout.link_in_the_way(new) is None and layout.link_in_the_way(old_children(tmp_path)) is None
+    assert layout.link_in_the_way(tmp_path / "elsewhere" / "file.txt") is None   # not in a save's patcher folders
+
+
 def test_unicode_names(tmp_path):
     save = tmp_path / "Zoë 日本 👩🏽‍💻" / "LDW" / "Virtual Families"
     assert layout.per_save_place(old_children(save, 21)) == new_children(save, 1, 21)
