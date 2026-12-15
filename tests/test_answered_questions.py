@@ -258,6 +258,50 @@ def test_repair_with_nothing_ticked_and_nothing_answered_only_backs_up(app, fold
     dialog.destroy()
 
 
+def answer_first(checklist):
+    answers = checklist._vf2_answer_questions()
+    question, var = next(iter(answers._vf2_choices.values()))
+    var.set(question.options[0])
+    answers._vf2_keep()
+    return question
+
+
+def test_a_ticked_repair_that_turns_out_empty_still_backs_up_and_keeps_the_answers(app, folder):
+    """The Virtual Villagers patcher's Repair has no "nothing to repair" refusal: a ticked repair with nothing left to
+    do is a Repair all the same, backed up first, and the answers are kept."""
+    stranger(folder)
+    dialog, checklist = checklist_of(app, folder)
+    question = answer_first(checklist)
+    var = checklist._vf2_ticks[0][1].__class__(master=checklist, value=True)
+    checklist._vf2_ticks.append(("cut_names", var))                     # nothing to restore
+    checklist._vf2_start()
+    assert app.shown[-1][0] == "showinfo", app.shown[-1]
+    assert (folder / sb.BACKUPS_FOLDER).is_dir() and len(sb.list_backups(folder)) == 1
+    assert aq.answered(folder, 1) == {"lost|('Zelda', 99, 98)|log": question.options_en[0]}
+    dialog.destroy()
+
+
+def test_a_failed_backup_keeps_neither_the_answers_nor_the_setting(app, folder, monkeypatch):
+    import vf2_number_names as nn
+    stranger(folder)
+    dialog, checklist = checklist_of(app, folder)
+    answer_first(checklist)
+    checklist._vf2_number_auto.set(False)
+
+    def broken(*args, **kwargs):
+        raise sb.BackupError("the disk is full")
+
+    monkeypatch.setattr(sb, "copy_save_folder", broken)
+    before = tree(folder)
+    checklist._vf2_start()
+    assert app.shown[-1][0] == "showerror" and "the disk is full" in app.shown[-1][1][1]
+    assert not aq.path(folder, 1).exists() and aq.answered(folder, 1) == {}
+    assert nn.read_auto(folder, 1) is True and not nn.setting_path(folder, 1).exists()
+    assert {k: v for k, v in tree(folder).items() if "/Logs/Reconciliation/" not in k} == \
+        {k: v for k, v in before.items() if "/Logs/Reconciliation/" not in k}
+    dialog.destroy()
+
+
 def test_answered_questions_changes_and_clears_answers_in_repair(app, folder):
     stranger(folder)
     rec = rc.reconcile(folder, 1)

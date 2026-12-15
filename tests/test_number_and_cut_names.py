@@ -659,3 +659,85 @@ def test_the_setting_is_read_again_at_each_repair(tk_root, folder, tmp_path, mon
     assert not any("automatically: off." in str(args) for _kind, args in shown), shown
     assert "automatically: off." not in app.log_text.get("1.0", "end")
     dialog.destroy()
+
+
+# ---------------------------------------------------------------- every Repair: the numbers in use, the game, no refusal
+def jessie(folder: Path) -> tuple:
+    return ("Jessie",) + next(key for key, name in living(folder).items() if name == "Jessie")
+
+
+@pytest.fixture
+def numbered(folder):
+    """Jessie is Jessie II in the save and its previous save (and the log's marriage); no Number Names file."""
+    data = with_name((folder / SAVE1).read_bytes(), jessie(folder), "Jessie II")
+    (folder / SAVE1).write_bytes(data)
+    (folder / PREVIOUS1).write_bytes(data)
+    write_log(folder, marriage("Marcino", member="Jessie II"))
+    return folder
+
+
+def test_every_repair_keeps_every_number_in_use_after_the_backup(numbered):
+    # As the Virtual Villagers patcher's Repair (record_used when the numbering does not run): a number a family member
+    # carries is kept in the save's Number Names file, so the DLL never gives it again, even once they are gone.
+    path = nn.setting_path(numbered, 1)
+    assert not path.exists()
+    lt.back_up(numbered, processes=Processes(), slot=1, now=NOW)
+    assert b"\nused\tJessie\t2\n" in path.read_bytes() and path.read_bytes().startswith(b"VF2 NUMBER NAMES v1\nauto\ton\n")
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\toff\nused\tSoda\t4\n")
+    lt.back_up(numbered, processes=Processes(), slot=1, now=datetime(2026, 12, 13, 12, 5, 0))
+    after = path.read_bytes()
+    assert after.startswith(b"VF2 NUMBER NAMES v1\nauto\toff\n"), "the setting kept"
+    assert b"used\tJessie\t2\n" in after and b"used\tSoda\t4\n" in after
+    path.write_bytes(b"something else\n")
+    lt.back_up(numbered, processes=Processes(), slot=1, now=datetime(2026, 12, 13, 12, 10, 0))
+    assert path.read_bytes() == b"something else\n", "a file that is not the patcher's is never replaced"
+
+
+def test_a_repair_of_another_kind_keeps_every_number_in_use_too(numbered):
+    data = with_name((numbered / SAVE1).read_bytes(), MARCINO, CUT)
+    (numbered / SAVE1).write_bytes(data)
+    (numbered / PREVIOUS1).write_bytes(data)
+    write_log(numbered, marriage(FULL, member="Jessie II") + renamed(1, FULL, CUT))
+    done = lt.repair(numbered, 1, {cn.KIND_ID}, processes=Processes(), now=NOW)
+    assert [f.id for f in done.done] == [cn.KIND_ID]
+    assert b"used\tJessie\t2\n" in nn.setting_path(numbered, 1).read_bytes()
+
+
+def test_a_game_started_during_the_backup_stops_the_repair_with_the_backup_kept(numbered, monkeypatch):
+    # As the Virtual Villagers patcher's approve_repair: the game checked again once the backup is made, before any
+    # change (the numbers, the setting or the answers).
+    processes = Processes()
+    copy = sb.copy_save_folder
+
+    def started_meanwhile(*args, **kwargs):
+        made = copy(*args, **kwargs)
+        processes.running = True                # the game started while the backup was made
+        return made
+
+    monkeypatch.setattr(sb, "copy_save_folder", started_meanwhile)
+    with pytest.raises(lt.GameRunning):
+        lt.back_up(numbered, processes=processes, slot=1, now=NOW)
+    assert len(sb.list_backups(numbered)) == 1, "the backup is kept"
+    assert not nn.setting_path(numbered, 1).exists(), "nothing changed"
+
+
+def test_a_ticked_repair_with_nothing_left_to_do_changes_nothing_and_says_so(cut_folder):
+    before = files(cut_folder)
+    with pytest.raises(lt.NothingToRepair):
+        lt.repair(cut_folder, 1, {"no_such_repair"}, processes=Processes(), now=NOW)
+    assert issubclass(lt.NothingToRepair, lt.LogToolError)
+    assert files(cut_folder) == before and sb.list_backups(cut_folder) == []
+
+
+def test_a_ticked_repair_that_turns_out_empty_still_backs_up_and_keeps_the_setting(tk_root, folder, tmp_path,
+                                                                                   monkeypatch):
+    # The Virtual Villagers patcher's Repair has no such refusal: it backs up and keeps the setting all the same.
+    app, dialog, checklist, shown = checklist_for(tk_root, folder, tmp_path, monkeypatch)
+    checklist._vf2_number_auto.set(False)
+    checklist._vf2_ticks.append((cn.KIND_ID, checklist._vf2_number_auto.__class__(master=checklist, value=True)))
+    checklist._vf2_start()                      # nothing to restore: a Repair all the same
+    kind, (_title, report) = shown[-1]
+    assert kind == "showinfo", shown[-1]
+    assert "Number family members who share a name automatically: off." in report and "Backup: " in report, report
+    assert len(sb.list_backups(folder)) == 1 and nn.read_auto(folder, 1) is False
+    dialog.destroy()

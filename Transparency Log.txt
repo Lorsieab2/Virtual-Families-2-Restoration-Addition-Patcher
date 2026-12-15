@@ -361,9 +361,11 @@ Changelog
   those family members in the save, the Names and Last Names files, the
   Family History log (a Renamed record each), the Up to 28 Children, outfit
   pictures, Revive and Skin Tones files (re-matched to the changed save) and
-  the Family Tree Maker's files of that family. Number duplicate names also
-  adds every number then in use to the slot's Number Names file (never a file
-  that is not the patcher's, nor one behind a link). Its tick Number family
+  the Family Tree Maker's files of that family. Every Repair, after its
+  backup (made even when nothing is ticked, or nothing is left to do; refused
+  if the game was started meanwhile), also adds every number then in use to
+  the slot's Number Names file (never a file that is not the patcher's, nor
+  one behind a link). Its tick Number family
   members who share a name automatically, when changed, rewrites only the
   "auto" line of that same file, after the backup (made even when that tick
   is the only change, as every Repair; the numbers it keeps are kept; refused

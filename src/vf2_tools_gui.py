@@ -2023,14 +2023,19 @@ class ToolsTabMixin:
             ids = [fix_id for fix_id, var in ticks if var.get()]
             numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
             try:
+                done = None
                 if ids:
-                    done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                               lambda: vf2_log_tools.repair(folder, info.slot, ids))
+                    try:
+                        done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                   lambda: vf2_log_tools.repair(folder, info.slot, ids))
+                    except vf2_log_tools.NothingToRepair:
+                        pass                    # what was ticked has nothing left to do: a Repair all the same
+                if done is not None:
                     backup = done.backup
                 else:
-                    done = None
+                    # The backup, the game checked again and every number in use kept (vv's record_used).
                     backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                                 lambda: vf2_log_tools.back_up(folder))
+                                                 lambda: vf2_log_tools.back_up(folder, slot=info.slot))
             except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
                 self._regrab(window)
                 self.status_var.set("Repair Saves & Logs: nothing was repaired.")
