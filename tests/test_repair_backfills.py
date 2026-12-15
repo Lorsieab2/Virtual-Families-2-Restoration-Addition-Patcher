@@ -356,6 +356,41 @@ def test_dont_know_adds_nothing_and_asks_again():
         assert [q.qid for q in asks(text, answers={QID: answer})] == [QID]
 
 
+def test_a_man_who_carried_is_his_births_father_and_his_conception_is_closed():
+    """b200history's parents by their sex, in the log only (owner items #8, #9): Bob carried Ann's baby, so his
+    Conception names him as its Mother and the Birth names him as its Father, with the Virtual Villagers patcher's note
+    that pairs them. His Conception is closed by that Birth: his later death is not "may have been expecting". A Birth
+    naming him as its Father without the note closes nothing (a father who did not carry)."""
+    carried = ("[2026-10-01 10:00:00] Conception 1\r\n  Mother: Bob\r\n    Age at conception: 25\r\n    Sex: Male\r\n"
+               "    Head: 2\r\n    Body: 2\r\n  Father: Ann\r\n    Age at conception: 24\r\n    Sex: Female\r\n"
+               "    Head: 6\r\n    Body: 6\r\n  Babies Nursing: 1\r\n  Generation: 1\r\n"
+               "  Note: Carried by Bob, who is male (named as the Mother; Ann is named as the Father)\r\n\r\n")
+    birth = ("[2026-10-20 10:00:00] Birth 1\r\n  Child: Cid\r\n    Sex: Male\r\n    Head: 3\r\n    Body: 4\r\n"
+             "  Mother: Ann\r\n    Head: 6\r\n    Body: 6\r\n  Father: Bob\r\n    Head: 2\r\n    Body: 2\r\n"
+             "  Born as: Single birth\r\n  Generation: 1\r\n")
+    note = "  Note: Carried by Bob, who is male (named as the Father; Ann is named as the Mother)\r\n"
+    bob_dies = mother_death(1, "Bob", 25, head=2, body=2)
+    assert plan(carried + birth + note + "\r\n" + bob_dies) == ([], [])
+    found, notes = plan(carried + birth + "\r\n" + bob_dies)
+    assert found == [] and len(notes) == 1 and notes[0].startswith("Bob (head 2, body 2) may have been expecting")
+
+
+def test_the_birth_bob_carried_leaves_anns_own_conception_open():
+    """Ann, the Mother of the Birth Bob carried, did not give birth: her own Conception stays open, so her later death
+    is still "may have been expecting"."""
+    carried = ("[2026-10-01 10:00:00] Conception 1\r\n  Mother: Bob\r\n    Age at conception: 25\r\n    Sex: Male\r\n"
+               "    Head: 2\r\n    Body: 2\r\n  Father: Ann\r\n    Age at conception: 24\r\n    Sex: Female\r\n"
+               "    Head: 6\r\n    Body: 6\r\n  Babies Nursing: 1\r\n  Generation: 1\r\n"
+               "  Note: Carried by Bob, who is male (named as the Mother; Ann is named as the Father)\r\n\r\n")
+    birth = ("[2026-10-20 10:00:00] Birth 1\r\n  Child: Cid\r\n    Sex: Male\r\n    Head: 3\r\n    Body: 4\r\n"
+             "  Mother: Ann\r\n    Head: 6\r\n    Body: 6\r\n  Father: Bob\r\n    Head: 2\r\n    Body: 2\r\n"
+             "  Born as: Single birth\r\n  Generation: 1\r\n"
+             "  Note: Carried by Bob, who is male (named as the Father; Ann is named as the Mother)\r\n\r\n")
+    anns_own = conception(2, "Ann", 24, when="2026-10-05 10:00:00")
+    found, notes = plan(carried + anns_own + birth + mother_death(1, "Ann", 24))
+    assert found == [] and len(notes) == 1 and notes[0].startswith("Ann (head 6, body 6) may have been expecting")
+
+
 def test_a_new_look_carries_the_conceptions_father_over():
     looks = (f"[2026-10-02 10:00:00] Appearance changed 1\r\n  Name: {ZOE}\r\n  Old head: 6\r\n  Old body: 6\r\n"
              "  New head: 9\r\n  New body: 8\r\n  How: Change Appearance\r\n\r\n")

@@ -228,7 +228,8 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     lines = lines[:lines.index("\n}\n")]
     # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
     # "tree pictures") only when any were, and is left out when nothing was kept
-    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures) {" in lines and "tree picture" not in lines
+    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {" in lines
+    assert "tree picture" not in lines
     assert lines.index('if (Wiped.backups) t.S("the Backups folder");') < lines.index(
         'else if (Wiped.deeper) t.S("a Backups folder");')
     assert 'if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");' in lines
@@ -340,6 +341,72 @@ def test_the_kept_line_names_only_what_was_there(tmp_path, there, kept):
     assert _lines(r.stdout)[1:] == [REMOVED.format("1 file")] + ([f"  Kept: {kept}"] if kept else []), r.stdout
     assert all((slot / name).read_bytes() == b"x" for name in there)
     assert not (slot / "Logs").exists()
+
+
+EARLIER_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family).dat"
+
+
+def test_the_wipe_never_deletes_the_earlier_familys_last_names_by_its_source():
+    """b200lastnames moves an earlier family's Last Names record aside, never deleted (SetAsideRecord: "... - Save <N>
+    (earlier family).dat" beside the record): the wipe (Start Over, a new family) keeps it, matched by its folder and
+    its whole name."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    assert 'at = Append(out, at, cap, "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save ");' in names
+    assert 'Append(aside, k, sizeof(aside), " (earlier family).dat");' in names
+    body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
+    assert "if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }" in body
+    match = text[text.index("static bool EarlierLastNames("):text.index("static void DeleteTree(")]
+    assert '"\\\\Data\\\\Last Names"' in match and '"Virtual Families 2 Last Names - Save "' in match
+    assert '" (earlier family).dat"' in match
+
+
+@pytest.mark.parametrize("there,kept", [
+    ([], "the earlier family's Last Names file"),
+    (["Backups/b.txt"], "the Backups folder and the earlier family's Last Names file"),
+    (["Backups/b.txt", "Family Tree/one.png"], "the Backups folder, 1 picture and the earlier family's Last Names file"),
+    (["Data/Family Tree/a.jpg", "Data/Family Tree/b.gif"], "2 pictures and the earlier family's Last Names file"),
+], ids=["alone", "with Backups", "with Backups and a picture", "with two pictures"])
+def test_start_over_keeps_the_earlier_familys_last_names_byte_for_byte(tmp_path, there, kept):
+    """The real DeleteTree (Start Over's and a new family's WipeSlot) on a real slot folder: the family's logs, data
+    and statistics go, b200lastnames' "(earlier family)" Last Names file stays byte for byte, and only it: the live
+    record, a temporary or other name, and the same name in another folder all go. The record says it was kept."""
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    data = bytes(range(256)) + b"\r\nused Smith\r\nrule father\r\n"
+    gone = ["Logs/Family History/Family History 1.txt", "Logs/Family History/Family History 2.txt",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family).dat.tmp",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 2.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 33 (earlier family).dat",
+            "Data/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Data/Sex Changes/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Data/Last Names/Deeper/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Statistics/Family Statistics.txt"]
+    for name in gone + there:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    (slot / EARLIER_LAST_NAMES).write_bytes(data)
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout)[1:] == [REMOVED.format(f"{len(gone)} files"), f"  Kept: {kept}"], r.stdout
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == data
+    for name in gone:
+        assert not (slot / name).exists(), name
+    assert all((slot / name).read_bytes() == b"x" for name in there)
+    assert not (slot / "Logs").exists() and not (slot / "Statistics").exists()
+    assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == [Path(EARLIER_LAST_NAMES).name]
+
+
+def test_the_earlier_last_names_file_is_kept_whatever_its_case(tmp_path):
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    kept = slot / "data" / "last names" / "VIRTUAL FAMILIES 2 LAST NAMES - SAVE 3 (EARLIER FAMILY).DAT"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"earlier")
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert kept.read_bytes() == b"earlier"
 
 
 # ===================================================================== with the core exe
@@ -653,8 +720,8 @@ MUTATIONS = [
     ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) {',
      '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
-    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {",
-     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.removed) {",
+    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.removed) {",
      "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
     ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
      '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
@@ -709,6 +776,16 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     return out_dir / "vf2history_b200_test.dll"
 
 
+def test_every_mutation_still_matches_the_source():
+    """Without the executable or Visual Studio as well: each mutation's text is in the source once and its scenario
+    exists, so a source change that leaves a mutation behind is seen on any machine (test_every_mutation_is_caught)."""
+    source = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    scenarios = Path(__file__).with_name("b200_history_scenarios.py").read_text(encoding="utf-8")
+    stale = [label for label, old, new, _ in MUTATIONS if source.count(old) != 1 or old == new]
+    assert stale == []
+    assert [s for *_, s in MUTATIONS if f"def {s}(" not in scenarios] == []
+
+
 @pytest.mark.parametrize("label,old,new,scenario", MUTATIONS, ids=[m[0] for m in MUTATIONS])
 def test_every_mutation_is_caught(built, tmp_path, label, old, new, scenario):
     source = (SRC / "b200history.cpp").read_text(encoding="utf-8")
@@ -761,3 +838,216 @@ def test_a_save_hands_over_the_family_at_home(built):
     assert [(s, a, n) for s, _f, a, n in got] == [(0, 25, "Ana"), (1, 26, "Ben"), (2, 5, "Kid")]
     assert len(set(fps.values())) >= 2 and all(fps.values())
     w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
+
+
+# ===================================================================== an event's couple pregnancy, LOGS ONLY (#8, #9)
+# Plan step 2: b200history's B200History_ConceptionNote(how, partner, partnerCarries), which the coming Custom Events
+# effect calls just before its Impregnate call, the Conception's notes in the Virtual Villagers patcher's words, and
+# the Birth's parents by their sex -- in the log only. The game keeps the carrier as the baby's Mother; the save is not
+# changed. Nothing here can make a man pregnant: the exe's Custom Events host is still version 3 (no pregnancy effect;
+# effect 21 is host v4, the main PC's, and refuses a man carrying until the father/mother swap is proven live). These
+# scenarios call the game's Impregnate as the effect will (a man in ecx only to test the log), never through a patch.
+def test_step_2_cannot_make_anybody_pregnant():
+    """Without the game. The exe's Custom Events host (version 3) has no pregnancy effect: an effect code it does not
+    know, 21 among them, does nothing. Custom Events (the DLL) has no effect kind that reaches a pregnancy. And
+    b200history's new export only stores what it is told: the game's Impregnate is called only from its hook, with the
+    arguments the game's own caller gave it."""
+    gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
+    assert re.search(r"^CUSTOM_EVENTS_HOST_VERSION = 3$", gen, re.M)
+    effect = gen[gen.index("static void __cdecl VF2CustomEventsEffect(int code, int amount, int slot) {"):]
+    effect = effect[:effect.index("static VF2CustomEventsHost gVF2CustomEventsHost")]
+    codes = {int(c) for c in re.findall(r"case (\d+):", effect)}
+    assert codes == set(range(1, 21)), sorted(codes)               # 21 falls through both switches: nothing
+    assert "Impregnate" not in effect and "regnan" not in effect
+    ce = (ROOT / "runtime" / "native" / "b200customevents" / "b200customevents.cpp").read_text(encoding="utf-8")
+    assert "CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };" in ce and "Impregnate" not in ce
+    hist = (ROOT / "runtime" / "native" / "b200history" / "b200history.cpp").read_text(encoding="utf-8")
+    export = hist[hist.index("B200History_ConceptionNote(const char *how, int partner, int partnerCarries) {"):]
+    export = export[:export.index("\n}\n")]
+    assert "Impregnate" not in export and "Villager(" not in export and "W32(" not in export
+    assert hist.count("OrigImpregnate(") == 1
+    hook = hist[hist.index("static bool __fastcall ImpregnateHook("):]
+    hook = hook[:hook.index("\n}\n")]
+    assert "OrigImpregnate(mother, one, father, head, body, flag)" in hook
+
+
+def _note(w, partner, carries=0, how=None):
+    e = w.e
+    text = 0
+    if how:
+        text = e.alloc(len(how.encode("utf-8")) + 1)
+        e.write(text, how.encode("utf-8") + b"\0")
+    e.call(e.dll_export("B200History_ConceptionNote"), (text, partner & 0xFFFFFFFF, carries))
+
+
+def _ben_looks(w):
+    for off, v in ((S.VILLAGER_HEAD, 7), (S.VILLAGER_BODY, 8)):
+        w.e.w32(w.villager(1) + off, v)
+    w.e.w32(w.peep(1) + S.PEEP_HEAD, 7)
+    w.e.w32(w.peep(1) + S.PEEP_BODY, 8)
+
+
+def _babies(scen, baby, mother, mother_looks, father, father_looks, note=None):
+    out = [f"  Child: Baby {baby}", f"    Sex: {scen.SEX[baby % 2]}", "    Head: 3", "    Body: 4",
+           f"  Mother: {mother}", f"    Head: {mother_looks[0]}", f"    Body: {mother_looks[1]}",
+           f"  Father: {father}", f"    Head: {father_looks[0]}", f"    Body: {father_looks[1]}",
+           "  Born as: Single birth", "  Generation: 1"]
+    return out + ([note] if note else [])
+
+
+def _conceived(scen, mother, mother_sex, mother_years, mother_looks, father, father_sex, father_years, father_looks):
+    return (scen.member("Mother", mother, mother_sex, mother_years, "Age at conception", *mother_looks)
+            + scen.member("Father", father, father_sex, father_years, "Age at conception", *father_looks)
+            + ["  Babies Nursing: 1"])
+
+
+def event_a_man_carries(w):
+    """Ben carries Ana's baby: his Conception names him as its Mother and Ana as its Father, with VV's note; the
+    Birth names Ana the Mother and Ben the Father, each with their own looks, and says who carried."""
+    scen = _scen()
+    scen.founded(w)
+    _ben_looks(w)
+    _note(w, partner=0)
+    assert w.impregnate(1, 0, (99,)) == 1
+    baby = w.spawned[0]
+    assert w.records()[-1] == ("Conception 1", _conceived(scen, "Ben", scen.MALE, 26, (7, 8), "Ana", scen.FEMALE, 25,
+                                                          (3, 4)) + ["  Generation: 1",
+        "  Note: Carried by Ben, who is male (named as the Mother; Ana is named as the Father)"])
+    w.deliver(1)
+    assert w.records()[-1] == ("Birth 1", _babies(scen, baby, "Ana", (3, 4), "Ben", (7, 8),
+        "  Note: Carried by Ben, who is male (named as the Father; Ana is named as the Mother)"))
+
+
+def event_the_partner_carries(w):
+    """The carry roll gave the babies to the partner of the villager the event named, both ways."""
+    scen = _scen()
+    scen.founded(w)
+    _ben_looks(w)
+    _note(w, partner=1, carries=1, how="The Stork")             # the event named Ben; Ana carries
+    assert w.impregnate(0, 1, (99,)) == 1
+    baby = w.spawned[0]
+    assert w.records()[-1] == ("Conception 1", _conceived(scen, "Ana", scen.FEMALE, 25, (3, 4), "Ben", scen.MALE, 26,
+                                                          (7, 8)) + ["  How: The Stork", "  Generation: 1",
+        "  Note: The partner carries (Ana carries the babies instead of Ben; Ana is named as the Mother)"])
+    w.deliver(0)
+    assert w.records()[-1] == ("Birth 1", _babies(scen, baby, "Ana", (3, 4), "Ben", (7, 8)))
+    _note(w, partner=0, carries=1)                             # the event named Ana; Ben carries
+    assert w.impregnate(1, 0, (99,)) == 1
+    assert w.records()[-1][1][-2:] == [
+        "  Note: The partner carries (Ben carries the babies instead of Ana; Ben is named as the Mother)",
+        "  Note: Ben, who carries, is male"]
+
+
+def event_two_of_one_sex_keep_the_carrier_as_the_mother(w):
+    scen = _scen()
+    scen.founded(w)
+    _ben_looks(w)
+    w.set_villager(2, "Dan", scen.MALE, age=540, head=9, body=10)
+    _note(w, partner=2)
+    assert w.impregnate(1, 2, (99,)) == 1
+    baby = w.spawned[0]
+    assert w.records()[-1][1][-1] == "  Note: Carried by Ben, who is male (named as the Mother; Dan is named as the " \
+                                     "Father)"
+    w.deliver(1)
+    assert w.records()[-1] == ("Birth 1", _babies(scen, baby, "Ben", (7, 8), "Dan", (9, 10)))
+
+
+def event_a_partner_the_call_does_not_pass_is_not_used(w):
+    """Not the call the note was told for: the father is found as for any conception."""
+    scen = _scen()
+    scen.founded(w)
+    _ben_looks(w)
+    w.set_villager(2, "Dan", scen.MALE, age=540, head=9, body=10)
+    _note(w, partner=2)                                        # Dan told, but the call passes Ana's looks
+    assert w.impregnate(1, 0, (99,)) == 1
+    lines = w.records()[-1][1]
+    assert "  Father: Ana" in lines and "  Father: Dan" not in lines
+    assert lines[-1] == "  Note: Carried by Ben, who is male (named as the Mother; Ana is named as the Father)"
+
+
+def _last_names_on(w):
+    """Last Names (vf2lastnames_b200.dll) stood in for: as the game's Impregnate makes each baby, it asks this DLL for
+    the conception's father (B200History_ConceivingFather), whose last name it gives the baby in the save. Returns
+    the household slots it was told, one for each baby made."""
+    told = []
+    s32 = _scen().s32
+    seam_impregnate = w.seam_impregnate
+
+    def with_last_names(mother, father):
+        seam_impregnate(mother, father)
+        imp = w.p("v_impregnate")
+        for off in (0x14D, 0x219):
+            at = w.call_target(imp + off)
+            spawn = w.seam_fns[at]
+
+            def asked(emu, spawn=spawn):
+                out = spawn(emu)
+                w.nested(lambda: told.append(s32(w.e.call(w.e.dll_export("B200History_ConceivingFather"), (mother,)))))
+                return out
+            w.seam_fns[at] = asked
+    w.seam_impregnate = with_last_names
+    return told
+
+
+def event_a_told_partner_whose_call_never_came_is_forgotten(w):
+    """A partner told (Dan, slot 2) for an event's Impregnate that never came: the game's own conception that follows
+    (Ana and Ben, other looks) is not the one told for. Its record and Last Names get Ben as the father, as before
+    (Last Names gives the babies his last name in the save), and none of the note's lines."""
+    scen = _scen()
+    scen.founded(w)
+    w.set_villager(2, "Dan", scen.MALE, age=540, head=9, body=10)
+    told = _last_names_on(w)
+    _note(w, partner=2, carries=1, how="The Stork")
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert w.records()[-1] == ("Conception 1", scen.conception_lines(1))
+    assert told and all(father == 1 for father in told), told
+
+
+def event_a_long_how_is_cut_at_a_character(w):
+    """The "How" text is kept to 127 bytes, cut before a character that does not fit whole (never inside one)."""
+    scen = _scen()
+    scen.founded(w)
+    _note(w, partner=1, how="a" * 126 + "\u00e9z")             # the e-acute's two bytes are bytes 127 and 128
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert "  How: " + "a" * 126 in w.records()[-1][1]
+
+
+def event_the_note_is_for_one_conception_only(w):
+    scen = _scen()
+    scen.founded(w)
+    _note(w, partner=1, carries=1, how="The Stork")
+    assert w.impregnate(0, 1, (99,)) == 1
+    w.deliver(0)
+    assert w.impregnate(0, 1, (99,)) == 1                      # the game's own conception, as before
+    assert w.records()[-1] == ("Conception 2", scen.conception_lines(1))
+
+
+EVENT_SCENARIOS = [event_a_man_carries, event_the_partner_carries, event_two_of_one_sex_keep_the_carrier_as_the_mother,
+                   event_a_partner_the_call_does_not_pass_is_not_used, event_the_note_is_for_one_conception_only,
+                   event_a_told_partner_whose_call_never_came_is_forgotten, event_a_long_how_is_cut_at_a_character]
+
+
+@pytest.mark.parametrize("delta", DELTAS, ids=["at_link_address", "relocated"])
+@pytest.mark.parametrize("scenario", EVENT_SCENARIOS, ids=[f.__name__ for f in EVENT_SCENARIOS])
+def test_an_events_couple_pregnancy_in_the_log(built, scenario, delta):
+    scen = _scen()
+    scenario(scen.HistoryWorld(CORE_EXE, built["test"], delta))
+
+
+def test_the_note_changes_nothing_in_the_save(built):
+    """LOGS ONLY: Ben carrying Ana's baby with the note told and without it leaves every byte of the 30 villagers and
+    the reserved babies the same, before and after the delivery (the game keeps Ben as the baby's Mother)."""
+    scen = _scen()
+
+    def run(told):
+        w = scen.HistoryWorld(CORE_EXE, built["test"], 0)
+        scen.founded(w)
+        _ben_looks(w)
+        if told:
+            _note(w, partner=0, carries=1, how="The Stork")
+        assert w.impregnate(1, 0, (99,)) == 1
+        seen = [w.e.read(w.villager(0), 30 * S.VILLAGER_STRIDE), w.e.read(w.state + S.GAME_STATE_RESERVED_BABY, 12)]
+        w.deliver(1)
+        return seen + [w.e.read(w.villager(0), 30 * S.VILLAGER_STRIDE)]
+
+    assert run(True) == run(False)
