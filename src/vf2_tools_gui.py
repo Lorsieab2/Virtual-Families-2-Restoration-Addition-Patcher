@@ -27,6 +27,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_copy_slot
 import vf2_delete_slot
+import vf2_family_history
 import vf2_game_mechanics_window
 import vf2_game_speed
 import vf2_how_to_use
@@ -141,6 +142,15 @@ class ToolsTabMixin:
         for path in links:
             self._append_log(f"{tool}: skipped {lp.shown_path(path)}: it is a link (a junction or a symbolic link) "
                              "to another place, which is never followed, copied, moved or deleted through.\n")
+
+    def _log_history_links(self, tool: str, folder, slots) -> None:
+        """A Run Log line for each link (a junction or a symbolic link) on the way to a slot's Family History log: a
+        log edit never goes through one, so that log got no record and no rename (vf2_family_history.links)."""
+        for slot in slots:
+            for path in vf2_family_history.links(Path(folder), slot):
+                self._append_log(f"{tool}: the Family History log of Save {slot} was not edited: "
+                                 f"{lp.shown_path(path)} is a link (a junction or a symbolic link) to another place, "
+                                 "and a log is never edited through a link.\n")
 
     def _init_tools(self) -> None:
         self.help_keys: set[str] = set()
@@ -960,6 +970,7 @@ class ToolsTabMixin:
             else ""
         )
         self.status_var.set(f"Restore Saves: {folder.name} restored from {info.label}.")
+        self._log_history_links("Restore Saves", folder, vf2_save_backup.restored_slots(result.plan))
         messagebox.showinfo(
             "Restore Saves",
             f"Restored {what} from the backup of {info.label}: every file was checked against the backup.{undo}",
@@ -1508,6 +1519,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Rename Family: {result.old_name} is now {result.new_name}.")
+            self._log_history_links("Rename Family", where, [info.slot])
             messagebox.showinfo(
                 "Rename Family",
                 f"\"{result.old_name}\" is now \"{result.new_name}\" (Save {result.slot}, {where.name}).\n\n"
@@ -1977,6 +1989,7 @@ class ToolsTabMixin:
                 # changed, and the backup made first.
                 self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
                 self._log_links("Repair Saves & Logs", done.backup.links)
+                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
             message = [vf2_log_tools.describe(done)] if done is not None else []
             failed = None
             if answering():
@@ -2737,6 +2750,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Last Names: {len(result.renames)} family member(s) renamed.")
+            self._log_history_links("Last Names", where, [info.slot])
             done = f"{len(result.renames)} family member(s) renamed; {len(result.changed)} file(s) changed and read back."
             if result.backup is not None:
                 done += f"\n\nBackup: {result.backup.backup_folder}"
@@ -3172,6 +3186,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Skin Tones: {len(result.changes)} skin tone(s) changed in Save {result.slot}.")
+            self._log_history_links("Skin Tones", where, [result.slot])
             messagebox.showinfo(
                 "Skin Tones",
                 f"{len(result.changes)} skin tone(s) changed (Save {result.slot}, {where.name}) and read back; "
@@ -3529,6 +3544,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Game Speed: Save {info.slot} is now {result.after}.")
+            self._log_history_links("Game Speed", where, [info.slot])
             messagebox.showinfo(
                 "Game Speed",
                 f"\"{name}\" is now {result.after} (Save {info.slot}, {where.name}); it was {result.before}.\n\n"
