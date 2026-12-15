@@ -15,12 +15,14 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "work"))
@@ -30,6 +32,7 @@ import verify_offline_bundle_zip as verifier  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "src"))
 import offline_vf2_patcher as patcher  # noqa: E402
+import package_hd_art  # noqa: E402
 
 PATCHER = ROOT / "src" / "offline_vf2_patcher.py"
 FOLDER = "Virtual Families 2 Fun Patcher Files"
@@ -41,6 +44,15 @@ def sha(data: bytes) -> str:
 
 
 class TopLevelLayoutTests(unittest.TestCase):
+    def setUp(self):
+        # No HD art in these bundles (HdArtTests below show the committed art ships): it is hundreds of MB, and
+        # every bundle a test writes would hold a copy.
+        empty = tempfile.TemporaryDirectory()
+        self.addCleanup(empty.cleanup)
+        patch = mock.patch.object(exporter, "HD_ART_SOURCE", Path(empty.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_the_folder_name_is_the_same_everywhere(self):
         self.assertEqual(exporter.PATCHER_FILES_FOLDER, FOLDER)
         self.assertEqual(verifier.PATCHER_FILES_FOLDER, FOLDER)
@@ -137,6 +149,83 @@ class TopLevelLayoutTests(unittest.TestCase):
             "Island Events + Cheat Upgrades + Holiday Ornaments + Behavior Patches + Mobile Room Renovations",
         )
         self.assertLess(len(longest), 130)
+
+    def test_a_bundle_without_the_art_is_small(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exporter.write_bundle_runner_files(Path(tmp), "B999")
+            written = sum(p.stat().st_size for p in Path(tmp).rglob("*") if p.is_file())
+        self.assertLess(written, BUNDLE_LIMIT, f"a bundle test wrote {written:,} bytes")
+
+
+# The committed HD art (assets/hd_art/vf2), shipped as hd_art/<k>x beside the patcher. The bundle tests copy none of
+# it: it is hundreds of MB, and every bundle a test writes held a copy until CI's disk ran short.
+BUNDLE_LIMIT = 64 * 2**20         # what one bundle test may write: without the art a bundle is a few MB
+
+
+def _stand_in_art(root: Path) -> Path:
+    """A tiny HD art folder in the committed art's shape (assets/hd_art/vf2/<k>x: listing.json and its PNGs), one
+    picture at each scale."""
+    for scale in (2, 4):
+        art = root / f"{scale}x"
+        art.mkdir(parents=True)
+        png = f"stand-in {scale}x art".encode()
+        (art / "Images__map.png.png").write_bytes(png)
+        picture = {"source": "Images/map.png", "file": "Images__map.png.png", "kind": "whole", "scale": scale,
+                   "logical_w": 1, "logical_h": 1, "texture_w": scale, "texture_h": scale, "png_sha256": sha(png)}
+        (art / "listing.json").write_text(json.dumps({"format": "vvfp-hd-art-listing", "version": 1, "game": "vf2",
+                                                      "scale": scale, "pictures": [picture]}), encoding="utf-8")
+    return root
+
+
+class HdArtTests(unittest.TestCase):
+    def test_the_bundle_copies_each_art_folder_as_hd_art(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            art = _stand_in_art(Path(tmp) / "art")
+            bundle = Path(tmp) / "bundle"
+            bundle.mkdir()
+            with mock.patch.object(exporter, "HD_ART_SOURCE", art):
+                written = exporter.write_bundle_runner_files(bundle, "B999")
+            sources = sorted(p for p in art.rglob("*") if p.is_file())
+            self.assertEqual(len(sources), 4)
+            for source in sources:
+                rel = f"{FOLDER}/hd_art/{source.relative_to(art).as_posix()}"
+                with self.subTest(rel=rel):
+                    self.assertIn(rel, written)
+                    self.assertEqual((bundle / rel).read_bytes(), source.read_bytes())
+
+    def test_the_committed_art_is_what_the_bundle_ships(self):
+        """A bundle with the committed art puts in every file its listings name (package_hd_art.shipped_files)
+        and nothing else, each at hd_art/<k>x. The art's copies are only recorded, never made, so this costs no
+        disk."""
+        art = exporter.HD_ART_SOURCE
+        self.assertEqual(art, ROOT / "assets" / "hd_art" / "vf2")
+        real_copy = shutil.copy2
+        art_copies: dict[Path, Path] = {}
+
+        def copy2(source, target, **kwargs):
+            if Path(source).is_relative_to(art):
+                art_copies[Path(source)] = Path(target)
+                return target
+            return real_copy(source, target, **kwargs)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(exporter.shutil, "copy2", copy2):
+            bundle = Path(tmp)
+            written = set(exporter.write_bundle_runner_files(bundle, "B999"))
+        listed = {path for listing in sorted(art.glob("*x/listing.json"))
+                  for path in package_hd_art.shipped_files(listing.parent)
+                  if path.suffix.lower() != ".dds" or path.is_file()}     # a .dds only when the build made it
+        self.assertIn(art / "2x" / "listing.json", listed)
+        self.assertEqual(set(art_copies), listed)
+        for source, target in art_copies.items():
+            rel = f"{FOLDER}/hd_art/{source.relative_to(art).as_posix()}"
+            self.assertEqual(target, bundle / rel)
+            self.assertIn(rel, written)
+
+
+def test_passed_tests_temp_folders_are_removed_as_they_finish(pytestconfig):
+    """pytest.ini: by default pytest keeps every test's tmp_path until the session ends; only a failed test's is
+    kept now, to look at."""
+    assert pytestconfig.getini("tmp_path_retention_policy") == "failed"
 
 
 def _zip(entries: dict[str, bytes]) -> bytes:

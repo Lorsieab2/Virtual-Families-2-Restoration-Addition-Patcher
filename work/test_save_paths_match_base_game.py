@@ -63,6 +63,7 @@ count-preserving case above); and adding a UTF-16 "My Games\\VF2".
 The generator is checked too, since a hardcoded path introduced there would
 reach every variant at once.
 """
+import ast
 import os
 import pathlib
 import re
@@ -145,7 +146,54 @@ def _newest_matrix_exe(pattern):
     return candidates[0] if candidates else None
 
 
+# Keys of the patch manifest's dicts whose values are prose for patch-manifest.json, never code or image data.
+# The Custom Save Folder entry's "redirects" text names the Documents lookups it covers ("every Documents lookup
+# of the process (shell32's SHGetSpecialFolderPathA/W, ..."): "Documents" plus the "/" of "A/W" made it look like
+# a path. Only the lines of such a value are left out; a literal anywhere else is still checked.
+MANIFEST_PROSE_KEYS = ("redirects", "description")
+
+
+def _manifest_prose_lines(source):
+    """The line numbers (1-based) of every value under a MANIFEST_PROSE_KEYS key in a dict literal."""
+    lines = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Dict):
+            continue
+        for key, value in zip(node.keys, node.values):
+            if (isinstance(key, ast.Constant) and key.value in MANIFEST_PROSE_KEYS
+                    and isinstance(value, (ast.Constant, ast.JoinedStr))):
+                lines.update(range(value.lineno, value.end_lineno + 1))
+    return lines
+
+
 class TheGeneratorAddsNoSavePath(unittest.TestCase):
+    def test_manifest_prose_is_left_out_but_a_literal_in_code_is_not(self):
+        """Known-bad and known-good input for the narrowing below."""
+        path = "Documents" + BACKSLASH * 2 + "LDW" + BACKSLASH * 2 + "Virtual Families 2"
+        source = (
+            "ENTRY = {\n"
+            '    "redirects": (\n'
+            '        "every Documents lookup of the process (shell32\'s SHGetFolderPathA/W, "\n'
+            '        "in memory"\n'
+            "    ),\n"
+            '    "description": "saves stay in Documents/LDW as always",\n'
+            '    "path": "' + path + '",\n'
+            "}\n"
+            "cpp = '    static const char kSave[] = \"" + path + BACKSLASH * 2 + "Saves\";'\n"
+        )
+        self.assertEqual(_manifest_prose_lines(source), {3, 4, 6})
+        offenders = _save_path_literals(source)
+        # the path in generated code and the path under a non-prose key are both still caught; the prose is not
+        self.assertEqual(len(offenders), 2, offenders)
+        self.assertIn(path, offenders)                                   # the "path" key's value
+        self.assertIn(path + BACKSLASH * 2 + "Saves", offenders)         # the literal in generated C++
+        # the narrowing must not blind the check: a real constant still counts
+        self.assertTrue(_looks_like_a_path(
+            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "Virtual Families 2"))
+        self.assertFalse(_looks_like_a_path(
+            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "<executable name>"
+            + BACKSLASH + "ldwLog.txt"))
+
     def test_no_save_folder_literal_is_written_into_the_patch(self):
         """A path literal in the generator would reach every variant.
 
@@ -154,52 +202,55 @@ class TheGeneratorAddsNoSavePath(unittest.TestCase):
         prose explaining the rule rather than any emitted string.
         """
         source = GENERATOR.read_text(encoding="utf-8", errors="replace")
-        code = "\n".join(
-            line for line in source.splitlines()
-            if not line.lstrip().startswith("#")
-        )
-        # Only C string literals reach the patched image. Python-side names
-        # like CCollectableItem::SaveState are engine symbols, not paths.
-        literals = re.findall(r'"([^"\n]{4,120})"', code)
-        # A marker alone is not a path. "Last Day of Work Poster" is a store
-        # item and "You bought a Last Day of Work poster." is its message --
-        # both contain the studio name and neither goes near a save folder.
-        # Requiring a path SEPARATOR alongside the marker is what separates a
-        # location from a product name. Without this the check fires on two
-        # shop strings and would have been silenced rather than narrowed,
-        # which is how a guard ends up asserting nothing.
-        # Scoped to marker-plus-separator rather than reusing the image
-        # scan's absolute-path rule: this is Python source, not the emitted
-        # image, and it legitimately contains build-HOST paths that never
-        # reach the player -- "C:/Users/Owner" appears inside the guard that
-        # rejects a leaked build path, and r"C:\Windows" is the WinSxS
-        # lookup default. Flagging those would be flagging the check itself.
-        # A "<placeholder>" in angle brackets is prose describing a path, not
-        # a path: "<" and ">" are not allowed in a Windows file name, so no
-        # usable path constant can hold one. Keep the Game's Own Log's (#555)
-        # manifest entry "Documents\LDW\<executable name>\ldwLog.txt, rolled
-        # to ..." is such a description; it goes to patch-manifest.json, never
-        # into the image (the image scan below still checks every executable).
-        def looks_like_a_path(lit):
-            if re.search(r"<[^<>]+>", lit):
-                return False
-            if not any(marker in lit for marker in SAVE_PATH_MARKERS
-                       if marker not in ("LDW", "ldw")):
-                return False
-            return BACKSLASH in lit or "/" in lit or lit.endswith(":")
-
-        # the narrowing must not blind the check: a real constant still counts
-        self.assertTrue(looks_like_a_path(
-            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "Virtual Families 2"))
-        self.assertFalse(looks_like_a_path(
-            "Documents" + BACKSLASH + "LDW" + BACKSLASH + "<executable name>"
-            + BACKSLASH + "ldwLog.txt"))
-        offenders = sorted(lit for lit in literals if looks_like_a_path(lit))
+        offenders = _save_path_literals(source)
         self.assertEqual(
             offenders, [],
             "the generator emits a save-path literal, which would change save "
             "handling in every variant: %s" % offenders[:4])
 
+
+def _looks_like_a_path(lit):
+    # A marker alone is not a path. "Last Day of Work Poster" is a store
+    # item and "You bought a Last Day of Work poster." is its message --
+    # both contain the studio name and neither goes near a save folder.
+    # Requiring a path SEPARATOR alongside the marker is what separates a
+    # location from a product name. Without this the check fires on two
+    # shop strings and would have been silenced rather than narrowed,
+    # which is how a guard ends up asserting nothing.
+    # Scoped to marker-plus-separator rather than reusing the image
+    # scan's absolute-path rule: this is Python source, not the emitted
+    # image, and it legitimately contains build-HOST paths that never
+    # reach the player -- "C:/Users/Owner" appears inside the guard that
+    # rejects a leaked build path, and r"C:\Windows" is the WinSxS
+    # lookup default. Flagging those would be flagging the check itself.
+    # A "<placeholder>" in angle brackets is prose describing a path, not
+    # a path: "<" and ">" are not allowed in a Windows file name, so no
+    # usable path constant can hold one. Keep the Game's Own Log's (#555)
+    # manifest entry "Documents\LDW\<executable name>\ldwLog.txt, rolled
+    # to ..." is such a description; it goes to patch-manifest.json, never
+    # into the image (the image scan below still checks every executable).
+    if re.search(r"<[^<>]+>", lit):
+        return False
+    if not any(marker in lit for marker in SAVE_PATH_MARKERS
+               if marker not in ("LDW", "ldw")):
+        return False
+    return BACKSLASH in lit or "/" in lit or lit.endswith(":")
+
+
+def _save_path_literals(source):
+    """The string literals in generator source that look like a save path, sorted.
+
+    Comment lines and the lines of a manifest prose value (MANIFEST_PROSE_KEYS) are left out.
+    """
+    prose = _manifest_prose_lines(source)
+    code = "\n".join(
+        line for number, line in enumerate(source.splitlines(), 1)
+        if not line.lstrip().startswith("#") and number not in prose
+    )
+    # Only C string literals reach the patched image. Python-side names
+    # like CCollectableItem::SaveState are engine symbols, not paths.
+    literals = re.findall(r'"([^"\n]{4,120})"', code)
+    return sorted(lit for lit in literals if _looks_like_a_path(lit))
 
 class ThePatchedImageMatchesTheStockImage(unittest.TestCase):
     """Compare a patched build against the verified vanilla executable."""

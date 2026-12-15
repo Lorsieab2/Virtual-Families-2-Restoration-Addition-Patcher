@@ -140,6 +140,16 @@ def clipboard_files_and_picture() -> tuple[list[Path], bytes | None]:
     return files, picture
 
 
+def keep_pasted_picture(folder: Path, picture: bytes, when: datetime) -> Path:
+    """A pasted picture kept as "Pasted <date and time>.png" in ``folder`` (the save's own "Data\\Family Tree\\
+    Pictures", made when missing), through vf2_long_paths: a save folder past MAX_PATH keeps it too. The ordinary path
+    is given back; OSError when it cannot be kept."""
+    path = Path(folder) / f"Pasted {when:%Y-%m-%d %H-%M-%S-%f}.png"
+    lp.long_path(folder).mkdir(parents=True, exist_ok=True)
+    lp.long_path(path).write_bytes(picture)
+    return path
+
+
 class ScrollingTab(ttk.Frame):
     """A notebook page that scrolls when its controls are taller than the window, and sideways when
     its panel is made narrower than the page needs."""
@@ -1068,9 +1078,7 @@ class CanvasTools:
         if picture is not None:
             folder = ft.Edits.path(self.folder, self.game, self.slot).parent / "Pictures"
             try:
-                folder.mkdir(parents=True, exist_ok=True)
-                path = folder / f"Pasted {datetime.now():%Y-%m-%d %H-%M-%S-%f}.png"
-                path.write_bytes(picture)
+                path = keep_pasted_picture(folder, picture, datetime.now())
             except OSError as exc:
                 messagebox.showerror("Family Tree Maker", f"The picture could not be kept: {exc}", parent=self)
                 return "break"
