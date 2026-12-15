@@ -34,6 +34,15 @@ exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles
 `tests/test_save_layout.py` on real folders (the answers are the Python router's), and scans every native source for
 a path built by hand. The inventory's native line numbers below are as they were before this step.
 
+Every routed write goes through one of five functions, and each calls `log_written` right after its file reads back
+as written (section 5, rule 1): `vf2_names.write` (the Names file), `vf2_rename_family._write_atomically` (Rename
+Family, Last Names, the tree's last names and the data files re-keyed with them), `vf2_log_tools._write` (Repair Saves
+& Logs), `vf2_skin_tones._write_atomically` and `vf2_revive._swap_in`. So a writer of any kind that the router sent to
+the older place because of a link logs it, and a new writer that uses one of them does too. The Run Log shows those
+lines (`offline_vf2_patcher_gui.RouterLines`: a line logged on another thread waits for the next Run Log line).
+Copy and Move do not ask `route` for the files they write (`place_like`); they refuse a link in the way instead.
+`tests/test_save_layout_callers.py` (LinkLines) runs each of the five with a link and without one.
+
 `<save>` is the game's save folder. `<save file>` is `Virtual Families 2<n>.ldw`: n = 1..5 is slot n's save and
 n + 20 its previous save (`src/vf2_save_reader.py` FAMILY_SLOTS 33, PREVIOUS_SAVE_OFFSET 34, `save_file_name`
 500-502, `classify_save_file` 518-535). Virtual Families 2 keeps no per-slot settings file (no `Slot <S>.ini`;
@@ -120,6 +129,14 @@ or None when it does not move (section 3, or not a save's file). `route(old)` is
    (a junction or a symbolic link) on the way from the save folder down to it, the file itself included
    (`link_in_the_way`): it is outside the save folder. A reader uses the older place; a writer that builds a path in
    the save's own folder by hand asks `link_in_the_way` first, and refuses and logs it.
+   A writer that asked `route` writes the older place, never through the link, and logs it (main PC, 2026-12-15):
+   right after each write it calls `log_written(path)`, which logs one line when a link is why the file is in the
+   older place, its paths relative to the save folder, and nothing otherwise:
+   `A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\Save 3\Data\Children, so Virtual
+   Families 23.ldw.dat was written in the older place, Virtual Families 2 Patcher Data\Children, instead.`
+   The line goes to the logger `vf2_save_layout` (`LOG`), which the patcher's Run Log shows from step 4 on (the
+   Python callers); stderr when nothing shows it. A reader logs nothing: `route` cannot tell a reader from a writer (writers ask it too), readers run at
+   every check and window, so a line per read would repeat endlessly, and a reader only reads inside the save folder.
 2. Only the older place has the file: the older place.
 3. Only the new place has it: the new place.
 4. Both have it (an older patch wrote after the move, or a backup was restored): the one written last; a tie, the new.

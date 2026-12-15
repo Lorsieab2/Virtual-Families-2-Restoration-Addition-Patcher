@@ -10,6 +10,7 @@ more files moved into the save's own folder by hand; nothing real is touched.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import unittest
 from datetime import datetime
@@ -395,6 +396,113 @@ class Reviewed(Callers):
         relative = layout.older_place("", names.FOLDER, names.file_name(1))
         self.assertEqual(names.Book(self.folder, {relative: kept}).full(1, stored), "Smithington-Fortescue-Longname")
         self.assertEqual(names.Book(self.folder).full(1, stored), stored)
+
+
+class LinkLines(Callers):
+    """The main PC's rule (2026-12-15): a writer that asks the router, with a link on the way to the save's own place
+    (Save 3\\Data\\<Kind>, Save 3\\Data or Save 3), writes the older place, never through the link, and logs one line
+    saying so (vf2_save_layout.log_written, at each routed write: the Names file, rename_family's and Repair's file
+    changes, Skin Tones, Revive); none without a link. The Run Log shows the line."""
+    junction = Reviewed.junction
+    WRITERS = (
+        ("Names", "Virtual Families 23.ldw.txt", lambda f: LinkLines.write_names(f)),
+        ("Children", "Virtual Families 23.ldw.dat",
+         lambda f: __import__("vf2_rename_family")._write_atomically(gen.children_sidecar_path(f, 3), b"data")),
+        ("Item Slots", "Virtual Families 23.ldw.dat",
+         lambda f: log_tools._write(cs.sidecar_path(f, "Item Slots", 3), b"data")),
+        ("Skin Tones", "Virtual Families 23.ldw.dat",
+         lambda f: skin._write_atomically(skin.sidecar_path(f, 3), b"data")),
+        ("Revive", "Virtual Families 23.ldw.dat", lambda f: revive._swap_in(revive.sidecar_path(f, 3), b"data")),
+    )
+
+    @staticmethod
+    def write_names(folder: Path) -> None:
+        book = names.Book(folder)
+        book.add(3, book.store(3, "Aaaaaaaaaaaaaaaaaaaaaaaaa", names.FAMILY_ROOM)[1])
+        book.write_slot(3)
+
+    def link(self, kind: str, levels: int) -> tuple[Path, Path]:
+        """A junction at Save 3 (levels 0), Save 3\\Data (1) or Save 3\\Data\\<kind> (2), to a folder outside, where
+        the kind's folder is made ("the kind was moved" behind the link)."""
+        outside = Path(self._tmp.name) / f"Outside {kind} {levels}"
+        link = self.folder / OWN / "Save 3"
+        for part in ("Data", kind)[:levels]:
+            link = link / part
+        self.junction(link, outside)
+        (outside / Path(*("Data", kind)[levels:])).mkdir(parents=True, exist_ok=True)
+        return link, outside
+
+    def line(self, link: Path, written: Path) -> str:
+        return ("A link (a junction or a symbolic link) was found at " + str(self.rel(link)) + ", so " + written.name
+                + " was written in the older place, " + str(self.rel(written.parent)) + ", instead.")
+
+    def files(self, folder: Path) -> list[Path]:
+        return [p for p in folder.rglob("*") if p.is_file()]
+
+    def test_a_link_at_the_saves_own_folder_data_or_kind_folder_is_logged_by_the_writer(self):
+        for levels in (2, 1, 0):
+            with self.subTest(levels=levels):
+                link, outside = self.link("Names", levels)
+                older = self.older("Names", "Virtual Families 23.ldw.txt")
+                with self.assertLogs(layout.LOG, "WARNING") as logs:
+                    self.write_names(self.folder)
+                self.assertTrue(older.is_file())
+                self.assertEqual(self.files(outside), [])                   # never through the link
+                self.assertEqual([r.getMessage() for r in logs.records], [self.line(link, older)])
+                older.unlink()
+                os.rmdir(link)                                              # the link by itself, then its folders
+                shutil.rmtree(self.folder / OWN)
+
+    def test_every_routed_writer_logs_the_older_place_it_wrote(self):
+        for kind, name, write in self.WRITERS:
+            with self.subTest(kind=kind):
+                link, outside = self.link(kind, 2)
+                older = self.older(kind, name)
+                older.parent.mkdir(parents=True, exist_ok=True)             # Skin Tones only writes over a file
+                with self.assertLogs(layout.LOG, "WARNING") as logs:
+                    write(self.folder)
+                self.assertTrue(older.is_file())
+                self.assertEqual(self.files(outside), [])
+                self.assertEqual([r.getMessage() for r in logs.records], [self.line(link, older)])
+
+    def test_no_line_without_a_link(self):
+        for kind, name, write in self.WRITERS:
+            with self.subTest(kind=kind, place="older"):
+                self.older(kind, name).parent.mkdir(parents=True, exist_ok=True)
+                with self.assertNoLogs(layout.LOG, "WARNING"):
+                    write(self.folder)
+                self.assertTrue(self.older(kind, name).is_file())
+            with self.subTest(kind=kind, place="own"):
+                self.older(kind, name).unlink()
+                self.own(kind, "x", 3).parent.mkdir(parents=True, exist_ok=True)      # the kind moved for Save 3
+                with self.assertNoLogs(layout.LOG, "WARNING"):
+                    write(self.folder)
+                self.assertTrue(self.own(kind, name, 3).is_file())
+
+    def test_the_run_log_shows_the_line(self):
+        import offline_vf2_patcher_gui as gui
+
+        class Text:
+            def __init__(self):
+                self.text = ""
+
+            def insert(self, _where, text):
+                self.text += text
+
+            def configure(self, **_options):
+                pass
+
+            def see(self, _where):
+                pass
+
+        window = type("Window", (), {"_append_log": gui.VF2PatcherGUI._append_log})()
+        window.log_text = Text()
+        gui.show_router_lines(window)
+        self.addCleanup(layout.LOG.removeHandler, gui.ROUTER_LINES)
+        link, _outside = self.link("Names", 2)
+        self.write_names(self.folder)
+        self.assertEqual(window.log_text.text, self.line(link, self.older("Names", "Virtual Families 23.ldw.txt"))
+                         + "\n")
 
 
 class Shipped(unittest.TestCase):
