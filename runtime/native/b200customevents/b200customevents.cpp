@@ -557,12 +557,22 @@ static bool CeConditionHolds(int condition, int person) {
     return condition == 0 || (condition == CE_IF_PRESENTATION && CePresentationReady(person));
 }
 // The person's gender presentation set (on 1: the other sex's style; 0: their own again), once, as the Looks area
-// sets it (the DLL writes the Family History log's "Appearance changed" itself). False: not made -- nobody, the DLL
-// not in the game, it does not know the person, or its file could not be written.
-static bool CePresentationMake(int person, int on) {
+// sets it (the DLL writes the Family History log's "Appearance changed" itself). 1 made; 0 not made, its file could
+// not be written (B200Gender_SetPresentation's 0); -1 not made, it is not ready for them (nobody, the DLL not in the
+// game or not started, or it does not know the person).
+static int CePresentationMake(int person, int on) {
     typedef int (__cdecl *SetFn)(int, int);
     SetFn set = (SetFn)CeGenderProc("B200Gender_SetPresentation");
-    return CePresentationReady(person) && set && set(person, on ? 1 : 0) == 1;
+    if (!CePresentationReady(person)) return -1;
+    int done = set ? set(person, on ? 1 : 0) : -1;
+    return done == 1 ? 1 : done == 0 ? 0 : -1;
+}
+// A presentation effect's b once it was made (CeApplyAll): 1 made, or why it was not.
+enum { CE_REFUSED_NOT_READY = -1, CE_REFUSED_FILE = -2 };
+// Why it could not be made, for the Family History only (the popup's line says "could not be made").
+static const wchar_t *CePresentationWhy(int b) {
+    return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
+                                : L"Change Sex and Gender Presentation is not running for them.";
 }
 
 // One effect: the house's (money, food, mess, cleaning) through the executable at slot -1, or each person's.
@@ -743,11 +753,10 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
 // game killed by an overlong copy). Each line's write truncates (_snwprintf_s / wcsncpy_s with _TRUNCATE).
 enum { CE_LINE_CAP = 1024 };
 
-// The lines of effects `fx` (n of them, changed in place): with `draw`, each amount the DLL draws (money, food and
-// weeds ranges, A Small Package's item, The Weather Machine's weather) drawn once here, so the line says exactly what
-// CeApplyAll then makes; without, the lines of effects already drawn (and made: CeMadeText). A new string (the caller
-// frees it) with one line per effect that changes something, or 0 for none.
-static wchar_t *CeLinesFor(CeEffect *fx, int n, int person, bool draw) {
+// The lines of effects `fx` (n of them, changed in place): each amount the DLL draws (money, food and weeds ranges,
+// A Small Package's item, The Weather Machine's weather) drawn once here, so the line says exactly what CeApplyAll
+// then makes. A new string (the caller frees it) with one line per effect that changes something, or 0 for none.
+static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
     if (n <= 0) return 0;
     size_t cap = (size_t)n * (CE_LINE_CAP + 1) + 1;           // every line at its longest, a "\n" after each
     wchar_t *text = (wchar_t *)malloc(cap * sizeof(wchar_t));
@@ -757,10 +766,10 @@ static wchar_t *CeLinesFor(CeEffect *fx, int n, int person, bool draw) {
     for (int k = 0; k < n; ++k) {
         CeEffect &x = fx[k];
         bool ranged = x.code == CE_MONEY || x.code == CE_FOOD || x.code == CE_WEEDS;
-        if (draw && ranged && x.b > x.a) x.a = CeAmount(x);
-        if (draw && ranged) x.b = x.a;
-        if (draw && x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
-        if (draw && x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
+        if (ranged && x.b > x.a) x.a = CeAmount(x);
+        if (ranged) x.b = x.a;
+        if (x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
+        if (x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
         wchar_t line[CE_LINE_CAP + 1];
         CeEffectLine(x, person, line, CE_LINE_CAP + 1);            // before anything is made: who it reaches now
         if (!line[0]) continue;
@@ -811,6 +820,7 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
         CeEffectLine(fx[k], person, line, CE_LINE_CAP + 1);   // the amounts are drawn already (CeLinesFor)
         if (!line[0]) continue;
         CeLogAdd("Effect", line);
+        if (fx[k].code == CE_PRESENTATION && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
         ++written;
     }
     if (!written) CeLogAdd("Effect", L"(no effect)");
@@ -818,14 +828,22 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
-// A gender presentation is made first, so the Family History line says what was made (b 1 made, -1 refused, kept in
-// `fx` for the result told after it: CeTellMade).
-static void CeApplyAll(CeEffect *fx, int n, int person) {
+// A gender presentation is made first, so the Family History says what was made (b 1 made, or why it was not:
+// CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
+// click, as the change could be made then (CePresentationReady), so only a change that fails as it is made (its file
+// not written) differs from it, and the Family History says so, and why.
+static void CeApplyAll(const CeEffect *fx, int n, int person) {
+    CeEffect made[CE_MAX_EFFECTS];
     if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
-    for (int k = 0; k < n; ++k)
-        if (fx[k].code == CE_PRESENTATION && !fx[k].b) fx[k].b = CePresentationMake(person, fx[k].a) ? 1 : -1;
-    CeLogEffects(fx, n, person);
-    for (int k = 0; k < n; ++k) CeApply(fx[k], person);
+    for (int k = 0; k < n; ++k) {
+        made[k] = fx[k];
+        if (made[k].code == CE_PRESENTATION && !made[k].b) {
+            int done = CePresentationMake(person, made[k].a);
+            made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;
+        }
+    }
+    CeLogEffects(made, n, person);
+    for (int k = 0; k < n; ++k) CeApply(made[k], person);
 }
 
 // The event's record in the Family History log (vf2history_b200.dll, when it is loaded; else nothing): kind 0 a Popup
@@ -883,33 +901,10 @@ static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L"", 0, 0 };
 // amount drawn, for CeApplyAll once the choice is made. Empty: nothing to show (no Result text, no effect, and the
 // event goes on to its next page). A new string the caller frees, as long as all of it (a Result may be 20,000
 // letters: nothing here has a fixed size); 0 only when memory runs out.
-static wchar_t *CeJoinResult(const wchar_t *words, wchar_t *lines, bool ends);
 static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int person, bool ends, CeDrawn &drawn) {
     drawn.count = o.effectCount < CE_MAX_EFFECTS ? o.effectCount : CE_MAX_EFFECTS;
     for (int k = 0; k < drawn.count; ++k) drawn.fx[k] = o.effects[k];
-    return CeJoinResult(words, CeLinesFor(drawn.fx, drawn.count, person, true), ends);
-}
-
-// The result as it was made (after CeApplyAll): its words and each effect's line from what was made, never drawn
-// again, so it says what the Family History says. A new string the caller frees (0 when memory runs out).
-static wchar_t *CeMadeText(const wchar_t *words, const CeDrawn &drawn, int person, bool ends) {
-    CeEffect fx[CE_MAX_EFFECTS];
-    for (int k = 0; k < drawn.count; ++k) fx[k] = drawn.fx[k];
-    return CeJoinResult(words, CeLinesFor(fx, drawn.count, person, false), ends);
-}
-
-// A result that tells of a gender presentation waits for the change: the game's popup is given every result before
-// the click (VF2CustomEventsPopup results[]), so such a result is held back from it and told once the change is
-// made (CeTellMade), as the Virtual Villagers patcher's page says what has just happened (story_graph.inc:8442-8450),
-// a refusal as "could not be made". Every other result is shown as before.
-static bool CeTellsLater(const CeDrawn &drawn) {
-    for (int k = 0; k < drawn.count; ++k)
-        if (drawn.fx[k].code == CE_PRESENTATION) return true;
-    return false;
-}
-
-// `words` then `lines` (freed here), or "(no effect)" when there are none and it ends the event (`ends`).
-static wchar_t *CeJoinResult(const wchar_t *words, wchar_t *lines, bool ends) {
+    wchar_t *lines = CeLinesFor(drawn.fx, drawn.count, person);
     if (!words) words = L"";
     const wchar_t *tail = lines ? lines : ends && !CeEndsNoEffect(words) ? TRW(L"(no effect)") : L"";
     size_t w = wcslen(words), t = wcslen(tail);
@@ -1652,14 +1647,6 @@ static bool PlayCustomEvent(int index) {
     return happened;
 }
 
-// A result held back from the popup (CeTellsLater), told once its effects are made (CeApplyAll): from what was made.
-static void CeTellMade(const wchar_t *title, const wchar_t *words, const CeDrawn &drawn, int person, bool ends,
-                       bool email) {
-    wchar_t *made = CeMadeText(words, drawn, person, ends);
-    if (made && made[0]) CeAsk(title, made, person, email, 0, 0, 0);
-    free(made);
-}
-
 static bool PlayCustomPages(const CeEvent &ev, int person) {
     int page = 0;
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
@@ -1679,22 +1666,19 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         bool labelled = p.choices[0].label[0] != 0;
         int outcome[CE_MAX_CHOICES];
         const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
-        // Each choice's result with its effect lines (every amount drawn now, so the line says what is made); one
-        // that tells of a gender presentation is held back until the change is made (CeTellsLater).
+        // Each choice's result with its effect lines (every amount drawn now, so the line says what is made).
         wchar_t *shown[CE_MAX_CHOICES] = { 0 };
         static CeDrawn drawn[CE_MAX_CHOICES];
-        bool later[CE_MAX_CHOICES] = { false }, ends[CE_MAX_CHOICES] = { false };
         for (int c = 0; c < count; ++c) {
             outcome[c] = CeRollOutcome(p.choices[c], person);
             labels[c] = p.choices[c].label;
             const CeOutcome &o = outcome[c] >= 0 ? p.choices[c].outcomes[outcome[c]] : kCeNoOutcome;
-            ends[c] = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
-            shown[c] = CeResultText(o, o.result, person, ends[c], drawn[c]);
-            later[c] = CeTellsLater(drawn[c]);
-            results[c] = shown[c] && !later[c] ? shown[c] : L"";
+            bool ends = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
+            shown[c] = CeResultText(o, o.result, person, ends, drawn[c]);
+            results[c] = shown[c] ? shown[c] : L"";
         }
-        // A page with only OK: its result in the same popup, under its text (CeWithResult); one told later after it.
-        wchar_t *joined = labelled || later[0] ? 0 : CeWithResult(p.text, results[0]);
+        // A page with only OK: its result in the same popup, under its text (CeWithResult).
+        wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
         int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
                             : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
         if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // not shown, or not answered: none of its effects
@@ -1712,8 +1696,7 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
         if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (later[pick]) CeTellMade(ev.title, o.result, drawn[pick], person, ends[pick], false);
-        else if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
         free(joined);
         for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
@@ -2255,20 +2238,15 @@ static int MePlay(int index, int person) {
     int outcome[CE_MAX_CHOICES];
     const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
     // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event);
-    // one that tells of a gender presentation is held back until the change is made (CeTellsLater), and a choice with
-    // no outcome left says "(no effect)" (kCeNoOutcome).
+    // a choice with no outcome left says "(no effect)" (kCeNoOutcome).
     wchar_t *shown[CE_MAX_CHOICES] = { 0 };
-    const wchar_t *words[CE_MAX_CHOICES];
     static CeDrawn drawn[CE_MAX_CHOICES];
-    bool later[CE_MAX_CHOICES] = { false };
     for (int k = 0; k < choiceCount; ++k) {
         outcome[k] = MeRollOutcome(m, k, person);
         labels[k] = TRW(src.choices[k].label);
         const CeOutcome &o = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]] : kCeNoOutcome;
-        words[k] = o.result[0] ? TRW(o.result) : L"";
-        shown[k] = CeResultText(o, words[k], person, true, drawn[k]);
-        later[k] = CeTellsLater(drawn[k]);
-        results[k] = shown[k] && !later[k] ? shown[k] : L"";
+        shown[k] = CeResultText(o, o.result[0] ? TRW(o.result) : L"", person, true, drawn[k]);
+        results[k] = shown[k] ? shown[k] : L"";
     }
     const wchar_t *text = TRW(src.text);
     wchar_t *withNote = 0;
@@ -2281,8 +2259,7 @@ static int MePlay(int index, int person) {
     const wchar_t *title = TRW(m.title);
     bool email = m.kind == 1;
     // An event with only OK: its outcome's words under its text, in the same popup (CeWithResult).
-    wchar_t *joined = !labelled && choiceCount > 0 && !later[0] ? CeWithResult(withNote ? withNote : text, results[0])
-                                                                 : 0;
+    wchar_t *joined = !labelled && choiceCount > 0 ? CeWithResult(withNote ? withNote : text, results[0]) : 0;
     gMeFill = true;
     int pick = labelled ? CeAsk(title, withNote ? withNote : text, person, email, choiceCount, labels, results)
                         : CeAsk(title, joined ? joined : withNote ? withNote : text, person, email, 0, 0, 0);
@@ -2297,8 +2274,7 @@ static int MePlay(int index, int person) {
     if (choiceCount > 0) {
         if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (later[pick]) CeTellMade(title, words[pick], drawn[pick], person, true, email);
-        else if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }
     gMeFill = false;
     free(joined);
@@ -2522,7 +2498,7 @@ static CeEffect MxEffect(int code, int a, int b, int target) {
 // A mixer's text (freed here) with its effects' lines under it (CeLinesFor: each amount drawn now, so the lines say
 // exactly what CeApplyAll then makes), as every event outcome shows them.
 static wchar_t *MxWithLines(wchar_t *text, CeEffect *fx, int n, int person) {
-    wchar_t *lines = CeLinesFor(fx, n, person, true);
+    wchar_t *lines = CeLinesFor(fx, n, person);
     if (text && lines) text = MxCat(MxCat(text, L"\n\n"), lines);
     free(lines);
     return text;
