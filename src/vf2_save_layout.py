@@ -122,18 +122,34 @@ def _fits(path: str | os.PathLike[str]) -> bool:
     return max(units, _ansi_length(text)) + HELPER_ROOM < MAX_PATH
 
 
+def link_in_the_way(path: str | os.PathLike[str]) -> Path | None:
+    """The first link (a junction or a symbolic link: vf2_long_paths.is_link) on the way from the save folder down to
+    `path`, a place in the save's own folder (SAVES\\Save <S>\\...) or the older layout's (DATA\\...), `path` itself
+    included; None when there is none, or `path` is in neither. A file there would be read from, or written into, the
+    place the link names, outside the save folder: a reader uses the other place instead (route), and a writer that
+    builds such a path by hand refuses and logs it."""
+    parts = Path(path).parts
+    for k in range(len(parts) - 1, -1, -1):
+        if parts[k].casefold() in (SAVES.casefold(), DATA.casefold()):
+            return lp.link_on_the_way(Path(*parts[:k]) if k else Path(), Path(*parts[k:]))
+    return None
+
+
 def route(old_path: str | os.PathLike[str]) -> Path:
     """The one place to read AND write a file of the older layout (docs/per-save-folders.md section 5):
-    a new place that does not fit MAX_PATH is never used; only one place has the file: that one; both: the one written
-    last (a tie: the new); neither: the new place once the save's own folder of that kind exists, else the older one.
-    A file that does not move: its own path."""
+    a new place that does not fit MAX_PATH, or that a link is on the way to (link_in_the_way), is never used; only one
+    place has the file: that one; both: the one written last (a tie: the new); neither: the new place once the save's
+    own folder of that kind exists, else the older one. A helper file goes where its file goes: the length checked is
+    the file's own (HELPER_ROOM is the helper names' room). A file that does not move: its own path."""
     old = Path(old_path)
     new = per_save_place(old)
-    if new is None or not _fits(new):
+    if new is None:
         return old
     kind = KINDS[_KIND_NAMES[new.parent.name.casefold()]]
     unit = _unit_name(old.name, kind)
     old_unit, new_unit = old.with_name(unit), new.with_name(unit)
+    if not _fits(new_unit) or link_in_the_way(new_unit) is not None:
+        return old
     old_there, new_there = _there(old_unit), _there(new_unit)
     if old_there is False and new_there is False:
         return new if lp.long_path(new.parent).is_dir() else old
@@ -147,7 +163,10 @@ def route(old_path: str | os.PathLike[str]) -> Path:
 
 
 def both_places(old_path: str | os.PathLike[str]) -> list[Path]:
-    """Every place a file of the older layout is: the older one first, then the save's own; none when it is nowhere."""
+    """Every place a file of the older layout is: the older one first, then the save's own; none when it is nowhere.
+    A save's own place that a link is on the way to (link_in_the_way) is in no save's folder: it is left out."""
     old = Path(old_path)
     new = per_save_place(old)
+    if new is not None and link_in_the_way(new) is not None:
+        new = None
     return [p for p in (old, new) if p is not None and _there(p) is not False]
