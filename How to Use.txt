@@ -112,6 +112,9 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Its Owned Upgrades... button ticks every one-time upgrade the family
      owns (renovations, Anti-spam Software, Maid, Brokerage Account...);
      change the ticks and Apply: it asks first, and turning one on is free.
+     Each one unticked asks "Remove X? It is not refunded, and you can buy
+     it again later." (No is the default), then says "X was removed. No
+     refund was issued."
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat

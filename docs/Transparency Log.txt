@@ -4548,6 +4548,18 @@ Story / Cheat Upgrades (B212 (PREVIEW); after B211; not live tested)
   (no removal route), the renovation styles and Bathroom 2 remodels (a
   look chosen), services and consumables. A version 1 executable greys
   the button out.
+- Owned Upgrades' removal (the owner, Q50, both Virtual Families
+  patchers): each upgrade turned off is asked about on its own, Yes / No
+  with No the default: "Remove X? It is not refunded, and you can buy it
+  again later." (X is the name the window shows; the Brokerage Account's
+  question adds that its rate drops to 1%). Once the executable's setOwned
+  answers that it is no longer owned, "X was removed. No refund was
+  issued."; one the game did not remove is named in "The game did not
+  change these:" instead. The upgrades turned on still share one question.
+  The Family History record is unchanged (the executable's "Owned
+  Upgrades" Cheat record, owned -> not owned). vf2story_b200.dll only (no
+  executable change). The translation template gains the two lines and
+  drops "Turn off:"; vf2tr_b200.dll's format list gains the two.
 - Needs: the 32-variant executable matrix rebuilt, then the string table
   rows regenerated (gen_vf2_patch_strings.py); a live check.
 
