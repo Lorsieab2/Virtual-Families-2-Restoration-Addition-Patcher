@@ -472,6 +472,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "content_notes",
     "more_events",
     "every_event_can_happen",
+    "events_scale_with_money",
     "keep_game_log",
     "change_sex_and_gender",
     "original_looks",
@@ -958,6 +959,19 @@ SETTINGS = [
         "id": "every_event_can_happen",
         "label": "Every Random Event Can Happen",
         "description": "The Virtual Villagers Fun Patcher's Every Island Event Can Happen, for Virtual Families 2's Random Events (the Virtual Families 1 patcher's Every Random Event Can Happen). More Events' added events can happen at any time: their age limits (an event for a child, a teen or an adult) and their needs (night, two people at home, a kind of weather) are skipped. Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free slot in the tray. The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (the game shows it as a popup), so nothing changes for it. The game's own events, how often events come and how one is chosen stay as in the normal game. **Needs More Events (and Custom Events).** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "events_scale_with_money",
+        "label": "Random Events Scale With Money",
+        "description": "Random Events' money gains and losses grow with what the family has: each amount becomes the game's own amount plus a tenth of the family's money at that moment, rounded down, and never less than the game's own amount. For example, with $5,000 a gain of $50 becomes $550, and a loss of $50 becomes a loss of $550. The money of 30 of the game's events is scaled: every Random Event whose words show its amount (the bills, fees, gifts, rebates and prizes of the Email Events, The Neighborhood Childrens Association, The Neighborhood Aesthetic Society, The Birdwatcher Society, The Photo Contest, The Community Association, The Talent Scout's advance, The Mysterious Collector's offer, the Scratch-Off Lottery Ticket's prize, The Rare Bird's bill and the delivery fee of The Delivery Truck) and The Broken Window. Their popups show the scaled amount (they print the amount the game set). A price an event's words name before you choose (the $20 lottery ticket, the $10 contest entries and the contests' named prizes, the cleaning and landscaping services, the career training, the trainer, and the sellers and the fundraiser at the door) stays the game's own, as its words say, and so does the pay a career brings after Professional Network, Professional Association Award or Professional Career Training (the 0.1-10x Salary Payouts slider's). More Events' money gains and losses grow the same way, and their lines show the scaled amount; The Family Trip's price stays what its button says. Custom Events keep their own amounts. Money never goes below $0, as in the game. Nothing is saved, so the patch can be ticked or unticked at any time. **Needs the Family History log (its DLL loads this patch's DLL).** Off by default and in Owner's Defaults, as the Virtual Villagers Fun Patcher's; Select All Patches ticks it. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Family History log's DLL; unticking the setting removes them.",
+        # The owner's decision Q55 ("Scale by money only", 2026-12-15): the Virtual Families 1 patcher's
+        # EventsScaleWithMoney, the Virtual Villagers Fun Patcher's Island Events Scale With Stored Food and Tech Points
+        # with the family's money. Off in Default Patches AND Owner's Defaults (VV's STORED row is off there; the main
+        # PC, 2026-12-15); Select All ticks it like any other non-experimental row. DLL only: vf2history_b200.dll loads
+        # vf2moneyevents_b200.dll (runtime/native/b200moneyevents), so no executable byte changes; its records require
+        # family_history too (setting_dependencies). NOT PROVEN: runtime/b200_money_events_sites.py.
         "default": False,
         "category": "optional",
     },
@@ -2056,6 +2070,61 @@ def family_statistics_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "family_history", "family_statistics"],
             "note": note + " Disabling Family Statistics removes only this exact file.",
+        })
+    return records
+
+
+MONEY_EVENTS_DLL_NAME = "vf2moneyevents_b200.dll"
+MONEY_EVENTS_INI_NAME = "vf2moneyevents.ini"
+MONEY_EVENTS_INI_TEXT = "[Patches]\r\nEventsScaleWithMoney=1\r\n"
+# runtime/b200_money_events_sites.py PROVEN: its pins come from the desktop IslandEvents.obj and are NOT PROVEN on a
+# B200 core executable yet; no bundle ships the DLL until they are (tests/test_b200_money_events.py keeps both equal).
+MONEY_EVENTS_PINS_PROVEN = False
+
+
+def money_events_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Random Events Scale With Money: its DLL and one-line ini, beside the game only while the setting AND the Family
+    History log are on. No executable byte: the Family History DLL (itself loaded by the executable's .vf2hist loader)
+    loads vf2moneyevents_b200.dll when vf2moneyevents.ini says EventsScaleWithMoney=1, after its own pins are proved.
+    A build without the Family History loader (no FamilyHistory contract), or no --money-events-dll, gets no records
+    (the row is then not offered); a DLL whose pins are NOT PROVEN is refused."""
+    if not isinstance(build_manifest_data.get("FamilyHistory"), dict) or dll_path is None:
+        return []
+    if not MONEY_EVENTS_PINS_PROVEN:
+        raise ValueError("Random Events Scale With Money's pins are NOT PROVEN on a B200 core executable "
+                         "(runtime/b200_money_events_sites.py); prove them before shipping --money-events-dll.")
+    if not dll_path.is_file() or dll_path.name != MONEY_EVENTS_DLL_NAME:
+        raise ValueError(f"--money-events-dll must be an existing {MONEY_EVENTS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Random Events Scale With Money DLL")
+    data = dll_path.read_bytes()
+    if b"B200MoneyEvents_Startup" not in data or b"B200MoneyEvents_Scale" not in data:
+        raise ValueError("The Random Events Scale With Money DLL must be the shipped build (exports "
+                         "B200MoneyEvents_Startup and B200MoneyEvents_Scale).")
+    payload_dir = bundle_dir / "payload" / "MoneyEvents"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / MONEY_EVENTS_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / MONEY_EVENTS_INI_NAME
+    staged_ini.write_bytes(MONEY_EVENTS_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Random Events Scale With Money companion DLL, loaded by the Family History DLL."),
+        (staged_ini, "Random Events Scale With Money switch (EventsScaleWithMoney=1) read by the Family History DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "family_history", "events_scale_with_money"],
+            "note": note + " Disabling Random Events Scale With Money removes only this exact file.",
         })
     return records
 
@@ -7430,6 +7499,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.family_statistics_dll).resolve() if getattr(args, "family_statistics_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(money_events_asset_patches(
+            bundle_dir,
+            Path(args.money_events_dll).resolve() if getattr(args, "money_events_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(last_names_asset_patches(
             bundle_dir,
             Path(args.last_names_dll).resolve() if getattr(args, "last_names_dll", None) else None,
@@ -8151,6 +8225,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--money-events-dll", help="The built vf2moneyevents_b200.dll (runtime\\native\\build_b200moneyevents.bat) to ship behind the events_scale_with_money setting (the Family History DLL loads it, so it also needs family_history). Refused while its pins are NOT PROVEN.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")
     parser.add_argument("--up-to-28-children-dll", help="The built vf2kids_b200.dll (runtime\\native\\build_b200kids.bat) to ship behind the up_to_28_children setting. Required when the build has the Up to 28 Children loader.")

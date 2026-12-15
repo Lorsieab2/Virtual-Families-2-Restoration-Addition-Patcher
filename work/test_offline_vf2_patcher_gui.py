@@ -1753,6 +1753,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
                                              "more_events", "every_event_can_happen",
+                                             # off by default and in Owner's Defaults, as VV's STORED row (Q55)
+                                             "events_scale_with_money",
                                              "learning_skills_never_fails",
                                              # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
                                              "revive"} - self.SLIDERS
@@ -1774,7 +1776,9 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         # Learning Skills Never Fails is off there too, as in the Virtual Villagers patcher (owner, 2026-12-03)
         # Sharp Full Screen Picture (AI 4K Filter) is on there (owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."); Big Game
         # Window (Fix Vanilla Game Bugs) too
-        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails"}
+        # Random Events Scale With Money is off there too, as VV's STORED row (the main PC, 2026-12-15, Q55)
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails",
+                             "events_scale_with_money"}
         self.assertEqual(self.ticked(), owners)
         self.assertIn("sharp_picture", self.ticked())
         self.assertIn("fix_vanilla_game_bugs", self.ticked())
@@ -1796,6 +1800,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                                                    "content_notes", "content_filters"}
                          - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
         self.assertIn("learning_skills_never_fails", self.ticked())
+        self.assertIn("events_scale_with_money", self.ticked())   # off in both defaults, ticked by Select All (Q55)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())

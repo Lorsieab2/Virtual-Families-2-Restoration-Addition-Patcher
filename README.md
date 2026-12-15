@@ -601,11 +601,12 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-82 now (79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+83 now (82 before **Random Events Scale With Money**; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 82 defined, less 2
-without packaged assets, plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 83 defined, less 2
+without packaged assets, less 1 held (**Random Events Scale With Money**, until its pins are proved on the B200
+executable), plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -1400,6 +1401,20 @@ release bundle, like almost everything else)
   program is never replaced; the state file is versioned. `vf2stats_b200.dll` holds no game address:
   `vf2history_b200.dll` loads it (switch `vf2stats.ini`) and chains theGameState's Save slot 14 for it, proved by a
   new pin (`gs_save`) in `runtime/b200_history_sites.py`. **Not live tested** -- see `docs/FAMILY_STATISTICS.md`.
+
+- **Random Events Scale With Money** (`events_scale_with_money`, an Optional patch, **off by default and in Owner's
+  Defaults**, ticked by Select All, **requires the Family History log**; new after B213, **DLL only: no executable
+  byte**) - the owner's Q55 ("Scale by money only", 2026-12-15), the Virtual Families 1 patcher's row and the Virtual
+  Villagers patcher's Island Events Scale With Stored Food and Tech Points with the family's money: a Random Event's
+  money gain or loss becomes the game's own amount plus a tenth of the family's money (whole dollars, rounded down;
+  none at $0 or less), never less than the game's own, sign kept, within a 32-bit int. 30 of the game's events (those
+  whose words show the amount, and The Broken Window's hidden roll); a price the words name before the choice and the
+  career pay of Professional Network, Professional Association Award and Professional Career Training stay the
+  game's. More Events are scaled the same way (vf2customevents_b200.dll asks the DLL; The Family Trip's price is
+  not); Custom Events are not. `vf2moneyevents_b200.dll` holds no game address: `vf2history_b200.dll` loads it
+  (switch `vf2moneyevents.ini`) after its own pins are proved, and it retargets three calls (the event dialog's two
+  compose calls and The Broken Window's money call). **Its pins (`runtime/b200_money_events_sites.py`) are NOT PROVEN
+  on a B200 core executable yet; the exporter refuses the DLL until they are. Not live tested.**
 
 - **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Fix Vanilla Game Bugs** and, since
   the owner's answer of 2026-12-13, no Cheat Upgrades; DLL only) -

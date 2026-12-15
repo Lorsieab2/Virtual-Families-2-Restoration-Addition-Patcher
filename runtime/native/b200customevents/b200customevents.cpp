@@ -666,6 +666,21 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
     }
 }
 
+// Random Events Scale With Money (vf2moneyevents_b200.dll, loaded by the Family History DLL only while that setting is
+// on; runtime/b200_money_events_sites.py): a More Event's money gain or loss grows by a tenth of the family's money,
+// by the rule that DLL keeps (B200MoneyEvents_Scale), drawn once in CeLinesFor so the line says what is made. The
+// Family Trip's price stays what its button says, and Custom Events (the player's own) keep their own amounts.
+static bool gMePlaying;     // a More Event or mixer is being played (MeHappen)
+static bool gMeTripPrice;   // The Family Trip is being drawn (MxPlay)
+
+static int MeMoneyScaled(int amount) {
+    if (!gMePlaying || gMeTripPrice) return amount;
+    HMODULE money = GetModuleHandleW(L"vf2moneyevents_b200.dll");
+    typedef int(__cdecl *MoneyScaleFn)(int);
+    MoneyScaleFn scale = money ? (MoneyScaleFn)GetProcAddress(money, "B200MoneyEvents_Scale") : 0;
+    return scale ? scale(amount) : amount;
+}
+
 // A line is cut at this many letters (a translation that long is a mistake; the line is still shown, never the
 // game killed by an overlong copy). Each line's write truncates (_snwprintf_s / wcsncpy_s with _TRUNCATE).
 enum { CE_LINE_CAP = 1024 };
@@ -685,6 +700,7 @@ static wchar_t *CeLinesFor(CeEffect *fx, int n, int person) {
         bool ranged = x.code == CE_MONEY || x.code == CE_FOOD || x.code == CE_WEEDS;
         if (ranged && x.b > x.a) x.a = CeAmount(x);
         if (ranged) x.b = x.a;
+        if (x.code == CE_MONEY) x.a = x.b = MeMoneyScaled(x.a);   // More Events only (Random Events Scale With Money)
         if (x.code == ME_WEATHER) x.a = CeRandom(2) ? ME_WEATHER_FOGGY : ME_WEATHER_RAINING;
         if (x.code == ME_TRAY_ITEM) x.a = ME_TRAY_FIRST + (int)CeRandom(ME_TRAY_ITEMS);
         wchar_t line[CE_LINE_CAP + 1];
@@ -2478,7 +2494,11 @@ static bool MxNews(int person) {
 static int MxPlay(int m, int person) {
     gMeFill = true;                       // (an older executable's window leaves full screen itself: CeShowPopup)
     int choice = -1;
-    if (m == MX_TRIP) choice = MxTrip(person);
+    if (m == MX_TRIP) {
+        gMeTripPrice = true;              // the trip's price stays what its button says
+        choice = MxTrip(person);
+        gMeTripPrice = false;
+    }
     else if (m == MX_MILESTONE) choice = MxMilestone(person) ? -1 : -2;
     else choice = MxNews(person) ? -1 : -2;
     gMeFill = false;
@@ -2489,7 +2509,9 @@ static int MxPlay(int m, int person) {
 static int MeHappen(int index, int person) {
     CeLogReset();
     gCeLogging = true;
+    gMePlaying = true;
     int choice = MeIsMixer(index) ? MxPlay(index - ME_COUNT, person) : MePlay(index, person);
+    gMePlaying = false;
     gCeLogging = false;
     if (choice == CE_NOT_SHOWN) return 0;   // the game could not show it: no effects, not counted
     gHost->effect(ME_EVENT_DONE, 0, -1);    // the game's two event achievements, as its FireEvent counts an event
