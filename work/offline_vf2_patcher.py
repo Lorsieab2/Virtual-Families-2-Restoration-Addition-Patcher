@@ -1549,6 +1549,113 @@ def hd_art_source(scale: int) -> Path | None:
     return None
 
 
+# HD art over the size gate (work/hd_art_zips.py; the owner's release rule): when the art would take the release zip
+# to the gate, a scale ships in zips of its own beside it ("<release>-HD-Art-vf2-<k>x[-part-<n>-of-<m>].zip"), each
+# extracted into this folder, and the release's manifest.json lists them (hd_art_downloads: each zip's name, scale,
+# size and SHA-256, and each of its files' size and SHA-256). There is no installer: the ready check finds every file
+# listed, its size and SHA-256 (each file hashed once, then trusted while its size and time stay the same), and until
+# they are all in, HD stays off and the patcher names every zip of that scale.
+HD_ART_DOWNLOADS_KEY = "hd_art_downloads"
+HD_ART_READY_CACHE = "hd_art/ready_cache.json"
+# The words, as the Upscaling tab shows them (offline_vf2_patcher_gui.PICTURE_HD_NOT_DOWNLOADED, the same English) and
+# the Run Log writes them.
+HD_ART_NOT_DOWNLOADED = "{scale}x HD Graphics (art not downloaded: {parts})"
+_HD_ART_HASHES: dict[str, tuple[int, int, str]] = {}    # path -> (size, mtime_ns, SHA-256), this run's
+
+
+def _patcher_files_folder() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def hd_art_downloads(folder: Path | None = None) -> list[dict]:
+    """The release's HD art zips (manifest.json's hd_art_downloads beside this script), [] when there are none (every
+    scale ships inside the release zip, and in the repository)."""
+    try:
+        data = json.loads(((folder or _patcher_files_folder()) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get(HD_ART_DOWNLOADS_KEY) if isinstance(data, dict) else None
+    return [row for row in rows if isinstance(row, dict) and isinstance(row.get("files"), dict)
+            and isinstance(row.get("name"), str)] if isinstance(rows, list) else []
+
+
+def _hd_art_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def hd_art_missing(scale: int, folder: Path | None = None, hash_files: bool = True) -> list[str]:
+    """[] when the art for `scale` is all in: every file the release's HD art zips for that scale hold is in this
+    folder, its size and SHA-256 the ones manifest.json lists (or the scale ships inside the release zip). Otherwise
+    the names of every zip of that scale. hash_files False (the Upscaling tab): sizes, and the hashes already known,
+    only; nothing is read."""
+    folder = folder or _patcher_files_folder()
+    rows = [row for row in hd_art_downloads(folder) if row.get("scale") == scale]
+    if not rows:
+        return []
+    names = [row["name"] for row in rows]
+    wanted: dict[str, dict] = {}
+    for row in rows:
+        wanted.update(row["files"])
+    found = {}
+    for rel, want in wanted.items():
+        parts = rel.split("/")
+        if not isinstance(want, dict) or any(p in ("", ".", "..") for p in parts) or ":" in rel:
+            return names
+        try:
+            st = (folder / rel).stat()
+        except OSError:
+            return names
+        if st.st_size != want.get("size"):
+            return names
+        found[rel] = (st.st_size, st.st_mtime_ns)
+    cache_path = folder / HD_ART_READY_CACHE
+    try:
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        cache = cache if isinstance(cache, dict) else {}
+    except (OSError, ValueError):
+        cache = {}
+    changed = False
+    for rel, (size, mtime) in found.items():
+        key = str(folder / rel)
+        known = _HD_ART_HASHES.get(key)
+        sha = known[2] if known and known[:2] == (size, mtime) else None
+        if sha is None:
+            row = cache.get(rel)
+            if isinstance(row, list) and len(row) == 3 and row[:2] == [size, mtime]:
+                sha = row[2]
+        if sha is None:
+            if not hash_files:
+                continue
+            try:
+                sha = _hd_art_sha256(folder / rel)
+            except OSError:
+                return names
+            cache[rel] = [size, mtime, sha]
+            changed = True
+        _HD_ART_HASHES[key] = (size, mtime, sha)
+        if sha != wanted[rel].get("sha256"):
+            return names
+    if changed:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(cache, indent=1) + "\n", encoding="utf-8")
+        except OSError:
+            pass                                      # hashed again next time
+    return []
+
+
+def hd_art_not_downloaded(scale: int, names: list[str]) -> str:
+    """The Run Log's line for art not all in: HD_ART_NOT_DOWNLOADED and that HD stays off until the scale's zip is
+    extracted, or every part of it (as the README says it)."""
+    until = "every part is" if len(names) > 1 else "it is"
+    return ("HD Graphics: " + HD_ART_NOT_DOWNLOADED.format(scale=scale, parts=", ".join(names))
+            + f". HD Graphics stays off until {until} extracted into the patcher folder.")
+
+
 def _package_hd_art():
     """src/package_hd_art.py (the Virtual Villagers Fun Patcher's, byte for byte), beside this script."""
     folder = Path(__file__).resolve().parent
@@ -1671,8 +1778,9 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
     (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength` / `kept_hd`: the folder's own
     choices from before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength,
     read_sharp_picture_hd), used when the run names none (black bars, the AI 4K Filter, Strength 50 and HD Graphics
-    Disabled when there are none either). Then HD Graphics' art for the scale written (none when Disabled or not
-    installed), checked against the files the patched folder now has."""
+    Disabled when there are none either); HD off while that scale's art is not all downloaded (hd_art_missing: said in
+    the log). Then HD Graphics' art for the scale written (none when Disabled or not installed), checked against the
+    files the patched folder now has."""
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / SHARP_PICTURE_INI
     old = folder / OLD_SHARP_PICTURE_INI
@@ -1685,6 +1793,13 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
     if hd is None:
         hd = SHARP_PICTURE_HD_DEFAULT if kept_hd is None else kept_hd
     installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
+    missing = hd_art_missing(hd) if hd and installed else []
+    if missing:
+        log_process_event(process_log, phase="apply", kind="hd_art_not_downloaded", status="skipped",
+                          output_file_path=HD_ART_REL, scale=hd, zips=missing)
+        if emit is not None:
+            emit(hd_art_not_downloaded(hd, missing))
+        hd = 0
     _write_sharp_picture_ini(target, old, installed, fit, style, strength, hd, process_log)
     had_art = resolve_under_game_dir(output_dir, HD_ART_REL).exists()
     try:
@@ -2692,6 +2807,85 @@ def remove_output_entry(path: Path) -> None:
         path.unlink()
 
 
+def _real_path(path: Path) -> Path:
+    """`path` with every link resolved (realpath on its long form), as an ordinary path."""
+    return plain_path(os.path.realpath(long_path(path)))
+
+
+def _real_folder(path: Path) -> str:
+    """`path` with every link resolved, for a case-insensitive comparison."""
+    return os.path.normcase(os.fspath(_real_path(path))).rstrip("\\/")
+
+
+def _inside_or_same(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def refuse_looping_links(source_folder: Path, output_folder: Path | None = None) -> list[tuple[Path, Path]]:
+    """The game folder is copied THROUGH its links (a junction or symbolic link is copied as the folder or file it
+    points to, as the Virtual Villagers patcher's copy does: src/vv_fun_patcher.py _refuse_looping_links), but never
+    through one that points back at a folder the copy is already inside -- the game folder itself, a folder holding
+    it, or (inside a linked folder) the linked folder or one holding it: copying that would never end.  Nor through
+    one to the modded output folder (``output_folder``), a folder holding it or one inside it, whose copy would read
+    what it writes, nor through one to a place that is not there, whose files would be missing from the copy.  The
+    links are found without following any (vf2_long_paths.walk), and each linked folder is checked the same way
+    before it is counted on, so this check cannot loop itself.  The game folder's own .vf2_patch_backups is never
+    copied, so nothing in it (nor the folder itself, if it is a link) is checked or followed.  Returns each link the
+    copy goes through, with the place it points to, for the Run Log."""
+    output = None if output_folder is None else _real_folder(Path(output_folder))
+    followed: list[tuple[Path, Path]] = []
+
+    def check(folder: Path, inside: list[str], top: bool = False) -> None:
+        found: list[Path] = []
+        for here, folders, _files in lp.walk(folder, found):
+            if top and here == folder:
+                folders[:] = [name for name in folders if name != DEFAULT_BACKUP_ROOT]
+        if top:                                 # the backups are never copied (prepare_output_dir): never looked at
+            found = [link for link in found if link != folder / DEFAULT_BACKUP_ROOT]
+        for link in sorted(found, key=lambda path: str(path).casefold()):
+            target = _real_path(link)
+            real = _real_folder(link)
+            if any(_inside_or_same(place, real) for place in inside + [_real_folder(link.parent)]):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, a folder the copy would already be inside, so the copy would never end. Nothing "
+                    "was copied. Remove that link and patch again (removing a link does not delete what it "
+                    "points to)."
+                )
+            if output is not None and (_inside_or_same(output, real) or _inside_or_same(real, output)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, the modded output folder or a folder holding it or inside it, so the copy would "
+                    "read what it writes. Nothing was copied. Remove that link and patch again (removing a link "
+                    "does not delete what it points to)."
+                )
+            if not os.path.exists(long_path(link)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, which is not there, so its files would be missing from the copy. Nothing was "
+                    "copied. Put back what it points to, or remove that link, and patch again."
+                )
+            followed.append((plain_path(link), target))
+            check(target, inside + [real])
+
+    check(Path(source_folder), [_real_folder(Path(source_folder))], top=True)
+    return followed
+
+
+def game_folder_entries(source_folder: Path) -> list[Path]:
+    """Every folder and file under the game folder (``source_folder``, a long path), THROUGH its links: a linked
+    folder's files are listed as the game folder's own, under the link's name, and a link to a file as the file.
+    refuse_looping_links must have passed first, so none of them loops.  The game folder's own .vf2_patch_backups is
+    never copied, so it is not entered (nor any link in it followed)."""
+    found: list[Path] = []
+    for here, folders, files in os.walk(source_folder, followlinks=True):
+        if Path(here) == Path(source_folder):
+            folders[:] = [name for name in folders if name != DEFAULT_BACKUP_ROOT]
+            files = [name for name in files if name != DEFAULT_BACKUP_ROOT]
+        found.extend(Path(here) / name for name in folders + files)
+    return found
+
+
 def check_output_dir_refresh_allowed(game_dir: Path, output_dir: Path) -> None:
     """Refuse an output folder the refresh must not touch.
 
@@ -2729,6 +2923,13 @@ def prepare_output_dir(
     if output_root == source_root:
         return
     check_output_dir_refresh_allowed(game_dir, output_dir)
+    # Before the refresh empties anything: a link inside the game folder is copied through, but never one back to
+    # it (refuse_looping_links), and each one followed is named in the Run Log.
+    followed = refuse_looping_links(game_dir, output_dir)
+    for link, target in followed:
+        emit_progress(args, f"Copying through a link: {link} is a link (a junction or symbolic link) to {target}; "
+                            "what it points to is copied into the modded folder as real files, and nothing is "
+                            "written there.")
     if output_root.exists() and any(output_root.iterdir()):
         emit_progress(args, f"Refreshing modded output folder from vanilla install: {output_root}")
         for child in output_root.iterdir():
@@ -2757,7 +2958,7 @@ def prepare_output_dir(
     output_root.mkdir(parents=True, exist_ok=True)
     normalized_skips = {str(Path(path)) for path in skip_rel_paths}
     walk_root = long_path(source_root)
-    for source in lp.rglob(walk_root, "*"):                 # never into a link (vf2_long_paths.walk)
+    for source in game_folder_entries(walk_root):           # through its links, none looping (checked above)
         rel = source.relative_to(walk_root)
         if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
             continue
@@ -2790,8 +2991,10 @@ def planned_output_game_files(
     planned.update(str(Path(str(check.get("output_file_path") or check["file_path"]))) for check in asset_checks)
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
+        # As prepare_output_dir copies it: through its links, never one back to it.
+        refuse_looping_links(game_dir, output_dir)
         walk_root = long_path(game_dir)
-        for source in lp.rglob(walk_root, "*"):             # never into a link (vf2_long_paths.walk)
+        for source in game_folder_entries(walk_root):
             rel = source.relative_to(walk_root)
             if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
                 continue

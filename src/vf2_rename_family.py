@@ -401,13 +401,9 @@ def history_record(old: str, new: str, when: datetime, number: int) -> str:
 
 def log_rename(folder: Path, slot: int, old: str, new: str, when: datetime) -> Path | None:
     """Add a "Family Renamed" record to the slot's newest Family History file, numbered after every earlier one
-    in all of its files, if the log exists; returns the file written. Old files keep their header."""
-    logs = history_folder(folder, slot)
-    files = []
-    k = 1
-    while lp.long_path(logs / f"Family History {k}.txt").is_file():
-        files.append(logs / f"Family History {k}.txt")
-        k += 1
+    in all of its files, if the log exists; returns the file written. Old files keep their header. A log with a link
+    (a junction or a symbolic link) on its way gets none (vf2_family_history.appendable)."""
+    files = family_history.appendable(folder, slot)
     if not files:
         return None
     number = 1
