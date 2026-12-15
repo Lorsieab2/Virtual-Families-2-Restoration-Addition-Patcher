@@ -38,6 +38,8 @@ __pycache__/
 !/work/*.hpp
 !/work/*.rsp
 !/work/*.json
+# The work suite's pytest settings (as the repository's pytest.ini; its own, so work\ stays its rootdir).
+!/work/pytest.ini
 # ...but never the GUI's local settings: save_saved_paths() writes the
 # operator's own vanilla_game_dir and modded_output_dir into this file
 # beside the patcher, so tracking it dirties the tree on every GUI run
