@@ -1410,8 +1410,10 @@ release bundle, like almost everything else)
   none at $0 or less), never less than the game's own, sign kept, within a 32-bit int. 30 of the game's events (those
   whose words show the amount, and The Broken Window's hidden roll); a price the words name before the choice and the
   career pay of Professional Network, Professional Association Award and Professional Career Training stay the
-  game's. More Events are scaled the same way (vf2customevents_b200.dll asks the DLL; The Family Trip's price is
-  not); Custom Events are not. `vf2moneyevents_b200.dll` holds no game address: `vf2history_b200.dll` loads it
+  game's. More Events are scaled the same way (vf2customevents_b200.dll asks the DLL), except The Family Trip's price
+  and an amount their words fix: a price a button names (The Ice Cream Truck's $15, Fix-It Afternoon's $20 call, The
+  Lost Tooth's dollar) or a small amount the words name (Lost Tooth's coin under the pillow, Lost Cat Found's small
+  thank-you, the Yard Sale's loose change, the library's forgiven late fee); Custom Events are not. `vf2moneyevents_b200.dll` holds no game address: `vf2history_b200.dll` loads it
   (switch `vf2moneyevents.ini`) after its own pins are proved, and it retargets three calls (the event dialog's two
   compose calls and The Broken Window's money call). **Its pins (`runtime/b200_money_events_sites.py`) are NOT PROVEN
   on a B200 core executable yet; the exporter refuses the DLL until they are. Not live tested.**

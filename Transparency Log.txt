@@ -323,7 +323,8 @@ Changelog
   Owner's Defaults; needs the Family History log): a Random Event's money
   gain or loss becomes the game's own amount plus a tenth of the family's
   money, never less than the game's own; More Events are scaled the same
-  way, Custom Events are not. Writes no file while the game runs and keeps
+  way, except an amount their words fix (a price a button names, a coin, a
+  small thank-you, loose change, a late fee), Custom Events are not. Writes no file while the game runs and keeps
   nothing in the save. Installs vf2moneyevents_b200.dll and
   vf2moneyevents.ini only while it and the Family History log are on; the
   Family History DLL loads it (no executable byte of its own). Its pins are

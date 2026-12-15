@@ -669,12 +669,16 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
 // Random Events Scale With Money (vf2moneyevents_b200.dll, loaded by the Family History DLL only while that setting is
 // on; runtime/b200_money_events_sites.py): a More Event's money gain or loss grows by a tenth of the family's money,
 // by the rule that DLL keeps (B200MoneyEvents_Scale), drawn once in CeLinesFor so the line says what is made. The
-// Family Trip's price stays what its button says, and Custom Events (the player's own) keep their own amounts.
+// Family Trip's price stays what its button says, and so does an amount a More Event's words fix (MeKeepsItsAmount: a
+// price its button names, or a small amount its words name, "a coin under the pillow"); Custom Events (the player's
+// own) keep their own amounts.
 static bool gMePlaying;     // a More Event or mixer is being played (MeHappen)
 static bool gMeTripPrice;   // The Family Trip is being drawn (MxPlay)
+static bool gMeKeptAmount;  // an outcome whose words fix its money is being drawn (MePlay)
 
 static int MeMoneyScaled(int amount) {
     if (!gMePlaying || gMeTripPrice) return amount;
+    if (gMeKeptAmount) return amount;   // its words fix the amount (MeKeepsItsAmount)
     HMODULE money = GetModuleHandleW(L"vf2moneyevents_b200.dll");
     typedef int(__cdecl *MoneyScaleFn)(int);
     MoneyScaleFn scale = money ? (MoneyScaleFn)GetProcAddress(money, "B200MoneyEvents_Scale") : 0;
@@ -1638,6 +1642,7 @@ struct MeInfo {
     unsigned char conditions[CE_MAX_CHOICES * CE_MAX_OUTCOMES];  // each outcome's If: (CONDITIONS; 0 none)
     const wchar_t *note;         // "Content note: ..." or 0
     CePage *page;
+    unsigned kept;               // bit k: outcome k (choice order) whose words fix its money (keeps_its_amount)
 };
 // More Events 2's mixers (the draft's Part B; src/vf2_more_events.py MIXERS): their pools' lines.
 struct MxInfo { const wchar_t *title; int kind; };
@@ -1737,6 +1742,17 @@ static bool MeKeptOut(const MeInfo &m) {
         if (!kept) return true;
     }
     return false;
+}
+
+// The words fix the money of choice `c`'s outcome `o` (MeInfo.kept; src/vf2_more_events.py keeps_its_amount): its
+// button names its price ("Buy Ice Cream for Everyone ($15)") or the event's words name a small amount ("a coin under
+// the pillow"), so Random Events Scale With Money leaves it as they say (MeMoneyScaled).
+static bool MeKeepsItsAmount(const MeInfo &m, int c, int o) {
+    const CePage &p = m.page[0];
+    if (c < 0 || c >= p.choiceCount || o < 0 || o >= p.choices[c].outcomeCount) return false;
+    int k = o;
+    for (int i = 0; i < c; ++i) k += p.choices[i].outcomeCount;
+    return k < 32 && ((m.kept >> k) & 1u) != 0;
 }
 
 // The dollars the event's dearest choice or outcome takes (0: none; src/vf2_more_events.py money_needed).
@@ -2144,7 +2160,9 @@ static int MePlay(int index, int person) {
         results[k] = L"";
         if (outcome[k] < 0) continue;
         const CeOutcome &o = src.choices[k].outcomes[outcome[k]];
+        gMeKeptAmount = MeKeepsItsAmount(m, k, outcome[k]);   // its words fix the amount: never scaled
         shown[k] = CeResultText(o, o.result[0] ? TRW(o.result) : L"", person, true, drawn[k]);
+        gMeKeptAmount = false;
         if (shown[k]) results[k] = shown[k];
     }
     const wchar_t *text = TRW(src.text);
