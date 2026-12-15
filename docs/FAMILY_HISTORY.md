@@ -271,7 +271,9 @@ stands.
   `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`), and the
   Last Names DLL's earlier family's record, `Data\Last Names\Virtual Families 2 Last Names - Save <N> (earlier
   family).dat` (never deleted: docs/LAST_NAMES.md), matched by that folder and that whole name only; a link is
-  never followed. Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
+  never followed. While that DLL's note `... - Save <N> (waiting to be set aside).txt` is there (it could not move the
+  record), the note and the slot's own record `... - Save <N>.dat` are kept too, by every wipe; after each load and
+  save this DLL asks the Last Names DLL to try the move again (`B200LastNames_Retry`). Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
   family does; docs/LAST_NAMES.md), so it is the family that was started over. The Start Over record says what it
   removed and kept; the new family's log opens with
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything

@@ -208,6 +208,8 @@ class Emu:
             return 0, 4                     # Skin Tones is not loaded here: the history writes no "Skin tone:" line
         if emu.wstr(name).lower() == "vf2history_b200.dll":
             return 0, 4                     # the Family History DLL is not loaded here: nothing is logged
+        if emu.wstr(name).lower() == "vf2lastnames_b200.dll":
+            return 0, 4                     # Last Names is not loaded here: no set-aside to try again at load or save
         raise EmuError("GetModuleHandleW of an unexpected module")
 
     def _imp_get_proc_address(self, emu):

@@ -354,7 +354,8 @@ def test_the_wipe_never_deletes_the_earlier_familys_last_names_by_its_source():
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
     assert 'at = Append(out, at, cap, "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save ");' in names
-    assert 'Append(aside, k, sizeof(aside), " (earlier family).dat");' in names
+    assert 'kAsideTail[] = " (earlier family).dat"' in names
+    assert "Beside(path, kAsideTail, aside, acap)" in names
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
     assert "if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }" in body
     match = text[text.index("static bool EarlierLastNames("):text.index("static void DeleteTree(")]
@@ -457,7 +458,7 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     rule = names[names.index("static void SetAsideRecord("):]
     rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
     assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
-    assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in rule
+    assert "if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;" in rule
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
     mine = text[text.index("static void SetAsideLastNames("):text.index("static void __fastcall StartOverHook(")]
@@ -655,6 +656,55 @@ def test_a_record_start_over_could_not_set_aside_outlives_the_new_familys_wipe(t
     assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over + founder
     assert (slot / EARLIER_LAST_NAMES).read_bytes() == older
     assert not log.exists()
+
+
+WAITING_NOTE = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (waiting to be set aside).txt"
+
+
+@pytest.mark.parametrize("step", ["start-over", "new-family"])
+def test_a_record_the_last_names_dll_could_not_set_aside_outlives_every_wipe(tmp_path, step):
+    """The Last Names DLL could not set the earlier family's record aside (its note says so; b200lastnames.cpp
+    Waiting): Start Over's wipe and a new family's (here a new game in a used slot, no Start Over before it) keep the
+    record and the note byte for byte, so the record is set aside once it can be and never lost."""
+    harness = _new_family_harness(tmp_path / "build")
+    save = tmp_path / "save"
+    slot = save / "Virtual Families 2 Patcher" / "Save 3"
+    earlier, note = b"VF2 LAST NAMES v1\nrule\tmother\nused\tBaker\n", b"The Last Names record ... waits.\r\n"
+    (slot / LIVE_LAST_NAMES).parent.mkdir(parents=True)
+    (slot / EARLIER_LAST_NAMES).write_bytes(b"older")
+    (slot / LIVE_LAST_NAMES).write_bytes(earlier)
+    (slot / WAITING_NOTE).write_bytes(note)
+    os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
+    log = slot / "Logs/Family History/Family History 1.txt"
+    log.parent.mkdir(parents=True)
+    log.write_bytes(b"Family: (no name) (Save 3)\r\n[2026-12-01 10:00:00] Generation 1\r\n  Name: Ann\r\n")
+    try:
+        r = subprocess.run([str(harness), str(save), "3", step], capture_output=True, text=True)
+    finally:
+        os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (slot / LIVE_LAST_NAMES).read_bytes() == earlier
+    assert (slot / WAITING_NOTE).read_bytes() == note
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"older"
+    if step == "new-family":
+        assert _lines(r.stdout) == ["new"], r.stdout
+        assert not log.exists()
+    else:
+        assert "] Start Over 1" in log.read_text(encoding="utf-8")
+
+
+def test_each_load_and_save_tries_the_last_names_set_aside_again_by_its_source():
+    """After each load and save of a family slot the Family History DLL calls the Last Names DLL's
+    B200LastNames_Retry when that DLL is loaded (it holds the hooks on theGameState's Load and Save slots)."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    retry = text[text.index("static void LastNamesRetry("):text.index("static bool __fastcall LoadHook(")]
+    assert 'GetModuleHandleW(L"vf2lastnames_b200.dll")' in retry and '"B200LastNames_Retry"' in retry
+    load = text[text.index("static bool __fastcall LoadHook("):text.index("// ---- Family Statistics")]
+    assert "        OnLoaded(slot);\n        LastNamesRetry();\n" in load
+    save = text[text.index("static bool __fastcall SaveHook("):text.index("// ====", text.index("static bool __fastcall SaveHook("))]
+    assert "        LastNamesRetry();\n" in save
+    assert 'extern "C" __declspec(dllexport) void __cdecl B200LastNames_Retry()' in names
 
 
 def test_a_new_family_not_after_start_over_still_wipes_the_record(tmp_path):

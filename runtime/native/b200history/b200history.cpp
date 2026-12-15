@@ -1284,16 +1284,20 @@ static bool IsPicture(const char *name) {
 
 // The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
 // "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or
-// "... - Save <N>.dat" for the slot whose record Start Over could not set aside (LiveLastNamesKept).
+// "... - Save <N>.dat" for the slot whose record Start Over could not set aside (LiveLastNamesKept); or the Last Names
+// DLL's note that a record waits to be set aside, "... - Save <1-5> (waiting to be set aside).txt" (b200lastnames.cpp
+// Waiting: it outlives the wipe, as the record it is about does).
 static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
     static const char folder[] = "\\Data\\Last Names";
     static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
-    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1;
+    static const char note[] = " (waiting to be set aside).txt";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1, w = sizeof(note) - 1;
     if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
     unsigned n = Length(name);
     if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
     for (unsigned i = 0; i < h; ++i)
         if (Lower(name[i]) != Lower(head[i])) return false;
+    if (n == h + 1 + w && SameNameIgnoringCase(name + h + 1, note)) return true;
     if (n == h + 1 + t) return SameNameIgnoringCase(name + h + 1, tail);
     return name[h] - '0' == LiveLastNamesKept && SameNameIgnoringCase(name + h + 1, ".dat");
 }
@@ -2270,10 +2274,21 @@ static void OnArrived(const unsigned char *v, const char *how) {
 // After a Start Over the slot's own Last Names record is kept as it is (LiveLastNamesKept), as Start Over's wipe kept
 // it: one still there is the family that was started over when Start Over could not set it aside (and the Last Names
 // DLL's own set-aside at the founder's StartFamilyTree call failed the same way, or the DLL is off), so it is never
-// lost; else it is the new family's own, begun at that call.
+// lost; else it is the new family's own, begun at that call. Kept too while the Last Names DLL's note says the record
+// waits to be set aside (LastNamesWaiting): that DLL could not move it at this founder's StartFamilyTree call either
+// (a new game in a used slot), so it is the earlier family's.
+static bool LastNamesWaiting(int slot) {
+    char path[MAX_PATH + 192];
+    Text t;
+    t.Init(path, sizeof(path));
+    if (!SlotRoot(slot, t)) return false;
+    t.S("\\Data\\Last Names\\Virtual Families 2 Last Names - Save ").U((unsigned)slot)
+        .S(" (waiting to be set aside).txt");
+    return t.n + 1 < t.cap && Exists(path);
+}
 static bool WipeForNewFamily(int slot) {
     bool over = PendingStartOver(slot);
-    if (over) LiveLastNamesKept = slot;
+    if (over || LastNamesWaiting(slot)) LiveLastNamesKept = slot;
     WipeSlot(slot);
     return over;
 }
@@ -2654,11 +2669,23 @@ static void __fastcall StartOverHook(void *state, void *) {
     NextStartOver(state);
 }
 
+// Last Names (vf2lastnames_b200.dll), when it is loaded: an earlier family's record that could not be set aside is
+// tried again after each load and save (B200LastNames_Retry; docs/LAST_NAMES.md).
+static void LastNamesRetry() {
+    typedef void (__cdecl *RetryFn)();
+    HMODULE names = GetModuleHandleW(L"vf2lastnames_b200.dll");
+    RetryFn retry = names ? (RetryFn)GetProcAddress(names, "B200LastNames_Retry") : 0;
+    if (retry) retry();
+}
+
 static bool __fastcall LoadHook(void *state, void *, int slot) {
     ++gInLoad;
     bool ok = NextLoad(state, slot);
     --gInLoad;
-    if (ok && slot >= 1 && slot <= 5) OnLoaded(slot);
+    if (ok && slot >= 1 && slot <= 5) {
+        OnLoaded(slot);
+        LastNamesRetry();
+    }
     return ok;
 }
 
@@ -2718,6 +2745,7 @@ static bool __fastcall SaveHook(void *state, void *, int slot) {
     if (ok && slot >= 1 && slot <= 5) {
         ReleaseHeld(slot, true);           // "Appearance changed": the save keeps the new looks now
         DailySaved(slot);                  // the Daily changes record (a day's end), its file first
+        LastNamesRetry();
         StatisticsAfterSave(slot);
     }
     return ok;

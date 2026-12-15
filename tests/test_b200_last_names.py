@@ -21,6 +21,7 @@ import os
 import random
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -804,3 +805,254 @@ def test_a_spouse_and_a_founder_bring_a_last_name_the_family_has_not_used(built)
     e.call(_handler(w, sites["CALL_MARRIAGE"]), [spouse, head], ecx=fam.tree)
     assert fam.name(spouse).partition(" ")[2] in fitting                # every name used: any that fits
     assert L.arrival_last_name("Bob", random.Random(3), set(L.POOL) - {left}) == left
+
+
+# ===================================================================== a record that could not be set aside
+# With Visual Studio alone (no executable): b200lastnames.cpp compiled into a small harness over a stand-in for the
+# game's state (its save path, through the vtable's MakeGameStatePath, save slot 2, an empty Family Tree), on a real
+# folder. The harness reads one step a line and answers with the villager's name after it:
+#   "founder <name>"  CAdoptionScene's StartFamilyTree call (NewFamily: the set-aside, then the founder's last name);
+#   "arrival <name>"  a newcomer's last name (OnArrival, as a married-in spouse's);
+#   "retry"           what the Family History DLL calls after each load and save (B200LastNames_Retry).
+WAIT_FOLDER = "Virtual Families 2 Patcher/Save 2/Data/Last Names"
+LIVE = "Virtual Families 2 Last Names - Save 2.dat"
+ASIDE = "Virtual Families 2 Last Names - Save 2 (earlier family).dat"
+NOTE = "Virtual Families 2 Last Names - Save 2 (waiting to be set aside).txt"
+EARLIER = b"VF2 LAST NAMES v1\nrule\tmother\nperson\tAnn Bo\t3\t4\tF\tlist\nused\tBaker\nstaff\tmaid\tCole\n"
+OLDER = b"VF2 LAST NAMES v1\nrule\tfather\nused\tAbbott\n"
+
+
+def _harness_source(retry: bool) -> str:
+    return (
+        '#include "b200lastnames.cpp"\n'
+        "#include <stdio.h>\n"
+        "#include <string.h>\n"
+        "static unsigned char FakeState[0x40000], FakeTree[0x1000], Villager[0x8000];\n"
+        'static_assert(LN_GAME_STATE_SLOT + 4 <= sizeof(FakeState), "the save slot is in the stand-in");\n'
+        'static_assert(LN_TREE_GENERATIONS_FIELD + 4 <= sizeof(FakeTree), "the generations are in the stand-in");\n'
+        'static_assert(LN_VILLAGER_NAME + LN_VILLAGER_NAME_LEN <= sizeof(Villager), "the name is in the stand-in");\n'
+        "static void *FakeVtable[64];\n"
+        "static unsigned char *FakeInstance;\n"
+        "static char SavePath[MAX_PATH + 64];\n"
+        "static const char *__fastcall FakeMakePath(void *, void *, int) { return SavePath; }\n"
+        "static bool __fastcall FakeNewFamily(void *, void *, void *) { return true; }\n"
+        "int main(int argc, char **argv) {\n"
+        "    if (argc != 3) return 2;\n"
+        "    lstrcpynA(SavePath, argv[1], MAX_PATH);\n"
+        '    lstrcatA(SavePath, "\\\\Virtual Families 22.ldw");\n'
+        "    int k = MultiByteToWideChar(CP_ACP, 0, argv[2], -1, Folder, MAX_PATH - 2);\n"
+        "    if (k < 2) return 2;\n"
+        "    Folder[k - 1] = L'\\\\';\n"
+        "    Folder[k] = 0;\n"
+        "    *(void ***)FakeState = FakeVtable;\n"
+        "    FakeVtable[LN_LDW_PATH_VSLOT / 4] = (void *)&FakeMakePath;\n"
+        "    *(int *)(FakeState + LN_GAME_STATE_SLOT) = 2;\n"
+        "    FakeInstance = FakeState;\n"
+        "    Sites[LN_SITE_GAME_STATE_INSTANCE] = (unsigned)&FakeInstance;\n"
+        "    Sites[LN_SITE_FAMILY_TREE] = (unsigned)FakeTree;\n"
+        "    NextNewFamily = (TreeVillagerFn)(void *)&FakeNewFamily;\n"
+        "    B200LastNames_Status.installed = 1;\n"
+        "    Rng = 12345;\n"
+        "    char line[256];\n"
+        "    while (fgets(line, sizeof(line), stdin)) {\n"
+        "        size_t n = strlen(line);\n"
+        "        while (n && (line[n - 1] == '\\n' || line[n - 1] == '\\r')) line[--n] = 0;\n"
+        "        char *name = (char *)Villager + LN_VILLAGER_NAME;\n"
+        "        if (!strncmp(line, \"founder \", 8) || !strncmp(line, \"arrival \", 8)) {\n"
+        "            memset(name, 0, LN_VILLAGER_NAME_LEN);\n"
+        "            lstrcpynA(name, line + 8, LN_VILLAGER_NAME_LEN);\n"
+        "            if (line[0] == 'f') NewFamily(FakeTree, 0, Villager); else OnArrival(Villager);\n"
+        + ("        } else if (!strcmp(line, \"retry\")) {\n"
+           "            B200LastNames_Retry();\n" if retry else "")
+        + "        } else {\n"
+        "            return 3;\n"
+        "        }\n"
+        '        printf("%s\\n", name);\n'
+        "        fflush(stdout);\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n")
+
+
+def _build_set_aside_harness(build: Path, retry: bool) -> Path:
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
+    kind = "retry" if retry else "steps"
+    include = RUNTIME / "native" / "b200unicode"
+    (build / f"{kind}.cpp").write_text(_harness_source(retry), encoding="ascii")
+    (build / f"{kind}.bat").write_text(
+        "@echo off\r\n"
+        f'call "{VCVARS}" >nul || exit /b 1\r\n'
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200LASTNAMES_TEST /I "{SRC}" /I "{include}" {kind}.cpp '
+        f"/Fe{kind}.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    r = subprocess.run(["cmd.exe", "/c", str(build / f"{kind}.bat")], cwd=build, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return build / f"{kind}.exe"
+
+
+@pytest.fixture(scope="module")
+def set_aside_harness(tmp_path_factory):
+    """The harness of NewFamily and OnArrival."""
+    return {"steps": _build_set_aside_harness(tmp_path_factory.mktemp("set_aside"), False)}
+
+
+@pytest.fixture(scope="module")
+def retry_harness(tmp_path_factory):
+    """The harness with B200LastNames_Retry as well."""
+    return {"retry": _build_set_aside_harness(tmp_path_factory.mktemp("set_aside_retry"), True)}
+
+
+class _Session:
+    """One run of the harness (one game session): each step's answer is the villager's name after it."""
+
+    def __init__(self, exe: Path, save: Path, dll: Path):
+        self.p = subprocess.Popen([str(exe), str(save), str(dll)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def step(self, line: str) -> str:
+        self.p.stdin.write(line.encode("ascii") + b"\n")
+        self.p.stdin.flush()
+        got = self.p.stdout.readline()
+        assert got, f"the harness stopped at {line!r} (exit {self.p.poll()})"
+        return T.decode(got.rstrip(b"\r\n"))
+
+    def close(self):
+        self.p.stdin.close()
+        assert self.p.wait(timeout=60) == 0
+
+
+def _set_aside_folder(tmp_path: Path, blocked: bool):
+    save, dll = tmp_path / "save", tmp_path / "dll"
+    folder = save / WAIT_FOLDER
+    folder.mkdir(parents=True)
+    dll.mkdir()
+    (folder / LIVE).write_bytes(EARLIER)
+    (folder / ASIDE).write_bytes(OLDER)
+    if blocked:
+        os.chmod(folder / ASIDE, stat.S_IREAD)
+    return save, dll, folder
+
+
+def _unblock(folder: Path):
+    if (folder / ASIDE).exists():
+        os.chmod(folder / ASIDE, stat.S_IREAD | stat.S_IWRITE)
+
+
+def _log(dll: Path) -> str:
+    path = dll / "vf2lastnames.log"
+    # the paths as the game gives them (ASCII here), the record's lines in UTF-8
+    return path.read_bytes().decode("utf-8", "replace") if path.exists() else ""
+
+
+def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_it(set_aside_harness, tmp_path):
+    """The "(earlier family)" file is read-only, so the founder's StartFamilyTree call cannot move the earlier family's
+    record: it stays byte for byte, nothing is added to it, a note beside it says so and the log says which file, the
+    Windows error, and that it was kept unchanged. The new family's lines are kept in memory (its rules the defaults,
+    never the earlier family's). Once the file is writable again, the next family member's set-aside retry moves the
+    record over the "(earlier family)" file, the note goes, and the held lines become the new family's record."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
+    s = _Session(set_aside_harness["steps"], save, dll)
+    try:
+        founder = s.step("founder Zoe")
+        spouse = s.step("arrival Bob")
+        first, _, zoe = founder.partition(" ")
+        assert first == "Zoe" and zoe in L.POOL                 # the founder still gets a last name
+        bob = spouse.partition(" ")[2]
+        assert bob in L.POOL and bob != zoe                      # drawn by the new family's names alone
+        assert (folder / LIVE).read_bytes() == EARLIER           # byte for byte: nothing added, nothing started over
+        assert (folder / ASIDE).read_bytes() == OLDER
+        assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE, NOTE])
+        note = (folder / NOTE).read_bytes().decode("utf-8", "replace")
+        assert str(folder / LIVE) in note and "kept here unchanged" in note
+        log = _log(dll)
+        assert f'Not set aside: the earlier family\'s Last Names record "{folder / LIVE}" could not be moved to ' \
+               f'"{folder / ASIDE}" (Windows error 5' in log
+        assert "The earlier family's record was kept unchanged." in log
+        assert f'Kept in memory, not written: "used {zoe}"' in log and f'Kept in memory, not written: "used {bob}"' in log
+        _unblock(folder)
+        third = s.step("arrival Cy")
+    finally:
+        _unblock(folder)
+        s.close()
+    cy = third.partition(" ")[2]
+    assert (folder / ASIDE).read_bytes() == EARLIER              # set aside now, byte for byte
+    assert not (folder / NOTE).exists()
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
+    assert f'Set aside now: the earlier family\'s Last Names record "{folder / LIVE}" was moved to "{folder / ASIDE}"' \
+           in _log(dll)
+
+
+def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_path):
+    """The Family History DLL's call after each load and save (B200LastNames_Retry): once the "(earlier family)" file
+    is writable, the record is moved and the held lines are written, with no new family member needed."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
+    s = _Session(retry_harness["retry"], save, dll)
+    try:
+        zoe = s.step("founder Zoe").partition(" ")[2]
+        s.step("retry")
+        assert (folder / LIVE).read_bytes() == EARLIER and (folder / NOTE).exists()   # still blocked: as it was
+        _unblock(folder)
+        s.step("retry")
+    finally:
+        _unblock(folder)
+        s.close()
+    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / NOTE).exists()
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\n".encode("utf-8")
+    log = _log(dll)
+    assert log.count("Not set aside:") == 1 and "Still not set aside:" not in log    # logged once while it waits
+    assert "Set aside now:" in log
+
+
+def test_a_record_waiting_to_be_set_aside_outlives_the_game_being_closed(set_aside_harness, tmp_path):
+    """The note outlives the session: in the next one the record is still never written to (the lines held in the
+    session before were lost, as the log said), and it is set aside once it can be."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
+    try:
+        s = _Session(set_aside_harness["steps"], save, dll)
+        s.step("founder Zoe")
+        s.close()
+        s = _Session(set_aside_harness["steps"], save, dll)
+        bob = s.step("arrival Bob").partition(" ")[2]
+        assert (folder / LIVE).read_bytes() == EARLIER and (folder / NOTE).exists()
+        _unblock(folder)
+        cy = s.step("arrival Cy").partition(" ")[2]
+        s.close()
+    finally:
+        _unblock(folder)
+    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / NOTE).exists()
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
+    assert "lost if the game closes first" in _log(dll)
+
+
+def test_a_second_new_family_while_the_record_still_waits(set_aside_harness, tmp_path):
+    """Another new family before the record could be moved: it stays unchanged, the lines the family before kept in
+    memory (never written) are dropped, as the log says, and the new family's own are held instead."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
+    s = _Session(set_aside_harness["steps"], save, dll)
+    try:
+        s.step("founder Zoe")
+        amy = s.step("founder Amy").partition(" ")[2]
+        assert (folder / LIVE).read_bytes() == EARLIER and (folder / ASIDE).read_bytes() == OLDER
+        assert "are dropped" in _log(dll)
+        _unblock(folder)
+        s.step("arrival Cy")
+    finally:
+        _unblock(folder)
+        s.close()
+    assert (folder / ASIDE).read_bytes() == EARLIER
+    assert (folder / LIVE).read_bytes().startswith(f"VF2 LAST NAMES v1\nused\t{amy}\n".encode("utf-8"))
+
+
+def test_a_new_family_whose_earlier_record_can_be_set_aside_is_as_before(set_aside_harness, tmp_path):
+    """The usual path, unchanged: the earlier family's record is moved over the "(earlier family)" file byte for byte,
+    the founder's last name starts the new record, no note is written and nothing is logged."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=False)
+    s = _Session(set_aside_harness["steps"], save, dll)
+    try:
+        zoe = s.step("founder Zoe").partition(" ")[2]
+        bob = s.step("arrival Bob").partition(" ")[2]
+    finally:
+        s.close()
+    assert (folder / ASIDE).read_bytes() == EARLIER
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
+    assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE])
+    assert not (dll / "vf2lastnames.log").exists()
