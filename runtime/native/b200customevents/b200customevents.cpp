@@ -2114,15 +2114,12 @@ static void MeStoredText(const char *stored, int n, wchar_t *out, int cap) {   /
 // {name}: the person's name as the save holds it (drawn whole by the Unicode DLL, as CeWithName's); with Last Names
 // on, the part before the last name. {family}: with Last Names on, the person's last name (the part after the name's
 // last space); else the family's name, the save's player name.
+static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap);
+
 static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
     PersonName(person, name, cap);
     family[0] = 0;
-    wchar_t *space = wcsrchr(name, L' ');
-    if (MeLastNamesOn() && space && space[1] && space > name) {
-        wcscpy_s(family, cap, space + 1);
-        *space = 0;
-        return;
-    }
+    if (MeSplitLastName(person, name, family, cap)) return;
     const char *stored = MeHasFamilyName() ? gHost->familyName() : 0;
     if (stored) {
         int n = 0;
@@ -2138,8 +2135,41 @@ static void MeSpouseName(int person, wchar_t *out, int cap) {
     int s = MeSpouse(person);
     if (s < 0) return;
     PersonName(s, out, cap);
-    wchar_t *space = wcsrchr(out, L' ');
-    if (MeLastNamesOn() && space && space[1] && space > out) *space = 0;
+    MeSplitLastName(s, out, 0, cap);
+}
+
+// With Last Names on, `name` (slot's name as the save holds it) becomes the part before its last name, and `family`
+// (when given) the last name; true when it was split. A short form (a name too long for the save: its first words and
+// "...", which the Unicode DLL draws whole, b200names.inc Expand) hides its last name in the part the "..." stands
+// for, so its last word is not the last name (Codex on #768: 'Mary Elizabeth...' must never become 'Mary'): the whole
+// name the Names file keeps (the Family History DLL's B200History_LogName) is split instead, and without it the short
+// form stays whole, "..." and all.
+static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap) {
+    if (!MeLastNamesOn()) return false;
+    size_t n = wcslen(name);
+    if (n >= 3 && wcscmp(name + n - 3, L"...") == 0) {
+        const char *stored = slot >= 0 && gHost && gHost->name ? gHost->name(slot) : 0;
+        typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
+        LogNameFn whole = stored ? (LogNameFn)MeHistory("B200History_LogName") : 0;
+        static char bytes[4096];
+        int got = whole ? whole(stored, bytes, (int)sizeof(bytes)) : 0;
+        if (got <= 0 || got >= (int)sizeof(bytes)) return false;
+        static wchar_t full[CE_WHOLE_NAME];
+        MeStoredText(bytes, got, full, CE_WHOLE_NAME);
+        size_t f = wcslen(full);
+        if (f >= 3 && wcscmp(full + f - 3, L"...") == 0) return false;   // the Names file has no whole name for it
+        wchar_t *space = wcsrchr(full, L' ');
+        if (!space || !space[1] || space == full) return false;
+        if (family) wcscpy_s(family, cap, space + 1);
+        *space = 0;
+        wcsncpy_s(name, cap, full, _TRUNCATE);
+        return true;
+    }
+    wchar_t *space = wcsrchr(name, L' ');
+    if (!space || !space[1] || space == name) return false;
+    if (family) wcscpy_s(family, cap, space + 1);
+    *space = 0;
+    return true;
 }
 
 // The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the
