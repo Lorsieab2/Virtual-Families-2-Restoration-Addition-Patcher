@@ -49,6 +49,9 @@ LINES = [
     "A collectible appears in the yard.", "An item is put in the tray.", "1 sock is picked up.",
     "%d socks are picked up.", "Everyone watches TV.", "Everyone goes out to the yard.",
     "It starts to rain.", "Fog rolls in.", "(no effect)",
+    # the gender presentation (tests/test_vf2_presentation_effect.py), and its "could not be made" (VV's refusal)
+    "{name} now dresses in the other style.", "{name} is back to their own style.",
+    "The change to {name}'s style could not be made.",
 ]
 
 

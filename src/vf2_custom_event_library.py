@@ -113,7 +113,7 @@ EVERYONE = "Everyone"
 
 # Changes, in the order the Add menu offers them, with their plain names (vf2_custom_events' effects, every one).
 EFFECT_ORDER = ("money", "food", "food_set", "happiness", "health", "energy", "fed", "sick", "cure", "promote",
-                "house_mess", "weeds", "clean_house", "clean_yard")
+                "house_mess", "weeds", "clean_house", "clean_yard", "presentation")
 EFFECT_NAMES = {
     "money": "Add or take money",
     "food": "Add or take food",
@@ -129,11 +129,12 @@ EFFECT_NAMES = {
     "weeds": "Weeds in the yard",
     "clean_house": "Clean the house",
     "clean_yard": "Clean the yard",
+    "presentation": "Change the gender presentation",
 }
 EFFECT_KEYWORD = {"money": "Money", "food": "Food", "food_set": "Food", "happiness": "Happiness", "health": "Health",
                   "energy": "Energy", "fed": "Fed", "sick": "Sick", "cure": "Cure", "promote": "Promote",
                   "house_mess": "House mess", "weeds": "Weeds", "clean_house": "Clean house",
-                  "clean_yard": "Clean yard"}
+                  "clean_yard": "Clean yard", "presentation": "Presentation"}
 STATS = ("happiness", "health", "energy", "fed")
 WHO_KINDS = STATS + ("sick", "cure", "promote")
 RISKY = {
@@ -145,6 +146,9 @@ RISKY = {
 SYMPTOM_NAMES: dict[int, str] = {}
 for _name, _number in ce.SYMPTOMS.items():
     SYMPTOM_NAMES.setdefault(_number, _name)
+# A gender presentation by its word in the file format (Presentation: other / own), and in plain words.
+PRESENTATION_WORDS = {1: "other", 0: "own"}
+PRESENTATION_NAMES = {1: "The other style (the other sex's look)", 0: "Their own style again"}
 
 
 # ---- Plain words ---------------------------------------------------------------------------------------------------
@@ -197,6 +201,9 @@ def describe_effect(x: ce.Effect) -> str:
         return "Clean the house"
     if k == "clean_yard":
         return "Clean the yard"
+    if k == "presentation":
+        return "The event's family member dresses in the other style" if x.a else \
+            "The event's family member is back to their own style"
     return k
 
 
@@ -218,6 +225,8 @@ def new_effect(kind: str) -> ce.Effect:
         return ce.Effect("sick", next(iter(SYMPTOM_NAMES)))
     if kind in ("house_mess", "weeds"):
         return ce.Effect(kind, 5)
+    if kind == "presentation":
+        return ce.Effect("presentation", 1)
     return ce.Effect(kind)
 
 
@@ -279,9 +288,20 @@ def part_words(ev: ce.CustomEvent, part: tuple | None) -> str:
     return words
 
 
-def chance(c: ce.Choice, index: int) -> float:
-    total = sum(max(0, o.weight) for o in c.outcomes)
-    return 100.0 * max(0, c.outcomes[index].weight) / total if total else 0.0
+def chance(c: ce.Choice, index: int, available: bool = True) -> float:
+    """The outcome's share of its choice; with available=False, when the If: is not true (an If: outcome never comes
+    then, and the others share it all)."""
+    def weight(o: ce.Outcome) -> int:
+        return 0 if o.conditions and not available else max(0, o.weight)
+    total = sum(weight(o) for o in c.outcomes)
+    return 100.0 * weight(c.outcomes[index]) / total if total else 0.0
+
+
+def condition_words(cond: str, true: bool = True) -> str:
+    """When an If: is true (or, with true=False, not true), in words."""
+    if cond == "presentation available":
+        return "the gender presentation can be made" if true else "the gender presentation cannot be made"
+    return cond if true else f"not {cond}"
 
 
 def percent(value: float) -> str:
@@ -293,7 +313,10 @@ def outcome_summary(o: ce.Outcome) -> str:
     if o.result:
         bits.insert(0, "a popup")
     words = ", ".join(bits) if bits else "nothing happens"
-    return words + (f", then page {o.next}" if o.next else "")
+    words += f", then page {o.next}" if o.next else ""
+    for cond in o.conditions:
+        words += f", only when {condition_words(cond)}"
+    return words
 
 
 def free_page_name(ev: ce.CustomEvent) -> str:
@@ -354,7 +377,7 @@ def looks_like_keyword(line: str) -> bool:
 
 
 def _outcome_shape(o: ce.Outcome) -> tuple:
-    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content),
+    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content), tuple(o.conditions),
             tuple((x.kind, x.a, x.b, x.target) for x in o.effects))
 
 
@@ -439,6 +462,8 @@ def effect_line(x: ce.Effect) -> str:
         return f"{key}: {who}"
     if x.kind in ("house_mess", "weeds"):
         return f"{key}: {x.a}"
+    if x.kind == "presentation":
+        return f"{key}: {PRESENTATION_WORDS.get(x.a, 'other')}"
     return f"{key}: yes"
 
 
@@ -446,6 +471,8 @@ def write_event(ev: ce.CustomEvent, newline: str = "\n") -> Written:
     """The event in the file format (vf2_custom_events' docstring), with the part each line belongs to."""
     out = Written("")
     out.add(f"Event: {ev.title.strip()}".rstrip(), None)          # the event's own lines: the Event tab
+    if ce.needs_version_2(ev):
+        out.add(f"Version: {ce.EVENT_VERSION}", None)              # older patchers leave it out (vf2_custom_events)
     if ev.example:
         out.add("Example: yes", None)
     out.add("Enabled: " + ("yes" if ev.enabled else "no"), None)
@@ -462,13 +489,15 @@ def write_event(ev: ce.CustomEvent, newline: str = "\n") -> Written:
                 out.add(f"Choice: {label}", (pi, ci))
             elif len(page.choices) > 1:
                 out.add("Choice:", (pi, ci))          # an empty label among buttons: the check says so
-            explicit = len(c.outcomes) > 1 or any(o.weight != 1 or o.content for o in c.outcomes)
+            explicit = len(c.outcomes) > 1 or any(o.weight != 1 or o.content or o.conditions for o in c.outcomes)
             for oi, o in enumerate(c.outcomes):
                 part = (pi, ci, oi)
                 if explicit:
                     out.add(f"    Outcome: {o.weight}", part)
                     if o.content:
                         out.add("    Content: " + ", ".join(o.content), part)
+                    for cond in o.conditions:
+                        out.add(f"    If: {cond}", part)
                 if canonical(o.result):
                     _text_lines(out, "Result", o.result, part, "    ")
                 if o.next.strip():
@@ -535,8 +564,13 @@ def chances_text(ev: ce.CustomEvent) -> str:
         lines.append(capital(page_words(ev, pi)))
         for c in page.choices:
             lines.append(f"  {capital(button_words(c))}")
+            conds = sorted({cond for o in c.outcomes for cond in o.conditions})
             for oi, o in enumerate(c.outcomes):
-                lines.append(f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}")
+                line = f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}"
+                if conds and not o.conditions:      # its share when the If: is not true
+                    line += f", {percent(chance(c, oi, available=False))} when " + \
+                        ", ".join(condition_words(x, False) for x in conds)
+                lines.append(line)
         lines.append("")
     return "\n".join(lines).rstrip("\n")
 
@@ -1995,6 +2029,12 @@ class Library:
             self._number_field(1, "How many:", x.a, set_attr("a"))
             ttk.Label(self.effect_form, text=f"From 1 to {ce.MAX_MESS}.").grid(row=2, column=0, columnspan=2,
                                                                               sticky="w")
+        elif x.kind == "presentation":
+            self._choice_field(1, "Style:", PRESENTATION_NAMES, x.a, set_attr("a"))
+            ttk.Label(self.effect_form, justify="left", wraplength=460, text=(
+                "Needs Change Sex and Gender Presentation; the recorded sex stays. Without it the change is not "
+                "made, and the outcome says so. Content filter F27.")).grid(row=2, column=0, columnspan=2,
+                                                                          sticky="w")
         else:
             ttk.Label(self.effect_form, text="Nothing to set." if x.kind not in WHO_KINDS else "").grid(
                 row=1, column=0, columnspan=2, sticky="w")
