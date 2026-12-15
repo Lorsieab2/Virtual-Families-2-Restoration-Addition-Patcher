@@ -17,6 +17,7 @@ holders in the logs)".
 | Each number given is added to the file at once; Repair Saves & Logs' Number duplicate names adds every number the family tree shows once it has numbered | NnGiven; `src/vf2_number_names.py` used_after, file_after; `vf2_log_tools._kind_number_names` |
 | Repair Saves & Logs never gives a number the file keeps | `vf2_number_names.pending` (taken_names) |
 | The number is given right after the baby's last name, in the same Impregnate handler, before AddOffspring: the Family Tree, Up to 28 Children's record and every log see the numbered name | `runtime/native/b200lastnames/b200lastnames.cpp` Born -> NumberBorn |
+| Family History is told where the baby's last name came from only after the number, so the Birth record's "Last name from:" line is kept for the numbered name | Born -> Tell (`b200history.cpp` B200History_LastNameGiven, LastNameLine) |
 | Everyone else at home and living counts (active, not left home, health above 0), read from the household array the baby is in | NumberBorn |
 | The family member who already had the name keeps it until Repair Saves & Logs makes them "I" (in the save and every log, backed up first) | the Repair row |
 | A name already ending in a numeral is left as it is; so is a numbered name longer than the 18 bytes a name keeps | NnNext; NumberBorn |
