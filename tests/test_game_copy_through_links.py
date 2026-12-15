@@ -66,7 +66,9 @@ class GameFolderCopyTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.tmp = Path(temp.name)
+        # its long name: a runner's TEMP may be a short (8.3) one (C:\Users\RUNNER~1), and the Run Log names where a
+        # link points with every name in full
+        self.tmp = Path(os.path.realpath(temp.name))
         self.links: list[Path] = []
         self.addCleanup(self._remove_links)          # runs before the temporary folder is cleaned
         self.lines: list[str] = []
@@ -237,6 +239,41 @@ class GameFolderCopyTests(unittest.TestCase):
         self.assertIn(str(link), message)
         self.assertIn("is not there", message)
         self.assertIn("Nothing was copied", message)
+
+
+    # ------------------------------------------------------------------ the backups are never looked at
+
+    def test_a_broken_link_in_the_backup_folder_neither_refuses_nor_is_copied(self) -> None:
+        """The game folder's own .vf2_patch_backups is never copied, so a link there (here one to a place that is not
+        there) is neither checked nor followed: the copy goes ahead without it."""
+        game = self.game()
+        gone = self.tmp / "Gone"
+        gone.mkdir()
+        self.junction(game / vp.DEFAULT_BACKUP_ROOT / "run" / "gone", gone)
+        gone.rmdir()
+        output = self.copy(game)
+        self.assertEqual((output / "Images" / "picture.png").read_bytes(), b"picture")
+        self.assertFalse((output / vp.DEFAULT_BACKUP_ROOT / "run").exists())
+        self.assertEqual([line for line in self.lines if "is a link" in line], [])
+        planned = vp.planned_output_game_files(game, self.tmp / "Other-Modded", {}, [], [], False)
+        self.assertFalse([rel for rel in planned if Path(rel).parts[0] == vp.DEFAULT_BACKUP_ROOT], planned)
+
+    def test_a_looping_link_in_the_backup_folder_neither_refuses_nor_is_followed(self) -> None:
+        game = self.game()
+        self.junction(game / vp.DEFAULT_BACKUP_ROOT / "loop", game)
+        output = self.copy(game)
+        self.assertEqual((output / "Virtual Families 2.exe").read_bytes(), b"MZ game")
+        self.assertFalse((output / vp.DEFAULT_BACKUP_ROOT / "loop").exists())
+
+    def test_a_backup_folder_that_is_itself_a_link_is_neither_checked_nor_followed(self) -> None:
+        game = self.game()
+        gone = self.tmp / "Gone"
+        gone.mkdir()
+        self.junction(game / vp.DEFAULT_BACKUP_ROOT, gone)
+        gone.rmdir()
+        output = self.copy(game)
+        self.assertEqual((output / "Images" / "picture.png").read_bytes(), b"picture")
+        self.assertEqual([line for line in self.lines if "is a link" in line], [])
 
 
 if __name__ == "__main__":
