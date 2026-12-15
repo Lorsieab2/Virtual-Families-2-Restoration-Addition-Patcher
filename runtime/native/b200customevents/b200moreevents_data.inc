@@ -1,7 +1,7 @@
 // b200moreevents_data.inc -- WRITTEN BY runtime/tools/gen_vf2_more_events.py FROM src/vf2_more_events.py: do not
 // edit. More Events' events, as Custom Events' own structures (b200customevents.cpp). Every text is marked (TRN)
-// for the patch-strings list and translated (TRW) where it is shown. Placeholders: {name} {family} {he} {He} {his}
-// {His} {him} {Him} {himself}.
+// for the patch-strings list and translated (TRW) where it is shown. Placeholders: {name} {family} {spouse}
+// {he} {He} {his} {His} {him} {Him} {himself}.
 enum { ME_COUNT = 73, ME_REPLACE_DEFAULT = 30 };
 static CeEffect gMeX0_0_0[] = { { 1, 10, 10, 0 } };
 static CeOutcome gMeO0_0[] = { { 1, -1, 1, (wchar_t *)L"", gMeX0_0_0 }, { 1, -1, 0, (wchar_t *)TRN(L"(no effect)"), 0 } };
