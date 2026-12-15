@@ -271,7 +271,7 @@ def test_without_the_saves_own_folder_the_file_stays_in_the_older_place(built, t
 
 def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp_path):
     """A junction at Save 1\\Data\\Revive: nothing is written through it; the file goes to the older place, and the
-    DLL's log says where, in the patcher's words."""
+    DLL's log says where, in the patcher's words (vf2_save_layout.log_written)."""
     g = Game(built, tmp_path)
     outside = tmp_path / "outside"
     outside.mkdir()
@@ -286,7 +286,10 @@ def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp
         assert older.is_file() and not any(outside.iterdir())
         assert rv.sidecar_path(g.saves, 1) == older and g.describes(1)
         log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
-        assert f"a link was found at {link} and the file was written at {older} instead" in log, log
+        assert ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\Revive, "
+                "so Virtual Families 21.ldw.dat was written in the older place, Virtual Families 2 Patcher Data\\Revive, "
+                "instead.") in log, log
+        assert rv.layout.log_written(older) in log                     # the patcher's own words
     finally:
         os.rmdir(link)
 

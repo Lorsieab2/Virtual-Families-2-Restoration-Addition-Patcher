@@ -27,7 +27,8 @@ were before this step.
 `vf2_layout_older` and `vf2_layout_route`) and reads and writes where it answers. The callers: b200kids, b200outfits,
 b200skin, b200slots and b200layers `SidecarPath`, b200revive `Paths`, b200time_time.inc `SkipFilePath`, b200names.inc
 `NamesPath` and b200history.cpp `NamesPath` (a reader). A writer whose file a link kept out of the save's own folder
-logs "a link was found at <link> and the file was written at <older place> instead". A Time Skip that is over is removed
+logs the line of section 5, rule 1, in the same words (`vf2_layout_link_note`, the paths relative to the save folder)
+to its own log (`vf2kids.log` and the others; English, as all of them). A Time Skip that is over is removed
 from both places (`vf2_layout_remove`). The router answers each question with FindFirstFileA on the exact path (what
 is there, when it was written, whether it is a link); with no save's own folder of a kind its answer is the older path,
 exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles the header and asks it the questions of

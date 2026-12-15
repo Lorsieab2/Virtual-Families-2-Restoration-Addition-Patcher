@@ -50,7 +50,8 @@ CALLERS = {
     "b200history/b200history.cpp": ("VF2_KIND_NAMES", False),
 }
 # The .cpp each caller is compiled in (an .inc is included by its DLL's .cpp): it includes the router.
-UNITS = {"b200time/b200time_time.inc": "b200time/b200time.cpp", "b200unicode/b200names.inc": "b200unicode/b200unicode.cpp"}
+UNITS = {"b200time/b200time_time.inc": "b200time/b200time.cpp",
+         "b200unicode/b200names.inc": "b200unicode/b200unicode.cpp"}
 # Native sources that may name the older layout's folder themselves, each with the reason (keep this short):
 NAMES_THE_FOLDER = {
     "b200customevents/b200customevents_writer.inc": "every save's written Custom Events: never moved",
@@ -164,8 +165,8 @@ def test_the_writers_log_lines_hold_the_whole_note():
 
 # ===================================================================== with Visual Studio: the compiled router
 
-HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/test_save_layout_native.py). One question a line
-// on stdin, its fields separated by tabs; one answer a line on stdout. Never shipped.
+HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/test_save_layout_native.py).
+// One question a line on stdin, its fields separated by tabs; one answer a line on stdout. Never shipped.
 //   route <older>             OLDER|OWN|FAILED <tab> the path <tab> the link ("" none)
 //   older <save> <kind>       the older path ("" when it fails)
 //   remove <older>            removed
@@ -465,9 +466,21 @@ def test_a_removal_takes_the_file_from_both_places(router, tmp_path, junction):
     assert lp.long_path(behind).read_bytes() == b"x"
 
 
-def test_the_link_note_is_the_python_routers_wording(router):
-    (line,) = router("note\tC:\\Saves\\Virtual Families 2 Patcher\\Save 1\tC:\\Saves\\x.dat")
-    assert line == ("a link was found at C:\\Saves\\Virtual Families 2 Patcher\\Save 1 and the file was written at "
-                    "C:\\Saves\\x.dat instead")
-    if hasattr(layout, "link_note"):
-        assert line == layout.link_note(Path("C:\\Saves\\Virtual Families 2 Patcher\\Save 1"), Path("C:\\Saves\\x.dat"))
+@pytest.mark.parametrize("linked", [("Data", "Children"), ("Data",), (), None])
+def test_the_link_note_is_the_python_routers_line(router, tmp_path, junction, linked):
+    """The writer's log line (a link kept the file out of the save's own folder) is vf2_save_layout.log_written's,
+    word for word: the paths relative to the save folder, for the file and for a helper file beside it."""
+    save = tmp_path / "save"
+    link = save / OWN if linked is None else save / OWN / "Save 3"
+    for part in linked or ():
+        link = link / part
+    junction(link, tmp_path / "Outside")
+    for name in ("Virtual Families 23.ldw.dat", "Virtual Families 223.ldw.dat.tmp"):
+        old = save / DATA / "Children" / name
+        where, found = agree(router, old)
+        assert where == "OLDER" and Path(found) == link
+        (line,) = router(f"note\t{found}\t{old}")
+        assert line == layout.log_written(old), name
+    assert router(f"note\t{link}\t{save / DATA / 'Children' / 'Virtual Families 23.ldw.dat'}")[0] == (
+        f"A link (a junction or a symbolic link) was found at {link.relative_to(save)}, so Virtual Families 23.ldw.dat "
+        f"was written in the older place, {DATA}\\Children, instead.")

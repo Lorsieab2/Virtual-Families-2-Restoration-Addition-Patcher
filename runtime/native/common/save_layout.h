@@ -12,7 +12,8 @@
      1. a save's own place that does not fit MAX_PATH (its file's length plus the helper names' room, as the patcher
         counts it), or that a link (a junction or a symbolic link) is on the way to -- Virtual Families 2 Patcher,
         Save <S>, Data, <Kind> or the file itself -- is never used: the older place. A writer then logs
-        vf2_layout_link_note ("a link was found at ... and the file was written at ... instead");
+        vf2_layout_link_note (src/vf2_save_layout.py LINK_WRITTEN: "A link (a junction or a symbolic link) was found
+        at ..., so ... was written in the older place, ..., instead.");
      2. only one place has the file: that one;
      3. both have it: the one written last; a tie: the save's own;
      4. neither has it: the save's own place once its Save <S>\Data\<Kind> folder exists, else the older place.
@@ -37,7 +38,8 @@
 #define VF2_LAYOUT_SAVES "Virtual Families 2 Patcher"         /* the save's own folder: SAVES\Save <S> */
 #define VF2_LAYOUT_SAVE_DATA "Data"
 #define VF2_LAYOUT_MAX_PATH 260        /* the games' path limit: a save's own place that would not fit is never used */
-#define VF2_LAYOUT_HELPER_ROOM 32      /* the longest helper name a writer adds (".unreadable-<k>.dat", ".revive-tmp") */
+/* the longest helper name a writer adds (".unreadable-<k>.dat", ".revive-tmp") */
+#define VF2_LAYOUT_HELPER_ROOM 32
 #define VF2_LAYOUT_CAP (VF2_LAYOUT_MAX_PATH + 64)   /* every path buffer here */
 
 /* The kinds that move, as src/vf2_save_layout.py KINDS names them (tests/test_save_layout_native.py compares the
@@ -325,17 +327,37 @@ static __inline void vf2_layout_remove(const char *older) {
     if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) DeleteFileA(own);
 }
 
-/* The writer's log line when a link kept a file out of the save's own folder (src/vf2_save_layout.py says it in the
-   same words): "a link was found at <link> and the file was written at <written> instead". */
+/* The writer's log line, right after it wrote `written` (the older place, as vf2_layout_route gave it) because of
+   `link` (as vf2_layout_route gave it): src/vf2_save_layout.py LINK_WRITTEN in the same words, its paths relative to
+   the save folder (the folder that holds Virtual Families 2 Patcher Data):
+   "A link (a junction or a symbolic link) was found at <link>, so <file> was written in the older place, <older
+   folder>, instead." English, as every line of the DLLs' own logs (never shown in the game). */
 static __inline const char *vf2_layout_link_note(const char *link, const char *written, char *out, unsigned cap) {
-    static const char found[] = "a link was found at ", wrote[] = " and the file was written at ", instead[] = " instead";
-    unsigned at = 0;
+    static const char found[] = "A link (a junction or a symbolic link) was found at ", so[] = ", so ",
+                      older[] = " was written in the older place, ", instead[] = ", instead.";
+    char unit[VF2_LAYOUT_CAP];
+    unsigned at = 0, base = 0, name = 0, n = vf2_layout_len(written), cut = n;
+    int kind = -1, slot = 0;
     if (!cap) return out;
     out[0] = 0;
+    if (vf2_layout_parts(written, &base, &kind, &name, unit, &slot) == 0) {
+        base = 0;                                                  /* not a save's file: the paths as they are */
+        while (cut > 0 && !vf2_layout_sep(written[cut - 1])) --cut;
+        name = cut;
+    }
     vf2_layout_put(out, &at, cap, found, sizeof(found) - 1);
+    if (base && vf2_layout_len(link) > base) {
+        /* a link under the save folder (always, from vf2_layout_route): relative to it */
+        unsigned same = 1, i;
+        for (i = 0; i < base; ++i)
+            if (vf2_layout_lower(link[i]) != vf2_layout_lower(written[i])) same = 0;
+        if (same) link += base;
+    }
     vf2_layout_put(out, &at, cap, link, vf2_layout_len(link));
-    vf2_layout_put(out, &at, cap, wrote, sizeof(wrote) - 1);
-    vf2_layout_put(out, &at, cap, written, vf2_layout_len(written));
+    vf2_layout_put(out, &at, cap, so, sizeof(so) - 1);
+    vf2_layout_put(out, &at, cap, written + name, n - name);
+    vf2_layout_put(out, &at, cap, older, sizeof(older) - 1);
+    vf2_layout_put(out, &at, cap, written + base, name > base ? name - base - 1 : 0);
     vf2_layout_put(out, &at, cap, instead, sizeof(instead) - 1);
     return out;
 }
