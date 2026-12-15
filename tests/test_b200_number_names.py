@@ -109,8 +109,8 @@ def test_the_names_agree_everywhere():
 
 def test_the_number_comes_right_after_the_last_name_and_before_the_tree():
     src = LASTNAMES.read_text(encoding="utf-8")
-    born = re.search(r"static void Born\(void \*baby\) \{ OnBirth\(gMother, \(unsigned char \*\)baby\); "
-                     r"NumberBorn\(\(unsigned char \*\)baby\); \}", src)
+    born = re.search(r"static void Born\(void \*baby\) \{\n    unsigned char \*b = \(unsigned char \*\)baby;\n"
+                     r"    const char \*from = OnBirth\(gMother, b\);\n    NumberBorn\(b\);\n", src)
     assert born
     for k in range(3):
         assert f"{{ Born(baby); return NextBirth[{k}](tree, baby); }}" in src
@@ -120,6 +120,20 @@ def test_the_number_comes_right_after_the_last_name_and_before_the_tree():
     assert body.index("B200LastNames_Status.installed = 1;") < body.index("LoadNumbers();")
     # a new family sets the earlier family's numbers aside too
     assert 'if (NumbersNext) SetAside(CurrentSlot(), "Number Names");' in src
+
+
+def test_family_history_hears_where_the_last_name_came_from_once_the_baby_is_numbered():
+    """Family History keeps the name a last name was given under (b200history.cpp B200History_LastNameGiven) and writes
+    "Last name from:" only on a record with that very name (LastNameLine). A baby's last name is told to it after its
+    number, so a numbered baby's Birth record keeps the line."""
+    src = LASTNAMES.read_text(encoding="utf-8")
+    born = src[src.index("static void Born(void *baby)"):]
+    born = born[:born.index("\n}\n")]
+    assert born.index("OnBirth(gMother, b)") < born.index("NumberBorn(b)") < born.index("Tell(b, from)")
+    on_birth = src[src.index("static const char *OnBirth("):src.index("Number Duplicate Names Automatically\n")]
+    assert "Give(baby, last, slot, 0)" in on_birth and "Tell(" not in on_birth
+    give = src[src.index("static bool Give("):src.index("static bool UsedNowHas(")]
+    assert "Tell(villager, from);" in give and "B200History_LastNameGiven" not in give
 
 
 def test_the_household_layout_comes_from_the_proved_sites():

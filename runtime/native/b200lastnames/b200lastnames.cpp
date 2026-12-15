@@ -708,15 +708,19 @@ static void CollectUsed() {
 }
 
 // ================================================================ the new people
-// A given last name is logged with where it came from, on the person's next Family History record.
-static void Give(unsigned char *villager, const Name &last, int slot, const char *from) {
-    if (!last.n) return;
-    if (AppendLastName(villager + LN_VILLAGER_NAME, last)) {
-        ++B200LastNames_Status.given;
-        RememberUsed(slot, last);
-        HistoryLastNameGivenFn given = (HistoryLastNameGivenFn)History("B200History_LastNameGiven");
-        if (given && from) given(I32(villager, LN_VILLAGER_SLOT), from);
-    }
+// A given last name is logged with where it came from, on the person's next Family History record. Family History
+// keeps the name as it is when told, and writes the line only on a record with that very name: it is told once the
+// name is final (a baby's after its number: Born).
+static void Tell(unsigned char *villager, const char *from) {
+    HistoryLastNameGivenFn given = (HistoryLastNameGivenFn)History("B200History_LastNameGiven");
+    if (given && from) given(I32(villager, LN_VILLAGER_SLOT), from);
+}
+static bool Give(unsigned char *villager, const Name &last, int slot, const char *from) {
+    if (!last.n || !AppendLastName(villager + LN_VILLAGER_NAME, last)) return false;
+    ++B200LastNames_Status.given;
+    RememberUsed(slot, last);
+    Tell(villager, from);
+    return true;
 }
 
 static bool UsedNowHas(const Name &n) {
@@ -810,12 +814,14 @@ static void OnAdopted(unsigned char *villager) {
     if (last.n && Fits(field, n, last)) Give(villager, last, slot, from);
 }
 
-static void OnBirth(unsigned char *mother, unsigned char *baby) {
-    if (!mother || !baby) return;
+// The baby's last name. Returns where it came from when one was given (Born tells Family History once the baby is
+// numbered), else 0.
+static const char *OnBirth(unsigned char *mother, unsigned char *baby) {
+    if (!mother || !baby) return 0;
     ++B200LastNames_Status.births;
     unsigned char *field = baby + LN_VILLAGER_NAME;
     unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
-    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return 0;
     int slot = CurrentSlot();
     LoadRecord(slot);
     const unsigned char *mname = mother + LN_VILLAGER_NAME;
@@ -856,7 +862,7 @@ static void OnBirth(unsigned char *mother, unsigned char *baby) {
     const char *from = 0;
     BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0, last,
                   &from);
-    if (last.n && Fits(field, n, last)) Give(baby, last, slot, from);
+    return last.n && Fits(field, n, last) && Give(baby, last, slot, 0) ? from : 0;
 }
 
 // ================================================================ Number Duplicate Names Automatically
@@ -954,8 +960,14 @@ static TreeVillagerFn NextBirth[3], NextNewFamily, NextArrival[3];
 static TreeTwoFn NextMarriage;
 static unsigned char *gMother;
 
-// Each baby: its last name (OnBirth), then its number (NumberBorn), before AddOffspring records it.
-static void Born(void *baby) { OnBirth(gMother, (unsigned char *)baby); NumberBorn((unsigned char *)baby); }
+// Each baby: its last name (OnBirth), then its number (NumberBorn), before AddOffspring records it; then Family
+// History is told where the last name came from, for the name the baby keeps (numbered or not).
+static void Born(void *baby) {
+    unsigned char *b = (unsigned char *)baby;
+    const char *from = OnBirth(gMother, b);
+    NumberBorn(b);
+    Tell(b, from);
+}
 static bool __fastcall Birth1(void *tree, void *, void *baby) { Born(baby); return NextBirth[0](tree, baby); }
 static bool __fastcall Birth2(void *tree, void *, void *baby) { Born(baby); return NextBirth[1](tree, baby); }
 static bool __fastcall Birth3(void *tree, void *, void *baby) { Born(baby); return NextBirth[2](tree, baby); }
