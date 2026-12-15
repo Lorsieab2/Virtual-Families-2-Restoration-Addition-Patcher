@@ -560,6 +560,41 @@ def test_a_kept_answer_is_not_asked_again_and_is_carried_out_as_given(tmp_path):
     assert fix.found == 1 and fix.lines[0].endswith("(your answer)")
 
 
+def test_a_death_with_its_nursing_line_but_no_lost_record_is_still_asked_and_answered():
+    """Her Death record has its Nursing line but no Lost before birth record follows it: her Conception is still open,
+    as the Virtual Villagers patcher's plan_lost reads it (only a Birth or a Lost before birth record closes it), so
+    the log alone still asks, and a Yes adds only the record (Codex on #773)."""
+    text = conception(1, ZOE, 25) + mother_death(1, ZOE, 26, extra=ZOE_LINE + "\r\n")
+    assert [q.qid for q in asks(text)] == [QID]
+    found, _ = plan(text, answers={QID: YES_26})
+    assert [(p.line, p.lost, p.answer) for p in found] == [(False, True, YES_26)]
+    assert plan(text + lost_record(1, ZOE), answers={QID: YES_26}) == ([], []), "never twice"
+    assert asks(text + lost_record(1, ZOE)) == []
+
+
+def test_a_kept_yes_is_carried_out_again_when_only_her_lost_record_is_missing(tmp_path):
+    """A kept Yes carried out, then her Lost before birth record lost while her Death record keeps its Nursing line:
+    the kept Yes adds the record again, unasked (Codex on #773)."""
+    import vf2_answered_questions as aq
+    folder = make_folder(tmp_path, family())
+    log = write_log(folder, BIRTH + conception(1, ZOE, 25) + mother_death(1, ZOE, 26))
+    asked = aq.log_questions(lt.check(folder, 1))
+    lt.repair(folder, 1, {lt.LOST_ID}, processes=Processes(), now=NOW, answers={QID: YES_26})
+    aq.keep(folder, 1, "Testfamily", asked, {QID: YES_26}, now=NOW)
+    text = log.read_bytes().decode("utf-8")
+    start = text.index("[backfilled, no date] Lost before birth 1\r\n")
+    log.write_bytes((text[:start] + text[text.index("\r\n\r\n", start) + 4:]).encode("utf-8"))
+    after = log.read_bytes().decode("utf-8")
+    assert "] Lost before birth " not in after and after.count(ZOE_LINE) == 1, "only her record is missing"
+    result = lt.check(folder, 1)
+    assert result.questions == [], "the kept Yes is used, not asked"
+    fix = next(f for f in result.repairs if f.id == lt.LOST_ID)
+    assert fix.found == 1 and fix.lines[0].endswith("; a Lost before birth record goes after Death 1 (your answer)")
+    lt.repair(folder, 1, {lt.LOST_ID}, processes=Processes(), now=NOW)
+    text = log.read_bytes().decode("utf-8")
+    assert text.count("] Lost before birth 1\r\n") == 1 and text.count(ZOE_LINE) == 1
+
+
 # ------------------------------------------------------------------ every kind is a row
 
 
@@ -787,7 +822,12 @@ def test_the_window_a_kept_yes_cleared_in_answered_questions_adds_nothing(app, f
     answered._vf2_keep()
     checklist._vf2_start()
     assert app.shown[-1][0] == "showinfo", app.shown[-1]
-    assert log_path(folder).read_bytes() == before, "the cleared Yes added nothing"
+    after = log_path(folder).read_bytes()
+    assert after.startswith(before)
+    added = after[len(before):].decode("utf-8")
+    assert "Lost before birth" not in added and "Nursing:" not in added, "the cleared Yes added nothing"
+    # Only the answers' Repaired record, which writes every answer kept, changed or cleared (the owner's Q59).
+    assert "Repaired" in added and "Answer cleared (asked again): " in added
     assert not (folder / sb.BACKUPS_FOLDER).exists(), "nothing was repaired, so no backup"
     assert QID not in aq.answered(folder, 1)
     assert "Answer cleared (asked again): " in app.log_text.get("1.0", "end")

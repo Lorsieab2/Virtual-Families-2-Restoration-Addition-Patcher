@@ -1596,7 +1596,10 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
         if id(rec) not in conceived:
             continue
         key = _looks_key(rec.entry.get("Name"), rec.entry)
-        if key in expecting or rec.nursing:
+        # Her Nursing line alone does not close it: only her Lost before birth record does, as a Birth or a Lost before
+        # birth record closes the Virtual Villagers patcher's (plan_lost), so a kept Yes still adds a lost one (Codex
+        # on #773).
+        if key in expecting or (rec.nursing and id(rec) in recorded):
             continue
         _father, babies, age, _when = conceived[id(rec)]
         if key in not_expecting:
