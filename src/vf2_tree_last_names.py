@@ -434,8 +434,9 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
                in copy_slot.sidecar_rekeys(folder, slot, [(data, updated)])}
     for kind in copy_slot.SIDECAR_FOLDERS:
         for number in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            # wherever the file is (vf2_save_layout: the older layout's folder or the save's own, or both)
-            for path in layout.places(folder, kind, copy_slot.sidecar_name(number)):
+            # where the router reads it (vf2_save_layout.place): a copy in the other place is left as it is, since
+            # rewriting it too would write it last, and the router would then read that one
+            for path in [layout.place(folder, kind, copy_slot.sidecar_name(number))]:
                 if path in rekeyed:
                     _kind, before, after = rekeyed[path]
                 elif number != slot:

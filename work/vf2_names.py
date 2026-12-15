@@ -61,10 +61,11 @@ def file_name(slot: int) -> str:
     return f"Virtual Families 2{slot}.ldw.txt"
 
 
-def names_path(folder: Path, slot: int) -> Path:
+def names_path(folder: Path, slot: int, stored: dict[Path, Path] | None = None) -> Path:
     """Where the slot's Names file is read and written: the older layout's Names folder or the save's own
-    (vf2_save_layout.place)."""
-    return layout.place(folder, FOLDER, file_name(slot))
+    (vf2_save_layout.place). `stored`: for a backup, where it keeps a long file under a short name
+    (vf2_save_backup.long_places)."""
+    return layout.place(folder, FOLDER, file_name(slot), stored)
 
 
 def size(text: str) -> int:
@@ -148,8 +149,8 @@ def read(path: Path) -> list[Entry]:
         return []
 
 
-def read_slot(folder: Path, slot: int) -> list[Entry]:
-    return read(names_path(folder, slot))
+def read_slot(folder: Path, slot: int, stored: dict[Path, Path] | None = None) -> list[Entry]:
+    return read(names_path(folder, slot, stored))
 
 
 def merged(old: list[Entry], new: list[Entry]) -> list[Entry]:
@@ -236,9 +237,11 @@ def full_name(stored: str, entries) -> str:
 class Book:
     """Every slot's Names file in one save folder: what the readers show, and what the tools write."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, stored: dict[Path, Path] | None = None):
+        """`stored`: for a backup's Book, where the backup keeps a long file under a short name
+        (vf2_save_backup.long_places)."""
         self.folder = Path(folder)
-        self.slots: dict[int, list[Entry]] = {s: read_slot(self.folder, s) for s in SLOTS}
+        self.slots: dict[int, list[Entry]] = {s: read_slot(self.folder, s, stored) for s in SLOTS}
 
     def taken(self) -> dict[str, str]:
         """Every short form of every slot (a family name's short form shows in the slot menu beside the others')."""

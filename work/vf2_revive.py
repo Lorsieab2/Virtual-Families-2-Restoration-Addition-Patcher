@@ -565,6 +565,8 @@ def _data_at(folder: Path, kind: str, name: str) -> Path:
     """Where save file ``name``'s file of ``kind`` is in ``folder`` (a save folder or a backup): where the router
     reads it (vf2_save_layout.place), a backup's long one at its short name in the backup's Long Paths folder."""
     import vf2_save_backup
+    if not vf2_save_backup.is_backup_folder(Path(folder)):
+        return layout.place(folder, kind, name)                 # the live save folder: the router's own rule
     try:
         stored = vf2_save_backup.long_places(Path(folder))
     except OSError:

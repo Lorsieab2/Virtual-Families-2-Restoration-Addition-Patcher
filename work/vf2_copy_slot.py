@@ -369,13 +369,14 @@ def sidecar_rekeys(folder: Path, slot: int, saves,
     One that is damaged, describes none of them, or whose save did not change is left out. Nothing is written here.
     ``places``: where a file is when it is not at its own place in ``folder`` (a backup's long file kept under a
     short name in its Long Paths folder, vf2_save_backup.backup_contents). A file in both places (the older layout's
-    folder and the save's own, vf2_save_layout) is re-keyed in both.
+    folder and the save's own, vf2_save_layout) is re-keyed only where the router reads it (vf2_save_layout.place):
+    re-keying the other copy too would write it last, and the router would then read that one.
     """
     saves = list(saves)
     out: list[tuple[Path, str, bytes, bytes]] = []
     for kind in SIDECAR_FOLDERS:
         for number in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            for path in layout.places(folder, kind, sidecar_name(number), places):
+            for path in [layout.place(folder, kind, sidecar_name(number), places)]:
                 try:
                     data = lp.long_path(path).read_bytes()
                 except OSError:

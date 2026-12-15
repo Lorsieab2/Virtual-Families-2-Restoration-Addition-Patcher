@@ -892,6 +892,12 @@ def _parse_backup_name(name: str) -> tuple[datetime, int, str] | None:
     return when, int(match.group(2) or 1), match.group(3) or ""
 
 
+def is_backup_folder(path: Path) -> bool:
+    """Whether ``path`` is named as a backup in a save folder's Backups folder (names only, nothing is read)."""
+    path = Path(path)
+    return path.parent.name.casefold() == BACKUPS_FOLDER.casefold() and _parse_backup_name(path.name) is not None
+
+
 def file_slot(relative: Path) -> int | str | None:
     """The family slot (1-5) a file belongs to; "engine log", "settings" or "shared" for shared files; else None.
 
@@ -1209,6 +1215,7 @@ def restore_backup(
                 raise BackupError(started)
             done.append(relative)
             lp.long_path(save_folder / relative).unlink()
+        _keep_router_times(plan)
     except (OSError, BackupError) as exc:
         problems = _roll_back(save_folder, before, done)
         if problems:
@@ -1220,6 +1227,20 @@ def restore_backup(
         raise BackupError(f"The restore failed ({exc}). Every file was put back as it was; nothing changed.") from exc
     note_restore(plan, before, now or datetime.now())
     return RestoreResult(plan, before)
+
+
+def _keep_router_times(plan: RestorePlan) -> None:
+    """A file of a kind that moves (vf2_save_layout) left as it was by the restore keeps its live time, which may be
+    newer than the backup's (written again with the same bytes): where both of its places hold it after the restore,
+    the router reads the one written last, so each such file gets the backup's time back, and the router chooses as
+    it did when the backup was made."""
+    for relative in plan.unchanged:
+        kind = layout.data_kind(relative)
+        if kind is None or len(layout.places(plan.save_folder, kind, relative.name)) < 2:
+            continue
+        source = plan.sources.get(relative, plan.backup / relative)
+        found = os.stat(lp.long_path(source))
+        _keep_times(plan.save_folder / relative, (found.st_atime_ns, found.st_mtime_ns))
 
 
 def note_restore(plan: RestorePlan, before: BackupResult | None, when: datetime) -> list[Path]:

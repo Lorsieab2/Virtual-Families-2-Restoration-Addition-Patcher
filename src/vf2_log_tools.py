@@ -689,11 +689,17 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
         for number in (slot, slot + PREVIOUS):
             # the file the router reads (vf2_save_layout), and a second copy in the other place when there is one
             read_at = copy_slot.sidecar_path(Path(folder), kind, number)
-            for path in layout.places(Path(folder), kind, copy_slot.sidecar_name(number)) or [read_at]:
+            found = layout.places(Path(folder), kind, copy_slot.sidecar_name(number))
+            for path in found or [read_at]:
                 label = _rel(folder, path)
-                if path != read_at:
+                if path != read_at and read_at in found:
                     report.add(label, "NOTE", f"a second {what}, in the other place: the game reads "
                                               f"{_rel(folder, read_at)}, the one written last; it is left as it is.")
+                    continue
+                if path != read_at:
+                    report.add(label, "NOTE", f"the {what} is in a place the game does not use (its path would be too "
+                                              f"long for the game): the game reads {_rel(folder, read_at)}, which is "
+                                              "not there, so the game never reads it; it is left as it is.")
                     continue
                 try:
                     data = _read(path)

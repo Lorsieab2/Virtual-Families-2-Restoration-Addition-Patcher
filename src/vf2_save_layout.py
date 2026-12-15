@@ -188,10 +188,12 @@ def older_place(folder: str | os.PathLike[str], kind: str = "", name: str = "") 
 
 def place(folder: str | os.PathLike[str], kind: str, name: str,
           stored: dict[Path, Path] | None = None) -> Path:
-    """The one place to read and write save file `name`'s file of `kind` in save folder `folder` (route). `stored`:
-    where a backup keeps a file that is not at its own place (see `places`); among the places that hold the file, the
-    one written last is chosen as route chooses it (a tie: the save's own)."""
-    if stored and any(relative in stored for relative in relative_places(kind, name)):
+    """The one place to read and write save file `name`'s file of `kind` in save folder `folder` (route). `stored`
+    (given for a backup only, even when empty): where the backup keeps a file that is not at its own place (see
+    `places`). In a backup the file is used where it is: among the places that hold it, the one written last as route
+    chooses it (a tie: the save's own), whatever the length of the backup's own path for it (MAX_PATH is the live save
+    folder's limit, which route keeps)."""
+    if stored is not None:
         found = places(folder, kind, name, stored)
         if len(found) == 2 and _is_file(found[0]) and _is_file(found[1]) \
                 and _written(found[0]) > _written(found[1]):
@@ -204,10 +206,16 @@ def place(folder: str | os.PathLike[str], kind: str, name: str,
 def places(folder: str | os.PathLike[str], kind: str, name: str,
            stored: dict[Path, Path] | None = None) -> list[Path]:
     """Every place that file is, older first (both_places): for Copy, Move, Delete and the checks. `stored`: where a
-    backup keeps a file that is not at its own place (a long file under a short name, keyed by its relative place)."""
+    backup keeps a file that is not at its own place (a long file under a short name, keyed by its relative place).
+    The save's own place with a link on the way to it (link_in_the_way) is in no save's folder: it is left out."""
     out = []
     for relative in relative_places(kind, name):
-        path = (stored or {}).get(relative, Path(folder) / relative)
+        if relative in (stored or {}):
+            path = stored[relative]
+        else:
+            path = Path(folder) / relative
+            if not is_older_layout(relative) and link_in_the_way(path) is not None:
+                continue
         if _there(path) is not False:
             out.append(path)
     return out

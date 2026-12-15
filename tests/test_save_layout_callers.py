@@ -23,6 +23,7 @@ import vf2_copy_slot as cs  # noqa: E402
 import vf2_delete_slot as ds  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
 import vf2_log_tools as log_tools  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_move_slot as ms  # noqa: E402
 import vf2_names as names  # noqa: E402
 import vf2_people_pictures as pp  # noqa: E402
@@ -269,6 +270,131 @@ class CopyMoveDelete(Callers):
         sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
         self.assertEqual(gen.children_sidecar_path(self.folder, 1), moved)
         self.assertEqual(moved.read_bytes(), data)
+
+
+# ------------------------------------------------------------------ the second review (FP laptop 2): A, B, F, G, H
+
+
+class Reviewed(Callers):
+    def junction(self, link: Path, target: Path) -> Path:
+        """A directory junction (mklink /J) inside the test's folder; skips when one cannot be made. It is removed by
+        itself (never recursively) before the temporary folder is."""
+        import subprocess
+        link.parent.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+        if made.returncode != 0 or not lp.is_link(link):
+            self.skipTest(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+        self.addCleanup(lambda: lp.is_link(link) and os.rmdir(link))
+        return link
+
+    def test_a_link_at_the_saves_own_kind_folder_is_never_used(self):
+        """A: Save 1\\Data\\Children a junction to the shared Children folder: one file, never listed twice, read
+        and re-keyed at the older place only."""
+        older = self.older("Children", "Virtual Families 21.ldw.dat")
+        self.junction(self.own("Children", "x").parent, older.parent)
+        self.assertEqual(layout.places(self.folder, "Children", older.name), [older])
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), older)
+        before = self.save.read_bytes()
+        after = before[:-1] + bytes([before[-1] ^ 1])
+        found = [path for path, kind, _old, _new in cs.sidecar_rekeys(self.folder, 1, [(before, after)])
+                 if kind == "Children"]
+        self.assertEqual(found, [older])
+
+    def test_a_writer_never_writes_through_a_link_at_the_saves_own_folder(self):
+        """A: Save 3\\Data a junction to a folder outside: the Names file is written at the older place."""
+        outside = Path(self._tmp.name) / "Outside"
+        self.junction(self.folder / OWN / "Save 3" / "Data", outside)
+        (outside / "Names").mkdir()                           # "the kind was moved" behind the link
+        book = names.Book(self.folder)
+        book.add(3, book.store(3, "Aaaaaaaaaaaaaaaaaaaaaaaaa", names.FAMILY_ROOM)[1])
+        book.write_slot(3)
+        self.assertTrue(self.older("Names", "Virtual Families 23.ldw.txt").is_file())
+        self.assertEqual(list((outside / "Names").iterdir()), [])
+
+    def test_a_rewrite_never_flips_the_routers_choice(self):
+        """B, I: both places hold the Children file and the older one is newer (routed): only it is re-keyed, so
+        after the rewrite the router still reads it."""
+        older = self.older("Children", "Virtual Families 21.ldw.dat")
+        stale = self.put(str(self.rel(self.own("Children", older.name))), older.read_bytes())
+        os.utime(stale, (1, 1))
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), older)
+        before = self.save.read_bytes()
+        after = before[:-1] + bytes([before[-1] ^ 1])
+        found = [path for path, kind, _old, _new in cs.sidecar_rekeys(self.folder, 1, [(before, after)])
+                 if kind == "Children"]
+        self.assertEqual(found, [older])
+
+    def test_the_tree_last_names_rewrite_only_the_routed_data_files(self):
+        """B: Repair's last names for the whole tree plan no change to a stale copy in the other place."""
+        import vf2_tree_last_names as tree_names
+        for kind in ("Children", "Outfits"):
+            older = self.older(kind, "Virtual Families 21.ldw.dat")
+            stale = self.put(str(self.rel(self.own(kind, older.name))), older.read_bytes())
+            os.utime(stale, (1, 1))
+        found = tree_names.suggest(self.folder, 1)
+        if not found.renamed:
+            self.skipTest("the fixture's tree has no one to give a last name")
+        work = tree_names.plan_everyone(self.folder, 1, found.renamed)
+        own = self.folder / OWN / "Save 1" / "Data"
+        self.assertEqual([c.path for c in work.changes if c.path.is_relative_to(own / "Children")
+                          or c.path.is_relative_to(own / "Outfits")], [])
+
+    def test_the_checks_do_not_call_the_only_copy_a_second_one(self):
+        """F (the checks): only the save's own place has the file, but the router cannot use it (here: too long):
+        it is not "a second copy" beside one the game reads."""
+        from unittest import mock
+        self.move_in("Outfits", "Virtual Families 21.ldw.dat")
+        with mock.patch.object(layout, "_fits", lambda path: OWN + "\\" not in str(path)):
+            report = log_tools.Report()
+            log_tools._check_sidecars(report, self.folder, 1, {1: self.save.read_bytes()})
+        found = [text for file, _verdict, text in report.lines if file.endswith("Outfits\\Virtual Families 21.ldw.dat")]
+        self.assertTrue(found, report.lines)
+        self.assertFalse([t for t in found if "a second" in t], found)
+        self.assertTrue([t for t in found if "never reads it" in t], found)
+
+    def test_a_backups_file_is_found_whatever_its_length_there(self):
+        """F: in a backup a moved file is read where it is, even when the backup's own path for it would not fit
+        MAX_PATH (that limit is the live save folder's); the live folder keeps the rule."""
+        from unittest import mock
+        moved = self.move_in("Revive", "Virtual Families 21.ldw.dat") if self.older(
+            "Revive", "Virtual Families 21.ldw.dat").exists() else self.put(
+            f"{OWN}/Save 1/Data/Revive/Virtual Families 21.ldw.dat", b"revive")
+        backup = sb.copy_save_folder(self.folder, tc.WHEN).backup_folder
+        with mock.patch.object(layout, "_fits", lambda path: "Backups" not in str(path)):
+            self.assertEqual(revive._data_at(backup, "Revive", moved.name), backup / self.rel(moved))
+            self.assertEqual(revive._data_at(self.folder, "Revive", moved.name), moved)
+        with mock.patch.object(layout, "_fits", lambda path: OWN + "\\" not in str(path)):
+            self.assertEqual(revive._data_at(self.folder, "Revive", moved.name),
+                             self.older("Revive", moved.name))          # live: a place that does not fit is unused
+
+    def test_a_restore_puts_back_the_times_of_both_places(self):
+        """G: both places hold the file, the older one routed (written last). After the backup the other copy is
+        written again with the same bytes (newer now, so routed); restoring the slot gives it back its time, so the
+        router reads what it read when the backup was made."""
+        older = self.older("Children", "Virtual Families 21.ldw.dat")
+        own = self.put(str(self.rel(self.own("Children", older.name))), b"the other copy")
+        os.utime(own, (1_000_000_000, 1_000_000_000))
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), older)
+        backup = sb.copy_save_folder(self.folder, tc.WHEN).backup_folder
+        own.write_bytes(b"the other copy")                      # the same bytes, written now
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), own)
+        self.save.write_bytes(b"changed")                       # something for the restore to put back
+        plan = sb.plan_restore(self.folder, backup, slot=1)
+        self.assertIn(self.rel(own), plan.unchanged)
+        sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), older)
+
+    def test_a_backups_names_file_is_read_where_the_backup_keeps_it(self):
+        """H: a Book of a backup reads a Names file the backup keeps under a short name in its Long Paths folder."""
+        book = names.Book(self.folder)
+        stored, entry = book.store(1, "Smithington-Fortescue-Longname", names.FAMILY_ROOM)
+        kept = Path(self._tmp.name) / "Kept" / "1 Names.txt"
+        kept.parent.mkdir()
+        names.write(kept, [entry])
+        relative = layout.older_place("", names.FOLDER, names.file_name(1))
+        self.assertEqual(names.Book(self.folder, {relative: kept}).full(1, stored), "Smithington-Fortescue-Longname")
+        self.assertEqual(names.Book(self.folder).full(1, stored), stored)
 
 
 class Shipped(unittest.TestCase):

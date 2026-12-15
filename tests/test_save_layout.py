@@ -397,10 +397,38 @@ def python_sources() -> dict[str, ast.AST]:
     for top in PYTHON_FOLDERS:
         for path in sorted((ROOT / top).rglob("*.py")):
             relative = path.relative_to(ROOT).as_posix()
-            if relative in ROUTER or (top == "work" and (ROOT / "src" / path.name).is_file()):
-                continue
+            twin = ROOT / "src" / path.name
+            if relative in ROUTER or (top == "work" and twin.is_file() and twin.read_bytes() == path.read_bytes()):
+                continue                    # a work\ twin only when it is byte for byte its src\ module
             out[relative] = ast.parse(path.read_text(encoding="utf-8-sig"), relative)
     return out
+
+
+# A data file's helpers: called with an empty Path() they give a path relative to the current folder, not the save's.
+DATA_HELPERS = {"place", "places", "sidecar_path", "names_path", "children_sidecar_path", "outfit_sidecar_path"}
+
+
+def _joined(node: ast.AST) -> str | None:
+    """A string built of literals joined with + (or an f-string's literal parts), else None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _joined(node.left), _joined(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) else "\0" for v in node.values)
+    return None
+
+
+def _builds_own_place(node: ast.AST) -> bool:
+    """`<anything> / "Data" / "<Kind>"`: the save's own place of a kind that moves, built by hand."""
+    if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)):
+        return False
+    kind = _joined(node.right)
+    inner = node.left
+    data = _joined(inner.right) if isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Div) else None
+    return kind is not None and kind.casefold() in {k.casefold() for k in layout.KINDS} \
+        and data is not None and data.casefold() == layout.SAVE_DATA.casefold()
 
 
 def folder_offenders() -> list[str]:
@@ -414,11 +442,9 @@ def folder_offenders() -> list[str]:
             and "layout" in node.value.id
 
     aliases: set[str] = set()
-    while True:                         # names bound to the folder, across modules, until nothing new is found
-        found = set(aliases)
+    while True:                         # names bound to the folder, across modules (the allowlisted too: a module
+        found = set(aliases)            # that imports one of theirs uses it), until nothing new is found
         for relative, tree in sources.items():
-            if relative in NAMES_THE_FOLDER:
-                continue
             for node in tree.body:
                 if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
                     for sub in ast.walk(node.value):
@@ -436,11 +462,29 @@ def folder_offenders() -> list[str]:
         docs = _docstrings(tree)
         local = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and len(n.targets) == 1
                  and isinstance(n.targets[0], ast.Name)} & aliases
+        joined_parts: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and _joined(node) is not None:
+                joined_parts.update(id(sub) for sub in ast.walk(node) if sub is not node)
         for node in ast.walk(tree):
             line = getattr(node, "lineno", 0)
+            if id(node) in joined_parts:
+                continue
+            text = _joined(node) if not isinstance(node, ast.Constant) else None
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs \
                     and _names_folder(node.value):
                 out.append(f"{relative}:{line}: names {node.value!r}")
+            elif text is not None and _names_folder(text):
+                out.append(f"{relative}:{line}: builds {text!r}")
+            elif _builds_own_place(node):
+                out.append(f"{relative}:{line}: builds a save's own Data\\<Kind> place")
+            elif isinstance(node, ast.ImportFrom) and any(a.name in aliases for a in node.names):
+                out.append(f"{relative}:{line}: imports {', '.join(a.name for a in node.names if a.name in aliases)}")
+            elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Call) \
+                    and isinstance(node.args[0].func, ast.Name) and node.args[0].func.id == "Path" \
+                    and not node.args[0].args and (
+                        getattr(node.func, "attr", None) in DATA_HELPERS or getattr(node.func, "id", None) in DATA_HELPERS):
+                out.append(f"{relative}:{line}: a data file's place in Path() (the current folder)")
             elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load) and (
                     node.attr in aliases or router_data(node)):
                 out.append(f"{relative}:{line}: uses {node.attr}")
@@ -484,3 +528,26 @@ def test_the_source_scan_finds_a_module_that_builds_the_path_itself(tmp_path, mo
     assert any("bad.py:6:" in f for f in found) and any("bad.py:10: calls older_place" in f for f in found)
     assert any("bad.py:12: uses DATA" in f for f in found)
     assert not any("bad.py:8:" in f for f in found)       # a sentence that mentions it is not a path
+
+
+def test_the_source_scan_finds_the_paths_the_second_review_named(tmp_path, monkeypatch):
+    """The gaps the FP laptop's review found: a split literal, a hand-built Save <S>\\Data\\<Kind>, a name imported from
+    an allowlisted site table, a work\\ module that is not its src\\ twin, and a data file's place in Path()."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "work").mkdir()
+    (tmp_path / "runtime").mkdir()
+    (tmp_path / "runtime" / "sites.py").write_text('DATA_FOLDER = "Virtual Families 2 Patcher Data"\n', encoding="utf-8")
+    (tmp_path / "src" / "bad.py").write_text(
+        'def split(folder):\n    return folder / ("Virtual Families 2 " + "Patcher Data")\n'
+        'def own(folder, slot):\n    return folder / f"Save {slot}" / "Data" / "Children"\n'
+        'from sites import DATA_FOLDER\n'
+        'def here(slot):\n    return sidecar_path(Path(), "Children", slot)\n', encoding="utf-8")
+    (tmp_path / "src" / "twin.py").write_text('X = 1\n', encoding="utf-8")
+    (tmp_path / "work" / "twin.py").write_text('X = "Virtual Families 2 Patcher Data"\n', encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "PYTHON_FOLDERS", ("src", "work", "runtime"))
+    monkeypatch.setattr(sys.modules[__name__], "NAMES_THE_FOLDER", {"runtime/sites.py": "a test's site table"})
+    found = folder_offenders()
+    for line in ("src/bad.py:2:", "src/bad.py:4:", "src/bad.py:5: imports DATA_FOLDER", "src/bad.py:7:",
+                 "work/twin.py:1:"):
+        assert any(line in f for f in found), (line, found)
