@@ -3146,8 +3146,8 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int mother
             (unsigned)motherSlot);
         return 0;
     case EVENT_TONES_NOT_HERS:
-        Log("an event's conception: the babies waiting are not shown to be slot %u's (someone else is expecting); "
-            "none is toned", (unsigned)motherSlot);
+        Log("an event's conception: the babies waiting may not be slot %u's (someone else is expecting); none is toned",
+            (unsigned)motherSlot);
         return 0;
     case EVENT_TONES_KEPT:
         Log("an event's conception: the baby in slot %u already has its tone; none is toned", (unsigned)baby);
