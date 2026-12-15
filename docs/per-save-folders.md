@@ -93,7 +93,20 @@ Last Names is already there.
 `per_save_place(old)` maps an older-layout path to its place in the save's own folder (names only, nothing is read),
 or None when it does not move (section 3, or not a save's file). `route(old)` is the one place to read AND write it:
 
-1. A new place that does not fit MAX_PATH is never used: the older one stays (see "Fits").
+1. A new place that does not fit MAX_PATH is never used: the older one stays (see "Fits"). Nor is one with a link
+   (a junction or a symbolic link) on the way from the save folder down to it, the file itself included
+   (`link_in_the_way`): it is outside the save folder. A helper file's own place that is a link counts too, even
+   when its file is ordinary: that helper is then written in the older place (and logged, below), while its file
+   stays where it is. A reader uses the older place; a writer that builds a path in
+   the save's own folder by hand asks `link_in_the_way` first, and refuses and logs it.
+   A writer that asked `route` writes the older place, never through the link, and logs it (main PC, 2026-12-15):
+   right after each write it calls `log_written(path)`, which logs one line when a link is why the file is in the
+   older place, its paths relative to the save folder, and nothing otherwise:
+   `A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\Save 3\Data\Children, so Virtual
+   Families 23.ldw.dat was written in the older place, Virtual Families 2 Patcher Data\Children, instead.`
+   The line goes to the logger `vf2_save_layout` (`LOG`), which the patcher's Run Log shows from step 4 on (the
+   Python callers); stderr when nothing shows it. A reader logs nothing: `route` cannot tell a reader from a writer (writers ask it too), readers run at
+   every check and window, so a line per read would repeat endlessly, and a reader only reads inside the save folder.
 2. Only the older place has the file: the older place.
 3. Only the new place has it: the new place.
 4. Both have it (an older patch wrote after the move, or a backup was restored): the one written last; a tie, the new.
@@ -106,12 +119,13 @@ older DLL does not read. The same rule is how a "log" folder is routed in Virtua
 exists"); Virtual Families has no logs in the older layout, so there is nothing else to route.
 
 `both_places(old)` lists every place the file is, older first, for the readers that must see both (Copy, Move,
-Delete, the checks).
+Delete, the checks); a new place with a link on the way is not one of them.
 
-**Fits.** A path fits when its length plus 32 (room for the longest helper name) is below MAX_PATH (260), its length
-being the longer of its UTF-16 units (a character outside the Basic Multilingual Plane counts 2, as Windows counts it)
-and its bytes in the ANSI code page (the DLLs build these paths as ANSI strings). The native router must count the
-same way, so both sides always pick the same place.
+**Fits.** A helper file goes where its file goes, so the path checked is the file's own (`Virtual Families
+221.ldw.dat` for its `.tmp`). A path fits when its length plus 32 (room for the longest helper name) is below MAX_PATH
+(260), its length being the longer of its UTF-16 units (a character outside the Basic Multilingual Plane counts 2, as
+Windows counts it) and its bytes in the ANSI code page (the DLLs build these paths as ANSI strings). The native router
+must count the same way, so both sides always pick the same place.
 
 ## 6. Decisions (main PC, 2026-12-13)
 

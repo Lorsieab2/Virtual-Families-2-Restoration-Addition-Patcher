@@ -47,6 +47,12 @@
 // person ({name}, the
 // "person" effects), an outcome among several and an amount "5 to 50" come from this DLL's own random numbers: the
 // game's rand() is never called more often.
+//
+// A GENDER PRESENTATION (CE_PRESENTATION, the Virtual Villagers patcher's effect "presentation", code 23: VVFP-ref
+// origin/main docs/event-collection/cie-v6-binary.md section 34) goes through vf2gender_b200.dll's own
+// B200Gender_SetPresentation, as Story / Cheat Upgrades' Looks area does (b200story story_looks.inc): only that DLL's
+// Gender Presentation file is written, never the save. The DLL is found with GetModuleHandle and GetProcAddress, never
+// loaded here; without it the change is not made and the outcome's line says so (CePresentationMake).
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef B200CUSTOMEVENTS_TEST
@@ -258,7 +264,8 @@ static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
 
 // ---- the compiled events
 struct CeEffect { int code, a, b, target; };
-struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; };
+// `condition`: its If: (0 none, CE_IF_PRESENTATION), the last field of its compiled line when it has one
+struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; int condition; };
 struct CeChoice { wchar_t *label; int outcomeCount; CeOutcome *outcomes; };
 struct CePage { wchar_t *text; int choiceCount; CeChoice *choices; };
 // `written`: an event the player wrote in the game (the Custom Events window's Write a New Event...), read from
@@ -270,6 +277,15 @@ enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOI
        CE_MAX_EFFECTS = 16 };
 enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, CE_FED, CE_SICK, CE_CURE, CE_PROMOTE,
        CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };
+// The gender presentation (src/vf2_custom_events.py EFFECT_CODES "presentation", after More Events' 15..19 and
+// ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
+// refused there while it is made). Both lists have it.
+enum { CE_PRESENTATION = 21 };
+// An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
+// (CePresentationReady).
+enum { CE_IF_PRESENTATION = 5 };
+// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_2): 1, and 2 (If: and Presentation).
+enum { CE_FILE_VERSION = 2 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
@@ -277,6 +293,9 @@ static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' fil
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
 // damage are in memory, so the next save first sets the file aside (CeSaveWritten), never writing over the rest.
 static bool gCeWrittenDamaged;
+// Custom Events.dat [0] and the written events' file [1] were written by a newer patcher: none of their events were
+// read (CeParseEvents), and the library's note says so plainly (CeNotOffered).
+static bool gCeNewer[2];
 #ifdef B200CUSTOMEVENTS_TEST
 static int gTestReadFails;    // the harness makes the written file unreadable (as if another program held it)
 #endif
@@ -328,12 +347,17 @@ static bool CeWeightValid(int weight);
 
 // One file's events (its whole text, `data`, changed in place), after those already read, up to `limit` events in
 // all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay). True when the whole
-// file was read; false when the reading stopped early (the rest of the file was not read).
-static bool CeParseEvents(char *data, int limit, bool written) {
+// file was read; false when the reading stopped early (the rest of the file was not read). `newer`: the file was
+// written by a newer patcher (its VF2CE version is past CE_FILE_VERSION), so none of it was read -- it is never called
+// damaged. The Virtual Villagers patcher refuses a .cieg version it does not know the same way (story_graph.inc
+// cg_load).
+static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
     const int first = gCustomEventCount;
     char *line = data, *field[6];
     int len[6];
     bool header = false;
+    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:
+    *newer = false;
     CeEvent *ev = 0;
     CePage *page = 0;
     CeChoice *choice = 0;
@@ -347,7 +371,12 @@ static bool CeParseEvents(char *data, int limit, bool written) {
         int n = CeFields(line, field, len, 6);
         char kind = len[0] == 1 ? field[0][0] : 0;
         if (!header) {
-            header = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 && atoi(field[1]) == 1;
+            version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;
+            if (version > CE_FILE_VERSION) {
+                *newer = true;
+                return false;
+            }
+            header = version >= 1;
             if (!header) bad = true;
         } else if (kind == 'E' && n == 4 && !pages && !choices && !outcomes && !effects
                    && gCustomEventCount < limit) {
@@ -382,7 +411,7 @@ static bool CeParseEvents(char *data, int limit, bool written) {
             choice->outcomeCount = 0;
             outcomes = count;
             if (!choice->label || !choice->outcomes) bad = true;
-        } else if (kind == 'O' && n == 5 && choice && outcomes && !effects) {
+        } else if (kind == 'O' && (n == 5 || n == 6) && choice && outcomes && !effects) {
             int count = atoi(field[3]);
             if (count < 0 || count > CE_MAX_EFFECTS) { bad = true; break; }
             outcome = &choice->outcomes[choice->outcomeCount++];
@@ -392,15 +421,17 @@ static bool CeParseEvents(char *data, int limit, bool written) {
             outcome->result = CeText(field[4], len[4]);
             outcome->effects = count ? (CeEffect *)calloc(count, sizeof(CeEffect)) : 0;
             outcome->effectCount = 0;
+            outcome->condition = n == 6 ? atoi(field[5]) : 0;
             effects = count;
             if (!CeWeightValid(outcome->weight) || outcome->next < -1 || outcome->next >= CE_MAX_PAGES
-                || !outcome->result || (count && !outcome->effects))
+                || !outcome->result || (count && !outcome->effects)
+                || (n == 6 && (version < 2 || outcome->condition != CE_IF_PRESENTATION)))
                 bad = true;
         } else if (kind == 'X' && n == 5 && outcome && effects) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
             --effects;
             x->code = atoi(field[1]); x->a = atoi(field[2]); x->b = atoi(field[3]); x->target = atoi(field[4]);
-            if (!CeEffectValid(*x)) bad = true;
+            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2)) bad = true;
             else if (ev && CeEffectRisky(*x)) ev->risky = true;   // asked at the player's own risk, whatever the file says
         } else if (n == 1 && len[0] == 0) {
             // a blank line
@@ -458,8 +489,9 @@ static void LoadCustomEvents() {
         data[size] = 0;
         const bool noNul = strlen(data) == size;   // before the reader, which cuts its lines in place
         int compiled = gCustomEventCount;
-        bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1);
-        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;
+        bool whole = CeParseEvents(data, which == 0 ? CE_MAX_EVENTS : compiled + CE_MAX_WRITTEN, which == 1,
+                                   &gCeNewer[which]);
+        if (which == 1 && (!whole || !noNul)) gCeWrittenDamaged = true;   // a newer one too: kept aside, never lost
         free(data);
     }
 }
@@ -489,6 +521,7 @@ static int ClampTo(int v, int low, int high) { return v < low ? low : v > high ?
 
 // ---- More Events' own effects (src/vf2_more_events.py MORE_CODES), through the executable's version 2 effect
 enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, ME_WEATHER, ME_EVENT_DONE };
+static_assert(CE_PRESENTATION == ME_EVENT_DONE + 1, "");   // the gender presentation follows the host's effects
 static void MeApply(const CeEffect &x) {
     if (!gHost || gHost->version < 2) return;
     switch (x.code) {
@@ -506,8 +539,49 @@ static void MeApply(const CeEffect &x) {
     }
 }
 
+// ---- the gender presentation (CE_PRESENTATION): vf2gender_b200.dll's own exports, looked up by name, never loaded
+static void *CeGenderProc(const char *name) {
+    HMODULE m = GetModuleHandleW(L"vf2gender_b200.dll");
+    return m ? (void *)GetProcAddress(m, name) : 0;
+}
+// Whether the person's gender presentation can be set now (If: presentation available): vf2gender_b200.dll is in the
+// game (its row, Change Sex and Gender Presentation, is on), its draws are installed (its Startup succeeded:
+// B200Gender_Presentation is -1 until then, and for anyone it does not know), and its writer is there. The export
+// alone is not enough: the DLL is loaded even when its Startup failed. The Virtual Villagers patcher's check is the
+// same: "installed", not "loaded" (gender_presentation.h VVFP_GP_INSTALLED, VvfpGenderPresentationInstalled).
+static bool CePresentationReady(int person) {
+    typedef int (__cdecl *PresentationFn)(int);
+    PresentationFn now = (PresentationFn)CeGenderProc("B200Gender_Presentation");
+    return person >= 0 && CeGenderProc("B200Gender_SetPresentation") && now && now(person) >= 0;
+}
+static bool CeConditionHolds(int condition, int person) {
+    return condition == 0 || (condition == CE_IF_PRESENTATION && CePresentationReady(person));
+}
+// The person's gender presentation set (on 1: the other sex's style; 0: their own again), once, as the Looks area
+// sets it (the DLL writes the Family History log's "Appearance changed" itself). 1 made; 0 not made, its file could
+// not be written (B200Gender_SetPresentation's 0); -1 not made, it is not ready for them (nobody, the DLL not in the
+// game or not started, or it does not know the person).
+static int CePresentationMake(int person, int on) {
+    typedef int (__cdecl *SetFn)(int, int);
+    SetFn set = (SetFn)CeGenderProc("B200Gender_SetPresentation");
+    if (!CePresentationReady(person)) return -1;
+    int done = set ? set(person, on ? 1 : 0) : -1;
+    return done == 1 ? 1 : done == 0 ? 0 : -1;
+}
+// A presentation effect's b once it was made (CeApplyAll): 1 made, or why it was not.
+enum { CE_REFUSED_NOT_READY = -1, CE_REFUSED_FILE = -2 };
+// Why it could not be made, for the Family History only (the popup's line says "could not be made").
+static const wchar_t *CePresentationWhy(int b) {
+    return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
+                                : L"Change Sex and Gender Presentation is not running for them.";
+}
+
 // One effect: the house's (money, food, mess, cleaning) through the executable at slot -1, or each person's.
 static void CeApply(const CeEffect &x, int person) {
+    if (x.code == CE_PRESENTATION) {   // made by CeApplyAll (b 1 or -1) before its line is logged; else here
+        if (!x.b) CePresentationMake(person, x.a);
+        return;
+    }
     if (!gHost) return;
     switch (x.code) {
     case CE_MONEY: gHost->effect(CE_MONEY, CeAmount(x), -1); return;
@@ -549,13 +623,17 @@ static const wchar_t *PersonName(int slot, wchar_t *out, int cap) {
 
 static wchar_t *MeFill(const wchar_t *text, int person);
 static bool gMeFill;   // the popup being shown is a More Event's: all its placeholders, and "\n" as a line break
+enum { CE_WHOLE_NAME = 1300 };   // room for a whole name: up to the name boxes' 1,200 bytes
 
-// "{name}" becomes the person's name (or "someone" with nobody at home); a new string the caller frees.
+// "{name}" becomes the person's name as the save holds it (or "someone" with nobody at home); a new string the caller
+// frees. A longer name is held as its short form, which the Unicode DLL draws as the whole name from the Names file
+// (b200names.inc Expand), as the Virtual Villagers patcher does (VVFP-ref origin/main
+// native/vvfp_story_upgrades/story_graph.inc fills the stored name; native/vvfp_unicode_text/long_names.inc draws it
+// whole): the text never holds the whole name too, so it is never shown twice.
 static wchar_t *CeWithName(const wchar_t *text, int person) {
-    wchar_t whole[64];
-    const wchar_t *name = person >= 0 ? PersonName(person, whole, 64) : TRW(L"someone");
-    wchar_t who[128];
-    wcscpy_s(who, 128, name ? name : L"");
+    static wchar_t name[CE_WHOLE_NAME];
+    const wchar_t *who = person >= 0 ? PersonName(person, name, CE_WHOLE_NAME) : TRW(L"someone");
+    if (!who) who = L"";
     size_t n = wcslen(text), w = wcslen(who), count = 0;
     for (const wchar_t *p = wcsstr(text, L"{name}"); p; p = wcsstr(p + 6, L"{name}")) ++count;
     wchar_t *out = (wchar_t *)malloc((n + count * (w + 1) + 1) * sizeof(wchar_t));
@@ -664,6 +742,15 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
     case ME_WEATHER:
         wcsncpy_s(out, cap, x.a == ME_WEATHER_FOGGY ? TRW(L"Fog rolls in.") : TRW(L"It starts to rain."), _TRUNCATE);
         return;
+    // b: 1 made, -1 refused (CeApplyAll); 0 not made yet (the popup, drawn before the click): as it can be made now.
+    // A refusal is the Virtual Villagers patcher's "could not be made" (story_graph.inc ce_compose_in_once).
+    case CE_PRESENTATION:
+        if (x.b < 0 || (x.b == 0 && !CePresentationReady(person)))
+            wcsncpy_s(out, cap, TRW(L"The change to {name}'s style could not be made."), _TRUNCATE);
+        else
+            wcsncpy_s(out, cap, x.a ? TRW(L"{name} now dresses in the other style.")
+                                    : TRW(L"{name} is back to their own style."), _TRUNCATE);
+        return;
     }
 }
 
@@ -738,6 +825,7 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
         CeEffectLine(fx[k], person, line, CE_LINE_CAP + 1);   // the amounts are drawn already (CeLinesFor)
         if (!line[0]) continue;
         CeLogAdd("Effect", line);
+        if (fx[k].code == CE_PRESENTATION && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
         ++written;
     }
     if (!written) CeLogAdd("Effect", L"(no effect)");
@@ -745,9 +833,22 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
+// A gender presentation is made first, so the Family History says what was made (b 1 made, or why it was not:
+// CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
+// click, as the change could be made then (CePresentationReady), so only a change that fails as it is made (its file
+// not written) differs from it, and the Family History says so, and why.
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
-    CeLogEffects(fx, n, person);
-    for (int k = 0; k < n; ++k) CeApply(fx[k], person);
+    CeEffect made[CE_MAX_EFFECTS];
+    if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
+    for (int k = 0; k < n; ++k) {
+        made[k] = fx[k];
+        if (made[k].code == CE_PRESENTATION && !made[k].b) {
+            int done = CePresentationMake(person, made[k].a);
+            made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;
+        }
+    }
+    CeLogEffects(made, n, person);
+    for (int k = 0; k < n; ++k) CeApply(made[k], person);
 }
 
 // The event's record in the Family History log (vf2history_b200.dll, when it is loaded; else nothing): kind 0 a Popup
@@ -794,6 +895,11 @@ static bool CeEndsNoEffect(const wchar_t *s) {
 
 // An outcome's effects, drawn: the copy CeResultText's lines were written from, made by CeApplyAll as they say.
 struct CeDrawn { int count; CeEffect fx[CE_MAX_EFFECTS]; };
+
+// The answer when no outcome of it can come (a choice with no outcome, or every If: not true and nothing else left:
+// the patcher keeps such an event out, so only a file it did not check can hold one): nothing is made, the event
+// ends, and the popup says "(no effect)" -- never a popup that closes with nothing said.
+static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L"", 0, 0 };
 
 // Outcome `o`'s result as shown: `words` (its Result text, already translated for More Events), then a line for each
 // effect, or "(no effect)" when it changes nothing and ends the event (`ends`). `drawn` gets its effects with every
@@ -1002,21 +1108,28 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
     return pick;
 }
 
-// One of the choice's outcomes, by their chances (weights); -1 when it has none. Weights below 1 (never read from a
-// file: the reader refuses them) count as nothing, and with no chance at all the first outcome comes: never a
-// division by 0.
-static int CeRollOutcome(const CeChoice &c) {
+// One of the choice's outcomes whose If: holds now for the event's person (CeConditionHolds), by their chances
+// (weights); -1 when it has none. Weights below 1 (never read from a file: the reader refuses them) count as nothing, and with no chance at all
+// the first outcome left comes: never a division by 0.
+static int CeRollOutcome(const CeChoice &c, int person) {
     if (c.outcomeCount <= 0 || !c.outcomes) return -1;
     long long total = 0;
-    for (int o = 0; o < c.outcomeCount; ++o) if (c.outcomes[o].weight > 0) total += c.outcomes[o].weight;
-    if (total <= 0 || total > 0x7FFFFFFFLL) return 0;
+    int first = -1, last = -1;
+    for (int o = 0; o < c.outcomeCount; ++o) {
+        if (!CeConditionHolds(c.outcomes[o].condition, person)) continue;
+        if (first < 0) first = o;
+        last = o;
+        if (c.outcomes[o].weight > 0) total += c.outcomes[o].weight;
+    }
+    if (first < 0) return -1;
+    if (total <= 0 || total > 0x7FFFFFFFLL) return first;
     int roll = (int)CeRandom((unsigned)total);
     for (int o = 0; o < c.outcomeCount; ++o) {
-        if (c.outcomes[o].weight <= 0) continue;
+        if (c.outcomes[o].weight <= 0 || !CeConditionHolds(c.outcomes[o].condition, person)) continue;
         roll -= c.outcomes[o].weight;
         if (roll < 0) return o;
     }
-    return c.outcomeCount - 1;
+    return last;
 }
 
 // A family member at home, by this DLL's own random numbers (-1: nobody).
@@ -1086,9 +1199,15 @@ static bool CePriceOk(HWND owner) {
 // it).
 static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
     if (filters & gContentFilters) {
-        CeRefuse(owner, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
-                            L"illness and medical emergencies). Edit it, or untick that filter in the patcher. Your "
-                            L"money is given back."));
+        CeRefuse(owner, CeFilteredWhy(filters & gContentFilters,
+            TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and "
+                L"medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back."),
+            TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a villager "
+                L"out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money "
+                L"is given back."),
+            TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 "
+                L"Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick "
+                L"those filters in the patcher. Your money is given back.")));
         gCeChooseWhy = CE_WHY_FILTERED;
         return false;
     }
@@ -1132,19 +1251,32 @@ static int CeTakeWho(int index) {
     return -1;
 }
 
-// The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now.
+// The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now (an
+// event two Content Filters keep out has a line for each: F08 its Sick effect, F27 its Presentation effect).
 static void CeNotOffered(CeWide &w) {
     w.Add(TRW(L"Not offered:"));
     int lines = 0;
     for (int i = 0; i < gCustomEventCount; ++i) {
-        if (!(CeEventFilters(gCustomEvents[i]) & gContentFilters)) continue;
+        const unsigned blocked = CeEventFilters(gCustomEvents[i]) & gContentFilters;
+        for (int f = 0; f < 2; ++f) {
+            if (!(blocked & (f == 0 ? (unsigned)CE_FILTER_F08 : (unsigned)CE_FILTER_F27))) continue;
+            w.Add(L"\r\n");
+            w.Add(gCustomEvents[i].title);
+            w.Add(L": ");
+            w.Add(f == 0 ? TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies).")
+                         : TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
+                               L"villager)."));
+            ++lines;
+        }
+    }
+    for (int which = 0; which < 2; ++which) {
+        if (!gCeNewer[which]) continue;
         w.Add(L"\r\n");
-        w.Add(gCustomEvents[i].title);
-        w.Add(L": ");
-        w.Add(TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies)."));
+        w.Add(which == 0 ? L"Custom Events.dat: " : L"Written Events.dat: ");
+        w.Add(TRW(L"This event file was written by a newer patcher; update to use it."));
         ++lines;
     }
-    if (gCeWrittenDamaged) {
+    if (gCeWrittenDamaged && !gCeNewer[1]) {
         w.Add(L"\r\n");
         w.Add(L"Written Events.dat: ");
         w.Add(TRW(L"part of it could not be read; the events after that part are not listed (a copy of the file is "
@@ -1256,10 +1388,16 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
                                    ? 2 + index : 1);
                 return TRUE;
             }
-            if (CeEventFilters(gCustomEvents[index]) & gContentFilters) {
-                CeRefuse(dlg, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 "
-                                  L"Serious illness and medical emergencies). Edit it, or untick that filter in the "
-                                  L"patcher."));
+            if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters) {
+                CeRefuse(dlg, CeFilteredWhy(blocked,
+                    TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
+                        L"illness and medical emergencies). Edit it, or untick that filter in the patcher."),
+                    TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a "
+                        L"villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
+                        L"patcher."),
+                    TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both "
+                        L"out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit "
+                        L"it, or untick those filters in the patcher.")));
                 return TRUE;
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.
@@ -1554,11 +1692,10 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         // Each choice's result with its effect lines (every amount drawn now, so the line says what is made).
         wchar_t *shown[CE_MAX_CHOICES] = { 0 };
         static CeDrawn drawn[CE_MAX_CHOICES];
-        static const CeOutcome kNothing = { 1, -1, 0, (wchar_t *)L"", 0 };   // a choice with no outcome just closes
         for (int c = 0; c < count; ++c) {
-            outcome[c] = CeRollOutcome(p.choices[c]);
+            outcome[c] = CeRollOutcome(p.choices[c], person);
             labels[c] = p.choices[c].label;
-            const CeOutcome &o = outcome[c] >= 0 ? p.choices[c].outcomes[outcome[c]] : kNothing;
+            const CeOutcome &o = outcome[c] >= 0 ? p.choices[c].outcomes[outcome[c]] : kCeNoOutcome;
             bool ends = o.next < 0 || o.next >= ev.pageCount || steps + 1 >= CE_MAX_PAGES;
             shown[c] = CeResultText(o, o.result, person, ends, drawn[c]);
             results[c] = shown[c] ? shown[c] : L"";
@@ -1573,13 +1710,14 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             return pick == CE_UNANSWERED || steps > 0;
         }
         if (pick < 0 || pick >= count) pick = 0;
-        const CeOutcome &o = outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kNothing;
+        const CeOutcome &o = outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kCeNoOutcome;
         if (ev.pageCount > 1) {
             wchar_t number[12];
             _snwprintf_s(number, 12, _TRUNCATE, L"%d", shownPage + 1);
             CeLogAdd("Page", number);
         }
         if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
+        if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
         if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
         free(joined);
@@ -1708,9 +1846,11 @@ static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first
     return flat;
 }
 
-// An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now.
-static bool MeConditionHolds(int condition) {
+// An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now, or
+// whether the presentation can be made for the event's person now (5, presentation available, a player's If: too).
+static bool MeConditionHolds(int condition, int person) {
     if (!condition) return true;
+    if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);   // presentation available
     int weeds = gHost->query(ME_Q_WEEDS, -1), trash = gHost->query(ME_Q_TRASH, -1);
     switch (condition) {
     case 1: return weeds <= 5;                    // at most 5 weeds
@@ -2117,17 +2257,15 @@ static void MeStoredText(const char *stored, int n, wchar_t *out, int cap) {   /
     out[w > 0 ? w : 0] = 0;
 }
 
-// {name}: the person's name; with Last Names on, the part before the last name. {family}: with Last Names on, the
-// person's last name (the part after the name's last space); else the family's name, the save's player name.
+// {name}: the person's name as the save holds it (drawn whole by the Unicode DLL, as CeWithName's); with Last Names
+// on, the part before the last name. {family}: with Last Names on, the person's last name (the part after the name's
+// last space); else the family's name, the save's player name.
+static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap);
+
 static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
     PersonName(person, name, cap);
     family[0] = 0;
-    wchar_t *space = wcsrchr(name, L' ');
-    if (MeLastNamesOn() && space && space[1] && space > name) {
-        wcscpy_s(family, cap, space + 1);
-        *space = 0;
-        return;
-    }
+    if (MeSplitLastName(person, name, family, cap)) return;
     const char *stored = MeHasFamilyName() ? gHost->familyName() : 0;
     if (stored) {
         int n = 0;
@@ -2136,32 +2274,57 @@ static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
     }
 }
 
-// {spouse}: the person's spouse at home (MeSpouse) by the whole name the Names file keeps (the Family History DLL's
-// B200History_LogName, as MeLoggedSpouseAtHome reads names), else the name the save holds; with Last Names on, the
-// part before the last name, as {name}. Empty with no spouse at home.
+// {spouse}: the person's spouse at home (MeSpouse) by the name the save holds, as {name} (drawn whole by the Unicode
+// DLL); with Last Names on, the part before the last name, as {name}. Empty with no spouse at home.
 static void MeSpouseName(int person, wchar_t *out, int cap) {
     out[0] = 0;
     int s = MeSpouse(person);
-    const char *stored = s >= 0 && gHost->name ? gHost->name(s) : 0;
-    if (!stored) return;
-    typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
-    LogNameFn whole = (LogNameFn)MeHistory("B200History_LogName");
-    static char bytes[4096];
-    int n = whole ? whole(stored, bytes, (int)sizeof(bytes)) : 0;
-    if (n > 0 && n < (int)sizeof(bytes)) MeStoredText(bytes, n, out, cap);
-    else PersonName(s, out, cap);
-    wchar_t *space = wcsrchr(out, L' ');
-    if (MeLastNamesOn() && space && space[1] && space > out) *space = 0;
+    if (s < 0) return;
+    PersonName(s, out, cap);
+    MeSplitLastName(s, out, 0, cap);
+}
+
+// With Last Names on, `name` (slot's name as the save holds it) becomes the part before its last name, and `family`
+// (when given) the last name; true when it was split. A short form (a name too long for the save: its first words and
+// "...", which the Unicode DLL draws whole, b200names.inc Expand) hides its last name in the part the "..." stands
+// for, so its last word is not the last name (Codex on #768: 'Mary Elizabeth...' must never become 'Mary'): the whole
+// name the Names file keeps (the Family History DLL's B200History_LogName) is split instead, and without it the short
+// form stays whole, "..." and all.
+static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap) {
+    if (!MeLastNamesOn()) return false;
+    size_t n = wcslen(name);
+    if (n >= 3 && wcscmp(name + n - 3, L"...") == 0) {
+        const char *stored = slot >= 0 && gHost && gHost->name ? gHost->name(slot) : 0;
+        typedef int (__cdecl *LogNameFn)(const char *stored, char *out, int cap);
+        LogNameFn whole = stored ? (LogNameFn)MeHistory("B200History_LogName") : 0;
+        static char bytes[4096];
+        int got = whole ? whole(stored, bytes, (int)sizeof(bytes)) : 0;
+        if (got <= 0 || got >= (int)sizeof(bytes)) return false;
+        static wchar_t full[CE_WHOLE_NAME];
+        MeStoredText(bytes, got, full, CE_WHOLE_NAME);
+        size_t f = wcslen(full);
+        if (f >= 3 && wcscmp(full + f - 3, L"...") == 0) return false;   // the Names file has no whole name for it
+        wchar_t *space = wcsrchr(full, L' ');
+        if (!space || !space[1] || space == full) return false;
+        if (family) wcscpy_s(family, cap, space + 1);
+        *space = 0;
+        wcsncpy_s(name, cap, full, _TRUNCATE);
+        return true;
+    }
+    wchar_t *space = wcsrchr(name, L' ');
+    if (!space || !space[1] || space == name) return false;
+    if (family) wcscpy_s(family, cap, space + 1);
+    *space = 0;
+    return true;
 }
 
 // The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the
 // caller frees.
 static wchar_t *MeFill(const wchar_t *text, int person) {
-    wchar_t name[64], family[64];
-    static wchar_t spouse[1300];   // a whole name: up to the name boxes' 1,200 bytes
-    MeNames(person, name, family, 64);
+    static wchar_t name[CE_WHOLE_NAME], family[CE_WHOLE_NAME], spouse[CE_WHOLE_NAME];   // room for whole names
+    MeNames(person, name, family, CE_WHOLE_NAME);
     spouse[0] = 0;
-    if (wcsstr(text, L"{spouse}")) MeSpouseName(person, spouse, (int)(sizeof(spouse) / sizeof(spouse[0])));
+    if (wcsstr(text, L"{spouse}")) MeSpouseName(person, spouse, CE_WHOLE_NAME);
     bool she = MeCanQuery() && person >= 0 && gHost->query(ME_Q_GENDER, person) == 1;
     const wchar_t *keys[] = { L"{name}", L"{family}", L"{spouse}", L"{he}", L"{He}", L"{his}", L"{His}", L"{him}",
                               L"{Him}", L"{himself}" };
@@ -2173,9 +2336,14 @@ static wchar_t *MeFill(const wchar_t *text, int person) {
         she ? TRW(L"herself") : TRW(L"himself"),
     };
     const int count = (int)(sizeof(keys) / sizeof(keys[0]));
-    size_t longest = 2;
-    for (int k = 0; k < count; ++k) if (wcslen(words[k]) > longest) longest = wcslen(words[k]);
-    size_t cap = wcslen(text) * (longest + 2) + 1;   // a placeholder is at least 4 letters; a line break 2
+    size_t cap = 1;   // the filled text's exact length: each placeholder's word, a line break 2, and its end
+    for (const wchar_t *p = text; *p;) {
+        int k = 0;
+        while (k < count && wcsncmp(p, keys[k], wcslen(keys[k])) != 0) ++k;
+        if (k < count) { cap += wcslen(words[k]); p += wcslen(keys[k]); continue; }
+        cap += *p == L'\n' && (p == text || p[-1] != L'\r') ? 2 : 1;
+        ++p;
+    }
     wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));
     if (!out) return 0;
     wchar_t *o = out;
@@ -2203,12 +2371,13 @@ static wchar_t *MeFill(const wchar_t *text, int person) {
 // The event's popup (its note first with Content Notes), the choice, one outcome the filters leave and whose If:
 // holds, its effects and its words. The choice made (0 A, 1 B ...), or -1 for an event with one OK.
 // One outcome of choice `pick` that the Content Filters leave and whose If: holds, drawn by weight; -1 none.
-static int MeRollOutcome(const MeInfo &m, int pick) {
+static int MeRollOutcome(const MeInfo &m, int pick, int person) {
     const CeChoice &c = m.page[0].choices[pick];
     int first = MeFirstOutcome(m, pick), total = 0;
     bool usable[CE_MAX_OUTCOMES] = { false };
     for (int o = 0; o < c.outcomeCount && o < CE_MAX_OUTCOMES; ++o) {
-        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters) && MeConditionHolds(m.conditions[first + o]);
+        usable[o] = !(m.outcomeFilters[first + o] & gContentFilters)
+                    && MeConditionHolds(m.conditions[first + o], person);
         if (usable[o]) total += c.outcomes[o].weight;
     }
     if (total <= 0) return -1;
@@ -2232,18 +2401,16 @@ static int MePlay(int index, int person) {
     bool labelled = choiceCount > 0 && src.choices[0].label[0];
     int outcome[CE_MAX_CHOICES];
     const wchar_t *labels[CE_MAX_CHOICES], *results[CE_MAX_CHOICES];
-    // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event).
+    // Each choice's result, translated, with its effect lines (every amount drawn now; every outcome ends the event);
+    // a choice with no outcome left says "(no effect)" (kCeNoOutcome).
     wchar_t *shown[CE_MAX_CHOICES] = { 0 };
     static CeDrawn drawn[CE_MAX_CHOICES];
     for (int k = 0; k < choiceCount; ++k) {
-        outcome[k] = MeRollOutcome(m, k);
+        outcome[k] = MeRollOutcome(m, k, person);
         labels[k] = TRW(src.choices[k].label);
-        drawn[k].count = 0;
-        results[k] = L"";
-        if (outcome[k] < 0) continue;
-        const CeOutcome &o = src.choices[k].outcomes[outcome[k]];
+        const CeOutcome &o = outcome[k] >= 0 ? src.choices[k].outcomes[outcome[k]] : kCeNoOutcome;
         shown[k] = CeResultText(o, o.result[0] ? TRW(o.result) : L"", person, true, drawn[k]);
-        if (shown[k]) results[k] = shown[k];
+        results[k] = shown[k] ? shown[k] : L"";
     }
     const wchar_t *text = TRW(src.text);
     wchar_t *withNote = 0;
@@ -2268,7 +2435,8 @@ static int MePlay(int index, int person) {
         return pick == CE_UNANSWERED ? -1 : CE_NOT_SHOWN;
     }
     if (pick < 0 || pick >= choiceCount) pick = 0;
-    if (choiceCount > 0 && outcome[pick] >= 0) {
+    if (choiceCount > 0) {
+        if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
         if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
     }

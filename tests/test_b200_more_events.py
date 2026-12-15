@@ -599,6 +599,11 @@ static void PrintFill(const wchar_t *text, int person) {
     printf("F|"); Put(filled ? filled : L"(none)"); printf("\n");
     free(filled);
 }
+static void PrintNamed(const wchar_t *text, int person) {   // a Custom Event's words (CeWithName)
+    wchar_t *filled = CeWithName(text, person);
+    printf("C|"); Put(filled ? filled : L"(none)"); printf("\n");
+    free(filled);
+}
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -923,11 +928,14 @@ int wmain(int argc, wchar_t **argv) {
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
         PrintFill(L"{spouse} smiles at {name}.", 9);
         PrintFill(L"{name} and {spouse}", 3);             // no spouse: "someone", as {name} with nobody
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // Custom Events' {name}: the stored name
         strcpy_s(gWhole, sizeof(gWhole), "Beatrix ");
         for (int k = 0; k < 110; ++k) strcat_s(gWhole, sizeof(gWhole), "Alexandra-");
         strcat_s(gWhole, sizeof(gWhole), "Rose");
-        gMeHistory = TestHistory;                         // Bea's whole name, from the Names file
+        gMeHistory = TestHistory;                         // Bea's whole name in the Names file: never put in the text
         PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        PrintFill(L"{spouse} smiles at {name}.", 9);      // the stored names (the draw step shows them whole)
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // and Custom Events' {name}
         gMeHistory = MeHistoryExport;
         return 0;
     }
@@ -1624,7 +1632,7 @@ def test_every_random_event_can_happen_never_skips_the_couple_needs():
     # {spouse}: filled only when the words have it, by the whole name
     fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
     assert 'L"{spouse}"' in fill and 'if (wcsstr(text, L"{spouse}")) MeSpouseName(' in fill
-    assert 'MeHistory("B200History_LogName")' in func(src, "static void MeSpouseName(")
+    assert "PersonName(s, out, cap);" in func(src, "static void MeSpouseName(")   # the stored name, as {name}
 
 
 SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
@@ -1651,8 +1659,50 @@ def test_couples_and_the_spouse_name_in_the_dll(harness):
     assert out[5] == "F|Ann and Bea renew their vows."
     assert out[6] == "F|Ann smiles at Bea."
     assert out[7] == "F|Cy and someone"
-    whole = "Beatrix " + "Alexandra-" * 110 + "Rose"
-    assert out[8] == f"F|Ann and {whole} renew their vows."
+    assert out[8] == "C|Bea gains 5 happiness."              # Custom Events' {name}: the name the save holds
+    # With a whole name in the Names file the text still holds the stored name, once per placeholder: the Unicode DLL
+    # draws each short form as its whole name (b200names.inc Expand), as VV does (story_graph.inc fills the stored
+    # short form; long_names.inc / text_hooks.inc draw it whole). Never the whole name too, so never twice.
+    assert out[9] == "F|Ann and Bea renew their vows."
+    assert out[10] == "F|Ann smiles at Bea."
+    assert out[11] == "C|Bea gains 5 happiness."
+    assert len(out) == 12 and not any("Beatrix" in line for line in out)
+
+
+UNICODE_DLL = ROOT / "runtime" / "native" / "b200unicode"
+
+
+def test_name_and_spouse_are_the_stored_names_the_unicode_dll_draws_whole():
+    """VV's way: {name} and {spouse} put in the name the save holds (a short form for a longer name), and the Unicode
+    DLL draws and measures each short form as its whole name from the Names file. The text never holds the whole name
+    as well, so it is drawn once, never twice; the buffers keep room for a whole name (the name boxes' 1,200 bytes)."""
+    src = DLL.replace("\r\n", "\n")
+    assert "WholeName" not in src
+    names, spouse = func(src, "static void MeNames("), func(src, "static void MeSpouseName(")
+    named = func(src, "static wchar_t *CeWithName(")
+    fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert "PersonName(person, name, cap);" in names and "PersonName(s, out, cap);" in spouse
+    assert "PersonName(person, name, CE_WHOLE_NAME)" in named
+    for body in (names, spouse, named, fill):
+        assert "LogName" not in body and "MeHistory(" not in body
+    # the draw step: DrawString, GetWidth and DrawStringJustified expand short forms (b200unicode.cpp) ...
+    uni = (UNICODE_DLL / "b200unicode.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
+    for hook in ("static void __fastcall UniDrawString(", "static int __fastcall UniGetWidth(",
+                 "static int __fastcall UniDrawJustified("):
+        assert "Expand(" in func(uni, hook), hook
+    # ... and only a short form: a text with no "..." is drawn as it is (a whole name is never expanded again), and the
+    # short form's start is taken out before its whole name goes in (never both)
+    expand = func((UNICODE_DLL / "b200names.inc").read_text(encoding="utf-8").replace("\r\n", "\n"),
+                  "static const unsigned char *Expand(")
+    assert "if (!mark) return 0;" in expand
+    assert expand.index("o -= bestLen - 3;") < expand.index("for (unsigned j = 0; j < wc; ++j) ocps[o++] = wcps[j];")
+    assert "[64]" not in fill and "MeNames(person, name, family, CE_WHOLE_NAME)" in fill
+    assert "[64]" not in func(src, "static wchar_t *CeWithName(") and "[128]" not in func(src, "static wchar_t *CeWithName(")
+    assert re.search(r"enum \{ CE_WHOLE_NAME = 1300 \};", src)
+    # the filled text is allocated at its exact length (each placeholder's word, a line break 2), never the text's
+    # length times the longest word
+    assert "wcslen(text) * (longest + 2)" not in fill and "longest" not in fill
+    assert fill.index("size_t cap = 1;") < fill.index("wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));")
 
 
 def test_a_spouse_at_home_is_one_rule_in_every_generation_in_the_dll(harness):

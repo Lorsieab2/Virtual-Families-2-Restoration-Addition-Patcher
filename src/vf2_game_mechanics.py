@@ -2754,12 +2754,14 @@ def _store_lines() -> list[Fact]:
                      "one-time upgrade the family can own (the 10 Home Renovations, the Anti-spam Software, the "
                      "Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, "
                      "Health Plan and Lucky Rock; the Anti-spam Software and the Rockhound Certificate only with Free and "
-                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default), "
-                     "listing every change, then makes each one the store's own way: a Special Upgrade through its own "
+                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default): "
+                     "each upgrade turned off on its own (\"Remove X? It is not refunded, and you can buy it again "
+                     "later.\", then \"X was removed. No refund was issued.\" once it is gone), then one question "
+                     "listing every upgrade turned on. It makes each one the store's own way: a Special Upgrade through its own "
                      "purchase (the Brokerage Account bought until it is owned, up to 11%, and removed to 1%), the rest "
                      "taken away as buying again takes them away, and given as the game opens an owned one when the "
                      "save loads (no builders come; the Maid or Gardener comes on the game's next daytime check). "
-                     "Turning one on is free; No changes nothing. Not listed: the career upgrades (the game cannot "
+                     "Turning one on is free, one removed is not refunded; No changes nothing. Not listed: the career upgrades (the game cannot "
                      "remove one), the renovation styles and the services.", C,
            "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
            "(generator source)", sub=True))
