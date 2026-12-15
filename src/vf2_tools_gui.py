@@ -2115,8 +2115,9 @@ class ToolsTabMixin:
                               "\"Give the name back\" is carried out: the save folder is backed up first, then that "
                               "family member gets the name back in the save and the logs (someone who is not a living "
                               "family member at home: in the logs, and as the parent's name in each living child's "
-                              "record at home). Every other answer changes nothing in the save. Every answer kept is written in the Family History log's Repaired record, with "
-                              "the game closed.",
+                              "record at home, or the father a mother at home is expecting by). Every other answer "
+                              "changes nothing in the save. Every answer kept is written in the Family History log's "
+                              "Repaired record, with the game closed.",
                   wraplength=640, justify="left").pack(anchor="w")
         chosen: dict[str, tuple] = {}
         for question in asked:

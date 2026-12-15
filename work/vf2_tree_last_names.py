@@ -39,7 +39,8 @@ Repair Saves & Logs' answer "<the record's name> is right (give the name back)" 
 "carry out name answers like VV") uses the same machinery too: give_names gives living family members at home a whole
 name through plan_everyone, after a backup, with a "Renamed" record per person (vf2_answered_questions.give_names_back);
 give_names_in_logs gives anyone else (not a living family member at home) the name in the Family History log and, in
-the save, as the parent's name in each living child's record at home (the owner's answer to Q59, "Match VV").
+the save, as the parent's name in each living child's record at home and the father a mother at home is expecting by
+(the owner's answer to Q59, "Match VV", and its follow-up).
 
 Generations (generation_numbers): generation 1 is the family's founders (no recorded parents); a child is one more
 than its parents -- when the two parents are of different generations, one more than the higher; someone who married
@@ -1014,17 +1015,21 @@ def _write_all(folder: Path, slot: int, controller, when, renamed: dict[tuple, s
 LOGS_ONLY_SKIP = ("Death", "Left Home")
 
 
-# A child's parents in a villager bio (docs/vf2-save-format.md, CVillagerBio): the name (char[25]) and its head and body.
-PARENT_FIELDS = ((0x34, 0x68, "father"), (0x4E, 0x70, "mother"))
+# The names of others in a villager bio (docs/vf2-save-format.md, CVillagerBio): (name, its bytes, head, body, what it
+# is): a child's parents (char[25], head and body at +0x68 / +0x70), and the father of the baby a mother expects, as
+# copied at conception (char[24] at +0x7C, body +0x98, head +0x9C; VV: its "expecting" field).
+PARENT_FIELDS = ((0x34, ln.FIELD, 0x68, 0x6C, "father"), (0x4E, ln.FIELD, 0x70, 0x74, "mother"),
+                 (0x7C, 24, 0x9C, 0x98, "expecting father"))
 
 
 def parents_at_home(data: bytes, stored: dict[tuple, str], whole) -> tuple[bytes, dict[tuple, list[tuple[str, str]]]]:
     """``data`` (a slot save) with the father's and mother's names in each living child's record at home (active, not
-    left home, health above 0: FamilySave.household) renamed where they name a person of ``stored`` (key -> new stored
-    name) by name AND looks -- the Virtual Villagers patcher's plan_renames for its living villagers (its
-    src/vv_last_names.py: "A parent is the renamed villager only by name AND looks"). Nobody's own name, Family Tree
-    record or any other field changes; a dead child or one away from home keeps the name. Returns the new bytes and, for
-    each key, (the child's whole name, "father" / "mother") for every field changed, in the save's slot order."""
+    left home, health above 0: FamilySave.household), and a living mother's expecting father there, renamed where they
+    name a person of ``stored`` (key -> new stored name) by name AND looks -- the Virtual Villagers patcher's
+    plan_renames for its living villagers (its src/vv_last_names.py: "A parent is the renamed villager only by name AND
+    looks", the father, mother and expecting fields alike). Nobody's own name, Family Tree record or any other field
+    changes; anyone dead or away from home keeps the name. Returns the new bytes and, for each key, (the whole name of
+    the one whose record it is, "father" / "mother" / "expecting father") for every field changed, in slot order."""
     save = reader.parse_family_save(data)
     by_looks = {key[:3]: key for key in stored}
     buf = bytearray(data)
@@ -1032,11 +1037,10 @@ def parents_at_home(data: bytes, stored: dict[tuple, str], whole) -> tuple[bytes
     vbase = reader.gs_to_file(reader.GS_VILLAGERS)
     for v in save.household():
         bio = vbase + v.slot * reader.VILLAGER_RECORD_SIZE + 0x08
-        for at, looks, relation in PARENT_FIELDS:
-            key = by_looks.get((whole(_text(data, bio + at, ln.FIELD)), _i32(data, bio + looks),
-                                _i32(data, bio + looks + 4)))
+        for at, width, head, body, relation in PARENT_FIELDS:
+            key = by_looks.get((whole(_text(data, bio + at, width)), _i32(data, bio + head), _i32(data, bio + body)))
             if key is not None:
-                _put(buf, bio + at, ln.FIELD, stored[key])
+                _put(buf, bio + at, width, stored[key])
                 out.setdefault(key, []).append((whole(v.name), relation))
     return bytes(buf), out
 
@@ -1048,11 +1052,11 @@ def parent_field_line(child: str, relation: str) -> str:
 
 def parent_field_words(fields: list[tuple[str, str]]) -> str:
     """The Run Log's words for ``fields`` ((child, "father" / "mother"), parents_at_home): "the mother's name in
-    Merlino's, Pierur's and Snap's records" (the fathers' first)."""
+    Merlino's, Pierur's and Snap's records" (the fathers' first, the expecting fathers' last)."""
     def listed(items: list[str]) -> str:
         return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
     groups = []
-    for relation in ("father", "mother"):
+    for relation in ("father", "mother", "expecting father"):
         children = [f"{child}'s" for child, r in fields if r == relation]
         if children:
             groups.append(f"the {relation}'s name in {listed(children)} record" + ("s" if len(children) > 1 else ""))
@@ -1066,13 +1070,13 @@ def give_names_in_logs(folder: Path, slot: int, renamed: dict[tuple, str], how: 
     plan_renames, dead=False; the owner's answer to Q59, "Match VV"): in the Family History log, every line naming them
     with their looks, and a line naming them by name alone when nobody else the records know has that name -- never a
     Death or Left Home record (LOGS_ONLY_SKIP); and in the save, the father's or mother's name in each living child's
-    record at home that names them by name and looks (parents_at_home; a long name's short form, its whole name in the
-    Names file), with the data files re-matched to the save's new bytes. Their own records and every other file are left
-    as they are. One "Renamed" record per person: an "In the save" line per field changed, How ``save_how`` when the
-    save changed for them, else ``how``. Refused (LastNamesError, nothing changed) while the game runs, for a name the
-    game cannot hold or a save that cannot be read; otherwise the save folder is backed up first, every file replaced
-    atomically and read back, and any failure puts every changed file back. A rename that changes no line and no field
-    changes nothing (an empty Result)."""
+    record at home, and the father a living mother at home is expecting by, that names them by name and looks
+    (parents_at_home; a long name's short form, its whole name in the Names file), with the data files re-matched to the
+    save's new bytes. Their own records and every other file are left as they are. One "Renamed" record per person: an
+    "In the save" line per field changed, How ``save_how`` when the save changed for them, else ``how``. Refused
+    (LastNamesError, nothing changed) while the game runs, for a name the game cannot hold or a save that cannot be
+    read; otherwise the save folder is backed up first, every file replaced atomically and read back, and any failure
+    puts every changed file back. A rename that changes no line and no field changes nothing (an empty Result)."""
     from datetime import datetime
     import vf2_save_backup as save_backup
     folder = Path(folder)

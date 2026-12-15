@@ -228,22 +228,23 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Names file (the Last Names machinery, `vf2_tree_last_names.give_names`). Someone who is not a living family
   member at home gets it in the Family History log, never a Death or Left Home record, and in the save only as the
   father's or mother's name (bio +0x34 / +0x4E, char[25]; `docs/vf2-save-format.md`) in each living child's record
-  at home that names them by name and looks, the data files re-matched to the save; their own records are untouched
-  (VV's renames with `dead=False`: its `src/vv_last_names.py` rewrites every living villager's parent names that
-  name the renamed person; the owner's answer to Q59, "Match VV"; `vf2_tree_last_names.give_names_in_logs`). Its
-  `Renamed` record has an "In the save" line per field changed and How "... in the logs and as a parent's name in
-  the save: not a living family member at home" ("... in the logs only: ..." when no field named them); the Run
-  Log lists the fields too. Only then is every answer kept, each name given back with it as an
-  `answered_alias` entry (VV's Log Decisions alias kind), so an answer follows the family member it renamed; a file
-  without the kind reads as before. A rename that fails (the backup failing, a file that changed) changes nothing
-  and keeps no answer: every question is asked again. Every other answer leaves the save and its previous save as
-  they are, with no backup. Every answer kept, changed or cleared is written in the Family History log's
-  `Repaired` record ("Checked: ...", one "Answered: <question> -- <answer>" line each, "How: Repair Saves & Logs",
-  the backup when one was made; VV writes them in its Repairs log), so the answers are kept only while the game is
-  closed. The Run Log lists every name given back, every file changed, the backup and every answer kept, changed
-  or cleared. (Until 2026-12-14 this said: "Answering writes only that file (no backup is needed: the save, its
-  previous save and every log are left as they are; an answer such as "give the name back" is kept, not carried
-  out)".) The module is `src/vf2_answered_questions.py`, tested in `tests/test_answered_questions.py` and
+  at home, and as the father a living mother at home is expecting by (bio +0x7C, char[24]; VV's "expecting"
+  field), that names them by name and looks, the data files re-matched to the save; their own records are untouched
+  (VV's renames with `dead=False`: its `src/vv_last_names.py` rewrites every living villager's parent and
+  expecting-father names that name the renamed person; the owner's answer to Q59, "Match VV";
+  `vf2_tree_last_names.give_names_in_logs`). Its `Renamed` record has an "In the save" line per field changed and
+  How "... in the logs and as a parent's name in the save: not a living family member at home" ("... in the logs
+  only: ..." when no field named them); the Run Log lists the fields too. Only then is every answer kept, each name
+  given back with it as an `answered_alias` entry (VV's Log Decisions alias kind), so an answer follows the family
+  member it renamed; a file without the kind reads as before. A rename that fails (the backup failing, a file that
+  changed) changes nothing and keeps no answer: every question is asked again. Every other answer leaves the save
+  and its previous save as they are, with no backup. Every answer kept, changed or cleared is written in the Family
+  History log's `Repaired` record ("Checked: ...", one "Answered: <question> -- <answer>" line each, "How: Repair
+  Saves & Logs", the backup when one was made; VV writes them in its Repairs log), so the answers are kept only
+  while the game is closed. The Run Log lists every name given back, every file changed, the backup and every answer
+  kept, changed or cleared. (Until 2026-12-14 this said: "Answering writes only that file (no backup is needed: the
+  save, its previous save and every log are left as they are; an answer such as "give the name back" is kept, not
+  carried out)".) The module is `src/vf2_answered_questions.py`, tested in `tests/test_answered_questions.py` and
   `tests/test_name_answers.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:

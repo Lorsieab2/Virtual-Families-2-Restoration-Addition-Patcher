@@ -604,3 +604,102 @@ def test_a_name_given_back_after_the_ticked_last_names_follows_the_member(app, r
     assert "names given back, as you answered" in log and " -> Snip\n" in log
     assert "the names were not given back" not in log
     dialog.destroy()
+
+
+# ---------------------------------------------------------------------------
+# The Q59 follow-up (approved by the main PC): a living mother's "expecting father" name follows a name given back too,
+# as VV's renames do (src/vv_last_names.py:1499-1506: the expecting field, f.expecting with its 0x18 cap and its own
+# looks, in the same loop as the father's and mother's names)
+# ---------------------------------------------------------------------------
+
+FATHER = "rename|Paulo|24|1|Paulolo"
+FATHER_GIVE_BACK = "Paulo is right (give the name back)"
+FATHER_RECORDS = ("[2026-10-25 09:00:00] Conception 1\r\n  Mother: Elsa\r\n    Sex: Female\r\n    Head: 26\r\n"
+                  "    Body: 35\r\n  Father: Paulo\r\n    Sex: Male\r\n    Head: 24\r\n    Body: 1\r\n"
+                  "  Generation: 1\r\n\r\n"
+                  "[2026-10-26 09:00:00] Death 1\r\n  Name: Paulolo\r\n  Sex: Male\r\n  Head: 24\r\n  Body: 1\r\n"
+                  "  Generation: 1\r\n\r\n")
+PAULOLO = ("Paulolo", 24, 1, "Male")
+EXPECTING_AT_HOME = 0       # Elsa: living, at home
+EXPECTING_AWAY = AWAY_CHILD     # a record away from home, and a dead one: never changed
+EXPECTING_DEAD = DEAD_CHILD
+
+
+def expecting_at(slot: int) -> int:
+    return r.gs_to_file(r.GS_VILLAGERS) + slot * r.VILLAGER_RECORD_SIZE + 0x08 + 0x7C     # bio +0x7C, char[24]
+
+
+def expecting_name(data: bytes, slot: int) -> str:
+    return data[expecting_at(slot):expecting_at(slot) + 24].split(b"\0", 1)[0].decode("utf-8")
+
+
+@pytest.fixture
+def widow(folder):
+    """Paulolo (male, head 24, body 1) has died: not a living family member at home. Elsa, at home, was expecting by
+    him; the same name is set in a record away from home and in a dead one. The log calls him Paulo."""
+    import struct
+    data = bytearray(with_value(with_value(fixture(), 1, 0xC, 0), EXPECTING_DEAD, 0xC, 0))         # health 0
+    data[r.gs_to_file(r.GS_VILLAGERS) + EXPECTING_AWAY * r.VILLAGER_RECORD_SIZE + 1] = 1         # left home
+    for slot in (EXPECTING_AT_HOME, EXPECTING_AWAY, EXPECTING_DEAD):
+        at = expecting_at(slot)
+        data[at:at + 24] = b"Paulolo".ljust(24, b"\0")
+        struct.pack_into("<ii", data, at - 0x7C + 0x98, 1, 24)      # bio +0x98 body, +0x9C head
+    (folder / SAVE1).write_bytes(bytes(data))
+    history_file(folder).write_bytes(history_text(FATHER_RECORDS))
+    return folder
+
+
+def test_a_living_mothers_expecting_father_follows_a_name_given_back(widow, monkeypatch):
+    rec, asked = asked_of(widow)
+    assert next(q for q in asked if q.qid == FATHER).rename == ("Paulolo", 24, 1, 0, "Paulo")
+    before = (widow / SAVE1).read_bytes()
+    events = []
+    real_backup, real_write = sb.copy_save_folder, rename._write_atomically
+
+    def backup(folder, *args, **kwargs):
+        events.append("backup")
+        return real_backup(folder, *args, **kwargs)
+
+    def write(path, data):
+        events.append(("write", path.name))
+        real_write(path, data)
+
+    monkeypatch.setattr(sb, "copy_save_folder", backup)
+    monkeypatch.setattr(rename, "_write_atomically", write)
+    done = aq.answer(widow, 1, rec.family, asked, {FATHER: FATHER_GIVE_BACK}, processes=Processes(), now=NOW)
+    assert events[0] == "backup" and ("write", SAVE1) in events
+    after = (widow / SAVE1).read_bytes()
+    assert expecting_name(after, EXPECTING_AT_HOME) == "Paulo"
+    assert expecting_name(after, EXPECTING_AWAY) == "Paulolo" and expecting_name(after, EXPECTING_DEAD) == "Paulolo"
+    expected = bytearray(before)
+    at = expecting_at(EXPECTING_AT_HOME)
+    expected[at:at + 24] = b"Paulo".ljust(24, b"\0")
+    assert after == bytes(expected), "only that field changes"
+    assert done.result.parents == {PAULOLO: [("Elsa", "expecting father")]}
+    record = log_text(widow).split("] Renamed 1\r\n")[1].split("\r\n\r\n")[0]
+    assert "  In the save: expecting father's name in Elsa's record\r\n" in record
+    assert f"  How: {aq.GIVE_BACK_PARENTS_HOW}\r\n" in record
+
+
+def test_the_run_log_names_the_expecting_father_field():
+    assert tln.parent_field_words([("Snap", "mother"), ("Elsa", "expecting father")]) == (
+        "the mother's name in Snap's record and the expecting father's name in Elsa's record")
+
+
+def test_a_failure_after_the_expecting_father_is_written_puts_every_file_back(widow, monkeypatch):
+    rec, asked = asked_of(widow)
+    before = {k: v for k, v in tree(widow).items() if "/Reconciliation/" not in k}
+    real_write = rename._write_atomically
+    calls = []
+
+    def write(path, data):
+        calls.append(path.name)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        real_write(path, data)
+
+    monkeypatch.setattr(rename, "_write_atomically", write)
+    with pytest.raises(aq.GiveBackError, match="every file was put back"):
+        aq.answer(widow, 1, rec.family, asked, {FATHER: FATHER_GIVE_BACK}, processes=Processes(), now=NOW)
+    assert calls[0] == SAVE1
+    assert {k: v for k, v in tree(widow).items() if "/Reconciliation/" not in k} == before
