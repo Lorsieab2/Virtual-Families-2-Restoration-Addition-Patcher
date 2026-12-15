@@ -47,6 +47,7 @@ import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 # HELD FOR THE NEXT RELEASE (the owner's decision, 2026-11-28): B210 did not ship Skin Tones while the owner looked at
@@ -56,7 +57,7 @@ import vf2_save_reader as reader
 # and the Tools tab shows no Skin Tones... link and no Skin Tones guide.
 HELD_FOR_NEXT_RELEASE = False
 
-FOLDER = "Skin Tones"
+FOLDER = "Skin Tones"                   # b200skin.cpp SidecarPath: a kind of vf2_save_layout
 SLOTS = tuple(reader.FAMILY_SLOTS)
 BACKUP_LABEL = save_backup.BEFORE_SKIN_TONES
 MAGIC = b"VF2SKIN\0"
@@ -342,7 +343,9 @@ def fnv1a64(data: bytes) -> int:
 
 
 def sidecar_path(folder: Path, number: int) -> Path:
-    return Path(folder) / save_backup.DATA_FOLDER / FOLDER / (reader.save_file_name(number) + ".dat")
+    """Where save ``number``'s Skin Tones file is read and written: the older layout's Skin Tones folder or the
+    save's own (vf2_save_layout.place)."""
+    return layout.place(folder, FOLDER, reader.save_file_name(number) + ".dat")
 
 
 # ---------------------------------------------------------------------------
@@ -684,6 +687,7 @@ def _write_atomically(path: Path, data: bytes) -> None:
         raise
     if lp.long_path(path).read_bytes() != data:
         raise SkinToneError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 _CHANGED = re.compile(r"^\[[^\]]*\] Appearance changed (\d+)\r?$", re.MULTILINE)

@@ -11,6 +11,26 @@ NOTHING MOVES AUTOMATICALLY. Every reader and writer builds today's path and ask
 own "Move Files to Save Folders..." (Repair Saves & Logs, a later step) moves files, and only once every installed DLL
 routes too.
 
+**The Python side routes (step 4).** No module but the router names `Virtual Families 2 Patcher Data`: each reader and
+writer asks `place` (one file: `vf2_names.names_path`, `vf2_genealogy.children_sidecar_path`,
+`vf2_people_pictures.outfit_sidecar_path`, `vf2_skin_tones.sidecar_path`, `vf2_revive.sidecar_path` and `_data_at`,
+`vf2_copy_slot.sidecar_path`), and the tools that need both places ask `places` / `kind_folders` / `data_kind` /
+`place_like` (`vf2_copy_slot.sidecar_rekeys`, `leftovers` and `plan_copy`, `vf2_move_slot`, `vf2_delete_slot`,
+`vf2_log_tools._check_sidecars`, `vf2_tree_last_names`, `vf2_save_backup.file_slot`). `older_place` (the older path
+itself) is only for what never moves: the Revive backfill's "Before backfill" copies and a message's folder name.
+`tests/test_save_layout.py` scans every Python source for this, and `tests/test_save_layout_callers.py` runs each kind
+of caller on a file in the save's own folder. The tables' Python column names the callers (and their lines) as they
+were before this step. The native callers still build the older path (a later step).
+
+Every routed write goes through one of five functions, and each calls `log_written` right after its file reads back
+as written (section 5, rule 1): `vf2_names.write` (the Names file), `vf2_rename_family._write_atomically` (Rename
+Family, Last Names, the tree's last names and the data files re-keyed with them), `vf2_log_tools._write` (Repair Saves
+& Logs), `vf2_skin_tones._write_atomically` and `vf2_revive._swap_in`. So a writer of any kind that the router sent to
+the older place because of a link logs it, and a new writer that uses one of them does too. The Run Log shows those
+lines (`offline_vf2_patcher_gui.RouterLines`: a line logged on another thread waits for the next Run Log line).
+Copy and Move do not ask `route` for the files they write (`place_like`); they refuse a link in the way instead.
+`tests/test_save_layout_callers.py` (LinkLines) runs each of the five with a link and without one.
+
 `<save>` is the game's save folder. `<save file>` is `Virtual Families 2<n>.ldw`: n = 1..5 is slot n's save and
 n + 20 its previous save (`src/vf2_save_reader.py` FAMILY_SLOTS 33, PREVIOUS_SAVE_OFFSET 34, `save_file_name`
 500-502, `classify_save_file` 518-535). Virtual Families 2 keeps no per-slot settings file (no `Slot <S>.ini`;

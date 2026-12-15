@@ -40,6 +40,7 @@ import vf2_reconcile_view as reconcile_view
 import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
+import vf2_save_layout
 import vf2_skin_tones
 import scroll_both
 from vf2_scrollbars import open_page_window, scrolled_listbox, window_page
@@ -641,7 +642,8 @@ class ToolsTabMixin:
             frame,
             text=(
                 "Each folder is copied into a new dated folder inside it: <save folder>\\Backups\\Backup <date and "
-                f"time>, with the patcher's own files for each save ({vf2_save_backup.DATA_FOLDER}). If the game is "
+                "time>, with the patcher's own files for each save "
+                f"({vf2_save_layout.older_place('').name}). If the game is "
                 "running it is paused for the copy and then resumes by itself. This game saves when you quit normally "
                 "and by itself every 2 minutes while running, so a backup made while the game is running holds your "
                 "families as of its last save; quit the game normally first to be sure the latest state is backed up. "
