@@ -18067,6 +18067,15 @@
    "is_format": null
   },
   {
+   "name": "story.remove_s_it_is_not_refunded_and_you_can",
+   "english": "Remove %s? It is not refunded, and you can buy it again later.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 186 letters; the %s places are filled with the words shown",
+   "max_length": 186,
+   "is_format": true
+  },
+  {
    "name": "story.reset_s_to_their_original_look",
    "english": "Reset %s to their original look?",
    "wide": true,
@@ -18136,6 +18145,15 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 198 letters; the %s places are filled with the words shown",
    "max_length": 198,
+   "is_format": true
+  },
+  {
+   "name": "story.s_was_removed_no_refund_was_issued",
+   "english": "%s was removed. No refund was issued.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters; the %s places are filled with the words shown",
+   "max_length": 111,
    "is_format": true
   },
   {
@@ -18316,15 +18334,6 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 570 letters",
    "max_length": 570,
-   "is_format": null
-  },
-  {
-   "name": "story.turn_off",
-   "english": "Turn off:",
-   "wide": true,
-   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
-   "note": "a dialog's text, at most 80 letters",
-   "max_length": 80,
    "is_format": null
   },
   {

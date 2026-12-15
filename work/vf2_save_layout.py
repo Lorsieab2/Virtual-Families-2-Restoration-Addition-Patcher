@@ -1,0 +1,206 @@
+"""One folder per save (the owner, #38): where each file the patcher keeps about a save is, in the older layout or in
+the save's own folder. Ported from the Virtual Villagers Fun Patcher (src/vv_save_layout.py, per_save_place, route,
+both_places and _fits); docs/per-save-folders.md is the inventory and the rules.
+
+    the older layout   <save folder>\\Virtual Families 2 Patcher Data\\<Kind>\\<its name>
+    the save's own     <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<the same name>
+
+A file keeps its name ("Virtual Families 2<n>.ldw.dat", n = S or S + 20; the Names file's ".ldw.txt"), and a
+helper file (".tmp", ".unreadable-<k>.dat") goes with the file it belongs to.
+
+NOTHING IS MOVED HERE. Every reader and writer builds the older path and asks `route` where the file is: the older
+place or the save's own, decided only by what is already there (never by a clock or a guess), so a writer and every
+reader always agree. Only the player's "Move Files to Save Folders..." moves files, once every installed DLL routes
+too. Never moved (per_save_place gives None): Custom Events, the Revive backfill's "Before backfill\\<date>" copies,
+and everything that is already in the save's own folder (Last Names among them).
+
+Nothing here creates a folder or writes a file. A writer that wrote a file the router sent to the older place because
+a link is on the way to its save's own place says so in one log line (log_written, on LOG)."""
+from __future__ import annotations
+
+import logging
+import os
+import re
+from pathlib import Path
+
+import vf2_long_paths as lp
+
+DATA = "Virtual Families 2 Patcher Data"      # the older layout: one folder for every save
+SAVES = "Virtual Families 2 Patcher"          # the save's own folder: SAVES\Save <S>
+SAVE_DATA = "Data"
+# The kinds that move, as the DLLs name their folders, and the extension of their files.
+KINDS = {
+    "Children": ".dat",          # b200kids.cpp SidecarPath
+    "Outfits": ".dat",           # b200outfits.cpp SidecarPath
+    "Skin Tones": ".dat",        # b200skin.cpp SidecarPath
+    "Item Slots": ".dat",        # b200slots.cpp SidecarPath
+    "Furniture Layers": ".dat",  # b200layers.cpp SidecarPath
+    "Revive": ".dat",            # b200revive.cpp Paths
+    "Time Skip": ".dat",         # b200time_time.inc SkipFilePath
+    "Names": ".txt",             # b200names.inc NamesPath (b200history.cpp NamesPath reads it)
+}
+# What the DLLs keep in the older layout that never moves: every save's written Custom Events
+# (b200customevents_writer.inc).
+NEVER_MOVED = ("Custom Events",)
+MAX_PATH = 260                   # the games' path limit: a new place that would not fit is never used
+HELPER_ROOM = 32                 # the longest helper name a writer adds (".unreadable-<k>.dat", ".revive-tmp")
+# The writers' log line (log_written): the patcher's Run Log shows LOG's lines; without it they go to stderr.
+LOG = logging.getLogger("vf2_save_layout")
+LINK_WRITTEN = ("A link (a junction or a symbolic link) was found at {link}, so {file} was written in the older place, "
+                "{older}, instead.")
+
+_KIND_NAMES = {kind.casefold(): kind for kind in KINDS}
+_SAVE_FILE = re.compile(r"^(Virtual Families 2(\d+)\.ldw)(.*)$", re.IGNORECASE)
+_SET_ASIDE = re.compile(r"^\.unreadable-\d+\.dat$", re.IGNORECASE)
+
+
+def _slot(number: int) -> int | None:
+    """The slot of save file number `number` (S or S + 20; vf2_save_reader.classify_save_file), or None."""
+    for base in (0, 20):
+        if 1 <= number - base <= 5:
+            return number - base
+    return None
+
+
+def _unit_name(name: str, extension: str) -> str | None:
+    """The name of the file `name` belongs to (itself, or the file a helper file is beside), or None when `name` is
+    not one save's file of a kind with this extension."""
+    found = _SAVE_FILE.match(name)
+    if not found or _slot(int(found.group(2))) is None:
+        return None
+    stem, rest = found.group(1), found.group(3)
+    if rest.casefold() == extension or rest.casefold().startswith(extension + "."):
+        return stem + rest[:len(extension)]
+    if extension == ".dat" and _SET_ASIDE.match(rest):
+        return stem + ".dat"
+    return None
+
+
+def per_save_place(old_path: str | os.PathLike[str]) -> Path | None:
+    """The place in its save's own folder of a file of the older layout, or None when it does not move (see above).
+    Names only; nothing is looked at."""
+    old = Path(old_path)
+    parts = old.parts
+    if len(parts) < 4 or parts[-3].casefold() != DATA.casefold():
+        return None
+    kind = _KIND_NAMES.get(parts[-2].casefold())
+    if kind is None or _unit_name(parts[-1], KINDS[kind]) is None:
+        return None
+    slot = _slot(int(_SAVE_FILE.match(parts[-1]).group(2)))
+    return old.parents[2] / SAVES / f"Save {slot}" / SAVE_DATA / kind / parts[-1]
+
+
+def _there(path: Path) -> bool | None:
+    """True a file or folder, False certainly absent, None there but not examinable (counted as there)."""
+    try:
+        os.stat(lp.long_path(path))
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return None
+
+
+def _written(path: Path) -> int:
+    try:
+        return os.stat(lp.long_path(path)).st_mtime_ns
+    except OSError:
+        return -1
+
+
+def _is_file(path: Path) -> bool:
+    return lp.long_path(path).is_file()
+
+
+def _ansi_length(text: str) -> int:
+    """`text`'s length in bytes in the ANSI code page, the DLLs' paths (a letter it lacks counts one)."""
+    try:
+        return len(text.encode("mbcs", "replace"))
+    except LookupError:          # not Windows: no ANSI code page
+        return len(text)
+
+
+def _fits(path: str | os.PathLike[str]) -> bool:
+    """Whether a DLL can use `path` and its helper files: its length (the longer of its UTF-16 units and its ANSI
+    bytes) plus the helper names' room is below MAX_PATH. The native router counts the same way."""
+    text = str(lp.plain_path(path))
+    units = sum(2 if ord(c) > 0xFFFF else 1 for c in text)
+    return max(units, _ansi_length(text)) + HELPER_ROOM < MAX_PATH
+
+
+def link_in_the_way(path: str | os.PathLike[str]) -> Path | None:
+    """The first link (a junction or a symbolic link: vf2_long_paths.is_link) on the way from the save folder down to
+    `path`, a place in the save's own folder (SAVES\\Save <S>\\...) or the older layout's (DATA\\...), `path` itself
+    included; None when there is none, or `path` is in neither. A file there would be read from, or written into, the
+    place the link names, outside the save folder: a reader uses the other place instead (route), a writer that asked
+    route writes the older place and logs it (log_written), and a writer that builds such a path by hand refuses and
+    logs it."""
+    parts = Path(path).parts
+    for k in range(len(parts) - 1, -1, -1):
+        if parts[k].casefold() in (SAVES.casefold(), DATA.casefold()):
+            return lp.link_on_the_way(Path(*parts[:k]) if k else Path(), Path(*parts[k:]))
+    return None
+
+
+def _link_at(new: Path, new_unit: Path) -> Path | None:
+    """The first link on the way to the save's own place of a file (`new_unit`) or of its helper file (`new`, its
+    own name: a helper that is itself a link would be written through even when its file is ordinary)."""
+    link = link_in_the_way(new_unit)
+    return link if link is not None or new == new_unit else link_in_the_way(new)
+
+
+def route(old_path: str | os.PathLike[str]) -> Path:
+    """The one place to read AND write a file of the older layout (docs/per-save-folders.md section 5):
+    a new place that does not fit MAX_PATH, or that a link is on the way to (link_in_the_way), is never used; only one
+    place has the file: that one; both: the one written last (a tie: the new); neither: the new place once the save's
+    own folder of that kind exists, else the older one. A helper file goes where its file goes: the length checked is
+    the file's own (HELPER_ROOM is the helper names' room); but a helper's own new place that is a link is never used
+    either (_link_at). A file that does not move: its own path."""
+    old = Path(old_path)
+    new = per_save_place(old)
+    if new is None:
+        return old
+    kind = KINDS[_KIND_NAMES[new.parent.name.casefold()]]
+    unit = _unit_name(old.name, kind)
+    old_unit, new_unit = old.with_name(unit), new.with_name(unit)
+    if not _fits(new_unit) or _link_at(new, new_unit) is not None:
+        return old
+    old_there, new_there = _there(old_unit), _there(new_unit)
+    if old_there is False and new_there is False:
+        return new if lp.long_path(new.parent).is_dir() else old
+    if old_there is False:
+        return new
+    if new_there is False:
+        return old
+    if _is_file(old_unit) and _is_file(new_unit) and _written(old_unit) > _written(new_unit):
+        return old
+    return new
+
+
+def log_written(path: str | os.PathLike[str]) -> str | None:
+    """Called by a writer right after it wrote `path`, a place route gave it. When that is the older place of a file
+    that moves because a link is on the way to its save's own place (link_in_the_way: route never uses that place, so
+    nothing went through the link), one line says so, its paths relative to the save folder (LINK_WRITTEN), logged on
+    LOG as a warning; it is returned. None, and nothing logged, for any other path. Looks at links only."""
+    old = Path(path)
+    new = per_save_place(old)
+    if new is None:
+        return None
+    unit = _unit_name(old.name, KINDS[_KIND_NAMES[new.parent.name.casefold()]])
+    link = _link_at(new, new.with_name(unit))
+    if link is None:
+        return None
+    save = old.parents[2]
+    line = LINK_WRITTEN.format(link=link.relative_to(save), file=old.name, older=old.parent.relative_to(save))
+    LOG.warning(line)
+    return line
+
+
+def both_places(old_path: str | os.PathLike[str]) -> list[Path]:
+    """Every place a file of the older layout is: the older one first, then the save's own; none when it is nowhere.
+    A save's own place that a link is on the way to (link_in_the_way) is in no save's folder: it is left out."""
+    old = Path(old_path)
+    new = per_save_place(old)
+    if new is not None and link_in_the_way(new) is not None:
+        new = None
+    return [p for p in (old, new) if p is not None and _there(p) is not False]
