@@ -1,8 +1,8 @@
 """A release ships the accepted translations of the repository's public translations/ folder, each listed as scanned
 clean in the record, and never a "(TEST)" one.
 
-The record, translations/manifest.json, is written by scripts/translation_record.py (.github/workflows/translation-record.yml
-and translations.yml's accept job) for every translations/*.tsv that passed the VirusTotal scan and the validator, with
+The record, translations/manifest.json, is written by scripts/translation_record.py
+(.github/workflows/translation-record.yml, on main after a merge) for every translations/*.tsv that passed the VirusTotal scan and the validator, with
 its exact SHA-256; a flagged or unscanned file is left out of it. The bundle exporter (work/export_offline_patch_bundle.py,
 shipped_translation_files / write_bundle_runner_files) copies every .tsv directly in the folder into
 "<Patcher Files>/translations/vf2/", where the Translations window lists it as one that came with the patcher, except a
@@ -192,6 +192,8 @@ def test_the_bundle_gets_the_listed_ones_and_never_a_test_one(tmp_path, monkeypa
     tsv(source, "xx.tsv", "(TEST) - Test", "xx", "(TEST) AI translation")
     record(source, {"fr.tsv": clean(source / "fr.tsv")})
     monkeypatch.setattr(X, "TRANSLATIONS_SOURCE_DIR", source)
+    # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+    monkeypatch.setattr(X, "HD_ART_SOURCE", tmp_path / "no HD art")
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     files = X.write_bundle_runner_files(bundle, "B208")

@@ -455,7 +455,20 @@ def test_the_games_own_reset_a_revival_runs_clears_the_pregnancy(built):
     pe = pefile.PE(data=data, fast_load=True)
     hits = [m.start() for m in STATE_RESET_TAIL.finditer(data)]
     assert len(hits) == 1, [hex(h) for h in hits]
-    start = data.rindex(b"\xCC", hits[0] - 0x200, hits[0]) + 1      # the function after the int3 padding
+    # The function: the nearest place before the tail, after int3 padding, that a direct call (E8 rel32) in the code
+    # leads to (SpawnSpecificPeep calls it). The last 0xCC byte alone is not enough: in some builds' layouts the rel32
+    # of a call inside Reset holds one, and the emulation then starts in the middle of an instruction.
+    text = next(s for s in pe.sections if s.PointerToRawData <= hits[0] < s.PointerToRawData + s.SizeOfRawData)
+    lo, hi = text.PointerToRawData, text.PointerToRawData + text.SizeOfRawData - 4
+    called = set()
+    for m in re.finditer(b"\xE8", data[lo:hi]):
+        target = lo + m.start() + 5 + struct.unpack_from("<i", data, lo + m.start() + 1)[0]
+        if hits[0] - 0x200 <= target < hits[0] and data[target - 1] == 0xCC:
+            called.add(target)
+    assert called, "no call leads to a function just before Reset's tail"
+    start = max(called)
+    ends = [i.address + i.size for i in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0]], start)]
+    assert ends and ends[-1] == hits[0], "Reset's code does not run into its tail"
     e = Emu(exe, built / "vf2revive_b200.dll")
     reset = file_to_va(pe, start)
     for ins in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0] + 0x40], reset):
@@ -898,6 +911,16 @@ def purchase_world(built, price, candidates, answers, clicks=None):
     e.seam_live(adjust, seam("Adjust", 8))
     e.seam_live(tail[0], seam("gamestate", 0, e.alloc(0x30000)))   # also what the price cheats read
     e.seam_live(tail[1], seam("save", 0, 1))
+
+    def module(emu):
+        # A purchase that did not happen is logged (VF2PurchaseLog) through the executable's own GetModuleHandleW
+        # import: the Family History DLL is not loaded here, so nothing is logged. Left unbound, the call would run
+        # into the import slot's file value (the name's RVA, not code).
+        name = emu.wstr(emu.arg(0)) if emu.arg(0) else ""
+        if name.lower() != "vf2history_b200.dll":
+            raise AssertionError(f"GetModuleHandleW({name!r}) during the Revive purchase")
+        return 0, 4
+    e.bind_exe_imports({"GetModuleHandleW": module})
     e.write(flag, b"\x01")
     block = e.alloc(0x40)
     e.w32(block, 0x56525632)
