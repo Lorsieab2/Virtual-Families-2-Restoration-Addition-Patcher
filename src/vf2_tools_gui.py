@@ -145,9 +145,19 @@ class ToolsTabMixin:
 
     def _log_history_links(self, tool: str, folder, slots) -> None:
         """A Run Log line for each link (a junction or a symbolic link) on the way to a slot's Family History log: a
-        log edit never goes through one, so that log got no record and no rename (vf2_family_history.links)."""
+        log edit never goes through one (vf2_family_history.links). A link that is one of the log's own numbered
+        files is named as that file, skipped (the other files were handled, though no record is added); any other
+        link (the log folder, or a folder on its way) means the whole log was not edited."""
         for slot in slots:
+            base = vf2_family_history.history_folder(Path(folder), slot)
             for path in vf2_family_history.links(Path(folder), slot):
+                if Path(path).parent == base and vf2_family_history.HISTORY_FILE.match(Path(path).name):
+                    self._append_log(f"{tool}: {Path(path).name} of Save {slot} was skipped: {lp.shown_path(path)} "
+                                     "is a link (a junction or a symbolic link) to another place, and a log is never "
+                                     "edited through a link. The log's other files were handled; a new record is "
+                                     "never added while one of its files is a link (it would be numbered without "
+                                     "the records behind the link).\n")
+                    continue
                 self._append_log(f"{tool}: the Family History log of Save {slot} was not edited: "
                                  f"{lp.shown_path(path)} is a link (a junction or a symbolic link) to another place, "
                                  "and a log is never edited through a link.\n")
@@ -2050,7 +2060,9 @@ class ToolsTabMixin:
                                   + (f" (now {speed_now})" if speed_now else "")).pack(side="left", padx=(8, 0))
         # The read-only reconciliation's questions (the Virtual Villagers patcher's "reconcile" kind of this checklist,
         # its Answer the questions... and Answered questions...; vf2_answered_questions). Each answer is kept when
-        # Repair is pressed; "Don't know" is not, and is asked again. An answer never changes the save or a log.
+        # Repair is pressed; "Don't know" is not, and is asked again. One answer is carried out, as the Virtual
+        # Villagers patcher's is: "give the name back" (the save folder backed up first; vf2_answered_questions.answer).
+        # (Until 2026-12-14: "An answer never changes the save or a log.")
         reconciled = rec if isinstance(rec, vf2_reconcile.Reconciliation) else None
         # ...and the checklist rows' own questions (Babies lost with their mother: the Virtual Villagers patcher's
         # plan_lost question; the owner's answer to Q47, "Ask like VV"), asked with them, each with its row's label.
@@ -2061,8 +2073,9 @@ class ToolsTabMixin:
         held = answered_questions.held_back(reconciled) if reconciled is not None else {}
         answers: dict[str, str] = {q.qid: q.default for q in asked}
         answered_state: dict = {"changed": {}, "cleared": set(), "asked_again": set()}
-        ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept, and "
-                              "nothing in the save or the logs changes)",
+        ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept and "
+                              "written in the Family History log; only \"give the name back\" renames anyone, after a "
+                              "backup)",
                   font=("Segoe UI", 9, "bold"), wraplength=640, justify="left").pack(anchor="w", pady=(12, 0))
         if isinstance(rec, Exception):
             questions_note = f"The reconciliation could not run: {lp.shown_path(rec)}"
@@ -2132,8 +2145,8 @@ class ToolsTabMixin:
 
         def start() -> None:
             ids = [fix_id for fix_id, var in ticks if var.get()]
-            given = lost_given(ids)
-            if not given and lost_row is not None and lost_row.fix is None and vf2_log_tools.LOST_ID in ids:
+            row_answers = lost_given(ids)
+            if not row_answers and lost_row is not None and lost_row.fix is None and vf2_log_tools.LOST_ID in ids:
                 ids.remove(vf2_log_tools.LOST_ID)   # only its questions, none answered: nothing to do
             # An answer kept before and changed or cleared in Answered questions is carried out as it is now, never as
             # it was kept (a cleared one as "Don't know"): the repair reads the kept answers, then these (Codex on
@@ -2142,9 +2155,9 @@ class ToolsTabMixin:
                        **{qid: vf2_reconcile.DONT_KNOW for qid in answered_state["cleared"]}}
             if pending and vf2_log_tools.LOST_ID in ids and not any(
                     r.id == vf2_log_tools.LOST_ID
-                    for r in vf2_log_tools.check(folder, info.slot, answers={**pending, **given}).repairs):
+                    for r in vf2_log_tools.check(folder, info.slot, answers={**pending, **row_answers}).repairs):
                 ids.remove(vf2_log_tools.LOST_ID)   # its repair was only the answers now changed or cleared
-            given = {**pending, **given}
+            row_answers = {**pending, **row_answers}
             if not ids and not answering():
                 messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair, or answer a question.",
                                     parent=window)
@@ -2153,7 +2166,8 @@ class ToolsTabMixin:
             if ids:
                 try:
                     done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                               lambda: vf2_log_tools.repair(folder, info.slot, ids, answers=given))
+                                               lambda: vf2_log_tools.repair(folder, info.slot, ids,
+                                                                            answers=row_answers))
                 except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
                     self._regrab(window)
                     self.status_var.set("Repair Saves & Logs: nothing was repaired.")
@@ -2166,10 +2180,10 @@ class ToolsTabMixin:
                 self._log_links("Repair Saves & Logs", done.backup.links)
                 self._log_history_links("Repair Saves & Logs", folder, [info.slot])
             message = [vf2_log_tools.describe(done)] if done is not None else []
-            if done is not None and given:
+            if done is not None and row_answers:
                 # The answers carried out are kept once the repair is done (a repair that fails keeps none): in the
                 # slot's Log Decisions file, not asked again, and in the Run Log.
-                kept = [q for q in lost_asked if q.qid in given]
+                kept = [q for q in lost_asked if q.qid in row_answers]
                 family = reconciled.family if reconciled else (result.family or None)
                 try:
                     lines = answered_questions.keep(folder, info.slot, family, kept, answers)
@@ -2189,37 +2203,109 @@ class ToolsTabMixin:
                                        "not asked again; see Answered questions; listed in the Run Log).")
             failed = None
             if answering():
-                # The answers: only the slot's answers file is written (never the save, its previous save or a log),
-                # and every answer kept, changed or cleared goes in the Run Log. The rows' own questions are not among
-                # them: only their ticked row's repair, once done, keeps those (above; Codex on #773).
+                # The answers, carried out as the Virtual Villagers patcher's are (its vv_log_tools.approve_repair):
+                # "<the record's name> is right (give the name back)" first -- the save folder backed up first, then
+                # the save and the logs, or (someone who is not a living family member at home) the logs and the
+                # parent's name in each living child's record at home (vf2_answered_questions.answer) -- then every
+                # answer kept in the slot's answers file, then the Family History log's "Repaired" record of them.
+                # Everything goes in the Run Log.
+                family = reconciled.family if reconciled else None
+                made = done.backup.backup_folder.name if done is not None else None
+                # The repairs just run may have renamed a family member a question names (Give last names to everyone
+                # in the family tree...): the name is given back to them under their new name.
+                # The rows' own questions are not among them: only their ticked row's repair, once done, keeps those
+                # (above; Codex on #773).
+                reconciled_asked = [q for q in asked if q.qid not in lost_ids]
+                targets = (answered_questions.retarget(reconciled_asked, done.people_renamed()) if done is not None
+                           else reconciled_asked)
+
+                def work():
+                    return answered_questions.answer(folder, info.slot, family, targets, answers,
+                                                     answered_state["changed"], answered_state["cleared"],
+                                                     backup=made)
+                given = None
+                outcome = None
                 try:
-                    lines = answered_questions.keep(folder, info.slot, reconciled.family if reconciled else None,
-                                                    [q for q in asked if q.qid not in lost_ids], answers,
-                                                    answered_state["changed"],
-                                                    answered_state["cleared"])
+                    outcome = (self._run_with_wait("Giving the names back…\n\nThe save folder is backed up first.",
+                                                   work)
+                               if answered_questions.give_backs(targets, answers) else work())
+                    lines, given = outcome.lines, outcome.result
+                except answered_questions.GiveBackError as exc:
+                    failed = lp.shown_path(exc)
+                    given = getattr(exc, "given_back", None)    # the names given back before the rest failed
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: the names were not given back ({failed}); "
+                                     "your answers changed nothing and none was kept.\n")
+                    message.append(f"{failed} Your answers changed nothing and none was kept; every question will be "
+                                   "asked again.")
                 except OSError as exc:
                     failed = lp.shown_path(exc)
+                    given = getattr(exc, "given_back", None)    # the names given back before the answers failed
                     self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers were not kept ({failed}).\n")
                     message.append(f"Your answers could not be kept ({failed}); they will be asked again.")
-                else:
+                if given is not None:
+                    # Every name given back, the files changed and the backup made first, in the Run Log too (the
+                    # Family History log has a "Renamed" record for each).
+                    # someone not living at home: the logs, and the parent's name in each living child's record at
+                    # home that names them (vf2_tree_last_names.give_names_in_logs)
+                    import vf2_tree_last_names
+                    pairs = [f"{key[0]} -> {new}" + (
+                        " (not a living family member at home: the logs, and in the save "
+                        f"{vf2_tree_last_names.parent_field_words(given.parents[key])})" if given.parents.get(key) else
+                        " (the logs only: not a living family member at home; the save was not changed)"
+                        if key in given.logs_only else "")
+                        for key, new in given.renames.items()]
+                    changed_files = [p.relative_to(folder) if p.is_relative_to(folder) else p for p in given.changed]
+                    backups = "; ".join(str(b.backup_folder) for b in given.backups)
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: names given back, as you answered, in the "
+                                     f"save and the logs ({len(given.changed)} file(s) changed and read back; the save "
+                                     f"folder was backed up first, into {backups}):\n"
+                                     + "".join(f"  {pair}\n" for pair in pairs)
+                                     + "".join(f"  Changed: {p}\n" for p in changed_files))
+                    for made_backup in given.backups:
+                        self._log_links("Repair Saves & Logs", made_backup.links)
+                    message.insert(len(message) - (failed is not None),
+                                   f"Names given back, as you answered: {'; '.join(pairs)}. The save and the logs were "
+                                   f"changed; the save folder was backed up first, into {backups}.")
+                if failed is None:
                     if lines:
                         where = answered_questions.path(folder, info.slot).relative_to(folder)
+                        said = ("(nothing in the save was changed)" if given is None else
+                                "(the names given back are listed above; nothing else in the save was changed)")
                         self._append_log(f"Repair Saves & Logs: {_who(info)}: the reconciliation's answers, kept in "
-                                         f"{where} (nothing in the save or the logs was changed):\n"
+                                         f"{where} {said}:\n"
                                          + "".join(f"  {line}\n" for line in lines))
+                        # The Repairs log of the Virtual Villagers patcher: the Family History log's "Repaired" record.
+                        if outcome.record is not None:
+                            shown = (outcome.record.relative_to(folder) if outcome.record.is_relative_to(folder)
+                                     else outcome.record)
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the answers are written in the "
+                                             f"Family History log's Repaired record ({shown}).\n")
+                        elif outcome.record_error is not None:
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the Family History log's Repaired "
+                                             f"record of the answers could not be written ({outcome.record_error}); "
+                                             "the answers are kept.\n")
+                        else:
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the slot has no Family History log, "
+                                             "so no Repaired record of the answers was written (a log is never "
+                                             "started).\n")
                     message.append(f"The reconciliation's questions you answered: {len(lines)} (kept, and not asked "
-                                   "again; see Answered questions; listed in the Run Log). Your answers changed "
-                                   "nothing in the save or the logs.")
-                    if done is None:
+                                   "again; see Answered questions; listed in the Run Log and the Family History log's "
+                                   "Repaired record). "
+                                   + ("Your answers changed nothing in the save." if given is None else
+                                      "Only the names given back changed anything else."))
+                    if done is None and given is None:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(lines)} answer(s) kept, changed "
-                                            "or cleared; nothing else was changed.")
+                                            "or cleared; the save was not changed.")
+                    elif done is None:
+                        self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(given.renames)} name(s) given "
+                                            f"back; {len(lines)} answer(s) kept, changed or cleared.")
             if failed is not None and done is None:
                 self._regrab(window)
                 messagebox.showerror("Repair Saves & Logs", "\n\n".join(message), parent=window)
                 return
             close()
             refresh = getattr(parent, "_vf2_refresh", None)
-            if failed is None and (answering() or given) and callable(refresh):
+            if failed is None and (answering() or row_answers) and callable(refresh):
                 refresh()                   # the picker's line, with the answers now kept
             messagebox.showinfo("Repair Saves & Logs", "\n\n".join(message), parent=parent)
 
@@ -2250,8 +2336,12 @@ class ToolsTabMixin:
         window.transient(parent)
         ttk.Label(frame, text="Choose an answer to each question. \"Don't know (leave it)\" changes nothing and asks "
                               "again next time; any other answer is kept when you press Repair, and not asked again. "
-                              "Your answers change nothing in the save or the logs (an answer such as \"give the name "
-                              "back\" is kept, not carried out).",
+                              "\"Give the name back\" is carried out: the save folder is backed up first, then that "
+                              "family member gets the name back in the save and the logs (someone who is not a living "
+                              "family member at home: in the logs, and as the parent's name in each living child's "
+                              "record at home, or the father a mother at home is expecting by). Every other answer "
+                              "changes nothing in the save. Every answer kept is written in the Family History log's "
+                              "Repaired record, with the game closed.",
                   wraplength=640, justify="left").pack(anchor="w")
         if any(question.label is not None for question in asked):
             ttk.Label(frame, text="A \"Yes\" to a row's question (Babies lost with their mother) is different: Repair "
@@ -2308,7 +2398,8 @@ class ToolsTabMixin:
             f"{_who(info)} (Save {info.slot}): every question you answered, with your answer. An answer is never asked "
             "again; only \"Don't know\" is. Change an answer, or tick Clear to be asked again. Nothing changes until "
             "you press Repair: a question still found is asked again with your new answer chosen, and the Run Log "
-            "lists every change. Your answers change nothing in the save or the logs.")).pack(anchor="w")
+            "and the Family History log's Repaired record list every change. Only \"give the name back\" renames "
+            "anyone, after a backup.")).pack(anchor="w")
         if not rows:
             ttk.Label(frame, text="No answer is kept for this family yet.", foreground=GRAY_NOTE).pack(
                 anchor="w", pady=(8, 0))
@@ -2372,9 +2463,12 @@ class ToolsTabMixin:
                 state["cleared"].discard(row.ident)
                 if row.live is not None and (cleared or new != row.answer):
                     # Asked again in this Repair, the new answer chosen: kept as a first answer is.
-                    if not any(q.qid == row.ident for q in asked):
+                    # Under the question's id now (an answer kept under a family member's older name matches it
+                    # through an alias, and answered_questions.keep replaces that entry), as Answer the questions and
+                    # Repair read it (Codex on #764).
+                    if not any(q.qid == row.live.qid for q in asked):
                         asked.append(row.live)
-                    answers[row.ident] = vf2_reconcile.DONT_KNOW if cleared else new
+                    answers[row.live.qid] = vf2_reconcile.DONT_KNOW if cleared else new
                     asked_again.add(row.ident)
                     if cleared:
                         state["cleared"].add(row.ident)

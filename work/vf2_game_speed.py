@@ -341,6 +341,9 @@ def set_speed(
     before = read_state(original)
     import vf2_copy_slot as copy_slot       # imported here: vf2_copy_slot imports vf2_rename_family
     sidecars = [(path, old, new) for path, _kind, old, new in copy_slot.sidecar_rekeys(folder, slot, [(original, updated)])]
+    link = lp.link_in_the_way(folder, [path] + [sidecar for sidecar, _old, _new in sidecars])
+    if link is not None:
+        raise SpeedError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:

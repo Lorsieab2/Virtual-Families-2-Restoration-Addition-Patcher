@@ -759,6 +759,9 @@ def set_tones(
     if not changes:
         raise SkinToneError("Nothing to change: every family member already has the tone chosen.")
     new_bytes = make_file(updated)
+    link = lp.link_in_the_way(folder, [family.path])
+    if link is not None:
+        raise SkinToneError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
