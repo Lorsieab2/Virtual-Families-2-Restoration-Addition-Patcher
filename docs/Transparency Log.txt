@@ -5644,13 +5644,17 @@ After B212: the gender presentation effect, after its review
   0 or 1 for the event's person, never -1), as the Virtual Villagers patcher's
   VvfpGenderPresentationInstalled (native/shared/gender_presentation.h:24).
   Before, a loaded DLL whose Startup failed counted as available.
-- A result that tells of a gender presentation is no longer given to the
-  game's popup before the click: it is shown, in a popup after it, once the
-  change is made, from what was made, so it always says what the Family
-  History says ("could not be made" when the file could not be written), as
-  the Virtual Villagers patcher builds each page after its effects are made
-  (native/vvfp_story_upgrades/story_graph.inc:8442-8450, :5680-5690). Every
-  other result is shown as before.
+- The event stays one popup (the owner: "one popup only"): a presentation's
+  line is written before the click, as the change can be made then (the If:
+  and the line use the same readiness check). Only a change that fails as it
+  is made (vf2gender_b200.dll could not write its file) can differ from its
+  line; the Family History then says what really happened, "The change to
+  <name>'s style could not be made.", with a "Why:" line ("Its Gender
+  Presentation file could not be written." or "Change Sex and Gender
+  Presentation is not running for them."). The Virtual Villagers patcher
+  builds each page after its effects are made
+  (native/vvfp_story_upgrades/story_graph.inc:8442-8450, :5680-5690); the
+  game's popup here is given every result before the click.
 - A choice whose outcomes can all be left out (each If: not true) says
   "(no effect)" and the Family History says "No outcome of this answer could
   come."; More Events' choices the Content Filters empty do the same. The

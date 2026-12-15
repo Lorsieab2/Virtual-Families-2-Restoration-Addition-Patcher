@@ -63,6 +63,9 @@ Choice: Change Back
     Presentation: own person
 """
 REFUSED = "The change to {name}'s style could not be made."
+# why, in the Family History only (CePresentationWhy)
+NOT_RUNNING = "Change Sex and Gender Presentation is not running for them."
+NOT_WRITTEN = "Its Gender Presentation file could not be written."
 
 
 def one(text: str, more=None) -> ce.CustomEvent:
@@ -140,7 +143,8 @@ def test_the_gender_dll_is_only_looked_up_never_loaded():
     assert 'HMODULE m = GetModuleHandleW(L"vf2gender_b200.dll");' in helpers
     assert "GetProcAddress(m, name)" in helpers and "LoadLibrary" not in helpers
     assert 'CeGenderProc("B200Gender_SetPresentation")' in helpers and 'CeGenderProc("B200Gender_Presentation")' in helpers
-    assert "return CePresentationReady(person) && set && set(person, on ? 1 : 0) == 1;" in helpers
+    assert "if (!CePresentationReady(person)) return -1;" in helpers
+    assert "int done = set ? set(person, on ? 1 : 0) : -1;" in helpers
     assert "LoadLibrary" not in DLL and "LoadLibrary" not in WRITER
 
 
@@ -308,27 +312,29 @@ def test_the_library_shows_and_compares_the_if():
     assert ", 100% when the gender presentation cannot be made" in text
 
 
-# 4. The player is never shown a change that was not made. The Virtual Villagers patcher makes each effect when the
-#    page that tells of it is built, after the click (story_graph.inc:8442-8450, "the page says what has just
-#    happened"), and says "could not be made" for one it could not make (:5680-5690, :7887-7899). Here the game's
-#    popup is given every result before the click (VF2CustomEventsPopup results[]), so a result that tells of a gender
-#    presentation is held back from it and shown once the change is made, from what was made (as the Family History
-#    says it); every other result is shown as before.
-def test_a_presentation_result_waits_for_the_change():
+# 4. One popup only (the owner, 2026-12-14). The Virtual Villagers patcher makes each effect when the page that tells
+#    of it is built, after the click (story_graph.inc:8442-8450), and says "could not be made" for one it could not
+#    make (:5680-5690, :7887-7899). Here the game's popup is given every result before the click
+#    (VF2CustomEventsPopup results[]), and the owner keeps it one popup: the presentation's line is written before the
+#    click, as it can be made then (CePresentationReady: installed, started and knowing the person, so an outcome with
+#    it is never drawn otherwise). Only a change that fails as it is made (its file not written) can then differ from
+#    its line: the Family History says what really happened, "could not be made", with why.
+def test_one_popup_and_the_family_history_says_what_was_made():
+    for gone in ("CeTellsLater", "CeTellMade", "CeMadeText", "later["):
+        assert gone not in DLL, gone
     play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert "later[c] = CeTellsLater(drawn[c]);" in play
-    assert 'results[c] = shown[c] && !later[c] ? shown[c] : L"";' in play
-    assert "wchar_t *joined = labelled || later[0] ? 0 : CeWithResult(p.text, results[0]);" in play
-    assert play.index("CeApplyAll(drawn[pick].fx, drawn[pick].count, person);") < \
-        play.index("if (later[pick]) CeTellMade(ev.title, o.result, drawn[pick], person, ends[pick], false);")
+    assert 'results[c] = shown[c] ? shown[c] : L"";' in play
+    assert "wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);" in play
     more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert "later[k] = CeTellsLater(drawn[k]);" in more
-    assert more.index("CeApplyAll(drawn[pick].fx, drawn[pick].count, person);") < \
-        more.index("if (later[pick]) CeTellMade(title, words[pick], drawn[pick], person, true, email);")
-    made = DLL.split("static wchar_t *CeMadeText(", 1)[1].split("\n}\n", 1)[0]
-    assert "CeLinesFor(fx, drawn.count, person, false)" in made          # never drawn again: as it was made
-    apply = DLL.split("static void CeApplyAll(CeEffect *fx, int n, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert "fx[k].b = CePresentationMake(person, fx[k].a) ? 1 : -1;" in apply
+    assert 'results[k] = shown[k] ? shown[k] : L"";' in more
+    make = DLL.split("static int CePresentationMake(int person, int on) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (!CePresentationReady(person)) return -1;" in make
+    apply = DLL.split("static void CeApplyAll(const CeEffect *fx, int n, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;" in apply
+    log = DLL.split("static void CeLogEffects(const CeEffect *fx, int n, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert 'CeLogAdd("Why", CePresentationWhy(fx[k].b));' in log
+    why = DLL.split("static const wchar_t *CePresentationWhy(int b) {", 1)[1].split("\n}\n", 1)[0]
+    assert f'L"{NOT_WRITTEN}"' in why and f'L"{NOT_RUNNING}"' in why
 
 
 # 5. Versions. VV's .cieg has a header version (cie-v6-binary.md section 1, story_graph.inc cg_load refuses a version
@@ -546,7 +552,7 @@ def test_without_the_gender_dll_the_outcome_is_left_out_and_the_change_is_not_ma
     assert out[:2] == ["loaded|0", "available|0|0|0"]
     assert out[2:5] == ["events|1", "outcome|1000|5|21:1|4:10", "outcome|1|0"]     # the reader read the If:
     assert out[5] == "rolled first|0 of 400"                                       # never drawn: the other comes
-    refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", "calls|0|-1|-1"]
+    refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|0|-1|-1"]
     assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
     assert not any(line.startswith("host|") for line in out)                       # never the executable's
 
@@ -561,19 +567,19 @@ def test_with_the_gender_dll_its_writer_is_called_once_for_each_change(built):
         "log|Effect: {name} now dresses in the other style.", "calls|1|5|1",
         "shown|{name} is back to their own style.", "calls|1|5|1",
         "log|Effect: {name} is back to their own style.", "calls|2|5|0",
-        f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", "calls|2|5|0",     # nobody: never made
+        f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|2|5|0",  # nobody
         "kept out|1",
-        # the review (2026-12-14): the popup is given no result for it; the change is made on the click, then told
-        "popup|Change Back|", "popup|Ann is back to their own style.",
+        # one popup: its result written before the click, as it can be made then; made on the click
+        "popup|Change Back|Ann is back to their own style.",
         "history|Effect: {name} is back to their own style. / "]
     assert not any(line.startswith("host|") for line in out)
 
-# Played whole when the change cannot be made: the popup is never given the result before the click; the refusal is
-# told after it, as the Family History says it; and a choice whose every outcome has an If: that is not true says
-# "(no effect)" and the Family History says why (the review, 2026-12-14).
+# Played whole when the change cannot be made: one popup, which says so before the click, and the Family History says
+# why; and a choice whose every outcome has an If: that is not true says "(no effect)" and the Family History says why
+# (the review, 2026-12-14).
 NOT_MADE_PLAYED = [
-    "popup|Change Back|", "popup|The change to Ann's style could not be made.",
-    f"history|Effect: {REFUSED} / ",
+    "popup|Change Back|The change to Ann's style could not be made.",
+    f"history|Effect: {REFUSED} / Why: {NOT_RUNNING} / ",
     "popup|Try the New Look|(no effect)",
     "history|Effect: No outcome of this answer could come. / Effect: (no effect) / "]
 
@@ -584,23 +590,25 @@ def test_loaded_but_not_started_is_not_available(built, monkeypatch):
     out = _run(built, built[1])
     assert out[:2] == ["loaded|1", "available|0|0|0"]
     assert out[5] == "rolled first|0 of 400"                                       # the other outcome comes
-    refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", "calls|0|-1|-1"]
+    refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|0|-1|-1"]
     assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
 
 
-def test_a_change_whose_file_write_fails_is_never_shown_as_made(built, monkeypatch):
+def test_a_change_whose_file_write_fails_is_one_popup_and_the_family_history_says_so(built, monkeypatch):
+    # the owner (2026-12-14): one popup only. Its line was written before the click, as the change could be made
+    # then; the file write fails as it is made, and the Family History says what really happened, and why.
     monkeypatch.setenv("STAND_IN_WRITE_FAILS", "1")
     out = _run(built, built[1])
     assert out[:2] == ["loaded|1", "available|1|1|1"]
     assert out[6:] == [
         "shown|{name} now dresses in the other style.", "calls|0|-1|-1",
-        f"log|Effect: {REFUSED}", "calls|1|5|1",
+        f"log|Effect: {REFUSED}", f"Why: {NOT_WRITTEN}", "calls|1|5|1",
         "shown|{name} is back to their own style.", "calls|1|5|1",
-        f"log|Effect: {REFUSED}", "calls|2|5|0",
-        f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", "calls|2|5|0",
+        f"log|Effect: {REFUSED}", f"Why: {NOT_WRITTEN}", "calls|2|5|0",
+        f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|2|5|0",
         "kept out|1",
-        "popup|Change Back|", "popup|The change to Ann's style could not be made.",
-        f"history|Effect: {REFUSED} / "]
+        "popup|Change Back|Ann is back to their own style.",                    # one popup
+        f"history|Effect: {REFUSED} / Why: {NOT_WRITTEN} / "]
 
 
 def test_a_newer_compiled_file_is_refused_with_the_plain_message(built, tmp_path):
