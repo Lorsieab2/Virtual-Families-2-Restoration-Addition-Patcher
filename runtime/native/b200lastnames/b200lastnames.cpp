@@ -896,6 +896,16 @@ static bool StoredUtf8(const unsigned char *s, unsigned n, char *out, unsigned c
 // without it). Right after the baby's last name, so the name numbered is the name the baby keeps.
 static bool InImage(unsigned va);
 static char NumbersLiving[LN_HOUSEHOLD_SLOTS][4 * kNameMax + 4];
+// The babies of this conception named so far (Born; the first baby's call starts the list). Impregnate names every
+// baby at the conception and each stays inactive until the delivery (it writes the baby's active byte 0 right after
+// its AddOffspring), so an earlier twin is a namesake though not active yet.
+static unsigned char *Siblings[3];
+static unsigned SiblingCount;
+static bool IsSibling(const unsigned char *v) {
+    for (unsigned k = 0; k < SiblingCount; ++k)
+        if (Siblings[k] == v) return true;
+    return false;
+}
 static void NumberBorn(unsigned char *baby) {
     if (!NumbersNext || !NumbersNumeral || !NumbersGiven || !baby) return;
     unsigned char *field = baby + LN_VILLAGER_NAME;
@@ -913,7 +923,9 @@ static void NumberBorn(unsigned char *baby) {
     for (int i = 0; i < (int)LN_HOUSEHOLD_SLOTS; ++i) {
         unsigned char *v = first + (unsigned)i * LN_VILLAGER_STRIDE;
         if (v == baby || I32(v, LN_VILLAGER_SLOT) != i) continue;      // not the household array's own villager
-        if (!v[LN_VILLAGER_ACTIVE] || v[LN_VILLAGER_LEFT_HOME] || I32(v, LN_VILLAGER_HEALTH) <= 0) continue;
+        // an earlier baby of this conception counts though not delivered yet; any other inactive slot never does
+        if (!IsSibling(v) && (!v[LN_VILLAGER_ACTIVE] || v[LN_VILLAGER_LEFT_HOME] || I32(v, LN_VILLAGER_HEALTH) <= 0))
+            continue;
         const unsigned char *other = v + LN_VILLAGER_NAME;
         if (StoredUtf8(other, Len((const char *)other, LN_VILLAGER_NAME_LEN - 1), NumbersLiving[count],
                        sizeof(NumbersLiving[count])))
@@ -961,14 +973,20 @@ static TreeTwoFn NextMarriage;
 static unsigned char *gMother;
 
 // Each baby: its last name (OnBirth), then its number (NumberBorn), before AddOffspring records it; then Family
-// History is told where the last name came from, for the name the baby keeps (numbered or not).
+// History is told where the last name came from, for the name the baby keeps (numbered or not). The baby then counts
+// for its twins' numbers (Siblings).
 static void Born(void *baby) {
     unsigned char *b = (unsigned char *)baby;
     const char *from = OnBirth(gMother, b);
     NumberBorn(b);
     Tell(b, from);
+    if (SiblingCount < 3) Siblings[SiblingCount++] = b;
 }
-static bool __fastcall Birth1(void *tree, void *, void *baby) { Born(baby); return NextBirth[0](tree, baby); }
+static bool __fastcall Birth1(void *tree, void *, void *baby) {     // the first baby of a conception
+    SiblingCount = 0;
+    Born(baby);
+    return NextBirth[0](tree, baby);
+}
 static bool __fastcall Birth2(void *tree, void *, void *baby) { Born(baby); return NextBirth[1](tree, baby); }
 static bool __fastcall Birth3(void *tree, void *, void *baby) { Born(baby); return NextBirth[2](tree, baby); }
 static void *BirthHandlers[3] = { (void *)&Birth1, (void *)&Birth2, (void *)&Birth3 };
