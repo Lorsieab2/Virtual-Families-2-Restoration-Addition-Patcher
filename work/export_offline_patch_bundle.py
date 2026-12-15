@@ -2077,6 +2077,9 @@ def family_statistics_asset_patches(
 MONEY_EVENTS_DLL_NAME = "vf2moneyevents_b200.dll"
 MONEY_EVENTS_INI_NAME = "vf2moneyevents.ini"
 MONEY_EVENTS_INI_TEXT = "[Patches]\r\nEventsScaleWithMoney=1\r\n"
+# Each record needs the Family History log too (its DLL loads this one), so the patcher ticks the log with the row and
+# unticks the row with the log (setting_dependencies), as Family Statistics.
+MONEY_EVENTS_REQUIRES = ["core_executable", "family_history", "events_scale_with_money"]
 # runtime/b200_money_events_sites.py PROVEN: its pins come from the desktop IslandEvents.obj and are NOT PROVEN on a
 # B200 core executable yet; no bundle ships the DLL until they are (tests/test_b200_money_events.py keeps both equal).
 MONEY_EVENTS_PINS_PROVEN = False
@@ -2123,7 +2126,7 @@ def money_events_asset_patches(
             "overwrite_existing": True,
             "allow_missing_target": True,
             "remove_when_disabled": True,
-            "requires": ["core_executable", "family_history", "events_scale_with_money"],
+            "requires": list(MONEY_EVENTS_REQUIRES),
             "note": note + " Disabling Random Events Scale With Money removes only this exact file.",
         })
     return records

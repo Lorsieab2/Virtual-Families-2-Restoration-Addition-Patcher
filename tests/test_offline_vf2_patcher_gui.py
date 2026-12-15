@@ -1707,6 +1707,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
             "no_ai_icons": ("core_executable", "cheat_upgrades"),
             "ai_generated_bathroom2_renovations": ("core_executable", "mobile_renovations"),
             "invisible_furniture_transparent_graphics": ("invisible_furniture_visible_graphics",),
+            # Random Events Scale With Money: the Family History DLL loads its DLL (the exporter's own requires)
+            "events_scale_with_money": tuple(r for r in exporter.MONEY_EVENTS_REQUIRES if r != "events_scale_with_money"),
         }
         records = [asset("Virtual Families 2.exe", "core_executable")]
         for row in cls.rows:
@@ -1787,6 +1789,19 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                          "render_unicode_in_game_fonts"}:
             self.assertIn(setting_id, self.ticked())
         self.assertEqual(gui.owners_default_selection(self.app.settings), owners)
+
+    def test_random_events_scale_with_money_needs_the_family_history_log(self):
+        # the same both-ways closure as every row whose records require another (No AI Icons and Cheat Upgrades)
+        self.app.clear_all_settings()
+        self.root.update()
+        self.app.setting_vars["events_scale_with_money"].set(True)
+        self.root.update()
+        self.assertTrue(self.app.setting_vars["family_history"].get())
+        self.app.setting_vars["family_history"].set(False)
+        self.root.update()
+        self.assertFalse(self.app.setting_vars["events_scale_with_money"].get())
+        self.app.select_default_settings()
+        self.root.update()
 
     def test_select_all_leaves_experimental_off_and_deselect_all_clears(self):
         self.app.select_all_settings()

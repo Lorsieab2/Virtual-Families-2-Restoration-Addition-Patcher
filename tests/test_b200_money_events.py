@@ -122,7 +122,8 @@ def test_the_setting_row():
                   "the sellers and the fundraiser at the door",
                   "Professional Network, Professional Association Award or Professional Career Training",
                   "The Family Trip's price stays what its button says", "Custom Events keep their own amounts",
-                  "**Needs the Family History log", "Off by default and in Owner's Defaults",
+                  "**Needs the Family History log (its DLL loads this patch's DLL).**",
+                  "Off by default and in Owner's Defaults",
                   "Select All Patches ticks it", "Not yet tested in a running game"):
         assert words in d, words
     assert X.MONEY_EVENTS_INI_TEXT == "[Patches]\r\nEventsScaleWithMoney=1\r\n"
@@ -150,7 +151,8 @@ def test_the_records_need_the_family_history_log_and_proven_pins(tmp_path):
     with pytest.raises(ValueError, match="NOT PROVEN"):
         X.money_events_asset_patches(tmp_path / "bundle", dll, {"FamilyHistory": {}})
     body = text(ROOT / "work" / "export_offline_patch_bundle.py")
-    assert '"requires": ["core_executable", "family_history", "events_scale_with_money"],' in body
+    assert X.MONEY_EVENTS_REQUIRES == ["core_executable", "family_history", "events_scale_with_money"]
+    assert '"requires": list(MONEY_EVENTS_REQUIRES),' in body
     rel = text(ROOT / "work" / "export_release_bundle.py")
     assert 'parser.add_argument("--money-events-dll", default=None,' in rel
 
