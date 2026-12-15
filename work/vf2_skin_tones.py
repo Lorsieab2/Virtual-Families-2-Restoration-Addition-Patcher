@@ -715,13 +715,9 @@ def history_record(change: Change, generations: int, when: datetime, number: int
 def log_changes(folder: Path, slot: int, changes: list[Change], generations: int, when: datetime,
                 how: str = WINDOW_HOW) -> Path | None:
     """One "Appearance changed" record per change, added to the slot's newest Family History file and numbered after
-    every earlier one in all of its files, if the log exists; returns the file written."""
-    logs = rename.history_folder(folder, slot)
-    files = []
-    k = 1
-    while lp.long_path(logs / f"Family History {k}.txt").is_file():
-        files.append(logs / f"Family History {k}.txt")
-        k += 1
+    every earlier one in all of its files, if the log exists; returns the file written. A log with a link (a junction
+    or a symbolic link) on its way gets none (vf2_family_history.appendable)."""
+    files = family_history.appendable(folder, slot)
     if not files or not changes:
         return None
     number = 1
