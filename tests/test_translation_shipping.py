@@ -192,6 +192,8 @@ def test_the_bundle_gets_the_listed_ones_and_never_a_test_one(tmp_path, monkeypa
     tsv(source, "xx.tsv", "(TEST) - Test", "xx", "(TEST) AI translation")
     record(source, {"fr.tsv": clean(source / "fr.tsv")})
     monkeypatch.setattr(X, "TRANSLATIONS_SOURCE_DIR", source)
+    # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+    monkeypatch.setattr(X, "HD_ART_SOURCE", tmp_path / "no HD art")
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     files = X.write_bundle_runner_files(bundle, "B208")
