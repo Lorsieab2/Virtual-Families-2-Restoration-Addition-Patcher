@@ -1194,9 +1194,15 @@ static bool CePriceOk(HWND owner) {
 // it).
 static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
     if (filters & gContentFilters) {
-        CeRefuse(owner, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
-                            L"illness and medical emergencies). Edit it, or untick that filter in the patcher. Your "
-                            L"money is given back."));
+        CeRefuse(owner, CeFilteredWhy(filters & gContentFilters,
+            TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and "
+                L"medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back."),
+            TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a villager "
+                L"out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money "
+                L"is given back."),
+            TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 "
+                L"Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick "
+                L"those filters in the patcher. Your money is given back.")));
         gCeChooseWhy = CE_WHY_FILTERED;
         return false;
     }
@@ -1240,17 +1246,23 @@ static int CeTakeWho(int index) {
     return -1;
 }
 
-// The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now.
+// The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now (an
+// event two Content Filters keep out has a line for each: F08 its Sick effect, F27 its Presentation effect).
 static void CeNotOffered(CeWide &w) {
     w.Add(TRW(L"Not offered:"));
     int lines = 0;
     for (int i = 0; i < gCustomEventCount; ++i) {
-        if (!(CeEventFilters(gCustomEvents[i]) & gContentFilters)) continue;
-        w.Add(L"\r\n");
-        w.Add(gCustomEvents[i].title);
-        w.Add(L": ");
-        w.Add(TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies)."));
-        ++lines;
+        const unsigned blocked = CeEventFilters(gCustomEvents[i]) & gContentFilters;
+        for (int f = 0; f < 2; ++f) {
+            if (!(blocked & (f == 0 ? (unsigned)CE_FILTER_F08 : (unsigned)CE_FILTER_F27))) continue;
+            w.Add(L"\r\n");
+            w.Add(gCustomEvents[i].title);
+            w.Add(L": ");
+            w.Add(f == 0 ? TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies).")
+                         : TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
+                               L"villager)."));
+            ++lines;
+        }
     }
     for (int which = 0; which < 2; ++which) {
         if (!gCeNewer[which]) continue;
@@ -1371,10 +1383,16 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
                                    ? 2 + index : 1);
                 return TRUE;
             }
-            if (CeEventFilters(gCustomEvents[index]) & gContentFilters) {
-                CeRefuse(dlg, TRW(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 "
-                                  L"Serious illness and medical emergencies). Edit it, or untick that filter in the "
-                                  L"patcher."));
+            if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters) {
+                CeRefuse(dlg, CeFilteredWhy(blocked,
+                    TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
+                        L"illness and medical emergencies). Edit it, or untick that filter in the patcher."),
+                    TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a "
+                        L"villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
+                        L"patcher."),
+                    TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both "
+                        L"out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit "
+                        L"it, or untick those filters in the patcher.")));
                 return TRUE;
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.

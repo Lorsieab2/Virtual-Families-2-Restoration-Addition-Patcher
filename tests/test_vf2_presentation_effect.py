@@ -66,6 +66,10 @@ REFUSED = "The change to {name}'s style could not be made."
 # why, in the Family History only (CePresentationWhy)
 NOT_RUNNING = "Change Sex and Gender Presentation is not running for them."
 NOT_WRITTEN = "Its Gender Presentation file could not be written."
+# the library's "Not offered:" note for the event while F27 is ticked (CeNotOffered)
+NOT_OFFERED = ["not offered|Not offered:",
+               "A New Look: your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
+               "villager)."]
 
 
 def one(text: str, more=None) -> ce.CustomEvent:
@@ -224,6 +228,36 @@ def test_the_effect_window_offers_the_presentation_as_vvs_editor_does():
             'used. To use it, untick that filter in the patcher\'s Content Filters settings and patch again.")') in read
     template = _writer_body("static Template &CeEffectTemplate() {")
     assert 'ID_EF_CHOICE_LABEL, TRW(L"Sickness:")' in template
+
+
+def test_the_shared_refusals_name_the_filter_that_keeps_the_event_out():
+    """Codex on #765: with F27 ticked, an event whose only blocked effect is a Presentation was refused as sickness
+    ("This event has a Sick effect", "remove the Sick effect, or untick F08") by the purchase's check (CeConfirm), the
+    library's Play (CeLibraryProc) and the writer's OK, and the library's note said F08. Each now names the filter
+    (and the effect) that keeps it out: F08, F27 or both (CeFilteredWhy)."""
+    why = _writer_body("static const wchar_t *CeFilteredWhy(")
+    assert "return TRW(f08 && f27 ? both : f27 ? lasting : sick);" in why
+    f08_only = 'TRW(L"This event has a Sick effect'
+    sites = {
+        "CeConfirm": DLL.split("static bool CeConfirm(HWND owner, unsigned filters, bool risky) {", 1)[1].split("\n}\n", 1)[0],
+        "the library's Play": DLL.split("if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters)",
+                                        1)[1].split("return TRUE;", 1)[0] if "if (const unsigned blocked" in DLL else "",
+        "the writer's OK": WRITER.split("if (blocked && !s->purchase)", 1)[1].split("}", 1)[0],
+    }
+    for name, body in sites.items():
+        body = _joined(body)
+        assert "CeFilteredWhy(" in body and f08_only not in body, name
+        literals = re.findall(r'TRN\(L"((?:[^"\\]|\\.)*)"\)', body)
+        assert len(literals) == 3, name
+        sick, lasting, both = literals
+        assert "(F08 Serious illness and medical emergencies)" in sick and "F27" not in sick, name
+        assert "(F27 Lasting changes to a villager)" in lasting and "F08" not in lasting and "Sick" not in lasting, name
+        assert "F08 Serious illness" in both and "F27 Lasting changes" in both and "those filters" in both, name
+    assert DLL.count(f08_only) == 0
+    note = _joined(DLL.split("static void CeNotOffered(CeWide &w) {", 1)[1].split("\n}\n", 1)[0])
+    assert 'TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager).")' \
+        in note
+    assert "f == 0 ? (unsigned)CE_FILTER_F08 : (unsigned)CE_FILTER_F27" in note
 
 
 def test_a_written_event_keeps_its_presentation_lines():
@@ -501,6 +535,13 @@ int wmain(int argc, wchar_t **argv) {
     Play(1, -1);                    // nobody: never made
     gContentFilters = CE_FILTER_F27;
     printf("kept out|%d\n", (CeEventFilters(gCustomEvents[0]) & gContentFilters) ? 1 : 0);
+    {
+        CeWide note;                                 // the library's note names F27, never the sickness (Codex on #765)
+        CeNotOffered(note);
+        printf("not offered|");
+        Put(note.p ? note.p : L"");
+        printf("\n");
+    }
     gContentFilters = 0;
     PlayEvent(gCustomEvents[0], 1);                    // Change Back: Presentation: own
     if (!CePresentationReady(5)) {                     // both outcomes If:, and it is not true: neither can come
@@ -553,7 +594,7 @@ def test_without_the_gender_dll_the_outcome_is_left_out_and_the_change_is_not_ma
     assert out[2:5] == ["events|1", "outcome|1000|5|21:1|4:10", "outcome|1|0"]     # the reader read the If:
     assert out[5] == "rolled first|0 of 400"                                       # never drawn: the other comes
     refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|0|-1|-1"]
-    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
+    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_OFFERED + NOT_MADE_PLAYED
     assert not any(line.startswith("host|") for line in out)                       # never the executable's
 
 
@@ -568,7 +609,7 @@ def test_with_the_gender_dll_its_writer_is_called_once_for_each_change(built):
         "shown|{name} is back to their own style.", "calls|1|5|1",
         "log|Effect: {name} is back to their own style.", "calls|2|5|0",
         f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|2|5|0",  # nobody
-        "kept out|1",
+        "kept out|1", *NOT_OFFERED,
         # one popup: its result written before the click, as it can be made then; made on the click
         "popup|Change Back|Ann is back to their own style.",
         "history|Effect: {name} is back to their own style. / "]
@@ -591,7 +632,7 @@ def test_loaded_but_not_started_is_not_available(built, monkeypatch):
     assert out[:2] == ["loaded|1", "available|0|0|0"]
     assert out[5] == "rolled first|0 of 400"                                       # the other outcome comes
     refused = [f"shown|{REFUSED}", "calls|0|-1|-1", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|0|-1|-1"]
-    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_MADE_PLAYED
+    assert out[6:] == refused * 3 + ["kept out|1"] + NOT_OFFERED + NOT_MADE_PLAYED
 
 
 def test_a_change_whose_file_write_fails_is_one_popup_and_the_family_history_says_so(built, monkeypatch):
@@ -606,7 +647,7 @@ def test_a_change_whose_file_write_fails_is_one_popup_and_the_family_history_say
         "shown|{name} is back to their own style.", "calls|1|5|1",
         f"log|Effect: {REFUSED}", f"Why: {NOT_WRITTEN}", "calls|2|5|0",
         f"shown|{REFUSED}", "calls|2|5|0", f"log|Effect: {REFUSED}", f"Why: {NOT_RUNNING}", "calls|2|5|0",
-        "kept out|1",
+        "kept out|1", *NOT_OFFERED,
         "popup|Change Back|Ann is back to their own style.",                    # one popup
         f"history|Effect: {REFUSED} / Why: {NOT_WRITTEN} / "]
 
