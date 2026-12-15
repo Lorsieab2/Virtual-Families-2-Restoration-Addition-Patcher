@@ -359,8 +359,9 @@ def test_dont_know_adds_nothing_and_asks_again():
 def test_a_man_who_carried_is_his_births_father_and_his_conception_is_closed():
     """b200history's parents by their sex, in the log only (owner items #8, #9): Bob carried Ann's baby, so his
     Conception names him as its Mother and the Birth names him as its Father, with the Virtual Villagers patcher's note
-    that pairs them. His Conception is closed by that Birth: his later death is not "may have been expecting". A Birth
-    naming him as its Father without the note closes nothing (a father who did not carry)."""
+    that pairs them. His Conception is closed by that Birth: his later death asks nothing (it was "may have been
+    expecting" until Q47; now the question asked like VV). A Birth naming him as its Father without the note closes
+    nothing (a father who did not carry)."""
     carried = ("[2026-10-01 10:00:00] Conception 1\r\n  Mother: Bob\r\n    Age at conception: 25\r\n    Sex: Male\r\n"
                "    Head: 2\r\n    Body: 2\r\n  Father: Ann\r\n    Age at conception: 24\r\n    Sex: Female\r\n"
                "    Head: 6\r\n    Body: 6\r\n  Babies Nursing: 1\r\n  Generation: 1\r\n"
@@ -371,13 +372,15 @@ def test_a_man_who_carried_is_his_births_father_and_his_conception_is_closed():
     note = "  Note: Carried by Bob, who is male (named as the Father; Ann is named as the Mother)\r\n"
     bob_dies = mother_death(1, "Bob", 25, head=2, body=2)
     assert plan(carried + birth + note + "\r\n" + bob_dies) == ([], [])
-    found, notes = plan(carried + birth + "\r\n" + bob_dies)
-    assert found == [] and len(notes) == 1 and notes[0].startswith("Bob (head 2, body 2) may have been expecting")
+    assert asks(carried + birth + note + "\r\n" + bob_dies) == []
+    assert plan(carried + birth + "\r\n" + bob_dies) == ([], [])
+    assert [q.qid.split("|conceived")[0] for q in asks(carried + birth + "\r\n" + bob_dies)] == [
+        "lost_babies|('Bob', 2, 2)"]
 
 
 def test_the_birth_bob_carried_leaves_anns_own_conception_open():
     """Ann, the Mother of the Birth Bob carried, did not give birth: her own Conception stays open, so her later death
-    is still "may have been expecting"."""
+    is still open: asked about, as VV asks (until Q47, "may have been expecting")."""
     carried = ("[2026-10-01 10:00:00] Conception 1\r\n  Mother: Bob\r\n    Age at conception: 25\r\n    Sex: Male\r\n"
                "    Head: 2\r\n    Body: 2\r\n  Father: Ann\r\n    Age at conception: 24\r\n    Sex: Female\r\n"
                "    Head: 6\r\n    Body: 6\r\n  Babies Nursing: 1\r\n  Generation: 1\r\n"
@@ -387,8 +390,10 @@ def test_the_birth_bob_carried_leaves_anns_own_conception_open():
              "  Born as: Single birth\r\n  Generation: 1\r\n"
              "  Note: Carried by Bob, who is male (named as the Father; Ann is named as the Mother)\r\n\r\n")
     anns_own = conception(2, "Ann", 24, when="2026-10-05 10:00:00")
-    found, notes = plan(carried + anns_own + birth + mother_death(1, "Ann", 24))
-    assert found == [] and len(notes) == 1 and notes[0].startswith("Ann (head 6, body 6) may have been expecting")
+    text = carried + anns_own + birth + mother_death(1, "Ann", 24)
+    assert plan(text) == ([], [])
+    assert [q.qid.split("|died")[0] for q in asks(text)] == [
+        "lost_babies|('Ann', 6, 6)|conceived 2026-10-05 10:00:00"]
 
 
 def test_a_new_look_carries_the_conceptions_father_over():
