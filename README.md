@@ -120,7 +120,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
-  (in the save folder's Backups) and every picture: the tree pictures, exported and pasted ones too.
+  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and an earlier
+  family's Last Names record (`Data\Last Names\... - Save <N> (earlier family).dat`).
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
@@ -199,6 +200,21 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   checks every file; the originals stay. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
   `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
   `tests/test_save_folder_companion.py`.
+- **Write Family Roster...** (Tools tab, beside Save Folder...; also the Family Tree Maker's Tools > Write Family
+  Roster; the owner's #40, the Virtual Villagers patcher's Village Population roster, as the Virtual Families 1
+  patcher's) - writes, only when asked, one text file listing the family members living at home in the chosen save:
+  `Virtual Families 2 Patcher\Save <N>\Logs\Family Roster\Family Roster.txt` (UTF-8, Windows line ends; more than
+  256 people go on in `Family Roster 2.txt` and so on, and higher-numbered files a larger family left are deleted).
+  Only the living, as the Virtual Villagers roster (its `living_villager`): the dead, those who left home (college,
+  Boarding School, The Talent Scout) or the house (Divorce Spouse) and babies not yet born are left out; they stay in
+  the logs and on the family tree. Each block: name, generation, age, sex, head and body, skin tone, career,
+  expecting, likes and dislikes, each spouse and both parents with their head and body, and revived (the Family
+  History log's `Revived` record, or the older `Arrived` one). The Virtual
+  Villagers fields Virtual Families 2 has no counterpart for (custom title, special villager, mask, faction, the
+  father of a carried child, skills) are left out. Every file is written to a `.tmp`, flushed and moved over the old
+  one, so a failed write leaves the old roster as it was; the save and the other logs are only read; each write is
+  a Run Log line. Start Over clears the slot's logs, this roster too. Code: `src/vf2_family_roster.py`; tests:
+  `tests/test_family_roster.py` (a golden file of the ten-generation fixture).
 - **The read-only reconciliation** (the Virtual Villagers patcher's `vv_reconcile.py`, as the Virtual Families 1
   patcher's `vf1_reconcile.py`): every window that picks a family (Check / Repair Saves & Logs, Rename Family,
   Copy / Move / Delete Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree Maker) runs it on a worker
