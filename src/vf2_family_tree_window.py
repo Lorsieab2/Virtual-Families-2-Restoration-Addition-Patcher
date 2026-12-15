@@ -2965,7 +2965,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             "View": [("Zoom In", "+", lambda: self._zoom_step(1)), ("Zoom Out", "-", lambda: self._zoom_step(-1)),
                      ("Fit", "", self._zoom_fit), ("100%", "Ctrl+0", lambda: self._zoom_to(1.0)), None,
                      ("Hide or Show the Panel", "F4", self._toggle_panel), ("Full Screen", "F11", self._toggle_full)],
-            "Tools": [("Number Duplicate Names...", "", self._number_names)],
+            "Tools": [("Number Duplicate Names...", "", self._number_names),
+                      ("Write Family Roster", "", self._write_roster)],
             "Help": [("Controls", "F1", self._help)],
         }
         for name, entries in items.items():
@@ -3051,6 +3052,9 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         if not self._sure("Delete this family tree's look -- every mark, color, move, picture, text box and page -- "
                           "and start again from the save?  (Exported pictures, and the family members the tree "
                           "remembers, are kept.)"):
+            return
+        if self._link_refused([vf2_tree_memory.tree_file(self.folder, self.slot),    # before any folder is made
+                               ft.Edits.path(self.folder, self.game, self.slot)]):
             return
         tree = self._tree_file()
         try:
@@ -4752,6 +4756,29 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         self.status.set(f"{changed} family member(s) renumbered." if changed else
                         "Every number in your own text already matches the tree.")
 
+    def _write_roster(self) -> None:
+        """Tools > Write Family Roster (the Tools tab's Write Family Roster...): this family's roster, in its save's
+        Logs\\Family Roster, read again from the save as the Tools tab reads it (the tree's own edits are not in it)."""
+        import vf2_family_roster
+        title = "Write Family Roster"
+        work = lambda: vf2_family_roster.write_roster(self.folder, self.slot)  # noqa: E731
+        try:
+            run = getattr(self.app, "_run_with_wait", None)
+            written = run("Writing the family roster…\n\nThe save is only read.", work) if run else work()
+        except (gen.GenealogyError, OSError) as exc:
+            words = f"Write Family Roster (Family Tree Maker): the roster was not written. {lp.shown_path(exc)}"
+            if hasattr(self.app, "_append_log"):
+                self.app._append_log(f"ERROR: {words}\n")
+            self.status.set(words.splitlines()[0])
+            messagebox.showerror(title, words, parent=self)
+            return
+        if hasattr(self.app, "_append_log"):
+            self.app._append_log(vf2_family_roster.describe(written) + "\n")
+        members = "family member" if written.people == 1 else "family members"
+        self.status.set(f"Family Roster written: {written.people} {members}, {lp.shown_path(written.paths[0])}")
+        paths = "\n".join(lp.shown_path(p) for p in written.paths)
+        messagebox.showinfo(title, f"The family roster lists {written.people} {members}.\n\n{paths}", parent=self)
+
     def _number_names(self) -> None:
         """Number Duplicate Names (the owner: "If there are duplicate "Soda"s, name the first one "Soda I", and the
         second one "Soda II" etc.  Also offer to edit the save files"; the Virtual Villagers patcher's
@@ -4816,6 +4843,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             return
         if hasattr(self.app, "_append_log"):
             self.app._append_log(f"Number Duplicate Names (Family Tree Maker): {log_tools.describe(done)}\n")
+        if hasattr(self.app, "_log_history_links"):
+            self.app._log_history_links("Number Duplicate Names (Family Tree Maker)", self.folder, [self.slot])
         try:                                    # the tree's edits follow the new names (re-keyed on disk)
             self.edits = ft.Edits.load(ft.Edits.path(self.folder, self.game, self.slot))
         except (OSError, ValueError):
@@ -5891,8 +5920,11 @@ class TreeEditor(CanvasTools, tk.Toplevel):
 
     def _trees_folder(self) -> Path | None:
         """The patcher's own folder for this save's tree, Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree
-        beside the save (made when first needed)."""
+        beside the save (made when first needed); None when it cannot be made, or a link is on the way to it (no
+        folder is ever made through one: vf2_long_paths.link_in_the_way)."""
         folder = ft.data_folder(self.folder, self.slot)
+        if lp.link_in_the_way(self.folder, [folder]) is not None:
+            return None
         try:
             lp.long_path(folder).mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -5909,9 +5941,21 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         folder = self._trees_folder()
         return vf2_tree_memory.tree_file(self.folder, self.slot) if folder else None
 
+    def _link_refused(self, paths: list[Path | None]) -> bool:
+        """True (and the player told) when a link is on the way to the tree file or the edits file: neither is written
+        or deleted through one (vf2_long_paths.link_in_the_way), so they never part."""
+        link = lp.link_in_the_way(self.folder, [p for p in paths if p is not None])
+        if link is None:
+            return False
+        messagebox.showerror("Family Tree Maker", save_backup.link_refusal(link), parent=self)
+        return True
+
     def _save_tree(self) -> bool:
         """The tree saved to be worked on later (the owner: "Save to Save Folder - should save the
         family tree as an editable file"): its tree file, and the edits file the tool opens it from."""
+        if self._link_refused([vf2_tree_memory.tree_file(self.folder, self.slot),    # before any folder is made
+                               ft.Edits.path(self.folder, self.game, self.slot)]):
+            return False
         path = self._tree_file()
         if path is None:
             messagebox.showerror("Family Tree Maker", f"The folder {ft.data_folder(self.folder, self.slot)} could not be made.",

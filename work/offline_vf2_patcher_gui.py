@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import logging
 import math
 import os
 import queue
@@ -28,6 +29,7 @@ import offline_vf2_patcher as patcher
 import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
+import vf2_save_layout
 import vf2_skin_tones
 import vf2_picture_preview
 import vf2_custom_events
@@ -429,7 +431,12 @@ PICTURE_HD_HELP = ("Draws the game on your graphics card with its art redrawn at
                    "HD picture).")
 UPSCALING_HD_NEEDS = ("HD Graphics (the Upscaling tab) needs {needs}: tick it on the Patches tab, or set HD Graphics "
                       "to Disabled. Nothing was written.")
-UPSCALING_TEXTS += (PICTURE_HD_LABEL, *(label for _value, label in PICTURE_HD_CHOICES), PICTURE_HD_HELP)
+# A scale whose art ships in zips of its own (the release's HD art over the size gate) and is not all in yet
+# (offline_vf2_patcher.hd_art_missing): said under the choices, naming every zip of it, and HD stays off when you patch
+# (the Run Log says so in offline_vf2_patcher.HD_ART_NOT_DOWNLOADED, the same English).
+PICTURE_HD_NOT_DOWNLOADED = "{scale}x HD Graphics (art not downloaded: {parts})"
+UPSCALING_TEXTS += (PICTURE_HD_LABEL, *(label for _value, label in PICTURE_HD_CHOICES), PICTURE_HD_HELP,
+                    PICTURE_HD_NOT_DOWNLOADED)
 
 
 def load_picture_hd(settings_path: Path | None = None) -> int:
@@ -934,6 +941,41 @@ def restore_destination_text(backup_dir: str) -> str:
     return f" ({recorded})" if recorded else ""
 
 
+class RouterLines(logging.Handler):
+    """The save-folder router's lines (vf2_save_layout.LOG: a writer wrote a file in the older place because a link
+    is on the way to the save's own place, vf2_save_layout.log_written) in the Run Log of the window built last. Only
+    the main thread changes the Run Log: a line logged on another thread waits here until the next Run Log line."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.window = None
+        self.waiting: queue.SimpleQueue[str] = queue.SimpleQueue()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.waiting.put(self.format(record) + "\n")
+        if self.window is not None and threading.current_thread() is threading.main_thread():
+            with contextlib.suppress(tk.TclError):              # the window was closed meanwhile
+                self.window._append_log("")
+
+    def take(self) -> str:
+        """Every line waiting, in order, as one text ('' when none)."""
+        lines = []
+        with contextlib.suppress(queue.Empty):
+            while True:
+                lines.append(self.waiting.get_nowait())
+        return "".join(lines)
+
+
+ROUTER_LINES = RouterLines()
+
+
+def show_router_lines(window) -> None:
+    """From now on the router's lines go to ``window``'s Run Log (its _append_log)."""
+    ROUTER_LINES.window = window
+    if ROUTER_LINES not in vf2_save_layout.LOG.handlers:
+        vf2_save_layout.LOG.addHandler(ROUTER_LINES)
+
+
 # How often the main thread pumps the event loop while a worker runs. Small
 # enough that the bar animates smoothly, large enough not to spin the CPU.
 WAIT_POLL_SECONDS = 0.03
@@ -1368,6 +1410,7 @@ def install_window_behaviour(root: tk.Misc) -> None:
 class VF2PatcherGUI(ToolsTabMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
+        self.root._vf2_run_log = self._append_log      # vf2_reconcile_view.RUN_LOG: a report refused for a link
         install_window_behaviour(root)
         self.root.title(APP_DISPLAY_NAME)
         self.root.geometry("920x720")
@@ -1748,6 +1791,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         frame.rowconfigure(0, weight=1)
         self.log_text = tk.Text(frame, height=11, wrap="word", state="disabled")
         scroll_both.bars(self.log_text, frame)          # both bars, always shown
+        show_router_lines(self)                         # a writer's line about a link (vf2_save_layout.log_written)
         return frame
 
     def _build_action_section(self, parent: tk.Widget) -> ttk.Frame:
@@ -3115,6 +3159,11 @@ class VF2PatcherGUI(ToolsTabMixin):
         for value, label in PICTURE_HD_CHOICES:
             ttk.Radiobutton(line, text=label, value=value, variable=self.picture_hd_var).pack(side="left",
                                                                                              padx=(0, 10))
+        for scale, _label in PICTURE_HD_CHOICES[1:]:
+            missing = patcher.hd_art_missing(scale, hash_files=False)   # sizes only: the window never waits
+            if missing:
+                ttk.Label(parent, text=PICTURE_HD_NOT_DOWNLOADED.format(scale=scale, parts=", ".join(missing)),
+                          justify="left", wraplength=640).pack(anchor="w", fill="x", pady=(2, 0))
         help_text = self._markup_label(parent, PICTURE_HD_HELP)
         help_text.unbind("<MouseWheel>")   # the wheel scrolls this tab, not the Patches tab's list
         help_text.pack(anchor="w", fill="x", pady=(2, 0))
@@ -3930,6 +3979,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._append_log(f"ERROR: {message}\n")
 
     def _append_log(self, text: str) -> None:
+        text = ROUTER_LINES.take() + text           # the router's lines logged meanwhile come first (RouterLines)
+        if not text:
+            return
         self.log_text.configure(state="normal")
         self.log_text.insert("end", text)
         self.log_text.see("end")

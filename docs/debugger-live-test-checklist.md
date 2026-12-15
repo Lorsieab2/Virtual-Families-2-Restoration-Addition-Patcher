@@ -6,10 +6,16 @@ with respect to debugger input.
 
 ## Save safety
 
-The debugger test executable uses the normal game's data locations. Before
-testing, make a separate backup of every VF2 save/player folder you care about,
-or use a disposable player. Do not press the editor Save command until the
-add/delete/drag checks have behaved correctly in the disposable save.
+The debugger test executable uses the normal game's data locations, so run it
+only through the live-check harness, `tools/vf2_live_check.py` (README,
+"Live checks: everything outside Documents\LDW"; the owner, Q65): it runs a
+copy of the build folder with Documents redirected to a scratch folder and
+refuses to start when it cannot prove the redirect, so nothing is written
+under the real `Documents\LDW`. Use a disposable player in that scratch
+folder. Do not press the editor Save command until the add/delete/drag checks
+have behaved correctly in the disposable save. (Before Q65 this section said to
+back up every real VF2 save folder and test against the normal data
+locations; that is superseded.)
 
 Stop testing immediately if loading a save, moving the mouse, or pressing F5
 causes a crash. Preserve `vf2_additive_debug.txt`, `ldwLog.txt`, and the exact

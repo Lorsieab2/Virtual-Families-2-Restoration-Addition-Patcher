@@ -77,6 +77,7 @@ import vf2_game_text as game_text
 import vf2_long_paths as lp
 import vf2_names as names
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 SLOTS = tuple(reader.FAMILY_SLOTS)
@@ -275,6 +276,7 @@ def _write_atomically(path: Path, data: bytes) -> None:
         raise
     if lp.long_path(path).read_bytes() != data:
         raise RenameError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 @dataclass
@@ -401,13 +403,9 @@ def history_record(old: str, new: str, when: datetime, number: int) -> str:
 
 def log_rename(folder: Path, slot: int, old: str, new: str, when: datetime) -> Path | None:
     """Add a "Family Renamed" record to the slot's newest Family History file, numbered after every earlier one
-    in all of its files, if the log exists; returns the file written. Old files keep their header."""
-    logs = history_folder(folder, slot)
-    files = []
-    k = 1
-    while lp.long_path(logs / f"Family History {k}.txt").is_file():
-        files.append(logs / f"Family History {k}.txt")
-        k += 1
+    in all of its files, if the log exists; returns the file written. Old files keep their header. A log with a link
+    (a junction or a symbolic link) on its way gets none (vf2_family_history.appendable)."""
+    files = family_history.appendable(folder, slot)
     if not files:
         return None
     number = 1
@@ -462,6 +460,9 @@ def rename_family(
     old_full = names.Book(folder).full(slot, shown(old))       # the old name as the player knows it
     sidecars = plan_sidecar_changes(folder, slot, changes)
     changes = changes[:-1] + sidecars + changes[-1:]        # the settings file stays last
+    link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names file among them
+    if link is not None:
+        raise RenameError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
