@@ -122,6 +122,7 @@ CONDITIONS = {             # an outcome's If:, checked when the outcome is drawn
     "more than 5 weeds": 2,
     "no weeds and no trash": 3,
     "weeds or trash": 4,
+    **ce.CONDITIONS,       # "presentation available" (5): vf2gender_b200.dll is in the game (a player's file has it too)
 }
 GROUPS = {"tv": 1, "yard": 2}            # TV Night's group activity; The Rare Bird's run to the yard
 WEATHERS = {"raining or foggy": 1}       # the Weather Machine e-mail's (Virtual Families 2)
@@ -1536,8 +1537,9 @@ def describe_mixer(m: Mixer) -> str:
             f"for the person, money +${WORK_MONEY[0]} to +${WORK_MONEY[1]}; “got a raise” also promotes the person "
             f"(someone with a career) 1 time in {PROMOTE_ONE_IN}")
 
-# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them). (Spouse) is the person's
-# spouse at home, by the whole name (b200customevents.cpp MeSpouseName); only in an event that needs one.
+# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them with the names the save
+# holds, which the Unicode DLL draws whole, as VV does). (Spouse) is the person's spouse at home (MeSpouseName); only
+# in an event that needs one.
 PLACEHOLDERS = {
     "(Name)": "{name}", "(Family)": "{family}", "(Spouse)": "{spouse}",
     "(he/she)": "{he}", "(He/She)": "{He}", "(his/her)": "{his}", "(His/Her)": "{His}",
@@ -1689,7 +1691,9 @@ def _effect_words(x: ce.Effect) -> str:
     return {"collectible": "a collectible in the yard", "tray_item": "a tray item (A Small Package's list)",
             "remove_sock": f"{x.a} sock picked up", "group": "everyone watches TV" if x.a == 1 else
             "everyone runs to the yard", "weather": "the weather turns Raining or Foggy",
-            "clean_house": "the house is cleaned (socks, wrappers, cobwebs, smudges)"}.get(x.kind, x.kind)
+            "clean_house": "the house is cleaned (socks, wrappers, cobwebs, smudges)",
+            "presentation": "the person dresses in the other style" if x.a else
+            "the person is back to their own style"}.get(x.kind, x.kind)
 
 
 # ---------------------------------------------------------------- the native table (runtime/tools/gen_vf2_more_events.py)
