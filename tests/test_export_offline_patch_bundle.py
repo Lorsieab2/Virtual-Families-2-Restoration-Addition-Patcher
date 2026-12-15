@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -3908,7 +3909,9 @@ class TestBundleReadmeWarnsAboutBackupGrowth(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bundle = Path(td) / "bundle"
             bundle.mkdir()
-            exporter.write_bundle_runner_files(bundle, "B999")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(exporter, "HD_ART_SOURCE", Path(td) / "no HD art"):
+                exporter.write_bundle_runner_files(bundle, "B999")
             text = " ".join((bundle / "README-B999-PATCHER.txt").read_text(encoding="ascii").split())
         for phrase in (
             "Each such rebuild first saves a complete copy of the old modded folder (about 230 MB)",
@@ -3957,7 +3960,9 @@ class TestBundleChangelogReachesTheWrittenLog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bundle = Path(td) / "bundle"
             bundle.mkdir()
-            exporter.write_bundle_runner_files(bundle, "B180")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(exporter, "HD_ART_SOURCE", Path(td) / "no HD art"):
+                exporter.write_bundle_runner_files(bundle, "B180")
             # The changelog goes into the bundle's own patcher README, which is
             # written with encoding="ascii".
             log = (bundle / "README-B180-PATCHER.txt").read_text(encoding="utf-8")

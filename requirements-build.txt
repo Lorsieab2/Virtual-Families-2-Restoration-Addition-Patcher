@@ -17,3 +17,7 @@ Pillow>=9.0
 # pefile, and the DLL is run against the real B200 code under unicorn (tests/test_b200_time_controls.py).
 pefile>=2023.2.7
 unicorn>=2.0
+
+# PyYAML is test-time only: the translation workflow tests parse the workflows with it
+# (tests/test_translations_folder.py, tests/test_translation_pr_comment.py); without it those checks skip.
+PyYAML>=6.0
