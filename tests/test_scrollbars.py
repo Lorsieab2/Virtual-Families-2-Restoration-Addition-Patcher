@@ -116,7 +116,7 @@ class EveryListTests(unittest.TestCase):
         self.assertEqual(plain, [])                     # Last Names and Skin Tones too (2026-12-12)
         self.assertNotIn("tk.Listbox(", (ROOT / "src" / "offline_vf2_patcher_gui.py").read_text(encoding="utf-8"))
         for maker in ("show_how_to_use_guide", "_show_restore_window", "_show_rename_dialog", "_show_log_tool_dialog",
-                      "_show_copy_dialog", "_show_speed_dialog"):
+                      "_show_copy_dialog", "_show_speed_dialog", "_show_roster_dialog"):
             body = source.split(f"def {maker}(", 1)[1].split("\n    def ", 1)[0]
             self.assertIn("scrolled_listbox(", body, maker)
 
