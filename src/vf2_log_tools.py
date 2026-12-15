@@ -105,8 +105,9 @@ build, the first-load cross-check and its re-arm markers, and its questions to t
 Not copied from Virtual Families 1, because Virtual Families 2 does not have it or its docs do not establish it:
     * the second older copy N+40: Virtual Families 2 keeps only N+20 (docs/vf2-save-format.md section 1, "N+40
       files: none");
-    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's files sit
-      beside the game, docs/vf2-save-format.md section 1);
+    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's settings
+      sit beside the game; its only per-slot file is a paid time skip under way, not a setting, docs/vf2-save-format.md
+      section 1);
     * the ranges of dirtiness, the toilet need (poo) and fertility: no Virtual Families 2 doc or code states their
       setters' ranges, so they are not checked;
     * the upper end of happiness and hunger: runtime/native/b200story/b200story.cpp says SetHappiness and SetHunger
@@ -1112,6 +1113,16 @@ def death_records(texts: list[str], missing: list[MissingDeath]) -> str:
     return "".join(out)
 
 
+def _log_behind_a_link(ctx: Context, kind_id: str) -> bool:
+    """True (the kind's row says why) when the slot's Family History log has a link (a junction or a symbolic link) on
+    its way (vf2_family_history.links): records are never added to a log through a link."""
+    if not history.links(ctx.folder, ctx.slot):
+        return False
+    ctx.notes[kind_id] = ("not added: the Family History log is reached through a link (a junction or a symbolic "
+                          "link) to another place, and a log is never edited through a link.")
+    return True
+
+
 def _kind_missing_deaths(ctx: Context) -> Repair | None:
     label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Death records)"
     if ctx.save is None:
@@ -1119,6 +1130,8 @@ def _kind_missing_deaths(ctx: Context) -> Repair | None:
         return None
     if ctx.log is None:
         ctx.notes[MISSING_DEATHS_ID] = "there is no Family History log to add them to."
+        return None
+    if _log_behind_a_link(ctx, MISSING_DEATHS_ID):
         return None
     book = names.Book(ctx.folder)
     missing, notes = plan_missing_deaths(ctx.save, ctx.log.entries, lambda s: book.full(ctx.slot, s))
@@ -1221,6 +1234,8 @@ def _kind_renamed(ctx: Context) -> Repair | None:
         return None
     if ctx.log is None:
         ctx.notes[RENAMED_ID] = "there is no Family History log to add them to."
+        return None
+    if _log_behind_a_link(ctx, RENAMED_ID):
         return None
     try:
         found, all_copies = retro.find(ctx.folder, ctx.slot, ctx.log.entries)
@@ -1405,7 +1420,15 @@ def plan_lost_babies(texts: list[str], villagers, whole_of) -> tuple[list[LostBa
                 (e.get("Father"), father["Head"].strip(), father["Body"].strip()) if known else None,
                 _lost_count(e.get("Babies Nursing")), _whole_years(mother.get("Age at conception")))
         elif e.kind == "Birth":
-            open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
+            # A man who carried a woman's baby is its Birth's Father (b200history's parents by their sex, in the log
+            # only), while his Conception names him as its Mother; the Birth says so, in the Virtual Villagers
+            # patcher's words. Only his Conception is closed: the woman named as the Mother did not give birth.
+            father = e.get("Father") or ""
+            carried = f"Carried by {father}, who is male (named as the Father;"
+            if father and any(label == "Note" and value.startswith(carried) for label, value, _sub in e.fields):
+                open_.pop(_looks_key(father, e.sub("Father")), None)
+            else:
+                open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
         elif e.kind == "Divorce":
             for label in ("Family member", "Divorced"):
                 open_.pop(_looks_key(e.get(label), e.sub(label)), None)
@@ -1511,6 +1534,8 @@ def _kind_lost_babies(ctx: Context) -> Repair | None:
         return None
     if ctx.log is None:
         ctx.notes[LOST_ID] = _fmt("there is no Family History log to add them to.")
+        return None
+    if _log_behind_a_link(ctx, LOST_ID):
         return None
     paths = history.files(ctx.folder, ctx.slot)
     try:

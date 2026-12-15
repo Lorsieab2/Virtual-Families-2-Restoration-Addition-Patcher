@@ -1249,13 +1249,16 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     PICTURE_TYPES): the tree pictures in Family Tree ("Virtual Families 2 Family Tree - Save <N>.png" and its
 //     " - Page <k>.png"), the pictures Export as Picture saves in Data\Family Tree (its first folder) and the pasted
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
+//   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
+//     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
+//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
-// `deeper`: a Backups folder further down was; `root`: the slot folder's path length, set by the outermost
-// DeleteTree).
-static struct { unsigned removed, pictures, failed, backups, deeper, root; } Wiped;
+// `deeper`: a Backups folder further down was; `earlier`: the earlier family's Last Names file was kept; `root`: the
+// slot folder's path length, set by the outermost DeleteTree).
+static struct { unsigned removed, pictures, failed, backups, deeper, earlier, root; } Wiped;
 
 static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
@@ -1266,6 +1269,19 @@ static bool IsPicture(const char *name) {
     return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpg")
         || EndsWithNameIgnoringCase(name, ".jpeg") || EndsWithNameIgnoringCase(name, ".bmp")
         || EndsWithNameIgnoringCase(name, ".gif");
+}
+
+// The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case.
+static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
+    static const char folder[] = "\\Data\\Last Names";
+    static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1;
+    if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    if (Length(name) != h + 1 + t || name[h] < '1' || name[h] > '5') return false;
+    for (unsigned i = 0; i < h; ++i)
+        if (Lower(name[i]) != Lower(head[i])) return false;
+    return SameNameIgnoringCase(name + h + 1, tail);
 }
 
 static void DeleteTree(char *path, unsigned len, unsigned cap) {
@@ -1287,6 +1303,7 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
             continue;
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
+        if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) continue;
         path[len] = '\\';
@@ -1821,18 +1838,21 @@ static void WipeSlot(int slot) {
 
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
-// the slot folder has one, else "a Backups folder" when only a deeper one was kept, and "<k> pictures" (every kept
-// picture) when any, left out when nothing was kept; and
+// the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
+// picture) when any, and "the earlier family's Last Names file" when it was there, joined with ", " and a last
+// " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (in use or read-only)" when any could not be deleted.
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {
         t.S("  Kept: ");
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(" and ");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(" and ");
+        if (Wiped.earlier) t.S("the earlier family's Last Names file");
         t.NL();
     }
     if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
@@ -1873,6 +1893,26 @@ static unsigned char *FindFather(const unsigned char *mother, int head, int body
 
 static const char *SkinTwinsWord(const char *exportName, int slot);   // below, with the other Skin Tones lines
 
+// A couple pregnancy made by an event (owner items #8 and #9; the effect itself is a later step), told through
+// B200History_ConceptionNote just before the event's Impregnate call: how it came about (the Conception's "How" line,
+// UTF-8), the other parent's household slot (-1: none told) and whether the couple's PARTNER carries (the carry roll
+// gave the babies to the partner instead of the villager the event named). The game stores the carrier as the
+// babies' Mother and "Joey" as their father's name; only the log names the parents. For the conception in progress
+// only: ImpregnateHook forgets it after the call.
+static char gConceptionHow[128];
+static int gConceptionPartner = -1;
+static int gPartnerCarries;
+static void ForgetConceptionNote() {
+    gConceptionHow[0] = 0;
+    gConceptionPartner = -1;
+    gPartnerCarries = 0;
+}
+
+// A villager's whole name in a record line, or "(unknown)" when the villager is not known.
+static Text &WholeOr(Text &t, const Person &p, bool known) {
+    return known ? t.Whole(p.name, 25) : t.S("(unknown)");
+}
+
 static void OnConception(const unsigned char *mother, const unsigned char *father) {
     int slot = CurrentSlot();
     if (!slot) return;
@@ -1895,7 +1935,20 @@ static void OnConception(const unsigned char *mother, const unsigned char *fathe
     if (I32(mother, HIST_VILLAGER_CARRIED) > 1)
         if (const char *how = SkinTwinsWord("B200Skin_ConceptionTwins", m.slot))
             t.S("  Twins and triplets skin tone: ").S(how).NL();
+    if (gConceptionHow[0]) t.S("  How: ").Utf8(gConceptionHow, sizeof(gConceptionHow)).NL();
     Generation(t, Generations());
+    // Who carries (the Virtual Villagers patcher's notes, word for word): the carrier is always the record's Mother
+    // (the villager the game made pregnant, whatever their sex) and the partner its Father, so a man who carries, and
+    // a couple's pregnancy in which the partner carries, each get a note naming both.
+    const bool male = m.sex != 1;
+    if (gPartnerCarries) {
+        t.S("  Note: The partner carries (").Whole(m.name, 25).S(" carries the babies instead of ");
+        WholeOr(t, f, father != 0).S("; ").Whole(m.name, 25).S(" is named as the Mother)").NL();
+    } else if (male) {
+        t.S("  Note: Carried by ").Whole(m.name, 25).S(", who is male (named as the Mother; ");
+        WholeOr(t, f, father != 0).S(" is named as the Father)").NL();
+    }
+    if (gPartnerCarries && male) t.S("  Note: ").Whole(m.name, 25).S(", who carries, is male").NL();
     Write(slot, "Conception", Body);
 }
 
@@ -1982,6 +2035,11 @@ static void ToneLine(Text &t, const char *indent, const Person &p) {
     if (const char *tone = SkinToneOfSlot(p.slot)) t.S(indent).S("Skin tone: ").S(tone).NL();
 }
 
+// The other parent's name as Father() found it: the whole name the log named (FATHER_LOGGED), else theirs.
+static Text &PartnerName(Text &t, int known, const Person &f) {
+    return known == FATHER_LOGGED ? t.Utf8(LoggedFatherName, kNameBytes) : t.Whole(f.name, 25);
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -1999,6 +2057,12 @@ static void OnBirths(int mother) {
     Capture(Villager(mother), m);
     int known = Father(m, f);
     if (m.slot >= 0) Fathers[m.slot].valid = 0;
+    // Parents by their sex, in the log only (the Virtual Villagers patcher's parents_follow_sex): a man who carried a
+    // woman's baby is the child's Father and she its Mother, each with their own head and body, and the record says
+    // who carried (its CARRIED_BY_FATHER_FORMAT, which a reader pairing the carrier's Conception with this Birth looks
+    // for). Two of one sex, or a partner not known, keep the carrier as the Mother, as the game recorded it. The save
+    // is not changed: the game keeps the carrier as the baby's Mother.
+    const bool bySex = known != FATHER_NONE && m.sex != 1 && f.sex == 1;
     for (int i = 0; i < n; ++i) {
         Person c;
         Capture(Villager(born[i]), c);
@@ -2012,13 +2076,21 @@ static void OnBirths(int mother) {
             if (const char *how = SkinTwinsWord("B200Skin_TwinsOutcome", born[i]))
                 t.S("    Twins and triplets skin tone: ").S(how).NL();
         LastNameLine(t, "    ", c);
-        t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
-        if (known == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();
-        else if (known) t.S("  Father: ").Whole(f.name, 25).NL();
-        if (known) t.S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
-        else Field(t, "  ", "Father", "(unknown)");
+        if (bySex) {
+            PartnerName(t.S("  Mother: "), known, f).NL().S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
+            t.S("  Father: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
+        } else {
+            t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
+            if (known) PartnerName(t.S("  Father: "), known, f).NL();
+            if (known) t.S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
+            else Field(t, "  ", "Father", "(unknown)");
+        }
         Field(t, "  ", "Born as", n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet");
         Generation(t, Generations());
+        if (bySex) {
+            t.S("  Note: Carried by ").Whole(m.name, 25).S(", who is male (named as the Father; ");
+            PartnerName(t, known, f).S(" is named as the Mother)").NL();
+        }
         Write(slot, "Birth", Body);
     }
 }
@@ -2313,6 +2385,7 @@ static void Backfill(int slot) {
 
 static void OnLoaded(int slot) {
     ClearSession();
+    ForgetConceptionNote();
     DailyLoaded(slot);                     // the Daily changes its last save kept
     Zero(LastGiven, sizeof(LastGiven));
     gTreeSlot = slot;
@@ -2332,13 +2405,25 @@ static void OnLoaded(int slot) {
 static int gConceiving, gConceivingMother = -1, gConceivingFather = -1;   // B200History_ConceivingFather
 
 static bool __fastcall ImpregnateHook(void *mother, void *, int one, const char *father, int head, int body, int flag) {
-    unsigned char *dad = FindFather((const unsigned char *)mother, head, body);
+    unsigned char *dad = 0;
+    if (gConceptionPartner >= 0) {
+        // An event's couple pregnancy: the partner it told, when the call passes the partner's head and body. Any
+        // other call is not the conception it was told for (the event's own call never came): the note is forgotten
+        // and the father found as for any conception, so a stale partner never reaches the record or Last Names.
+        unsigned char *p = Villager(gConceptionPartner);
+        if (p != mother && Active(p) && I32(p, HIST_VILLAGER_HEAD) == head && I32(p, HIST_VILLAGER_BODY) == body)
+            dad = p;
+        else
+            ForgetConceptionNote();
+    }
+    if (!dad) dad = FindFather((const unsigned char *)mother, head, body);
     gConceivingMother = SlotOf(mother);
     gConceivingFather = SlotOf(dad);
     ++gConceiving;
     bool ok = OrigImpregnate(mother, one, father, head, body, flag);
     --gConceiving;
     if (ok && !gInLoad) OnConception((const unsigned char *)mother, dad);
+    ForgetConceptionNote();
     return ok;
 }
 
@@ -3446,6 +3531,28 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LoggedSpouse(const char
     t.Init(out, (unsigned)cap);
     t.S(r.value);
     return (int)t.n;
+}
+
+// An event's couple pregnancy, just before the event's Impregnate call (this DLL's hook in the chain): `how` (UTF-8;
+// 0 or "" none) is the Conception's "How" line, `partner` the other parent's household slot, `partnerCarries` 1 when
+// the carry roll gave the babies to the couple's partner instead of the villager the event named. LOGS ONLY: it
+// stores these three for the next Impregnate call and nothing else, so it can never make anybody pregnant. The
+// Conception names the partner as its Father (whatever the partner's sex) and says who carries; the babies' Birth
+// records name the parents by their sex. A partner out of range is not used; a call that does not pass the partner's
+// head and body is not the one told for: the whole note is forgotten and that conception is logged as any other.
+// `how` is cut to 127 bytes at a character's start. Forgotten after that call and at a load.
+extern "C" __declspec(dllexport) void __cdecl B200History_ConceptionNote(const char *how, int partner, int partnerCarries) {
+    ForgetConceptionNote();
+    if (how) {
+        unsigned n = 0;
+        while (how[n] && n + 1 < sizeof(gConceptionHow)) ++n;
+        if (how[n])                        // cut short: at a character's first byte, never inside a character
+            while (n && ((unsigned char)how[n] & 0xC0) == 0x80) --n;
+        Copy(gConceptionHow, how, n);
+        gConceptionHow[n] = 0;
+    }
+    gConceptionPartner = partner >= 0 && partner < (int)HIST_HOUSEHOLD_SLOTS ? partner : -1;
+    gPartnerCarries = gConceptionPartner >= 0 && partnerCarries != 0;
 }
 
 // The father this DLL found for the conception under way (B200History's Impregnate hook, while the game's Impregnate
