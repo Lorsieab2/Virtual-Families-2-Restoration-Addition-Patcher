@@ -1256,7 +1256,8 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
 //     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
 //     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); and the
-//     family's own record beside it, "... - Save <N>.dat", when Start Over could not set it aside (LiveLastNamesKept).
+//     family's own record beside it, "... - Save <N>.dat", when Start Over could not set it aside, and at the next
+//     family's wipe after a Start Over (LiveLastNamesKept, WipeForNewFamily).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
@@ -1267,7 +1268,7 @@ static struct { unsigned removed, pictures, failed, backups, deeper, earlier, ro
 
 // The slot (1-5) whose own Last Names record Start Over could not set aside (SetAsideLastNames): the wipe that follows
 // keeps it where it is, as it keeps the "(earlier family)" file, so the family that was started over is never lost;
-// 0: none. Forgotten after that wipe.
+// 0: none. Forgotten after that wipe; the next family's wipe sets it again (WipeForNewFamily).
 static int LiveLastNamesKept;
 
 static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
@@ -2264,6 +2265,19 @@ static void OnArrived(const unsigned char *v, const char *how) {
     Write(slot, "Arrived", Body);
 }
 
+// The wipe for a brand-new family in the slot (WipeSlot): true when it follows a Start Over (PendingStartOver, read
+// from the slot's own log, so it outlives the game being closed in between; Kept then holds the Start Over record).
+// After a Start Over the slot's own Last Names record is kept as it is (LiveLastNamesKept), as Start Over's wipe kept
+// it: one still there is the family that was started over when Start Over could not set it aside (and the Last Names
+// DLL's own set-aside at the founder's StartFamilyTree call failed the same way, or the DLL is off), so it is never
+// lost; else it is the new family's own, begun at that call.
+static bool WipeForNewFamily(int slot) {
+    bool over = PendingStartOver(slot);
+    if (over) LiveLastNamesKept = slot;
+    WipeSlot(slot);
+    return over;
+}
+
 // ---- a generation begins: a new family, Next Generation (the heir chosen)
 static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEviction) {
     int slot = CurrentSlot();
@@ -2279,8 +2293,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
     } else if (newFamily) {
         // A brand-new family in this slot (a new game, or after Start Over): the folder is the new family's.
         // After Start Over its own record (written then, with its date) opens the new log.
-        bool over = PendingStartOver(slot);
-        WipeSlot(slot);
+        bool over = WipeForNewFamily(slot);
         // an earlier family's files (not after Start Over, whose own record already says what went): said
         cleared = !over && (Wiped.removed || Wiped.failed);
         CreateLog(slot);
