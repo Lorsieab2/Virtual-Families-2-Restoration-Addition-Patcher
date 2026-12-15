@@ -10777,6 +10777,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.gender_presentation_the_other_style",
+   "english": "Gender presentation: the other style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
+   "is_format": null
+  },
+  {
+   "name": "customevents.gender_presentation_their_own_style",
+   "english": "Gender presentation: their own style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 108 letters",
+   "max_length": 108,
+   "is_format": null
+  },
+  {
    "name": "customevents.giant_stuffed_banana_which_now_has_its_o",
    "english": "giant stuffed banana, which now has its own chair",
    "wide": true,
@@ -11395,6 +11413,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 438 letters",
    "max_length": 438,
+   "is_format": null
+  },
+  {
+   "name": "customevents.kept_out_by_your_content_filters_f27_las",
+   "english": "Kept out by your Content Filters (F27 Lasting changes to a villager): it cannot be played. Edit it, or untick the filter in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 408 letters",
+   "max_length": 408,
    "is_format": null
   },
   {
@@ -12082,6 +12109,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_back_to_their_own_style",
+   "english": "{name} is back to their own style.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters",
+   "max_length": 102,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_cured",
    "english": "{name} is cured.",
    "wide": true,
@@ -12196,6 +12232,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 156 letters",
    "max_length": 156,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_now_dresses_in_the_other_style",
+   "english": "{name} now dresses in the other style.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 114 letters",
+   "max_length": 114,
    "is_format": null
   },
   {
@@ -13045,6 +13090,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.presentation",
+   "english": "Presentation",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.promote",
    "english": "Promote",
    "wide": true,
@@ -13675,6 +13729,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.style",
+   "english": "Style:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.subject_about_the_box_hi_a_box_for_you_w",
    "english": "Subject: About the Box\n\nHi, a box for you was left at our house. It was labeled \"fragile\" and also \"this side up\" on every side. We brought it over.",
    "wide": true,
@@ -14161,6 +14224,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_change_to_name_s_style_could_not_be",
+   "english": "The change to {name}'s style could not be made.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 141 letters",
+   "max_length": 141,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_child_chooses_who_to_tell_and_when_n",
    "english": "The child chooses who to tell, and when.\n\n(no effect)",
    "wide": true,
@@ -14311,6 +14383,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_dresses_in_the_other",
+   "english": "The event's person dresses in the other sex's style, or in their own again; the recorded sex stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {
@@ -14773,6 +14854,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_other_style",
+   "english": "The other style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_parent_who_wanted_to_understand",
    "english": "The Parent Who Wanted to Understand",
    "wide": true,
@@ -15058,6 +15148,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 417 letters",
    "max_length": 417,
+   "is_format": null
+  },
+  {
+   "name": "customevents.their_own_style",
+   "english": "Their own style",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -15664,6 +15763,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.this_event_file_was_written_by_a_newer_p",
+   "english": "This event file was written by a newer patcher; update to use it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 195 letters",
+   "max_length": 195,
+   "is_format": null
+  },
+  {
    "name": "customevents.this_event_has_a_sick_effect_and_your_co",
    "english": "This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back.",
    "wide": true,
@@ -16075,6 +16183,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_lasting_change",
+   "english": "Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be used. To use it, untick that filter in the patcher's Content Filters settings and patch again.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 558 letters",
+   "max_length": 558,
    "is_format": null
   },
   {

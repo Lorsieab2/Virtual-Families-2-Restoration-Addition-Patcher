@@ -5607,3 +5607,66 @@ After B212: Choose Time Skip Amount in Time Controls
     DoModal is the only one with the flag 1. Read only; nothing is
     written to the game. Seven new emulated scenarios run the real
     DoModal, event manager and aging code.
+
+After B212: the gender presentation effect in Custom Events and More Events
+---------------------------------------------------------------------------
+- The owner (2026-12-14): "The Person They Have Always Been changes
+  presentation only (look and clothes); the recorded sex stays" (no sex
+  change effect), and "players' Custom Events get the change-presentation
+  effect NOW, together with the packs".
+- Ported from the Virtual Villagers patcher's effect "presentation" (code
+  23; docs/event-collection/cie-v6-binary.md section 34) and its Custom
+  Events' OTHER PRESENTATION / OWN PRESENTATION. Here a file writes
+  Presentation: other (or own); the effect is code 21.
+- vf2customevents_b200.dll finds vf2gender_b200.dll's
+  B200Gender_SetPresentation with GetModuleHandle and GetProcAddress (never
+  loading it) and calls it once, for the event's person, when the choice is
+  picked. Only that DLL's own Gender Presentation file is written; no save,
+  executable byte or game data file changes. Without the DLL (Change Sex
+  and Gender Presentation off) the change is not made, and the effect line
+  says "The change to <name>'s style could not be made.", as the Virtual
+  Villagers patcher's refusal does.
+- New If: presentation available (5) lets an outcome come only while that
+  DLL is in the game; another outcome of its choice must have no If:.
+- Content Filter F27 (Lasting changes to a villager) drops such outcomes.
+- The in-game Write an Event window's Effect window offers it too
+  ("Presentation", with a Style box: the other style or their own), as
+  the Virtual Villagers patcher's event editor offers "A villager's gender
+  presentation" (src/vv_cie_library_window.py). Its F27 refusal names F27.
+- Tests: tests/test_vf2_presentation_effect.py (a real-process harness with
+  a stand-in vf2gender_b200.dll) and the effect lines. The DLL needs
+  rebuilding. Not live tested.
+
+After B212: the gender presentation effect, after its review
+-----------------------------------------------------------
+- If: presentation available now means the change can be made: vf2gender_b200.dll
+  is in the game AND its Startup installed its draws (B200Gender_Presentation is
+  0 or 1 for the event's person, never -1), as the Virtual Villagers patcher's
+  VvfpGenderPresentationInstalled (native/shared/gender_presentation.h:24).
+  Before, a loaded DLL whose Startup failed counted as available.
+- A result that tells of a gender presentation is no longer given to the
+  game's popup before the click: it is shown, in a popup after it, once the
+  change is made, from what was made, so it always says what the Family
+  History says ("could not be made" when the file could not be written), as
+  the Virtual Villagers patcher builds each page after its effects are made
+  (native/vvfp_story_upgrades/story_graph.inc:8442-8450, :5680-5690). Every
+  other result is shown as before.
+- A choice whose outcomes can all be left out (each If: not true) says
+  "(no effect)" and the Family History says "No outcome of this answer could
+  come."; More Events' choices the Content Filters empty do the same. The
+  patcher keeps out an event whose ticked filters drop the outcome a choice
+  needs for when its If: is not true.
+- Versions: an event with Presentation: or If: starts with "Version: 2", and a
+  Custom Events.dat or Written Events.dat holding one starts "VF2CE 2" (one
+  without them stays "VF2CE 1"). Released patchers refuse the Version: line
+  (so they leave the event out instead of folding those lines into its text)
+  and released DLLs refuse the header (so they read none of that file instead
+  of misreading it). A newer version than this one reads is refused with
+  "This event file was written by a newer patcher; update to use it.", as the
+  Virtual Villagers patcher refuses a .cieg version it does not know
+  (story_graph.inc:1277-1281).
+- The Custom Event Library compares outcomes with their If:, and its summary
+  and chances say "only when the gender presentation can be made" and each
+  other outcome's share when it cannot be made.
+- Tests: tests/test_vf2_presentation_effect.py. The DLL needs rebuilding. Not
+  live tested.

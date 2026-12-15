@@ -198,11 +198,14 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     enum = re.search(r"enum \{ CE_MONEY = 1, ([^}]*)\}", DLL).group(1)
     names = ["CE_MONEY"] + [n.strip() for n in enum.split(",") if n.strip()]
-    assert [n[3:].lower() for n in names] == list(ce.EFFECT_CODES)
+    # the gender presentation (21) is this DLL's own (vf2gender_b200.dll's writer), never the executable's
+    player = {k: v for k, v in ce.EFFECT_CODES.items() if k != "presentation"}
+    assert [n[3:].lower() for n in names] == list(player)
+    assert "enum { CE_PRESENTATION = 21 };" in DLL and ce.EFFECT_CODES["presentation"] == 21
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
     cases = {int(c) for c in re.findall(r"case (\d+):", effect)}
     # Custom Events' codes, and More Events' own (15..19) and its event-done count (20): tests/test_b200_more_events.py
-    assert cases == set(ce.EFFECT_CODES.values()) | set(range(15, 21))
+    assert cases == set(player.values()) | set(range(15, 21))
     assert "VF2CustomEventsClamp(field[0x0C / 4] + amount, 1, kVF2VillagerStatMaximum)" in effect   # never kills
     assert "if (amount == 2 || amount == 5 || amount == 6) state->SetSymptom((ESymptom)amount);" in effect
     assert "amount < -FoodStore.food ? -FoodStore.food : amount" in effect                         # food never < 0
@@ -695,9 +698,10 @@ int wmain(int argc, wchar_t **argv) {
         CeEffect all[] = { { CE_FOOD_SET, 0, 0, 0 }, { CE_SICK, 5, 0, 1 }, { CE_CURE, 0, 0, 0 },
                            { CE_PROMOTE, 0, 0, 1 }, { CE_HOUSE_MESS, 4, 0, 0 }, { CE_WEEDS, 15, 0, 0 },
                            { CE_CLEAN_HOUSE, 0, 0, 0 }, { CE_CLEAN_YARD, 0, 0, 0 }, { CE_HAPPINESS, 10, 0, 1 },
-                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 } };
-        go.outcomes[1].effectCount = 12;
-        for (int k = 0; k < 12; ++k) go.outcomes[1].effects[k] = all[k];
+                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 },
+                           { CE_PRESENTATION, 1, 0, 0 }, { CE_PRESENTATION, 0, 0, 0 } };
+        go.outcomes[1].effectCount = 14;
+        for (int k = 0; k < 14; ++k) go.outcomes[1].effects[k] = all[k];
         e[0].answers[1].label = CeDup(L"Stay");
         e[1].title = CeDup(L"Only OK");
         e[1].text = CeDup(L"Nothing to answer.");
@@ -796,6 +800,7 @@ def writer_harness(tmp_path_factory):
 
 ROUNDTRIP = """\
 Event: Zoë 日本語 😀
+Version: 2
 Text: Back\\slash and\ttab
 Choice: Go
     Outcome: 2
@@ -815,6 +820,8 @@ Choice: Go
     Energy: -3 person
     Fed: +30 everyone
     Food: 10 to 40
+    Presentation: other
+    Presentation: own
 Choice: Stay
 
 Event: Only OK
@@ -1103,7 +1110,8 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     assert f"CE_MAX_EFFECTS = {ce.MAX_EFFECTS}" in DLL
     assert ("CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6" in WRITER_SOURCE
             and set(ce.SYMPTOMS.values()) == {2, 5, 6})
-    assert ce.EFFECT_FILTERS == {"sick": ("F08",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert "CE_FILTER_F27 = 1u << 26" in WRITER_SOURCE
     # every refusal names its range, in the patcher's own numbers
     for words in ("from 1 to 1,000", "1 to 60 characters", "1 to 20,000 characters", "from -1,000,000 to 1,000,000",
                   "from -100,000 to 100,000", "from 0 to 100,000", "from -100 to +100, and not 0", "from 1 to 15",
@@ -1122,13 +1130,13 @@ def test_the_writer_checks_exactly_the_compilers_rules():
 
 
 def test_a_division_never_meets_a_zero():
-    roll = DLL.split("static int CeRollOutcome(const CeChoice &c) {", 1)[1].split("\n}\n", 1)[0]
-    assert "if (total <= 0 || total > 0x7FFFFFFFLL) return 0;" in roll and "return -1;" in roll
+    roll = DLL.split("static int CeRollOutcome(const CeChoice &c, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (total <= 0 || total > 0x7FFFFFFFLL) return first;" in roll and "return -1;" in roll
     amount = DLL.split("static int CeAmount(const CeEffect &x) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (span <= 1 || span > 0xFFFFFFFFLL) return x.a;" in amount
     assert "return n ? gCeSeed % n : 0;" in DLL
     pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert pages.count(": kNothing;") == 2                      # a choice with no outcome just closes
+    assert pages.count(": kCeNoOutcome;") == 2                  # a choice with no outcome says "(no effect)"
 
 
 # ===================================================================== Codex review (#563)
