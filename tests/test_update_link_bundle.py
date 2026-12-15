@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/"
@@ -44,7 +45,9 @@ class UpdateLinkBundleTests(unittest.TestCase):
         # the template's source text.
         with tempfile.TemporaryDirectory() as tmp:
             bundle_dir = Path(tmp)
-            written = self.bundle.write_bundle_runner_files(bundle_dir, "B196")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(self.bundle, "HD_ART_SOURCE", bundle_dir / "no HD art"):
+                written = self.bundle.write_bundle_runner_files(bundle_dir, "B196")
             self.assertIn("How to Use.txt", written)
             how_to = (bundle_dir / "How to Use.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
             self.assertIn("Check for updates:\n" + BASE + "\n", how_to)
