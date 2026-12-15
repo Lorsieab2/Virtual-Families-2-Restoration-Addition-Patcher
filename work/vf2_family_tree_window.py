@@ -2965,7 +2965,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             "View": [("Zoom In", "+", lambda: self._zoom_step(1)), ("Zoom Out", "-", lambda: self._zoom_step(-1)),
                      ("Fit", "", self._zoom_fit), ("100%", "Ctrl+0", lambda: self._zoom_to(1.0)), None,
                      ("Hide or Show the Panel", "F4", self._toggle_panel), ("Full Screen", "F11", self._toggle_full)],
-            "Tools": [("Number Duplicate Names...", "", self._number_names)],
+            "Tools": [("Number Duplicate Names...", "", self._number_names),
+                      ("Write Family Roster", "", self._write_roster)],
             "Help": [("Controls", "F1", self._help)],
         }
         for name, entries in items.items():
@@ -4751,6 +4752,29 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             self._saved()
         self.status.set(f"{changed} family member(s) renumbered." if changed else
                         "Every number in your own text already matches the tree.")
+
+    def _write_roster(self) -> None:
+        """Tools > Write Family Roster (the Tools tab's Write Family Roster...): this family's roster, in its save's
+        Logs\\Family Roster, read again from the save as the Tools tab reads it (the tree's own edits are not in it)."""
+        import vf2_family_roster
+        title = "Write Family Roster"
+        work = lambda: vf2_family_roster.write_roster(self.folder, self.slot)  # noqa: E731
+        try:
+            run = getattr(self.app, "_run_with_wait", None)
+            written = run("Writing the family roster…\n\nThe save is only read.", work) if run else work()
+        except (gen.GenealogyError, OSError) as exc:
+            words = f"Write Family Roster (Family Tree Maker): the roster was not written. {lp.shown_path(exc)}"
+            if hasattr(self.app, "_append_log"):
+                self.app._append_log(f"ERROR: {words}\n")
+            self.status.set(words.splitlines()[0])
+            messagebox.showerror(title, words, parent=self)
+            return
+        if hasattr(self.app, "_append_log"):
+            self.app._append_log(vf2_family_roster.describe(written) + "\n")
+        members = "family member" if written.people == 1 else "family members"
+        self.status.set(f"Family Roster written: {written.people} {members}, {lp.shown_path(written.paths[0])}")
+        paths = "\n".join(lp.shown_path(p) for p in written.paths)
+        messagebox.showinfo(title, f"The family roster lists {written.people} {members}.\n\n{paths}", parent=self)
 
     def _number_names(self) -> None:
         """Number Duplicate Names (the owner: "If there are duplicate "Soda"s, name the first one "Soda I", and the

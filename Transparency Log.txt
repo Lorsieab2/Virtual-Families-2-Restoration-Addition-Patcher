@@ -650,6 +650,19 @@ Changelog
   setting is written. Code: vf2_backup_details.py,
   vf2_backup_details_window.py. No live test.
 
+- Write Family Roster (Tools tab, and the Family Tree Maker's Tools menu):
+  writes, only when asked, one text file listing the family members living
+  at home in one save (only the living, as the Virtual Villagers patcher's
+  Village Population roster; the dead, those who left home or the house and
+  babies not yet born stay in the logs and on the family tree):
+  Virtual Families 2 Patcher\Save N\Logs\Family Roster\Family Roster.txt,
+  256 people a file (Family Roster 2.txt and so on; higher-numbered files a
+  larger family left are deleted). It reads the save, the Names, Skin Tones
+  and Children files and the Family History log, and writes nothing else.
+  Each file goes to a .tmp file first and is moved over the old one, so a
+  failed write leaves the old roster as it was. Each write is a Run Log line.
+  Code: vf2_family_roster.py. No live test.
+
 - Copy Player Slot (Tools tab, after B204): copies one family into an empty
   save slot of the same save folder under a new name, with everything kept for
   it: the save, the game's previous save (slot + 20), the Up to 28 Children and

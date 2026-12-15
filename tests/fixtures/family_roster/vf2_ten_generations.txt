@@ -1,0 +1,363 @@
+Virtual Families 2 Family Roster
+Family: Lorsieab2 (Save 4)
+Written: 2026-12-14 09:30:00
+Family members at home: 30
+
+Family member 1
+  Name: Gipsi
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 6
+  Body: 33
+  Career: Master Sustainability Consultant
+  Revived: no
+
+Family member 2
+  Name: Ice
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 37
+  Body: 11
+  Career: Master QA Engineer
+  Revived: no
+
+Family member 3
+  Name: Giga
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 20
+  Body: 0
+  Career: Master Silverware Polisher
+  Revived: no
+
+Family member 4
+  Name: Marania
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 38
+  Body: 31
+  Career: Master Film Processor
+  Revived: no
+
+Family member 5
+  Name: Camino
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 49
+  Body: 48
+  Career: Master Candle Maker
+  Revived: no
+
+Family member 6
+  Name: Vesta
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 7
+  Body: 42
+  Career: Master Pickler
+  Revived: no
+
+Family member 7
+  Name: Sophina
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 1
+  Body: 14
+  Career: Master Dress Maker
+  Revived: no
+
+Family member 8
+  Name: Aurora
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 49
+  Body: 10
+  Career: Master Artist
+  Revived: no
+
+Family member 9
+  Name: Fargetto
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 48
+  Body: 40
+  Career: Master Cupcake Designer
+  Revived: no
+
+Family member 10
+  Name: Brunono
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 11
+  Body: 24
+  Career: Master Screenplay Writer
+  Revived: no
+
+Family member 11
+  Name: Katania
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 3
+  Body: 18
+  Career: Master Mustard Bottler
+  Revived: no
+
+Family member 12
+  Name: Droid
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 34
+  Body: 19
+  Career: Master Watch Fixer
+  Revived: no
+
+Family member 13
+  Name: Sam
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 40
+  Body: 43
+  Career: Master Ketchup Bottler
+  Revived: no
+
+Family member 14
+  Name: Trishie
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 39
+  Body: 9
+  Career: Master Personal Cook
+  Revived: no
+
+Family member 15
+  Name: Gemma
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 16
+  Body: 3
+  Career: Master Spice Mixer
+  Revived: no
+
+Family member 16
+  Name: Paulozo
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 25
+  Body: 39
+  Career: Master Sauce Designer
+  Revived: no
+
+Family member 17
+  Name: Galatia
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 48
+  Body: 10
+  Career: Master Board Game Designer
+  Revived: no
+
+Family member 18
+  Name: Soonette
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 11
+  Body: 14
+  Career: Master Comic Collector
+  Revived: no
+
+Family member 19
+  Name: Rosetta
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 30
+  Body: 45
+  Career: Master Recipe Inventor
+  Revived: no
+
+Family member 20
+  Name: Astro
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 15
+  Body: 38
+  Career: Master Picture Framer
+  Revived: no
+
+Family member 21
+  Name: Bingory
+  Generation: I
+  Age: 0
+  Sex: Male
+  Head: 23
+  Body: 36
+  Career: Master Denture Maker
+  Revived: no
+
+Family member 22
+  Name: Sonoma
+  Generation: I
+  Age: 0
+  Sex: Female
+  Head: 27
+  Body: 35
+  Career: Master Programmer
+  Revived: no
+
+Family member 23
+  Name: Jessie
+  Generation: X
+  Age: 18
+  Sex: Female
+  Head: 48
+  Body: 49
+  Career: Master Shoe Repairer
+  Likes: pinball
+  Spouse: Marcino
+    Head: 38
+    Body: 28
+  Parents:
+    Father: Nero
+      Head: 25
+      Body: 45
+    Mother: Geometry
+      Head: 3
+      Body: 3
+  Revived: no
+
+Family member 24
+  Name: Marcino
+  Generation: X
+  Age: 18
+  Sex: Male
+  Head: 38
+  Body: 28
+  Career: Master Food Photographer
+  Spouse: Jessie
+    Head: 48
+    Body: 49
+  Revived: yes
+
+Family member 25
+  Name: Doc
+  Generation: XI
+  Age: 0
+  Sex: Male
+  Head: 6
+  Body: 29
+  Career: Master Board Game Designer
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
+Family member 26
+  Name: Marcetto
+  Generation: XI
+  Age: 0
+  Sex: Male
+  Head: 25
+  Body: 18
+  Career: Master Mail-order Baker
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
+Family member 27
+  Name: Prisma
+  Generation: XI
+  Age: 0
+  Sex: Female
+  Head: 32
+  Body: 21
+  Career: Master Jewelry Cleaner
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
+Family member 28
+  Name: Purple
+  Generation: XI
+  Age: 0
+  Sex: Female
+  Head: 32
+  Body: 21
+  Career: Master Puzzle Maker
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
+Family member 29
+  Name: Saphiana
+  Generation: XI
+  Age: 0
+  Sex: Female
+  Head: 6
+  Body: 33
+  Career: Master Math Tutor
+  Likes: chocolate
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
+Family member 30
+  Name: Star
+  Generation: XI
+  Age: 0
+  Sex: Female
+  Head: 0
+  Body: 47
+  Career: Master Book Reviewer
+  Dislikes: ants
+  Parents:
+    Father: Marcino
+      Head: 38
+      Body: 28
+    Mother: Jessie
+      Head: 48
+      Body: 49
+  Revived: no
+
