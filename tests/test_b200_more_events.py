@@ -135,6 +135,61 @@ def struct_fields(text: str) -> list[str]:
     return [re.sub(r"\s+", " ", line.split("//")[0]).strip() for line in body.splitlines() if line.split("//")[0].strip()]
 
 
+
+# Random Events Scale With Money (the owner's Q55; the main PC on VF1 #318 and VF2 #776, 2026-12-15): a More Event's
+# money is scaled, except where its WORDS fix the amount -- a price its button names ("Buy Ice Cream for Everyone
+# ($15)") or a small amount its text, button or result names (a coin, a tip, pocket change, a few dollars...), an
+# event with no choice included. Each (event, choice, outcome) that keeps its amount, and the words that say so.
+KEPT = {("P01", 0, 0), ("P20", 1, 0), ("P27", 0, 0),          # the button names the price
+        ("P19", 0, 0), ("E02", 0, 0), ("E04", 0, 0), ("E07", 0, 0),
+        ("P36", 0, 1)}                                         # its result: "went out for ice cream anyway"
+SMALL = {"P19": "a coin under the pillow", "E02": "a small thank-you", "E04": "your loose change",
+         "E07": "we forgive every late fee"}
+
+
+def _table_rows():
+    """The ids of gMoreEvents' rows, in order (b200moreevents_data.inc), with each row's text."""
+    table = INC.read_text(encoding="utf-8").split("static const MeInfo gMoreEvents[ME_COUNT] = {", 1)[1]
+    table = table.split("\n};", 1)[0]
+    return [(m.group(2), m.group(1)) for m in re.finditer(r"^    (\{ .*\}),   // ([EP]\d\d)$", table, re.M)]
+
+
+def test_an_amount_the_words_name_or_call_small_is_never_scaled():
+    events = {ev.more.id: ev for ev in me.events_for("VF2")}
+    kept = {(ev.more.id, c_i, o_i) for ev in events.values() for c_i, c in enumerate(ev.pages[0].choices)
+            for o_i, o in enumerate(c.outcomes) if me.keeps_its_amount(ev.pages[0], c, o)}
+    assert kept == KEPT
+    for eid, words in SMALL.items():
+        assert words in events[eid].pages[0].text and me.names_a_small_amount(events[eid].pages[0].text), eid
+    for words in ("a tip", "some pocket change", "a few dollars", "two coins", "$5", "went out for ice cream anyway",
+                  "an ice-cream cone"):
+        assert me.names_a_small_amount(words), words
+    for words in ("Help Set It Up", "Go Out to Dinner", "Tidy Town Award", "Enjoy the Free Watering"):
+        assert not me.names_a_small_amount(words), words
+    # The Big Game's loss is its result's ice cream (the main PC, 2026-12-15); Anniversary Dinner's dinner out stays
+    # scaled: neither its text nor its button names a small amount
+    big = events["P36"].pages[0].choices[0].outcomes[1]
+    assert "ice cream" in big.result and me.names_a_small_amount(big.result)
+    dinner = events["P33"].pages[0]
+    assert not any(me.names_a_small_amount(w) for w in [dinner.text] + [c.label for c in dinner.choices])
+    # the table marks them: bit k of the row's last value is outcome k, in choice order (as outcomeFilters)
+    rows = _table_rows()
+    assert len(rows) == len(events)
+    for eid, row in rows:
+        mask = int(re.search(r", (0x[0-9A-F]+)u \}$", row).group(1), 16)
+        outs = [(c_i, o_i) for c_i, c in enumerate(events[eid].pages[0].choices) for o_i in range(len(c.outcomes))]
+        assert mask == sum(1 << k for k, (c_i, o_i) in enumerate(outs) if (eid, c_i, o_i) in KEPT), eid
+    assert "unsigned kept;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
+    # MePlay draws each choice's outcome with it, so the line and the money made agree
+    play = func(DLL, "static int MePlay(int index, int person) {")
+    assert play.index("gMeKeptAmount = MeKeepsItsAmount(m, k, outcome[k]);") < play.index("CeResultText(o,") < \
+        play.index("gMeKeptAmount = false;")
+    scaled = func(DLL, "static int MeMoneyScaled(int amount) {")
+    assert "if (gMeKeptAmount) return amount;" in scaled
+    # whether the family can pay: each loss as it will be made (VF1's MeCostNow), kept or grown
+    cost = func(DLL, "static int MeCost(const MeInfo &m) {")
+    assert "bool named = MeKeepsItsAmount(m, c, o);" in cost and "named ? -least : -MeMoneyGrown(least)" in cost
+
 def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_events():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     assert struct_fields(DLL)[-3:] == ["int (__cdecl *query)(int what, int slot);",
@@ -785,6 +840,39 @@ int wmain(int argc, wchar_t **argv) {
         MeHappen(Find(L"Pen Pal"), 3);            // not shown: nothing happened, nothing logged
         return 0;
     }
+    if (!wcscmp(what, L"money")) {                // Random Events Scale With Money, with a stand-in money DLL (+$500)
+        if (argc < 3 || !LoadLibraryW(argv[2])) return 2;
+        static const struct { const wchar_t *title; int choice, person; } kPlay[] = {
+            { L"The Ice Cream Truck", 0, 3 }, { L"Fix-It Afternoon", 1, 5 }, { L"The Lost Tooth", 0, 3 },
+            { L"Lost Tooth", 0, 3 }, { L"Lost Cat Found", 0, 5 }, { L"Neighborhood Yard Sale", 0, 5 },
+            { L"Library Late Fee Amnesty", 0, 5 }, { L"Utility Rebate", 0, 5 }, { L"The Lemonade Stand", 0, 3 },
+            { L"Anniversary Dinner", 0, 5 } };
+        for (const auto &p : kPlay) {
+            gChoice = p.choice;
+            gEffectCount = 0;
+            MeHappen(Find(p.title), p.person);
+            for (int i = 0; i < gEffectCount; ++i)
+                if (gEffects[i][0] == CE_MONEY) { printf("M|"); Put(p.title); printf("|%d\n", gEffects[i][1]); }
+            gEffectCount = 0;
+        }
+        for (int r = 0; r < 64; ++r) {            // The Big Game, until it is lost (its second outcome: ice cream)
+            gChoice = 0;
+            gEffectCount = 0;
+            MeHappen(Find(L"The Big Game"), 3);
+            int lost = 0;
+            for (int i = 0; i < gEffectCount; ++i)
+                if (gEffects[i][0] == CE_MONEY) { printf("M|The Big Game|%d\n", gEffects[i][1]); lost = 1; }
+            gEffectCount = 0;
+            if (lost) break;
+        }
+        gMarried[1] = 1;                          // whether the family can pay: as the money will be made
+        gMoney = 539; printf("A|%d", Person(L"Anniversary Dinner"));      // its $40 grows to $540
+        gMoney = 540; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 14; printf(" %d", Person(L"The Ice Cream Truck"));       // its button's $15 does not grow
+        gMoney = 15; printf(" %d\n", Person(L"The Ice Cream Truck"));
+        gMoney = 100000; gMarried[1] = 0;
+        return 0;
+    }
     if (!wcscmp(what, L"override")) {             // Pick an Event's override: only the time of day and the weather
         gTv = 0; gNight = 0; gWeather = 3;        // no TV, daytime, a storm
         int fire = Find(L"Fireflies"), snow = Find(L"Snow Day"), sunny = Find(L"Weather Gadget");
@@ -1001,6 +1089,46 @@ def run(harness, what: str, *extra: str) -> str:
     out = subprocess.run([str(harness), what, *extra], capture_output=True, timeout=120)
     assert out.returncode == 0, out.stderr
     return out.stdout.decode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def money_stand_in(harness):
+    """A stand-in vf2moneyevents_b200.dll: B200MoneyEvents_Scale adds $500 to a gain or a loss (the rule with $5,000)."""
+    tmp = harness.parent / "money"
+    tmp.mkdir(exist_ok=True)
+    src = tmp / "money.cpp"
+    src.write_text('extern "C" __declspec(dllexport) int __cdecl B200MoneyEvents_Scale(int a) '
+                   "{ return a > 0 ? a + 500 : a < 0 ? a - 500 : 0; }\n", encoding="utf-8")
+    dll = tmp / "vf2moneyevents_b200.dll"
+    bat = tmp / "build.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /LD "{src}" /Fo"{tmp}\\\\" /Fe"{dll}" || exit /b 1\r\n', encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return dll
+
+
+def test_more_events_money_is_scaled_except_where_its_words_fix_it(harness, money_stand_in):
+    got, afford = {}, None
+    for line in run(harness, "money", str(money_stand_in)).splitlines():
+        if line.startswith("M|"):
+            _m, title, amount = line.split("|")
+            got[title] = int(amount)
+        elif line.startswith("A|"):
+            afford = line[2:].split()
+    assert got["The Ice Cream Truck"] == -15 and got["Fix-It Afternoon"] == -20   # the button's price
+    assert got["The Lost Tooth"] == -1                                               # "Leave a Dollar Under the Pillow"
+    assert got["Lost Tooth"] == 1                                                    # "a coin under the pillow"
+    assert 15 <= got["Lost Cat Found"] <= 40                                         # "a small thank-you"
+    assert 10 <= got["Neighborhood Yard Sale"] <= 60                                 # "your loose change"
+    assert 5 <= got["Library Late Fee Amnesty"] <= 25                                # "every late fee"
+    assert 520 <= got["Utility Rebate"] <= 545                                       # words that fix nothing: scaled
+    assert 505 <= got["The Lemonade Stand"] <= 530
+    assert got["Anniversary Dinner"] == -540
+    assert got["The Big Game"] == -10                                                # "went out for ice cream anyway"
+    # whether it can happen: Anniversary Dinner's $40 is $540 now; The Ice Cream Truck's $15 stays $15
+    assert afford[:3] == ["-1", "5", "-1"] and afford[3] != "-1", afford
 
 
 def test_the_ini_turns_it_on_and_a_version_1_host_never_does(harness):
