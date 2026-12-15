@@ -107,7 +107,7 @@ class GuideContentTests(unittest.TestCase):
         # the owner, Q62 of 2026-12-14: "the packs get their own row like VV's: off by default, and Owner's Defaults
         # and Select All tick it"
         text = guides.guide("family_event_packs").text
-        for words in ("17 family-friendly Random Events", "Families of Every Kind", "Names, Coming Out and Presentation",
+        for words in ("21 family-friendly Random Events", "Families of Every Kind", "Names, Coming Out and Presentation",
                       "Nobody is ever renamed", "With it off, none of them comes", "Needs More Events",
                       "Off by default; Owner's Defaults and Select All Patches tick it."):
             self.assertIn(words, text)

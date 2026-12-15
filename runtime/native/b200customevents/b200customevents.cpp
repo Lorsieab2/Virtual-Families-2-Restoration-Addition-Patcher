@@ -18,7 +18,7 @@
 // On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen, FamilyEventPacks=0/1: Family Event Packs,
 // ReplacePercent=0..100: the replacement chance from the slider in More Events' Settings... window). 70 added Random
 // Events (67 written, and More Events 2's three mixers, whose text is put together each time), and with Family Event
-// Packs the packs' 17 more
+// Packs the packs' 21 more
 // (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
 // host version 2 (its query and family-name calls). UpdateScene's natural
 // FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: the
@@ -1595,7 +1595,7 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
 
 // ---------------------------------------------------------------- More Events (src/vf2_more_events.py)
 // The owner's 70 new Random Events, the Virtual Villagers patcher's "More Island Events" for this game (and the
-// packs' 17, only with Family Event Packs: the Virtual Villagers patcher's Isola Grand Event Collection). They are
+// packs' 21, only with Family Event Packs: the Virtual Villagers patcher's Isola Grand Event Collection). They are
 // Custom Events' own structures (b200moreevents_data.inc, written by runtime/tools/gen_vf2_more_events.py), shown in
 // the same popups with the same effects, and they come in two ways only:
 //
