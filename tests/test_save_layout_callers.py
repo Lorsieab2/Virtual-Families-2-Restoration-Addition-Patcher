@@ -382,9 +382,58 @@ class Reviewed(Callers):
         self.assertEqual(gen.children_sidecar_path(self.folder, 1), own)
         self.save.write_bytes(b"changed")                       # something for the restore to put back
         plan = sb.plan_restore(self.folder, backup, slot=1)
-        self.assertIn(self.rel(own), plan.unchanged)
+        self.assertIn(self.rel(own), plan.replace)                # the same bytes, the backup's time
         sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
         self.assertEqual(gen.children_sidecar_path(self.folder, 1), older)
+
+    def restored_as_backed_up(self) -> Path:
+        """A backup, restored once: the save folder then holds exactly its bytes (the backup pauses the family in its
+        own copy), so a plan against it counts only what changes afterwards. The Family History logs go first (a
+        restore adds its note to a slot's log)."""
+        for log in list((self.folder / OWN).rglob("Family History *.txt")):
+            log.unlink()
+        backup = sb.copy_save_folder(self.folder, tc.WHEN).backup_folder
+        sb.restore_backup(self.folder, backup, processes=tc.NoGame(), now=LATER)
+        self.assertEqual(sb.plan_restore(self.folder, backup).changes, 0)
+        return backup
+
+    def restore_with_no_other_change(self, slot: int | None) -> None:
+        """Codex (#772): both places hold the Names file, the older one routed (written last). After the backup the
+        other copy is written again with the same bytes and nothing else changes: the restore is not "nothing to
+        restore" (the plan's count is what Restore Saves asks about), it replaces that copy with the backup's (the
+        same bytes, the backup's time), and the router reads what it read when the backup was made."""
+        name = "Virtual Families 21.ldw.txt"
+        entry = names.Book(self.folder).store(1, "Smithington-Fortescue-Longname", names.FAMILY_ROOM)[1]
+        names.write(names.names_path(self.folder, 1), [entry])
+        other = self.put(str(self.rel(self.own("Names", name))), self.older("Names", name).read_bytes())
+        os.utime(other, (1_000_000_000, 1_000_000_000))
+        self.assertEqual(names.names_path(self.folder, 1), self.older("Names", name))
+        backup = self.restored_as_backed_up()
+        other.write_bytes(other.read_bytes())                   # the same bytes, written now
+        self.assertEqual(names.names_path(self.folder, 1), other)
+        plan = sb.plan_restore(self.folder, backup, slot=slot)
+        self.assertEqual((plan.changes, plan.replace), (1, [self.rel(other)]))
+        result = sb.restore_backup(self.folder, backup, slot=slot, processes=tc.NoGame(), now=LATER)
+        self.assertIsNotNone(result.before_restore)
+        self.assertEqual(names.names_path(self.folder, 1), self.older("Names", name))
+
+    def test_a_slot_restore_with_no_other_change_still_puts_back_the_routers_choice(self):
+        self.restore_with_no_other_change(1)
+
+    def test_a_whole_folder_restore_with_no_other_change_still_puts_back_the_routers_choice(self):
+        self.restore_with_no_other_change(None)
+
+    def test_a_copy_written_again_that_keeps_the_routers_choice_is_nothing_to_restore(self):
+        """The routed copy written again with the same bytes (still the one written last): the router reads what it
+        read when the backup was made, so there is nothing to restore."""
+        name = "Virtual Families 21.ldw.dat"
+        other = self.put(str(self.rel(self.own("Children", name))), b"the other copy")
+        os.utime(other, (1_000_000_000, 1_000_000_000))
+        routed = self.older("Children", name)
+        backup = self.restored_as_backed_up()
+        routed.write_bytes(routed.read_bytes())
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), routed)
+        self.assertEqual(sb.plan_restore(self.folder, backup, slot=1).changes, 0)
 
     def test_a_backups_names_file_is_read_where_the_backup_keeps_it(self):
         """H: a Book of a backup reads a Names file the backup keeps under a short name in its Long Paths folder."""
