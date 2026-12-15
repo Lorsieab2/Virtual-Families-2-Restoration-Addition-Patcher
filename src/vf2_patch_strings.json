@@ -9140,11 +9140,11 @@
   },
   {
    "name": "customevents.a_coworker_of_name_s_has_started_going_b",
-   "english": "A coworker of {name}'s has started going by a new name and asked everyone at work to use it. {name} wants to get it right.",
+   "english": "A coworker of {name}'s has started going by a new name, {chosen}, and asked everyone at work to use it. {name} wants to get it right.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 366 letters",
-   "max_length": 366,
+   "note": "a dialog's text, at most 399 letters",
+   "max_length": 399,
    "is_format": null
   },
   {
@@ -9175,12 +9175,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.a_few_relatives_ask_how_to_say_it_and_pr",
-   "english": "A few relatives ask how to say it, and practice.\n\n(no effect)",
+   "name": "customevents.a_few_relatives_ask_how_to_say_chosen_an",
+   "english": "A few relatives ask how to say {chosen}, and practice.\n\n(no effect)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 183 letters",
-   "max_length": 183,
+   "note": "a dialog's text, at most 201 letters",
+   "max_length": 201,
    "is_format": null
   },
   {
@@ -9337,12 +9337,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.a_relative_needs_practice_but_makes_a_si",
-   "english": "A relative needs practice, but makes a sincere effort.\n\n(no effect)",
+   "name": "customevents.a_relative_needs_practice_saying_chosen",
+   "english": "A relative needs practice saying {chosen}, but makes a sincere effort.\n\n(no effect)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 201 letters",
-   "max_length": 201,
+   "note": "a dialog's text, at most 249 letters",
+   "max_length": 249,
    "is_format": null
   },
   {
@@ -11173,12 +11173,12 @@
    "is_format": true
   },
   {
-   "name": "customevents.hearing_it_from_name_first_makes_the_new",
-   "english": "Hearing it from {name} first makes the new name feel real to {spouse}.",
+   "name": "customevents.hearing_it_from_name_first_makes_chosen",
+   "english": "Hearing it from {name} first makes {chosen} feel real to {spouse}.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 210 letters",
-   "max_length": 210,
+   "note": "a dialog's text, at most 198 letters",
+   "max_length": 198,
    "is_format": null
   },
   {
@@ -11569,12 +11569,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.later_name_chooses_to_explain_what_the_n",
-   "english": "Later, {name} chooses to explain what the new name means.\n\n(no effect)",
+   "name": "customevents.later_name_chooses_to_explain_what_chose",
+   "english": "Later, {name} chooses to explain what {chosen} means.\n\n(no effect)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 210 letters",
-   "max_length": 210,
+   "note": "a dialog's text, at most 198 letters",
+   "max_length": 198,
    "is_format": null
   },
   {
@@ -12100,12 +12100,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.name_draws_a_card_with_the_teacher_s_new",
-   "english": "{name} draws a card with the teacher's new name in big, bright letters.",
+   "name": "customevents.name_draws_a_card_with_chosen_in_big_bri",
+   "english": "{name} draws a card with {chosen} in big, bright letters.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 213 letters",
-   "max_length": 213,
+   "note": "a dialog's text, at most 171 letters",
+   "max_length": 171,
    "is_format": null
   },
   {
@@ -12380,11 +12380,11 @@
   },
   {
    "name": "customevents.name_has_been_thinking_about_a_new_name",
-   "english": "{name} has been thinking about a new name, one that feels more like {his} own, and asks the family to try it out.",
+   "english": "{name} has been thinking about a new name, {chosen}, one that feels more like {his} own, and asks the family to try it out.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 339 letters",
-   "max_length": 339,
+   "note": "a dialog's text, at most 369 letters",
+   "max_length": 369,
    "is_format": null
   },
   {
@@ -12488,11 +12488,11 @@
   },
   {
    "name": "customevents.name_is_almost_grown_up_and_wants_a_new",
-   "english": "{name} is almost grown up and wants a new beginning: to be known by a new name, and to try a look in the other style, the kind usually worn by the other sex.",
+   "english": "{name} is almost grown up and wants a new beginning: to be known by a new name, {chosen}, and to try a look in the other style, the kind usually worn by the other sex.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 471 letters",
-   "max_length": 471,
+   "note": "a dialog's text, at most 501 letters",
+   "max_length": 501,
    "is_format": null
   },
   {
@@ -12694,12 +12694,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.name_practices_the_teacher_s_new_name_un",
-   "english": "{name} practices the teacher's new name until it's easy.",
+   "name": "customevents.name_practices_saying_chosen_until_it_s",
+   "english": "{name} practices saying {chosen} until it's easy.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 168 letters",
-   "max_length": 168,
+   "note": "a dialog's text, at most 147 letters",
+   "max_length": 147,
    "is_format": null
   },
   {
@@ -12794,11 +12794,11 @@
   },
   {
    "name": "customevents.name_s_teacher_came_back_after_the_break",
-   "english": "{name}'s teacher came back after the break with a new name, and {name} has a lot of questions about it.",
+   "english": "{name}'s teacher came back after the break with a new name, {chosen}, and {name} has a lot of questions about it.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 309 letters",
-   "max_length": 309,
+   "note": "a dialog's text, at most 339 letters",
+   "max_length": 339,
    "is_format": null
   },
   {
@@ -12902,11 +12902,11 @@
   },
   {
    "name": "customevents.name_smiles_every_time_someone_at_home_s",
-   "english": "{name} smiles every time someone at home says the new name out loud.",
+   "english": "{name} smiles every time someone at home says {chosen} out loud.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 204 letters",
-   "max_length": 204,
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
    "is_format": null
   },
   {
@@ -12956,11 +12956,11 @@
   },
   {
    "name": "customevents.name_tells_the_family_that_he_has_never",
-   "english": "{name} tells the family that {he} has never liked {his} first name, and that it's never too late to go by a new name.",
+   "english": "{name} tells the family that {he} has never liked {his} first name, and that it's never too late to go by a new name: {chosen}.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 351 letters",
-   "max_length": 351,
+   "note": "a dialog's text, at most 381 letters",
+   "max_length": 381,
    "is_format": null
   },
   {
@@ -14036,11 +14036,11 @@
   },
   {
    "name": "customevents.since_marrying_spouse_name_has_felt_more",
-   "english": "Since marrying {spouse}, {name} has felt more at home in the {family} family every day. Now {name} asks everyone to use a name different from the one {he} arrived with.",
+   "english": "Since marrying {spouse}, {name} has felt more at home in the {family} family every day. Now {name} asks everyone to use a name different from the one {he} arrived with: {chosen}.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 504 letters",
-   "max_length": 504,
+   "note": "a dialog's text, at most 534 letters",
+   "max_length": 534,
    "is_format": null
   },
   {
@@ -14180,11 +14180,11 @@
   },
   {
    "name": "customevents.spouse_has_been_thinking_about_going_by",
-   "english": "{spouse} has been thinking about going by a new name and asks what {name} thinks.",
+   "english": "{spouse} has been thinking about going by a new name, {chosen}, and asks what {name} thinks.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 243 letters",
-   "max_length": 243,
+   "note": "a dialog's text, at most 276 letters",
+   "max_length": 276,
    "is_format": null
   },
   {
@@ -14197,12 +14197,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.spouse_s_only_wish_is_for_name_to_use_th",
-   "english": "{spouse}'s only wish is for {name} to use the new name at home first.\n\n(no effect)",
+   "name": "customevents.spouse_s_only_wish_is_for_name_to_use_ch",
+   "english": "{spouse}'s only wish is for {name} to use {chosen} at home first.\n\n(no effect)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 246 letters",
-   "max_length": 246,
+   "note": "a dialog's text, at most 234 letters",
+   "max_length": 234,
    "is_format": null
   },
   {
@@ -14989,12 +14989,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.the_family_bakes_a_cake_with_the_new_nam",
-   "english": "The family bakes a cake with the new name written on top in icing.",
+   "name": "customevents.the_family_bakes_a_cake_with_chosen_writ",
+   "english": "The family bakes a cake with {chosen} written on top in icing.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 198 letters",
-   "max_length": 198,
+   "note": "a dialog's text, at most 186 letters",
+   "max_length": 186,
    "is_format": null
   },
   {
@@ -15070,12 +15070,12 @@
    "is_format": true
   },
   {
-   "name": "customevents.the_family_makes_a_banner_with_the_new_n",
-   "english": "The family makes a banner with the new name on it, and {name} laughs harder than anyone.",
+   "name": "customevents.the_family_makes_a_banner_with_chosen_on",
+   "english": "The family makes a banner with {chosen} on it, and {name} laughs harder than anyone.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 264 letters",
-   "max_length": 264,
+   "note": "a dialog's text, at most 252 letters",
+   "max_length": 252,
    "is_format": null
   },
   {
@@ -15151,12 +15151,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.the_family_starts_using_the_new_name_and",
-   "english": "The family starts using the new name and words, with affection.\n\n(no effect)",
+   "name": "customevents.the_family_starts_using_the_new_name_cho",
+   "english": "The family starts using the new name, {chosen}, and words, with affection.\n\n(no effect)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 228 letters",
-   "max_length": 228,
+   "note": "a dialog's text, at most 261 letters",
+   "max_length": 261,
    "is_format": null
   },
   {
@@ -16808,11 +16808,11 @@
   },
   {
    "name": "customevents.when_someone_slips_up_name_quietly_says",
-   "english": "When someone slips up, {name} quietly says the new name, and the coworker gives a grateful nod.",
+   "english": "When someone slips up, {name} quietly says {chosen}, and the coworker gives a grateful nod.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 285 letters",
-   "max_length": 285,
+   "note": "a dialog's text, at most 273 letters",
+   "max_length": 273,
    "is_format": null
   },
   {

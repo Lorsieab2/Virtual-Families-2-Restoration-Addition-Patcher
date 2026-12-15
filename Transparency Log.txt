@@ -1194,7 +1194,11 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   Events DLL marks each pack event in its table and, without that line,
   keeps every one of them out, as a ticked Content Filter keeps an event
   out: never drawn, never listed by Pick an Event, never played from a
-  pick made before. Nobody is ever renamed. Five can dress their family
+  pick made before. Nobody is ever renamed: eight name events show a new
+  name ({chosen}, the event's Chosen: line saying of which sex), drawn
+  once when the event starts from the game's own first names (built into
+  the DLL), one no family member has, the same on every line; text only,
+  never written to the save or the Names file. Five can dress their family
   member in the other sex's style (the gender presentation; the recorded
   sex never changes), only while Change Sex and Gender Presentation is
   installed and started (If: presentation available); otherwise another
