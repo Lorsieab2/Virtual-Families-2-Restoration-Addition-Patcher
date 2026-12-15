@@ -1392,7 +1392,15 @@ def plan_lost_babies(texts: list[str], villagers, whole_of) -> tuple[list[LostBa
                 (e.get("Father"), father["Head"].strip(), father["Body"].strip()) if known else None,
                 _lost_count(e.get("Babies Nursing")), _whole_years(mother.get("Age at conception")))
         elif e.kind == "Birth":
-            open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
+            # A man who carried a woman's baby is its Birth's Father (b200history's parents by their sex, in the log
+            # only), while his Conception names him as its Mother; the Birth says so, in the Virtual Villagers
+            # patcher's words. Only his Conception is closed: the woman named as the Mother did not give birth.
+            father = e.get("Father") or ""
+            carried = f"Carried by {father}, who is male (named as the Father;"
+            if father and any(label == "Note" and value.startswith(carried) for label, value, _sub in e.fields):
+                open_.pop(_looks_key(father, e.sub("Father")), None)
+            else:
+                open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
         elif e.kind == "Divorce":
             for label in ("Family member", "Divorced"):
                 open_.pop(_looks_key(e.get(label), e.sub(label)), None)

@@ -301,6 +301,24 @@ stands.
   namesakes share her looks. The log alone proves nothing (the owner, 2026-12-13): her Conception with no Birth (or
   Divorce or Left Home) after it and then her Death is a NOTE, "may have been expecting when she died; this can't be
   proved from the logs", and nothing is written.
+- **An event's couple pregnancy** (Conception, Birth; owner items #8 and #9, in the log only): the coming Custom
+  Events pregnancy effect calls `B200History_ConceptionNote(how, partner, partnerCarries)` just before its Impregnate
+  call, with the carrier in ecx. For that conception only, the Conception's Father (and `B200History_ConceivingFather`,
+  for Last Names) is the partner, used only when the call passes the partner's head and body (any other call is not
+  the one it was told for: the whole note is forgotten and that conception is logged as any other); `how` adds a
+  `How:` line. It stores these for the next call and nothing else: it can never make anybody pregnant. The
+  Conception gets the Virtual Villagers patcher's notes (carried_note), word for word: `Note: Carried by <him>, who is male (named as
+  the Mother; <partner> is named as the Father)`; `Note: The partner carries (<carrier> carries the babies instead of
+  <named>; <carrier> is named as the Mother)`, plus `Note: <carrier>, who carries, is male` when he is. Any conception
+  of a man (the game's Impregnate has no sex check) gets the first note. The Birth names the parents by their sex
+  (VV's parents_follow_sex): when a man carried a woman's baby she is the Mother and he the Father, each with their
+  own head and body, with VV's `Note: Carried by <him>, who is male (named as the Father; <her> is named as the
+  Mother)`, which Repair Saves & Logs uses to pair his Conception with that Birth. Two of one sex, or an unknown
+  partner, keep the carrier as the Mother. The save is not changed: the game stores the carrier as the babies'
+  Mother (Impregnate passes the carrier's own looks as theirs, and "Joey" with the partner's looks as the father's),
+  so Details still shows him as the Mother. Until the executable's mother/father swap (Custom Events host version 4)
+  is built and proved live, the pregnancy effect (21) refuses a man carrying; host version 3 has no pregnancy effect
+  at all (tests/test_b200_family_history.py test_step_2_cannot_make_anybody_pregnant).
 - **Family role** (Death, Arrived): `Parent`, `Parent (married in)` or `Child` from the current generation's record;
   children 7 to 28 (Up to 28 Children, not in the record) are `Child` too, read from the executable's `.vf2kidt`
   table that vf2kids_b200.dll keeps; a parent of the generation before is `Grandparent`; anyone else is
