@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_save_backup as sb
+import vf2_save_layout as layout
 
 FOLDER = "Virtual Families 2 - Modded B202"
 
@@ -65,8 +66,8 @@ class TempSaves(unittest.TestCase):
         self.write("Virtual Families 25.ldw", b"family five")
         self.write("Virtual Families 225.ldw", b"family five previous")
         self.write("ldwLog.txt", b"log")
-        self.write(Path(sb.DATA_FOLDER) / "Children" / "Virtual Families 25.ldw.dat", b"kids five")
-        self.write(Path(sb.DATA_FOLDER) / "Children" / "Virtual Families 21.ldw.dat", b"kids one")
+        self.write(Path(layout.DATA) / "Children" / "Virtual Families 25.ldw.dat", b"kids five")
+        self.write(Path(layout.DATA) / "Children" / "Virtual Families 21.ldw.dat", b"kids one")
 
     def tick(self):
         self.clock += timedelta(seconds=5)
@@ -122,7 +123,7 @@ class Backing(TempSaves):
         self.assertEqual(backup, self.folder / "Backups" / "Backup 2026-10-24 12-00-00")
         for relative in sb.files_to_back_up(self.folder):
             self.assertEqual((backup / relative).read_bytes(), (self.folder / relative).read_bytes())
-        self.assertTrue((backup / sb.DATA_FOLDER / "Children" / "Virtual Families 25.ldw.dat").is_file())
+        self.assertTrue((backup / layout.DATA / "Children" / "Virtual Families 25.ldw.dat").is_file())
         self.assertEqual(result.paused, 0)
 
     def test_backup_keeps_file_times(self):
@@ -311,7 +312,7 @@ class Restoring(TempSaves):
     def test_one_slot_plan_includes_that_slots_sidecar_and_previous_save(self):
         self.populate()
         backup = sb.copy_save_folder(self.folder, self.clock).backup_folder
-        self.write(Path(sb.DATA_FOLDER) / "Children" / "Virtual Families 25.ldw.dat", b"kids five CHANGED")
+        self.write(Path(layout.DATA) / "Children" / "Virtual Families 25.ldw.dat", b"kids five CHANGED")
         self.write("Virtual Families 225.ldw", b"previous CHANGED")
         plan = sb.plan_restore(self.folder, backup, 5)
         self.assertEqual({p.name for p in plan.replace}, {"Virtual Families 25.ldw.dat", "Virtual Families 225.ldw"})

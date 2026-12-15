@@ -38,6 +38,7 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 UNITS_PER_YEAR = reader.AGE_UNITS_PER_YEAR
@@ -45,7 +46,7 @@ GAME = 2                                  # the renderer's game number (one head
 GAME_TITLE = "Virtual Families 2"
 
 PATCHER_FOLDER = "Virtual Families 2 Patcher"                 # the patcher's folder for each save: ...\Save <N>
-CHILDREN_FOLDER = "Virtual Families 2 Patcher Data\\Children"  # b200kids.cpp SidecarPath
+CHILDREN_KIND = "Children"         # b200kids.cpp SidecarPath: a kind of vf2_save_layout
 
 SEX_WORDS = {0: "Male", 1: "Female"}      # bio+4: 0 male, 1 female (VERIFIED); the game's words eSayMale / eSayFemale
 
@@ -190,7 +191,9 @@ def slot_root(folder: Path, slot: int) -> Path:
 
 
 def children_sidecar_path(folder: Path, slot: int) -> Path:
-    return Path(folder) / CHILDREN_FOLDER / reader.children_sidecar_name(slot)
+    """Where the save's Up to 28 Children file is read: the older layout's Children folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(folder, CHILDREN_KIND, reader.children_sidecar_name(slot))
 
 
 # ---- the Up to 28 Children sidecar (b200kids.cpp, "the sidecar") ----

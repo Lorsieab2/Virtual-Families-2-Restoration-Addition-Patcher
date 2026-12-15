@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_game_speed as gs  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
+import vf2_save_layout as layout  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
 PAUSED = "one_generation_slot3.ldw.gz"       # option 1009, clock 0 / 10
@@ -97,7 +98,7 @@ class BackupTests(unittest.TestCase):
         (f / "Virtual Families 221.ldw").write_bytes(fixture(NORMAL))             # slot 1's previous save
         (f / "Virtual Families 20.ldw").write_bytes(fixture(SETTINGS))
         (f / "ldwLog.txt").write_text("log", encoding="utf-8")
-        sidecar = f / sb.DATA_FOLDER / "Children" / "Virtual Families 21.ldw.dat"
+        sidecar = f / layout.DATA / "Children" / "Virtual Families 21.ldw.dat"
         sidecar.parent.mkdir(parents=True)
         sidecar.write_bytes(b"children")
         for path in f.rglob("*"):
@@ -113,7 +114,7 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(gs.read_state((copy / name).read_bytes()).label, "Paused")
         for name in ("Virtual Families 23.ldw", "Virtual Families 24.ldw", "Virtual Families 25.ldw",
                      "Virtual Families 221.ldw", "Virtual Families 20.ldw", "ldwLog.txt",
-                     f"{sb.DATA_FOLDER}/Children/Virtual Families 21.ldw.dat"):
+                     f"{layout.DATA}/Children/Virtual Families 21.ldw.dat"):
             self.assertEqual((copy / name).read_bytes(), originals[name], name)     # left byte for byte
         self.assertEqual(sorted(made.paused_slots), ["Virtual Families 21.ldw", "Virtual Families 22.ldw"])
         self.assertEqual([n for n, _why in made.not_paused], ["Virtual Families 24.ldw", "Virtual Families 25.ldw"])
