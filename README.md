@@ -1984,7 +1984,7 @@ python tools\vf2_live_check.py --game <patched game folder> --scratch <scratch f
 (`runtime\native\build_save_folder.bat`); it is copied into the scratch copy only. The harness asks Windows where the
 real Documents is at run time and **refuses** (exit 2, nothing copied or launched) when it cannot prove the redirect:
 no Documents found, a scratch folder that is or overlaps Documents or the game folder (or holds files it did not
-make), a save root the companion could not use, an executable without the Custom Save Folder loader (built before
+make, or, reused, holds a link, a junction or a hard-linked file the copy would write through), a save root the companion could not use, an executable without the Custom Save Folder loader (built before
 it), or no companion. While the game runs it **stops it at once** (exit 3) if the companion is not loaded within
 `--proof-seconds`, if the companion's log changes at all (it logs only when it cannot redirect; a log past 256 KiB is
 emptied first, so a shorter log counts), or if the real `Documents\LDW` or any file or folder in the real
