@@ -27,6 +27,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_copy_slot
 import vf2_delete_slot
+import vf2_family_history
 import vf2_game_mechanics_window
 import vf2_game_speed
 import vf2_how_to_use
@@ -154,6 +155,15 @@ class ToolsTabMixin:
             self._append_log(f"{tool}: skipped {lp.shown_path(path)}: it is a link (a junction or a symbolic link) "
                              "to another place, which is never followed, copied, moved or deleted through.\n")
 
+    def _log_history_links(self, tool: str, folder, slots) -> None:
+        """A Run Log line for each link (a junction or a symbolic link) on the way to a slot's Family History log: a
+        log edit never goes through one, so that log got no record and no rename (vf2_family_history.links)."""
+        for slot in slots:
+            for path in vf2_family_history.links(Path(folder), slot):
+                self._append_log(f"{tool}: the Family History log of Save {slot} was not edited: "
+                                 f"{lp.shown_path(path)} is a link (a junction or a symbolic link) to another place, "
+                                 "and a log is never edited through a link.\n")
+
     def _init_tools(self) -> None:
         self.help_keys: set[str] = set()
         self._help_windows: dict[str, tk.Toplevel] = {}
@@ -280,6 +290,10 @@ class ToolsTabMixin:
         save_folder_row.grid(row=5, column=0, sticky="w", pady=(6, 0))
         self._link(save_folder_row, "Save Folder...", self.save_folder).pack(side="left")
         self._help_button(save_folder_row, "save_folder").pack(side="left", padx=(3, 0))
+        # Write Family Roster... (the Virtual Villagers patcher's Village Population roster, the owner's #40) beside it,
+        # as in the Virtual Families 1 patcher: the rows above are full.
+        self._link(save_folder_row, "Write Family Roster...", self.write_family_roster).pack(side="left", padx=(18, 0))
+        self._help_button(save_folder_row, "family_roster").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
         check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
@@ -972,6 +986,7 @@ class ToolsTabMixin:
             else ""
         )
         self.status_var.set(f"Restore Saves: {folder.name} restored from {info.label}.")
+        self._log_history_links("Restore Saves", folder, vf2_save_backup.restored_slots(result.plan))
         messagebox.showinfo(
             "Restore Saves",
             f"Restored {what} from the backup of {info.label}: every file was checked against the backup.{undo}",
@@ -1520,6 +1535,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Rename Family: {result.old_name} is now {result.new_name}.")
+            self._log_history_links("Rename Family", where, [info.slot])
             messagebox.showinfo(
                 "Rename Family",
                 f"\"{result.old_name}\" is now \"{result.new_name}\" (Save {result.slot}, {where.name}).\n\n"
@@ -1682,6 +1698,138 @@ class ToolsTabMixin:
         dialog._vf2_start = start  # type: ignore[attr-defined]
         dialog._vf2_choose = choose  # type: ignore[attr-defined]
         dialog._vf2_refresh = refresh  # type: ignore[attr-defined]   # its line again, after answers are kept
+        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        self._hold(dialog)
+        return dialog
+
+    # -- Write Family Roster ----------------------------------------------------
+    #
+    # The Virtual Villagers patcher's Village Population roster (vf2_family_roster), written when asked: the same picker
+    # as Check Saves & Logs, then one file for the chosen family in Save <N>\Logs\Family Roster.
+
+    def write_family_roster(self) -> tk.Toplevel | None:
+        """Write Family Roster: pick a save folder and a family, then write its roster (the save is only read)."""
+        title = "Write Family Roster"
+        folders = self._tool_save_folders(title)
+        if folders is None:
+            return None
+        folders = [folder for folder in folders
+                   if any(_has_save(folder, s) for s in vf2_rename_family.read_slots(folder))]
+        if not folders:
+            messagebox.showinfo(
+                title,
+                f"No {TOOLS_GAME_TITLE} family saves were found in your Documents\\LDW folder.\n\n"
+                "The game makes a family's save the first time it saves that family.")
+            return None
+        return self._show_roster_dialog(folders)
+
+    def _show_roster_dialog(self, folders: list[Path]) -> tk.Toplevel:
+        import vf2_family_roster
+        title = "Write Family Roster"
+        dialog, frame = self._scrolling_dialog(title)
+        ttk.Label(frame, text="Writes one text file listing the family members living at home in the chosen save "
+                              "(only the living, as the Virtual Villagers roster; the departed stay in the logs and on "
+                              "the family tree): name, age, sex, head and body, parents, spouse, career, skin tone and "
+                              "whether they were revived. It goes in <save folder>\\Virtual Families 2 Patcher\\Save "
+                              "<N>\\Logs\\Family Roster, replacing the one written before. The save is only read, so "
+                              "the game may be running.",
+                  wraplength=560, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        folder_var = tk.StringVar()
+        problem_var = tk.StringVar()
+        state: dict = {"slots": []}
+        ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
+        folder_box = ttk.Combobox(frame, textvariable=folder_var, values=[folder.name for folder in folders],
+                                  state="readonly", width=48)
+        folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
+        ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        go_button = ttk.Button(buttons, text="Write Family Roster")
+        go_button.pack(side="left")
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+
+        def folder() -> Path | None:
+            index = folder_box.current()
+            return folders[index] if 0 <= index < len(folders) else None
+
+        def chosen():
+            picked = slot_list.curselection()
+            info = state["slots"][picked[0]] if picked else None
+            where = folder()
+            return info if info is not None and where is not None and _has_save(where, info) else None
+
+        def refresh(*_args) -> None:
+            problem = None
+            if folder() is None:
+                problem = "No save folder was found for this game."
+            elif chosen() is None:
+                problem = "Choose a family."
+            problem_var.set(problem or "")
+            go_button.configure(state="normal" if problem is None else "disabled")
+
+        def load_slots(*_args) -> None:
+            slot_list.delete(0, "end")
+            state["slots"] = []
+            where = folder()
+            if where is not None:
+                state["slots"] = vf2_rename_family.read_slots(where)
+                for info in state["slots"]:
+                    slot_list.insert("end", info.label)
+                # the first family with a save the game can load, else the first with any save
+                saved = [n for n, info in enumerate(state["slots"]) if _has_save(where, info)]
+                first = next((n for n in saved if state["slots"][n].problem is None), None)
+                if first is None and saved:
+                    first = saved[0]
+                if first is not None:
+                    slot_list.selection_set(first)
+            refresh()
+
+        def start() -> None:
+            info, where = chosen(), folder()
+            if info is None or where is None:
+                return
+            try:
+                written = self._run_with_wait("Writing the family roster…\n\nThe save is only read.",
+                                              lambda: vf2_family_roster.write_roster(where, info.slot))
+            except (vf2_family_roster.gen.GenealogyError, OSError) as exc:
+                self._regrab(dialog)
+                words = (f"Write Family Roster: {_who(info)} (Save {info.slot}): the roster was not written. "
+                         f"{lp.shown_path(exc)}")
+                self.status_var.set(words.splitlines()[0])
+                self._append_log(f"ERROR: {words}\n")
+                messagebox.showerror(title, words, parent=dialog)
+                return
+            self._regrab(dialog)
+            members = "family member" if written.people == 1 else "family members"
+            self.status_var.set(f"Write Family Roster: {_who(info)} (Save {info.slot}): {written.people} {members} "
+                                "written.")
+            self._append_log(vf2_family_roster.describe(written) + "\n")
+            paths = "\n".join(lp.shown_path(p) for p in written.paths)
+            messagebox.showinfo(title, f"The family roster of {_who(info)} (Save {info.slot}) lists {written.people} "
+                                       f"{members}.\n\n{paths}", parent=dialog)
+
+        def choose(index: int) -> None:          # a click on a family (the tests)
+            slot_list.selection_clear(0, "end")
+            slot_list.selection_set(index)
+            refresh()
+
+        go_button.configure(command=start)
+        folder_box.bind("<<ComboboxSelected>>", load_slots)
+        slot_list.bind("<<ListboxSelect>>", refresh)
+        frame.columnconfigure(1, weight=1)
+        folder_box.current(0)
+        load_slots()
+        dialog._vf2_folder_box = folder_box  # type: ignore[attr-defined]
+        dialog._vf2_folder_var = folder_var  # type: ignore[attr-defined]   # kept: a dropped StringVar empties its box
+        dialog._vf2_slot_list = slot_list  # type: ignore[attr-defined]
+        dialog._vf2_problem_var = problem_var  # type: ignore[attr-defined]
+        dialog._vf2_go_button = go_button  # type: ignore[attr-defined]
+        dialog._vf2_start = start  # type: ignore[attr-defined]
+        dialog._vf2_choose = choose  # type: ignore[attr-defined]
         dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
         self._hold(dialog)
         return dialog
@@ -2045,6 +2193,7 @@ class ToolsTabMixin:
                 # changed, and the backup made first.
                 self._append_log(f"Repair Saves & Logs: {report}\n")
                 self._log_links("Repair Saves & Logs", done.backup.links)
+                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
                 message.append(report)
                 ran = True
             elif auto_var.get() != numbering_now["on"]:
@@ -2825,6 +2974,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Last Names: {len(result.renames)} family member(s) renamed.")
+            self._log_history_links("Last Names", where, [info.slot])
             done = f"{len(result.renames)} family member(s) renamed; {len(result.changed)} file(s) changed and read back."
             if result.backup is not None:
                 done += f"\n\nBackup: {result.backup.backup_folder}"
@@ -3260,6 +3410,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Skin Tones: {len(result.changes)} skin tone(s) changed in Save {result.slot}.")
+            self._log_history_links("Skin Tones", where, [result.slot])
             messagebox.showinfo(
                 "Skin Tones",
                 f"{len(result.changes)} skin tone(s) changed (Save {result.slot}, {where.name}) and read back; "
@@ -3617,6 +3768,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Game Speed: Save {info.slot} is now {result.after}.")
+            self._log_history_links("Game Speed", where, [info.slot])
             messagebox.showinfo(
                 "Game Speed",
                 f"\"{name}\" is now {result.after} (Save {info.slot}, {where.name}); it was {result.before}.\n\n"
