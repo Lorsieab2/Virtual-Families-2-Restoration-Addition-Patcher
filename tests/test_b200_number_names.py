@@ -112,7 +112,8 @@ def test_the_number_comes_right_after_the_last_name_and_before_the_tree():
     born = re.search(r"static void Born\(void \*baby\) \{\n    unsigned char \*b = \(unsigned char \*\)baby;\n"
                      r"    const char \*from = OnBirth\(gMother, b\);\n    NumberBorn\(b\);\n", src)
     assert born
-    for k in range(3):
+    assert "    SiblingCount = 0;\n    Born(baby);\n    return NextBirth[0](tree, baby);\n" in src
+    for k in (1, 2):
         assert f"{{ Born(baby); return NextBirth[{k}](tree, baby); }}" in src
     # loaded once the hooks are in, never before
     start = src.index("extern \"C\" __declspec(dllexport) void __cdecl B200LastNames_Startup")
@@ -134,6 +135,21 @@ def test_family_history_hears_where_the_last_name_came_from_once_the_baby_is_num
     assert "Give(baby, last, slot, 0)" in on_birth and "Tell(" not in on_birth
     give = src[src.index("static bool Give("):src.index("static bool UsedNowHas(")]
     assert "Tell(villager, from);" in give and "B200History_LastNameGiven" not in give
+
+
+def test_an_earlier_baby_of_the_same_conception_is_a_namesake():
+    """Impregnate names every baby at the conception and each stays inactive until the delivery (Impregnate writes the
+    baby's active byte 0 right after its AddOffspring; b200_history_sites.py vm_birth makes it active), so counting
+    only the active left an earlier twin out, and twins named alike both kept the name. The babies of this conception
+    so far count, inactive or not (the first baby's call starts the list); any other inactive slot still does not."""
+    src = LASTNAMES.read_text(encoding="utf-8")
+    number_born = src[src.index("static void NumberBorn("):src.index("static void LoadNumbers(")]
+    assert "!IsSibling(v) && (!v[LN_VILLAGER_ACTIVE]" in number_born
+    birth1 = src[src.index("static bool __fastcall Birth1("):src.index("static bool __fastcall Birth2(")]
+    assert birth1.index("SiblingCount = 0;") < birth1.index("Born(baby);")
+    born = src[src.index("static void Born(void *baby)"):]
+    born = born[:born.index("\n}\n")]
+    assert born.index("NumberBorn(b)") < born.index("Siblings[SiblingCount++] = b")
 
 
 def test_the_household_layout_comes_from_the_proved_sites():
@@ -324,6 +340,17 @@ def test_a_baby_with_no_namesake_keeps_its_name(built):
     h = Home(built, NumbersStandIn())
     h.put(1, "Dee Lee", 1, 9, 9)
     assert h.fam.name(h.born(2, "Cid")) == "Cid Lee" and h.numbered() == 0
+
+
+def test_twins_named_alike_are_numbered_though_neither_is_delivered_yet(built):
+    """The second baby of a conception named like the first (inactive until the delivery, as Impregnate leaves it) is
+    numbered; an inactive slot that is no baby of this conception is still no namesake."""
+    h = Home(built, NumbersStandIn())
+    h.put(4, "Cid Lee", 0, 9, 7, active=0)            # an unused slot
+    first = h.born(2, "Cid")
+    h.e.write(first + H.VILLAGER_ACTIVE, b"\0")       # Impregnate: inactive until the delivery
+    second = h.born(3, "Cid")
+    assert h.fam.name(first) == "Cid Lee" and h.fam.name(second) == "Cid Lee II" and h.numbered() == 1
 
 
 def test_a_numbered_name_with_no_room_is_left_for_repair(built):

@@ -120,7 +120,8 @@ class ToolsTabTests(unittest.TestCase):
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
                                  "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
-                                 "Custom Event Library...", "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "Save Folder...", "How to Use..."])
+                                 "Custom Event Library...", "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "Save Folder...",
+                                 "Write Family Roster...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()

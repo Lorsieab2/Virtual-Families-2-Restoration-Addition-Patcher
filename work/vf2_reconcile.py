@@ -305,20 +305,22 @@ def _tree(save, book: vf2_names.Book, slot: int) -> list[Seen]:
     return out
 
 
-def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path]]:
-    """(the numbered Family History files the log is read from, those after a gap in the numbers, never read)."""
+def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path], int]:
+    """(the numbered Family History files the log is read from, those after a gap in the numbers, never read, and the
+    first number missing). A file that is a link is left out of the log (history.files) but is no gap: the files after
+    it are still read, so the gap is the first number with neither a file nor a link."""
     read = history.files(folder, slot)
-    base = gen.slot_root(folder, slot) / "Logs" / "Family History"
+    base = history.history_folder(folder, slot)
+    missing = 1
+    while lp.is_link(base / f"Family History {missing}.txt") or lp.long_path(
+            base / f"Family History {missing}.txt").is_file():
+        missing += 1
     stranded = []
-    try:
-        names = [p for p in lp.iterdir(base) if lp.long_path(p).is_file()] if lp.long_path(base).is_dir() else []
-    except OSError:
-        names = []
-    for p in names:
+    for p in history.every_file(folder, slot):         # never through a link, as history.files
         m = re.fullmatch(r"Family History (\d+)\.txt", p.name)
-        if m and int(m.group(1)) > len(read) + 1:
+        if m and int(m.group(1)) > missing and p not in read:
             stranded.append(p)
-    return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0)))
+    return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0))), missing
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +393,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
     sources: list[Words] = []
 
     # The log: the family's part, its departures and the moment it began.
-    read_files, stranded = _history_files(folder, slot)
+    read_files, stranded, missing = _history_files(folder, slot)
     h = history.read(folder, slot) if read_files else None
     if h is not None:
         history.whole_names(h, book, slot)
@@ -407,7 +409,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         sources.append(lambda tr: tr("reconcile.source_no_log", "the Family History log: none (the Family History Log "
                                      "patch was off, or the family has not been played with it)"))
     for p in stranded:
-        b.ask("file", f"missing|{p.name}", lambda tr, p=p, n=len(read_files) + 1: tr(
+        b.ask("file", f"missing|{p.name}", lambda tr, p=p, n=missing: tr(
             "reconcile.history_gap", "{file} is there but Family History {missing}.txt is not, so {file} and the files "
             "after it are never read: what they hold is lost to every reader.", file=p.name, missing=n),
             [lambda tr: tr("reconcile.keep_removed", "Keep as is (I removed it)")])
@@ -604,10 +606,16 @@ _TEMPORARY = itertools.count(1)             # the temporary files' numbers, neve
 def export(rec: Reconciliation) -> Path:
     """Write the report, in English, through a temporary file of its own moved into place, under EXPORT_GATE (at any
     path length: lp.long_path for the file calls; the path returned is the ordinary one). A write that fails removes
-    its own temporary file, and only that one."""
+    its own temporary file, and only that one. Refused (OSError, nothing written) when the report, or a folder on the
+    way to it from the save folder, is a link (a junction or a symbolic link): the report would land in the place it
+    names."""
     target = report_path(rec.folder, rec.slot)
     data = history.log_bytes(rec.render(E).replace("\n", "\r\n"))
     with EXPORT_GATE:
+        link = history.link_to(rec.folder, target)
+        if link is not None:
+            raise OSError(f"{lp.shown_path(link)} is a link (a junction or a symbolic link) to another place, and "
+                          "nothing is ever written through a link")
         lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
         # In the report's own folder (one volume for os.replace), named for this process, thread and write.
         temporary = target.with_name(f"{target.name}.{os.getpid()}-{threading.get_ident()}-{next(_TEMPORARY)}.tmp")

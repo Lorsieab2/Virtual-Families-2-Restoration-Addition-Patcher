@@ -71,6 +71,9 @@ parent's rule by the name the save stores); the window greys it out and Apply re
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
 Delete, and the Family History DLL's new-family / Start Over wipe of that folder removes it with the old family's
 log (as the Virtual Villagers patcher's record goes with Start Over).
+That wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
+record's `Kept:` line says so. On Start Over the wipe comes first, so the family that was started over leaves no new
+`(earlier family)` file: an earlier one stays.
 
 ## The Last Names window (Tools tab)
 

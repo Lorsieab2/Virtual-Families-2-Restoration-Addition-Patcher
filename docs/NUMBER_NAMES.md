@@ -19,6 +19,7 @@ holders in the logs)".
 | The number is given right after the baby's last name, in the same Impregnate handler, before AddOffspring: the Family Tree, Up to 28 Children's record and every log see the numbered name | `runtime/native/b200lastnames/b200lastnames.cpp` Born -> NumberBorn |
 | Family History is told where the baby's last name came from only after the number, so the Birth record's "Last name from:" line is kept for the numbered name | Born -> Tell (`b200history.cpp` B200History_LastNameGiven, LastNameLine) |
 | Everyone else at home and living counts (active, not left home, health above 0), read from the household array the baby is in | NumberBorn |
+| An earlier twin or triplet of the same conception counts too, though Impregnate keeps every baby inactive until the delivery (twins named alike: the second is numbered); no other inactive slot counts | NumberBorn, Born (Siblings) |
 | The family member who already had the name keeps it until Repair Saves & Logs makes them "I" (in the save and every log, backed up first) | the Repair row |
 | A name already ending in a numeral is left as it is; so is a numbered name longer than the 18 bytes a name keeps | NnNext; NumberBorn |
 | The save's own setting: "auto<TAB>off" in its file keeps every baby's name (no file, or no such line: on) | NnAutoOn; `vf2_number_names.read_auto` |
