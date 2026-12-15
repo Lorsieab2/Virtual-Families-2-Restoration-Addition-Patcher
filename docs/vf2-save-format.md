@@ -50,8 +50,13 @@ Files in the owner's folders the game never writes (player copies): `* - Copy*.l
 Data\Children\<save file name>.dat`, e.g. `Virtual Families 21.ldw.dat` and `Virtual Families
 221.ldw.dat` (`runtime/native/b200kids/b200kids.cpp` `SidecarPath`: the whole save file name plus
 `.dat`); set-aside copies `<name less .dat>.unreadable-N.dat`. The DLL rotates them with the game's
-N -> N+20 rotation. The Time Controls DLL keeps nothing per slot (`vf2time.ini`/`vf2time.log` sit in
-the install's `Virtual Families 2 Patcher Files`).
+N -> N+20 rotation. The Time Controls DLL's settings are not per slot (`vf2time.ini`/`vf2time.log` sit in
+the install's `Virtual Families 2 Patcher Files`), but Choose Time Skip Amount's paid time skip under way is:
+`<save folder>\Virtual Families 2 Patcher Data\Time Skip\<save file name>.dat`
+(`runtime/native/b200time/b200time_time.inc` `SkipFilePath`), moved and deleted with the slot but never copied
+(`src/vf2_copy_slot.py`).
+This file used to say "The Time Controls DLL keeps nothing per slot". That was wrong: it missed the time
+skip file above. A per-slot check must not take it as a settings file either (`src/vf2_log_tools.py`).
 
 ### Where the Back Up / Restore tool's rule differs (`feat/tools-tab`, `src/vf2_save_backup.py`)
 
