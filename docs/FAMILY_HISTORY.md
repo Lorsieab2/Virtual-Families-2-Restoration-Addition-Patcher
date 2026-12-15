@@ -298,9 +298,15 @@ stands.
   Logs' "Babies lost with their mother (never born)" adds what an older Death record lacks of the two (the line
   before its `Head:` line, the record right after it, with the father of her open Conception when the log has one)
   only when the save's dead record of that name and looks still has its pregnancy field set; never twice, never when
-  namesakes share her looks. The log alone proves nothing (the owner, 2026-12-13): her Conception with no Birth (or
-  Divorce or Left Home) after it and then her Death is a NOTE, "may have been expecting when she died; this can't be
-  proved from the logs", and nothing is written.
+  namesakes share her looks. When only the log hints at it (her Conception with no Birth, Divorce or Left Home after
+  it, then her Death, and no dead record of her in the save), the player is asked, as the Virtual Villagers patcher
+  asks (its `plan_lost`; the owner's answer to Q47, 2026-12-14: "Ask like VV"; until then it was a NOTE and nothing
+  was written): "<name> (head h, body b) was expecting N babies, and no Birth follows; <why>. Were the babies lost
+  with her, never born?", with "Yes: her Death record, age A" and "Don't know (add nothing)". Yes adds the two, the
+  record's note `Recorded afterwards (her Conception had no Birth, and her Death record follows it; your answer in
+  Repair Saves & Logs)`, and the answer is kept in the slot's Log Decisions file, so it is not asked again; "Don't
+  know" adds nothing and asks again. A dead record of hers in the save that is not expecting settles it: a NOTE,
+  nothing written.
 - **Family role** (Death, Arrived): `Parent`, `Parent (married in)` or `Child` from the current generation's record;
   children 7 to 28 (Up to 28 Children, not in the record) are `Child` too, read from the executable's `.vf2kidt`
   table that vf2kids_b200.dll keeps; a parent of the generation before is `Grandparent`; anyone else is

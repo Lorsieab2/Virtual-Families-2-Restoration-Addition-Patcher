@@ -495,8 +495,10 @@ last name stays as it is.
 Add babies lost with their mother (ticked when found): a mother who died
 expecting never gives birth, so her Death record gets the line "Nursing: yes,
 2 babies (never born: lost with their mother)" and a "Lost before birth" record
-after it, when the save proves it (the log alone is only a note). The Family
-History log patch writes both itself when it happens.
+after it, when the save proves it. When only the log hints at it, you are
+asked, as in Virtual Villagers: "Yes: her Death record" adds both and keeps
+your answer (not asked again); "Don't know (add nothing)" adds nothing and
+asks again. The Family History log patch writes both itself when it happens.
 Two more rows, ticked when they find something, rename family members the
 same way: Restore names the Details screen cut short (the original game's
 Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole

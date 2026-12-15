@@ -223,6 +223,12 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   are left as they are; an answer such as "give the name back" is kept, not carried out), and the Run Log lists
   every answer kept, changed or cleared. The module is `src/vf2_answered_questions.py`, tested in
   `tests/test_answered_questions.py`.
+  The checklist's **Babies lost with their mother** row asks one question of its own beside them, as the Virtual
+  Villagers patcher's `plan_lost` does (the owner's answer to Q47, 2026-12-14: "Ask like VV"): when only the Family
+  History log hints that a mother died expecting (her Conception with no Birth, then her Death, and no record of her
+  in the save), "Yes: her Death record" adds the Nursing line and the Lost before birth record (backup first, noted
+  as your answer) and then keeps the answer in the same file, so it is not asked again; "Don't know (add nothing)"
+  adds nothing and asks again (`vf2_log_tools.LostQuestion`; tests: `tests/test_repair_backfills.py`).
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
