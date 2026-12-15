@@ -17,12 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(1, str(ROOT / "work"))
 import vf2_save_backup as sb  # noqa: E402
+import vf2_save_layout as layout  # noqa: E402
 import vf2_save_folder as sf  # noqa: E402
 import vf2_save_folder_window as window  # noqa: E402
 
 GAME = "Virtual Families 2 - Modded"
 SAVE = "Virtual Families 2"                 # the game's save files: "Virtual Families 2<N>.ldw"
-DATA = sb.DATA_FOLDER                       # "Virtual Families 2 Patcher Data"
+DATA = layout.DATA                       # "Virtual Families 2 Patcher Data"
 PATCHER = "Virtual Families 2 Patcher"      # vf2_genealogy.PATCHER_FOLDER: each save's Logs and Data
 
 

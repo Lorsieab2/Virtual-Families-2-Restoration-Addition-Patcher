@@ -77,6 +77,7 @@ import vf2_game_text as game_text
 import vf2_long_paths as lp
 import vf2_names as names
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 SLOTS = tuple(reader.FAMILY_SLOTS)
@@ -275,6 +276,7 @@ def _write_atomically(path: Path, data: bytes) -> None:
         raise
     if lp.long_path(path).read_bytes() != data:
         raise RenameError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 @dataclass
