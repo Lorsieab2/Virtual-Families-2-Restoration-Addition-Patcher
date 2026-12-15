@@ -1233,19 +1233,23 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   pick made before. Nobody is ever renamed: eight name events show a new
   name ({chosen}, the event's Chosen: line saying of which sex), drawn
   once when the event starts from the game's own first names (built into
-  the DLL), one no family member has, the same on every line; text only,
-  never written to the save or the Names file. Five can dress their family
-  member in the other sex's style (the gender presentation; the recorded
-  sex never changes), only while Change Sex and Gender Presentation is
-  installed and started (If: presentation available); otherwise another
-  outcome of that choice comes, and Content Filter F27 drops those
-  outcomes. One (A Bold New Hair Color, If: hair available) gives the
-  person a new hairstyle: any other head row of the game's own, as the
-  store's Change Appearance writes it, with Original Looks, the Family
-  Tree, Revive, Last Names and the Family History told (the game has no
-  separate hair color); untagged. Only the
-  Custom Events DLL and the patcher change; tested with their own tests;
-  never tested in a running game.
+  the DLL), one no family member has (a sex the DLL cannot know counts as
+  male, as in Virtual Villagers), the same on every line; with Last Names
+  on, a last name after it: the person's own, the spouse's for the
+  spouse's new name, one of Last Names' list for a coworker's or a
+  teacher's; text only, never written to the save or the Names file. Five
+  can dress their family member in the other sex's style (the gender
+  presentation; the recorded sex never changes), only while Change Sex and
+  Gender Presentation is installed and started (If: presentation
+  available); otherwise another outcome of that choice comes, and Content
+  Filter F27 drops those outcomes. One (A Bold New Hair Color, If: hair
+  available) gives the person a new hairstyle: any other head row of the
+  game's own, as the store's Change Appearance writes it, with Original
+  Looks, the Family Tree, Revive, Last Names and the Family History told
+  (the game has no separate hair color); Content Filter F27 drops those
+  outcomes too, as Virtual Villagers tags its own. Only the Custom Events
+  DLL and the patcher change; tested with their own tests; never tested in
+  a running game.
 
 Have fun! -Lorsieab2 :)
 

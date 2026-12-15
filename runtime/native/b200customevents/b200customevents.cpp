@@ -132,6 +132,8 @@ static const wchar_t *TrTextW(const wchar_t *english) {
 // A text kept in a table: its English is the key the patch-strings list holds (runtime/tools/gen_vf2_patch_strings.py
 // reads TRN as it reads TRW); it is translated with TRW where it is shown.
 #define TRN(text) text
+// A text only the Family History log says (English, as its records are), never shown: not in the template.
+#define LOG_TEXT(english) english
 
 // ---------------------------------------------------------------- dialogs
 // Built in memory (no resource script), like the Virtual Families 1 patcher's; the template counts its own controls.
@@ -2184,7 +2186,7 @@ static bool CeHairMake(int person) {
     if (LastLookFn last = (LastLookFn)gCeLook(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
         last(v, oldHead, oldBody);
     if (HistLookFn changed = (HistLookFn)gCeLook(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
-        changed(person, oldHead, oldBody, head, oldBody, sex, sex, "Random Event");
+        changed(person, oldHead, oldBody, head, oldBody, sex, sex, LOG_TEXT("Random Event"));
     return true;
 }
 
@@ -2354,7 +2356,10 @@ static void MeStoredText(const char *stored, int n, wchar_t *out, int cap) {   /
 
 // {name}: the person's name as the save holds it (drawn whole by the Unicode DLL, as CeWithName's); with Last Names
 // on, the part before the last name. {family}: with Last Names on, the person's last name (the part after the name's
-// last space); else the family's name, the save's player name.
+// last space); else the family's name, the save's player name. That is also {family} when Last Names is on but the
+// name cannot be split (no last name in it, or a short form whose whole name the Names file does not have): then it
+// can be another family's name than the person's own (a spouse who married in and kept a last name, P64), as it was
+// before Last Names split it (the FP review's finding 5: kept, documented).
 static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap);
 
 static void MeNames(int person, wchar_t *name, wchar_t *family, int cap) {
@@ -2416,17 +2421,21 @@ static bool MeSplitLastName(int slot, wchar_t *name, wchar_t *family, int cap) {
 // ---- {chosen}: the new name a name event shows (plan step 8; the owner's answer to Q2, 2026-12-14: "Show a name,
 // like VV"). The Virtual Villagers patcher's new-name role (VVFP-ref origin/main docs/event-collection/
 // cie-v6-binary.md 28; native/vvfp_story_upgrades/story_graph.inc cg_new_name, cg_stranger_name, cg_name_taken): the
-// sex of the list first, then a first name no family member has, ignoring case, else any of the list. Drawn once
-// when the event starts (MePlay), so every line of it shows the same name; nobody is renamed. The name is text only:
-// it is kept in gMeChosen alone, never in the save, the Names file or any other file. The lists are the game's own
-// (b200moreevents_data.inc kMeNames: src/vf2_more_events.py FIRST_NAMES, pinned to the stock executable's); this DLL
-// holds no game address, so it keeps them built in.
-static wchar_t gMeChosen[ME_CHOSEN_ROOM + 1];
+// sex of the list first, then a first name no family member has, ignoring case, else any of the list; with Last Names
+// on, a last name after it (MeDrawChosen). Drawn once when the event starts (MePlay), so every line of it shows the
+// same name; nobody is renamed. The name is text only: it is kept in gMeChosen alone, never in the save, the Names
+// file or any other file. The lists are the game's own (b200moreevents_data.inc kMeNames: src/vf2_more_events.py
+// FIRST_NAMES, pinned to the stock executable's); this DLL holds no game address, so it keeps them built in. Room: a
+// first name of the lists, a space and a whole last name.
+static wchar_t gMeChosen[ME_CHOSEN_ROOM + 1 + CE_WHOLE_NAME];
 
 static char MeFold(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c; }
 
 // Whether `name` (n letters) is a family member's first name: the word before any space of the name the save holds
-// (a short form's first word is the whole name's), ignoring case. Every family member gHost->people lists.
+// (a short form's first word is the whole name's), ignoring case. Every family member gHost->people lists. A short
+// form keeps at least the field's 18 bytes less "999..." of the whole name, and a list name and its space always fit
+// in those (ME_CHOSEN_ROOM + 1 <= 12: tests/test_b200_more_events_chosen.py
+// test_the_new_name_room_fits_a_short_forms_kept_start), so a first word is never cut by the "...".
 static bool MeNameTaken(const char *name, int n) {
     int people[30];
     int count = gHost && gHost->people && gHost->name ? gHost->people(people, 30) : 0;
@@ -2476,17 +2485,51 @@ static int MeFemale(int slot) {
     return g == 1 ? 1 : g == 0 ? 0 : -1;
 }
 
-// The event's new name for `person`: from the list of the sex its Chosen: line says (the person's, the other one, the
-// spouse's, or either by a coin); a sex it cannot know (nobody cast, no spouse at home) is a coin too.
+// Last Names' own list of last names (the one it names new family members from: src/vf2_last_names.POOL, the owner's
+// list then the Virtual Villagers games' 50), for the last name of a new name nobody in the family has.
+#include "../b200lastnames/b200lastnames_pool.h"
+
+// `slot`'s own last name with Last Names on (MeSplitLastName: the part after the name's last space, or the Names
+// file's whole name's for a short form), else empty.
+static void MeOwnLastName(int slot, wchar_t *last, int cap) {
+    static wchar_t name[CE_WHOLE_NAME];
+    last[0] = 0;
+    if (slot < 0) return;
+    PersonName(slot, name, CE_WHOLE_NAME);
+    if (!MeSplitLastName(slot, name, last, cap)) last[0] = 0;
+}
+
+// The event's new name for `person`: a first name from the list of the sex its Chosen: line says (the person's, the
+// other one, the spouse's, or either by a coin). A sex this DLL cannot know (nobody cast, no spouse at home, a sex
+// neither 0 nor 1) is male, as VV's cg_new_name starts female_of at 0 (story_graph.inc 3539-3547): "same sex" then
+// draws a man's name and "other sex" a woman's (the FP review's finding 2).
+// With Last Names on, a last name after it, as cg_new_name's modes give one (story_graph.inc 3550-3590; the main PC's
+// decision on the FP review's finding 1): a new name of the person's own (same sex, other sex) gets the person's own
+// last name and the spouse's (the spouse's sex) the spouse's, as VV's name events do ("last_name": "same": anrel09,
+// anrel10, anrel19's partner); a coworker's or a teacher's (either sex), whom the family does not know, any of Last
+// Names' list (VV's "random"). With Last Names off, or no last name to take, the first name only.
 static void MeDrawChosen(const MeInfo &m, int person) {
     gMeChosen[0] = 0;
     if (!m.chosen) return;
-    int female = -1;
-    if (m.chosen == ME_CHOSEN_SAME) female = MeFemale(person);
-    else if (m.chosen == ME_CHOSEN_OTHER) female = MeFemale(person) < 0 ? -1 : 1 - MeFemale(person);
-    else if (m.chosen == ME_CHOSEN_SPOUSE) female = MeFemale(MeSpouse(person));
-    if (female < 0) female = (int)CeRandom(2);
+    int sex = MeFemale(m.chosen == ME_CHOSEN_SPOUSE ? MeSpouse(person) : person);
+    if (sex < 0) sex = 0;
+    int female = m.chosen == ME_CHOSEN_EITHER ? (int)CeRandom(2) : m.chosen == ME_CHOSEN_OTHER ? 1 - sex : sex;
     MeChosenFrom(kMeNames[female ? 1 : 0]);
+    if (!gMeChosen[0] || !MeLastNamesOn()) return;
+    static wchar_t last[CE_WHOLE_NAME];
+    last[0] = 0;
+    if (m.chosen == ME_CHOSEN_EITHER) {
+        const char *pick = kPool[CeRandom(kPoolCount)];
+        int n = 0;
+        while (pick[n] && n < CE_WHOLE_NAME - 1) { last[n] = (wchar_t)(unsigned char)pick[n]; ++n; }
+        last[n] = 0;
+    } else {
+        MeOwnLastName(m.chosen == ME_CHOSEN_SPOUSE ? MeSpouse(person) : person, last, CE_WHOLE_NAME);
+    }
+    if (!last[0]) return;
+    const size_t room = sizeof(gMeChosen) / sizeof(gMeChosen[0]);
+    wcscat_s(gMeChosen, room, L" ");
+    wcsncat_s(gMeChosen, room, last, _TRUNCATE);
 }
 
 // The text with every placeholder filled for the person and "\n" as the text box's line break; a new string the

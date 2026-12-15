@@ -468,10 +468,10 @@
       "guide": [
         "Adds 28 family-friendly Random Events (2 Email Events and 26 Popup Events) to More Events, in two packs: Families of Every Kind, and Names, Coming Out and Presentation.",
         "Three are only for a same-sex couple at home, and two only for a single adult. Every Random Event Can Happen never changes that.",
-        "They are adapted from the owner's own anthology of events. Nobody is ever renamed by them: eight show a new name drawn from the game's own first names, one nobody in the family has.",
+        "Adapted from the owner's own anthology. Nobody is ever renamed: eight show a new name from the game's own first names, one nobody in the family has (with Last Names, a last name too).",
         "Five can dress their family member in the other sex's style (the recorded sex stays), only while Change Sex and Gender Presentation is installed and started; otherwise another outcome comes.",
         "One gives their family member a new hairstyle, any other one of the game's own, as Change Appearance gives it.",
-        "They come as More Events' own do: as natural Random Events and from Pick an Event. They follow the Content Filters (F27 drops a change of style) and Content Notes.",
+        "They come as More Events' own do: as natural Random Events and from Pick an Event. They follow the Content Filters (F27 drops a change of style or hairstyle) and Content Notes.",
         "With it off, none of them comes, and Pick an Event does not list them. Needs More Events (and Custom Events): ticking it ticks them.",
         "Off by default; Owner's Defaults and Select All Patches tick it."
       ]

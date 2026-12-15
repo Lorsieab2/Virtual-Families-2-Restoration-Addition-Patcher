@@ -615,7 +615,7 @@ static const MeInfo gMoreEvents[ME_COUNT] = {
     { TRN(L"The Person They Have Always Been"), 2, 380, -1, 0x8u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x04000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 5, 0, 0, 0, 0, 0 }, 0, 2, gMeP91, 1 },   // P62
     { TRN(L"Changing Together"), 2, 380, -1, 0x200u, 0x00000000u, { 0x04000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u }, { 5, 0, 0, 0, 0, 0, 0, 0 }, 0, 0, gMeP92, 1 },   // P63
     { TRN(L"New to the Family, New Name"), 2, 380, -1, 0x200u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u }, { 0, 0, 0, 0, 0, 0, 0, 0 }, 0, 1, gMeP93, 1 },   // P64
-    { TRN(L"A Bold New Hair Color"), 2, 280, -1, 0x0u, 0x00000000u, { 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u }, { 6, 0, 6, 0, 6, 0, 0, 0 }, 0, 0, gMeP94, 1 },   // P65
+    { TRN(L"A Bold New Hair Color"), 2, 280, -1, 0x0u, 0x00000000u, { 0x04000000u, 0x00000000u, 0x04000000u, 0x00000000u, 0x04000000u, 0x00000000u, 0x00000000u, 0x00000000u }, { 6, 0, 6, 0, 6, 0, 0, 0 }, 0, 0, gMeP94, 1 },   // P65
 };
 // {chosen}: the game's own first names (FIRST_NAMES), male then female, one comma list each as the game keeps
 // them, and the longest one's letters.

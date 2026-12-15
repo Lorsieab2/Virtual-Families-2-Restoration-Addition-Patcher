@@ -129,6 +129,20 @@ def test_unknown_names_are_still_refused():
     assert 'L"{chosen}"' in fill and 'gMeChosen[0] ? gMeChosen : TRW(L"someone")' in fill
 
 
+def test_a_mis_cased_placeholder_is_refused():
+    """FP review finding 4: "(chosen)" or "(CHOSEN)" passed the checks and showed as written. A "(...)" that is a
+    placeholder but for its letters' case is refused; the real ones, both cases of the pronouns among them, pass."""
+    for word, right in (("(chosen)", "(Chosen)"), ("(CHOSEN)", "(Chosen)"), ("(name)", "(Name)"),
+                        ("(SPOUSE)", "(Spouse)"), ("(HE/SHE)", "(he/she)"), ("(His/her)", "(his/her)")):
+        ev = _parse(f"(Name) goes by {word} now.")
+        assert not ev.ok and any(f"{word} is written in the wrong case" in p and right in p
+                                 for p in ev.problems), (word, ev.problems)
+    for word in ("(he/she)", "(He/She)", "(his/her)", "(His/Her)", "(Family)"):
+        assert _parse(f"(Name) says {word} now.").ok, word
+    assert _parse("(Name) waves (a little) at the neighbors.").ok          # words in brackets are no placeholder
+    assert not any(me.token_problem(ev) for ev in me.all_events())
+
+
 def test_a_translation_keeps_the_new_name():
     english = "{name} goes by {chosen} now."
     assert tf.check_translation(english, "{name} s'appelle {chosen} maintenant.", "fr")[0] == []
@@ -164,7 +178,7 @@ def test_the_spouse_rule_keeps_the_spouse_need():
 def test_the_draw_is_vvs_and_never_writes_a_name():
     draw = _body("static void MeDrawChosen(const MeInfo &m, int person) {")
     assert "MeChosenFrom(kMeNames[female ? 1 : 0]);" in draw and "CeRandom(2)" in draw
-    for rule in ("ME_CHOSEN_SAME", "ME_CHOSEN_OTHER", "ME_CHOSEN_SPOUSE", "MeSpouse(person)"):
+    for rule in ("ME_CHOSEN_OTHER", "ME_CHOSEN_SPOUSE", "ME_CHOSEN_EITHER", "MeSpouse(person)"):   # same: the person's
         assert rule in draw, rule
     pick = _body("static void MeChosenFrom(const char *list) {")
     assert "for (int pass = 0; pass < 2; ++pass)" in pick and "MeNameTaken(" in pick and "CeRandom(" in pick
@@ -180,7 +194,52 @@ def test_the_draw_is_vvs_and_never_writes_a_name():
     for body in (draw, pick, taken):
         for writer in ("WriteFile", "WritePrivateProfile", "fopen", "->effect(", "strcpy", "B200History"):
             assert writer not in body, writer
-    assert "static wchar_t gMeChosen[ME_CHOSEN_ROOM + 1];" in DLL
+    assert "static wchar_t gMeChosen[ME_CHOSEN_ROOM + 1 + CE_WHOLE_NAME];" in DLL
+
+
+def test_an_unknown_sex_is_male_as_vvs():
+    """FP review finding 2: VV's cg_new_name starts female_of at 0 (story_graph.inc 3539-3547), so with nobody cast
+    "same" draws a man's name and "other" a woman's; only "either" tosses a coin. The DLL tossed a coin for any sex it
+    could not know (nobody cast, no spouse at home, or ME_Q_GENDER neither 0 nor 1)."""
+    draw = _body("static void MeDrawChosen(const MeInfo &m, int person) {")
+    assert "if (sex < 0) sex = 0;" in draw                              # unknown: male, as VV's female_of = 0
+    assert draw.count("CeRandom(2)") == 1
+    assert "m.chosen == ME_CHOSEN_EITHER ? (int)CeRandom(2)" in draw    # only either sex is a coin
+    assert "m.chosen == ME_CHOSEN_OTHER ? 1 - sex : sex" in draw
+    assert "if (female < 0) female = (int)CeRandom(2);" not in draw
+
+
+def test_with_last_names_the_new_name_gets_a_last_name_as_vvs():
+    """FP review finding 1, the main PC's decision (b): match VV. With Last Names on, VV's cg_new_name (story_graph.inc
+    3550-3590) gives the new name a last name by its role's mode: anrel09, anrel10 and anrel19 use "same", the
+    villager's own. Here: a new name of the person's own (same sex, other sex) gets the person's last name, the
+    spouse's (the spouse's sex) the spouse's, and a coworker's or a teacher's (either sex), whom the family does not
+    know, any of Last Names' own list (VV's "random"). With Last Names off, the first name only."""
+    draw = _body("static void MeDrawChosen(const MeInfo &m, int person) {")
+    assert "if (!gMeChosen[0] || !MeLastNamesOn()) return;" in draw
+    assert "MeOwnLastName(m.chosen == ME_CHOSEN_SPOUSE ? MeSpouse(person) : person, last, CE_WHOLE_NAME);" in draw
+    assert "kPool[CeRandom(kPoolCount)]" in draw
+    assert draw.index("MeChosenFrom(") < draw.index("MeLastNamesOn()")
+    own = _body("static void MeOwnLastName(int slot, wchar_t *last, int cap) {")
+    assert "MeSplitLastName(slot, name, last, cap)" in own and "PersonName(slot, name, CE_WHOLE_NAME);" in own
+    assert '#include "../b200lastnames/b200lastnames_pool.h"' in DLL
+    pool = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames_pool.h").read_text(encoding="utf-8")
+    assert "static const char *const kPool[]" in pool and "static const unsigned kPoolCount" in pool
+
+
+def test_the_new_name_room_fits_a_short_forms_kept_start():
+    """FP review finding 3: MeNameTaken compares a list name with the first word of the name the save holds, which for
+    a long name is its short form: the longest start that fits the 18-byte field with "..." up to "999..." (6 bytes;
+    vf2_names.short_form, b200names.inc ShortFor), so at least MEMBER_ROOM - 6 bytes of the whole name. A list name
+    and the space after it always fit in those, so a family member's first word is never cut by the "..."."""
+    import vf2_names as names
+
+    def fits(room: int) -> bool:
+        return room + 1 <= names.MEMBER_ROOM - 6
+    assert names.MEMBER_ROOM == 18 and fits(me.chosen_room())
+    assert not fits(12)                                                # a 12-letter name would be cut: refused
+    head = names.short_form("Capadocia Wolfeschlegel", names.MEMBER_ROOM, {})
+    assert head.startswith("Capadocia ") and head.endswith("...")
 
 
 def test_the_lists_are_the_games_own():
@@ -205,7 +264,8 @@ def test_the_worst_case_fits_the_popup():
     (Name) and (Spouse), the longest list name for (Chosen)), fits the room the test popup's stand-in gives a result
     (8 KB), and MeFill allocates each text's exact filled length (it counts each word's)."""
     whole = "W" * 1200
-    worst = {"{name}": whole, "{spouse}": whole, "{family}": whole, "{chosen}": "W" * me.chosen_room(),
+    worst = {"{name}": whole, "{spouse}": whole, "{family}": whole,
+             "{chosen}": "W" * me.chosen_room() + " " + whole,          # with Last Names: a whole last name
              "{he}": "she", "{He}": "She", "{his}": "her", "{His}": "Her", "{him}": "her", "{Him}": "Her",
              "{himself}": "herself"}
 
@@ -307,6 +367,19 @@ int wmain(int argc, wchar_t **argv) {
                 }
         return 0;
     }
+    if (!wcscmp(what, L"last")) {                 // N|chosen|person|name: with the Last Names stand-in (argv[2])
+        if (argc < 3 || !LoadLibraryW(argv[2])) return 3;
+        static MeInfo m;
+        int persons[] = { 3, 9, 11, -1 };
+        for (int c = 1; c <= 4; ++c)
+            for (int p : persons)
+                for (int r = 0; r < 20; ++r) {
+                    m.chosen = c;
+                    MeDrawChosen(m, p);
+                    printf("N|%d|%d|", c, p); Put(gMeChosen); printf("\n");
+                }
+        return 0;
+    }
     if (!wcscmp(what, L"from")) {                 // L|name: one list (argv[2], ASCII), 30 draws; F|a line filled
         static char list[256];
         WideCharToMultiByte(CP_ACP, 0, argv[2], -1, list, sizeof list, 0, 0);
@@ -353,6 +426,30 @@ def harness(tmp_path_factory):
     return exe
 
 
+# Last Names "installed" (its status block's `installed`, word 4: b200customevents.cpp MeLastNamesOn)
+LAST_NAMES_STAND_IN = r'''
+extern "C" __declspec(dllexport) volatile unsigned B200LastNames_Status[9] = { 0, 1u, 0, 0, 1u, 0, 0, 0, 0 };
+int __stdcall DllMain(void *, unsigned long, void *) { return 1; }
+'''
+
+
+@pytest.fixture(scope="module")
+def last_names(harness):
+    tmp = harness.parent / "stand-in"
+    tmp.mkdir(exist_ok=True)
+    src = tmp / "vf2lastnames_b200.cpp"
+    src.write_text(LAST_NAMES_STAND_IN, encoding="utf-8")
+    dll = tmp / "vf2lastnames_b200.dll"
+    bat = tmp / "build.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /LD /MT "{src}" /Fo"{tmp}\\\\" /Fe"{dll}" || exit /b 1\r\n',
+                   encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0 and dll.is_file(), build.stdout + build.stderr
+    return dll
+
+
 def run(harness, *args: str) -> list[list[str]]:
     out = subprocess.run([str(harness), *args], capture_output=True, timeout=120)
     assert out.returncode == 0, out.stderr
@@ -370,13 +467,34 @@ def test_the_sex_rule(harness):
     assert draws[(1, 3)] <= female and draws[(1, 5)] <= male and draws[(1, 9)] <= female     # the person's own
     assert draws[(2, 3)] <= male and draws[(2, 5)] <= female and draws[(2, 9)] <= male       # the other one
     assert draws[(3, 3)] <= male and draws[(3, 5)] <= female                                 # the spouse's
-    for c in (1, 2, 3, 4):
-        assert draws[(c, -1)] <= male | female
-    either = draws[(4, 3)] | draws[(4, 5)] | draws[(4, 9)]
+    # a sex it cannot know is male, as VV's (female_of 0): nobody cast, or no spouse at home
+    assert draws[(1, -1)] <= male and draws[(2, -1)] <= female and draws[(3, -1)] <= male
+    assert draws[(3, 9)] <= male
+    either = draws[(4, 3)] | draws[(4, 5)] | draws[(4, 9)] | draws[(4, -1)]
     assert either & (male - female) and either & (female - male)                              # either: both lists
-    assert draws[(3, 9)] & (male - female) and draws[(3, 9)] & (female - male)                # no spouse: a coin
     for names in draws.values():
         assert not {n.lower() for n in names} & FAMILY, names
+
+
+def test_with_last_names_the_new_name_has_a_last_name(harness, last_names):
+    """With Last Names on (its stand-in installed): a new name of the person's own gets the person's last name ("Ann
+    Smith" draws "<name> Smith", "LUNA Lee" "<name> Lee"), the spouse's the spouse's ("Max Smith"), a coworker's or a
+    teacher's one of Last Names' list; a person with no last name ("zoe") gets the first name only, and so does
+    nobody cast. The first name is still the list's of the sex the line says."""
+    male, female = set(me.FIRST_NAMES[0]), set(me.FIRST_NAMES[1])
+    pool = set(re.findall(r'"([A-Za-z]+)"', (ROOT / "runtime" / "native" / "b200lastnames" /
+                                              "b200lastnames_pool.h").read_text(encoding="utf-8")))
+    draws: dict[tuple[int, int], list[list[str]]] = {}
+    for _n, c, p, name in run(harness, "last", str(last_names)):
+        draws.setdefault((int(c), int(p)), []).append(name.split(" "))
+    assert all(len(n) == 2 and n[0] in female and n[1] == "Smith" for n in draws[(1, 3)])       # Ann's own
+    assert all(len(n) == 2 and n[0] in male and n[1] == "Lee" for n in draws[(2, 9)])           # LUNA Lee's own
+    assert all(len(n) == 2 and n[0] in male and n[1] == "Smith" for n in draws[(3, 3)])         # Max Smith's
+    assert all(len(n) == 1 and n[0] in female for n in draws[(1, 11)])                          # zoe: none
+    assert all(len(n) == 1 and n[0] in male for n in draws[(1, -1)])                            # nobody cast
+    either = draws[(4, 3)] + draws[(4, 9)] + draws[(4, 11)] + draws[(4, -1)]
+    assert all(len(n) == 2 and n[0] in male | female and n[1] in pool for n in either)
+    assert len({n[1] for n in either}) > 1                                                      # drawn, not fixed
 
 
 def test_the_name_differs_from_every_family_members(harness):
