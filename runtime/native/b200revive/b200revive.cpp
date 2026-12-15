@@ -221,10 +221,17 @@ static int ReadSidecar(const char *path, unsigned char (*out)[kEntry], unsigned 
     return 1;
 }
 
-static void SetAside(const char *path) {
+// An unreadable file set aside beside itself ("<name>.unreadable-<k>.dat", the first name free): never routed, never
+// over another file, never deleted. True when it moved; when it did not, vf2revive.log says so (the file, Windows'
+// error, and that it was kept where it is: save_layout.h), never silently.
+static bool SetAside(const char *path) {
     char aside[MAX_PATH + 80];
+    static char note[VF2_LAYOUT_ASIDE_NOTE];
     unsigned n = Length(path);
-    if (n < 4 || n + 24 >= sizeof(aside)) return;
+    if (n < 4 || n + 24 >= sizeof(aside)) {
+        AppendLog(vf2_layout_aside_note(path, ERROR_FILENAME_EXCED_RANGE, note, sizeof(note)));
+        return false;
+    }
     for (unsigned k = 1; k < 1000; ++k) {
         Copy(aside, path, n - 4);
         unsigned m = n - 4;
@@ -236,8 +243,13 @@ static void SetAside(const char *path) {
         do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
         while (d) aside[m++] = digits[--d];
         Copy(aside + m, ".dat", 5);
-        if (!Exists(aside)) { MoveFileExA(path, aside, 0); return; }
+        if (Exists(aside)) continue;
+        if (MoveFileExA(path, aside, 0)) return true;
+        AppendLog(vf2_layout_aside_note(path, GetLastError(), note, sizeof(note)));
+        return false;
     }
+    AppendLog(vf2_layout_aside_note(path, ERROR_ALREADY_EXISTS, note, sizeof(note)));   // no name left
+    return false;
 }
 
 static int MakeFile(const unsigned char *save, unsigned saveLen) {     // into FileBuffer, sorted as make_file
@@ -402,18 +414,21 @@ static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     unsigned long long hash = 0;
     unsigned size = 0, n = 0;
     int r = ReadSidecar(side, scratch, &n, &hash, &size);
+    bool kept = false;                         // an unreadable file that could not be set aside: never replaced
     if (r > 0 && ReadFileAll(prevSave, SaveBuffer, sizeof(SaveBuffer), &got) && got == size &&
         Fnv(SaveBuffer, got) == hash) {
         unsigned prevN = 0;
         unsigned long long ph = 0;
         unsigned ps = 0;
-        if (ReadSidecar(prevSide, scratch, &prevN, &ph, &ps) < 0) SetAside(prevSide);
-        MoveFileExA(side, prevSide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        // an unreadable file there is set aside first; one that could not be is never replaced
+        if (ReadSidecar(prevSide, scratch, &prevN, &ph, &ps) >= 0 || SetAside(prevSide))
+            MoveFileExA(side, prevSide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     } else if (r < 0) {
-        SetAside(side);
+        kept = !SetAside(side);
     }
     CaptureTheDead(SRC_THIS_SAVE);
     if (!EntryCount) { B200Revive_Status.lastSave = 2; return ok; }
+    if (kept) { B200Revive_Status.lastSave = 3; return ok; }
     if (!ReadFileAll(save, SaveBuffer, sizeof(SaveBuffer), &got) || !got) { B200Revive_Status.lastSave = 3; return ok; }
     int len = MakeFile(SaveBuffer, got);
     B200Revive_Status.lastSave = WriteReplace(side, link, FileBuffer, (unsigned)len) ? 1 : 3;

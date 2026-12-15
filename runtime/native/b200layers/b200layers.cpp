@@ -626,6 +626,13 @@ static void LogLink(const char *link, const char *written) {
     Log("%s", 0, 0, vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
+// An unreadable file that could not be set aside: the file, Windows' error, and that it was kept where it is
+// (save_layout.h). Never silent.
+static void LogAside(const char *path, DWORD error) {
+    char note[VF2_LAYOUT_ASIDE_NOTE];
+    Log("%s", 0, 0, vf2_layout_aside_note(path, error, note, sizeof(note)));
+}
+
 static void EnsureFolders(const char *layers) {
     char path[MAX_PATH];
     unsigned n = Length(layers);
@@ -757,21 +764,25 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
 static bool MoveAside(const char *path) {
     char aside[kSidecarPathCap + 32];
     unsigned n = Length(path);
-    if (n < 4 || n + 17 > sizeof(aside)) return false;
-    Copy(aside, path, n - 4);
-    for (unsigned k = 1; k < 1000; ++k) {
-        unsigned m = n - 4;
-        static const char mid[] = ".unreadable-";
-        Copy(aside + m, mid, sizeof(mid) - 1);
-        m += sizeof(mid) - 1;
-        char digits[4];
-        unsigned d = 0, v = k;
-        do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
-        while (d) aside[m++] = digits[--d];
-        Copy(aside + m, ".dat", 5);
-        if (MoveFileExA(path, aside, 0)) return true;
-        if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) return false;
+    DWORD error = ERROR_FILENAME_EXCED_RANGE;
+    if (n >= 4 && n + 17 <= sizeof(aside)) {
+        Copy(aside, path, n - 4);
+        for (unsigned k = 1; k < 1000; ++k) {
+            unsigned m = n - 4;
+            static const char mid[] = ".unreadable-";
+            Copy(aside + m, mid, sizeof(mid) - 1);
+            m += sizeof(mid) - 1;
+            char digits[4];
+            unsigned d = 0, v = k;
+            do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
+            while (d) aside[m++] = digits[--d];
+            Copy(aside + m, ".dat", 5);
+            if (MoveFileExA(path, aside, 0)) return true;
+            error = GetLastError();
+            if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) break;
+        }
     }
+    LogAside(path, error);
     return false;
 }
 

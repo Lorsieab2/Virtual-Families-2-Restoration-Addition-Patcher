@@ -7,8 +7,13 @@ picks (docs/per-save-folders.md section 5).
   b200revive, b200time's Time Skip, b200unicode's Names writer and b200history's Names reader) asks it; no native
   source but the router builds a path in "Virtual Families 2 Patcher Data" or a save's own Data\\<Kind> itself (Custom
   Events never moves); every writer logs the link note; the Time Skip's removal takes both places;
+  every set-aside of an unreadable file (".unreadable-<k>.dat": unrouted, never over another file) that fails is
+  logged (vf2_layout_aside_note: the file, Windows' error, and that it was kept where it is);
 * with Visual Studio (VF2_VCVARS32): the header is compiled (/W4 /WX, as the DLLs are) into a small harness and asked
   the same questions as vf2_save_layout on real folders in tmp_path, one test per rule. The answers are the same.
+  A set-aside rename that REALLY fails (the file held open by another program; a folder, a read-only file or a
+  junction at the name) gives its line, keeps the file byte for byte and writes nothing through the link, and the
+  error words are Windows' own.
 
 The DLLs' own runs (a file in the save's own folder read and written there, a link logged) are in
 tests/test_b200_revive.py (its real-DLL harness) and the emulator worlds, whose file systems answer the router's
@@ -230,6 +235,67 @@ def test_the_writers_log_lines_hold_the_whole_note():
         assert re.search(r"else if \(f\[0\] == '%' && f\[1\] == 's'\)|if \(f\[0\] == '%' && f\[1\] == 's'\)", text)
 
 
+# Every set-aside of an unreadable file ("<name>.unreadable-<k>.dat", the main PC's ruling): source -> its function.
+SET_ASIDES = {
+    "b200kids/b200kids.cpp": "MoveAside",
+    "b200outfits/b200outfits.cpp": "MoveAside",
+    "b200skin/b200skin.cpp": "MoveAside",
+    "b200slots/b200slots.cpp": "MoveAside",
+    "b200layers/b200layers.cpp": "MoveAside",
+    "b200revive/b200revive.cpp": "SetAside",
+}
+ASIDE_LOGGED = re.compile(r"LogAside\(path, [\w]+\);|AppendLog\(vf2_layout_aside_note\(path, [\w()]+, note, sizeof\(note\)\)\);")
+
+
+def function_body(text: str, name: str) -> str:
+    found = re.search(rf"^static [^\n;]*\b{name}\([^)]*\) \{{\n(.*?)^\}}\n", text.replace("\r\n", "\n"), re.S | re.M)
+    assert found, name
+    return found.group(1)
+
+
+def silent_set_aside_failures(code: str) -> list[str]:
+    """Every way out of a set-aside function `code` (its body) that leaves the file where it was without logging it:
+    each `return false` must come right after the line logging vf2_layout_aside_note."""
+    lines = [line.strip() for _n, line in code_lines(code) if line.strip()]
+    return [line for i, line in enumerate(lines)
+            if re.search(r"\breturn( false)?;", line) and not (i > 0 and ASIDE_LOGGED.fullmatch(lines[i - 1]))]
+
+
+def test_a_set_aside_that_fails_is_never_silent():
+    """The main PC's ruling: the set-aside stays unrouted (beside the file, where it was read) and never replaces
+    anything (no MOVEFILE_REPLACE_EXISTING), but a rename that fails is logged in the DLL's own log:
+    vf2_layout_aside_note names the file, Windows' error (its number and words) and says it was kept where it is."""
+    for relative, name in SET_ASIDES.items():
+        text = (NATIVE / relative).read_text(encoding="utf-8")
+        code = function_body(text, name)
+        assert re.findall(r"MoveFileExA\(([^()]*)\)", code) == ["path, aside, 0"], relative
+        assert ".unreadable-" in code and "vf2_layout_" not in code.replace("vf2_layout_aside_note(", ""), relative
+        assert silent_set_aside_failures(code) == [], relative
+        if "LogAside(" in code:
+            log = function_body(text, "LogAside")
+            assert "vf2_layout_aside_note(path, error, note, sizeof(note))" in log, relative
+            assert "char note[VF2_LAYOUT_ASIDE_NOTE];" in log, relative
+
+
+def test_an_unreadable_revive_file_that_could_not_be_set_aside_is_never_replaced():
+    """b200revive's save: an unreadable file at N+20 that could not be set aside is not replaced by the rotation,
+    nor an unreadable file at N by the new one, so the log's "kept where it is" stays true."""
+    save = function_body((NATIVE / "b200revive" / "b200revive.cpp").read_text(encoding="utf-8"), "__fastcall SaveHook")
+    assert re.search(r"if \(ReadSidecar\(prevSide, [^;]*\) >= 0 \|\| SetAside\(prevSide\)\)\s*MoveFileExA\(side, prevSide,",
+                     save)
+    assert "kept = !SetAside(side);" in save and "if (kept) { B200Revive_Status.lastSave = 3; return ok; }" in save
+    assert save.index("if (kept)") < save.index("WriteReplace(side")
+
+
+def test_the_silent_set_aside_scan_finds_a_silent_one():
+    assert silent_set_aside_failures(
+        "    if (n < 4) return false;\n"
+        "        if (!Exists(aside)) { MoveFileExA(path, aside, 0); return; }\n"
+        "    LogAside(path, error);\n"
+        "    return false;\n") == ["if (n < 4) return false;",
+                                   "if (!Exists(aside)) { MoveFileExA(path, aside, 0); return; }"]
+
+
 # ===================================================================== with Visual Studio: the compiled router
 
 HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/test_save_layout_native.py).
@@ -239,6 +305,9 @@ HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/
 //   remove <older>            removed
 //   note <link> <written>     the writer's log line
 //   kinds                     <id> <tab> <folder> <tab> <extension>, one line each
+//   aside <file> <name>       the DLLs' set-aside rename, MoveFileExA(file, name, 0): "moved", or "kept" <tab>
+//                             Windows' error <tab> the line the DLL then logs (vf2_layout_aside_note)
+//   asidenote <file> <error>  that line for this error number
 #include "save_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -267,6 +336,17 @@ int main() {
         } else if (!lstrcmpA(field[0], "note") && count == 3) {
             char note[2 * VF2_LAYOUT_CAP + 64];
             printf("%s\n", vf2_layout_link_note(field[1], field[2], note, sizeof(note)));
+        } else if (!lstrcmpA(field[0], "aside") && count == 3) {
+            char note[VF2_LAYOUT_ASIDE_NOTE];
+            if (MoveFileExA(field[1], field[2], 0)) {
+                printf("moved\n");
+            } else {
+                DWORD error = GetLastError();
+                printf("kept\t%lu\t%s\n", error, vf2_layout_aside_note(field[1], error, note, sizeof(note)));
+            }
+        } else if (!lstrcmpA(field[0], "asidenote") && count == 3) {
+            char note[VF2_LAYOUT_ASIDE_NOTE];
+            printf("%s\n", vf2_layout_aside_note(field[1], (DWORD)strtoul(field[2], 0, 10), note, sizeof(note)));
         } else if (!lstrcmpA(field[0], "kinds")) {
             for (int k = 0; k < VF2_KIND_COUNT; ++k)
                 printf("%d\t%s\t%s\n", k, vf2_layout_kind_name(k), vf2_layout_kind_ext(k));
@@ -746,3 +826,96 @@ def test_a_link_on_the_way_to_a_place_too_long_is_still_logged(router, helpers, 
             assert line == expected
     assert (layout.log_written(old) is None) == (where == "at-the-helper")
     assert helper_place(helpers, "helper", old, ".tmp", file_link) == (str(plus(old, ".tmp")), str(link))
+
+
+# ---------------------------------------------------------------- a set-aside that fails (the main PC's ruling)
+# Windows' own English words for the errors a rename beside the file gives (save_layout.h vf2_layout_error_words).
+WORDS = {
+    2: "The system cannot find the file specified",
+    3: "The system cannot find the path specified",
+    5: "Access is denied",
+    19: "The media is write protected",
+    21: "The device is not ready",
+    32: "The process cannot access the file because it is being used by another process",
+    33: "The process cannot access the file because another process has locked a portion of the file",
+    80: "The file exists",
+    123: "The filename, directory name, or volume label syntax is incorrect",
+    161: "The specified path is invalid",
+    183: "Cannot create a file when that file already exists",
+    206: "The filename or extension is too long",
+}
+
+
+def aside_note(path: Path, error: int, words: str | None = None) -> str:
+    return (f"The unreadable file {path} could not be set aside (Windows error {error}: "
+            f"{WORDS[error] if words is None else words}), so it was kept where it is.")
+
+
+def damaged_file(tmp_path: Path) -> tuple[Path, bytes]:
+    data = b"VF2KIDS damaged \x00\xff" * 7
+    return put(old_children(tmp_path / "save"), data), data
+
+
+def aside_name(file: Path, k: int = 1) -> Path:
+    return file.with_name(file.name[:-len(".dat")] + f".unreadable-{k}.dat")
+
+
+def test_a_set_aside_of_a_file_another_program_holds_is_logged_and_kept(router, tmp_path):
+    """A REAL failing rename: another program holds the unreadable file open (no FILE_SHARE_DELETE), so the DLLs'
+    MoveFileExA(file, "<name>.unreadable-1.dat", 0) fails. The line names the file, Windows' error 32 and its words,
+    and says it was kept where it is; the file is still there, byte for byte, and nothing was made beside it."""
+    file, data = damaged_file(tmp_path)
+    with open(file, "rb"):
+        (answer,) = router(f"aside\t{file}\t{aside_name(file)}")
+    assert answer.split("\t") == ["kept", "32", aside_note(file, 32)]
+    assert file.read_bytes() == data and not aside_name(file).exists()
+
+
+@pytest.mark.parametrize("what", ["folder", "read-only file", "junction"])
+def test_a_set_aside_name_that_is_taken_is_never_written_over_or_through(router, tmp_path, junction, what):
+    """A folder, a read-only file or a junction (to a folder outside) already at "<name>.unreadable-1.dat": the
+    rename refuses (Windows error 183: the DLLs then try the next number), its line names it, the file stays where it
+    was, byte for byte, and nothing was written over the name or through the link."""
+    file, data = damaged_file(tmp_path)
+    name = aside_name(file)
+    outside = tmp_path / "Outside"
+    if what == "folder":
+        name.mkdir()
+    elif what == "read-only file":
+        name.write_bytes(b"kept")
+        os.chmod(name, 0o444)
+    else:
+        junction(name, outside)
+    try:
+        (answer,) = router(f"aside\t{file}\t{name}")
+        assert answer.split("\t") == ["kept", "183", aside_note(file, 183)]
+        assert file.read_bytes() == data
+        if what == "folder":
+            assert name.is_dir() and not any(name.iterdir())
+        elif what == "read-only file":
+            assert name.read_bytes() == b"kept"
+        else:
+            assert lp.is_link(name) and not any(outside.iterdir())
+    finally:
+        if what == "read-only file":
+            os.chmod(name, 0o666)
+
+
+def test_a_set_aside_that_works_says_nothing(router, tmp_path):
+    file, data = damaged_file(tmp_path)
+    assert router(f"aside\t{file}\t{aside_name(file)}") == ["moved"]
+    assert aside_name(file).read_bytes() == data and not file.exists()
+
+
+def test_the_error_words_are_windows_own(router, tmp_path):
+    """The router's table is Windows' own English words (FormatMessage), without the final period; an error not in
+    it gets FormatMessage's words."""
+    import ctypes
+    if ctypes.FormatError(5) != "Access is denied.":
+        pytest.skip("Windows here does not give its error words in English")
+    file = tmp_path / "Virtual Families 21.ldw.dat"
+    for error, words in WORDS.items():
+        assert words == ctypes.FormatError(error).rstrip(". ")
+        assert router(f"asidenote\t{file}\t{error}") == [aside_note(file, error)]
+    other = 1224                    # not in the table: a user-mapped section
+    assert router(f"asidenote\t{file}\t{other}") == [aside_note(file, other, ctypes.FormatError(other).rstrip(". "))]
