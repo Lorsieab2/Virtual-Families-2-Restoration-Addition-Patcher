@@ -105,8 +105,9 @@ build, the first-load cross-check and its re-arm markers, and its questions to t
 Not copied from Virtual Families 1, because Virtual Families 2 does not have it or its docs do not establish it:
     * the second older copy N+40: Virtual Families 2 keeps only N+20 (docs/vf2-save-format.md section 1, "N+40
       files: none");
-    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's files sit
-      beside the game, docs/vf2-save-format.md section 1);
+    * the `Slot <N>.ini` check: Virtual Families 2 keeps no per-slot settings file (the Time Controls DLL's settings
+      sit beside the game; its only per-slot file is a paid time skip under way, not a setting, docs/vf2-save-format.md
+      section 1);
     * the ranges of dirtiness, the toilet need (poo) and fertility: no Virtual Families 2 doc or code states their
       setters' ranges, so they are not checked;
     * the upper end of happiness and hunger: runtime/native/b200story/b200story.cpp says SetHappiness and SetHunger
@@ -167,6 +168,9 @@ RANGES = (
 # The sidecars beside each save (vf2_copy_slot.SIDECAR_FOLDERS: b200kids / b200outfits / b200skin SidecarPath,
 # vf2_revive), each read as its DLL reads it.
 SIDECARS = tuple((kind, copy_slot.SIDECAR_WHAT[kind] + " file") for kind in copy_slot.SIDECAR_FOLDERS)
+# Why the Family History log is not checked when it, or a folder on its way, is a link (vf2_family_history.links).
+HISTORY_BEHIND_A_LINK = ("not checked: the Family History log is reached through a link (a junction or a symbolic "
+                         "link) to another place, and a log is never read or edited through a link.")
 # The fields of a record that name a family member (docs/FAMILY_HISTORY.md).
 NAME_LABELS = ("Name", "Child", "Mother", "Father", "Family member", "Married", "Divorced", "Parent",
                "Parent (married in)", "Old name", "New name")
@@ -460,6 +464,13 @@ def _looks(e) -> list[tuple[str, str, str]]:
 def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None, Repair | None]:
     paths = history.files(folder, slot)
     label_root = f"{LOGS}\\Save {slot}\\Logs\\Family History"
+    # A log, or a folder on its way, that is a link is never read (vf2_family_history.links): said as the reason,
+    # not as a missing log.
+    linked = history.links(folder, slot)
+    for link in linked:
+        report.add(_rel(folder, link), "UNCHECKED", HISTORY_BEHIND_A_LINK)
+    if not paths and linked:
+        return None, None
     if not paths:
         report.add(label_root, "UNCHECKED", "there is no Family History log (the Family History log patch was off, or "
                                             "the family has not been played with it).")
@@ -941,6 +952,9 @@ def _kind_cut_names(ctx: Context) -> Repair | None:
     if ctx.save is None:
         ctx.notes[cut_names.KIND_ID] = "not checked: the save could not be read."
         return None
+    if ctx.log is None and history.links(ctx.folder, ctx.slot):
+        ctx.notes[cut_names.KIND_ID] = HISTORY_BEHIND_A_LINK
+        return None
     if ctx.log is None:
         ctx.notes[cut_names.KIND_ID] = "there is no Family History log to find the whole names in."
         return None
@@ -1099,10 +1113,22 @@ def death_records(texts: list[str], missing: list[MissingDeath]) -> str:
     return "".join(out)
 
 
+def _log_behind_a_link(ctx: Context, kind_id: str) -> bool:
+    """True (the kind's row says why) when the slot's Family History log has a link (a junction or a symbolic link) on
+    its way (vf2_family_history.links): records are never added to a log through a link."""
+    if not history.links(ctx.folder, ctx.slot):
+        return False
+    ctx.notes[kind_id] = ("not added: the Family History log is reached through a link (a junction or a symbolic "
+                          "link) to another place, and a log is never edited through a link.")
+    return True
+
+
 def _kind_missing_deaths(ctx: Context) -> Repair | None:
     label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Death records)"
     if ctx.save is None:
         ctx.notes[MISSING_DEATHS_ID] = "not checked: the save could not be read."
+        return None
+    if _log_behind_a_link(ctx, MISSING_DEATHS_ID):  # before "no log": a log behind a link is not read
         return None
     if ctx.log is None:
         ctx.notes[MISSING_DEATHS_ID] = "there is no Family History log to add them to."
@@ -1205,6 +1231,8 @@ def _kind_renamed(ctx: Context) -> Repair | None:
     label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Renamed records)"
     if ctx.save is None:
         ctx.notes[RENAMED_ID] = "not checked: the save could not be read."
+        return None
+    if _log_behind_a_link(ctx, RENAMED_ID):  # before "no log": a log behind a link is not read
         return None
     if ctx.log is None:
         ctx.notes[RENAMED_ID] = "there is no Family History log to add them to."
@@ -1392,7 +1420,15 @@ def plan_lost_babies(texts: list[str], villagers, whole_of) -> tuple[list[LostBa
                 (e.get("Father"), father["Head"].strip(), father["Body"].strip()) if known else None,
                 _lost_count(e.get("Babies Nursing")), _whole_years(mother.get("Age at conception")))
         elif e.kind == "Birth":
-            open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
+            # A man who carried a woman's baby is its Birth's Father (b200history's parents by their sex, in the log
+            # only), while his Conception names him as its Mother; the Birth says so, in the Virtual Villagers
+            # patcher's words. Only his Conception is closed: the woman named as the Mother did not give birth.
+            father = e.get("Father") or ""
+            carried = f"Carried by {father}, who is male (named as the Father;"
+            if father and any(label == "Note" and value.startswith(carried) for label, value, _sub in e.fields):
+                open_.pop(_looks_key(father, e.sub("Father")), None)
+            else:
+                open_.pop(_looks_key(e.get("Mother"), e.sub("Mother")), None)
         elif e.kind == "Divorce":
             for label in ("Family member", "Divorced"):
                 open_.pop(_looks_key(e.get(label), e.sub(label)), None)
@@ -1495,6 +1531,8 @@ def _kind_lost_babies(ctx: Context) -> Repair | None:
                  folder=f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History")
     if ctx.save is None:
         ctx.notes[LOST_ID] = _fmt("not checked: the save could not be read.")
+        return None
+    if _log_behind_a_link(ctx, LOST_ID):  # before "no log": a log behind a link is not read
         return None
     if ctx.log is None:
         ctx.notes[LOST_ID] = _fmt("there is no Family History log to add them to.")
@@ -1617,6 +1655,11 @@ class RepairResult:
     done: list[Repair] = field(default_factory=list)
     changed: list[Path] = field(default_factory=list)
 
+    def people_renamed(self) -> list[tuple]:
+        """(old, new, age, sex, head, body) of each person the repairs done renamed, in the order they ran: Repair
+        Saves & Logs' answers follow them (vf2_answered_questions.retarget)."""
+        return [person for fix in self.done for person in fix.renamed]
+
 
 def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -> None:
     try:
@@ -1662,6 +1705,12 @@ def _undo(done: list[Change]) -> list[str]:
     return problems
 
 
+def _link_in_the_way(folder: Path, changes: list[Change]) -> Path | None:
+    """The first link on the way to a file the changes write or move to (vf2_long_paths.link_in_the_way): the save,
+    its sidecars, the Names and Last Names files and the tree file belong together, so none is written through one."""
+    return lp.link_in_the_way(folder, [p for c in changes for p in (c.path, c.moved_to) if p is not None])
+
+
 def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessController | None = None,
            now: datetime | None = None, number_order: str = "appearance") -> RepairResult:
     """Do the repairs ``chosen_ids`` (their ids) for one slot: the game closed, the folder backed up first, every file
@@ -1675,6 +1724,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
     planned = [r for r in check(folder, slot, number_order).repairs if r.id in chosen]
     if not planned:
         raise LogToolError("There is nothing to repair. Nothing was changed.")
+    link = _link_in_the_way(folder, [change for fix in planned for change in fix.changes])
+    if link is not None:
+        raise LogToolError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
@@ -1691,6 +1743,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
         applied: list[Repair] = []
         for fix in _ordered(planned, additions, folder, slot, number_order):
             applied.append(fix)
+            link = _link_in_the_way(folder, fix.changes)     # a repair planned again after the one before it
+            if link is not None:
+                raise LogToolError(save_backup.link_refusal(link))
             for change in fix.changes:
                 now_bytes = _read(change.path)
                 if now_bytes != change.original:

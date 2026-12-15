@@ -391,6 +391,9 @@ Write-Host "         VF2 derives this from the executable filename (cut at its f
 Write-Host "         relative path applies on whatever machine runs the build."
 Write-Host "         ($saveState -- existence alone does not prove it holds a family,"
 Write-Host "          and says nothing about a machine this build is handed off to.)"
+Write-Host "  Live check: never run it against that folder; run it through the harness, which keeps"
+Write-Host "         everything outside Documents\LDW (README, Live checks):"
+Write-Host "         python tools\vf2_live_check.py --game `"$out`" --scratch <scratch folder> --companion `"runtime\build\VF2 Save Folder.dll`""
 Write-Host ""
 Write-Host "This is a complete standalone folder ($out) -- copy the whole" -ForegroundColor Green
 Write-Host "thing to hand it off; it does not need anything from outside itself." -ForegroundColor Green

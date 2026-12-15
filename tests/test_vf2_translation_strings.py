@@ -168,7 +168,7 @@ ALLOWED_FILE_TEXT = (
     r"^slot %u: ",                                               # the rest of a Log() call on a later line
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
-    r"^VF2CE$", r"^\{(name|family|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
+    r"^VF2CE$", r"^\{(name|family|spouse|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
     r"^\{(DESTINATION|SOUVENIR)\}$", r"^ \{name\}$",            # More Events 2's mixers: the places filled in
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^Sharp Picture$",                                          # "Sharp Picture.ini"'s section (the picture kit's)
@@ -184,7 +184,7 @@ LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|CeL
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"
-                       r"MeHistory|StoryHistory|Export)\s*\(")   # the last three: a companion DLL export, by name
+                       r"MeHistory|StoryHistory|Export|CeGenderProc)\s*\(")   # the last four: a companion DLL export, by name
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
