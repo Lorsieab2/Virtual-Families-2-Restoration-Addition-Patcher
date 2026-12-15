@@ -1,0 +1,284 @@
+"""Every Python reader and writer of a save's data files asks the router (src/vf2_save_layout.py; the source scan is
+in tests/test_save_layout.py): a file the player moved into "Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>" is
+found there, a writer writes where route() says, the readers of both places see either, and Copy, Move, Delete,
+Back Up and Restore carry both places. Where everything is still in the shared place (the default), every one of
+them reads and writes there, as before.
+
+Every test works on Copy Player Slot's save folder in a temporary folder (tests/test_copy_slot.py Base), with one or
+more files moved into the save's own folder by hand; nothing real is touched.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+import test_copy_slot as tc  # noqa: E402
+import vf2_copy_slot as cs  # noqa: E402
+import vf2_delete_slot as ds  # noqa: E402
+import vf2_genealogy as gen  # noqa: E402
+import vf2_log_tools as log_tools  # noqa: E402
+import vf2_move_slot as ms  # noqa: E402
+import vf2_names as names  # noqa: E402
+import vf2_people_pictures as pp  # noqa: E402
+import vf2_revive as revive  # noqa: E402
+import vf2_save_backup as sb  # noqa: E402
+import vf2_save_layout as layout  # noqa: E402
+import vf2_skin_tones as skin  # noqa: E402
+
+OWN = layout.SAVES
+LATER = datetime(2026, 11, 2, 9, 0, 0)
+
+
+class Callers(tc.Base):
+    def own(self, kind: str, name: str, slot: int = 1) -> Path:
+        return self.folder / OWN / f"Save {slot}" / "Data" / kind / name
+
+    def older(self, kind: str, name: str) -> Path:
+        return self.folder / layout.DATA / kind / name
+
+    def move_in(self, kind: str, name: str, slot: int = 1) -> Path:
+        """What "Move Files to Save Folders" will do for one file: into the save's own folder, nothing left behind."""
+        target = self.own(kind, name, slot)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(self.older(kind, name), target)
+        return target
+
+    def rel(self, path: Path) -> Path:
+        return Path(path).relative_to(self.folder)
+
+
+# ------------------------------------------------------------------ the readers of one file
+
+
+class OneFileReaders(Callers):
+    READERS = (
+        ("Children", "Virtual Families 21.ldw.dat", lambda f: gen.children_sidecar_path(f, 1)),
+        ("Names", "Virtual Families 21.ldw.txt", lambda f: names.names_path(f, 1)),
+        ("Outfits", "Virtual Families 21.ldw.dat", lambda f: pp.outfit_sidecar_path(f, 1)),
+        ("Skin Tones", "Virtual Families 221.ldw.dat", lambda f: skin.sidecar_path(f, 21)),
+        ("Revive", "Virtual Families 21.ldw.dat", lambda f: revive.sidecar_path(f, 1)),
+        ("Item Slots", "Virtual Families 21.ldw.dat", lambda f: cs.sidecar_path(f, "Item Slots", 1)),
+        ("Furniture Layers", "Virtual Families 221.ldw.dat", lambda f: cs.sidecar_path(f, "Furniture Layers", 21)),
+        ("Time Skip", "Virtual Families 21.ldw.dat", lambda f: cs.sidecar_path(f, "Time Skip", 1)),
+    )
+
+    def test_each_reader_finds_a_file_only_in_the_saves_own_folder(self):
+        for kind, name, read in self.READERS:
+            with self.subTest(kind=kind):
+                self.assertEqual(read(self.folder), self.older(kind, name))      # the default: the older layout
+                self.put(str(self.rel(self.older(kind, name))), b"x")
+                moved = self.move_in(kind, name)
+                self.assertEqual(read(self.folder), moved)
+
+    def test_the_names_file_and_the_children_file_are_read_where_they_were_moved(self):
+        whole = "Smithington-Fortescue-Longname"
+        book = names.Book(self.folder)
+        stored, entry = book.store(1, whole, names.FAMILY_ROOM)
+        names.write(names.names_path(self.folder, 1), [entry])
+        self.move_in("Names", "Virtual Families 21.ldw.txt")
+        self.assertEqual(names.full_name(stored, names.read_slot(self.folder, 1)), whole)
+        self.assertEqual(names.Book(self.folder).slots[1], [entry])
+        kids = self.older("Children", "Virtual Families 21.ldw.dat").read_bytes()
+        self.move_in("Children", "Virtual Families 21.ldw.dat")
+        self.assertEqual(gen._sidecar(self.folder, 1), gen.read_children_sidecar(kids))
+
+    def test_the_revive_reader_finds_a_moved_children_file_in_a_backup_too(self):
+        moved = self.move_in("Children", "Virtual Families 21.ldw.dat")
+        self.assertEqual(revive._data_at(self.folder, "Children", "Virtual Families 21.ldw.dat"), moved)
+        backup = sb.copy_save_folder(self.folder, tc.WHEN).backup_folder
+        self.assertEqual(revive._data_at(backup, "Children", "Virtual Families 21.ldw.dat"),
+                         backup / self.rel(moved))
+
+
+# ------------------------------------------------------------------ the writers
+
+
+class Writers(Callers):
+    def test_a_writer_writes_where_route_says(self):
+        book = names.Book(self.folder)
+        book.add(3, book.store(3, "Aaaaaaaaaaaaaaaaaaaaaaaaa", names.FAMILY_ROOM)[1])
+        book.write_slot(3)
+        self.assertTrue(self.older("Names", "Virtual Families 23.ldw.txt").is_file())    # the default: the older one
+        self.own("Names", "x", 4).parent.mkdir(parents=True)                          # the kind moved for Save 4
+        book.add(4, book.store(4, "Bbbbbbbbbbbbbbbbbbbbbbbbb", names.FAMILY_ROOM)[1])
+        book.write_slot(4)
+        self.assertTrue(self.own("Names", "Virtual Families 24.ldw.txt", 4).is_file())
+        self.assertFalse(self.older("Names", "Virtual Families 24.ldw.txt").exists())
+        self.assertEqual(list(self.folder.rglob("*.tmp")), [])
+
+    def test_a_writer_writes_the_newer_of_two_places(self):
+        book = names.Book(self.folder)
+        old = book.store(1, "Oooooooooooooooooooooooooo One", names.FAMILY_ROOM)[1]
+        new = book.store(1, "Nnnnnnnnnnnnnnnnnnnnnnnnnnn Two", names.FAMILY_ROOM)[1]
+        stale = self.older("Names", "Virtual Families 21.ldw.txt")
+        names.write(stale, [old])
+        newer = self.own("Names", "Virtual Families 21.ldw.txt")
+        newer.parent.mkdir(parents=True)
+        names.write(newer, [new])
+        os.utime(stale, (1, 1))                                     # written first: the save's own folder wins
+        book = names.Book(self.folder)
+        self.assertEqual(book.slots[1], [new])
+        three = book.store(1, "Tttttttttttttttttttttttttt Three", names.FAMILY_ROOM)[1]
+        book.add(1, three)
+        book.write_slot(1)
+        self.assertEqual(names.read(newer), [new, three])
+        self.assertEqual(names.read(stale), [old])
+
+
+# ------------------------------------------------------------------ the readers of both places
+
+
+class BothPlaces(Callers):
+    def test_the_rekeys_see_both_places(self):
+        moved = self.move_in("Children", "Virtual Families 221.ldw.dat")
+        before = self.previous.read_bytes()
+        after = before[:-1] + bytes([before[-1] ^ 1])
+        found = [path for path, _kind, _old, _new in cs.sidecar_rekeys(self.folder, 1, [(before, after)])]
+        self.assertIn(moved, found)
+
+    def test_the_checks_read_a_moved_sidecar_and_its_set_aside_files(self):
+        self.move_in("Children", "Virtual Families 21.ldw.dat")
+        self.put(f"{OWN}/Save 1/Data/Children/Virtual Families 21.ldw.unreadable-1.dat", b"set aside")
+        report = log_tools.Report()
+        saves = {n: self.folder.joinpath(f"Virtual Families 2{n}.ldw").read_bytes() for n in (1, 21)}
+        log_tools._check_sidecars(report, self.folder, 1, saves)
+        lines = "\n".join(f"{file} | {verdict} | {text}" for file, verdict, text in report.lines)
+        self.assertIn("Save 1\\Data\\Children\\Virtual Families 21.ldw.dat | OK", lines)
+        self.assertIn("Virtual Families 21.ldw.unreadable-1.dat", lines)
+
+    def test_the_checks_name_a_second_copy_in_the_other_place(self):
+        stale = self.older("Outfits", "Virtual Families 21.ldw.dat")
+        self.put(f"{OWN}/Save 1/Data/Outfits/Virtual Families 21.ldw.dat", stale.read_bytes())
+        os.utime(stale, (1, 1))
+        report = log_tools.Report()
+        saves = {1: self.save.read_bytes()}
+        log_tools._check_sidecars(report, self.folder, 1, saves)
+        found = {file: (verdict, text) for file, verdict, text in report.lines if "Outfits" in file
+                 and file.endswith("Virtual Families 21.ldw.dat")}
+        self.assertEqual(found[f"{OWN}\\Save 1\\Data\\Outfits\\Virtual Families 21.ldw.dat"][0], "OK")
+        self.assertIn("in the other place", found[f"{layout.DATA}\\Outfits\\Virtual Families 21.ldw.dat"][1])
+
+    def test_slot_of_relative_and_file_slot_know_both_places(self):
+        for relative, slot in ((Path(layout.DATA, "Children", "Virtual Families 221.ldw.dat"), 1),
+                               (Path(layout.DATA, "Names", "Virtual Families 23.ldw.txt"), 3),
+                               (Path(layout.DATA, "Item Slots", "Virtual Families 22.ldw.unreadable-2.dat"), 2),
+                               (Path(OWN, "Save 3", "Data", "Children", "Virtual Families 23.ldw.dat"), 3)):
+            with self.subTest(relative=relative):
+                self.assertTrue(ms.slot_of_relative(relative, slot))
+                self.assertFalse(ms.slot_of_relative(relative, 5))
+                if "unreadable" not in relative.name:
+                    self.assertEqual(sb.file_slot(relative), slot)
+        self.assertFalse(ms.slot_of_relative(Path(layout.DATA, "Custom Events", "Written Events.dat"), 1))
+
+
+# ------------------------------------------------------------------ Copy, Move, Delete, Back Up, Restore
+
+
+class CopyMoveDelete(Callers):
+    def test_a_copy_carries_a_moved_file_under_the_targets_numbers(self):
+        self.move_in("Children", "Virtual Families 21.ldw.dat")
+        self.move_in("Outfits", "Virtual Families 21.ldw.dat")
+        self.copy()
+        after = self.snapshot()
+        kids = Path(OWN, "Save 4", "Data", "Children", "Virtual Families 24.ldw.dat")
+        side = gen.read_children_sidecar(after[kids])
+        self.assertEqual(side.save_hash, gen.fnv1a64(after[Path("Virtual Families 24.ldw")]))    # matched to the copy
+        self.assertIn(Path(OWN, "Save 4", "Data", "Outfits", "Virtual Families 24.ldw.dat"), after)
+        self.assertFalse([k for k in after if k.parts[:2] == (OWN, "Save 4") and "Families 21.ldw" in k.name])
+        self.assertIn(Path(layout.DATA, "Children", "Virtual Families 224.ldw.dat"), after)   # left in the older one
+        self.assertIn(Path(OWN, "Save 1", "Data", "Children", "Virtual Families 21.ldw.dat"), after)   # the source
+        self.assertEqual(gen.children_sidecar_path(self.folder, 4), self.folder / kids)
+
+    def test_a_copy_reads_only_the_routed_one_of_two_places(self):
+        stale = self.older("Outfits", "Virtual Families 21.ldw.dat")
+        newer = self.put(f"{OWN}/Save 1/Data/Outfits/Virtual Families 21.ldw.dat",
+                         tc.outfits_sidecar(self.save.read_bytes(), (9,) + (-1,) * 8))
+        os.utime(stale, (1, 1))                                     # written first: the save's own folder wins
+        result = self.copy()
+        after = self.snapshot()
+        copied = after[Path(OWN, "Save 4", "Data", "Outfits", "Virtual Families 24.ldw.dat")]
+        self.assertEqual(copied[144:148], newer.read_bytes()[144:148])
+        self.assertNotIn(Path(layout.DATA, "Outfits", "Virtual Families 24.ldw.dat"), after)
+        self.assertIn((stale, cs.OTHER_PLACE_WHY), result.skipped)
+
+    def test_a_copy_writes_the_names_file_where_the_sources_is(self):
+        entry = names.Book(self.folder).store(1, "Bartholomew Whole-Name-Longer", names.MEMBER_ROOM)[1]
+        names.write(self.older("Names", "Virtual Families 21.ldw.txt"), [entry])
+        self.move_in("Names", "Virtual Families 21.ldw.txt")
+        self.copy()
+        copied = self.own("Names", "Virtual Families 24.ldw.txt", 4)
+        self.assertIn(entry, names.read(copied))
+        self.assertFalse(self.older("Names", "Virtual Families 24.ldw.txt").exists())
+        self.assertEqual(names.names_path(self.folder, 4), copied)
+
+    def test_a_copy_leaves_a_moved_time_skip_out(self):
+        self.put(f"{OWN}/Save 1/Data/Time Skip/Virtual Families 21.ldw.dat", b"damaged")
+        result = self.copy()
+        self.assertIn((self.own("Time Skip", "Virtual Families 21.ldw.dat"), cs.TIME_SKIP_DAMAGED), result.skipped)
+        self.assertFalse([k for k in self.snapshot() if "Time Skip" in k.parts and "Save 4" in k.parts])
+
+    def test_a_copy_over_a_family_sets_both_places_of_the_target_aside(self):
+        self.write(4, self.other.read_bytes())
+        older_kids = self.put(f"{layout.DATA}/Children/Virtual Families 24.ldw.dat", b"old place")
+        own_kids = self.put(f"{OWN}/Save 4/Data/Outfits/Virtual Families 24.ldw.dat", b"own place")
+        found = cs.leftovers(self.folder, 4, replace=True)
+        self.assertIn(older_kids, found)
+        self.assertNotIn(own_kids, found)                           # it goes with Save 4, listed whole
+        self.assertIn(cs.slot_root(self.folder, 4), found)
+        result = self.copy(replace=True)
+        kept = result.aside_folder
+        self.assertEqual((kept / self.rel(older_kids)).read_bytes(), b"old place")
+        self.assertEqual((kept / self.rel(own_kids)).read_bytes(), b"own place")
+
+    def test_a_move_renumbers_a_moved_file_into_the_targets_own_folder(self):
+        self.move_in("Children", "Virtual Families 221.ldw.dat")
+        plan = ms.plan_move(self.folder, 1, 4)
+        ms.move_slot(self.folder, 1, 4, processes=tc.NoGame(), now=tc.WHEN, expected=plan.signature(),
+                     recycle=lambda paths: [])
+        after = self.snapshot()
+        self.assertIn(Path(OWN, "Save 4", "Data", "Children", "Virtual Families 224.ldw.dat"), after)
+        self.assertIn(Path(layout.DATA, "Children", "Virtual Families 24.ldw.dat"), after)
+        self.assertFalse([k for k in after if "Families 221.ldw" in k.name or "Families 21.ldw" in k.name])
+
+    def test_a_delete_takes_both_places(self):
+        stale = self.put(f"{OWN}/Save 1/Data/Children/Virtual Families 21.ldw.dat", b"stale")
+        files = ds.plan_delete(self.folder, 1).files
+        self.assertIn(stale, files)
+        self.assertIn(self.older("Children", "Virtual Families 21.ldw.dat"), files)
+
+    def test_a_backup_and_a_slot_restore_carry_both_places(self):
+        moved = self.move_in("Children", "Virtual Families 21.ldw.dat")
+        backup = sb.copy_save_folder(self.folder, tc.WHEN).backup_folder
+        relative = self.rel(moved)
+        data = (backup / relative).read_bytes()
+        self.assertEqual(data, moved.read_bytes())
+        self.assertEqual(sb.file_slot(relative), 1)
+        # after the backup, an older patch wrote the file in the older layout again; the restore puts the slot back as
+        # it was: the moved file, and no copy in the older layout the router would pick instead
+        moved.unlink()
+        self.put(str(self.rel(self.older("Children", "Virtual Families 21.ldw.dat"))), b"written later")
+        plan = sb.plan_restore(self.folder, backup, slot=1)
+        self.assertIn(relative, plan.add)
+        self.assertIn(Path(layout.DATA, "Children", "Virtual Families 21.ldw.dat"), plan.remove)
+        sb.restore_backup(self.folder, backup, slot=1, processes=tc.NoGame(), now=LATER)
+        self.assertEqual(gen.children_sidecar_path(self.folder, 1), moved)
+        self.assertEqual(moved.read_bytes(), data)
+
+
+class Shipped(unittest.TestCase):
+    def test_the_router_ships_with_the_patcher(self):
+        sys.path.insert(0, str(ROOT / "work"))
+        import export_offline_patch_bundle as X
+        import verify_offline_bundle_zip as V
+        self.assertIn("vf2_save_layout.py", X.GUI_TOOL_FILES)
+        self.assertIn("vf2_save_layout.py", V.REQUIRED_RUNNERS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -49,6 +49,7 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 # ---------------------------------------------------------------- the rules
@@ -61,8 +62,7 @@ UNITS_PER_YEAR = reader.AGE_UNITS_PER_YEAR
 
 # ---------------------------------------------------------------- the file
 
-FOLDER = "Revive"
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
+FOLDER = "Revive"                       # b200revive.cpp Paths: a kind of vf2_save_layout
 MAGIC = b"VF2REVIV"
 TAG = b"VF2B200\0"
 VERSION = 1
@@ -120,7 +120,9 @@ def fnv1a64(data: bytes) -> int:
 
 
 def sidecar_path(folder: Path, number: int) -> Path:
-    return Path(folder) / DATA_FOLDER / FOLDER / (reader.save_file_name(number) + ".dat")
+    """Where save ``number``'s Revive file is read and written: the older layout's Revive folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(folder, FOLDER, reader.save_file_name(number) + ".dat")
 
 
 def revival_age_units(age_at_death: int | None) -> int:
@@ -456,7 +458,7 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     # children 7..28: the Up to 28 Children file of this very save (a backup's long one in its Long Paths folder)
     try:
         kids = vf2_genealogy.read_children_sidecar(lp.long_path(
-            _at(folder, Path(DATA_FOLDER, "Children", reader.save_file_name(number) + ".dat"))).read_bytes())
+            _data_at(folder, vf2_genealogy.CHILDREN_KIND, reader.save_file_name(number) + ".dat")).read_bytes())
     except OSError:
         kids = None
     if kids is not None and kids.save_hash == fnv1a64(f.data) and kids.save_size == len(f.data):
@@ -559,6 +561,17 @@ def _at(folder: Path, relative: Path) -> Path:
         return Path(folder) / relative
 
 
+def _data_at(folder: Path, kind: str, name: str) -> Path:
+    """Where save file ``name``'s file of ``kind`` is in ``folder`` (a save folder or a backup): where the router
+    reads it (vf2_save_layout.place), a backup's long one at its short name in the backup's Long Paths folder."""
+    import vf2_save_backup
+    try:
+        stored = vf2_save_backup.long_places(Path(folder))
+    except OSError:
+        stored = {}
+    return layout.place(folder, kind, name, stored)
+
+
 def _sources(folder: Path, number: int, slot: int, target: SaveFile, live: Path) -> list:
     """Their records, in the owner's order: this save, the slot's other save here, the live folder's saves, then
     every backup (newest first), each backup's read where it is (a long one in its Long Paths folder, _at)."""
@@ -588,7 +601,7 @@ def _existing(folder: Path, number: int, slot: int) -> list:
     out = []
     for n in {number, slot, slot + reader.PREVIOUS_SAVE_OFFSET}:
         try:
-            f = read_file(lp.long_path(_at(folder, sidecar_path(Path(), n))).read_bytes())
+            f = read_file(lp.long_path(_data_at(folder, FOLDER, reader.save_file_name(n) + ".dat")).read_bytes())
         except OSError:
             continue
         if f is not None:
@@ -606,7 +619,8 @@ def plan(folder: Path, live: Path, number: int, slot: int, in_backup: bool) -> T
         return None
     if in_backup:
         target = SaveFile(target.path, target.data, target.save, THIS_SAVE)
-    file = _at(folder, sidecar_path(Path(), number)) if in_backup else sidecar_path(folder, number)
+    file = (_data_at(folder, FOLDER, reader.save_file_name(number) + ".dat") if in_backup
+            else sidecar_path(folder, number))
     t = Target(Path(folder), number, slot, file, target, in_backup)
     try:
         t.old = lp.long_path(t.path).read_bytes()
@@ -731,7 +745,12 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
                 done.append((t, aside, None))
                 t.old = None
             elif t.old is not None:
-                copy = t.path.parent / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
+                # beside the file; one in the save's own folder is copied to the older layout's Revive folder all
+                # the same: the backfill's copies never move (vf2_save_layout)
+                relative = t.path.relative_to(t.folder)
+                moved = layout.data_kind(relative) is not None and not layout.is_older_layout(relative)
+                base = layout.older_place(t.folder, FOLDER) if moved else t.path.parent
+                copy = base / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
                 lp.long_path(copy.parent).mkdir(parents=True, exist_ok=True)
                 lp.long_path(copy).write_bytes(t.old)
                 if lp.long_path(copy).read_bytes() != t.old:

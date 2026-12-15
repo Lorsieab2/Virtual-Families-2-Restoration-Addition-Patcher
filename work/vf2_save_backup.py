@@ -81,11 +81,11 @@ from typing import Iterator, Protocol
 
 import vf2_long_paths as lp
 import vf2_save_folder as save_folder_resolver
+import vf2_save_layout as layout
 
 GAME_TITLE = "Virtual Families 2"
 BACKUPS_FOLDER = "Backups"
 BACKUP_PREFIX = "Backup "
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
 ENGINE_LOG = "ldwLog.txt"
 HASH_CHUNK = 1024 * 1024
 BEFORE_RESTORE = "(before restore)"
@@ -899,7 +899,8 @@ def file_slot(relative: Path) -> int | str | None:
     previous save of slot N, for slots 1-5 only); the patcher's sidecars are that name + ".dat" in
     "<Patcher Data>\\Children" and "<Patcher Data>\\Outfits" (N + 20's are slot N's too); the whole names of
     long names are that name + ".txt" in "<Patcher Data>\\Names" (src/vf2_names.py); and everything in
-    "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree files) is slot N's.  Slot 0
+    "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree files, and the files of those
+    kinds a player moved into its "Data" folder, src/vf2_save_layout.py) is slot N's.  Slot 0
     ("settings"), ldwLog.txt ("engine log") and wc.dat ("shared") belong to no family, and every other name is
     unknown (None): only a whole-folder restore touches those.
     """
@@ -911,9 +912,10 @@ def file_slot(relative: Path) -> int | str | None:
     match = None
     if len(parts) == 1:
         match = _SAVE_NAME.match(relative.name)
-    elif len(parts) == 3 and parts[0].casefold() == DATA_FOLDER.casefold() and parts[1].casefold() in SIDECAR_FOLDERS:
+    elif len(parts) == 3 and layout.is_older_layout(relative) and (layout.data_kind(relative) or "").casefold() \
+            in SIDECAR_FOLDERS:
         match = _SIDECAR_NAME.match(relative.name)
-    elif len(parts) == 3 and parts[0].casefold() == DATA_FOLDER.casefold() and parts[1].casefold() == "names":
+    elif len(parts) == 3 and layout.is_older_layout(relative) and (layout.data_kind(relative) or "") == "Names":
         match = _NAMES_NAME.match(relative.name)
     elif len(parts) >= 3 and parts[0].casefold() == PATCHER_FOLDER.casefold():
         folder = re.fullmatch(r"Save ([1-5])", parts[1], re.I)

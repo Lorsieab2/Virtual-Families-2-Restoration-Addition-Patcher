@@ -36,11 +36,11 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 
 NAME_BOX_BYTES = game_text.NAME_BOX_BYTES
 MARK = game_text.NAME_MARK
-PATCHER_DATA = "Virtual Families 2 Patcher Data"
-FOLDER = "Names"
+FOLDER = "Names"                # b200names.inc NamesPath: a kind of vf2_save_layout
 HEADER = "VF2 Names 2"          # written; the B207 header below is still read (no CRC column)
 HEADER_V1 = "VF2 Names 1"
 SLOTS = (1, 2, 3, 4, 5)
@@ -56,8 +56,15 @@ class Entry:
     full: str
 
 
+def file_name(slot: int) -> str:
+    """The Names file's name: its save file's, ".txt" added."""
+    return f"Virtual Families 2{slot}.ldw.txt"
+
+
 def names_path(folder: Path, slot: int) -> Path:
-    return Path(folder) / PATCHER_DATA / FOLDER / f"Virtual Families 2{slot}.ldw.txt"
+    """Where the slot's Names file is read and written: the older layout's Names folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(folder, FOLDER, file_name(slot))
 
 
 def size(text: str) -> int:

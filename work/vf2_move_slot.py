@@ -67,6 +67,7 @@ import vf2_long_paths as lp
 import vf2_names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 TITLE = "Move Player Slot"
@@ -140,34 +141,37 @@ def slot_of_relative(relative: Path, slot: int) -> bool:
         return False
     if parts[0].casefold() == cs.PATCHER_FOLDER.casefold():               # Virtual Families 2 Patcher\Save <N>\...
         return len(parts) >= 3 and parts[1].casefold() == f"save {slot}"
-    here = Path()
     numbers = (slot, slot + OFFSET)
-    own = {str(cs.save_path(here, n)).casefold() for n in numbers}
-    own |= {str(cs.sidecar_path(here, kind, n)).casefold() for kind in cs.SLOT_DATA_FOLDERS for n in numbers}
-    own.add(str(vf2_names.names_path(here, slot)).casefold())
-    if str(relative).casefold() in own:
-        return True
-    # A sidecar a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers).
-    if len(parts) == 3 and parts[0].casefold() == cs.DATA_FOLDER.casefold() \
-            and parts[1].casefold() in {kind.casefold() for kind in cs.SLOT_DATA_FOLDERS}:
-        name = parts[2].casefold()
-        return name.endswith(".dat") and any(
-            name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers)
-    return False
+    if len(parts) == 1:
+        return relative.name.casefold() in {reader.save_file_name(n).casefold() for n in numbers}
+    kind = layout.data_kind(relative)       # in the older layout's folder (the save's own went with Save <N>, above)
+    if kind is None or not layout.is_older_layout(relative):
+        return False
+    name = parts[2].casefold()
+    if kind == vf2_names.FOLDER:
+        return name == vf2_names.file_name(slot).casefold()
+    if kind not in cs.SLOT_DATA_FOLDERS:
+        return False
+    # its file, or one a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers)
+    return any(name == cs.sidecar_name(n).casefold() for n in numbers) or (name.endswith(".dat") and any(
+        name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers))
 
 
 def moved_relative(relative: Path, source: int, target: int) -> Path:
     """Where the slot's file ``relative`` (inside the save folder) goes in the target slot."""
     parts = relative.parts
-    if len(parts) >= 2 and parts[0].casefold() == cs.PATCHER_FOLDER.casefold() \
-            and parts[1].casefold() == f"save {source}":
-        return Path(parts[0], f"Save {target}", *[cs._retarget_name(part, source, target) for part in parts[2:]])
     name = parts[-1]
     for number, new in ((source + OFFSET, target + OFFSET), (source, target)):
         old = reader.save_file_name(number)
         if name.casefold().startswith(old.casefold()):
             name = reader.save_file_name(new) + name[len(old):]
             break
+    kind = layout.data_kind(relative)
+    if kind is not None and not layout.is_older_layout(relative):  # ...Patcher\Save <N>\Data\<kind>\<file>
+        return layout.kind_folders("", kind, target)[1] / name
+    if len(parts) >= 2 and parts[0].casefold() == cs.PATCHER_FOLDER.casefold() \
+            and parts[1].casefold() == f"save {source}":
+        return Path(parts[0], f"Save {target}", *[cs._retarget_name(part, source, target) for part in parts[2:]])
     return Path(*parts[:-1], name)
 
 
