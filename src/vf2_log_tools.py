@@ -1270,6 +1270,9 @@ LOST_DONT_KNOW = "Don't know (add nothing)"
 # A pregnancy lasts 21 age units, 20 to a year (docs/game-mechanics/spec.md section 6): a mother who died before the
 # delivery died at most 2 whole years older than she was at the conception.
 LOST_YEARS = 2
+# The Virtual Villagers patcher's `why` when namesakes share her name and looks (its plan_lost; VF2 has no
+# Disappeared records, so "says she died").
+LOST_NAMESAKES = "more than one record with her name and looks says she died"
 
 
 def _fmt(text: str, **values) -> str:
@@ -1361,17 +1364,19 @@ def _qid_number(value: str):
 class LostQuestion:
     """The question the Virtual Villagers patcher asks when the records cannot settle it (its src/vv_log_additions.py
     plan_lost): "<name> (head h, body b) was expecting N babies, and no Birth follows; <why>. Were the babies lost
-    with her, never born?", with one "Yes: her Death record[, age A]" and "Don't know (add nothing)". Asked in Repair
-    Saves & Logs beside the reconciliation's questions (vf2_answered_questions.log_questions), its answer kept in the
-    same Log Decisions file under `qid`. Its words are English (``tr``, as the reconciliation's, is accepted)."""
+    with her, never born?", with one "Yes: her Death record[, age A]" per Death record that may be hers (more than one
+    when namesakes share her name and looks; " (another)" tells the same words apart, as VV's do) and "Don't know (add
+    nothing)". Asked in Repair Saves & Logs beside the reconciliation's questions
+    (vf2_answered_questions.log_questions), its answer kept in the same Log Decisions file under `qid`. Its words are
+    English (``tr``, as the reconciliation's, is accepted)."""
     qid: str
-    record: _Record                # her Death record
+    records: list                  # the Death records that may be hers (_Record), in the log's order
     name: str
     head: str
     body: str
     babies: int
     father: tuple | None
-    age: int | None                # her age at death, as her Death record says it
+    ages: list                     # her age at death as each of them says it (None: not said)
     why: str                       # why the records cannot settle it
 
     def question(self, tr=None) -> str:
@@ -1382,11 +1387,26 @@ class LostQuestion:
     def text(self, tr=None) -> str:
         return self.question(tr)
 
+    def yes_choices(self, tr=None) -> list[str]:
+        """One "Yes" per record, in the records' order."""
+        out: list[str] = []
+        for age in self.ages:
+            words = "Yes: her Death record" if age is None else f"Yes: her Death record, age {age}"
+            while words in out:
+                words += " (another)"
+            out.append(words)
+        return out
+
     def yes(self, tr=None) -> str:
-        return "Yes: her Death record" if self.age is None else f"Yes: her Death record, age {self.age}"
+        return self.yes_choices(tr)[0]
 
     def choices(self, tr=None) -> list[str]:
-        return [self.yes(tr), LOST_DONT_KNOW]
+        return [*self.yes_choices(tr), LOST_DONT_KNOW]
+
+    def chosen(self, answer: str | None):
+        """The Death record the player's answer names; None: none ("Don't know", or no answer)."""
+        yes = self.yes_choices()
+        return self.records[yes.index(answer)] if answer in yes else None
 
 
 def _log_records(texts: list[str]) -> list[_Record]:
@@ -1425,8 +1445,10 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
     not: a note. When only the log hints at it (a Conception with no Birth after it, then the mother's Death, and no
     dead record of her in the save), the player is asked, as the Virtual Villagers patcher asks when its records
     cannot settle it (src/vv_log_additions.py plan_lost; the owner's answer to Q47: "Ask like VV"): her "Yes" adds
-    the two, "Don't know" adds nothing and asks again. Never guessed: namesakes with her looks are listed and left as
-    they are."""
+    the two, "Don't know" adds nothing and asks again. Never guessed: when namesakes share her name and looks, the
+    player is asked which Death record is hers, as VV asks ("more than one record with her name and looks says she
+    died"), with one "Yes" per record; a namesake who died before her Conception is not her, and the one her "Lost
+    before birth" record follows is hers."""
     answers = answers or {}
     records = _log_records(texts)
     start = 0
@@ -1485,20 +1507,54 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
     found: list[LostBabies] = []
     notes: list[str] = []
     questions: list[LostQuestion] = []
+    order = {id(rec): i for i, rec in enumerate(part)}
+
+    def died_at(rec: _Record) -> int | None:
+        return _whole_years(rec.entry.get("Age at death"))
+
+    def hers(recs: list[_Record]) -> tuple[list[_Record], _Record | None]:
+        """The Death records that may be hers, and the one that ended her last open Conception (None: none did). As
+        VV's plan_lost: every record of her name and looks, but "a namesake with her looks who was gone before this
+        conception is not her" (one that died before it, or younger than she was at it; one that ended a Conception
+        of its own is that namesake's); the one her "Lost before birth" record follows is hers."""
+        ended = [r for r in recs if id(r) in conceived]
+        if ended:
+            base = ended[-1]
+            age = conceived[id(base)][2]
+            recs = [base] + [r for r in recs if order[id(r)] > order[id(base)] and id(r) not in conceived
+                             and (age is None or died_at(r) is None or died_at(r) >= age)]
+        else:
+            base = None
+        done = [r for r in recs if id(r) in recorded]
+        return (done or recs), base
+
+    def ask(key: tuple, recs: list[_Record], base: _Record | None, babies: int, why: str) -> None:
+        """Ask about ``recs`` (or carry out the answer already given)."""
+        father, when = (conceived[id(base)][0], conceived[id(base)][3]) if base is not None else (None, "(unknown)")
+        who = (key[0], _qid_number(key[1]), _qid_number(key[2]))
+        question = LostQuestion(f"{LOST_QID}|{who!r}|conceived {when}|died "
+                                + ", ".join(str(r.entry.when) for r in recs),
+                                recs, *key, babies, father, [died_at(r) for r in recs], why)
+        answer = answers.get(question.qid)
+        rec = question.chosen(answer)
+        if rec is not None:
+            line, lost = not rec.nursing, id(rec) not in recorded
+            if line or lost:
+                found.append(LostBabies(rec, *key, babies, line, lost, father, answer))
+        elif any(not r.nursing or id(r) not in recorded for r in recs):
+            questions.append(question)
+
     for key, babies in expecting.items():
-        recs = deaths.get(key, [])
+        recs, base = hers(deaths.get(key, []))
         if len(recs) > 1:
-            if not all(r.nursing and id(r) in recorded for r in recs):
-                notes.append(_fmt("{name} (head {head}, body {body}) died expecting, and the "
-                                  "log has {count} Death records of that name and looks; which one is hers cannot be "
-                                  "told, so nothing is added", name=key[0], head=key[1], body=key[2], count=len(recs)))
+            ask(key, recs, base, babies, LOST_NAMESAKES)
             continue
         if not recs:
             continue
         rec = recs[0]
         line, lost = not rec.nursing, id(rec) not in recorded
         if line or lost:
-            father = conceived.get(id(rec), (None,))[0]
+            father = conceived[id(base)][0] if base is not None else None
             found.append(LostBabies(rec, *key, babies, line, lost, father))
     for rec in part:
         if id(rec) not in conceived:
@@ -1506,29 +1562,25 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
         key = _looks_key(rec.entry.get("Name"), rec.entry)
         if key in expecting or rec.nursing:
             continue
-        father, babies, age, when = conceived[id(rec)]
-        died = _whole_years(rec.entry.get("Age at death"))
+        _father, babies, age, _when = conceived[id(rec)]
         if key in not_expecting:
             notes.append(_fmt("{name} (head {head}, body {body}): a Conception has no "
                               "Birth after it, but the save says she was not expecting when she died, so nothing is "
                               "added", name=key[0], head=key[1], body=key[2]))
             continue
+        recs, _base = hers([r for r in deaths.get(key, []) if r is rec or id(r) not in conceived])
+        if len(recs) > 1:
+            ask(key, recs, rec, babies, LOST_NAMESAKES)
+            continue
         # The log alone: asked, with the Virtual Villagers patcher's reasons (plan_lost's `why`).
+        died = died_at(recs[0])
         if died is None or age is None:
             why = "her records do not say how old she was"
         elif died > age + LOST_YEARS:
             why = f"she died {died - age} year(s) after it, after the baby was due (its Birth may be missing)"
         else:
             why = "she died before they were due, but the save no longer holds her record to prove it"
-        who = (key[0], _qid_number(key[1]), _qid_number(key[2]))
-        question = LostQuestion(f"{LOST_QID}|{who!r}|conceived {when}|died {rec.entry.when}", rec, *key, babies, father,
-                                died, why)
-        line, lost = not rec.nursing, id(rec) not in recorded
-        answer = answers.get(question.qid)
-        if answer is not None and answer == question.yes() and (line or lost):
-            found.append(LostBabies(rec, *key, babies, line, lost, father, answer))
-        elif line or lost:
-            questions.append(question)
+        ask(key, recs, rec, babies, why)
     found.sort(key=lambda p: (p.record.file, p.record.start))
     return found, notes, questions
 

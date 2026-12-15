@@ -351,7 +351,8 @@ Changelog
   Log lists each. Answering writes nothing else: the save, its previous save
   and every log are never changed. The one exception is the "Babies lost with
   their mother" row's question (asked when only the Family History log hints
-  that a mother died expecting): "Yes" adds her Death record's Nursing line
+  that a mother died expecting, or namesakes share her name and looks):
+  "Yes" adds her Death record's Nursing line
   and a Lost before birth record after it to the Family History log, as
   Repair Saves & Logs does (backup first, game closed), and only then is the
   answer kept in the file above; "Don't know" writes nothing.
