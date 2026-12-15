@@ -136,6 +136,7 @@ import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 VERDICTS = ("OK", "WRONG", "NOTE", "UNCHECKED")
@@ -697,40 +698,52 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
     repair = Repair("set_aside", "Set damaged data files aside")
     for kind, what in SIDECARS:
         for number in (slot, slot + PREVIOUS):
-            path = copy_slot.sidecar_path(Path(folder), kind, number)
-            label = _rel(folder, path)
-            try:
-                data = _read(path)
-            except OSError as exc:
-                report.add(label, "UNCHECKED", f"could not be read ({exc})")
-                continue
-            if data is None:
-                continue
-            sidecar = copy_slot.read_sidecar(kind, data)
-            if sidecar is None:
-                report.add(label, "WRONG", f"the {what} is damaged, so the game cannot read it: Repair Saves & Logs sets "
-                                           "it aside, never deleted (repairable; the game does the same at its next "
-                                           "load).")
-                aside = _aside(path)
-                repair.lines.append(f"{label} -> {aside.name}")
-                repair.changes.append(Change(path, data, None, aside))
-                continue
-            save = saves.get(number)
-            if save is None:
-                report.add(label, "NOTE", f"the {what} belongs to {save_path(folder, number).name}, which is not there; "
-                                          "the game never reads it.")
-            elif (sidecar.save_hash, sidecar.save_size) == (copy_slot.fnv1a64(save), len(save)):
-                report.add(label, "OK", f"the {what} describes the save beside it.")
-            else:
-                report.add(label, "NOTE", f"the {what} describes another version of "
-                                          f"{save_path(folder, number).name} (one written before it, or a backup), so "
-                                          "the game does not use it for this save; it is left as it is.")
-        root = Path(folder) / copy_slot.DATA_FOLDER / kind
-        aside = sorted(p.name for number in (slot, slot + PREVIOUS)
-                       for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
-        if aside:
-            report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, never "
-                                                   f"deleted: {_names(aside, 4)}.")
+            # the file the router reads (vf2_save_layout), and a second copy in the other place when there is one
+            read_at = copy_slot.sidecar_path(Path(folder), kind, number)
+            found = layout.places(Path(folder), kind, copy_slot.sidecar_name(number))
+            for path in found or [read_at]:
+                label = _rel(folder, path)
+                if path != read_at and read_at in found:
+                    report.add(label, "NOTE", f"a second {what}, in the other place: the game reads "
+                                              f"{_rel(folder, read_at)}, the one written last; it is left as it is.")
+                    continue
+                if path != read_at:
+                    report.add(label, "NOTE", f"the {what} is in a place the game does not use (its path would be too "
+                                              f"long for the game): the game reads {_rel(folder, read_at)}, which is "
+                                              "not there, so the game never reads it; it is left as it is.")
+                    continue
+                try:
+                    data = _read(path)
+                except OSError as exc:
+                    report.add(label, "UNCHECKED", f"could not be read ({exc})")
+                    continue
+                if data is None:
+                    continue
+                sidecar = copy_slot.read_sidecar(kind, data)
+                if sidecar is None:
+                    report.add(label, "WRONG", f"the {what} is damaged, so the game cannot read it: Repair Saves & Logs "
+                                               "sets it aside, never deleted (repairable; the game does the same at its "
+                                               "next load).")
+                    aside = _aside(path)
+                    repair.lines.append(f"{label} -> {aside.name}")
+                    repair.changes.append(Change(path, data, None, aside))
+                    continue
+                save = saves.get(number)
+                if save is None:
+                    report.add(label, "NOTE", f"the {what} belongs to {save_path(folder, number).name}, which is not "
+                                              "there; the game never reads it.")
+                elif (sidecar.save_hash, sidecar.save_size) == (copy_slot.fnv1a64(save), len(save)):
+                    report.add(label, "OK", f"the {what} describes the save beside it.")
+                else:
+                    report.add(label, "NOTE", f"the {what} describes another version of "
+                                              f"{save_path(folder, number).name} (one written before it, or a backup), "
+                                              "so the game does not use it for this save; it is left as it is.")
+        for root in layout.kind_folders(Path(folder), kind, slot):         # in either place
+            aside = sorted(p.name for number in (slot, slot + PREVIOUS)
+                           for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
+            if aside:
+                report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, "
+                                                       f"never deleted: {_names(aside, 4)}.")
     return repair if repair.changes else None
 
 
@@ -1693,6 +1706,7 @@ def _write(path: Path, data: bytes) -> None:
             lp.long_path(temporary).unlink()
     if lp.long_path(path).read_bytes() != data:
         raise LogToolError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 def save_number_auto(folder: Path, slot: int, on: bool,
