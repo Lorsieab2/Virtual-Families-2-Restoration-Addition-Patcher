@@ -698,9 +698,10 @@ int wmain(int argc, wchar_t **argv) {
         CeEffect all[] = { { CE_FOOD_SET, 0, 0, 0 }, { CE_SICK, 5, 0, 1 }, { CE_CURE, 0, 0, 0 },
                            { CE_PROMOTE, 0, 0, 1 }, { CE_HOUSE_MESS, 4, 0, 0 }, { CE_WEEDS, 15, 0, 0 },
                            { CE_CLEAN_HOUSE, 0, 0, 0 }, { CE_CLEAN_YARD, 0, 0, 0 }, { CE_HAPPINESS, 10, 0, 1 },
-                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 } };
-        go.outcomes[1].effectCount = 12;
-        for (int k = 0; k < 12; ++k) go.outcomes[1].effects[k] = all[k];
+                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 },
+                           { CE_PRESENTATION, 1, 0, 0 }, { CE_PRESENTATION, 0, 0, 0 } };
+        go.outcomes[1].effectCount = 14;
+        for (int k = 0; k < 14; ++k) go.outcomes[1].effects[k] = all[k];
         e[0].answers[1].label = CeDup(L"Stay");
         e[1].title = CeDup(L"Only OK");
         e[1].text = CeDup(L"Nothing to answer.");
