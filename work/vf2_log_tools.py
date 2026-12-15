@@ -1617,6 +1617,11 @@ class RepairResult:
     done: list[Repair] = field(default_factory=list)
     changed: list[Path] = field(default_factory=list)
 
+    def people_renamed(self) -> list[tuple]:
+        """(old, new, age, sex, head, body) of each person the repairs done renamed, in the order they ran: Repair
+        Saves & Logs' answers follow them (vf2_answered_questions.retarget)."""
+        return [person for fix in self.done for person in fix.renamed]
+
 
 def _refuse_if_running(folder: Path, processes: save_backup.ProcessController) -> None:
     try:

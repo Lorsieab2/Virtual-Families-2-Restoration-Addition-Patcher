@@ -817,6 +817,7 @@ class Result:
     backup: object | None
     changed: list[Path] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    parents: dict = field(default_factory=dict)     # key -> [(child, "father" / "mother")]: parent names in the save
 
 
 def renamed_fields(family: Family, renames: dict[Key, str]) -> list[tuple[str, str, object, str, int, int]]:

@@ -226,9 +226,14 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   matched to it, every Family History line naming them with their looks (and one `Renamed` record, How "Repair
   Saves & Logs (your answer: the name given back)"), the Family Tree Maker's files, the Names file and the Last
   Names file (the Last Names machinery, `vf2_tree_last_names.give_names`). Someone who is not a living family
-  member at home gets it in the Family History log only, never a Death or Left Home record, the save untouched
-  (VV's renames with `dead=False`; `vf2_tree_last_names.give_names_in_logs`, How "... in the logs only: not a
-  living family member at home"). Only then is every answer kept, each name given back with it as an
+  member at home gets it in the Family History log, never a Death or Left Home record, and in the save only as the
+  father's or mother's name (bio +0x34 / +0x4E, char[25]; `docs/vf2-save-format.md`) in each living child's record
+  at home that names them by name and looks, the data files re-matched to the save; their own records are untouched
+  (VV's renames with `dead=False`: its `src/vv_last_names.py` rewrites every living villager's parent names that
+  name the renamed person; the owner's answer to Q59, "Match VV"; `vf2_tree_last_names.give_names_in_logs`). Its
+  `Renamed` record has an "In the save" line per field changed and How "... in the logs and as a parent's name in
+  the save: not a living family member at home" ("... in the logs only: ..." when no field named them); the Run
+  Log lists the fields too. Only then is every answer kept, each name given back with it as an
   `answered_alias` entry (VV's Log Decisions alias kind), so an answer follows the family member it renamed; a file
   without the kind reads as before. A rename that fails (the backup failing, a file that changed) changes nothing
   and keeps no answer: every question is asked again. Every other answer leaves the save and its previous save as

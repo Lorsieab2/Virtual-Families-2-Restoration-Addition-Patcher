@@ -356,8 +356,11 @@ Changelog
   member at home gets the name back in the save, the Names and Last Names
   files, the Family History log (each line naming them with their looks, and
   one Renamed record), the Up to 28 Children, Revive and Skin Tones files and
-  the Family Tree Maker's files; anyone else in the Family History log only
-  (never a Death or Left Home record; the save untouched); only then are the
+  the Family Tree Maker's files; anyone else in the Family History log (never
+  a Death or Left Home record) and, in the save, only as the father's or
+  mother's name in each living child's record at home that names them (with
+  the Up to 28 Children and other data files re-matched to the save; an "In
+  the save" line per field in their Renamed record); only then are the
   answers kept, and a failure puts every file back and keeps no answer. Every
   other answer leaves the save and its previous save unchanged.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
