@@ -56,9 +56,9 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 94
+    assert len(me.all_events()) == len(events) == 95
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 31)] + [f"P{i:02d}" for i in range(1, 65)]
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 31)] + [f"P{i:02d}" for i in range(1, 66)]
     assert [ev.more.kind for ev in events].count("email") == 30
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
@@ -76,7 +76,7 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
 PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
     "families": ["P40", "E29", "P51", "P52", "P53", "E30", "P54", "P55", "P56", "P57", "P58"],
     "names": ["P41", "P42", "P43", "P44", "P45", "P46", "P47", "P48", "P49", "P50", "P59", "P60", "P61", "P62",
-              "P63", "P64"],
+              "P63", "P64", "P65"],
 }
 
 
@@ -94,11 +94,11 @@ def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
     slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
     assert ("P40", "P51", "P52", "P53", "P54", "P55", "P56", "P57", "P58") in slots["popup"]
     assert ("E29", "E30") in slots["email"]
-    assert tuple(f"P{i}" for i in [*range(41, 51), *range(59, 65)]) in slots["popup"]
+    assert tuple(f"P{i}" for i in [*range(41, 51), *range(59, 66)]) in slots["popup"]
     assert ("M03",) in slots["email"] and ("M01",) in slots["popup"]
     every = [i for kind in slots for slot in slots[kind] for i in slot]
     assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
-    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 24   # each pack: 1 slot a kind
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 25   # each pack: 1 slot a kind
     # a pack the list does not know is refused, and a player's own file never reads Pack:
     bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
                    more=me.MoreSyntax)
@@ -318,7 +318,7 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 94, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 95, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
 
@@ -837,6 +837,15 @@ int wmain(int argc, wchar_t **argv) {
         if (!count || !asked) return 2;
         // a stand-in vf2gender_b200.dll (argv[3]): If: presentation available holds, so those outcomes come too
         if (argc > 3 && !LoadLibraryW(argv[3])) return 3;
+        // the three as villagers the DLL can read (MeVillager), so If: hair available holds and the new-hairstyle
+        // outcomes come too
+        static unsigned char v[3][0x1BB50];
+        for (int i = 0; i < 3; ++i) {
+            *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; *(int *)(v[i] + 0x6A80) = 7;
+            strcpy_s((char *)v[i] + 0x6A64, 0x19, TestName(gSlots[i]));
+        }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
         gPrintEscaped = true;
         gMoreNotes = true;                        // a content note too, where an event has one
         for (int m = 0; m < MX_COUNT; ++m)                    // the mixers: many times each, both trip choices
@@ -1934,9 +1943,9 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 97 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 98 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 96"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 97"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
 

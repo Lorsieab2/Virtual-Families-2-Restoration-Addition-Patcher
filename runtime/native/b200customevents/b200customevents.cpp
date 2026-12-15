@@ -18,7 +18,7 @@
 // On=1, Notes=0/1, EveryEventCanHappen=0/1: Every Random Event Can Happen, FamilyEventPacks=0/1: Family Event Packs,
 // ReplacePercent=0..100: the replacement chance from the slider in More Events' Settings... window). 70 added Random
 // Events (67 written, and More Events 2's three mixers, whose text is put together each time), and with Family Event
-// Packs the packs' 27 more
+// Packs the packs' 28 more
 // (src/vf2_more_events.py, generated into b200moreevents_data.inc by runtime/tools/gen_vf2_more_events.py) need
 // host version 2 (its query and family-name calls). UpdateScene's natural
 // FireEvent and FireEmailEvent calls are retargeted to executable helpers that ask B200CustomEvents_Natural first: the
@@ -53,6 +53,12 @@
 // B200Gender_SetPresentation, as Story / Cheat Upgrades' Looks area does (b200story story_looks.inc): only that DLL's
 // Gender Presentation file is written, never the save. The DLL is found with GetModuleHandle and GetProcAddress, never
 // loaded here; without it the change is not made and the outcome's line says so (CePresentationMake).
+//
+// A NEW HAIRSTYLE (CE_HAIR, More Events' "Hair: random"; the owner: "hairstyles can change. same as vv") is the Virtual
+// Villagers patcher's appearance effect with "head": "random" (VVFP-ref origin/main docs/event-collection/
+// cie-v6-binary.md section 22; story_graph.inc CG_LOOK_RANDOM, CGE_APPEARANCE): the person's head row becomes any row
+// of the game's own sheet but the current one, written as the store's Change Appearance writes it (b200upgrades.cpp
+// CommitLook), Revive told through B200Revive_HeirLookChanged (CeHairMake).
 
 #define WIN32_LEAN_AND_MEAN
 #ifndef B200CUSTOMEVENTS_TEST
@@ -281,6 +287,9 @@ enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, C
 // ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
 // refused there while it is made). Both lists have it.
 enum { CE_PRESENTATION = 21 };
+// A new hairstyle for the event's person (src/vf2_more_events.py MORE_CODES "hair", More Events only: a player's
+// Custom Events.dat never holds it, the reader stops at it); b as CE_PRESENTATION's: 1 made, -1 refused (CeApplyAll).
+enum { CE_HAIR = CE_PRESENTATION + 1 };
 // An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
 // (CePresentationReady).
 enum { CE_IF_PRESENTATION = 5 };
@@ -570,6 +579,9 @@ static int CePresentationMake(int person, int on) {
 }
 // A presentation effect's b once it was made (CeApplyAll): 1 made, or why it was not.
 enum { CE_REFUSED_NOT_READY = -1, CE_REFUSED_FILE = -2 };
+// A new hairstyle (CE_HAIR, below the Family Tree's helpers): If: hair available for `person` now, and the change made.
+static bool CeHairReady(int person);
+static bool CeHairMake(int person);
 // Why it could not be made, for the Family History only (the popup's line says "could not be made").
 static const wchar_t *CePresentationWhy(int b) {
     return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
@@ -580,6 +592,10 @@ static const wchar_t *CePresentationWhy(int b) {
 static void CeApply(const CeEffect &x, int person) {
     if (x.code == CE_PRESENTATION) {   // made by CeApplyAll (b 1 or -1) before its line is logged; else here
         if (!x.b) CePresentationMake(person, x.a);
+        return;
+    }
+    if (x.code == CE_HAIR) {           // the same
+        if (!x.b) CeHairMake(person);
         return;
     }
     if (!gHost) return;
@@ -751,6 +767,13 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
             wcsncpy_s(out, cap, x.a ? TRW(L"{name} now dresses in the other style.")
                                     : TRW(L"{name} is back to their own style."), _TRUNCATE);
         return;
+    // VV's "<R>'s head changes." (story_graph.inc CG_AUTO_LINES "head"), for a hairstyle; b as the presentation's
+    case CE_HAIR:
+        if (x.b < 0 || (x.b == 0 && !CeHairReady(person)))
+            wcsncpy_s(out, cap, TRW(L"The change to {name}'s hairstyle could not be made."), _TRUNCATE);
+        else
+            wcsncpy_s(out, cap, TRW(L"{name}'s hairstyle changes."), _TRUNCATE);
+        return;
     }
 }
 
@@ -833,8 +856,8 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
-// A gender presentation is made first, so the Family History says what was made (b 1 made, or why it was not:
-// CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
+// A gender presentation or a hairstyle is made first, so the Family History says what was made (b 1 made, or why it was
+// not: CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
 // click, as the change could be made then (CePresentationReady), so only a change that fails as it is made (its file
 // not written) differs from it, and the Family History says so, and why.
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
@@ -846,6 +869,7 @@ static void CeApplyAll(const CeEffect *fx, int n, int person) {
             int done = CePresentationMake(person, made[k].a);
             made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;
         }
+        if (made[k].code == CE_HAIR && !made[k].b) made[k].b = CeHairMake(person) ? 1 : CE_REFUSED_NOT_READY;
     }
     CeLogEffects(made, n, person);
     for (int k = 0; k < n; ++k) CeApply(made[k], person);
@@ -1831,9 +1855,11 @@ static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first
 
 // An outcome's If: (src/vf2_more_events.py CONDITIONS): the weeds in the yard and the trash in the house now, or
 // whether the presentation can be made for the event's person now (5, presentation available, a player's If: too).
+enum { ME_IF_HAIR = CE_IF_PRESENTATION + 1 };   // hair available (More Events only)
 static bool MeConditionHolds(int condition, int person) {
     if (!condition) return true;
     if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);   // presentation available
+    if (condition == ME_IF_HAIR) return CeHairReady(person);                   // another hairstyle can be given
     int weeds = gHost->query(ME_Q_WEEDS, -1), trash = gHost->query(ME_Q_TRASH, -1);
     switch (condition) {
     case 1: return weeds <= 5;                    // at most 5 weeds
@@ -2076,6 +2102,71 @@ static bool MeSameName(const unsigned char *a, const unsigned char *b) {
         if (a[i] != b[i]) return false;
         if (!a[i]) return true;
     }
+    return true;
+}
+
+// ---- a new hairstyle (CE_HAIR): the Virtual Villagers patcher's "head": "random". Virtual Families 2 has no hair field
+// and no dye: the head row (CVillager +0x6A80) is the face and hairstyle, one of the 50 rows of the person's own sex's
+// sheets, young and old alike (the store's Change Appearance, b200upgrades_sites.h UP_HEAD_COUNT), so every row fits
+// every age. VV's rule (story_graph.inc CGE_APPEARANCE): any row of the game's count but the villager's current one --
+// the roll k in 0 .. rows - 2, taken one up from the current row on.
+enum { CE_HAIR_ROWS = 50 };
+// The rows `now` may change to among `rows` (0: none).
+static int CeHairChoices(int rows, int now) { return rows < 1 ? 0 : rows - (now >= 0 && now < rows ? 1 : 0); }
+// The row roll `roll` (0 .. CeHairChoices - 1) gives: never `now`.
+static int CeHairRow(int now, int roll) { return now >= 0 && roll >= now ? roll + 1 : roll; }
+// The looks companions' exports, looked up by name, never loaded (each one off, or an older DLL: skipped quietly).
+static FARPROC CeLookExport(const wchar_t *dll, const char *name) {
+    HMODULE m = GetModuleHandleW(dll);
+    return m ? GetProcAddress(m, name) : 0;
+}
+static FARPROC (*gCeLook)(const wchar_t *dll, const char *name) = CeLookExport;   // the tests' harness stands in
+// If: hair available -- another hairstyle can be given to `person` now: a living family member at home (MeVillager:
+// the host's own list, the villager's slot and age checked) with a row other than their own to change to.
+static bool CeHairReady(int person) {
+    const unsigned char *v = MeVillager(person);
+    return v && CeHairChoices(CE_HAIR_ROWS, MeI32(v, LN_VILLAGER_HEAD)) > 0;
+}
+// The current generation's own Family Tree entries of this person (valid, the slot, the same stored name) get the new
+// head, as Change Appearance's SyncTree (b200upgrades.cpp) and Original Looks' Reset to original do.
+static void CeHairTree(int slot, const unsigned char *v, int head) {
+    unsigned char *rec = (unsigned char *)MeCurrentFamily();
+    if (!rec) return;
+    int children = MeI32(rec, LN_RECORD_CHILD_COUNT);
+    children = children < 0 ? 0 : children > (int)LN_TREE_CHILDREN ? (int)LN_TREE_CHILDREN : children;
+    for (int k = 0; k < 2 + children; ++k) {
+        unsigned char *peep = k == 0 ? rec + LN_RECORD_PARENT1 : k == 1 ? rec + LN_RECORD_PARENT2
+                            : rec + LN_RECORD_CHILDREN + (unsigned)(k - 2) * LN_PEEP_RECORD_SIZE;
+        if (!peep[LN_PEEP_VALID] || MeI32(peep, LN_PEEP_SLOT) != slot || !MeSameName(peep, v + ME_V_NAME)) continue;
+        *(int *)(peep + LN_PEEP_HEAD) = head;
+    }
+}
+// The new hairstyle, drawn with this DLL's own random numbers (never the game's rand()) and written as the store's
+// Change Appearance writes a head (b200upgrades.cpp CommitLook): Original Looks told first (the patcher's change, never
+// folded into the original look), then the head and the Family Tree, Revive (its snapshots are keyed by the heir's
+// look: B200Revive_HeirLookChanged reads the new one from the Family Tree), Last Names, and the Family History's
+// "Appearance changed" record. The body, the head look (vf2headlook_b200.dll) and the skin tone are never touched.
+// False: not made (nobody at home, or no other row).
+static bool CeHairMake(int person) {
+    unsigned char *v = (unsigned char *)MeVillager(person);
+    if (!v || !CeHairReady(person)) return false;
+    const int oldHead = MeI32(v, LN_VILLAGER_HEAD), oldBody = MeI32(v, LN_VILLAGER_BODY);
+    const int sex = MeI32(v, LN_VILLAGER_GENDER);
+    const int head = CeHairRow(oldHead, (int)CeRandom((unsigned)CeHairChoices(CE_HAIR_ROWS, oldHead)));
+    typedef void (__cdecl *AnnounceFn)(int slot);
+    typedef int (__cdecl *ReviveLookFn)(int slot, int oldHead, int oldBody);
+    typedef int (__cdecl *LastLookFn)(const unsigned char *villager, int oldHead, int oldBody);
+    typedef void (__cdecl *HistLookFn)(int, int, int, int, int, int, int, const char *);
+    if (AnnounceFn announce = (AnnounceFn)gCeLook(L"vf2origlook_b200.dll", "B200OrigLook_PatcherChange"))
+        announce(person);
+    *(int *)(v + LN_VILLAGER_HEAD) = head;
+    CeHairTree(person, v, head);
+    if (ReviveLookFn revive = (ReviveLookFn)gCeLook(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
+        revive(person, oldHead, oldBody);
+    if (LastLookFn last = (LastLookFn)gCeLook(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
+        last(v, oldHead, oldBody);
+    if (HistLookFn changed = (HistLookFn)gCeLook(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
+        changed(person, oldHead, oldBody, head, oldBody, sex, sex, "Random Event");
     return true;
 }
 

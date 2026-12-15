@@ -9094,6 +9094,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_bold_new_hair_color",
+   "english": "A Bold New Hair Color",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_camping_trip",
    "english": "a camping trip",
    "wide": true,
@@ -9580,6 +9589,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.ask_a_friend_to_help",
+   "english": "Ask a Friend to Help",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.ask_for_a_small_celebration",
    "english": "Ask for a Small Celebration",
    "wide": true,
@@ -9870,6 +9888,15 @@
   {
    "name": "customevents.choose_a_quiet_change",
    "english": "Choose a Quiet Change",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.choose_a_subtle_change",
+   "english": "Choose a Subtle Change",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -11542,6 +11569,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.keep_the_natural_color",
+   "english": "Keep the Natural Color",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.kept_out_by_your_content_filters",
    "english": "kept out by your Content Filters",
    "wide": true,
@@ -12091,6 +12127,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_decides_the_subtle_color_isn_t_enou",
+   "english": "{name} decides the subtle color isn't enough and plans another try.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 240 letters",
+   "max_length": 240,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_decides_to_keep_it_close_as_a_middl",
    "english": "{name} decides to keep it close as a middle name for now.\n\n(no effect)",
    "wide": true,
@@ -12187,6 +12232,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 144 letters",
    "max_length": 144,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_feels_refreshed_without_drawing_muc",
+   "english": "{name} feels refreshed without drawing much attention.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 162 letters",
+   "max_length": 162,
    "is_format": null
   },
   {
@@ -12622,6 +12676,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_loves_the_bright_result",
+   "english": "{name} loves the bright result.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_made_it_to_the_final_round_of_the_s",
    "english": "{name} made it to the final round of the school spelling bee. The last word was \"rhythm.\"",
    "wide": true,
@@ -12730,6 +12793,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_realizes_the_familiar_look_still_fe",
+   "english": "{name} realizes the familiar look still feels right.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 195 letters",
+   "max_length": 195,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_rode_a_bike_all_the_way_to_the_end",
    "english": "{name} rode a bike all the way to the end of the street without anyone holding on. {He} didn't know nobody was holding on until {he} turned around. Then {he} fell over. Then {he} got right back on.",
    "wide": true,
@@ -12764,6 +12836,15 @@
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
    "max_length": 80,
    "is_format": true
+  },
+  {
+   "name": "customevents.name_s_hairstyle_changes",
+   "english": "{name}'s hairstyle changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
   },
   {
    "name": "customevents.name_s_oldest_friend_has_come_to_every_b",
@@ -12808,6 +12889,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 318 letters",
    "max_length": 318,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_saves_the_dye_for_a_future_celebrat",
+   "english": "{name} saves the dye for a future celebration.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 177 letters",
+   "max_length": 177,
    "is_format": null
   },
   {
@@ -13015,6 +13105,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
    "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_wants_a_dramatic_new_hair_color_a_b",
+   "english": "{name} wants a dramatic new hair color, a bold way to show a little more of who {name} is.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 270 letters",
+   "max_length": 270,
    "is_format": null
   },
   {
@@ -14791,6 +14890,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_change_to_name_s_hairstyle_could_not",
+   "english": "The change to {name}'s hairstyle could not be made.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 153 letters",
+   "max_length": 153,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_change_to_name_s_style_could_not_be",
    "english": "The change to {name}'s style could not be made.",
    "wide": true,
@@ -14932,6 +15040,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_dye_goes_on_evenly_and_looks_great",
+   "english": "The dye goes on evenly and looks great.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 117 letters",
+   "max_length": 117,
    "is_format": null
   },
   {
@@ -15304,6 +15421,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_friend_suggests_testing_a_small_amou",
+   "english": "The friend suggests testing a small amount first.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 186 letters",
+   "max_length": 186,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_friend_takes_time_to_understand_and",
    "english": "The friend takes time to understand, and stays just as fond of {name}.\n\n(no effect)",
    "wide": true,
@@ -15643,6 +15769,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_shade_comes_out_differently_than_exp",
+   "english": "The shade comes out differently than expected, and {name} plans to try again later.\n\n(no effect)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 288 letters",
+   "max_length": 288,
    "is_format": null
   },
   {
@@ -16615,6 +16750,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 105 letters",
    "max_length": 105,
+   "is_format": null
+  },
+  {
+   "name": "customevents.try_a_vivid_dye",
+   "english": "Try a Vivid Dye",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
