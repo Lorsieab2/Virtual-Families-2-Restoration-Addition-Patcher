@@ -748,7 +748,7 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
 
 
 def _check_last_names(report: Report, folder: Path, slot: int) -> None:
-    path = last_names.record_path(folder, slot)
+    path = last_names.kept_path(folder, slot)
     label = _rel(folder, path)
     try:
         raw = _read(path)
@@ -937,7 +937,7 @@ def _rename_changes(ctx: Context, work) -> list[Change]:
         old = names.parse(before) if before is not None else []
         changes.append(Change(path, before, names.render(names.merged(old, work.entries))))
     if work.record is not None:
-        path = last_names.record_path(ctx.folder, ctx.slot)
+        path = last_names.kept_path(ctx.folder, ctx.slot)
         before = _read(path)
         after = last_names.render_record(work.record)
         if after != before:

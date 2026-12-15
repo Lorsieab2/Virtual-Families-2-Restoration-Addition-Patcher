@@ -89,17 +89,23 @@ the wipe, the set-aside never goes through a link or junction: with `Data` or `D
 
 When the DLL's own set-aside at a new family's StartFamilyTree call fails (the `(earlier family)` file read-only, open
 elsewhere, or a link), the earlier family's record stays where it is, byte for byte: nothing of the new family is
-ever added to it and no record is started over it (b200lastnames.cpp SetAsideRecord, Waiting). A note beside it,
-`... - Save <N> (waiting to be set aside).txt`, says so in plain words and outlives the game being closed; the Family
-History DLL's wipes keep the note and the record. While the note is there, the new family's rules are the defaults
-and its own lines (the last names it uses, the Maid's and Gardener's, a sex or look change) are kept in memory, not
-written. The set-aside is tried again whenever the record is wanted (a new family member, the Maid or the Gardener, a
-sex or look change) and after each load and save (the Family History DLL calls `B200LastNames_Retry`); once the
-record is moved, the note goes and the held lines become the new family's record. Lines still held when the game
-closes are lost (only those; the earlier family's record never is), and a second new family while the record still
-waits drops the lines the family before it held. All of it is logged, with the file, the Windows error and what was
-kept, in `vf2lastnames.log` beside the DLL. The patcher's Last Names window does not know the note yet: while it is
-there, the window shows the earlier family's record.
+ever added to it and no record is started over it (b200lastnames.cpp SetAsideRecord, Waiting). The new family's
+record is the waiting file beside it instead, `... - Save <N> (waiting to be set aside).dat` (the record's format,
+started with just its header): its rules are the defaults, and every line of its own (the last names it uses, the
+Maid's and Gardener's, a sex or look change) is written there, each one logged. The waiting file outlives the game
+being closed, and the Family History DLL's wipes keep it and the record. The set-aside is tried again whenever the
+record is wanted (a new family member, the Maid or the Gardener, a sex or look change) and after each load and save
+(the Family History DLL calls `B200LastNames_Retry`); once the record is moved, the waiting file is moved into its
+place and is the family's record. A second new family while the record still waits: the waiting lines of the family
+before it are kept, never dropped, in the first free numbered file `... - Save <N> (earlier family) <k>.dat` (k = 2,
+3, ...), which every wipe keeps too, and the new family starts a fresh waiting file. Only when the waiting file
+itself cannot be written does the slot wait in memory alone, for as long as the game stays open, and each line that
+could not be kept is logged. All of it is logged, with the file, the Windows error and what was kept, in
+`vf2lastnames.log` beside the DLL. The patcher reads and writes the waiting file as the family's record while it is
+there (src/vf2_last_names.py kept_path): the Last Names window says plainly that the record is waiting to be set
+aside, names the files and lists the waiting lines, and Apply writes the waiting file, never the earlier family's
+record. Copy, Move Player Slot and Delete take the waiting and numbered files with the slot's record (their names
+say the target's number).
 
 ## The Last Names window (Tools tab)
 

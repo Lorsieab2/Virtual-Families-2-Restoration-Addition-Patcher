@@ -108,6 +108,23 @@ class MoveTests(Base):
         self.assertEqual((backups[0].path / "Virtual Families 21.ldw").exists(), True)
         self.assertIsNone(result.set_aside)
 
+    def test_a_last_names_record_waiting_to_be_set_aside_moves_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files (it could not set the earlier
+        family's record aside) move with the record, each name saying the target's number."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+        self.move()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                self.assertNotIn(Path(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}"), after)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Last Names/{name.format(n=4)}")],
+                                 f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+
     def test_the_question_names_the_revive_and_skin_tones_files(self):
         from datetime import datetime
         text = ms.move_text(ms.plan_move(self.folder, 1, 4), datetime(2026, 11, 27, 12, 0, 0))

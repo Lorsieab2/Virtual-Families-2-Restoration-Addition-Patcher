@@ -817,7 +817,8 @@ def test_a_spouse_and_a_founder_bring_a_last_name_the_family_has_not_used(built)
 WAIT_FOLDER = "Virtual Families 2 Patcher/Save 2/Data/Last Names"
 LIVE = "Virtual Families 2 Last Names - Save 2.dat"
 ASIDE = "Virtual Families 2 Last Names - Save 2 (earlier family).dat"
-NOTE = "Virtual Families 2 Last Names - Save 2 (waiting to be set aside).txt"
+WAITING = "Virtual Families 2 Last Names - Save 2 (waiting to be set aside).dat"
+SIDE = "Virtual Families 2 Last Names - Save 2 (earlier family) {k}.dat"
 EARLIER = b"VF2 LAST NAMES v1\nrule\tmother\nperson\tAnn Bo\t3\t4\tF\tlist\nused\tBaker\nstaff\tmaid\tCole\n"
 OLDER = b"VF2 LAST NAMES v1\nrule\tfather\nused\tAbbott\n"
 
@@ -945,10 +946,11 @@ def _log(dll: Path) -> str:
 
 def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_it(set_aside_harness, tmp_path):
     """The "(earlier family)" file is read-only, so the founder's StartFamilyTree call cannot move the earlier family's
-    record: it stays byte for byte, nothing is added to it, a note beside it says so and the log says which file, the
-    Windows error, and that it was kept unchanged. The new family's lines are kept in memory (its rules the defaults,
-    never the earlier family's). Once the file is writable again, the next family member's set-aside retry moves the
-    record over the "(earlier family)" file, the note goes, and the held lines become the new family's record."""
+    record: it stays byte for byte, nothing is added to it, and the log says which file, the Windows error, and that it
+    was kept unchanged. The new family's lines are written to "... (waiting to be set aside).dat" beside it (a record
+    of its own: its rules the defaults, never the earlier family's), each one logged. Once the file is writable again,
+    the next family member's set-aside retry moves the record over the "(earlier family)" file and the waiting file
+    becomes the new family's record."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     s = _Session(set_aside_harness["steps"], save, dll)
     try:
@@ -960,14 +962,15 @@ def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_i
         assert bob in L.POOL and bob != zoe                      # drawn by the new family's names alone
         assert (folder / LIVE).read_bytes() == EARLIER           # byte for byte: nothing added, nothing started over
         assert (folder / ASIDE).read_bytes() == OLDER
-        assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE, NOTE])
-        note = (folder / NOTE).read_bytes().decode("utf-8", "replace")
-        assert str(folder / LIVE) in note and "kept here unchanged" in note
+        assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE, WAITING])
+        assert (folder / WAITING).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
         log = _log(dll)
         assert f'Not set aside: the earlier family\'s Last Names record "{folder / LIVE}" could not be moved to ' \
                f'"{folder / ASIDE}" (Windows error 5' in log
         assert "The earlier family's record was kept unchanged." in log
-        assert f'Kept in memory, not written: "used {zoe}"' in log and f'Kept in memory, not written: "used {bob}"' in log
+        assert f'"{folder / WAITING}"' in log
+        for name in (zoe, bob):
+            assert f'Written to "{folder / WAITING}" while the earlier family\'s record waits: "used {name}"' in log
         _unblock(folder)
         third = s.step("arrival Cy")
     finally:
@@ -975,27 +978,29 @@ def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_i
         s.close()
     cy = third.partition(" ")[2]
     assert (folder / ASIDE).read_bytes() == EARLIER              # set aside now, byte for byte
-    assert not (folder / NOTE).exists()
+    assert not (folder / WAITING).exists()
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
+    log = _log(dll)
     assert f'Set aside now: the earlier family\'s Last Names record "{folder / LIVE}" was moved to "{folder / ASIDE}"' \
-           in _log(dll)
+           in log
+    assert f'The lines that waited in "{folder / WAITING}" are now the record "{folder / LIVE}"' in log
 
 
 def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_path):
     """The Family History DLL's call after each load and save (B200LastNames_Retry): once the "(earlier family)" file
-    is writable, the record is moved and the held lines are written, with no new family member needed."""
+    is writable, the record is moved and the waiting file becomes the record, with no new family member needed."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     s = _Session(retry_harness["retry"], save, dll)
     try:
         zoe = s.step("founder Zoe").partition(" ")[2]
         s.step("retry")
-        assert (folder / LIVE).read_bytes() == EARLIER and (folder / NOTE).exists()   # still blocked: as it was
+        assert (folder / LIVE).read_bytes() == EARLIER and (folder / WAITING).exists()   # still blocked: as it was
         _unblock(folder)
         s.step("retry")
     finally:
         _unblock(folder)
         s.close()
-    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / NOTE).exists()
+    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / WAITING).exists()
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\n".encode("utf-8")
     log = _log(dll)
     assert log.count("Not set aside:") == 1 and "Still not set aside:" not in log    # logged once while it waits
@@ -1003,43 +1008,57 @@ def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_pa
 
 
 def test_a_record_waiting_to_be_set_aside_outlives_the_game_being_closed(set_aside_harness, tmp_path):
-    """The note outlives the session: in the next one the record is still never written to (the lines held in the
-    session before were lost, as the log said), and it is set aside once it can be."""
+    """The waiting file outlives the session with every line in it: in the next one the record is still never written
+    to, the new lines are added to the waiting file, and all of them become the record once it can be set aside."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     try:
         s = _Session(set_aside_harness["steps"], save, dll)
-        s.step("founder Zoe")
+        zoe = s.step("founder Zoe").partition(" ")[2]
         s.close()
         s = _Session(set_aside_harness["steps"], save, dll)
         bob = s.step("arrival Bob").partition(" ")[2]
-        assert (folder / LIVE).read_bytes() == EARLIER and (folder / NOTE).exists()
+        assert bob != zoe                                        # the waiting file's names, read again
+        assert (folder / LIVE).read_bytes() == EARLIER
+        assert (folder / WAITING).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
         _unblock(folder)
         cy = s.step("arrival Cy").partition(" ")[2]
         s.close()
     finally:
         _unblock(folder)
-    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / NOTE).exists()
-    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
-    assert "lost if the game closes first" in _log(dll)
+    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / WAITING).exists()
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
+    assert "lost" not in _log(dll) and "memory" not in _log(dll)
 
 
 def test_a_second_new_family_while_the_record_still_waits(set_aside_harness, tmp_path):
-    """Another new family before the record could be moved: it stays unchanged, the lines the family before kept in
-    memory (never written) are dropped, as the log says, and the new family's own are held instead."""
+    """Another new family before the record could be moved: the earlier family's record stays unchanged, the waiting
+    lines of the family before are kept in "... (earlier family) 2.dat" (the first number free: 3 for the next), as
+    the log says, and the new family's own start a fresh waiting file. None is ever dropped; once the record can be
+    moved, the newest family's waiting lines become the record and every numbered file stays."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     s = _Session(set_aside_harness["steps"], save, dll)
     try:
-        s.step("founder Zoe")
+        zoe = s.step("founder Zoe").partition(" ")[2]
+        bob = s.step("arrival Bob").partition(" ")[2]
         amy = s.step("founder Amy").partition(" ")[2]
         assert (folder / LIVE).read_bytes() == EARLIER and (folder / ASIDE).read_bytes() == OLDER
-        assert "are dropped" in _log(dll)
+        second = folder / SIDE.format(k=2)
+        assert second.read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
+        assert (folder / WAITING).read_bytes() == f"VF2 LAST NAMES v1\nused\t{amy}\n".encode("utf-8")
+        assert f'are kept in "{second}"' in _log(dll)
+        kim = s.step("founder Kim").partition(" ")[2]
+        third = folder / SIDE.format(k=3)
+        assert third.read_bytes() == f"VF2 LAST NAMES v1\nused\t{amy}\n".encode("utf-8")
+        assert (folder / WAITING).read_bytes() == f"VF2 LAST NAMES v1\nused\t{kim}\n".encode("utf-8")
         _unblock(folder)
-        s.step("arrival Cy")
+        cy = s.step("arrival Cy").partition(" ")[2]
     finally:
         _unblock(folder)
         s.close()
     assert (folder / ASIDE).read_bytes() == EARLIER
-    assert (folder / LIVE).read_bytes().startswith(f"VF2 LAST NAMES v1\nused\t{amy}\n".encode("utf-8"))
+    assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{kim}\nused\t{cy}\n".encode("utf-8")
+    assert second.exists() and third.exists() and not (folder / WAITING).exists()
+    assert "dropped" not in _log(dll)
 
 
 def test_a_new_family_whose_earlier_record_can_be_set_aside_is_as_before(set_aside_harness, tmp_path):

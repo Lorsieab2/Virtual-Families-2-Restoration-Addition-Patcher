@@ -28,7 +28,8 @@
 //   <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat
 // and every last name given is added to its "used" lines (only ever added). Without a record the rule is From the
 // father. A new family's set-aside of the earlier family's record that fails leaves that record unchanged and the new
-// family's lines in memory until it can be moved (Waiting; logged in vf2lastnames.log beside the DLL).
+// family's lines in "... - Save <N> (waiting to be set aside).dat" beside it until it can be moved (Waiting; logged in
+// vf2lastnames.log beside the DLL).
 //
 // The B200 executable is RELOCATED and each matrix variant links to different addresses, so this DLL holds NO game
 // address: b200lastnames_sites.h (generated and proved by runtime/tools/gen_b200_lastnames_sites.py) holds pinned
@@ -497,19 +498,22 @@ static void LogEnd() {
 // ---------------------------------------------------------------- a record that could not be set aside
 // A new family's set-aside (SetAsideRecord, below) can fail: the "(earlier family)" file read-only, open elsewhere,
 // or a link. The earlier family's record then stays where it is, byte for byte: nothing of the new family is ever
-// added to it, and no record is ever started over it. A note beside it says so,
-//   "... - Save <N> (waiting to be set aside).txt"
-// (it outlives the game being closed, and the Family History DLL's wipes keep it and the record), and while the note
-// is there the new family's own lines are kept in memory (Held: its rules are the defaults with them). The set-aside
+// added to it, and no record is ever started over it. The new family's own lines go to a record of their own beside
+// it instead, the waiting file
+//   "... - Save <N> (waiting to be set aside).dat"
+// (the record's format; LoadRecord reads it and every line is added to it while it is there, so the new family's rules
+// and names outlive the game being closed, and the Family History DLL's wipes keep it and the record). The set-aside
 // is tried again each time the record is wanted (a new family member, the Maid or the Gardener, a sex or look change)
 // and after each load and save (the Family History DLL calls B200LastNames_Retry). Once the record is moved (or is not
-// there any more), the note goes and the held lines are written as the new family's record. Lines still held when the
-// game closes are lost, as the log says when each is held; the earlier family's record never is.
+// there any more), the waiting file is moved into its place: the new family's record. A new family while one still
+// waits: the waiting lines of the family before are kept, never dropped, in the first free numbered file
+//   "... - Save <N> (earlier family) <k>.dat"   (k = 2, 3, ...)
+// and the new family starts a fresh waiting file. Only when the waiting file itself cannot be written does the slot
+// wait in memory alone (Blocked: for as long as the game stays open; each line that could not be kept is logged).
 // Everything is logged in vf2lastnames.log.
-static const char kAsideTail[] = " (earlier family).dat", kNoteTail[] = " (waiting to be set aside).txt";
-static unsigned char Held[6][kRecordMax + 1];
-static unsigned HeldSize[6];
-static bool WaitLogged[6], NoNote[6], Unwritten[6];
+static const char kAsideTail[] = " (earlier family).dat", kWaitingTail[] = " (waiting to be set aside).dat";
+static const char kHeader[] = "VF2 LAST NAMES v1\n";
+static bool WaitLogged[6], Blocked[6];
 
 static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
 
@@ -522,9 +526,25 @@ static bool Beside(const char *path, const char *tail, char *out, unsigned cap) 
     return Append(out, k, cap, tail) + 1 < cap;
 }
 
-static bool SidePaths(int slot, char *path, unsigned pcap, char *aside, unsigned acap, char *note, unsigned ncap) {
+static bool SidePaths(int slot, char *path, unsigned pcap, char *aside, unsigned acap, char *waiting, unsigned wcap) {
     return slot >= 1 && slot <= 5 && RecordPath(slot, path, pcap) && Beside(path, kAsideTail, aside, acap)
-        && Beside(path, kNoteTail, note, ncap);
+        && Beside(path, kWaitingTail, waiting, wcap);
+}
+
+// "... (earlier family) <k>.dat" beside the record, the first k from 2 with no file there.
+static bool NumberedAside(const char *path, char *out, unsigned cap) {
+    for (unsigned k = 2; k < 10000; ++k) {
+        char tail[48], digits[8];
+        unsigned d = 0;
+        for (unsigned v = k; v; v /= 10) digits[d++] = (char)('0' + v % 10);
+        unsigned t = Append(tail, 0, sizeof(tail), " (earlier family) ");
+        while (d) tail[t++] = digits[--d];
+        tail[t] = 0;
+        Append(tail, t, sizeof(tail), ".dat");
+        if (!Beside(path, tail, out, cap)) return false;
+        if (!Exists(out)) return true;
+    }
+    return false;
 }
 
 static void MakeFolders(char *path) {
@@ -536,7 +556,7 @@ static void MakeFolders(char *path) {
     }
 }
 
-static void LogNotSetAside(const char *path, const char *aside, DWORD err, bool again) {
+static void LogNotSetAside(const char *path, const char *aside, const char *waiting, DWORD err, bool again) {
     LogBegin();
     LogS(again ? "Still not set aside: the earlier family's Last Names record \""
                : "Not set aside: the earlier family's Last Names record \"");
@@ -545,136 +565,131 @@ static void LogNotSetAside(const char *path, const char *aside, DWORD err, bool 
     LogS(aside);
     LogS("\" (");
     LogError(err);
-    LogS("). The earlier family's record was kept unchanged. The last names of the family playing now are kept in "
-         "memory, not written, until it can be moved; that is tried again at each new family member, load and save.");
+    LogS("). The earlier family's record was kept unchanged. The last names of the family playing now are written to \"");
+    LogS(waiting);
+    LogS("\" instead until it can be moved; that is tried again at each new family member, load and save. Make that "
+         "\"(earlier family)\" file writable (not read-only, not open elsewhere) to let it.");
     LogEnd();
-}
-
-static bool WriteNote(const char *note, const char *path, const char *aside, DWORD err) {
-    HANDLE h = CreateFileA(note, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    LogBegin();
-    LogS("The Last Names record \"");
-    LogS(path);
-    LogS("\" is the earlier family's. It could not be moved to \"");
-    LogS(aside);
-    LogS("\" (");
-    LogError(err);
-    LogS("), so it is kept here unchanged. Until it can be moved, the last names of the family playing now are kept "
-         "in memory and never written to it. The Last Names DLL tries again at each new family member, load and "
-         "save, and removes this file then. Make that \"(earlier family)\" file writable (not read-only, not open "
-         "elsewhere) to let it.\r\n");
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, LogLine, LogAt, &written, 0) && written == LogAt;
-    CloseHandle(h);
-    return ok != FALSE;
 }
 
 static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
 
-// True while the slot's earlier family's record waits to be set aside; it is tried again first.
+// The new family's fresh waiting file (its record while the earlier family's waits): just the header.
+static void StartWaiting(int slot, const char *waiting) {
+    char make[MAX_PATH + 160];
+    Append(make, 0, sizeof(make), waiting);
+    MakeFolders(make);
+    if (StoreRecord(waiting, (const unsigned char *)kHeader, sizeof(kHeader) - 1)) {
+        Blocked[slot] = false;
+        return;
+    }
+    DWORD err = GetLastError();
+    Blocked[slot] = true;
+    LogBegin();
+    LogS("The waiting file \"");
+    LogS(waiting);
+    LogS("\" could not be written (");
+    LogError(err);
+    LogS("). The earlier family's record still waits to be set aside and is never written to; writing that file is "
+         "tried again at each new last name, and each one that cannot be kept is logged.");
+    LogEnd();
+}
+
+// True while the slot's earlier family's record waits to be set aside; it is tried again first, and once it is moved
+// the waiting file is moved into the record's place.
 static bool Waiting(int slot) {
     if (slot < 1 || slot > 5) return false;
-    char path[MAX_PATH + 128], aside[MAX_PATH + 160], note[MAX_PATH + 160];
-    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), note, sizeof(note))) return NoNote[slot];
-    bool noted = Exists(note);
-    if (!noted && !NoNote[slot] && !Unwritten[slot]) return false;
-    bool moved = false;
-    if (!Unwritten[slot] && Exists(path)) {
+    char path[MAX_PATH + 128], aside[MAX_PATH + 160], waiting[MAX_PATH + 160];
+    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting))) return Blocked[slot];
+    bool queued = Exists(waiting);
+    if (!queued && !Blocked[slot]) return false;
+    if (Exists(path)) {
         if (!MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             DWORD err = GetLastError();
-            if (!WaitLogged[slot]) { WaitLogged[slot] = true; LogNotSetAside(path, aside, err, true); }
+            if (!WaitLogged[slot]) { WaitLogged[slot] = true; LogNotSetAside(path, aside, waiting, err, true); }
             return true;
         }
-        moved = true;
-    }
-    if (noted && !DeleteFileA(note)) {
-        DWORD err = GetLastError();
         LogBegin();
-        LogS("The note \"");
-        LogS(note);
-        LogS("\" could not be removed (");
-        LogError(err);
-        LogS("); the last names of the family playing now stay in memory until it can be.");
-        LogEnd();
-        return true;
-    }
-    NoNote[slot] = false;
-    WaitLogged[slot] = false;
-    LogBegin();
-    if (moved) {
         LogS("Set aside now: the earlier family's Last Names record \"");
         LogS(path);
         LogS("\" was moved to \"");
         LogS(aside);
-        LogS("\"");
-    } else if (!Unwritten[slot]) {
-        LogS("Nothing waits to be set aside any more: \"");
-        LogS(path);
-        LogS("\" is not there");
-    } else {
-        LogS("Written now: \"");
-        LogS(path);
-        LogS("\"");
+        LogS("\".");
+        LogEnd();
     }
-    if (HeldSize[slot]) {
-        char make[MAX_PATH + 128];
-        Append(make, 0, sizeof(make), path);
-        MakeFolders(make);
-        if (!StoreRecord(path, Held[slot], HeldSize[slot])) {
-            DWORD err = GetLastError();
-            Unwritten[slot] = true;
-            LogS(". The last names the family playing now kept in memory could not be written to it yet (");
+    if (queued && !MoveFileExA(waiting, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD err = GetLastError();
+        if (!WaitLogged[slot]) {
+            WaitLogged[slot] = true;
+            LogBegin();
+            LogS("The lines that wait in \"");
+            LogS(waiting);
+            LogS("\" could not be moved to \"");
+            LogS(path);
+            LogS("\" yet (");
             LogError(err);
-            LogS("); they stay in memory and that is tried again.");
+            LogS("); they stay in that file, which keeps every new line, and that is tried again.");
             LogEnd();
-            return true;
         }
-        LogS(". The last names the family playing now kept in memory (");
-        LogU(HeldSize[slot]);
-        LogS(" bytes) are its new record there.");
-        HeldSize[slot] = 0;
-    } else {
-        LogS(".");
+        return true;
     }
-    Unwritten[slot] = false;
+    Blocked[slot] = false;
+    WaitLogged[slot] = false;
+    LogBegin();
+    if (queued) {
+        LogS("The lines that waited in \"");
+        LogS(waiting);
+        LogS("\" are now the record \"");
+        LogS(path);
+        LogS("\" of the family playing now.");
+    } else {
+        LogS("Nothing waits to be set aside any more: the new last names are written to \"");
+        LogS(path);
+        LogS("\".");
+    }
     LogEnd();
     return false;
 }
 
-// The slot's record text kept in memory instead of written (Waiting); RecordText follows.
-static bool Hold(int slot, const unsigned char *out, unsigned n) {
-    if (slot < 1 || slot > 5 || n > kRecordMax) return false;
-    Copy(Held[slot], out, n);
-    HeldSize[slot] = n;
-    Copy(RecordText, out, n);
-    RecordSize = n;
-    RecordText[n] = 0;
-    return true;
+// The file the slot's family's lines are read from and written to: its record, or, while the earlier family's record
+// waits to be set aside (Waiting), the waiting file (`*waiting` says which). False: no path.
+static bool KeptPath(int slot, char *out, unsigned cap, bool *waiting) {
+    char path[MAX_PATH + 128], aside[MAX_PATH + 160], held[MAX_PATH + 160];
+    if (!slot || !SidePaths(slot, path, sizeof(path), aside, sizeof(aside), held, sizeof(held))) return false;
+    bool w = Waiting(slot);
+    if (waiting) *waiting = w;
+    return Append(out, 0, cap, w ? held : path) + 1 < cap;
 }
 
-static void LogHeld(const char *path, const unsigned char *line, unsigned n) {
-    LogBegin();
-    LogS("Kept in memory, not written: \"");
+// What became of a line written while the earlier family's record waits (`text`: the line, without its end).
+static void LogWaitingLine(const char *waiting, const unsigned char *line, unsigned n, bool kept, DWORD err) {
     char text[200];
     unsigned k = 0;
     for (unsigned i = 0; i < n && k + 1 < sizeof(text); ++i)
         if (line[i] != '\n' && line[i] != '\r') text[k++] = line[i] == '\t' ? ' ' : (char)line[i];
     text[k] = 0;
-    LogS(text);
-    LogS("\" (the earlier family's Last Names record \"");
-    LogS(path);
-    LogS("\" waits to be set aside; this is written once it is, and lost if the game closes first).");
+    LogBegin();
+    LogS(kept ? "Written to \"" : "Not kept: \"");
+    if (kept) {
+        LogS(waiting);
+        LogS("\" while the earlier family's record waits: \"");
+        LogS(text);
+        LogS("\".");
+    } else {
+        LogS(text);
+        LogS("\" could not be written to \"");
+        LogS(waiting);
+        LogS("\" (");
+        LogError(err);
+        LogS("); the earlier family's record waits to be set aside and is never written to.");
+    }
     LogEnd();
 }
 
 static void LoadRecord(int slot) {
     RecordSize = 0;
-    char path[MAX_PATH + 128];
-    if (slot && Waiting(slot)) {
-        RecordSize = HeldSize[slot];
-        Copy(RecordText, Held[slot], RecordSize);
-    } else if (slot && RecordPath(slot, path, sizeof(path))) {
+    char path[MAX_PATH + 160];
+    if (KeptPath(slot, path, sizeof(path), 0)) {
         HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
                                FILE_ATTRIBUTE_NORMAL, 0);
         if (h != INVALID_HANDLE_VALUE) {
@@ -692,60 +707,66 @@ static void LoadRecord(int slot) {
 // earlier family's record -- its rules and the names it used -- is not this family's. It is moved aside, never
 // deleted, to "...Save <N> (earlier family).dat" beside it (replacing an older one there), so the new family starts
 // with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
-// A record that cannot be moved stays where it is, unchanged, and waits (Waiting, above): its note is written and the
-// new family's lines are kept in memory. A new family while an earlier one still waits: both records stay as they
-// are, and the lines the family before this one kept in memory (never written) are dropped, as the log says.
+// A record that cannot be moved stays where it is, unchanged, and waits (Waiting, above): the new family's lines go to
+// the waiting file. A new family while an earlier one still waits: the record stays as it is, the waiting lines of
+// the family before are kept in a numbered "(earlier family) <k>.dat" file, and the new family starts a fresh waiting
+// file.
 static void SetAsideRecord(int slot) {
-    char path[MAX_PATH + 128], aside[MAX_PATH + 160], note[MAX_PATH + 160];
-    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), note, sizeof(note))) return;
+    char path[MAX_PATH + 128], aside[MAX_PATH + 160], waiting[MAX_PATH + 160];
+    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting))) return;
     if (Waiting(slot)) {
         LogBegin();
         LogS("A new family begins while the earlier family's Last Names record \"");
         LogS(path);
         LogS("\" still waits to be set aside: it is kept unchanged");
-        if (HeldSize[slot]) {
-            LogS(", and the last names the family before this one kept in memory (");
-            LogU(HeldSize[slot]);
-            LogS(" bytes, never written) are dropped");
+        if (Exists(waiting)) {
+            char side[MAX_PATH + 176];
+            if (!NumberedAside(path, side, sizeof(side))
+                || !MoveFileExA(waiting, side, MOVEFILE_WRITE_THROUGH)) {
+                DWORD err = GetLastError();
+                LogS(". The lines of the family before this one could not be moved out of \"");
+                LogS(waiting);
+                LogS("\" (");
+                LogError(err);
+                LogS("), so they stay there and the new family's last names are added to them.");
+                LogEnd();
+                return;
+            }
+            LogS(", and the lines of the family before this one, which waited in \"");
+            LogS(waiting);
+            LogS("\", are kept in \"");
+            LogS(side);
+            LogS("\"");
         }
-        LogS(". The new family's last names are kept in memory until it can be moved.");
+        LogS(". The new family's last names are written to \"");
+        LogS(waiting);
+        LogS("\" until it can be moved.");
         LogEnd();
-        HeldSize[slot] = 0;
+        StartWaiting(slot, waiting);
         return;
     }
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
     if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
     DWORD err = GetLastError();
-    HeldSize[slot] = 0;
     WaitLogged[slot] = true;
-    LogNotSetAside(path, aside, err, false);
-    if (!WriteNote(note, path, aside, err)) {
-        DWORD noteErr = GetLastError();
-        NoNote[slot] = true;                // waits for this session (the note says it beyond)
-        LogBegin();
-        LogS("The note \"");
-        LogS(note);
-        LogS("\" could not be written (");
-        LogError(noteErr);
-        LogS("); the record waits to be set aside for as long as the game stays open.");
-        LogEnd();
-    }
+    LogNotSetAside(path, aside, waiting, err, false);
+    StartWaiting(slot, waiting);
 }
 
 // The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
 // written through "<file>.tmp" and MoveFileEx; the folders are made when there is no record yet.
-static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
 static bool AppendRecordLine(int slot, const char *prefix, const Name &last);
 static void RememberUsed(int slot, const Name &last) {
     for (unsigned i = 0; i < Rec.usedCount; ++i) if (Same(Rec.used[i].b, Rec.used[i].n, last.b, last.n)) return;
     if (AppendRecordLine(slot, "used\t", last)) AddUsed(Rec, last);
 }
 
-// The record with one more line, `prefix` + `last` (UTF-8), at its end (a new record when there is none).
+// The record with one more line, `prefix` + `last` (UTF-8), at its end (a new record when there is none). While the
+// earlier family's record waits to be set aside, the waiting file's (KeptPath): that record is never added to.
 static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
-    char path[MAX_PATH + 128];
-    if (!slot || !RecordPath(slot, path, sizeof(path))) return false;
-    bool hold = Waiting(slot);              // the earlier family's record is still there: never added to
+    char path[MAX_PATH + 160];
+    bool waiting = false;
+    if (!KeptPath(slot, path, sizeof(path), &waiting)) return false;
     static unsigned char out[kRecordMax + 256];
     unsigned n = 0;
     if (Rec.present) {
@@ -753,14 +774,11 @@ static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
         n = RecordSize;
         if (n && out[n - 1] != '\n') out[n++] = '\n';
     } else {
-        static const char header[] = "VF2 LAST NAMES v1\n";
-        Copy(out, header, sizeof(header) - 1);
-        n = sizeof(header) - 1;
-        if (!hold) {
-            char make[MAX_PATH + 128];
-            Append(make, 0, sizeof(make), path);
-            MakeFolders(make);
-        }
+        Copy(out, kHeader, sizeof(kHeader) - 1);
+        n = sizeof(kHeader) - 1;
+        char make[MAX_PATH + 160];
+        Append(make, 0, sizeof(make), path);
+        MakeFolders(make);
     }
     unsigned cps[64];
     unsigned count = ut::Decode(last.b, last.n, cps, 64);
@@ -771,25 +789,33 @@ static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
     n += pn;
     for (unsigned i = 0; i < count; ++i) n += ut::PutUtf8(cps[i], out + n);
     out[n++] = '\n';
-    if (hold) {
-        if (!Hold(slot, out, n)) return false;
-        LogHeld(path, out + line, n - line);
-    } else if (!StoreRecord(path, out, n)) {
+    if (!StoreRecord(path, out, n)) {
+        if (waiting) LogWaitingLine(path, out + line, n - line, false, GetLastError());
         return false;
+    }
+    if (waiting) {
+        Blocked[slot] = false;              // the waiting file is there now
+        LogWaitingLine(path, out + line, n - line, true, 0);
     }
     Rec.present = true;
     return true;
 }
 
-// A change to the slot's record (a sex or look change): written, or kept in memory while the earlier family's record
-// waits to be set aside (Waiting).
+// A change to the slot's record (a sex or look change): written to the record, or to the waiting file while the
+// earlier family's record waits to be set aside (KeptPath).
 static bool KeepRecord(int slot, const unsigned char *out, unsigned n) {
-    char path[MAX_PATH + 128];
-    if (!slot || !RecordPath(slot, path, sizeof(path))) return false;
-    if (!Waiting(slot)) return StoreRecord(path, out, n);
-    if (!Hold(slot, out, n)) return false;
+    char path[MAX_PATH + 160];
+    bool waiting = false;
+    if (!KeptPath(slot, path, sizeof(path), &waiting)) return false;
     static const char what[] = "a change to the rules of the family playing now";
-    LogHeld(path, (const unsigned char *)what, sizeof(what) - 1);
+    if (!StoreRecord(path, out, n)) {
+        if (waiting) LogWaitingLine(path, (const unsigned char *)what, sizeof(what) - 1, false, GetLastError());
+        return false;
+    }
+    if (waiting) {
+        Blocked[slot] = false;
+        LogWaitingLine(path, (const unsigned char *)what, sizeof(what) - 1, true, 0);
+    }
     return true;
 }
 
@@ -805,7 +831,9 @@ static bool StoreRecord(const char *path, const unsigned char *out, unsigned n) 
     BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
     CloseHandle(h);
     if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD err = GetLastError();
         DeleteFileA(tmp);
+        SetLastError(err);                  // the failure's, for the log
         return false;
     }
     Copy(RecordText, out, n);

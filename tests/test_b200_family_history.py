@@ -379,7 +379,9 @@ def test_start_over_keeps_the_earlier_familys_last_names_byte_for_byte(tmp_path,
     gone = ["Logs/Family History/Family History 1.txt", "Logs/Family History/Family History 2.txt",
             "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat",
             "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family).dat.tmp",
-            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 2.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 02.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 2.dat.tmp",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 1.dat",
             "Data/Last Names/Virtual Families 2 Last Names - Save 33 (earlier family).dat",
             "Data/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
             "Data/Sex Changes/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
@@ -658,22 +660,35 @@ def test_a_record_start_over_could_not_set_aside_outlives_the_new_familys_wipe(t
     assert not log.exists()
 
 
-WAITING_NOTE = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (waiting to be set aside).txt"
+WAITING = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (waiting to be set aside).dat"
+EARLIER_2 = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 2.dat"
+EARLIER_12 = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 12.dat"
 
 
 @pytest.mark.parametrize("step", ["start-over", "new-family"])
 def test_a_record_the_last_names_dll_could_not_set_aside_outlives_every_wipe(tmp_path, step):
-    """The Last Names DLL could not set the earlier family's record aside (its note says so; b200lastnames.cpp
-    Waiting): Start Over's wipe and a new family's (here a new game in a used slot, no Start Over before it) keep the
-    record and the note byte for byte, so the record is set aside once it can be and never lost."""
+    """The Last Names DLL could not set the earlier family's record aside (b200lastnames.cpp Waiting): the new
+    family's lines wait in "... (waiting to be set aside).dat" beside it, and the lines of a family that began while
+    it waited are in a numbered "(earlier family) <k>.dat" file. Start Over's wipe and a new family's (here a new game
+    in a used slot, no Start Over before it) keep the record, the waiting file and every numbered file byte for byte,
+    so the record is set aside once it can be and nothing is ever lost. Other files of the folder still go."""
     harness = _new_family_harness(tmp_path / "build")
     save = tmp_path / "save"
     slot = save / "Virtual Families 2 Patcher" / "Save 3"
-    earlier, note = b"VF2 LAST NAMES v1\nrule\tmother\nused\tBaker\n", b"The Last Names record ... waits.\r\n"
+    earlier, waiting = b"VF2 LAST NAMES v1\nrule\tmother\nused\tBaker\n", b"VF2 LAST NAMES v1\nused\tCole\n"
+    between = b"VF2 LAST NAMES v1\nused\tDunn\n"
     (slot / LIVE_LAST_NAMES).parent.mkdir(parents=True)
     (slot / EARLIER_LAST_NAMES).write_bytes(b"older")
     (slot / LIVE_LAST_NAMES).write_bytes(earlier)
-    (slot / WAITING_NOTE).write_bytes(note)
+    (slot / WAITING).write_bytes(waiting)
+    (slot / EARLIER_2).write_bytes(between)
+    (slot / EARLIER_12).write_bytes(b"twelfth")
+    other = ("Virtual Families 2 Last Names - Save 3 (waiting to be set aside).dat.tmp",
+             "Virtual Families 2 Last Names - Save 3 (earlier family) x.dat",
+             "Virtual Families 2 Last Names - Save 3 (earlier family) .dat",
+             "Virtual Families 2 Last Names - Save 3 (waiting to be set aside).txt")
+    for name in other:
+        (slot / "Data/Last Names" / name).write_bytes(b"not kept")
     os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
     log = slot / "Logs/Family History/Family History 1.txt"
     log.parent.mkdir(parents=True)
@@ -684,8 +699,10 @@ def test_a_record_the_last_names_dll_could_not_set_aside_outlives_every_wipe(tmp
         os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (slot / LIVE_LAST_NAMES).read_bytes() == earlier
-    assert (slot / WAITING_NOTE).read_bytes() == note
+    assert (slot / WAITING).read_bytes() == waiting
+    assert (slot / EARLIER_2).read_bytes() == between and (slot / EARLIER_12).read_bytes() == b"twelfth"
     assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"older"
+    assert not [name for name in other if (slot / "Data/Last Names" / name).exists()]
     if step == "new-family":
         assert _lines(r.stdout) == ["new"], r.stdout
         assert not log.exists()

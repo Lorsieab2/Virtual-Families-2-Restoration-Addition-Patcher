@@ -1255,9 +1255,11 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
 //   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
 //     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
-//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); and the
-//     family's own record beside it, "... - Save <N>.dat", when Start Over could not set it aside, and at the next
-//     family's wipe after a Start Over (LiveLastNamesKept, WipeForNewFamily).
+//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); the numbered
+//     "... (earlier family) <k>.dat" files and the waiting file "... (waiting to be set aside).dat" that DLL writes
+//     while it cannot set a record aside (b200lastnames.cpp Waiting); and the family's own record beside them,
+//     "... - Save <N>.dat", when Start Over could not set it aside, at the next family's wipe after a Start Over and
+//     while the waiting file is there (LiveLastNamesKept, WipeForNewFamily).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
@@ -1283,23 +1285,35 @@ static bool IsPicture(const char *name) {
 }
 
 // The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
-// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or
-// "... - Save <N>.dat" for the slot whose record Start Over could not set aside (LiveLastNamesKept); or the Last Names
-// DLL's note that a record waits to be set aside, "... - Save <1-5> (waiting to be set aside).txt" (b200lastnames.cpp
-// Waiting: it outlives the wipe, as the record it is about does).
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or a
+// numbered one, "... (earlier family) <k>.dat", k from 2 with no leading zero (the waiting lines of a family that
+// began while the record still waited to be set aside, b200lastnames.cpp SetAsideRecord); or "... - Save <N>.dat"
+// for the slot whose record Start Over could not set aside (LiveLastNamesKept); or the Last Names DLL's waiting file,
+// "... - Save <1-5> (waiting to be set aside).dat" (b200lastnames.cpp Waiting: the new family's record while the
+// earlier family's beside it waits to be set aside; it outlives the wipe, as the record it waits on does).
 static bool EarlierLastNames(const char *path, unsigned len, const char *name) {
     static const char folder[] = "\\Data\\Last Names";
     static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
-    static const char note[] = " (waiting to be set aside).txt";
-    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1, w = sizeof(note) - 1;
+    static const char waiting[] = " (waiting to be set aside).dat", numbered[] = " (earlier family) ";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1, w = sizeof(waiting) - 1;
+    const unsigned k = sizeof(numbered) - 1;
     if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
     unsigned n = Length(name);
     if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
     for (unsigned i = 0; i < h; ++i)
         if (Lower(name[i]) != Lower(head[i])) return false;
-    if (n == h + 1 + w && SameNameIgnoringCase(name + h + 1, note)) return true;
-    if (n == h + 1 + t) return SameNameIgnoringCase(name + h + 1, tail);
-    return name[h] - '0' == LiveLastNamesKept && SameNameIgnoringCase(name + h + 1, ".dat");
+    const char *rest = name + h + 1;
+    unsigned r = n - h - 1;
+    if (r == w && SameNameIgnoringCase(rest, waiting)) return true;
+    if (r == t) return SameNameIgnoringCase(rest, tail);
+    if (r > k + 4 && r <= k + 4 + 9 && SameNameIgnoringCase(rest + r - 4, ".dat")) {
+        bool same = true;
+        for (unsigned i = 0; i < k && same; ++i) same = Lower(rest[i]) == Lower(numbered[i]);
+        unsigned digits = r - k - 4;
+        for (unsigned i = 0; i < digits && same; ++i) same = rest[k + i] >= '0' && rest[k + i] <= '9';
+        if (same && rest[k] != '0' && !(digits == 1 && rest[k] == '1')) return true;
+    }
+    return name[h] - '0' == LiveLastNamesKept && SameNameIgnoringCase(rest, ".dat");
 }
 
 static void DeleteTree(char *path, unsigned len, unsigned cap) {
@@ -2274,16 +2288,16 @@ static void OnArrived(const unsigned char *v, const char *how) {
 // After a Start Over the slot's own Last Names record is kept as it is (LiveLastNamesKept), as Start Over's wipe kept
 // it: one still there is the family that was started over when Start Over could not set it aside (and the Last Names
 // DLL's own set-aside at the founder's StartFamilyTree call failed the same way, or the DLL is off), so it is never
-// lost; else it is the new family's own, begun at that call. Kept too while the Last Names DLL's note says the record
-// waits to be set aside (LastNamesWaiting): that DLL could not move it at this founder's StartFamilyTree call either
-// (a new game in a used slot), so it is the earlier family's.
+// lost; else it is the new family's own, begun at that call. Kept too while the Last Names DLL's waiting file is there
+// (LastNamesWaiting): that DLL could not move the record at this founder's StartFamilyTree call either (a new game in
+// a used slot), so it is the earlier family's, and the new family's lines are in the waiting file.
 static bool LastNamesWaiting(int slot) {
     char path[MAX_PATH + 192];
     Text t;
     t.Init(path, sizeof(path));
     if (!SlotRoot(slot, t)) return false;
     t.S("\\Data\\Last Names\\Virtual Families 2 Last Names - Save ").U((unsigned)slot)
-        .S(" (waiting to be set aside).txt");
+        .S(" (waiting to be set aside).dat");
     return t.n + 1 < t.cap && Exists(path);
 }
 static bool WipeForNewFamily(int slot) {
