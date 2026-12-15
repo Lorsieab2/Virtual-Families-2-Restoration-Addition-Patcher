@@ -228,7 +228,8 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     lines = lines[:lines.index("\n}\n")]
     # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
     # "tree pictures") only when any were, and is left out when nothing was kept
-    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures) {" in lines and "tree picture" not in lines
+    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {" in lines
+    assert "tree picture" not in lines
     assert lines.index('if (Wiped.backups) t.S("the Backups folder");') < lines.index(
         'else if (Wiped.deeper) t.S("a Backups folder");')
     assert 'if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");' in lines
@@ -340,6 +341,72 @@ def test_the_kept_line_names_only_what_was_there(tmp_path, there, kept):
     assert _lines(r.stdout)[1:] == [REMOVED.format("1 file")] + ([f"  Kept: {kept}"] if kept else []), r.stdout
     assert all((slot / name).read_bytes() == b"x" for name in there)
     assert not (slot / "Logs").exists()
+
+
+EARLIER_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family).dat"
+
+
+def test_the_wipe_never_deletes_the_earlier_familys_last_names_by_its_source():
+    """b200lastnames moves an earlier family's Last Names record aside, never deleted (SetAsideRecord: "... - Save <N>
+    (earlier family).dat" beside the record): the wipe (Start Over, a new family) keeps it, matched by its folder and
+    its whole name."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
+    assert 'at = Append(out, at, cap, "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save ");' in names
+    assert 'Append(aside, k, sizeof(aside), " (earlier family).dat");' in names
+    body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
+    assert "if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }" in body
+    match = text[text.index("static bool EarlierLastNames("):text.index("static void DeleteTree(")]
+    assert '"\\\\Data\\\\Last Names"' in match and '"Virtual Families 2 Last Names - Save "' in match
+    assert '" (earlier family).dat"' in match
+
+
+@pytest.mark.parametrize("there,kept", [
+    ([], "the earlier family's Last Names file"),
+    (["Backups/b.txt"], "the Backups folder and the earlier family's Last Names file"),
+    (["Backups/b.txt", "Family Tree/one.png"], "the Backups folder, 1 picture and the earlier family's Last Names file"),
+    (["Data/Family Tree/a.jpg", "Data/Family Tree/b.gif"], "2 pictures and the earlier family's Last Names file"),
+], ids=["alone", "with Backups", "with Backups and a picture", "with two pictures"])
+def test_start_over_keeps_the_earlier_familys_last_names_byte_for_byte(tmp_path, there, kept):
+    """The real DeleteTree (Start Over's and a new family's WipeSlot) on a real slot folder: the family's logs, data
+    and statistics go, b200lastnames' "(earlier family)" Last Names file stays byte for byte, and only it: the live
+    record, a temporary or other name, and the same name in another folder all go. The record says it was kept."""
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    data = bytes(range(256)) + b"\r\nused Smith\r\nrule father\r\n"
+    gone = ["Logs/Family History/Family History 1.txt", "Logs/Family History/Family History 2.txt",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family).dat.tmp",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3 (earlier family) 2.dat",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 33 (earlier family).dat",
+            "Data/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Data/Sex Changes/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Data/Last Names/Deeper/Virtual Families 2 Last Names - Save 3 (earlier family).dat",
+            "Statistics/Family Statistics.txt"]
+    for name in gone + there:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    (slot / EARLIER_LAST_NAMES).write_bytes(data)
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout)[1:] == [REMOVED.format(f"{len(gone)} files"), f"  Kept: {kept}"], r.stdout
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == data
+    for name in gone:
+        assert not (slot / name).exists(), name
+    assert all((slot / name).read_bytes() == b"x" for name in there)
+    assert not (slot / "Logs").exists() and not (slot / "Statistics").exists()
+    assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == [Path(EARLIER_LAST_NAMES).name]
+
+
+def test_the_earlier_last_names_file_is_kept_whatever_its_case(tmp_path):
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    kept = slot / "data" / "last names" / "VIRTUAL FAMILIES 2 LAST NAMES - SAVE 3 (EARLIER FAMILY).DAT"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"earlier")
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert kept.read_bytes() == b"earlier"
 
 
 # ===================================================================== with the core exe
@@ -653,8 +720,8 @@ MUTATIONS = [
     ("Backups wiped", '        if (dir && SameNameIgnoringCase(name, "Backups")) {',
      '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
-    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {",
-     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.removed) {",
+    ("a Kept line though nothing was kept", "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.removed) {",
      "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
     ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
      '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
@@ -707,6 +774,16 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     r = subprocess.run(["cmd.exe", "/c", str(out_dir / "build.bat")], cwd=out_dir, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     return out_dir / "vf2history_b200_test.dll"
+
+
+def test_every_mutation_still_matches_the_source():
+    """Without the executable or Visual Studio as well: each mutation's text is in the source once and its scenario
+    exists, so a source change that leaves a mutation behind is seen on any machine (test_every_mutation_is_caught)."""
+    source = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    scenarios = Path(__file__).with_name("b200_history_scenarios.py").read_text(encoding="utf-8")
+    stale = [label for label, old, new, _ in MUTATIONS if source.count(old) != 1 or old == new]
+    assert stale == []
+    assert [s for *_, s in MUTATIONS if f"def {s}(" not in scenarios] == []
 
 
 @pytest.mark.parametrize("label,old,new,scenario", MUTATIONS, ids=[m[0] for m in MUTATIONS])

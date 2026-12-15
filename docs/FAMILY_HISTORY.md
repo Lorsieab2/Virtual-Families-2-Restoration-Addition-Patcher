@@ -105,7 +105,8 @@ this log is never changed by it.
 [...] Evict Family 1                  [...] Start Over 1
   Family members: Ann, Bob              The earlier family's history was cleared.
   Generation: 1                         Removed: 12 files (the logs, ...)
-                                        Kept: the Backups folder and 2 pictures
+                                        Kept: the Backups folder, 2 pictures and the
+                                          earlier family's Last Names file (each only when there)
                                         Not removed: 1 file (...)   (only when one was)
 
 [...] Family Renamed 1         (written by Rename Family on the Tools tab)
@@ -267,12 +268,14 @@ stands.
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
   everything in `Save <N>\` but what the Virtual Villagers Fun Patcher's Start Over keeps: a `Backups` folder (never
   entered) and every picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, in any folder: the tree pictures in
-  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`); a link is
+  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`), and the
+  Last Names DLL's earlier family's record, `Data\Last Names\Virtual Families 2 Last Names - Save <N> (earlier
+  family).dat` (never deleted: docs/LAST_NAMES.md), matched by that folder and that whole name only; a link is
   never followed. The Start Over record says what it removed and kept; the new family's log opens with
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
-  `Data\Backups`) was kept, and every kept picture (`1 picture`, `2 pictures`); it is left out when nothing was
-  kept.
+  `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`) and `the earlier family's Last Names
+  file`, joined with `, ` and a last ` and `; it is left out when nothing was kept.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
